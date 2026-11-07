@@ -39,14 +39,13 @@ jobs:
           profile: pixel_6
           disable-animations: true
           script: |
-            cd diploma-quest-android
-            gradle --no-daemon :app:connectedDebugAndroidTest
+            gradle -p diploma-quest-android --no-daemon :app:connectedDebugAndroidTest
             adb shell am force-stop com.diplomaquest.nativeapp || true
             adb shell pm clear com.diplomaquest.nativeapp
             adb shell am start -n com.diplomaquest.nativeapp/.MainActivity
             sleep 5
-            mkdir -p qa/screenshots
-            adb exec-out screencap -p > qa/screenshots/first-launch.png
+            mkdir -p diploma-quest-android/qa/screenshots
+            adb exec-out screencap -p > diploma-quest-android/qa/screenshots/first-launch.png
       - name: Upload instrumentation reports
         if: always()
         uses: actions/upload-artifact@v4
