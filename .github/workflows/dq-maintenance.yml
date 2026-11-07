@@ -1,0 +1,32 @@
+name: dq-maintenance (read-only)
+
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: "Read-only operation to run on the VPS runner"
+        required: true
+        type: choice
+        options:
+          - status
+          - diagnostics
+          - health
+          - backup_check
+          - runner_check
+
+jobs:
+  maintenance:
+    runs-on: [self-hosted, linux, x64, diploma-quest-deploy]
+    permissions:
+      contents: read
+    steps:
+      - name: Run allowlisted read-only operation
+        shell: bash
+        run: |
+          set -euo pipefail
+          OP="${{ inputs.operation }}"
+          case "$OP" in
+            status|diagnostics|health|backup_check|runner_check) ;;
+            *) echo "::error::operation '$OP' is not allowlisted"; exit 1 ;;
+          esac
+          sudo -n /usr/bin/python3 /opt/dq/bin/dq-ops.py "$OP" | tee /dev/stderr
