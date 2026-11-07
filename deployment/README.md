@@ -15,7 +15,7 @@ Do not commit a real `.env`, credentials, signing material, or learner documents
 
 ## Production hostname for Diploma Quest
 
-Intended hostname: `quest.pixelated.app`. This is separate from the zone apex `pixelated.app`
+Intended hostname: `quest.pixelthis.app`. This is separate from the zone apex `pixelthis.app`
 so existing websites and email routing are unaffected.
 
 Cloudflare DNS record to create (if not already present):
@@ -24,13 +24,13 @@ Cloudflare DNS record to create (if not already present):
 |---|---|---|---|---|
 | A | quest | 9.205.154.128 | DNS only (initial TLS validation) | Auto |
 
-Verify `quest.pixelated.app` resolves to the VPS before deployment. Ensure
+Verify `quest.pixelthis.app` resolves to the VPS before deployment. Ensure
 inbound TCP 80 and 443 are reachable. Set the VPS environment file
-`/opt/dq/secrets/deployment.env` to include `DQ_DOMAIN=quest.pixelated.app`
+`/opt/dq/secrets/deployment.env` to include `DQ_DOMAIN=quest.pixelthis.app`
 without overwriting any unrelated variables.
 
 Deploy only an approved full master commit SHA via the existing `dq-deploy.yml`
-workflow. Confirm `https://quest.pixelated.app/api/bootstrap` responds with
+workflow. Confirm `https://quest.pixelthis.app/api/bootstrap` responds with
 JSON over a valid certificate; the deployment is not production-ready until
 this check passes. Once Caddy works directly, Cloudflare proxy mode can be
 evaluated separately with SSL/TLS encryption mode Full (strict).
