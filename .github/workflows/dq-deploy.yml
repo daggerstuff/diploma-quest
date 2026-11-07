@@ -1,0 +1,54 @@
+name: dq-deploy (state-changing)
+
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: "State-changing operation (requires production environment approval)"
+        required: true
+        type: choice
+        options:
+          - deploy
+          - restart
+          - rollback
+      commit_sha:
+        description: "Full 40-hex commit SHA to deploy (required for deploy; ignored otherwise)"
+        required: false
+        default: ""
+
+jobs:
+  deploy:
+    runs-on: [self-hosted, linux, x64, diploma-quest-deploy]
+    environment: production
+    permissions:
+      contents: read
+    steps:
+      - name: Validate inputs before any privileged call
+        shell: bash
+        run: |
+          set -euo pipefail
+          OP="${{ inputs.operation }}"
+          case "$OP" in
+            deploy|restart|rollback) ;;
+            *) echo "::error::operation '$OP' is not allowlisted"; exit 1 ;;
+          esac
+          if [ "$OP" = "deploy" ]; then
+            SHA="${{ inputs.commit_sha }}"
+            echo "$SHA" | grep -Eq '^[0-9a-f]{40}$' || {
+              echo "::error::deploy requires a full 40-hex commit SHA"; exit 1; }
+            echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+          fi
+          echo "op=$OP" >> "$GITHUB_OUTPUT"
+        id: validate
+
+      - name: Execute allowlisted state-changing operation
+        shell: bash
+        run: |
+          set -euo pipefail
+          OP="${{ steps.validate.outputs.op }}"
+          SHA="${{ steps.validate.outputs.sha || '' }}"
+          if [ "$OP" = "deploy" ]; then
+            sudo -n /usr/bin/python3 /opt/dq/bin/dq-ops.py deploy "$SHA" | tee /dev/stderr
+          else
+            sudo -n /usr/bin/python3 /opt/dq/bin/dq-ops.py "$OP" | tee /dev/stderr
+          fi
