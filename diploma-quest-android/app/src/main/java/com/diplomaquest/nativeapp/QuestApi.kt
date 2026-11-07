@@ -6,22 +6,17 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.IOException
-import java.net.CookieHandler
-import java.net.CookieManager
-import java.net.CookiePolicy
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.Base64
 
-/** Authenticated v3 client. Cookies remain in memory and die when the app process exits. */
+/** Native HTTPS client with encrypted session restoration across process restarts. */
 class QuestApi(private val context: Context) {
     private val prefs = context.getSharedPreferences("dq_config", Context.MODE_PRIVATE)
     var baseUrl: String = prefs.getString("server", "") ?: ""
         private set
 
-    init {
-        CookieHandler.setDefault(CookieManager(null, CookiePolicy.ACCEPT_ORIGINAL_SERVER))
-    }
+    private val sessions = SecureSessionStore(context)
 
     fun configure(origin: String) {
         val url = URL(origin.trim().trimEnd('/'))
@@ -30,7 +25,7 @@ class QuestApi(private val context: Context) {
         }
         baseUrl = url.toString()
         prefs.edit().putString("server", baseUrl).apply()
-        (CookieHandler.getDefault() as? CookieManager)?.cookieStore?.removeAll()
+        sessions.clear()
     }
 
     suspend fun call(path: String, method: String = "GET", json: JSONObject? = null): JSONObject = withContext(Dispatchers.IO) {
@@ -43,6 +38,7 @@ class QuestApi(private val context: Context) {
             connection.instanceFollowRedirects = false
             connection.requestMethod = method
             connection.setRequestProperty("Accept", "application/json")
+            sessions.load()?.let { connection.setRequestProperty("Cookie", it) }
             if (json != null) {
                 connection.doOutput = true
                 connection.setRequestProperty("Content-Type", "application/json")
@@ -50,6 +46,14 @@ class QuestApi(private val context: Context) {
             }
             connection.setRequestProperty("X-Diploma-Quest-Client", "android-native")
             val status = connection.responseCode
+            connection.getHeaderField("Set-Cookie")?.let { setCookie ->
+                if (setCookie.contains("Max-Age=0", ignoreCase = true)) {
+                    sessions.clear()
+                } else {
+                    Regex("(?:^|\\\\s)(dq_session=[A-Za-z0-9_-]+)").find(setCookie)?.groupValues?.get(1)?.let(sessions::save)
+                }
+            }
+            if (status == 401 && path != "login") sessions.clear()
             val body = (if (status in 200..299) connection.inputStream else connection.errorStream)
                 ?.bufferedReader()?.use { it.readText() } ?: "{}"
             if (status !in 200..299) {
