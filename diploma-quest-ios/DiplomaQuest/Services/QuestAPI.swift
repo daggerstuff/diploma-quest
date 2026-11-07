@@ -1,0 +1,128 @@
+import Foundation
+import Combine
+
+@MainActor
+final class QuestAPI: ObservableObject {
+    @Published private(set) var state = AppState()
+    @Published private(set) var busy = false
+    @Published var lastError: String?
+    @Published var serverURL: String {
+        didSet { UserDefaults.standard.set(serverURL, forKey: "dq.serverURL") }
+    }
+
+    init() {
+        serverURL = UserDefaults.standard.string(forKey: "dq.serverURL") ?? "http://127.0.0.1:3000"
+    }
+
+    private func endpoint(_ path: String) throws -> URL {
+        let text = serverURL.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let base = URL(string: text),
+              let scheme = base.scheme?.lowercased(),
+              ["https", "http"].contains(scheme),
+              let host = base.host, !host.isEmpty,
+              base.user == nil, base.password == nil, base.query == nil, base.fragment == nil,
+              (base.path.isEmpty || base.path == "/") else {
+            throw APIError(message: "Enter a server origin, such as https://quest.example.com")
+        }
+        if scheme == "http" && !(ProcessInfo.processInfo.environment["SIMULATOR_DEVICE_NAME"] != nil && ["localhost", "127.0.0.1", "::1"].contains(host.lowercased())) {
+            throw APIError(message: "iPhone connections require HTTPS. HTTP is limited to simulator loopback.")
+        }
+        guard let result = URL(string: "/api/\(path)", relativeTo: base)?.absoluteURL else {
+            throw APIError(message: "Invalid API URL")
+        }
+        return result
+    }
+
+    private let session: URLSession = {
+        let config = URLSessionConfiguration.default
+        config.httpShouldSetCookies = true
+        config.httpCookieAcceptPolicy = .onlyFromMainDocumentDomain
+        config.requestCachePolicy = .reloadIgnoringLocalCacheData
+        config.urlCache = nil
+        return URLSession(configuration: config)
+    }()
+
+    private func request<T: Decodable>(_ path: String, method: String = "GET", payload: [String: Any]? = nil) async throws -> T {
+        var request = URLRequest(url: try endpoint(path))
+        request.httpMethod = method
+        request.timeoutInterval = 25
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        if let payload {
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.httpBody = try JSONSerialization.data(withJSONObject: payload, options: [.fragmentsAllowed])
+        }
+        let (data, response) = try await session.data(for: request)
+        guard let response = response as? HTTPURLResponse else { throw APIError(message: "No HTTP response") }
+        guard (200..<300).contains(response.statusCode) else {
+            let body = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+            throw APIError(message: (body?["error"] as? String) ?? "Server returned HTTP \(response.statusCode)")
+        }
+        do { return try JSONDecoder().decode(T.self, from: data) }
+        catch { throw APIError(message: "Could not decode API response: \(error.localizedDescription)") }
+    }
+
+    func refresh() async {
+        do { state = try await request("bootstrap") }
+        catch { lastError = error.localizedDescription }
+    }
+
+    func submit(_ path: String, _ payload: [String: Any] = [:]) async throws {
+        busy = true
+        defer { busy = false }
+        let _: [String: AnyCodable] = try await request(path, method: "POST", payload: payload)
+        await refresh()
+    }
+
+    func login(username: String, password: String) async throws { try await submit("login", ["username": username, "password": password]) }
+    func setup(username: String, password: String) async throws { try await submit("setup", ["username": username, "password": password]) }
+    func register(username: String, password: String, name: String, invite: String) async throws {
+        try await submit("register", ["username": username, "password": password, "name": name, "invite": invite])
+    }
+    func logout() async throws {
+        try await submit("logout")
+        // Clear server cookies on device after revocation.
+        if let host = URL(string: serverURL)?.host {
+            HTTPCookieStorage.shared.cookies?.filter { $0.domain.contains(host) }.forEach(HTTPCookieStorage.shared.deleteCookie)
+        }
+    }
+
+    func focus() async throws -> ProgressResponse {
+        let result: ProgressResponse = try await request("focus", method: "POST", payload: [:]); await refresh(); return result
+    }
+    func practice(course: String, module: Int) async throws -> ProgressResponse {
+        let result: ProgressResponse = try await request("practice", method: "POST", payload: ["course_id": course, "index": module]); await refresh(); return result
+    }
+    func weekly() async throws -> MysteryResponse {
+        let result: MysteryResponse = try await request("weekly", method: "POST", payload: [:]); await refresh(); return result
+    }
+    func invite() async throws -> InviteResponse { try await request("invite", method: "POST", payload: [:]) }
+    func previewCSV(_ csv: String) async throws -> CSVPreview { try await request("import/preview", method: "POST", payload: ["csv": csv]) }
+    func stageCSV(_ csv: String) async throws { try await submit("import/stage", ["csv": csv]) }
+    func uploadEvidence(course: String, status: String, grade: String, bytes: Data) async throws -> EvidenceReceipt {
+        guard bytes.count <= 5 * 1024 * 1024 else { throw APIError(message: "Evidence must not exceed 5 MB") }
+        let result: EvidenceReceipt = try await request("evidence", method: "POST", payload: ["course_id": course, "status": status, "grade": grade, "source": "portal_screenshot", "file": bytes.base64EncodedString()])
+        await refresh(); return result
+    }
+    func evidenceData(_ id: String) async throws -> Data {
+        let url = try endpoint("evidence/\(id)/file")
+        let (data, response) = try await session.data(from: url)
+        guard let response = response as? HTTPURLResponse, response.statusCode == 200 else { throw APIError(message: "Evidence unavailable") }
+        return data
+    }
+}
+
+// Responses containing only success flags, IDs, or arbitrary server metadata.
+struct AnyCodable: Decodable {
+    init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        if container.decodeNil() { return }
+        if (try? container.decode(String.self)) != nil { return }
+        if (try? container.decode(Int.self)) != nil { return }
+        if (try? container.decode(Double.self)) != nil { return }
+        if (try? container.decode(Bool.self)) != nil { return }
+        if (try? container.decode([String: AnyCodable].self)) != nil { return }
+        if (try? container.decode([AnyCodable].self)) != nil { return }
+        throw DecodingError.dataCorruptedError(in: container, debugDescription: "Unsupported JSON value")
+    }
+}

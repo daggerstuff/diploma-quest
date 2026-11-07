@@ -1,0 +1,1075 @@
+[
+  {
+    "id": "HS002",
+    "code": "HS002",
+    "name": "Strategies for Academic Success",
+    "credits": 0.5,
+    "modules": [
+      {
+        "name": "Motivation and goals",
+        "learn": "Turn a vague reason for graduating into specific short- and long-term goals.",
+        "mastery": "State one outcome goal and two weekly process goals."
+      },
+      {
+        "name": "Study habits",
+        "learn": "Identify when, where, and how you learn with the least friction.",
+        "mastery": "Design a study block that protects attention and reduces distractions."
+      },
+      {
+        "name": "Online learning",
+        "learn": "Use the portal, digital readings, videos, and notes deliberately.",
+        "mastery": "Know what to do before, during, and after an online lesson."
+      },
+      {
+        "name": "Information literacy",
+        "learn": "Judge source quality and use online information ethically.",
+        "mastery": "Distinguish credible evidence from unsupported claims and advertising."
+      },
+      {
+        "name": "Memory and notes",
+        "learn": "Use retrieval, spacing, chunking, and concise note systems.",
+        "mastery": "Recall major ideas without rereading the lesson repeatedly."
+      },
+      {
+        "name": "Tests and correction",
+        "learn": "Prepare, pace yourself, eliminate bad options, and learn from misses.",
+        "mastery": "Explain why a wrong answer was wrong and how to avoid the same error."
+      }
+    ]
+  },
+  {
+    "id": "EL001",
+    "code": "EL001",
+    "name": "English 9",
+    "credits": 1.0,
+    "modules": [
+      {
+        "name": "Reading for meaning",
+        "learn": "Annotate for who, what, where, conflict, change, and unanswered questions.",
+        "mastery": "Summarize a passage without retelling every detail."
+      },
+      {
+        "name": "Plot and conflict",
+        "learn": "Track exposition, rising action, climax, falling action, resolution, and internal/external conflict.",
+        "mastery": "Explain how a conflict drives the plot."
+      },
+      {
+        "name": "Characterization",
+        "learn": "Use actions, dialogue, thoughts, appearance, and others’ reactions as evidence.",
+        "mastery": "Support a character claim with specific textual evidence."
+      },
+      {
+        "name": "Setting and mood",
+        "learn": "Connect time/place details to atmosphere, choices, and conflict.",
+        "mastery": "Distinguish setting from mood."
+      },
+      {
+        "name": "Theme",
+        "learn": "Infer a general idea about life from patterns in the text.",
+        "mastery": "Write a theme as a full statement, not a one-word topic."
+      },
+      {
+        "name": "Literary devices",
+        "learn": "Recognize imagery, symbolism, foreshadowing, irony, metaphor, simile, and personification.",
+        "mastery": "Explain the effect of a device rather than merely naming it."
+      }
+    ]
+  },
+  {
+    "id": "EL002",
+    "code": "EL002",
+    "name": "English 10",
+    "credits": 1.0,
+    "modules": [
+      {
+        "name": "Genre and structure",
+        "learn": "Compare fiction, nonfiction, drama, and poetry conventions.",
+        "mastery": "Identify how structure changes reading expectations."
+      },
+      {
+        "name": "Poetry",
+        "learn": "Analyze speaker, imagery, figurative language, sound, form, and tone.",
+        "mastery": "Explain how two poetic choices contribute to meaning."
+      },
+      {
+        "name": "Grammar and style",
+        "learn": "Use sentence boundaries, agreement, pronouns, modifiers, punctuation, and varied sentence structure.",
+        "mastery": "Edit common sentence-level errors."
+      },
+      {
+        "name": "Rhetoric",
+        "learn": "Recognize audience, purpose, ethos, pathos, logos, repetition, and rhetorical questions.",
+        "mastery": "Explain why a rhetorical choice fits an audience."
+      },
+      {
+        "name": "Irony and satire",
+        "learn": "Distinguish verbal, situational, and dramatic irony and identify satirical targets.",
+        "mastery": "Explain what criticism a satirical text is making."
+      },
+      {
+        "name": "Argument and inference",
+        "learn": "Build claims from evidence and distinguish inference from unsupported assumption.",
+        "mastery": "Write a defensible claim with relevant evidence."
+      }
+    ]
+  },
+  {
+    "id": "EL003",
+    "code": "EL003",
+    "name": "English 11",
+    "credits": 1.0,
+    "modules": [
+      {
+        "name": "Indigenous and early American traditions",
+        "learn": "Study oral tradition, myth, cultural values, exploration, and colonial perspectives.",
+        "mastery": "Describe how context shapes a text without reducing it to context alone."
+      },
+      {
+        "name": "Revolution and nation-building",
+        "learn": "Analyze political rhetoric, persuasion, reason, and competing visions of the new nation.",
+        "mastery": "Identify audience, purpose, and persuasive strategy."
+      },
+      {
+        "name": "Romanticism and individualism",
+        "learn": "Explore transcendentalism, nature, self-reliance, imagination, and reform.",
+        "mastery": "Compare two writers’ views of the individual and society."
+      },
+      {
+        "name": "Gothic and darker romanticism",
+        "learn": "Study ambiguity, guilt, obsession, symbolism, and psychological conflict.",
+        "mastery": "Explain how atmosphere supports a central idea."
+      },
+      {
+        "name": "Realism and regional voices",
+        "learn": "Examine ordinary life, dialect, social change, and regional identity.",
+        "mastery": "Distinguish realism from romanticized treatment."
+      },
+      {
+        "name": "Modern and contemporary voices",
+        "learn": "Analyze changing forms and perspectives across the twentieth century and beyond.",
+        "mastery": "Synthesize theme, voice, and historical context in a short analysis."
+      }
+    ]
+  },
+  {
+    "id": "EL004",
+    "code": "EL004",
+    "name": "English 12",
+    "credits": 1.0,
+    "modules": [
+      {
+        "name": "Purpose and audience",
+        "learn": "Match tone, detail, evidence, and organization to a specific audience and purpose.",
+        "mastery": "Explain why a piece is written the way it is."
+      },
+      {
+        "name": "Argument",
+        "learn": "Create an arguable thesis, use evidence, address counterarguments, and reason clearly.",
+        "mastery": "Draft a structured persuasive essay."
+      },
+      {
+        "name": "Informative writing",
+        "learn": "Explain a topic accurately with definitions, examples, comparison, cause/effect, and source support.",
+        "mastery": "Teach a reader without slipping into unsupported opinion."
+      },
+      {
+        "name": "Narrative",
+        "learn": "Use scene, detail, pacing, reflection, and structure to create meaning.",
+        "mastery": "Write a focused narrative rather than a chronological data dump."
+      },
+      {
+        "name": "Research and source use",
+        "learn": "Search, evaluate sources, paraphrase accurately, quote selectively, and document sources.",
+        "mastery": "Integrate outside information without plagiarism."
+      },
+      {
+        "name": "Revision and editing",
+        "learn": "Revise ideas and organization before polishing sentences and mechanics.",
+        "mastery": "Perform separate content and proofreading passes."
+      }
+    ]
+  },
+  {
+    "id": "MT001",
+    "code": "MT001",
+    "name": "Pre-Algebra",
+    "credits": 0.5,
+    "modules": [
+      {
+        "name": "Integers and order of operations",
+        "learn": "Operate with positive/negative numbers and apply grouping and operation order.",
+        "mastery": "Compute multi-step numerical expressions accurately."
+      },
+      {
+        "name": "Fractions and decimals",
+        "learn": "Convert, compare, add, subtract, multiply, and divide rational numbers.",
+        "mastery": "Move between fractions, decimals, and percents."
+      },
+      {
+        "name": "Expressions",
+        "learn": "Use variables, evaluate expressions, combine like terms, and apply the distributive property.",
+        "mastery": "Simplify an algebraic expression correctly."
+      },
+      {
+        "name": "Equations and inequalities",
+        "learn": "Use inverse operations and preserve equality/inequality relationships.",
+        "mastery": "Solve and check one- and two-step problems."
+      },
+      {
+        "name": "Ratios and proportions",
+        "learn": "Use unit rates, proportions, scale, and dimensional reasoning.",
+        "mastery": "Solve a proportion and explain what the ratio means."
+      },
+      {
+        "name": "Percents",
+        "learn": "Find percent, part, whole, percent change, discounts, tax, and tip.",
+        "mastery": "Translate a real situation into a percent equation."
+      }
+    ]
+  },
+  {
+    "id": "MT002",
+    "code": "MT002",
+    "name": "Algebra I",
+    "credits": 1.0,
+    "modules": [
+      {
+        "name": "Linear equations",
+        "learn": "Solve multi-step equations, literal equations, and equations with variables on both sides.",
+        "mastery": "Solve and verify linear equations."
+      },
+      {
+        "name": "Inequalities",
+        "learn": "Solve, graph, and interpret inequalities and compound inequalities.",
+        "mastery": "Represent a solution set on a number line."
+      },
+      {
+        "name": "Coordinate graphing",
+        "learn": "Use slope, intercepts, and forms of linear equations.",
+        "mastery": "Graph a line and write its equation."
+      },
+      {
+        "name": "Functions",
+        "learn": "Understand input/output, function notation, domain, range, and rate of change.",
+        "mastery": "Evaluate and interpret a function."
+      },
+      {
+        "name": "Systems and patterns",
+        "learn": "Solve systems by graphing/substitution/elimination and recognize sequences.",
+        "mastery": "Choose an efficient method and check the solution."
+      },
+      {
+        "name": "Exponents and nonlinear functions",
+        "learn": "Apply exponent rules and distinguish linear from exponential patterns.",
+        "mastery": "Model growth/decay with an exponential expression."
+      },
+      {
+        "name": "Polynomials and quadratics",
+        "learn": "Operate on polynomials, factor simple expressions, and solve basic quadratic equations.",
+        "mastery": "Connect roots, factors, and graphs."
+      }
+    ]
+  },
+  {
+    "id": "MT003",
+    "code": "MT003",
+    "name": "Algebra II",
+    "credits": 0.5,
+    "modules": [
+      {
+        "name": "Linear and literal equations",
+        "learn": "Rearrange formulas and solve equations involving multiple variables.",
+        "mastery": "Isolate any requested variable using legal algebraic steps."
+      },
+      {
+        "name": "Function operations",
+        "learn": "Add, subtract, multiply, divide, and compose functions.",
+        "mastery": "Evaluate a composition such as f(g(x))."
+      },
+      {
+        "name": "Absolute value and piecewise behavior",
+        "learn": "Solve absolute-value equations/inequalities and interpret distance.",
+        "mastery": "Translate |x-a| into distance language."
+      },
+      {
+        "name": "Inverses and symmetry",
+        "learn": "Find inverses and understand reflection across y=x.",
+        "mastery": "Check inverse functions by composition."
+      },
+      {
+        "name": "Quadratics and complex numbers",
+        "learn": "Use factoring, completing the square, quadratic formula, and i for negative square roots.",
+        "mastery": "Solve quadratics with real or complex solutions."
+      },
+      {
+        "name": "Polynomials and rational functions",
+        "learn": "Analyze zeros, factors, restrictions, asymptotes, and simplified rational expressions.",
+        "mastery": "State domain restrictions before simplifying."
+      }
+    ]
+  },
+  {
+    "id": "MT004",
+    "code": "MT004",
+    "name": "Geometry",
+    "credits": 1.0,
+    "modules": [
+      {
+        "name": "Foundations and proof",
+        "learn": "Use points, lines, planes, postulates, definitions, conditional statements, and deductive reasoning.",
+        "mastery": "Write a short logical argument from given facts."
+      },
+      {
+        "name": "Angles and parallel lines",
+        "learn": "Use angle relationships, transversals, linear pairs, and vertical angles.",
+        "mastery": "Find unknown measures and justify each relationship."
+      },
+      {
+        "name": "Triangles",
+        "learn": "Use congruence, similarity, triangle sum, special triangles, and Pythagorean relationships.",
+        "mastery": "Select a valid congruence/similarity criterion."
+      },
+      {
+        "name": "Polygons",
+        "learn": "Analyze quadrilaterals and angle sums.",
+        "mastery": "Use properties of special quadrilaterals without assuming unmarked facts."
+      },
+      {
+        "name": "Circles",
+        "learn": "Work with radius, diameter, chords, arcs, central/inscribed angles, circumference, and area.",
+        "mastery": "Connect angle and arc measures correctly."
+      },
+      {
+        "name": "Coordinate and measurement geometry",
+        "learn": "Use distance, midpoint, slope, perimeter, area, surface area, and volume.",
+        "mastery": "Choose and apply the correct formula with units."
+      }
+    ]
+  },
+  {
+    "id": "SN001",
+    "code": "SN001",
+    "name": "Earth & Space Science",
+    "credits": 1.0,
+    "modules": [
+      {
+        "name": "Universe and stars",
+        "learn": "Study scale, expansion, galaxies, stars, stellar life cycles, and light as evidence.",
+        "mastery": "Explain how scientists infer properties of distant objects."
+      },
+      {
+        "name": "Sun, solar system, and gravity",
+        "learn": "Compare planets and small bodies and use gravity to explain orbital motion.",
+        "mastery": "Connect mass, distance, and gravitational effects conceptually."
+      },
+      {
+        "name": "Earth history",
+        "learn": "Use geologic time, relative/absolute dating, fossils, and evidence of change.",
+        "mastery": "Place events in relative sequence from rock evidence."
+      },
+      {
+        "name": "Minerals, rocks, and plate tectonics",
+        "learn": "Identify rock-cycle processes and link plate boundaries to geologic activity.",
+        "mastery": "Predict common features at convergent, divergent, and transform boundaries."
+      },
+      {
+        "name": "Weathering, erosion, and surface processes",
+        "learn": "Distinguish breakdown from transport and examine water/wind/ice effects.",
+        "mastery": "Explain how landscapes change over time."
+      },
+      {
+        "name": "Atmosphere, weather, and climate",
+        "learn": "Analyze energy transfer, air masses, fronts, weather variables, and long-term climate patterns.",
+        "mastery": "Distinguish daily weather from climate."
+      },
+      {
+        "name": "Energy resources",
+        "learn": "Compare renewable and nonrenewable resources, tradeoffs, and environmental effects.",
+        "mastery": "Evaluate an energy option using more than one criterion."
+      }
+    ]
+  },
+  {
+    "id": "SN002",
+    "code": "SN002",
+    "name": "Biology",
+    "credits": 1.0,
+    "modules": [
+      {
+        "name": "Chemistry of life",
+        "learn": "Understand water and major biological macromolecules: carbohydrates, lipids, proteins, and nucleic acids.",
+        "mastery": "Match each major molecule class to major functions."
+      },
+      {
+        "name": "Cells",
+        "learn": "Compare prokaryotic/eukaryotic and plant/animal cells; study organelles and membranes.",
+        "mastery": "Explain how structure supports cell function."
+      },
+      {
+        "name": "Energy in cells",
+        "learn": "Understand photosynthesis, cellular respiration, ATP, and matter/energy flow.",
+        "mastery": "Trace where energy enters and is transformed."
+      },
+      {
+        "name": "Cell division",
+        "learn": "Compare mitosis and meiosis and connect them to growth, repair, and reproduction.",
+        "mastery": "Explain why meiosis creates genetic variation."
+      },
+      {
+        "name": "DNA and protein synthesis",
+        "learn": "Study DNA structure, replication, transcription, translation, and mutation.",
+        "mastery": "Describe information flow from DNA to protein."
+      },
+      {
+        "name": "Genetics",
+        "learn": "Use alleles, genotype/phenotype, Punnett squares, pedigrees, and probability.",
+        "mastery": "Predict simple inheritance outcomes and state limits of the model."
+      },
+      {
+        "name": "Evolution and ecology bridge",
+        "learn": "Connect variation, natural selection, populations, and environmental pressures.",
+        "mastery": "Explain natural selection without implying organisms choose adaptations."
+      }
+    ]
+  },
+  {
+    "id": "SN003",
+    "code": "SN003",
+    "name": "Physical Science",
+    "credits": 0.5,
+    "modules": [
+      {
+        "name": "Matter and atoms",
+        "learn": "Describe states/properties of matter, atoms, elements, compounds, and mixtures.",
+        "mastery": "Classify examples correctly."
+      },
+      {
+        "name": "Chemical reactions",
+        "learn": "Recognize reactants/products, conservation of matter, and common signs of reaction.",
+        "mastery": "Interpret a simple chemical equation conceptually."
+      },
+      {
+        "name": "Solutions",
+        "learn": "Understand solute, solvent, concentration, dissolving, and factors affecting solubility.",
+        "mastery": "Describe how a solution differs from a compound."
+      },
+      {
+        "name": "Motion",
+        "learn": "Use position, distance, displacement, speed, velocity, and acceleration.",
+        "mastery": "Choose the correct quantity and units for a motion problem."
+      },
+      {
+        "name": "Forces",
+        "learn": "Use Newtonian ideas of net force, inertia, action/reaction, mass, and acceleration.",
+        "mastery": "Predict motion from balanced or unbalanced forces."
+      }
+    ]
+  },
+  {
+    "id": "SN006",
+    "code": "SN006",
+    "name": "Environmental Science",
+    "credits": 0.5,
+    "modules": [
+      {
+        "name": "Biosphere and ecosystems",
+        "learn": "Study levels of organization, habitats, niches, populations, communities, and ecosystems.",
+        "mastery": "Place an example at the correct ecological level."
+      },
+      {
+        "name": "Energy and matter",
+        "learn": "Use food chains/webs, trophic levels, and water/carbon/nitrogen cycles.",
+        "mastery": "Trace energy and matter differently through an ecosystem."
+      },
+      {
+        "name": "Population ecology",
+        "learn": "Examine limiting factors, carrying capacity, growth, competition, and predation.",
+        "mastery": "Explain why growth cannot remain exponential indefinitely."
+      },
+      {
+        "name": "Biodiversity",
+        "learn": "Understand genetic/species/ecosystem diversity, ecosystem services, and threats.",
+        "mastery": "Explain why biodiversity has ecological value."
+      },
+      {
+        "name": "Land and resource use",
+        "learn": "Compare agriculture, forestry, mining, urbanization, and conservation strategies.",
+        "mastery": "Identify tradeoffs rather than one-sided labels."
+      },
+      {
+        "name": "Pollution and sustainability",
+        "learn": "Study air/water/soil pollution, waste, mitigation, and sustainable resource decisions.",
+        "mastery": "Evaluate a proposed solution using evidence and tradeoffs."
+      }
+    ]
+  },
+  {
+    "id": "SS005",
+    "code": "SS005",
+    "name": "U.S. History",
+    "credits": 1.0,
+    "modules": [
+      {
+        "name": "Reconstruction",
+        "learn": "Examine reunification, constitutional amendments, contested citizenship, and postwar political/economic change.",
+        "mastery": "Explain competing goals and outcomes using evidence."
+      },
+      {
+        "name": "Industrialization and urbanization",
+        "learn": "Study technology, corporations, labor, migration, cities, reform, and inequality.",
+        "mastery": "Connect industrial growth to both opportunities and conflicts."
+      },
+      {
+        "name": "Expansion and imperialism",
+        "learn": "Analyze continental expansion, overseas power, Native displacement, and debates over U.S. expansion.",
+        "mastery": "Compare arguments and affected groups rather than using a single storyline."
+      },
+      {
+        "name": "World War I and the interwar era",
+        "learn": "Study U.S. entry, mobilization, social change, the 1920s, and causes of economic crisis.",
+        "mastery": "Separate long-term conditions from immediate triggers."
+      },
+      {
+        "name": "Great Depression and New Deal",
+        "learn": "Examine unemployment, banking failure, government responses, and debates over federal power.",
+        "mastery": "Identify specific programs/policies and the problems they targeted."
+      },
+      {
+        "name": "World War II",
+        "learn": "Study causes, mobilization, major theaters, home-front change, the Holocaust, and war’s end.",
+        "mastery": "Connect global conflict to domestic consequences."
+      },
+      {
+        "name": "Cold War",
+        "learn": "Analyze containment, alliances, proxy conflicts, nuclear competition, and domestic effects.",
+        "mastery": "Distinguish ideology, strategy, and specific events."
+      },
+      {
+        "name": "Civil rights and contemporary change",
+        "learn": "Study movements for legal and social equality and changing political, economic, and cultural life.",
+        "mastery": "Use primary/secondary evidence to compare continuity and change."
+      }
+    ]
+  },
+  {
+    "id": "SS004",
+    "code": "SS004",
+    "name": "Geography",
+    "credits": 0.5,
+    "modules": [
+      {
+        "name": "Geographic tools",
+        "learn": "Use latitude/longitude, scale, projections, thematic maps, GIS concepts, and spatial patterns.",
+        "mastery": "Read a map critically instead of treating it as neutral decoration."
+      },
+      {
+        "name": "Physical systems",
+        "learn": "Study landforms, climate, water, ecosystems, and hazards.",
+        "mastery": "Explain how physical conditions shape possibilities without determining human choices."
+      },
+      {
+        "name": "Population and culture",
+        "learn": "Study migration, population distribution, language, religion, urbanization, and cultural diffusion.",
+        "mastery": "Explain a spatial pattern with more than one factor."
+      },
+      {
+        "name": "Economic geography",
+        "learn": "Examine resources, agriculture, industry, trade, development, and globalization.",
+        "mastery": "Connect location to production and exchange."
+      },
+      {
+        "name": "World regions",
+        "learn": "Apply the tools above to the Americas, Africa, Europe, the Middle East, Asia, and Oceania.",
+        "mastery": "Compare regions without stereotyping enormous populations."
+      }
+    ]
+  },
+  {
+    "id": "SS006",
+    "code": "SS006",
+    "name": "World History",
+    "credits": 0.5,
+    "modules": [
+      {
+        "name": "Renaissance",
+        "learn": "Study humanism, art, scholarship, urban wealth, and revival of classical learning.",
+        "mastery": "Explain why the Renaissance developed differently across places."
+      },
+      {
+        "name": "Reformation",
+        "learn": "Study criticism of the Church, printing, religious reform, political power, and conflict.",
+        "mastery": "Connect religious ideas to political and social effects."
+      },
+      {
+        "name": "Exploration and exchange",
+        "learn": "Examine navigation, trade motives, empire-building, and the Columbian Exchange.",
+        "mastery": "Distinguish exchange, conquest, migration, and coercion."
+      },
+      {
+        "name": "Conquest of the Americas",
+        "learn": "Analyze military, biological, political, and economic factors in conquest and colonization.",
+        "mastery": "Explain outcomes with multiple causes and perspectives."
+      },
+      {
+        "name": "Global consequences",
+        "learn": "Connect new trade networks, forced labor/slavery, demographic change, and cultural transformation.",
+        "mastery": "Trace one local event into a wider global system."
+      }
+    ]
+  },
+  {
+    "id": "SS001",
+    "code": "SS001",
+    "name": "Civics",
+    "credits": 0.5,
+    "modules": [
+      {
+        "name": "Government and political ideas",
+        "learn": "Compare democracy, republics, authoritarian systems, rule of law, consent, and Enlightenment influences.",
+        "mastery": "Use precise definitions rather than slogans."
+      },
+      {
+        "name": "Declaration and founding arguments",
+        "learn": "Analyze grievances, natural-rights reasoning, and independence as political argument.",
+        "mastery": "Distinguish an ideal stated in a document from later historical implementation."
+      },
+      {
+        "name": "Constitutional structure",
+        "learn": "Study the Preamble, seven articles, enumerated powers, federalism, and amendment process.",
+        "mastery": "Locate basic powers and principles in the constitutional structure."
+      },
+      {
+        "name": "Three branches",
+        "learn": "Understand Congress, the presidency/executive branch, and federal courts.",
+        "mastery": "Explain separation of powers without claiming the branches never overlap."
+      },
+      {
+        "name": "Checks and balances",
+        "learn": "Study vetoes, appointments, confirmations, judicial review, impeachment, and other checks.",
+        "mastery": "Trace a government action through more than one institution."
+      },
+      {
+        "name": "Rights and participation",
+        "learn": "Study the Bill of Rights, later amendments, citizenship, elections, petition, speech, jury service, and community participation.",
+        "mastery": "Distinguish a constitutional right from a preferred policy outcome."
+      }
+    ]
+  },
+  {
+    "id": "SS003",
+    "code": "SS003",
+    "name": "Economics & Personal Finance",
+    "credits": 1.0,
+    "modules": [
+      {
+        "name": "Scarcity and choice",
+        "learn": "Study resources, opportunity cost, tradeoffs, incentives, and marginal thinking.",
+        "mastery": "Identify the next-best alternative given up by a choice."
+      },
+      {
+        "name": "Markets and competition",
+        "learn": "Use supply, demand, prices, competition, and market structures.",
+        "mastery": "Predict basic effects of a shift in supply or demand."
+      },
+      {
+        "name": "Economic systems",
+        "learn": "Compare how systems answer what, how, and for whom to produce.",
+        "mastery": "Describe mixtures of market and government activity without caricature."
+      },
+      {
+        "name": "Macroeconomics",
+        "learn": "Study GDP, inflation, unemployment, business cycles, fiscal policy, and monetary policy at an introductory level.",
+        "mastery": "Interpret common indicators without assuming one number describes the whole economy."
+      },
+      {
+        "name": "Income and budgeting",
+        "learn": "Read pay information, distinguish gross/net income, build a budget, and plan savings.",
+        "mastery": "Create a balanced spending plan from realistic numbers."
+      },
+      {
+        "name": "Banking, credit, and debt",
+        "learn": "Understand accounts, interest, APR, credit reports/scores, loans, minimum payments, and borrowing cost.",
+        "mastery": "Compare financing options using total cost, not monthly payment alone."
+      },
+      {
+        "name": "Insurance, taxes, and risk",
+        "learn": "Understand basic insurance purpose, deductibles, tax withholding, and risk management.",
+        "mastery": "Explain why transferring risk can be worth a premium."
+      },
+      {
+        "name": "Investing and global economy",
+        "learn": "Study diversification, risk/return, compound growth, trade, exchange, and interdependence.",
+        "mastery": "Distinguish saving from investing and nominal return from guaranteed return."
+      }
+    ]
+  },
+  {
+    "id": "CT001",
+    "code": "CT001",
+    "name": "Introduction to Computer Science",
+    "credits": 0.5,
+    "modules": [
+      {
+        "name": "Computer systems",
+        "learn": "Learn CPU, memory, storage, input/output, networks, and how hardware components cooperate.",
+        "mastery": "Explain the difference between memory and long-term storage."
+      },
+      {
+        "name": "Software and execution",
+        "learn": "Distinguish operating systems, applications, source code, machine instructions, and processes.",
+        "mastery": "Describe how instructions become running behavior."
+      },
+      {
+        "name": "Data representation",
+        "learn": "Study bits/bytes, numbers, text, images, files, and basic data types.",
+        "mastery": "Explain that digital information is encoded, not “naturally” digital."
+      },
+      {
+        "name": "Algorithms",
+        "learn": "Break tasks into precise sequences and evaluate correctness/efficiency informally.",
+        "mastery": "Write a clear step-by-step algorithm."
+      },
+      {
+        "name": "Control structures",
+        "learn": "Use sequence, selection/conditionals, and repetition/loops.",
+        "mastery": "Recognize which control structure matches a problem."
+      },
+      {
+        "name": "Computational thinking",
+        "learn": "Use decomposition, pattern recognition, abstraction, debugging, and testing.",
+        "mastery": "Find and correct a logical error in a simple process."
+      }
+    ]
+  },
+  {
+    "id": "FTXXX-19",
+    "code": "FTXXX",
+    "name": "Fitness Elective A",
+    "credits": 0.5,
+    "modules": [
+      {
+        "name": "Baseline and goals",
+        "learn": "Assess current habits and create realistic activity/wellness goals.",
+        "mastery": "Use specific, measurable behaviors rather than vague intentions."
+      },
+      {
+        "name": "Fitness components",
+        "learn": "Understand cardiorespiratory endurance, strength, muscular endurance, flexibility, and body composition.",
+        "mastery": "Match an activity to the component it develops."
+      },
+      {
+        "name": "Training principles",
+        "learn": "Use frequency, intensity, time, type, progression, specificity, and recovery.",
+        "mastery": "Adjust a simple plan safely and gradually."
+      },
+      {
+        "name": "Safety and injury prevention",
+        "learn": "Use warm-ups, technique, hydration, recovery, and appropriate progression.",
+        "mastery": "Recognize when pain or symptoms mean stop and seek qualified guidance."
+      },
+      {
+        "name": "Lifetime activity",
+        "learn": "Choose enjoyable activities that can be maintained across changing schedules and ages.",
+        "mastery": "Build a plan around adherence rather than punishment."
+      }
+    ]
+  },
+  {
+    "id": "FTXXX-20",
+    "code": "FTXXX",
+    "name": "Fitness Elective B",
+    "credits": 0.5,
+    "modules": [
+      {
+        "name": "Health behavior",
+        "learn": "Study habits, cues, rewards, motivation, and realistic behavior change.",
+        "mastery": "Design a behavior goal that can survive an imperfect week."
+      },
+      {
+        "name": "Nutrition basics",
+        "learn": "Understand energy, macronutrients, micronutrients, hydration, food labels, and balanced eating patterns.",
+        "mastery": "Interpret basic nutrition information without fad-diet logic."
+      },
+      {
+        "name": "Stress and recovery",
+        "learn": "Study stress responses, sleep, coping, and recovery practices.",
+        "mastery": "Identify constructive coping options and when outside support is appropriate."
+      },
+      {
+        "name": "Substance and risk awareness",
+        "learn": "Review effects and risks of alcohol, nicotine/tobacco, and other drugs in a health-education context.",
+        "mastery": "Separate factual risk information from myths or peer claims."
+      },
+      {
+        "name": "Lifetime wellness",
+        "learn": "Integrate activity, nutrition, sleep, relationships, and preventive habits.",
+        "mastery": "Create a realistic maintenance plan."
+      }
+    ]
+  },
+  {
+    "id": "EL008",
+    "code": "EL008",
+    "name": "Introduction to Writing",
+    "credits": 0.5,
+    "modules": [
+      {
+        "name": "Sentence and paragraph basics",
+        "learn": "Write complete sentences and focused paragraphs with topic sentences and supporting details.",
+        "mastery": "Identify fragments, run-ons, and off-topic sentences."
+      },
+      {
+        "name": "Writing process",
+        "learn": "Plan, draft, revise, edit, and proofread in distinct passes.",
+        "mastery": "Use an outline to reduce blank-page paralysis."
+      },
+      {
+        "name": "Evaluative writing",
+        "learn": "Set criteria and judge a subject consistently using evidence.",
+        "mastery": "Support an evaluation with stated standards."
+      },
+      {
+        "name": "Reflective writing",
+        "learn": "Connect an experience to insight rather than merely narrating events.",
+        "mastery": "Explain what changed in your understanding."
+      },
+      {
+        "name": "Argument",
+        "learn": "State a claim, use evidence, explain reasoning, and address another viewpoint.",
+        "mastery": "Draft a coherent short argument."
+      }
+    ]
+  },
+  {
+    "id": "HU001",
+    "code": "HU001",
+    "name": "Sociology",
+    "credits": 0.5,
+    "modules": [
+      {
+        "name": "Sociological perspective",
+        "learn": "Distinguish individual biography from broader social patterns and institutions.",
+        "mastery": "Ask how social structure affects choices without erasing individual agency."
+      },
+      {
+        "name": "Culture",
+        "learn": "Study norms, values, symbols, language, subcultures, and cultural change.",
+        "mastery": "Distinguish norms from laws and values."
+      },
+      {
+        "name": "Socialization",
+        "learn": "Examine family, peers, school, media, and life-course development.",
+        "mastery": "Explain how people learn social expectations."
+      },
+      {
+        "name": "Groups and institutions",
+        "learn": "Study roles, status, organizations, family, education, economy, religion, and government as institutions.",
+        "mastery": "Analyze one institution by function and conflict."
+      },
+      {
+        "name": "Deviance and social control",
+        "learn": "Study norms, sanctions, labeling, crime, and formal/informal control.",
+        "mastery": "Explain how definitions of deviance vary across contexts."
+      },
+      {
+        "name": "Stratification",
+        "learn": "Study class, inequality, mobility, and intersecting social categories using evidence.",
+        "mastery": "Separate empirical patterns from stereotypes and moral judgments."
+      }
+    ]
+  },
+  {
+    "id": "AH001",
+    "code": "AH001",
+    "name": "Art History I",
+    "credits": 0.5,
+    "modules": [
+      {
+        "name": "How to look at art",
+        "learn": "Use subject, composition, line, color, light, space, scale, material, and context.",
+        "mastery": "Describe before interpreting."
+      },
+      {
+        "name": "Medieval art",
+        "learn": "Study religious functions, manuscripts, mosaics, Romanesque/Gothic architecture, and symbolism.",
+        "mastery": "Connect form to worship, institutions, and available technology."
+      },
+      {
+        "name": "Early Renaissance",
+        "learn": "Examine naturalism, perspective, humanism, classical influence, and changing patronage.",
+        "mastery": "Identify evidence of spatial and anatomical experimentation."
+      },
+      {
+        "name": "High Renaissance",
+        "learn": "Study balance, idealization, monumental composition, and major artistic centers.",
+        "mastery": "Compare formal choices rather than memorizing names alone."
+      },
+      {
+        "name": "Northern Renaissance",
+        "learn": "Study oil technique, detail, symbolism, print culture, and regional differences.",
+        "mastery": "Compare Italian and Northern approaches without treating either as a single style."
+      },
+      {
+        "name": "Baroque",
+        "learn": "Examine drama, movement, contrast, theatrical space, politics, religion, and patronage.",
+        "mastery": "Explain how visual choices direct attention and emotion."
+      }
+    ]
+  },
+  {
+    "id": "PS001",
+    "code": "PS001",
+    "name": "Psychology",
+    "credits": 1.0,
+    "modules": [
+      {
+        "name": "Psychology as a science",
+        "learn": "Study major perspectives, research questions, variables, experiments, correlations, ethics, and limits.",
+        "mastery": "Distinguish correlation from causation and identify basic research designs."
+      },
+      {
+        "name": "Biological bases",
+        "learn": "Understand neurons, nervous/endocrine systems, brain regions, genetics, and environment.",
+        "mastery": "Avoid one-to-one “brain area equals behavior” oversimplifications."
+      },
+      {
+        "name": "Development",
+        "learn": "Study physical, cognitive, social, and emotional change across the lifespan.",
+        "mastery": "Compare continuity and stage-based ideas cautiously."
+      },
+      {
+        "name": "Learning",
+        "learn": "Study classical conditioning, operant conditioning, observational learning, reinforcement, and punishment.",
+        "mastery": "Identify the consequence and its effect on behavior."
+      },
+      {
+        "name": "Consciousness and sleep",
+        "learn": "Explore attention, sleep cycles, dreams, substances, and altered states at an introductory level.",
+        "mastery": "Use evidence rather than pop-psychology claims."
+      },
+      {
+        "name": "Motivation and emotion",
+        "learn": "Study drives, incentives, goals, emotion theories, and stress.",
+        "mastery": "Apply multiple explanations to behavior."
+      },
+      {
+        "name": "Memory and cognition",
+        "learn": "Study encoding, storage, retrieval, forgetting, bias, problem solving, and intelligence.",
+        "mastery": "Use strategies grounded in retrieval and spacing."
+      },
+      {
+        "name": "Personality",
+        "learn": "Compare trait, psychodynamic, humanistic, social-cognitive, and biological perspectives.",
+        "mastery": "Separate personality descriptions from moral judgment."
+      },
+      {
+        "name": "Mental health",
+        "learn": "Study broad categories of psychological disorders, impairment, stigma, and evidence-based treatment principles.",
+        "mastery": "Use diagnostic concepts cautiously and avoid armchair diagnosis."
+      }
+    ]
+  },
+  {
+    "id": "SP001",
+    "code": "SP001",
+    "name": "Spanish I",
+    "credits": 1.0,
+    "modules": [
+      {
+        "name": "Sounds, greetings, and courtesy",
+        "learn": "Practice pronunciation, greetings, introductions, subject pronouns, and polite expressions.",
+        "mastery": "Introduce yourself and exchange basic information."
+      },
+      {
+        "name": "Numbers, dates, time, colors",
+        "learn": "Use numbers, dates, days, time, colors, and simple adjective agreement.",
+        "mastery": "Give basic time/date and describe an object."
+      },
+      {
+        "name": "People and family",
+        "learn": "Use ser, tener, possessives, family vocabulary, and physical/personality descriptions.",
+        "mastery": "Describe family relationships in simple sentences."
+      },
+      {
+        "name": "Daily life and hobbies",
+        "learn": "Use regular present-tense verbs and common irregulars to discuss activities and preferences.",
+        "mastery": "Make and answer simple present-tense questions."
+      },
+      {
+        "name": "Food and shopping",
+        "learn": "Use food, quantities, prices, gustar-type patterns, and requests.",
+        "mastery": "Handle a basic restaurant/store exchange."
+      },
+      {
+        "name": "Weather, places, and directions",
+        "learn": "Use estar/hay, location words, weather expressions, and directions.",
+        "mastery": "Ask where something is and follow simple directions."
+      },
+      {
+        "name": "Body, professions, clothing, transportation",
+        "learn": "Expand practical vocabulary and adjective/noun agreement.",
+        "mastery": "Produce short connected descriptions."
+      },
+      {
+        "name": "Sports and vacations",
+        "learn": "Combine familiar structures to talk about plans, preferences, and travel.",
+        "mastery": "Sustain a short beginner conversation using memorized and original phrases."
+      }
+    ]
+  },
+  {
+    "id": "CO001",
+    "code": "CO001",
+    "name": "Introduction to Speech",
+    "credits": 0.5,
+    "modules": [
+      {
+        "name": "Communication basics",
+        "learn": "Understand speaker, message, audience, channel, feedback, context, and noise.",
+        "mastery": "Identify what can interfere with a message."
+      },
+      {
+        "name": "Audience and purpose",
+        "learn": "Analyze what the audience knows, values, needs, and expects.",
+        "mastery": "Adapt examples and explanations to the audience."
+      },
+      {
+        "name": "Research and support",
+        "learn": "Use credible sources, examples, statistics, definitions, and testimony.",
+        "mastery": "Choose evidence that actually supports the point."
+      },
+      {
+        "name": "Organization",
+        "learn": "Build introductions, previews, main points, transitions, conclusions, and signposts.",
+        "mastery": "Create a speaking outline with a clear structure."
+      },
+      {
+        "name": "Informative speaking",
+        "learn": "Explain without turning the speech into a disguised argument.",
+        "mastery": "Teach a topic in a logical sequence."
+      },
+      {
+        "name": "Persuasive speaking",
+        "learn": "Use claims, evidence, reasoning, audience concerns, and ethical appeals.",
+        "mastery": "Make a focused persuasive case without manipulation."
+      },
+      {
+        "name": "Delivery",
+        "learn": "Practice voice, pace, pause, eye contact, movement, notes, and visual aids.",
+        "mastery": "Deliver from an outline rather than reading a manuscript unless required."
+      },
+      {
+        "name": "Managing anxiety",
+        "learn": "Use preparation, rehearsal, realistic expectations, breathing, and gradual exposure.",
+        "mastery": "Treat nerves as manageable arousal, not proof of failure."
+      }
+    ]
+  },
+  {
+    "id": "ELEC",
+    "code": "ELEC",
+    "name": "Additional Electives",
+    "credits": 4.5,
+    "modules": []
+  }
+]

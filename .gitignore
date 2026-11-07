@@ -1,0 +1,26 @@
+# Local student data, tokens, and server configuration
+.env
+.env.*
+!.env.example
+**/.env
+**/.env.*
+!**/.env.example
+**/node_modules/
+**/build/
+**/.gradle/
+**/.idea/
+**/local.properties
+**/*.keystore
+**/*.jks
+**/*.p12
+**/*.mobileprovision
+**/DerivedData/
+**/xcuserdata/
+**/.DS_Store
+**/data/
+**/evidence/
+*.db
+*.db-*
+*.sqlite
+*.sqlite-*
+*.log
