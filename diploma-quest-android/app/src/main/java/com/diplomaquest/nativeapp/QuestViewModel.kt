@@ -1,0 +1,105 @@
+package com.diplomaquest.nativeapp
+
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import android.os.SystemClock
+import android.net.Uri
+import org.json.JSONObject
+
+class QuestViewModel(app: Application) : AndroidViewModel(app) {
+    val api = QuestApi(app)
+    var state by androidx.compose.runtime.mutableStateOf(JSONObject())
+        private set
+    var error by androidx.compose.runtime.mutableStateOf("")
+    var working by androidx.compose.runtime.mutableStateOf(false)
+        private set
+    var toast by androidx.compose.runtime.mutableStateOf("")
+        private set
+    // Elapsed realtime cannot be advanced by adjusting the device wall clock.
+    // This is UX-level validation only: server-side attestations will be required for anti-abuse.
+    var focusStartElapsedMs by androidx.compose.runtime.mutableStateOf<Long?>(null)
+        private set
+    var focusReady by androidx.compose.runtime.mutableStateOf(false)
+        private set
+    fun startFocus() { focusStartElapsedMs = SystemClock.elapsedRealtime(); focusReady = false }
+    fun cancelFocus() { focusStartElapsedMs = null; focusReady = false }
+    fun focusRemainingMs(): Long {
+        val start = focusStartElapsedMs ?: return 25L * 60 * 1000
+        return (25L * 60 * 1000 - (SystemClock.elapsedRealtime() - start)).coerceAtLeast(0)
+    }
+    fun updateFocus() { focusReady = focusStartElapsedMs != null && focusRemainingMs() == 0L }
+    fun finishFocus() {
+        if (!focusReady || working) return
+        runOperation({
+            api.action("focus").also { cancelFocus() }
+            api.call("bootstrap")
+        }, "Focus session recorded")
+    }
+    fun setNotice(message: String) { toast = message }
+    fun showError(message: String) { error = message }
+    fun importCsv(uri: Uri, onLoaded: (String) -> Unit) {
+        viewModelScope.launch {
+            working = true; error = ""
+            try {
+                val csv = withContext(Dispatchers.IO) {
+                    getApplication<Application>().contentResolver.openInputStream(uri)?.use { input ->
+                        val output = java.io.ByteArrayOutputStream()
+                        val chunk = ByteArray(8192)
+                        while (true) {
+                            val count = input.read(chunk)
+                            if (count == -1) break
+                            output.write(chunk, 0, count)
+                            if (output.size() > 120_000) throw IllegalArgumentException("CSV exceeds 120 KB")
+                        }
+                        output.toString("UTF-8")
+                    } ?: throw IllegalArgumentException("Unable to read CSV")
+                }
+                onLoaded(csv)
+            } catch (e: Exception) { error = e.message ?: "Could not read CSV" }
+            finally { working = false }
+        }
+    }
+    val configured get() = api.baseUrl.isNotEmpty()
+    val authenticated get() = state.optBoolean("authenticated")
+    val initialized get() = state.optBoolean("initialized")
+    val master get() = state.optJSONObject("user")?.optString("role") == "master"
+
+    init { if (configured) refresh() }
+
+    fun clearToast() { toast = "" }
+    fun changeServer(url: String) { runOperation({ api.configure(url); api.call("bootstrap") }, "Server connected") }
+    fun refresh() = runOperation({ api.call("bootstrap") })
+    fun execute(path: String, payload: JSONObject = JSONObject(), message: String = "Saved") {
+        runOperation({ val result = api.action(path, payload); toast = if (path == "weekly") result.optString("prize", message) else message; api.call("bootstrap") })
+    }
+    fun upload(uri: android.net.Uri, course: String, status: String, grade: String) {
+        runOperation({ api.uploadEvidence(uri, course, status, grade); api.call("bootstrap") }, "Evidence pending review")
+    }
+    fun request(path: String, payload: JSONObject = JSONObject(), onResult: (JSONObject) -> Unit) {
+        viewModelScope.launch {
+            if (working) return@launch
+            working = true; error = ""
+            try { onResult(api.action(path, payload)) }
+            catch(e: Exception) { error = e.message ?: "Request failed" }
+            finally { working = false }
+        }
+    }
+    private fun runOperation(block: suspend () -> JSONObject, success: String = "") {
+        viewModelScope.launch {
+            if (working) return@launch
+            working = true; error = ""
+            try { state = block(); if (success.isNotBlank()) toast = success }
+            catch(e: Exception) { error = e.message ?: "Request failed" }
+            finally { working = false }
+        }
+    }
+}
+
+fun JSONObject?.string(key: String, fallback: String = ""): String = this?.optString(key, fallback) ?: fallback
+fun JSONObject?.int(key: String): Int = this?.optInt(key) ?: 0
+fun org.json.JSONArray?.objects(): List<JSONObject> = (0 until (this?.length() ?: 0)).mapNotNull { this?.optJSONObject(it) }
+fun payload(vararg args: Pair<String, Any>): JSONObject = JSONObject().apply { args.forEach { (k,v) -> put(k,v) } }

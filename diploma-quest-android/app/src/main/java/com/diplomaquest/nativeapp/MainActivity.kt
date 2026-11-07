@@ -1,0 +1,348 @@
+package com.diplomaquest.nativeapp
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.viewmodel.compose.viewModel
+import org.json.JSONObject
+import kotlinx.coroutines.delay
+
+private val bg = Color(0xFF0B1022)
+private val panel = Color(0xFF171D38)
+private val bright = Color(0xFF9D81FF)
+private val gold = Color(0xFFFFD37A)
+private val muted = Color(0xFFA9B5D8)
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContent {
+            val vm: QuestViewModel = viewModel()
+            MaterialTheme(colorScheme = darkColorScheme(primary = bright, secondary = gold, background = bg, surface = panel)) {
+                QuestApp(vm)
+            }
+        }
+    }
+}
+
+@Composable private fun QuestApp(vm: QuestViewModel) {
+    var tab by remember { mutableStateOf("Home") }
+    var showServerSettings by remember { mutableStateOf(false) }
+    var eggTaps by remember { mutableIntStateOf(0) }
+    var eggOpen by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxSize().background(bg)) {
+        Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("✦ DIPLOMA QUEST", color = gold, fontWeight = FontWeight.Black, fontSize = 19.sp, modifier = Modifier.weight(1f))
+            if (vm.configured) {
+                TextButton(onClick = { showServerSettings = !showServerSettings }) { Text("Server") }
+                TextButton(enabled = !vm.working, onClick = { vm.refresh() }) { Text("↻ Sync") }
+            }
+        }
+        if (vm.error.isNotEmpty()) Text(vm.error, Modifier.fillMaxWidth().padding(horizontal = 16.dp), color = Color(0xFFFF9999))
+        if (vm.working) LinearProgressIndicator(Modifier.fillMaxWidth())
+        if (!vm.configured || showServerSettings) Configure(vm)
+        else if (!vm.authenticated) Login(vm)
+        else {
+            Box(Modifier.weight(1f)) {
+                when(tab) {
+                    "Home" -> HomeScreen(vm) { eggTaps++; if (eggTaps >= 7) { eggOpen = true; eggTaps = 0 } }
+                    "Worlds" -> WorldsScreen(vm)
+                    "Quests" -> QuestsScreen(vm)
+                    "Rewards" -> RewardsScreen(vm)
+                    "Records" -> RecordsScreen(vm)
+                    "Master" -> MasterScreen(vm)
+                }
+            }
+            val tabs = if (vm.master) listOf("Home","Worlds","Rewards","Records","Master") else listOf("Home","Worlds","Quests","Rewards","Records")
+            NavigationBar(containerColor = panel) {
+                tabs.forEach { item -> NavigationBarItem(
+                    selected = tab == item,
+                    onClick = { tab = item },
+                    icon = { Icon(when(item) {
+                        "Home" -> Icons.Default.Home
+                        "Worlds" -> Icons.Default.Map
+                        "Quests" -> Icons.Default.Bolt
+                        "Rewards" -> Icons.Default.CardGiftcard
+                        "Records" -> Icons.Default.Verified
+                        else -> Icons.Default.AdminPanelSettings
+                    }, contentDescription = item) },
+                    label = { Text(item, maxLines = 1) }) }
+            }
+        }
+    }
+    if (vm.toast.isNotBlank()) AlertDialog(onDismissRequest = { vm.clearToast() }, title = { Text("Quest updated") }, text = { Text(vm.toast) }, confirmButton = { TextButton(onClick = vm::clearToast) { Text("Continue") } })
+    if (eggOpen) AlertDialog(onDismissRequest = { eggOpen = false }, title = { Text("A hidden achievement ✨") }, text = { Text("CONCEALED_EGG_PHRASE", fontSize = 23.sp, fontWeight = FontWeight.Bold, color = gold) }, confirmButton = { TextButton(onClick = { eggOpen = false }) { Text("♥") } })
+}
+
+@Composable private fun Configure(vm: QuestViewModel) {
+    var url by remember { mutableStateOf(vm.api.baseUrl) }
+    LazyColumn(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        item { Header("CONNECT TO QUEST SERVER", "Enter the HTTPS address for your shared web + iOS + Android server.") }
+        item { OutlinedTextField(url, { url = it }, label = { Text("HTTPS origin") }, singleLine = true, modifier = Modifier.fillMaxWidth(), placeholder = { Text("https://quest.example.com") }) }
+        item { Button(enabled = !vm.working, onClick = { vm.changeServer(url) }, modifier = Modifier.fillMaxWidth()) { Text("Connect securely") } }
+        if (vm.configured) item { Text("To return to your quest after connecting, tap Server in the top bar.", color = muted) }
+        item { Text("Android intentionally rejects plain HTTP, including emulator traffic. USCI credentials are never entered here.", color = muted) }
+    }
+}
+
+@Composable private fun Login(vm: QuestViewModel) {
+    var username by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var invite by remember { mutableStateOf("") }
+    var nickname by remember { mutableStateOf("") }
+    var register by remember { mutableStateOf(false) }
+    LazyColumn(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item { Header(if (vm.initialized) "ENTER THE GUILD" else "CREATE GAME MASTER", "Your progress and rewards live on the shared server.") }
+        item { OutlinedTextField(username, { username = it }, label = { Text("Username") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
+        item { OutlinedTextField(password, { password = it }, label = { Text("Password (12+ characters)") }, modifier = Modifier.fillMaxWidth(), singleLine = true, visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation()) }
+        if (register && vm.initialized) {
+            item { OutlinedTextField(nickname, { nickname = it }, label = { Text("Player nickname") }, modifier = Modifier.fillMaxWidth()) }
+            item { OutlinedTextField(invite, { invite = it }, label = { Text("Invitation code") }, modifier = Modifier.fillMaxWidth()) }
+        }
+        item {
+            Button(onClick = {
+                val path = if (!vm.initialized) "setup" else if (register) "register" else "login"
+                vm.execute(path, payload("username" to username, "password" to password, "name" to nickname, "invite" to invite), "Signed in")
+            }, modifier = Modifier.fillMaxWidth()) { Text(if (!vm.initialized) "Create Game Master" else if (register) "Join game" else "Sign in") }
+        }
+        if (vm.initialized) item { TextButton(onClick = { register = !register }) { Text(if (register) "Already have an account? Sign in" else "Have an invitation? Register") } }
+    }
+}
+
+@Composable private fun HomeScreen(vm: QuestViewModel, tap: () -> Unit) {
+    val player = vm.state.optJSONObject("player")
+    val xp = player.int("xp")
+    val coins = player.int("coins")
+    val credits = player?.optDouble("credits", 0.0) ?: 0.0
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        item { Header("COMMAND CENTER", "Your next chapter starts here.") }
+        item {
+            QuestCard {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(player.string("avatar", "🦊"), modifier = Modifier.clickable { tap() }, fontSize = 62.sp)
+                    Spacer(Modifier.width(14.dp))
+                    Column { Text(player.string("name", "Quest Adventurer"), fontWeight = FontWeight.Bold, fontSize = 23.sp)
+                        Text("LEVEL ${xp / 100 + 1}", color = gold)
+                        Text("${xp % 100}/100 XP to next level", color = muted, fontSize = 12.sp) }
+                }
+                Spacer(Modifier.height(12.dp))
+                LinearProgressIndicator(progress = { (xp % 100) / 100f }, modifier = Modifier.fillMaxWidth())
+            }
+        }
+        item { Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Box(Modifier.weight(1f)) { StatCard("WALLET", "$coins", "coins") }
+            Box(Modifier.weight(1f)) { StatCard("CREDITS", "$credits", "of 24 verified") }
+        } }
+        item { QuestCard { Text("MISSION BRIEF", color = gold, fontWeight = FontWeight.Black); Text("Finish 4 focused sessions on different days to unlock the weekly Mystery Vault."); Text("Practice in your course worlds. Academic credits require reviewed evidence from USCI.", color = muted) } }
+        item { TextButton(onClick = { vm.execute("logout", message = "Signed out") }) { Text("Sign out") } }
+    }
+}
+
+@Composable private fun WorldsScreen(vm: QuestViewModel) {
+    val courses = vm.state.optJSONArray("curriculum").objects()
+    var world by remember { mutableStateOf(0) }
+    val worlds = listOf("Wordsmith Citadel", "Number Forge", "Discovery Wilds", "History Archives", "Skill Trials", "Horizon Isles", "Wildcard Realm")
+    val groups = listOf(setOf("EL001","EL002","EL003","EL004"), emptySet(),emptySet(),emptySet(),setOf("HS002","CT001","FTXXX-19","FTXXX-20"),setOf("EL008","HU001","AH001","PS001","SP001","CO001"),setOf("ELEC"))
+    fun belongs(id: String, i: Int): Boolean = when(i) {
+        0,4,5,6 -> id in groups[i]
+        1 -> id.startsWith("MT")
+        2 -> id.startsWith("SN")
+        else -> id.startsWith("SS")
+    }
+    val filtered = courses.filter { belongs(it.string("id"),world) }
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item { Header("WORLD MAP", "Seven territories. One diploma.") }
+        item { androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(worlds.size) { i -> FilterChip(selected = world == i, onClick = { world = i }, label = { Text(worlds[i]) }) }
+        } }
+        item { Text(worlds[world], color = gold, fontSize = 24.sp, fontWeight = FontWeight.Black) }
+        items(filtered, key = { it.string("id") }) { course -> CourseCard(vm, course) }
+    }
+}
+
+@Composable private fun CourseCard(vm: QuestViewModel, course: JSONObject) {
+    var expanded by remember { mutableStateOf(false) }
+    val id = course.string("id")
+    val verified = vm.state.optJSONObject("player")?.optJSONArray("verified")?.let { arr -> (0 until arr.length()).any { arr.optString(it) == id } } == true
+    val modules = course.optJSONArray("modules").objects()
+    val practiced = vm.state.optJSONArray("activities").objects().filter { it.string("kind") == "module" }.map { it.string("ref") }.toSet()
+    QuestCard {
+        Row(Modifier.fillMaxWidth().clickable { expanded = !expanded }, verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(course.string("name"), fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                Text("$id  •  ${course.optDouble("credits")} credits", color = muted, fontSize = 12.sp)
+                Text("${modules.count { "$id::${modules.indexOf(it)}" in practiced }}/${modules.size} modules", color = gold, fontSize = 12.sp)
+            }
+            Text(if (verified) "✓ VERIFIED" else "OPEN", color = if(verified) Color(0xFF65D7AF) else bright, fontSize = 12.sp)
+        }
+        if(expanded) modules.forEachIndexed { index, module ->
+            HorizontalDivider(color = Color.White.copy(alpha=.1f))
+            Text("${index+1}. ${module.string("name")}", fontWeight = FontWeight.SemiBold)
+            Text(module.string("learn"), color = muted, fontSize = 13.sp)
+            Text("Target: ${module.string("mastery")}", color = gold, fontSize = 12.sp)
+            val done = "$id::$index" in practiced
+            Button(enabled = !done && !vm.master && !vm.working, onClick = { vm.execute("practice", payload("course_id" to id, "index" to index), "Practice recorded") }) { Text(if(done) "✓ Practiced" else "Mark practice (+40 XP)") }
+        }
+    }
+}
+
+@Composable private fun QuestsScreen(vm: QuestViewModel) {
+    val activity = vm.state.optJSONArray("activities").objects()
+    val sessions = activity.count { it.string("kind") == "focus" }
+    var tick by remember { mutableIntStateOf(0) }
+    LaunchedEffect(vm.focusStartElapsedMs) {
+        while (vm.focusStartElapsedMs != null) {
+            vm.updateFocus()
+            tick++
+            delay(1000)
+        }
+    }
+    val remaining = remember(tick, vm.focusStartElapsedMs) { vm.focusRemainingMs() }
+    val remainingLabel = "%02d:%02d".format((remaining / 60_000), (remaining / 1000) % 60)
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item { Header("QUEST BOARD", "Earn XP by doing the work, not by clicking through lessons.") }
+        item { QuestCard { Text("25-MINUTE FOCUS", fontWeight = FontWeight.Black, color = gold)
+            Text("Run a 25-minute focus session before claiming XP. Maximum two rewarded sessions per day.", color = muted)
+            Text(remainingLabel, color = gold, fontSize = 33.sp, fontWeight = FontWeight.Black)
+            if (vm.focusStartElapsedMs == null) {
+                Button(enabled = !vm.working, onClick = vm::startFocus) { Text("Start focus quest") }
+            } else {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(enabled = vm.focusReady && !vm.working, onClick = vm::finishFocus) { Text(if (vm.focusReady) "Claim session XP" else "Focus in progress") }
+                    OutlinedButton(onClick = vm::cancelFocus) { Text("Cancel") }
+                }
+            }
+        } }
+        item { QuestCard { Text("MYSTERY VAULT", fontWeight = FontWeight.Black, color = gold)
+            Text("Study on four different days during a funded week to unlock a random prize.")
+            Button(enabled = !vm.working, onClick = { vm.execute("weekly") }) { Text("Open Mystery Vault") }
+        } }
+        item { Text("$sessions total recorded focus sessions", color = muted) }
+        item { Text("Timer checks apply inside this app. Server-side time attestations are planned before public release.", color = muted, fontSize = 12.sp) }
+        items(activity.take(15)) { item -> Text("${item.string("kind")} • +${item.int("xp")} XP • +${item.int("coins")} coins", color = muted, modifier = Modifier.padding(6.dp)) }
+    }
+}
+
+@Composable private fun RewardsScreen(vm: QuestViewModel) {
+    val p = vm.state.optJSONObject("player")
+    val rewards = vm.state.optJSONArray("rewards").objects()
+    val claims = vm.state.optJSONArray("claims").objects()
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item { Header("REWARD SHOP", "Spend coins or save for bigger prizes.") }
+        item { Text("${p.int("coins")} coins available", color = gold, fontSize = 20.sp, fontWeight = FontWeight.Bold) }
+        items(rewards) { reward -> QuestCard {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) { Text(reward.string("name"), fontWeight = FontWeight.Bold); Text("${reward.int("coins")} coins", color = muted) }
+                Button(enabled = !vm.master && p.int("coins") >= reward.int("coins") && !vm.working, onClick = { vm.execute("redeem",payload("id" to reward.string("id")),"Reward requested") }) { Text("Redeem") }
+            }
+        } }
+        item { Text("REDEMPTION HISTORY", color = gold, fontWeight = FontWeight.Bold) }
+        items(claims.take(20)) { claim -> Text("${claim.string("reward_id")} • ${if (claim.int("fulfilled") == 1) "Fulfilled" else "Pending"}", color = muted) }
+    }
+}
+
+@Composable private fun RecordsScreen(vm: QuestViewModel) {
+    val evidence = vm.state.optJSONArray("evidence").objects()
+    val courses = vm.state.optJSONArray("curriculum").objects()
+    var selectedCourse by remember { mutableStateOf("") }
+    var grade by remember { mutableStateOf("") }
+    var completed by remember { mutableStateOf(true) }
+    var csv by remember { mutableStateOf("") }
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null && selectedCourse.isNotEmpty()) vm.upload(uri, selectedCourse, if (completed) "completed" else "in_progress", grade)
+    }
+    val csvLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) vm.importCsv(uri) { csv = it }
+    }
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item { Header("USCI SYNC LAB", "Academic records remain unverified until reviewed.") }
+        item { QuestCard { Text("IMPORT RECORD", color = gold, fontWeight = FontWeight.Black)
+            Text("Choose a school progress CSV. Imported rows are staged, not automatically approved.", color = muted)
+            OutlinedButton(onClick = { csvLauncher.launch(arrayOf("text/*","text/csv","application/vnd.ms-excel")) }) { Text("Select CSV") }
+            if(csv.isNotEmpty()) { Text("CSV loaded (${csv.length} characters)", color = muted)
+                Button(enabled = !vm.working, onClick = { vm.request("import/preview", payload("csv" to csv)) { result -> vm.setNotice("Matched ${result.optJSONArray("matched")?.length() ?: 0}; unknown ${result.optJSONArray("unknown")?.length() ?: 0}") } }) { Text("Preview mapping") }
+                Button(enabled = !vm.working, onClick = { vm.execute("import/stage", payload("csv" to csv), "Rows staged for review") }) { Text("Stage import") }
+            }
+        } }
+        item { QuestCard { Text("UPLOAD OFFICIAL EVIDENCE", color = gold, fontWeight = FontWeight.Black)
+            Text("Select the course and attach an actual school screenshot or PDF. Do not include unrelated personal information.", color = muted)
+            var dropdown by remember { mutableStateOf(false) }
+            Box { OutlinedButton(onClick = { dropdown = true }) { Text(courses.firstOrNull { it.string("id") == selectedCourse }?.string("name") ?: "Choose course") }
+                DropdownMenu(expanded = dropdown, onDismissRequest = { dropdown = false }) { courses.forEach { course -> DropdownMenuItem(text = { Text(course.string("name")) }, onClick = { selectedCourse=course.string("id"); dropdown=false }) } }
+            }
+            OutlinedTextField(grade, { grade = it }, label = { Text("Grade, if available") })
+            Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(completed, { completed = it }); Text("Course completed") }
+            Button(enabled = selectedCourse.isNotEmpty() && !vm.working, onClick = { launcher.launch(arrayOf("image/png","image/jpeg","application/pdf")) }) { Text("Attach proof for review") }
+        } }
+        item { Text("EVIDENCE HISTORY", color = gold, fontWeight = FontWeight.Bold) }
+        items(evidence.take(40)) { e -> QuestCard { Text("${e.string("course_id")} • ${e.string("status")}")
+            Text("${e.string("state")}  •  ${e.string("source")}", color = muted) } }
+    }
+}
+
+@Composable private fun MasterScreen(vm: QuestViewModel) {
+    var invite by remember { mutableStateOf("") }
+    val evidence = vm.state.optJSONArray("evidence").objects().filter { it.string("state") == "pending" }
+    val milestones = vm.state.optJSONArray("milestones").objects()
+    val claims = vm.state.optJSONArray("claims").objects().filter { it.int("fulfilled") == 0 }
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item { Header("GAME MASTER", "Fund rewards and review real academic evidence.") }
+        item { QuestCard {
+            Text("WEEKLY FUNDING", color = gold, fontWeight = FontWeight.Black)
+            Text("$25 total: $15 regular, $7.50 milestones, $2.50 mystery.", color = muted)
+            Button(onClick = { vm.execute("fund", message = "Weekly budget funded") }) { Text("Fund current week") }
+        } }
+        item { QuestCard { Text("PLAYER INVITATION", color = gold, fontWeight = FontWeight.Black)
+            Button(onClick = { vm.request("invite") { invite = it.string("invite") } }) { Text("Generate invitation") }
+            if(invite.isNotEmpty()) Text(invite, fontWeight = FontWeight.Bold, color = muted)
+        } }
+        item { Text("EVIDENCE QUEUE (REQUIRES MANUAL INSPECTION)", color = gold, fontWeight = FontWeight.Black) }
+        items(evidence) { item -> QuestCard {
+            Text("${item.string("course_id")} • ${item.string("status")}")
+            Text(if(item.string("filename").isNotEmpty()) "Attached file: review on the secured web Game Master portal" else "No file attached", color = muted)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { vm.execute("evidence/review", payload("id" to item.string("id"), "decision" to "reject"), "Evidence rejected") }) { Text("Reject") }
+                Text("Accept on web after inspecting source", color = muted, fontSize = 11.sp, modifier = Modifier.weight(1f))
+            }
+        } }
+        item { Text("MILESTONE PRIZES", color = gold, fontWeight = FontWeight.Black) }
+        items(milestones) { item -> Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("${item.string("name")} • $${"%.2f".format(item.int("cents") / 100.0)}", modifier = Modifier.weight(1f), fontSize = 13.sp)
+            TextButton(onClick = { vm.execute("milestone", payload("id" to item.string("id")), "Milestone recorded") }) { Text("Award") }
+        } }
+        item { Text("PENDING CLAIMS", color = gold, fontWeight = FontWeight.Black) }
+        items(claims) { claim -> Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(claim.string("reward_id"), modifier = Modifier.weight(1f))
+            TextButton(onClick = { vm.execute("fulfill", payload("id" to claim.string("id")), "Reward fulfilled") }) { Text("Fulfill") }
+        } }
+    }
+}
+
+@Composable private fun Header(title: String, sub: String) { Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Text(title, fontSize = 25.sp, color = Color.White, fontWeight = FontWeight.Black, letterSpacing = 1.sp)
+    Text(sub, color = muted, fontSize = 13.sp)
+} }
+@Composable private fun QuestCard(content: @Composable ColumnScope.() -> Unit) { Surface(color = panel, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
+    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp), content = content)
+} }
+@Composable private fun StatCard(label: String, value: String, sub: String) { Surface(color = panel, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
+    Column(Modifier.padding(16.dp)) { Text(label, color = muted, fontSize = 11.sp); Text(value, color = gold, fontWeight = FontWeight.Black, fontSize = 27.sp); Text(sub, color = muted, fontSize = 11.sp) }
+} }
