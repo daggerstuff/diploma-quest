@@ -9,6 +9,8 @@ import kotlinx.coroutines.withContext
 import android.os.SystemClock
 import android.net.Uri
 import org.json.JSONObject
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 
 class QuestViewModel(app: Application) : AndroidViewModel(app) {
     val api = QuestApi(app)
@@ -29,7 +31,7 @@ class QuestViewModel(app: Application) : AndroidViewModel(app) {
     fun cancelFocus() { focusStartElapsedMs = null; focusReady = false }
     fun focusRemainingMs(): Long {
         val start = focusStartElapsedMs ?: return 25L * 60 * 1000
-        return (25L * 60 * 1000 - (SystemClock.elapsedRealtime() - start)).coerceAtLeast(0)
+        return (25L * 60 * 1000 - (SystemClock.elapsedRealtime() - start)).coerceAtLeast(0L)
     }
     fun updateFocus() { focusReady = focusStartElapsedMs != null && focusRemainingMs() == 0L }
     fun finishFocus() {
