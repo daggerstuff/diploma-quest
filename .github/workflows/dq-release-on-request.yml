@@ -1,0 +1,33 @@
+name: dq-release (approved request commit)
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - deployment/release-request.txt
+
+permissions:
+  contents: read
+
+concurrency:
+  group: diploma-quest-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy requested master commit
+    runs-on: [self-hosted, linux, x64, diploma-quest-deploy]
+    environment: production
+    timeout-minutes: 20
+    steps:
+      - name: Deploy exact approved request commit
+        shell: bash
+        env:
+          REQUEST_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$REQUEST_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::Invalid GitHub commit SHA"
+            exit 1
+          fi
+          sudo -n /usr/bin/python3 /opt/dq/bin/dq-ops.py deploy "$REQUEST_SHA"
