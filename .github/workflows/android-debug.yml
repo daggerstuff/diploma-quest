@@ -1,7 +1,7 @@
 name: Android debug APK
 on:
   push:
-    branches: [main, develop]
+    branches: [master, main, develop]
   pull_request:
   workflow_dispatch:
 jobs:
