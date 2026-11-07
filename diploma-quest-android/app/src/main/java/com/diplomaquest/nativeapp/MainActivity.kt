@@ -53,6 +53,9 @@ class MainActivity : ComponentActivity() {
     Column(Modifier.fillMaxSize().background(bg)) {
         Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("✦ DIPLOMA QUEST", color = gold, fontWeight = FontWeight.Black, fontSize = 19.sp, modifier = Modifier.weight(1f))
+            if (!vm.configured && showServerSettings) {
+                TextButton(onClick = { showServerSettings = false }) { Text("← Back") }
+            }
             if (vm.configured) {
                 TextButton(onClick = { showServerSettings = !showServerSettings }) { Text("Server") }
                 TextButton(enabled = !vm.working, onClick = { vm.refresh() }) { Text("↻ Sync") }
@@ -60,7 +63,8 @@ class MainActivity : ComponentActivity() {
         }
         if (vm.error.isNotEmpty()) Text(vm.error, Modifier.fillMaxWidth().padding(horizontal = 16.dp), color = Color(0xFFFF9999))
         if (vm.working) LinearProgressIndicator(Modifier.fillMaxWidth())
-        if (!vm.configured || showServerSettings) Configure(vm)
+        if (!vm.configured && !showServerSettings) GiftLanding(onConnect = { showServerSettings = true })
+        else if (!vm.configured || showServerSettings) Configure(vm)
         else if (!vm.authenticated) Login(vm)
         else {
             Box(Modifier.weight(1f)) {
