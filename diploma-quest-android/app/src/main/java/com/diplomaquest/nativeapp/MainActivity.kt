@@ -51,7 +51,7 @@ class MainActivity : ComponentActivity() {
     var eggTaps by remember { mutableIntStateOf(0) }
     var eggOpen by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().background(bg)) {
-        Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (vm.configured || showServerSettings) Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("✦ DIPLOMA QUEST", color = gold, fontWeight = FontWeight.Black, fontSize = 19.sp, modifier = Modifier.weight(1f))
             if (!vm.configured && showServerSettings) {
                 TextButton(onClick = { showServerSettings = false }) { Text("← Back") }
