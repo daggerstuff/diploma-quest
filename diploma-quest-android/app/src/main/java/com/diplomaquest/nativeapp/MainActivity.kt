@@ -14,6 +14,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -181,7 +183,8 @@ class MainActivity : ComponentActivity() {
 @Composable private fun CourseCard(vm: QuestViewModel, course: JSONObject) {
     var expanded by remember { mutableStateOf(false) }
     val id = course.string("id")
-    val verified = vm.state.optJSONObject("player")?.optJSONArray("verified")?.let { arr -> (0 until arr.length()).any { arr.optString(it) == id } } == true
+    val verifiedArray: org.json.JSONArray? = vm.state.optJSONObject("player")?.optJSONArray("verified")
+    val verified = verifiedArray != null && (0 until verifiedArray.length()).any { index -> verifiedArray.optString(index) == id }
     val modules = course.optJSONArray("modules").objects()
     val practiced = vm.state.optJSONArray("activities").objects().filter { it.string("kind") == "module" }.map { it.string("ref") }.toSet()
     QuestCard {
