@@ -14,20 +14,19 @@ class FirstLaunchTest {
     @get:Rule val composeRule = createAndroidComposeRule<MainActivity>()
 
     @Test
-    fun newInstallShowsBirthdayWelcomeAndOfflineCourseMap() {
-        composeRule.onNodeWithText("Happy Birthday, Tailer").assertIsDisplayed()
-        composeRule.onNodeWithText("Explore your worlds  →").performClick()
-        composeRule.onNodeWithText("THE WORLD MAP").assertIsDisplayed()
-        composeRule.onNodeWithText("Strategies for Academic Success").assertIsDisplayed()
+    fun newInstallConnectsToDefaultServerAndShowsLogin() {
+        // The production origin is pre-configured, so a fresh install lands on
+        // the login screen without any server setup step. (Header text varies
+        // with server state, so assert on the form itself.)
+        composeRule.onNodeWithText("Username").assertIsDisplayed()
     }
 
     @Test
-    fun serverConfigurationIsOptionalAndHiddenUntilRequested() {
-        composeRule.onNodeWithText("Happy Birthday, Tailer").assertIsDisplayed()
-        composeRule.onNodeWithText("Connect progress and rewards").performClick()
-        composeRule.onNodeWithText("CONNECT TO QUEST SERVER").assertIsDisplayed()
+    fun serverOriginRemainsChangeableViaTopBar() {
+        // The Server button in the top bar still exposes the origin field for
+        // anyone who wants to point the app elsewhere.
+        composeRule.onNodeWithText("Server").performClick()
         composeRule.onNodeWithText("HTTPS origin").assertExists()
-        composeRule.onNodeWithText("← Back").performClick()
-        composeRule.onNodeWithText("Happy Birthday, Tailer").assertIsDisplayed()
+        composeRule.onNodeWithText("https://quest.pixelthis.app/").assertExists()
     }
 }
