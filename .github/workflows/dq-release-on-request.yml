@@ -31,3 +31,5 @@ jobs:
             exit 1
           fi
           sudo -n /usr/bin/python3 /opt/dq/bin/dq-ops.py deploy "$REQUEST_SHA"
+          # Bind-mounted Node source changed: restart to load the new server routes.
+          sudo -n /usr/bin/python3 /opt/dq/bin/dq-ops.py restart
