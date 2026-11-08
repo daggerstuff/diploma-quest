@@ -149,7 +149,7 @@ class MainActivity : ComponentActivity() {
                         vm.execute("profile", payload(
                             "name" to vm.state.optJSONObject("player").string("name", "Player"),
                             "avatar" to selectedIntroAvatar
-                        ), "Avatar selected")
+                        ), "")
                     }
                     if (tourStep < 3) tourStep++ else {
                         tourClosedLocally = true
