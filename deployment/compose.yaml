@@ -12,6 +12,8 @@ services:
       DQ_DATA_DIR: /data
       DQ_SECURE_COOKIE: "1"
     expose: ["3000"]
+    ports:
+      - "127.0.0.1:3000:3000"
     restart: unless-stopped
     security_opt:
       - no-new-privileges:true
@@ -30,3 +32,4 @@ volumes:
   quest-data:
   caddy-data:
   caddy-config:
+
