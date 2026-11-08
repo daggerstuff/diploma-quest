@@ -35,8 +35,26 @@ function top(){
     <span class="tag">${icon('coin')} ${p?.coins??0} coins</span>
   </div>`;
 }
+function rpgPanel({title,iconName='star',content,variant='',footer=''}) {
+  return `<section class="dq-rpg-panel ${variant}"><div class="dq-rpg-panel-heading"><span aria-hidden="true">${icon(iconName)}</span><h2>${esc(title)}</h2></div><div class="dq-rpg-panel-body">${content}</div>${footer?`<div class="dq-rpg-panel-footer">${footer}</div>`:''}</section>`;
+}
+function ellieGuide(message, {title='Ellie',variant=''}={}) {
+  return `<div class="dq-ellie-guide ${variant}"><div class="dq-ellie-character" role="img" aria-label="Ellie, the grey elephant adventure guide with a gold bow, teal cape, purple book, and magical wand"></div><div class="dq-ellie-dialogue"><span class="dq-ellie-name">${esc(title)} ♡</span><p>${esc(message)}</p></div></div>`;
+}
+function commandCenterScene(p) {
+  const name=esc(p.name);
+  return `<section class="dq-command-scene" aria-labelledby="dq-command-title">
+    <div class="dq-command-scenery" aria-hidden="true"></div>
+    <div class="dq-command-heading"><span>DIPLOMA QUEST</span><h1 id="dq-command-title">Command Center</h1></div>
+    ${ellieGuide(`Welcome back, ${p.name}! Ready for another adventure? One focused study session brings you closer to your diploma.`,{variant:'dq-command-ellie'})}
+    <button type="button" class="dq-command-primary" data-nav="quests" aria-label="Go to the Quest Board and start a study session">
+       <span class="dq-command-primary-icon" aria-hidden="true">${icon('scroll')}</span><span>Start Study Session</span><span aria-hidden="true">→</span>
+    </button>
+  </section>`;
+}
 function sceneHeader(){
  const current=PAGE_SCENES[screen]||PAGE_SCENES.dashboard;
+ if(screen==='dashboard'&&model.player)return commandCenterScene(model.player);
  return `<section class="dq-scene dq-scene-${current.visual}" aria-label="${esc(current.title)}">
    <div class="dq-scene-world" aria-hidden="true"></div>
    <div class="dq-scene-content">
@@ -81,36 +99,19 @@ async function finishIntro(startStudy){
 }
 function dashboard(){
  const p=model.player;
- if(!p)return `<section class="panel dq-empty"><h2>Invite your adventurer</h2><p>Set up the private player invitation, then the first chapter can begin.</p><button class="btn primary" data-nav="master">Open Game Master</button></section>`;
+ if(!p)return rpgPanel({title:'Invite your adventurer',iconName:'scroll',variant:'dq-empty',content:'<p>Create the private invitation before the first chapter can begin.</p>',footer:'<button class="btn primary" data-nav="master">Open Game Master</button>'});
  const xp=p.xp, step=xp%300, recent=(model.activities||[]).slice(0,3);
- return `<div class="dq-command">
-   <section class="dq-command-cta">
-     <div class="dq-command-mark" aria-hidden="true">${icon('scroll')}</div>
-     <div><span class="eyebrow">YOUR NEXT CHAPTER</span><h2>Ready for your next study session?</h2><p>Choose one lesson and keep moving toward your diploma.</p></div>
-     <button type="button" class="btn primary" data-nav="quests">Open Quest Board →</button>
-   </section>
-   <div class="dq-command-grid">
-     <section class="panel dq-progress-card">
-       <h2>${icon('trophy')} Your Progress</h2>
-       <span class="level">LEVEL ${level(xp)} · HERO IN TRAINING</span>
-       <div class="dq-big-number">${step} <small>/ 300 XP</small></div>
-       <div class="progress"><i style="width:${Math.floor(step/3)}%"></i></div>
-       <p class="muted small">Total XP earned: ${xp}. Each level takes 300 XP.</p>
-       <div class="dq-profile-line">${avatarSvg(p.avatar)} <strong>${esc(p.name)}</strong> <button type="button" class="btn small" data-nav="profile">Profile</button></div>
-     </section>
-     <section class="panel dq-recent-card">
-       <h2>${icon('scroll')} Recent Progress</h2>
-       ${recent.length?recent.map(a=>`<div class="dq-timeline-entry"><span>${icon(a.kind==='focus'?'quests':a.kind==='module'?'scroll':a.kind==='weekly'?'shop':'star')}</span><span><strong>${esc(a.kind==='focus'?'Study session':a.kind==='module'?'Companion module':a.kind==='weekly'?'Mystery vault':'Study progress')}</strong><small>+${Number(a.xp)||0} XP · ${esc(a.ref)}</small></span></div>`).join(''):'<p class="muted">Your completed study sessions and modules will show up here.</p>'}
-       <button type="button" class="btn small" data-nav="map">Explore your chapters →</button>
-     </section>
-     <section class="panel dq-rewards-card">
-       <h2>${icon('shop')} Your Rewards</h2>
-       <div class="dq-big-number">${p.coins} <small>coins</small></div>
-       <p class="muted small">Current week: <span class="pill ${p.regularFunded?'good':'warn'}">${p.regularFunded?'Funded':'Not funded'}</span></p>
-       <p class="muted small">School evidence reviewed: ${p.verified?.length||0} entries. This is not automatic USCI verification.</p>
-       <button type="button" class="btn gold" data-nav="shop">Enter Reward Vault →</button>
-     </section>
-   </div>
+ const progressContent=`<div class="dq-progress-identity"><span class="dq-rank-medallion">Lv.<strong>${level(xp)}</strong></span><div><strong>Hero in Training</strong><p>Keep earning XP through real study.</p></div></div>
+ <div class="dq-progress-meter" role="progressbar" aria-label="XP to next level" aria-valuenow="${step}" aria-valuemin="0" aria-valuemax="300"><span style="width:${Math.floor(step/3)}%"></span></div>
+ <div class="dq-progress-measure"><strong>${step} / 300 XP</strong><small>Next level</small></div>
+ <div class="dq-progress-total">${icon('quests')} <strong>${xp.toLocaleString('en-US')}</strong> total XP</div>`;
+ const recentContent=recent.length?recent.map(a=>`<div class="dq-activity-entry"><div class="dq-activity-mark">${icon(a.kind==='focus'?'quests':a.kind==='module'?'scroll':a.kind==='weekly'?'shop':'star')}</div><div><strong>${esc(a.kind==='focus'?'Study session':a.kind==='module'?'Companion module':a.kind==='weekly'?'Mystery vault':'Study progress')}</strong><span>${esc(a.ref||'Recorded activity')}</span></div><span class="dq-activity-check" aria-label="Recorded">✓</span></div>`).join(''):'<p class="dq-empty-history">Your completed study sessions and chapters will appear here.</p>';
+ const rewardContent=`<div class="dq-treasure-summary"><div class="dq-coin-total">${icon('coin')}<strong>${p.coins}</strong> <span>coins</span></div><div class="dq-treasure-picture" aria-hidden="true"></div></div>
+ <div class="dq-fund-status">Current week: <span class="dq-status ${p.regularFunded?'is-funded':'is-unfunded'}">${p.regularFunded?'Funded':'Not funded'}</span></div>`;
+ return `<div class="dq-command-panels">
+ ${rpgPanel({title:'Your Progress',iconName:'trophy',variant:'dq-progress-panel',content:progressContent,footer:'<button class="dq-text-action" data-nav="profile">View your profile →</button>'})}
+ ${rpgPanel({title:'Recent Progress',iconName:'scroll',variant:'dq-recent-panel',content:recentContent,footer:'<button class="dq-text-action" data-nav="map">Explore your chapters →</button>'})}
+ ${rpgPanel({title:'Your Rewards',iconName:'shop',variant:'dq-reward-panel',content:rewardContent,footer:'<button class="dq-text-action" data-nav="shop">Open Reward Vault →</button>'})}
  </div>`;
 }
 function profileScreen(){
