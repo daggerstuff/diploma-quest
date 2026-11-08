@@ -1,1 +1,1 @@
-Validate deployed HTTPS bootstrap and onboarding JS module at quest.pixelthis.app after onboarding release.
+Verify public HTTPS bootstrap, intro module, and Ellie-guided Adventure Map release at quest.pixelthis.app after deployment 694a066fe550f43368d41583570e416c57acb22d.
