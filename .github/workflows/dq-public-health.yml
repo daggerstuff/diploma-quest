@@ -1,0 +1,32 @@
+name: dq-public-health
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - deployment/public-health-request.txt
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  bootstrap:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Verify TLS and public bootstrap state
+        shell: bash
+        run: |
+          set -euo pipefail
+          body="$(mktemp)"
+          trap 'rm -f "$body"' EXIT
+          code="$(curl --silent --show-error --fail-with-body --max-time 20 --output "$body" --write-out '%{http_code}' https://quest.pixelthis.app/api/bootstrap)"
+          test "$code" = "200"
+          python3 - "$body" <<'PY'
+          import json,sys
+          data=json.load(open(sys.argv[1]))
+          assert isinstance(data.get("initialized"),bool), "missing initialized flag"
+          assert isinstance(data.get("authenticated"),bool), "missing authenticated flag"
+          print(json.dumps({"ok":True,"public_tls":True,"http_status":200,"initialized":data["initialized"],"authenticated":data["authenticated"]}))
+          PY
