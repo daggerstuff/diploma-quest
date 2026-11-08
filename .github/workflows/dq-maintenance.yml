@@ -13,6 +13,7 @@ on:
           - health
           - backup_check
           - runner_check
+          - refresh_apk
 
 jobs:
   maintenance:
@@ -26,7 +27,7 @@ jobs:
           set -euo pipefail
           OP="${{ inputs.operation }}"
           case "$OP" in
-            status|diagnostics|health|backup_check|runner_check) ;;
+            status|diagnostics|health|backup_check|runner_check|refresh_apk) ;;
             *) echo "::error::operation '$OP' is not allowlisted"; exit 1 ;;
           esac
           sudo -n /usr/bin/python3 /opt/dq/bin/dq-ops.py "$OP" | tee /dev/stderr
