@@ -24,6 +24,17 @@ test('end-to-end authorization, ledger, deduplication, and evidence',async t=>{
   assert.equal((await req('POST','invite',{})).status,201);const invitation=(await req('POST','invite',{})).body.invite;
   assert.equal((await req('POST','register',{invite:invitation,name:'PLAYER_NAME_PLACEHOLDER',username:'tailer',password:'player-strong-password'},'player')).status,201);
   assert.equal((await req('POST','register',{invite:invitation,name:'Thief',username:'thief',password:'player-strong-password'},'player')).status,403);
+  const masterStatus=await req('GET','admin/status');
+  assert.equal(masterStatus.status,200);
+  assert.equal(masterStatus.body.playerRegistered,true);
+  assert.equal(masterStatus.body.player.name,'PLAYER_NAME_PLACEHOLDER');
+  assert.equal(masterStatus.body.player.onboardingComplete,false);
+  assert.equal((await req('GET','admin/status',undefined,'player')).status,403);
+  assert.equal((await req('POST','onboarding/complete',{},'master')).status,403);
+  assert.equal((await req('POST','onboarding/complete',{},'player')).status,200);
+  assert.equal((await req('POST','onboarding/complete',{},'player')).status,200);
+  assert.equal((await req('GET','state',undefined,'player')).body.onboardingComplete,true);
+  assert.equal((await req('GET','admin/status')).body.player.onboardingComplete,true);
   assert.equal((await req('POST','fund',{},'player')).status,403);
   assert.equal((await req('POST','focus',{})).status,403);
   assert.equal((await req('POST','fund',{})).status,201);
