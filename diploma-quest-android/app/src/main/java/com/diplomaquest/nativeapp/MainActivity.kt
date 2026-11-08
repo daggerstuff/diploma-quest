@@ -19,6 +19,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -54,7 +56,7 @@ class MainActivity : ComponentActivity() {
     var tourStep by remember { mutableIntStateOf(0) }
     var tourClosedLocally by remember { mutableStateOf(false) }
     var selectedIntroAvatar by remember { mutableStateOf("🐘") }
-    Column(Modifier.fillMaxSize().background(bg)) {
+    Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF211838), bg, Color(0xFF0F1329))))) {
         if (vm.configured || showServerSettings) Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("✦ DIPLOMA QUEST", color = gold, fontWeight = FontWeight.Black, fontSize = 19.sp, modifier = Modifier.weight(1f))
             if (!vm.configured && showServerSettings) {
@@ -428,10 +430,31 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-@Composable private fun Header(title: String, sub: String) { Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-    Text(title, fontSize = 25.sp, color = Color.White, fontWeight = FontWeight.Black, letterSpacing = 1.sp)
-    Text(sub, color = muted, fontSize = 13.sp)
-} }
+@Composable private fun Header(title: String, sub: String) {
+    Row(
+        modifier = Modifier.fillMaxWidth()
+            .background(Color(0xFF33224D), RoundedCornerShape(4.dp))
+            .border(3.dp, Color(0xFFD9A256), RoundedCornerShape(4.dp))
+            .padding(horizontal = 15.dp, vertical = 11.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            Text("DIPLOMA QUEST / THE NEXT CHAPTER",
+                fontSize = 9.sp, color = gold, letterSpacing = 1.sp,
+                fontWeight = FontWeight.Bold)
+            Text(title, fontSize = 24.sp, color = Color(0xFFFFF0CE),
+                fontWeight = FontWeight.Black, fontFamily = FontFamily.Serif)
+            Text(sub, color = Color(0xFFE5D5E5), fontSize = 13.sp,
+                lineHeight = 19.sp)
+        }
+        Image(
+            painter = painterResource(R.drawable.ellie_hero),
+            contentDescription = "Ellie the elephant, your quest guide",
+            modifier = Modifier.size(82.dp)
+        )
+    }
+}
 @Composable private fun QuestCard(content: @Composable ColumnScope.() -> Unit) { Surface(color = panel, shape = RoundedCornerShape(4.dp), modifier = Modifier.fillMaxWidth().border(2.dp, Color(0xFFA66B28), RoundedCornerShape(4.dp))) {
     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp), content = content)
 } }
