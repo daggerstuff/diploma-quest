@@ -736,3 +736,30 @@ body{background:#131127;image-rendering:auto}
 .dq-page-content .dq-profile-settings .field input,.dq-page-content .dq-profile-settings .field select{max-width:600px}
 @media(max-width:1120px){.dq-command-cta{flex-wrap:wrap}.dq-command-cta .btn{width:100%}.dq-command-grid{grid-template-columns:1fr 1fr}.dq-rewards-card{grid-column:1/-1}}
 @media(max-width:700px){.dq-command-mark{height:52px;width:52px}.dq-command-mark svg{height:39px;width:39px}.dq-command-cta{padding:14px;gap:13px}.dq-command-cta h2{font-size:23px}.dq-command-cta .btn.primary{font-size:16px;white-space:normal}.dq-command-grid{grid-template-columns:1fr}.dq-rewards-card{grid-column:auto}.dq-page-content .dq-command-grid .panel{min-height:0}.dq-profile-settings{grid-template-columns:1fr}.dq-profile-settings .panel{padding:19px}.dq-profile-settings .dq-profile-hero{gap:14px}.dq-profile-portrait{width:68px;height:68px}.dq-profile-portrait svg{width:53px;height:53px}.dq-profile-hero h2{font-size:24px!important}}
+
+/* Playable overworld: each landmark is a real navigation button with live progress. */
+.dq-overworld{position:relative;isolation:isolate;min-height:705px;border:5px solid #b98548;outline:3px solid #100d22;box-shadow:7px 7px 0 #100b22;overflow:hidden;background:linear-gradient(180deg,#6b65a4 0%,#9fb1b0 37%,#357d7e 74%,#1d475b 100%);margin:8px 4px 22px}
+.dq-overworld-landscape{position:absolute;inset:0;z-index:-1;opacity:.95;background-image:linear-gradient(180deg,#13102c30,#17233a66 80%),url('/art/adventure-study.svg');background-size:cover;background-position:center center;filter:saturate(1.2)}
+.dq-overworld::before{content:'';position:absolute;inset:0;background:radial-gradient(ellipse at 42% 55%,transparent 0%,#19133366 100%);pointer-events:none}
+.dq-overworld::after{content:'';position:absolute;left:25%;top:26%;width:52%;height:54%;border:6px dashed #f6d07b;border-left-color:transparent;border-radius:43% 55% 44% 65%;transform:rotate(15deg);filter:drop-shadow(1px 2px #261c37);pointer-events:none;opacity:.7;z-index:0}
+.dq-map-heading{position:relative;z-index:1;width:fit-content;max-width:92%;margin:20px auto 10px;padding:16px 28px;text-align:center;color:#fff3d0;background:#4a2867;border:4px solid #e6b66e;box-shadow:4px 5px 0 #100b24}
+.dq-map-heading h2{font-family:Georgia,serif;font-size:clamp(21px,3vw,34px)}
+.dq-map-heading p{font-size:14px;color:#ead7ed;line-height:1.4;margin-top:8px}
+.dq-locations{position:relative;z-index:1;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-template-rows:repeat(2,minmax(235px,1fr));gap:17px;padding:25px 24px 30px;min-height:560px}
+.dq-location{display:flex;flex-direction:column;overflow:hidden;min-width:0;min-height:195px;background:#291e48;border:3px solid #e6b76d;box-shadow:inset 0 0 0 2px #644779,5px 5px 0 #150e2b;color:#fff3d2;cursor:pointer;text-align:left;padding:0;transition:transform .12s ease}
+.dq-location:hover{transform:translateY(-4px);border-color:#fff3c2;box-shadow:0 8px 0 #130d25}
+.dq-location:focus-visible{outline:4px solid #52d6d8;outline-offset:3px}
+.dq-location-art{display:block;height:108px;flex:none;background-image:var(--world-art);background-size:400% 200%;background-repeat:no-repeat;image-rendering:pixelated;filter:saturate(1.2)}
+.dq-location-text{display:block;padding:11px;position:relative;flex:1}
+.dq-location-icon{float:left;margin-right:7px}
+.dq-location-icon svg{height:25px;width:25px}
+.dq-location strong{display:block;font-family:Georgia,serif;font-size:17px;line-height:1.15}
+.dq-location small{display:block;font-size:12px;margin-top:8px;color:#e8d8e6;clear:both}
+.dq-location-progress{display:block;height:9px;border:2px solid #9d7a65;background:#110e29;margin-top:9px}
+.dq-location-progress>i{display:block;height:100%;background:#3fc6c5}
+.dq-location-0{grid-column:1}.dq-location-1{grid-column:2}.dq-location-2{grid-column:3}.dq-location-3{grid-column:4}
+.dq-location-4{grid-column:1}.dq-location-5{grid-column:2}.dq-location-6{grid-column:3}
+.dq-page-content .dq-world-note{margin:12px 4px}
+@media(max-width:1000px){.dq-locations{grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:none;min-height:0}.dq-location{grid-column:auto!important}}
+@media(max-width:720px){.dq-overworld{min-height:0}.dq-locations{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding:12px}.dq-location{min-height:170px}.dq-location-art{height:92px}.dq-location strong{font-size:15px}.dq-map-heading{padding:12px}.dq-overworld::after{display:none}}
+@media(max-width:420px){.dq-location-art{height:80px}.dq-location-text{padding:8px}.dq-location strong{font-size:14px}.dq-location small{font-size:10px}}
