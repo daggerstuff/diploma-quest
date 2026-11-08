@@ -558,3 +558,139 @@ body{background-color:var(--ink);background-image:repeating-linear-gradient(0deg
 .world-visual-4{background-position:0% 100%}.world-visual-5{background-position:33.3333% 100%}.world-visual-6{background-position:66.6667% 100%}
 .world .progress{clear:both}
 @media(max-width:520px){.world-visual{width:112px;height:92px}}
+
+
+/* ================================================================
+   DIPLOMA QUEST / ADVENTURE SYSTEM V4
+   Reusable scene, HUD, parchment surfaces and Ellie guide.
+   These are production CSS components shared by every game screen.
+   ================================================================ */
+:root{--dq-night:#16152f;--dq-violet:#45245e;--dq-gold:#ffd577;--dq-parchment:#fff0d0;--dq-ink:#2a1944;--dq-teal:#36b9b0;--dq-border:#ad783f}
+body{background:#131127;image-rendering:auto}
+.dq-adventure{background:#14162b}
+.dq-adventure .sidebar{background:#211338;border-right:5px solid #8d5d43;box-shadow:inset -5px 0 #130d2c;gap:10px;z-index:4}
+.dq-brand-crest{display:grid;justify-items:center;gap:8px;position:relative;text-align:center;padding:18px 8px 22px;border-bottom:3px solid #745277;margin-bottom:18px;background:radial-gradient(ellipse at 50% 20%,#5d3273 0,transparent 70%)}
+.dq-brand-crest>svg{width:51px;height:51px;filter:drop-shadow(2px 3px 0 #140e25)}
+.dq-brand-title{font-family:Georgia,'Times New Roman',serif;font-size:28px;line-height:1.1;letter-spacing:1px;font-weight:900;color:var(--dq-parchment);text-shadow:3px 3px #76512d,-1px -1px #76512d}
+.dq-brand-crest small{font-family:var(--font-pixel);font-size:7px;letter-spacing:.5px;background:#613477;color:var(--dq-gold);padding:10px;border:2px solid #d29a4c}
+.dq-adventure .navs{gap:5px}
+.dq-adventure .nav{min-height:47px;border:2px solid transparent;border-bottom-color:#65456e;padding:11px 10px;font-family:var(--font-body);font-size:18px;letter-spacing:0;font-weight:650;color:#eee3d7;gap:12px}
+.dq-adventure .nav svg{width:23px;height:23px;opacity:1}
+.dq-adventure .nav:hover{background:#493060;border-color:#b28b59}
+.dq-adventure .nav.active{background:#783c78;border:3px solid #f8bf5c;color:#fff5d6;box-shadow:inset 3px 3px #ffd97b66,3px 3px 0 #120e24}
+.dq-adventure .nav.active::before{display:none}
+.dq-side-banner{margin:30px auto 0;width:115px;min-height:115px;display:flex;flex-direction:column;gap:9px;align-items:center;justify-content:center;background:linear-gradient(145deg,#8b467c,#421a67);border:4px solid #c88a48;clip-path:polygon(0 0,100% 0,100% 82%,50% 100%,0 82%);color:var(--dq-gold)}
+.dq-side-banner svg{width:48px;height:48px}
+.dq-side-banner span{font-size:20px}
+.dq-adventure .sidefoot{font-size:12px;line-height:1.45;border-top-color:#65466c}
+.dq-adventure .sidefoot p{margin:12px 0}
+.dq-adventure .main{width:min(1500px,100%);padding:0 26px 55px;overflow:hidden}
+.dq-topbar{min-height:66px;padding:10px 14px;display:flex;align-items:center;justify-content:space-between;gap:16px;border:2px solid #a46d48;border-top:0;background:#241a3e;box-shadow:0 5px #0d0b23;margin-bottom:20px}
+.dq-player{display:flex;align-items:center;gap:12px;font-family:Georgia,'Times New Roman',serif;font-weight:800;font-size:23px;color:var(--dq-parchment)}
+.dq-avatar{width:41px;height:41px;background:#188b9c;border:3px solid #e7b45c;display:grid;place-items:center;flex:none}
+.dq-avatar svg{width:32px;height:32px}
+.dq-level{font-family:Georgia,'Times New Roman',serif;font-weight:700;font-size:17px;text-align:center;color:var(--dq-parchment);border:2px solid #cfa05a;border-radius:30px;background:#562e78;padding:6px 17px}
+.dq-topbar .tag{border-color:#c48b48;background:#332348;color:#ffe7a0;white-space:nowrap}
+.dq-scene{position:relative;min-height:315px;border:4px solid #b27a47;outline:3px solid #110e23;overflow:hidden;background:#231936;box-shadow:inset 0 0 0 4px #3f2857,0 9px 0 #100d24;margin-bottom:27px}
+.dq-scene-world{position:absolute;inset:0;background-image:linear-gradient(90deg,#22122ea8 0%,#22162a70 48%,#251c3259 100%),url('/art/adventure-study.svg');background-size:cover,cover;background-position:center;pointer-events:none}
+.dq-scene::after{content:'';position:absolute;inset:9px;border:1px solid #f1c87855;pointer-events:none}
+.dq-scene-content{position:relative;z-index:1;width:min(800px,100%);padding:26px 35px 28px}
+.dq-scene-eyebrow{display:inline-block;font-family:var(--font-pixel);font-size:9px;letter-spacing:1px;color:#ffe2aa;background:#4e2568;border:2px solid #d89f57;padding:10px 14px}
+.dq-scene h1{font-family:Georgia,'Times New Roman',serif;font-size:clamp(32px,4vw,59px);line-height:1.1;color:#fff1c9;text-shadow:3px 4px #683a53,1px 0 #b27a3b;margin:15px 0 14px;letter-spacing:.5px}
+.dq-guide{display:flex;align-items:center;gap:8px;margin-top:5px;max-width:675px}
+.dq-ellie-art{display:block;width:145px;height:150px;flex:none;background:var(--ellie-art) center bottom/contain no-repeat;image-rendering:pixelated;filter:drop-shadow(3px 4px 0 #120e26)}
+.dq-guide-message{position:relative;background:var(--dq-parchment);border:4px solid #d8a05c;color:var(--dq-ink);box-shadow:5px 5px 0 #130d28;padding:15px 19px;max-width:440px;line-height:1.5}
+.dq-guide-message::before{content:'';position:absolute;left:-13px;top:27px;border-style:solid;border-width:8px 10px 8px 0;border-color:transparent #d8a05c transparent transparent}
+.dq-guide-message strong{display:inline-block;background:#62327c;color:#fff0d0;border:2px solid #dba759;padding:3px 12px;transform:translateY(-11px);font-family:Georgia,serif;font-size:17px}
+.dq-guide-message p{font-size:17px;font-weight:650;margin-top:-4px}
+.dq-page-content{position:relative}
+.dq-page-content .panel,.dq-page-content .world{background:var(--dq-parchment);border:4px solid #c18a50;outline:2px solid #341b4b;outline-offset:2px;color:var(--dq-ink);box-shadow:inset 0 0 0 2px #fff9e2,5px 6px 0 #0f0b24}
+.dq-page-content .panel h2,.dq-page-content .panel h3,.dq-page-content .world h3{font-family:Georgia,'Times New Roman',serif;font-size:clamp(18px,2vw,27px);font-weight:800;color:#45215d}
+.dq-page-content .panel h3{font-size:20px}
+.dq-page-content .panel .muted,.dq-page-content .world p,.dq-page-content .muted{color:#796280}
+.dq-page-content .panel .level{color:#67357d}
+.dq-page-content .panel .eyebrow,.dq-page-content .eyebrow{color:#785080}
+.dq-page-content .section{font-size:11px;color:#f9d282;margin-top:35px}
+.dq-page-content .notice{background:#f9e3ba;color:#492849;border-color:#c99253}
+.dq-page-content .notice::before{background:#ad7541}
+.dq-page-content .record,.dq-page-content .module,.dq-page-content .quest,.dq-page-content .reward{background:#fff6df;border:2px solid #d8b182;color:#402446}
+.dq-page-content .record h4,.dq-page-content .module h4{color:#3b2353}
+.dq-page-content .stat{background:#fff8e8;border:2px solid #c7a37a;color:#43224e}
+.dq-page-content .stat span,.dq-page-content .stat small{color:#806886}
+.dq-page-content .stat b{color:#542f72}
+.dq-page-content .progress{background:#251b44;border:2px solid #7c5d75}
+.dq-page-content .progress i{background:#20bac4}
+.dq-page-content .pill{background:#f2dfbc;border:2px solid #bf9a6c;color:#4b3362}
+.dq-page-content .pill.good{background:#c6f1cf;color:#235833;border-color:#71ba7d}
+.dq-page-content .pill.warn{background:#fff0af;color:#704520;border-color:#cfaa61}
+.dq-page-content .coin{color:#82532d}
+.dq-page-content .btn{border:2px solid #ae794d}
+.dq-page-content .btn.primary{background:#68348e;color:#fff0d0;border-color:#d5a054}
+.dq-page-content .btn.gold{background:#9d642e;color:#fff6d9;border-color:#f3c263}
+.dq-page-content .world{background:linear-gradient(#fff5df,#f8ddb2);min-height:230px;overflow:hidden}
+.dq-page-content .world .number{color:#987d85}
+.dq-page-content .world h3{font-size:20px}
+.dq-page-content .world .crest{width:55px;height:55px}
+.dq-page-content .world-visual{border-color:#b37d4a;box-shadow:3px 3px #795873}
+.dq-page-content .tablewrap{border:2px solid #c79f76;background:#fff6e5}
+.dq-page-content table{color:#372447}
+.dq-page-content th{background:#eacfa8;color:#513053}
+.dq-page-content td{border-bottom-color:#dbc39c}
+.dq-page-content .field{color:#492a54}
+.dq-page-content .field input,.dq-page-content .field select,.dq-page-content .field textarea{color:#39254c;background:#fff9ea;border:2px solid #c29876}
+.dq-page-content .field input::placeholder,.dq-page-content .field textarea::placeholder{color:#8b748f}
+.dq-page-content .field-help{color:#735b74}
+.dq-page-content .loot .panel{background:#fff1d0}
+.dq-page-content .quest-quiet .quest-welcome{background:#3e2756;color:#fff0d0;border-color:#ce984e}
+.dq-page-content .quest-quiet .quest-welcome p{color:#e4d4e2}
+.dq-page-content .quest-main{background:#fff0d0}
+.dq-page-content .quest-main p{color:#4d2d53}
+.dq-page-content .quest-next>div{background:#f5e1bd;color:#3e2252;border:3px solid #b48755}
+.dq-page-content .quest-next .muted,.dq-page-content .quest-next p{color:#6c526f}
+.dq-page-content .quest-next h3{color:#4d2c61}
+.dq-page-content .quest-sigil{background:#573771}
+.dq-page-content .quest-quiet{max-width:1100px}
+.dq-page-content .quest-main-foot{gap:16px}
+.dq-adventure .footer{color:#b7a7bd;font-size:12px;text-align:center;padding-bottom:10px}
+/* Page identities share the same library shell but varied accent details. */
+.dq-scene-world .dq-scene-world{pointer-events:none}
+.dq-scene-world .dq-scene-world{opacity:1}
+.dq-scene-world .dq-scene-world{display:block}
+.dq-scene-focus{border-color:#a978c8}.dq-scene-focus .dq-scene-eyebrow{background:#634187}
+.dq-scene-world{border-color:#38b6aa}.dq-scene-world .dq-scene-eyebrow{background:#167b77}
+.dq-scene-treasure{border-color:#d9a451}.dq-scene-treasure .dq-scene-eyebrow{background:#94516f}
+.dq-scene-records{border-color:#75b9c4}.dq-scene-records .dq-scene-eyebrow{background:#245b7a}
+@media(max-width:970px){
+.dq-adventure .sidebar{padding:16px 10px}.dq-brand-title{font-size:22px}
+.dq-adventure .main{padding:0 16px 35px}
+.dq-scene{min-height:280px}
+.dq-scene-content{padding:21px}
+.dq-scene h1{font-size:38px}
+.dq-guide-message p{font-size:15px}
+}
+@media(max-width:700px){
+.dq-adventure .sidebar{position:relative;height:auto;display:block;border-right:0;border-bottom:4px solid #c18a50}
+.dq-brand-crest{display:flex;justify-content:center;align-items:center;gap:12px;padding:8px;margin:0}
+.dq-brand-crest>svg{height:32px;width:32px}
+.dq-brand-title{font-size:17px}
+.dq-brand-crest small{font-size:6px;padding:7px}
+.dq-side-banner,.dq-adventure .sidefoot{display:none}
+.dq-adventure .nav{font-size:14px;min-height:38px;padding:8px;white-space:nowrap}
+.dq-adventure .nav svg{width:17px;height:17px}
+.dq-adventure .main{padding:0 12px 25px}
+.dq-topbar{min-height:55px;gap:7px;padding:8px;margin-bottom:14px;flex-wrap:wrap}
+.dq-player{font-size:16px}.dq-avatar{height:33px;width:33px}.dq-avatar svg{width:25px;height:25px}
+.dq-level{font-size:11px;padding:5px 8px}.dq-topbar .tag{font-size:8px}
+.dq-scene{min-height:240px;margin-bottom:18px}
+.dq-scene-content{padding:15px}
+.dq-scene h1{font-size:31px;margin:12px 0}
+.dq-scene-eyebrow{font-size:7px;padding:7px}
+.dq-ellie-art{width:82px;height:95px}
+.dq-guide{gap:1px}
+.dq-guide-message{padding:9px 11px}
+.dq-guide-message strong{font-size:13px;padding:2px 6px;transform:translateY(-7px)}
+.dq-guide-message p{font-size:13px}
+.dq-page-content .panel h2,.dq-page-content .world h3{font-size:20px}
+.dq-page-content .panel,.dq-page-content .world{border-width:3px}
+}
+@media(prefers-reduced-motion:reduce){.dq-adventure *{scroll-behavior:auto!important;animation:none!important}}
