@@ -1,0 +1,1 @@
+Verify HTTPS availability and public initialization state for quest.pixelthis.app.
