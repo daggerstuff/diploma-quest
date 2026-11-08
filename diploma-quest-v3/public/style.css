@@ -60,7 +60,7 @@ a{color:var(--sky)}
 /* ── app shell ─────────────────────────────────────────────── */
 .shell{display:grid;grid-template-columns:264px minmax(0,1fr);min-height:100vh}
 .sidebar{
-  border-right:3px solid var(--ink-4);background:var(--ink-2);
+  border:0;box-shadow:inset -3px 0 0 var(--ink-4), inset 1px 0 0 #ffffff0f;background:var(--ink-2);
   padding:22px 14px;position:sticky;top:0;height:100vh;
   display:flex;flex-direction:column;gap:2px;
   box-shadow:inset -1px 0 0 #00000040;
@@ -144,15 +144,15 @@ a{color:var(--sky)}
   height:14px;background:var(--ink-5);border:2px solid var(--ink-4);
   padding:2px;display:flex;gap:2px;overflow:hidden;
 }
-.progress>i{display:block;height:100%;background:var(--grass);box-shadow:inset 0 -4px 0 var(--grass-deep)}
+.progress>i{display:block;height:100%;background:var(--grass)}
 /* blocky segments via overlay */
 .progress{position:relative}
 .progress:after{
   content:'';position:absolute;inset:2px;pointer-events:none;
   background:repeating-linear-gradient(90deg,transparent 0 8px,#12142a33 8px 10px);
 }
-.progress.gold>i{background:var(--gold);box-shadow:inset 0 -4px 0 var(--gold-deep)}
-.progress.sky>i{background:var(--sky);box-shadow:inset 0 -4px 0 var(--sky-deep)}
+.progress.gold>i{background:var(--gold)}
+.progress.sky>i{background:var(--sky)}
 
 /* ── stat blocks ── */
 .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
@@ -216,7 +216,7 @@ a{color:var(--sky)}
   font-size:22px;color:var(--ink-4);
 }
 /* world tint: left edge banner strip, not a gradient wash */
-.world{border-left-width:8px;border-left-color:var(--tint,#5dc9fa)}
+.world{border-top-width:8px;border-top-color:var(--tint,#5dc9fa)}
 .world .progress{margin:10px 0}
 
 /* ── forms ── */
@@ -319,7 +319,7 @@ a{color:var(--sky)}
 .onboard h1{font-family:var(--font-pixel);font-weight:400;font-size:clamp(12px,2vw,16px);line-height:1.8;margin:14px 0 18px;color:var(--cream)}
 .onboard-body{color:var(--cream-dim);font-size:16px;line-height:1.75}
 .onboard-note{
-  margin-top:18px;padding:14px 16px;border-left:6px solid var(--gold);
+  margin-top:18px;padding:14px 16px;border:2px solid var(--gold-deep);
   background:var(--ink-5);color:var(--peach);line-height:1.6;font-size:14px;
 }
 .onboard-dots{display:flex;justify-content:center;gap:8px;margin:26px 0}
