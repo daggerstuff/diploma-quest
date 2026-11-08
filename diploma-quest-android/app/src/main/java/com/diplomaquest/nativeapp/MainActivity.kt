@@ -19,6 +19,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -27,11 +28,11 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import org.json.JSONObject
 import kotlinx.coroutines.delay
 
-private val bg = Color(0xFF0B1022)
-private val panel = Color(0xFF171D38)
-private val bright = Color(0xFF9D81FF)
-private val gold = Color(0xFFFFD37A)
-private val muted = Color(0xFFA9B5D8)
+private val bg = Color(0xFF11162C)
+private val panel = Color(0xFF272043)
+private val bright = Color(0xFF9C71CE)
+private val gold = Color(0xFFFFD46C)
+private val muted = Color(0xFFE4D6BC)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -212,8 +213,6 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable private fun QuestsScreen(vm: QuestViewModel) {
-    val activity = vm.state.optJSONArray("activities").objects()
-    val sessions = activity.count { it.string("kind") == "focus" }
     var tick by remember { mutableIntStateOf(0) }
     LaunchedEffect(vm.focusStartElapsedMs) {
         while (vm.focusStartElapsedMs != null) {
@@ -224,27 +223,43 @@ class MainActivity : ComponentActivity() {
     }
     val remaining = remember(tick, vm.focusStartElapsedMs) { vm.focusRemainingMs() }
     val remainingLabel = "%02d:%02d".format((remaining / 60_000), (remaining / 1000) % 60)
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item { Header("QUEST BOARD", "Earn XP by doing the work, not by clicking through lessons.") }
-        item { QuestCard { Text("25-MINUTE FOCUS", fontWeight = FontWeight.Black, color = gold)
-            Text("Run a 25-minute focus session before claiming XP. Maximum two rewarded sessions per day.", color = muted)
-            Text(remainingLabel, color = gold, fontSize = 33.sp, fontWeight = FontWeight.Black)
-            if (vm.focusStartElapsedMs == null) {
-                Button(enabled = !vm.working, onClick = vm::startFocus) { Text("Start focus quest") }
-            } else {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(enabled = vm.focusReady && !vm.working, onClick = vm::finishFocus) { Text(if (vm.focusReady) "Claim session XP" else "Focus in progress") }
-                    OutlinedButton(onClick = vm::cancelFocus) { Text("Cancel") }
+    LazyColumn(
+        Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        item { Header("QUEST BOARD", "One meaningful study session at a time.") }
+        item {
+            QuestCard {
+                Text("TODAY'S QUEST", color = gold, fontSize = 13.sp, fontWeight = FontWeight.Black)
+                Text("Focus on one lesson", fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                Text("Use your real USCI course. When you're ready, start a focused 25-minute session.", color = muted)
+                Text(remainingLabel, color = gold, fontSize = 38.sp, fontWeight = FontWeight.Black)
+                if (vm.focusStartElapsedMs == null) {
+                    Button(enabled = !vm.working, onClick = vm::startFocus, modifier = Modifier.fillMaxWidth()) {
+                        Text("Start my focus session")
+                    }
+                } else {
+                    Button(enabled = vm.focusReady && !vm.working, onClick = vm::finishFocus, modifier = Modifier.fillMaxWidth()) {
+                        Text(if (vm.focusReady) "Record completed session" else "Study in progress")
+                    }
+                    TextButton(onClick = vm::cancelFocus) { Text("Cancel session") }
+                }
+                Text("Session rewards are self-reported; official school credit requires separate evidence review.", color = muted, fontSize = 12.sp)
+            }
+        }
+        item {
+            QuestCard {
+                Text("WEEKLY MYSTERY VAULT", color = gold, fontWeight = FontWeight.Black)
+                Text("Study on four different days during a funded week to unlock a surprise.", color = muted)
+                OutlinedButton(enabled = !vm.working, onClick = { vm.execute("weekly") }) {
+                    Text("Check weekly vault")
                 }
             }
-        } }
-        item { QuestCard { Text("MYSTERY VAULT", fontWeight = FontWeight.Black, color = gold)
-            Text("Study on four different days during a funded week to unlock a random prize.")
-            Button(enabled = !vm.working, onClick = { vm.execute("weekly") }) { Text("Open Mystery Vault") }
-        } }
-        item { Text("$sessions total recorded focus sessions", color = muted) }
-        item { Text("Timer checks apply inside this app. Server-side time attestations are planned before public release.", color = muted, fontSize = 12.sp) }
-        items(activity.take(15)) { item -> Text("${item.string("kind")} • +${item.int("xp")} XP • +${item.int("coins")} coins", color = muted, modifier = Modifier.padding(6.dp)) }
+        }
+        item {
+            Text("Your chapter map, rewards and records are available in the tabs below.", color = muted, fontSize = 13.sp)
+        }
     }
 }
 
@@ -347,9 +362,9 @@ class MainActivity : ComponentActivity() {
     Text(title, fontSize = 25.sp, color = Color.White, fontWeight = FontWeight.Black, letterSpacing = 1.sp)
     Text(sub, color = muted, fontSize = 13.sp)
 } }
-@Composable private fun QuestCard(content: @Composable ColumnScope.() -> Unit) { Surface(color = panel, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
+@Composable private fun QuestCard(content: @Composable ColumnScope.() -> Unit) { Surface(color = panel, shape = RoundedCornerShape(4.dp), modifier = Modifier.fillMaxWidth().border(2.dp, Color(0xFFA66B28), RoundedCornerShape(4.dp))) {
     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp), content = content)
 } }
-@Composable private fun StatCard(label: String, value: String, sub: String) { Surface(color = panel, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
+@Composable private fun StatCard(label: String, value: String, sub: String) { Surface(color = panel, shape = RoundedCornerShape(4.dp), modifier = Modifier.fillMaxWidth().border(1.dp, Color(0xFFA66B28), RoundedCornerShape(4.dp))) {
     Column(Modifier.padding(16.dp)) { Text(label, color = muted, fontSize = 11.sp); Text(value, color = gold, fontWeight = FontWeight.Black, fontSize = 27.sp); Text(sub, color = muted, fontSize = 11.sp) }
 } }
