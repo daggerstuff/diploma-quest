@@ -694,3 +694,45 @@ body{background:#131127;image-rendering:auto}
 .dq-page-content .panel,.dq-page-content .world{border-width:3px}
 }
 @media(prefers-reduced-motion:reduce){.dq-adventure *{scroll-behavior:auto!important;animation:none!important}}
+
+/* Adventure command center and playable character settings */
+.dq-command{display:grid;gap:21px}
+.dq-command-cta{background:linear-gradient(110deg,#1d5c70,#13636e 55%,#2b2257);border:4px solid #f2c069;outline:3px solid #1b1230;box-shadow:inset 0 0 0 2px #f3dd9e55,6px 6px 0 #0c0a24;color:#fff2d5;padding:21px 24px;display:flex;align-items:center;gap:21px}
+.dq-command-mark{width:76px;height:76px;border:2px solid #e8bc71;background:#402969;display:grid;place-items:center;flex:none}
+.dq-command-mark svg{width:54px;height:54px}
+.dq-command-cta>div:nth-child(2){flex:1}
+.dq-command-cta .eyebrow{color:#ffe2a3}
+.dq-command-cta h2{font-family:Georgia,serif;font-size:clamp(20px,2.6vw,32px);line-height:1.2;margin:9px 0}
+.dq-command-cta p{line-height:1.5;color:#e5e2e9}
+.dq-command-cta .btn.primary{min-height:60px;font-family:Georgia,serif;font-size:19px;white-space:nowrap;background:#6b337f;border:3px solid #f0c16b}
+.dq-command-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:17px}
+.dq-page-content .dq-command-grid .panel{padding:23px;margin:0;min-height:295px;display:flex;flex-direction:column;gap:13px}
+.dq-command-grid .panel h2{display:flex;align-items:center;gap:9px;margin:0!important;border-bottom:2px solid #d7ae84;padding-bottom:12px}
+.dq-command-grid .panel h2 svg{width:28px;height:28px;flex:none}
+.dq-command-grid .panel .btn{margin-top:auto;align-self:flex-start}
+.dq-big-number{font-size:clamp(30px,3vw,45px);font-family:Georgia,serif;font-weight:900;color:#4f265e}
+.dq-big-number small{font-size:14px;color:#6f577c;font-weight:500}
+.dq-profile-line{display:flex;gap:10px;align-items:center;margin-top:auto}
+.dq-profile-line svg{width:32px;height:32px;background:#e8d6c7;border:2px solid #ae864a}
+.dq-profile-line button{margin-left:auto!important}
+.dq-timeline-entry{display:flex;align-items:center;gap:12px;border-bottom:1px solid #dcb78b;padding:8px 0}
+.dq-timeline-entry>span:first-child svg{height:24px;width:24px}
+.dq-timeline-entry strong,.dq-timeline-entry small{display:block}
+.dq-timeline-entry strong{font-size:15px;color:#4a285d}
+.dq-timeline-entry small{font-size:12px;color:#876d82;overflow-wrap:anywhere}
+.dq-rewards-card .pill{vertical-align:middle}
+.dq-profile-settings{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.dq-profile-settings .panel{margin:0;padding:24px}
+.dq-profile-settings .dq-profile-hero{grid-column:1/-1;display:flex;align-items:center;gap:24px}
+.dq-profile-portrait{height:106px;width:106px;background:#654478;border:4px solid #c89651;display:grid;place-items:center;flex:none}
+.dq-profile-portrait svg{height:79px;width:79px}
+.dq-profile-hero>div:nth-child(2){flex:1}
+.dq-profile-hero h2{font-size:32px!important;margin:0 0 6px!important}
+.dq-profile-hero .progress{max-width:620px;margin-top:13px}
+.dq-profile-settings .panel p{line-height:1.65}
+.dq-profile-settings .dq-tour-again{background:#f6dfb3}
+.dq-profile-settings .dq-tour-again .btn{margin-top:17px}
+.dq-page-content .dq-profile-settings .field{margin-top:14px}
+.dq-page-content .dq-profile-settings .field input,.dq-page-content .dq-profile-settings .field select{max-width:600px}
+@media(max-width:1120px){.dq-command-cta{flex-wrap:wrap}.dq-command-cta .btn{width:100%}.dq-command-grid{grid-template-columns:1fr 1fr}.dq-rewards-card{grid-column:1/-1}}
+@media(max-width:700px){.dq-command-mark{height:52px;width:52px}.dq-command-mark svg{height:39px;width:39px}.dq-command-cta{padding:14px;gap:13px}.dq-command-cta h2{font-size:23px}.dq-command-cta .btn.primary{font-size:16px;white-space:normal}.dq-command-grid{grid-template-columns:1fr}.dq-rewards-card{grid-column:auto}.dq-page-content .dq-command-grid .panel{min-height:0}.dq-profile-settings{grid-template-columns:1fr}.dq-profile-settings .panel{padding:19px}.dq-profile-settings .dq-profile-hero{gap:14px}.dq-profile-portrait{width:68px;height:68px}.dq-profile-portrait svg{width:53px;height:53px}.dq-profile-hero h2{font-size:24px!important}}
