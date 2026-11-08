@@ -47,6 +47,44 @@ const ICONS = {
   elephant: svg(24, `<path d="M4 8c0-4 4-6 8-6s8 2 8 6v6c0 4-3 6-6 6H10c-3 0-6-2-6-6z" fill="#b8bfd1"/><path d="M4 8c0-4 4-6 8-6v20H10c-3 0-6-2-6-6z" fill="#9aa3bd"/><circle cx="9" cy="10" r="2" fill="${P.ink4}"/><circle cx="15" cy="10" r="2" fill="${P.ink4}"/><path d="M10 14h4v2h-4z" fill="${P.ink4}"/><path d="M18 10c2 0 3 2 3 4s-1 3-2 3-2-1-2-2" fill="#9aa3bd"/><rect x="17" y="16" width="3" height="4" fill="#9aa3bd"/><path d="M10 2h4v2h-4z" fill="${P.rose}"/><path d="M9 3h6v2H9z" fill="${P.rose}"/><rect x="11" y="0" width="2" height="4" fill="${P.rose}"/>`),
   elephantbow: svg(24, `<path d="M4 9c0-4 4-7 8-7s8 3 8 7v5c0 4-3 7-6 7h-4c-3 0-6-3-6-7z" fill="#b8bfd1"/><path d="M4 9c0-4 4-7 8-7v19h-2c-3 0-6-3-6-7z" fill="#9aa3bd"/><circle cx="9" cy="11" r="2" fill="${P.ink4}"/><circle cx="15" cy="11" r="2" fill="${P.ink4}"/><path d="M9 6l3 2-3 2z" fill="${P.gold}"/><path d="M15 6l-3 2 3 2z" fill="${P.gold}"/><circle cx="12" cy="8" r="1" fill="#ffe793"/><path d="M18 12c2 0 3 2 3 4s-1 3-2 3-2-1-2-2" fill="#9aa3bd"/><rect x="17" y="17" width="3" height="4" fill="#9aa3bd"/>`),
   elephantwave: svg(24, `<path d="M3 9c0-4 4-7 8-7s9 3 9 7v5c0 4-3 7-6 7h-4c-3 0-6-3-6-7z" fill="#b8bfd1"/><path d="M3 9c0-4 4-7 8-7v19h-2c-3 0-6-3-6-7z" fill="#9aa3bd"/><circle cx="8" cy="11" r="2" fill="${P.ink4}"/><circle cx="14" cy="11" r="2" fill="${P.ink4}"/><path d="M8 6l3 2-3 2z" fill="${P.gold}"/><path d="M14 6l-3 2 3 2z" fill="${P.gold}"/><circle cx="11" cy="8" r="1" fill="#ffe793"/><path d="M20 3l1 4 4 1-4 1" fill="#b8bfd1"/><rect x="19" y="2" width="3" height="6" fill="#b8bfd1" transform="rotate(20 20 5)"/><path d="M17 18c2 0 3 2 3 3s-1 2-2 2" fill="#9aa3bd"/>`),
+  elliehero: svg(96, `
+    <path d="M16 83h66v5H16z" fill="#101329" opacity=".65"/>
+    <path d="M17 52h16v26H14V58h3z" fill="#38283b" stroke="#12142a" stroke-width="3"/>
+    <path d="M18 55h13v22H17z" fill="#a97044"/><path d="M20 60h10v4H20z" fill="#d6a063"/>
+    <path d="M31 57h45l9 30H23l3-20z" fill="#113d52" stroke="#12142a" stroke-width="4"/>
+    <path d="M36 58h38l6 24H26z" fill="#158a8b"/>
+    <path d="M30 73h48v7H28z" fill="#f7c455"/>
+    <path d="M35 63h31v21H34z" fill="#f3e3c6" stroke="#12142a" stroke-width="3"/>
+    <path d="M38 80h13v8H35v-6zM56 80h14v8H53v-6z" fill="#9990ab" stroke="#12142a" stroke-width="3"/>
+    <path d="M36 86h15v3H35zM55 86h15v3H54z" fill="#ffe6c5"/>
+    <path d="M10 35h22v29H15l-7-8V42z" fill="#a59cb6" stroke="#12142a" stroke-width="4"/>
+    <path d="M15 40h17v18H16l-4-6v-9z" fill="#f48fb1"/>
+    <path d="M67 30h16v25H65z" fill="#b3a8c5" stroke="#12142a" stroke-width="4"/>
+    <path d="M69 36h12v15H69z" fill="#ee8daf"/>
+    <path d="M26 18h42l9 12v22L66 64H34L23 52V29z" fill="#bfb4d0" stroke="#12142a" stroke-width="4"/>
+    <path d="M26 28h39v7H26z" fill="#d5cadb" opacity=".85"/>
+    <path d="M28 54h32v6H33z" fill="#9f94b6"/>
+    <path d="M67 43l8 2 6-3 6-7h6v9l-5 11-9 5-10-2-3-8z" fill="#bfb4d0" stroke="#12142a" stroke-width="4"/>
+    <path d="M80 46h8v4l-6 5h-6v-4z" fill="#9f94b6"/>
+    <path d="M33 29h10v17H33zM52 29h10v17H52z" fill="#fff5ee"/>
+    <path d="M36 32h7v13h-7zM54 32h7v13h-7z" fill="#2b1939"/>
+    <path d="M39 34h3v4h-3zM57 34h3v4h-3z" fill="#fff"/>
+    <path d="M30 27h11v3H30zM52 26h11v3H52z" fill="#3c2d50"/>
+    <path d="M27 46h10v6H27zM57 46h9v6h-9z" fill="#f79db5"/>
+    <path d="M43 50h9v5h-9z" fill="#4d2b46"/><path d="M45 50h5v3h-5z" fill="#f6a5b7"/>
+    <path d="M28 16l-12-3 1-9 15 4 10 8zM54 16l10-9 14-3 2 10-15 4z" fill="#ffcd58" stroke="#312342" stroke-width="3"/>
+    <path d="M30 11l-12-4v4l10 4zM65 11l11-4v4l-11 4z" fill="#fff3a4"/>
+    <path d="M40 13h16v11H40z" fill="#f6b635" stroke="#312342" stroke-width="3"/>
+    <path d="M43 16h10v3H43z" fill="#ffe48a"/>
+    <path d="M27 63h24l5 23H26z" fill="#34244f" stroke="#12142a" stroke-width="3"/>
+    <path d="M32 66h16l4 16H30z" fill="#5a3477"/>
+    <path d="M37 70l3 4 5 1-5 2-2 4-2-4-4-2 4-1z" fill="#ffe083"/>
+    <path d="M60 62l6-5 7 3 4 8-5 3-8-1z" fill="#bfb4d0" stroke="#12142a" stroke-width="3"/>
+    <path d="M77 55l4-2 8-26 3 1-7 28-5 4z" fill="#d5a34d" stroke="#12142a" stroke-width="2"/>
+    <path d="M85 17l5 4 5 1-5 4-1 6-5-5-5-2 5-4z" fill="#45ddd0" stroke="#ffd46c" stroke-width="3"/>
+    <path d="M89 19v8M85 23h8" stroke="#fff9b8" stroke-width="2"/>
+    <path d="M78 13h3v5h-3zM91 9h3v5h-3z" fill="#ffd46c"/>
+  `),
   apple: svg(24, `<path d="M15 3c-1 0-2 1-2 2 1 0 2-1 2-2z" fill="${P.cream}"/><path d="M18 12c0-3 2-4 3-4-1-2-3-3-5-3-1 0-2 1-3 1s-2-1-3-1c-3 0-5 3-5 6 0 4 3 9 5 9 1 0 1-1 3-1s2 1 3 1c2 0 4-4 5-6-2-1-3-2-3-2z" fill="${P.cream}"/>`),
   playstore: svg(24, `<path d="M4 2l12 10L4 22z" fill="${P.grass}"/><path d="M4 2l8 7-4 3z" fill="${P.sky}"/><path d="M4 22l8-7-4-3z" fill="${P.rose}"/><path d="M16 12l4-3c1 1 1 5 0 6z" fill="${P.sun}"/>`),
   trophy: svg(24, `<path d="M4 4h16v4c0 4-3 6-7 6v3h4v3H7v-3h4v-3C7 14 4 12 4 8z" fill="${P.gold}"/><rect x="4" y="4" width="3" height="4" fill="#ffe793"/><rect x="10" y="6" width="4" height="3" fill="#ffe793"/>`),
