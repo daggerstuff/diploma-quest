@@ -1,0 +1,75 @@
+import {spawn} from 'node:child_process';
+import {mkdtempSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join,resolve} from 'node:path';
+import {setTimeout as sleep} from 'node:timers/promises';
+import {strict as assert} from 'node:assert';
+import {chromium} from 'playwright-core';
+
+const cwd=resolve(import.meta.dirname,'..');
+const data=mkdtempSync(join(tmpdir(),'dq-browser-'));
+const port=Number(process.env.DQ_BROWSER_PORT||18783);
+const base=`http://127.0.0.1:${port}`;
+const server=spawn(process.execPath,['server.mjs'],{cwd,env:{...process.env,HOST:'127.0.0.1',PORT:String(port),DQ_DATA_DIR:data},stdio:'pipe'});
+let serverErrors='';
+server.stderr.on('data',chunk=>{serverErrors+=chunk.toString()});
+
+async function request(method,path,payload,cookie){
+  const response=await fetch(`${base}/api/${path}`,{
+    method,headers:{...(payload?{'Content-Type':'application/json'}:{}),...(cookie?{Cookie:cookie}:{})},
+    body:payload?JSON.stringify(payload):undefined
+  });
+  const json=await response.json();
+  if(!response.ok)throw Error(`${method} ${path} ${response.status} ${JSON.stringify(json)}`);
+  return {json,cookie:response.headers.get('set-cookie')?.split(';')[0]};
+}
+let browser;
+try{
+  let ready=false;
+  for(let i=0;i<100;i++){
+    try{const r=await fetch(`${base}/api/bootstrap`);if(r.ok){ready=true;break}}catch{}
+    await sleep(80);
+  }
+  assert.ok(ready,`Server did not start: ${serverErrors}`);
+  const admin=await request('POST','setup',{username:'master',password:'strong-password-1234'});
+  const invite=(await request('POST','invite',{},admin.cookie)).json.invite;
+  const player=await request('POST','register',{invite,name:'PLAYER_NAME_PLACEHOLDER',username:'tailer',password:'player-strong-password'});
+  await request('POST','onboarding/complete',{},player.cookie);
+
+  const chrome=process.env.CHROME_PATH;
+  assert.ok(chrome,'CHROME_PATH is required for browser verification');
+  browser=await chromium.launch({headless:true,executablePath:chrome,args:['--no-sandbox']});
+  for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
+    const page=await browser.newPage({viewport,deviceScaleFactor:1});
+    const [cookieName,cookieValue]=player.cookie.split('=');
+    await page.context().addCookies([{name:cookieName,value:cookieValue,url:base,httpOnly:true}]);
+    const errors=[];
+    page.on('pageerror',error=>errors.push(error.message));
+    await page.goto(`${base}/?web=1`,{waitUntil:'networkidle'});
+    await page.getByRole('heading',{name:'Command Center'}).waitFor();
+    assert.equal(await page.locator('.dq-rpg-panel').count(),3);
+    assert.equal(await page.locator('.dq-ellie-character').count(),1);
+    assert.ok(await page.getByRole('button',{name:/start study session/i}).isVisible());
+    assert.ok(await page.locator('.dq-rank-medallion').isVisible());
+    assert.ok(await page.locator('.dq-treasure-picture').isVisible());
+    const sizes=await page.evaluate(()=>({
+      document:document.documentElement.scrollWidth,
+      viewport:window.innerWidth,
+      art:getComputedStyle(document.querySelector('.dq-ellie-character')).backgroundImage,
+      frame:getComputedStyle(document.querySelector('.dq-rpg-panel')).borderImageSource,
+    }));
+    assert.ok(sizes.document<=sizes.viewport+2,`Horizontal overflow at ${viewport.width}: ${JSON.stringify(sizes)}`);
+    assert.match(sizes.art,/image\/webp;base64/,'Actual Ellie asset must be present');
+    assert.match(sizes.frame,/rpg-frame\.svg/,'Themed nine-slice frame should render');
+    await page.screenshot({path:`/tmp/dq-command-center-${viewport.width}.png`,fullPage:true});
+    await page.getByRole('button',{name:/start study session/i}).click();
+    await page.getByRole('heading',{name:'Quest Board'}).waitFor();
+    assert.deepEqual(errors,[],`Runtime errors at ${viewport.width}`);
+    await page.close();
+  }
+  console.log('Command Center desktop/mobile browser checks passed; Ellie, game controls, and navigation are functional.');
+} finally {
+  await browser?.close();
+  server.kill();
+  rmSync(data,{recursive:true,force:true});
+}
