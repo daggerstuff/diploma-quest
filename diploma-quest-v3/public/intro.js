@@ -1,19 +1,35 @@
-/* First-run guide for players. Completion is saved server-side. */
+/* Staged Ellie walkthrough; the Quest Board stays visible behind it. */
 import {icon} from './icons.js';
+
 export const introSlides = [
-  ["WELCOME TO YOUR QUEST","Hey, Tay. This is for you.","Diploma Quest helps make finishing your diploma feel manageable. It's your own place to track effort and celebrate progress, one small step at a time.","Your real classes still happen in the USCI school portal."],
-  ["HOW IT WORKS","Do your schoolwork like normal.","Open your school lessons as you normally would. When you study or practice, come back here and record it. You'll see the effort add up without trying to remember everything.","This doesn't replace school lessons, submit homework, or automatically update your official grades."],
-  ["THE REWARDS","Little wins count.","You earn XP for practice and study sessions. If a week has been funded, some activities earn coins for treats. Real school credits are tracked separately after evidence review.","Don't worry about the reward shop yet. It's optional."],
-  ["YOUR FIRST STEP","Just do one thing today.","Choose a real lesson, then start a 25-minute focus session here. That's enough to get started. You can explore the rest when you're ready.","You can replay this guide anytime from the menu."]
+  ["WELCOME, TAY", "Hey, Tay. I'm Ellie!", "This is your own little adventure. I'll show you the basics, one thing at a time.", "Your schoolwork still happens in the USCI portal."],
+  ["ONE STEP AT A TIME", "Start with a real lesson.", "Study normally, then come back here to record a completed 25-minute session. You don't need to figure out every feature today.", "This app never submits schoolwork or changes your official grades."],
+  ["YOUR PROGRESS", "Small wins add up.", "Study earns XP. Funded activities can also earn coins for rewards. School credits are tracked separately after evidence is reviewed.", "Your rewards are optional, and your progress is yours."],
+  ["READY WHEN YOU ARE", "Your next chapter starts here.", "Pick one lesson, give it your attention, and come back to mark your session complete. I'll be here when you need a reminder.", "You can replay this walkthrough from the menu whenever you want."]
 ];
+
 export function renderIntro(app, esc, introPage) {
-  const slide = introSlides[introPage], finalPage = introPage === introSlides.length - 1;
-  app.innerHTML = '<main class="onboard"><div class="onboard-brand">' + icon('elephantbow') + ' DIPLOMA QUEST</div><section class="onboard-card"><div class="onboard-guide">' + icon('elephantwave','guide-elephant') + '<div class="guide-say">' + esc(slide[1]) + '</div></div>' +
-    '<div class="onboard-top"><span class="eyebrow">YOUR QUEST</span><span class="muted small">' + (introPage + 1) + ' / 4</span></div>' +
-    '<h1>' + esc(slide[0]) + '</h1><p class="onboard-body">' + esc(slide[2]) + '</p>' +
-    '<p class="onboard-note">' + esc(slide[3]) + '</p>' +
-    '<div class="onboard-dots">' + introSlides.map((_,i) => '<span class="' + (i===introPage?'active':'') + '"></span>').join('') + '</div>' +
-    '<div class="onboard-actions">' + (introPage ? '<button class="btn" data-intro-back>Back</button>' : '<span></span>') +
-    '<button class="btn primary" data-intro-next>' + (finalPage ? 'Start a study session' : 'Continue') + '</button></div>' +
-    (finalPage ? '<button class="intro-link" data-intro-skip>Go to my dashboard instead</button>' : '') + '</section></main>';
+  const slide = introSlides[introPage];
+  const last = introPage === introSlides.length - 1;
+  const guide = document.createElement('div');
+  guide.className = 'ellie-tour-backdrop';
+  guide.innerHTML = `<section class="ellie-tour" role="dialog" aria-modal="true" aria-labelledby="ellie-tour-title" aria-describedby="ellie-tour-desc">
+    <div class="tour-scene" aria-hidden="true"><div class="tour-spark"></div>${icon('elephantwave','tour-ellie')}</div>
+    <div class="tour-content">
+      <div class="eyebrow">ELLIE'S FIELD GUIDE · ${introPage+1} / ${introSlides.length}</div>
+      <h2 id="ellie-tour-title">${esc(slide[0])}</h2>
+      <p class="tour-voice">${esc(slide[1])}</p>
+      <p id="ellie-tour-desc">${esc(slide[2])}</p>
+      <p class="tour-fine">${esc(slide[3])}</p>
+      <div class="onboard-dots" aria-label="Walkthrough progress">${introSlides.map((_,i)=>`<span class="${i===introPage?'active':''}"></span>`).join('')}</div>
+      <div class="onboard-actions">
+        ${introPage?'<button class="btn" data-intro-back>Back</button>':'<span></span>'}
+        <button class="btn primary" data-intro-next>${last?'Finish walkthrough':'Next step'}</button>
+      </div>
+      <button class="intro-link" data-intro-skip>${last?'Explore the Quest Board':'Skip walkthrough'}</button>
+    </div>
+  </section>`;
+  app.append(guide);
+  const primary = guide.querySelector('[data-intro-next]');
+  primary?.focus();
 }
