@@ -96,6 +96,12 @@ const player=one("SELECT players.name AS name, users.username AS username, users
 const counts=player?one("SELECT (SELECT COUNT(*) FROM activity WHERE player_id=players.id) AS activity_count, (SELECT COUNT(*) FROM evidence WHERE player_id=players.id) AS evidence_count FROM players WHERE user_id=?",player.user_id):null;
 return json(res,200,{ok:true,initialized:true,playerRegistered:!!player,player:player?{name:player.name,username:player.username,registeredAt:player.registered_at,onboardingComplete:!!one('SELECT 1 FROM onboarding WHERE user_id=?',player.user_id),activityCount:counts.activity_count,evidenceCount:counts.evidence_count}:null});
 }
+if(req.method==='GET'&&pathname==='/api/admin/users'){
+requireMaster(u);
+const users=all('SELECT users.username AS username, users.role AS role, users.created AS registeredAt, players.name AS playerName, players.avatar AS avatar FROM users LEFT JOIN players ON players.user_id=users.id ORDER BY users.created ASC');
+const active=one('SELECT COUNT(DISTINCT user_id) AS n FROM sessions WHERE expires>?',Date.now()).n;
+return json(res,200,{ok:true,users:users.map(x=>({username:x.username,role:x.role,registeredAt:x.registeredAt,...(x.role==='player'?{playerName:x.playerName,avatar:x.avatar}:{})})),activeSessions:active,count:users.length});
+}
 if(req.method==='POST'&&pathname==='/api/onboarding/complete'){
 if(u.role!=='player')throw err(403,'Player only');
 run('INSERT INTO onboarding(user_id,completed_at) VALUES(?,?) ON CONFLICT(user_id) DO NOTHING',u.id,now());
