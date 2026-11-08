@@ -1,1 +1,1 @@
-Verify HTTPS availability and public initialization state for quest.pixelthis.app.
+Validate deployed HTTPS bootstrap and onboarding JS module at quest.pixelthis.app after onboarding release.
