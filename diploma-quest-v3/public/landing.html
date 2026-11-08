@@ -1,50 +1,49 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#1a1c2c"><title>Diploma Quest · Get the app</title><link rel="stylesheet" href="/style.css"></head><body>
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#11162c"><meta name="description" content="Diploma Quest: a private study adventure, guided by Ellie.">
+<title>Diploma Quest | Begin Your Adventure</title><link rel="stylesheet" href="/style.css">
+</head><body>
 <main class="landing">
-  <div class="landing-card">
-    <div class="landing-brand">
-      <span class="landing-emblem" id="landing-emblem"></span>
-      <span class="brand-name">DIPLOMA <b>QUEST</b></span>
+  <section class="landing-card" aria-labelledby="entry-title">
+    <div class="landing-art">
+      <div class="eyebrow" style="color:#ffd46c;text-align:center">YOUR ADVENTURE STARTS HERE</div>
+      <div class="art-ellie" id="landing-ellie" role="img" aria-label="Ellie the elephant, your friendly quest guide"></div>
+      <div class="landing-art-caption">A LITTLE PROGRESS. A BIG ADVENTURE.</div>
     </div>
-    <h1 class="landing-title">THE NEXT CHAPTER</h1>
-    <p class="landing-sub">Finish your diploma like a side quest. Track real study effort, earn XP, unlock rewards.</p>
-    <div class="store-badges">
-      <span id="badge-ios" class="store-badge" aria-label="iOS app coming soon">
-        <span class="badge-art" id="badge-art-ios"></span>
-        <span class="badge-text"><span class="badge-kicker">iOS app</span><span class="badge-name">Coming soon</span></span>
-      </span>
-      <a id="badge-play" class="store-badge" href="/apk/diploma-quest-latest.apk" download="diploma-quest-0.2.0.apk">
-        <span class="badge-art" id="badge-art-play"></span>
-        <span class="badge-text"><span class="badge-kicker">Install now ·</span><span class="badge-name">Android APK</span></span>
-      </a>
+    <div class="landing-content">
+      <div class="landing-brand"><span class="landing-emblem" id="landing-emblem" aria-hidden="true"></span><span class="brand-name">DIPLOMA <b>QUEST</b></span></div>
+      <h1 id="entry-title" class="landing-title">THE NEXT CHAPTER<br>IS YOURS.</h1>
+      <p class="landing-sub">Meet Ellie, your study-adventure guide. Explore your chapters, celebrate genuine progress, and earn rewards as you work toward graduation.</p>
+      <div class="store-badges">
+        <a id="badge-play" class="store-badge" href="/apk/diploma-quest-latest.apk" download="diploma-quest-latest.apk">
+          <span class="badge-art" id="badge-art-play"></span><span class="badge-text"><span class="badge-kicker">Install the Android test build</span><span class="badge-name">Android APK</span></span>
+        </a>
+        <span id="badge-ios" class="store-badge" aria-label="iOS app coming soon">
+          <span class="badge-art" id="badge-art-ios"></span><span class="badge-text"><span class="badge-kicker">iOS version</span><span class="badge-name">Coming soon</span></span>
+        </span>
+      </div>
+      <div class="landing-web">
+        <span class="landing-web-label">PLAY IN YOUR BROWSER</span>
+        <a class="btn primary" href="/?web=1" id="web-link">Enter Diploma Quest →</a>
+      </div>
+      <p class="landing-foot">Your real coursework stays in the USCI portal. Diploma Quest is an independent companion, not affiliated with USCI.</p>
     </div>
-    <div class="landing-web">
-      <span class="landing-web-label">Access via Web</span>
-      <a class="btn primary" href="/?web=1" id="web-link">Continue in browser&nbsp;&raquo;</a>
-    </div>
-    <p class="landing-foot">Ellie keeps your quest on track — pick her in the app if you like foxes less.</p>
-  </div>
+  </section>
 </main>
 <script type="module">
-  import {icon} from '/icons.js';
-  const em = document.getElementById('landing-emblem');
-  if (em) em.innerHTML = icon('elephantbow');
-  const a = document.getElementById('badge-art-ios'), p = document.getElementById('badge-art-play');
-  if (a) a.innerHTML = icon('apple');
-  if (p) p.innerHTML = icon('playstore');
-  // auto-order: show the visitor's own platform's badge FIRST and highlighted
-  const ua = navigator.userAgent || '';
-  const isIOS = /iPhone|iPad|iPod/i.test(ua);
-  const isAndroid = /Android/i.test(ua);
-  const box = document.querySelector('.store-badges');
-  if (box) {
-    const ios = document.getElementById('badge-ios'), play = document.getElementById('badge-play');
-    if (isAndroid && ios && play) box.appendChild(play), play.classList.add('mine');
-    else if (isIOS && ios && play) box.appendChild(ios), ios.classList.add('mine');
-    if (isAndroid && ios) ios.remove();
-    if (isIOS && play && isIOS) { /* keep both for tablet fallback */ }
-  }
-  // keep Ellie visible on the app side too: mark that visitor chose web
-  const link = document.getElementById('web-link');
-  if (link) link.addEventListener('click', () => { try { localStorage.setItem('dq_web', '1'); } catch {} });
+import {icon} from '/icons.js';
+const mark=document.getElementById('landing-emblem');
+const ellie=document.getElementById('landing-ellie');
+if(mark)mark.innerHTML=icon('elephantbow');
+if(ellie)ellie.innerHTML=icon('elephantwave');
+const ios=document.getElementById('badge-art-ios'),android=document.getElementById('badge-art-play');
+if(ios)ios.innerHTML=icon('apple');
+if(android)android.innerHTML=icon('playstore');
+const ua=navigator.userAgent||'';
+const isIOS=/iPhone|iPad|iPod/i.test(ua);
+const isAndroid=/Android/i.test(ua);
+if(isAndroid)document.getElementById('badge-play')?.classList.add('mine');
+if(isIOS)document.getElementById('badge-ios')?.classList.add('mine');
 </script>
 </body></html>
