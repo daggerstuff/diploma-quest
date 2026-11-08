@@ -63,7 +63,17 @@ function usersScreen(){if(model.user?.role!=='master')return '<div class="notice
 
 const AVATAR_CHOICES=['🦊','🐉','🐈','🦄','🦉','🐼','🐺','🦋','🐘'];
 function renderAvatarPicker(){
-  app.innerHTML=`<main class="onboard"><div class="onboard-brand">${icon("elephantbow")} DIPLOMA QUEST</div><section class="onboard-card"><div class="onboard-top"><span class="eyebrow">CHOOSE YOUR HERO</span><span class="muted small">step 1 / 2</span></div><div class="picker-row">${AVATAR_CHOICES.map(a=>`<button type="button" class="avatar-choice ${pickedAvatar===a?'selected':''}" data-pick-avatar="${a}">${avatarSvg(a)}<span>${a}</span></button>`).join('')}</div><p class="onboard-body">Pick the face for your adventure. You can change it later in the Game Master's character panel — well, the Game Master can.</p><div class="onboard-actions"><span></span><button class="btn primary" data-avatar-confirm>Lock in ${esc(pickedAvatar)} →</button></div></section></main>`;
+  const names={'🦊':'Fox','🐉':'Dragon','🐈':'Cat','🦄':'Unicorn','🦉':'Owl','🐼':'Panda','🐺':'Wolf','🦋':'Butterfly','🐘':'Ellie'};
+  app.innerHTML=`<main class="onboard avatar-stage">
+    <div class="onboard-brand">${icon('elephantbow')} DIPLOMA QUEST</div>
+    <section class="onboard-card avatar-stage-card">
+      <div class="onboard-top"><span class="eyebrow">CREATE YOUR ADVENTURE</span><span class="muted small">FIRST STEP</span></div>
+      <div class="avatar-stage-intro"><div class="avatar-stage-ellie" role="img" aria-label="Ellie the elephant, your quest guide"></div><div><h1>Choose your hero</h1><p>Hey, Tay! Choose the character you want to explore with. Ellie can be your avatar too.</p></div></div>
+      <div class="picker-row" role="group" aria-label="Choose your avatar">${AVATAR_CHOICES.map(a=>`<button type="button" class="avatar-choice ${pickedAvatar===a?'selected':''}" aria-label="${names[a]} avatar" aria-pressed="${pickedAvatar===a}" data-pick-avatar="${a}">${avatarSvg(a)}<span>${names[a]}</span></button>`).join('')}</div>
+      <p class="muted small">You can change your character later with the Game Master.</p>
+      <div class="onboard-actions"><span></span><button class="btn primary" data-avatar-confirm>Continue with ${names[pickedAvatar]} →</button></div>
+    </section>
+  </main>`;
 }
 
 function render(){if(!model){app.innerHTML=`<div class="boot">${icon('elliehero')}<br>Loading...</div>`;return}if(!model.authenticated){authScreen();return}if(model.user?.role==='player'&&pickAvatar){renderAvatarPicker();return}
