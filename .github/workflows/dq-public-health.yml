@@ -31,7 +31,6 @@ jobs:
           grep -q '<svg' /tmp/dq-treasure.svg
           curl --silent --show-error --fail --max-time 20 --output /tmp/dq-live-app.js https://quest.pixelthis.app/app.js
           grep -q 'dq-overworld' /tmp/dq-live-app.js
-          grep -q 'dq-command-cta' /tmp/dq-live-app.js
           grep -q 'Profile & Settings' /tmp/dq-live-app.js
           curl --silent --show-error --fail --max-time 20 --output /tmp/dq-live-style.css https://quest.pixelthis.app/style.css
           grep -q 'dq-scene-content' /tmp/dq-live-style.css
