@@ -78,7 +78,40 @@ async function finishIntro(startStudy){
   if(!introReplay){try{await api("onboarding/complete",{});model.onboardingComplete=true}catch(e){notify("Could not save your introduction: "+e.message);return}}
   introReplay=false;introPage=0;screen=startStudy?"quests":"dashboard";render();window.scrollTo(0,0);
 }
-function dashboard(){const p=model.player;if(!p)return `<div class="panel guide-panel">${icon("elliehero","guide-elephant-lg")}<h2>Player not connected</h2><p>Create a player invitation from Game Master settings, then register a player account.</p><button class="btn primary" data-nav="master">Open Game Master</button></div>`;const xp=p.xp,step=xp%300;const recent=model.activities?.slice(0,5)||[];return `<div class="grid"><section class="panel hero span8"><div class="profile"><div class="avatar">${avatarSvg(p.avatar)}</div><div><div class="level">LEVEL ${level(xp)} / HERO IN TRAINING</div><h2>${esc(p.name)}</h2><div class="muted small">Every chapter conquered brings graduation closer.</div></div></div><div style="margin-top:26px" class="row between"><strong>${step} / 300 XP to next level</strong><span class="muted small">Total ${xp} XP</span></div><div class="progress" style="margin-top:10px"><i style="width:${Math.floor(step/3)}%"></i></div><div class="row" style="margin-top:24px"><button class="btn primary" data-nav="quests">Start a Quest</button><button class="btn" data-nav="map">Explore Worlds</button></div></section><section class="panel span4"><h3>Official progress</h3><div class="level">MANUALLY REVIEWED EVIDENCE</div><div style="font-size:45px;font-weight:950;margin:15px 0">${p.credits} <span class="muted" style="font-size:19px">/ 24 credits</span></div><div class="progress"><i style="width:${Math.min(100,100*p.credits/24)}%"></i></div><p class="muted small">${p.verified.length} course entries reviewed. USCI remains authoritative.</p><button class="btn small" data-nav="import">View evidence</button></section><div class="span12"><div class="stats"><div class="stat"><span>Total XP</span><b>${xp}</b><span>Never resets</span></div><div class="stat"><span>Spendable coins</span><b>${p.coins}</b><span>${fmt(p.coins*25)} credit</span></div><div class="stat"><span>Academic credits</span><b>${p.credits}</b><span>Manual review</span></div></div></div><section class="panel span7"><h3>Recent adventures</h3>${recent.length?recent.map(a=>`<div class="record row between"><span>${esc(a.kind==='focus'?'25-minute focus sprint':a.kind==='module'?'Module mastered':a.kind==='course'?'Course boss cleared':a.kind==='weekly'?'Mystery vault opened':'Quest')}<br><span class="muted tiny">${esc(a.ref)}</span></span><b>+${a.xp} XP · +${a.coins} ${icon('coin')}</b></div>`).join(''):'<div class="notice">Begin a focus session or practice module to start your adventure.</div>'}</section><section class="panel span5"><h3>Treasury</h3><p class="muted">Regular rewards: 60 coins per funded week. XP is always available.</p><p><strong>Milestone pool:</strong> ${fmt(p.milestoneReserveCents)}</p><p><strong>Mystery pool:</strong> ${fmt(p.mysteryReserveCents)}</p><p><strong>Current week:</strong> <span class="pill ${p.regularFunded?'good':'warn'}">${p.regularFunded?'Funded':'Not funded'}</span></p><button class="btn gold" data-nav="shop">Open Reward Vault</button></section></div>`}
+function dashboard(){
+ const p=model.player;
+ if(!p)return `<section class="panel dq-empty"><h2>Invite your adventurer</h2><p>Set up the private player invitation, then the first chapter can begin.</p><button class="btn primary" data-nav="master">Open Game Master</button></section>`;
+ const xp=p.xp, step=xp%300, recent=(model.activities||[]).slice(0,3);
+ return `<div class="dq-command">
+   <section class="dq-command-cta">
+     <div class="dq-command-mark" aria-hidden="true">${icon('scroll')}</div>
+     <div><span class="eyebrow">YOUR NEXT CHAPTER</span><h2>Ready for your next study session?</h2><p>Choose one lesson and keep moving toward your diploma.</p></div>
+     <button type="button" class="btn primary" data-nav="quests">Open Quest Board →</button>
+   </section>
+   <div class="dq-command-grid">
+     <section class="panel dq-progress-card">
+       <h2>${icon('trophy')} Your Progress</h2>
+       <span class="level">LEVEL ${level(xp)} · HERO IN TRAINING</span>
+       <div class="dq-big-number">${step} <small>/ 300 XP</small></div>
+       <div class="progress"><i style="width:${Math.floor(step/3)}%"></i></div>
+       <p class="muted small">Total XP earned: ${xp}. Each level takes 300 XP.</p>
+       <div class="dq-profile-line">${avatarSvg(p.avatar)} <strong>${esc(p.name)}</strong> <button type="button" class="btn small" data-nav="profile">Profile</button></div>
+     </section>
+     <section class="panel dq-recent-card">
+       <h2>${icon('scroll')} Recent Progress</h2>
+       ${recent.length?recent.map(a=>`<div class="dq-timeline-entry"><span>${icon(a.kind==='focus'?'quests':a.kind==='module'?'scroll':a.kind==='weekly'?'shop':'star')}</span><span><strong>${esc(a.kind==='focus'?'Study session':a.kind==='module'?'Companion module':a.kind==='weekly'?'Mystery vault':'Study progress')}</strong><small>+${Number(a.xp)||0} XP · ${esc(a.ref)}</small></span></div>`).join(''):'<p class="muted">Your completed study sessions and modules will show up here.</p>'}
+       <button type="button" class="btn small" data-nav="map">Explore your chapters →</button>
+     </section>
+     <section class="panel dq-rewards-card">
+       <h2>${icon('shop')} Your Rewards</h2>
+       <div class="dq-big-number">${p.coins} <small>coins</small></div>
+       <p class="muted small">Current week: <span class="pill ${p.regularFunded?'good':'warn'}">${p.regularFunded?'Funded':'Not funded'}</span></p>
+       <p class="muted small">School evidence reviewed: ${p.verified?.length||0} entries. This is not automatic USCI verification.</p>
+       <button type="button" class="btn gold" data-nav="shop">Enter Reward Vault →</button>
+     </section>
+   </div>
+ </div>`;
+}
 function quests(){
   const p=model.player;
   if(!p)return '<div class="notice">A player must register first.</div>';
