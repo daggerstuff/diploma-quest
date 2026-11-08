@@ -1,6 +1,6 @@
 Production release request
 Hostname: quest.pixelthis.app
-Purpose: apply the shared Ellie-led castle-library RPG design across all gameplay screens, actual playable seven-world overworld, simplified functional Command Center, Reward Vault art, Profile & Settings, and avatar validation.
-Approval: user explicitly requested implementation in the running app rather than design mockups.
-Validation: Web UI integrity passed for e39f32463dc36c5af15a4cb8d2b3a2b693f92047. Backend integration passed for 6341cb2340e66cef2118842ddfe5cdc354558ae3.
-Release note: Android build/emulator verification is tracked separately; do not imply that this web deployment produces a release-signed APK.
+Scope: Command Center production vertical slice with approved Ellie character, original full-figure mascot design, nine-slice parchment panels, a large Start Study Session action, live XP/activities/rewards, responsive layouts, and keyboard accessibility.
+Approval: user explicitly requested implementation of the Command Center milestone and preservation of Ellie's appearance from earlier generated mockups.
+Verification: Backend integration, Web UI integrity and Chrome desktop/mobile regression have passed for f51bdf6f1003df76b294fe6ae13941400716309e; all added runtime assets are same-origin.
+Do not claim full app pixel-perfect completion or an Android release from this web deployment.
