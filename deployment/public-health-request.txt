@@ -1,1 +1,1 @@
-Verify public HTTPS bootstrap, intro module, and Ellie-guided Adventure Map release at quest.pixelthis.app after deployment 694a066fe550f43368d41583570e416c57acb22d.
+Verify live https://quest.pixelthis.app against the completed 2026-11-08 production release 1a2d9e241299089e383bcec04cdbaf66ce08ce96. Require HTTPS bootstrap, Ellie onboarding JavaScript, both actual RPG SVG assets, playable seven-region map, shared command-center and reward CSS, and profile screen source.
