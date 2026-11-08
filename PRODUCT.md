@@ -44,3 +44,14 @@ practices curriculum modules, and earns XP/coins redeemable for real treats.
 REPLACEMENT WORLD: **retro pixel RPG** — pixel-art crests and chrome, chunky
 borders, 8-bit flavor. All emoji replaced by hand-drawn inline SVG. No gradients,
 no glassmorphism, no rounded-everything, no Inter. Full-app scope.
+
+## Mascot (user-mandated 2026-11-08)
+**Ellie** — a pixel elephant with a gold bow on her head — is the leading
+character: the logo (sidebar brand + every brand mark), the welcome-screen
+greeter, the narrator of the intro guide (speech bubbles), boot screen, and
+empty states. She is also the 9th selectable player avatar (value '🐘').
+
+## First-login flow (player)
+register (nickname + invite) → **avatar choice step** (pick your face from
+9 pixel options, saved via /api/profile) → 4-step intro guide (Ellie
+narrates) → dashboard.
