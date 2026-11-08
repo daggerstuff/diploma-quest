@@ -13,10 +13,15 @@ import java.util.Base64
 /** Native HTTPS client with encrypted session restoration across process restarts. */
 class QuestApi(private val context: Context) {
     private val prefs = context.getSharedPreferences("dq_config", Context.MODE_PRIVATE)
-    var baseUrl: String = prefs.getString("server", "") ?: ""
+    var baseUrl: String = prefs.getString("server", "") ?: DEFAULT_SERVER
         private set
 
     private val sessions = SecureSessionStore(context)
+
+    companion object {
+        /** Production server. Pre-configured so the app works on first launch. */
+        const val DEFAULT_SERVER = "https://quest.pixelthis.app/"
+    }
 
     fun configure(origin: String) {
         val url = URL(origin.trim().trimEnd('/'))
@@ -84,3 +89,4 @@ class QuestApi(private val context: Context) {
             .put("grade", grade).put("source", "portal_screenshot").put("file", base64))
     }
 }
+
