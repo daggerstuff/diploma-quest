@@ -6,6 +6,7 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+  actions: write
 jobs:
   debug-apk:
     runs-on: ubuntu-latest
@@ -34,3 +35,10 @@ jobs:
           path: diploma-quest-android/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 7
+      - name: Publish APK to the site
+        if: success() && github.event_name == 'push' && github.ref == 'refs/heads/master'
+        run: |
+          gh workflow run "dq-maintenance (read-only)" -R daggerstuff/diploma-quest -f operation=refresh_apk
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
