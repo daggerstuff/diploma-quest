@@ -1,1 +1,2 @@
 Verify public HTTPS and Command Center production milestone after deployed commit 09b1a49ba524f5b64b7acbfa8e3f8e10d6a0535b at quest.pixelthis.app. Require live Ellie guide component, authentic sprite styling, nine-slice rpg-frame.svg, castle study SVG, reward chest SVG, responsive Command Center app code and bootstrap HTTP 200. Browser desktop/mobile regression has passed for f51bdf6f1003df76b294fe6ae13941400716309e.
+Recheck after updating obsolete dq-command-cta health assertion to new dq-command-primary on 2026-11-08.
