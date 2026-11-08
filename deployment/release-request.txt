@@ -1,6 +1,6 @@
 Production release request
 Hostname: quest.pixelthis.app
-Purpose: deploy Ellie-led theme and public landing redesign; streamlined Quest Board; staged, dismissible first-use walkthrough; refreshed avatar selection.
-Approval: user explicitly requested updating the entire game flow and public initial screen.
-Validation: Web UI integrity and Backend integration succeeded for commit f3d0eea8ae31f92416cc4e2d61af5eaed16b39bc.
-Privacy: keep surprise invitation and student records private.
+Purpose: publish illustrated Adventure Map, corrected world details, and Ellie-led design system.
+Approval: user explicitly requested all new graphics integrated across game and public initial screen.
+Validation: Web UI integrity and Backend integration passed for f35ac6162bce075db95c44714af3f96aae79adfe.
+Safety: preserve functional UI controls and private student data.
