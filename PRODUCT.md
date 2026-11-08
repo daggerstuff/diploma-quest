@@ -1,0 +1,46 @@
+# Diploma Quest — Product Context
+
+## What it is
+A private, single-family web app that gamifies finishing a high school diploma.
+A birthday gift for one player ("Tay", a teenager). One Game Master (the parent)
+manages rewards, evidence review, and funding; the player logs focus sessions,
+practices curriculum modules, and earns XP/coins redeemable for real treats.
+
+## Users
+- **Player (primary)**: a teenager studying for her USCI high-school diploma.
+  Opens the app after real study sessions; wants motivation, not complexity.
+- **Game Master (admin)**: the parent. Reviews evidence, funds the weekly $25
+  budget, awards milestones, generates invite codes. Uses desktop browser.
+
+## Core flows
+- Auth: Game Master setup → player invite (single-use code) → player registers.
+- Player: dashboard (XP/level/progress), focus sprints (25-min study), chapter
+  map of 7 "worlds" built from a USCI companion curriculum, weekly mystery vault,
+  reward shop, CSV/portal evidence submission.
+- Game Master: player status, invite generation, weekly funding, avatar/profile,
+  evidence accept/reject, milestone awards, fulfill claims, auditable ledger,
+  registered-users list.
+
+## Hard product truths (must survive any redesign)
+- Real school work happens in the USCI portal; this app NEVER replaces it.
+  Academic credit requires manual evidence review by the Game Master.
+- Rewards are bookkeeping: 4 coins = $1, funded weekly ($15 regular / $7.50
+  milestones / $2.50 mystery). No payments processed.
+- Single-player release: one player account max (server-enforced).
+- Copy is warm, personal, honest — written for one specific teenager. Keep
+  names/voice ("Happy Birthday, Tailer", "Tay") — never genericize.
+- Affiliation disclaimer required on app screens ("Not affiliated with USCI").
+
+## Platform & stack
+- Web (vanilla JS ES modules + hand-rolled CSS, no framework, no build step).
+- Served by Node http server (server.mjs) with strict CSP: script-src 'self',
+  style-src 'self', img-src 'self' data:. All assets inline/file-based; no CDN.
+- Also consumed by an Android app (separate native client, HTTPS origin only).
+- Screens: welcome/auth, 4-step intro, dashboard, quests, chapter map (+world
+  detail), reward shop, USCI evidence lab, Game Master, Registered Users,
+  modals/toasts. Public via Cloudflare Tunnel at quest.pixelthis.app.
+
+## Visual direction (user-mandated 2026-11-08)
+REPLACEMENT WORLD: **retro pixel RPG** — pixel-art crests and chrome, chunky
+borders, 8-bit flavor. All emoji replaced by hand-drawn inline SVG. No gradients,
+no glassmorphism, no rounded-everything, no Inter. Full-app scope.
