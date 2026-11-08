@@ -434,3 +434,98 @@ svg[width],svg[height]{shape-rendering:crispEdges}
 .landing-web{margin-top:30px;padding-top:24px;border-top:3px solid var(--ink-4)}
 .landing-web-label{display:block;font-family:var(--font-pixel);font-size:8px;letter-spacing:1px;color:var(--cream-dim);margin-bottom:12px}
 .landing-foot{margin-top:22px;font-size:12px;color:var(--slate);line-height:1.6}
+
+
+/* THE NEXT CHAPTER: illustrated RPG visual system.
+   All important text remains HTML rather than baked into images. */
+:root {
+  --ink:#11162c;--ink-2:#242044;--ink-3:#35275b;--ink-4:#0b1025;--ink-5:#19172f;
+  --cream:#fff3d8;--cream-dim:#e4d6bc;--slate:#baafd0;
+  --gold:#ffd46c;--gold-deep:#a66b28;--sky:#5fe0db;--sky-deep:#167f90;
+  --grass:#65d9b1;--grass-deep:#267a66;--rose:#ff9cc2;--plum:#cf6aa6;--peach:#ffd9aa;
+}
+body{background-color:var(--ink);background-image:repeating-linear-gradient(0deg,transparent 0 31px,#c8a35d08 31px 32px),repeating-linear-gradient(90deg,transparent 0 31px,#c8a35d08 31px 32px)}
+.sidebar{background:#1d1838;border-right:4px solid var(--gold-deep)}
+.nav.active{border-color:var(--gold-deep);background:#4a2678;color:var(--gold)}
+.panel,.world{border-color:var(--gold-deep);box-shadow:inset 0 0 0 2px #ffd46c15,5px 5px 0 #080b1bbb}
+.panel h2,.panel h3,.world h3{color:var(--cream)}
+.panel h3,.section{color:var(--gold)}
+.btn.primary{background:#55318e;border:2px solid var(--gold-deep);color:var(--cream);box-shadow:inset 2px 2px 0 #ad7dd255,inset -2px -2px 0 #0008}
+.btn.primary:hover:not(:disabled){background:#6b3ca7}
+.btn.gold{border:2px solid var(--gold);background:#8c552b;color:#fff5d7}
+.btn:focus-visible,.nav:focus-visible,.store-badge:focus-visible{outline:3px solid var(--sky);outline-offset:4px}
+.world{border-top-color:var(--tint,var(--gold));background:linear-gradient(150deg,#2c2049,#1c1a35)}
+.world .crest{width:62px;height:62px}
+.world .number{color:#83769c88}
+.welcome-layout{width:min(1180px,100%)}
+.welcome-explain{position:relative}
+.welcome-explain h1,.landing-title{color:var(--cream)}
+.welcome-guide{padding:16px;border-left:4px solid var(--gold);background:#312048}
+.guide-elephant{width:84px;height:84px}
+.guide-say,.welcome-guide-bubble{border-color:var(--gold-deep);background:#fff2d6;color:#352344}
+.auth{background:#251d43}
+.onboard-card{border-color:var(--gold-deep)}
+.picker-row{gap:12px}
+.avatar-choice{border-color:#574270;background:#1b1833}
+.avatar-choice.selected{border-color:var(--gold);background:#49346e}
+.boot{max-width:460px;margin:18vh auto;line-height:2}
+
+/* Focused Quest Board. Secondary content is intentionally quiet. */
+.quest-quiet{max-width:960px;margin:0 auto;display:grid;gap:18px}
+.quest-welcome{display:flex;align-items:center;gap:24px;justify-content:space-between;padding:20px 24px;background:#241f3b;border:2px solid #675178}
+.quest-welcome h2{font-family:var(--font-pixel);font-size:clamp(12px,1.6vw,17px);line-height:1.7;margin:12px 0}
+.quest-welcome p{max-width:58ch;line-height:1.6;color:var(--cream-dim)}
+.quest-sigil{width:80px;height:80px;flex:none;display:grid;place-items:center;border:3px solid var(--gold-deep);background:#3c2c60}
+.quest-sigil svg{width:64px;height:64px}
+.quest-main{padding:clamp(20px,4vw,36px)!important;margin:0!important;background:#2b244a}
+.quest-main h2{font-family:var(--font-pixel);font-size:clamp(14px,2vw,22px);line-height:1.6;margin:16px 0!important}
+.quest-main>p{font-size:17px;line-height:1.7;max-width:58ch}
+.quest-main-foot{display:flex;align-items:center;gap:18px;flex-wrap:wrap;margin-top:25px}
+.quest-main-foot .btn{min-height:52px}
+.quest-assurance{font-size:13px!important;color:var(--slate);margin-top:18px}
+.quest-next{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.quest-progress,.quest-explore{background:#1d1b34;border:2px solid #57466c;padding:22px;display:grid;gap:13px;align-content:start}
+.quest-progress strong{font-size:22px;font-weight:700}
+.quest-progress .progress{max-width:440px}
+.quest-progress .btn,.quest-explore .btn{justify-self:start}
+.quest-explore h3{font-family:var(--font-pixel);font-size:12px;line-height:1.7}
+.quest-explore p{color:var(--slate);line-height:1.55}
+
+/* Ellie walks onto the current page. The tour can be skipped or replayed. */
+.ellie-tour-backdrop{position:fixed;z-index:100;inset:0;background:#0b1025c9;display:grid;place-items:center;padding:20px;overflow:auto}
+.ellie-tour{width:min(790px,100%);background:#241d41;border:4px solid var(--gold);outline:4px solid #090c21;box-shadow:0 24px 80px #000b;display:grid;grid-template-columns:minmax(165px,37%) minmax(0,1fr);min-height:420px;position:relative}
+.tour-scene{background:radial-gradient(circle at 50% 40%,#7651a1 0,#392654 55%,#1c203c 100%);display:grid;place-items:center;padding:16px;position:relative;overflow:hidden;border-right:3px solid var(--gold-deep)}
+.tour-scene::before,.tour-scene::after{content:'✦';position:absolute;color:var(--gold);font-size:40px;top:10%;left:15%}
+.tour-scene::after{top:auto;left:auto;right:9%;bottom:13%;font-size:27px}
+.tour-ellie{width:min(100%,245px)!important;height:auto!important;filter:drop-shadow(5px 7px 0 #120e28)}
+.tour-content{padding:clamp(22px,4vw,36px);display:flex;flex-direction:column;justify-content:center}
+.tour-content h2{font-family:var(--font-pixel);font-size:clamp(14px,2vw,19px);line-height:1.7;color:var(--gold);margin:18px 0}
+.tour-voice{font-size:23px;color:var(--cream);font-weight:700;margin-bottom:12px}
+#ellie-tour-desc{font-size:16px;line-height:1.65;color:var(--cream-dim)}
+.tour-fine{margin-top:16px;padding:10px 12px;border-left:3px solid var(--sky);background:#14182e;color:var(--slate);font-size:13px;line-height:1.5}
+.ellie-tour .onboard-dots{margin:20px 0}
+.ellie-tour .onboard-actions .btn{min-height:48px}
+.ellie-tour .intro-link{color:var(--cream-dim)}
+@media(max-width:650px){.ellie-tour{grid-template-columns:1fr;min-height:0}.tour-scene{height:145px;border-right:0;border-bottom:3px solid var(--gold-deep)}.tour-ellie{max-height:130px!important;width:auto!important}.tour-content{padding:20px}.quest-next{grid-template-columns:1fr}.quest-sigil{width:58px;height:58px}.quest-sigil svg{width:48px;height:48px}.quest-welcome{padding:16px}}
+
+/* Redesigned public entry. Actions remain accessible text and links. */
+.landing{padding:24px;background:radial-gradient(circle at 70% 30%,#49306b 0,#1a193b 43%,#0e132a 100%)}
+.landing-card{width:min(1100px,100%);padding:0;text-align:left;display:grid;grid-template-columns:minmax(260px,46%) minmax(0,1fr);background:#211b3d;border:4px solid var(--gold-deep);box-shadow:12px 12px 0 #0b1025aa;overflow:hidden}
+.landing-art{min-height:580px;display:flex;flex-direction:column;justify-content:space-between;background:radial-gradient(circle at 45% 40%,#60418b 0,#302447 42%,#15203a 100%);position:relative;overflow:hidden;padding:25px;border-right:3px solid var(--gold-deep)}
+.landing-art::before{content:'';position:absolute;inset:20px;border:2px solid #ffdf8055;pointer-events:none}
+.landing-art::after{content:'✦  ✦   ✧';font-size:40px;color:#ffd46c77;position:absolute;right:15px;top:44px}
+.landing-art .art-ellie{width:min(84%,400px);max-height:410px;align-self:center;filter:drop-shadow(8px 12px 0 #14102b);z-index:1}
+.landing-art .art-ellie svg{width:100%;height:100%}
+.landing-art-caption{font-family:var(--font-pixel);font-size:11px;line-height:1.9;text-align:center;color:var(--gold);z-index:1}
+.landing-content{padding:clamp(26px,4vw,58px);display:flex;flex-direction:column;justify-content:center}
+.landing-brand{justify-content:flex-start}
+.landing-brand .brand-name{font-size:clamp(11px,1.3vw,15px)}
+.landing-title{font-size:clamp(17px,2.2vw,28px);line-height:1.8;margin:26px 0 14px}
+.landing-sub{margin:0 0 25px;font-size:17px;max-width:36ch;color:var(--cream-dim)}
+.store-badges{max-width:none;margin:0}
+.store-badge{border:2px solid var(--gold-deep);background:#33234f;min-height:68px}
+.store-badge:hover,.store-badge.mine{border-color:var(--gold);background:#492f6e}
+.store-badge[aria-label="iOS app coming soon"]{opacity:.65}
+.landing-web{margin-top:22px}
+.landing-foot{max-width:42ch}
+@media(max-width:780px){.landing-card{grid-template-columns:1fr}.landing-art{min-height:220px;padding:18px;align-items:center}.landing-art .art-ellie{max-height:170px;width:170px}.landing-art-caption{font-size:8px}.landing-content{padding:24px}.landing-title{margin-top:14px}.landing-brand{justify-content:center}}
