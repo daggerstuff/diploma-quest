@@ -20,7 +20,7 @@ test('end-to-end authorization, ledger, deduplication, and evidence',async t=>{
   let started=false;for(let i=0;i<100;i++){try{const r=await fetch(base+'/api/bootstrap');if(r.ok){started=true;break}}catch{}await sleep(35)}assert.ok(started,'server started');
   const introAsset=await fetch(base+'/intro.js');
   assert.equal(introAsset.status,200);
-  assert.match(introAsset.headers.get('content-type'),'text/javascript');
+  assert.match(introAsset.headers.get('content-type'),/text\/javascript/);
   assert.match(await introAsset.text(),/renderIntro/);
   assert.equal((await req('GET','bootstrap')).body.initialized,false);
   assert.equal((await req('POST','setup',{username:'master',password:'strong-password-1234'})).status,201);
