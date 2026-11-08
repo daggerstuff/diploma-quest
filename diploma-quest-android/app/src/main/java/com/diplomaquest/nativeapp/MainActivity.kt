@@ -51,6 +51,9 @@ class MainActivity : ComponentActivity() {
     var showServerSettings by remember { mutableStateOf(false) }
     var eggTaps by remember { mutableIntStateOf(0) }
     var eggOpen by remember { mutableStateOf(false) }
+    var tourStep by remember { mutableIntStateOf(0) }
+    var tourClosedLocally by remember { mutableStateOf(false) }
+    var selectedIntroAvatar by remember { mutableStateOf("🐘") }
     Column(Modifier.fillMaxSize().background(bg)) {
         if (vm.configured || showServerSettings) Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("✦ DIPLOMA QUEST", color = gold, fontWeight = FontWeight.Black, fontSize = 19.sp, modifier = Modifier.weight(1f))
@@ -94,6 +97,73 @@ class MainActivity : ComponentActivity() {
                     label = { Text(item, maxLines = 1) }) }
             }
         }
+    }
+    if (vm.authenticated && !vm.master && !vm.state.optBoolean("onboardingComplete") && !tourClosedLocally) {
+        val tourTitles = listOf("CHOOSE YOUR HERO", "A LITTLE PROGRESS", "EVERY WIN COUNTS", "YOUR NEXT CHAPTER")
+        val tourCopy = listOf(
+            "I'm Ellie. Choose the character who will join you on your adventure.",
+            "Your real lessons stay in the USCI portal. Study there, then record a finished session here.",
+            "Study earns XP, and funded activities may earn coins. Academic credits require separate evidence review.",
+            "Start with one real lesson and one focused session. You can explore everything else when you're ready."
+        )
+        val avatars = listOf("🐘" to "Ellie", "🦊" to "Fox", "🐉" to "Dragon", "🐈" to "Cat",
+            "🦄" to "Unicorn", "🦉" to "Owl", "🐼" to "Panda", "🐺" to "Wolf", "🦋" to "Butterfly")
+        AlertDialog(
+            onDismissRequest = {},
+            shape = RoundedCornerShape(4.dp),
+            containerColor = panel,
+            title = {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+                    Image(
+                        painter = painterResource(R.drawable.ellie_hero),
+                        contentDescription = "Ellie the elephant, your adventure guide",
+                        modifier = Modifier.size(116.dp)
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(tourTitles[tourStep], color = gold, fontWeight = FontWeight.Black, fontSize = 18.sp,
+                        textAlign = TextAlign.Center)
+                }
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("Ellie's field guide · ${tourStep+1} of 4", color = gold, fontSize = 12.sp)
+                    Text(tourCopy[tourStep], color = muted, fontSize = 15.sp)
+                    if (tourStep == 0) {
+                        androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                            items(avatars.size) { i ->
+                                val avatar = avatars[i]
+                                FilterChip(
+                                    selected = selectedIntroAvatar == avatar.first,
+                                    onClick = { selectedIntroAvatar = avatar.first },
+                                    label = { Text(avatar.second, fontSize = 12.sp) }
+                                )
+                            }
+                        }
+                    }
+                    if (tourStep == 3) Text("This app is independent of USCI.", color = muted, fontSize = 12.sp)
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    if (tourStep == 0) {
+                        vm.execute("profile", payload(
+                            "name" to vm.state.optJSONObject("player").string("name", "Player"),
+                            "avatar" to selectedIntroAvatar
+                        ), "Avatar selected")
+                    }
+                    if (tourStep < 3) tourStep++ else {
+                        tourClosedLocally = true
+                        vm.execute("onboarding/complete", message = "Your adventure is ready")
+                    }
+                }) { Text(if (tourStep == 3) "Begin my quest" else "Continue") }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    tourClosedLocally = true
+                    vm.execute("onboarding/complete", message = "Walkthrough skipped")
+                }) { Text("Skip guide") }
+            }
+        )
     }
     if (vm.toast.isNotBlank()) AlertDialog(onDismissRequest = { vm.clearToast() }, title = { Text("Quest updated") }, text = { Text(vm.toast) }, confirmButton = { TextButton(onClick = vm::clearToast) { Text("Continue") } })
     if (eggOpen) AlertDialog(onDismissRequest = { eggOpen = false }, title = { Text("A hidden achievement ✨") }, text = { Text("CONCEALED_EGG_PHRASE", fontSize = 23.sp, fontWeight = FontWeight.Bold, color = gold) }, confirmButton = { TextButton(onClick = { eggOpen = false }) { Text("♥") } })
