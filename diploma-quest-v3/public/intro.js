@@ -8,9 +8,9 @@ export const introSlides = [
 ];
 export function renderIntro(app, esc, introPage) {
   const slide = introSlides[introPage], finalPage = introPage === introSlides.length - 1;
-  app.innerHTML = '<main class="onboard"><div class="onboard-brand">' + icon('emblem') + ' DIPLOMA QUEST</div><section class="onboard-card">' +
-    '<div class="onboard-top"><span class="eyebrow">' + esc(slide[0]) + '</span><span class="muted small">' + (introPage + 1) + ' / 4</span></div>' +
-    '<div class="onboard-symbol">' + icon(['emblem','quests','coin','star'][introPage]||'emblem') + '</div><h1>' + esc(slide[1]) + '</h1><p class="onboard-body">' + esc(slide[2]) + '</p>' +
+  app.innerHTML = '<main class="onboard"><div class="onboard-brand">' + icon('elephantbow') + ' DIPLOMA QUEST</div><section class="onboard-card"><div class="onboard-guide">' + icon('elephantwave','guide-elephant') + '<div class="guide-say">' + esc(slide[1]) + '</div></div>' +
+    '<div class="onboard-top"><span class="eyebrow">YOUR QUEST</span><span class="muted small">' + (introPage + 1) + ' / 4</span></div>' +
+    '<h1>' + esc(slide[0]) + '</h1><p class="onboard-body">' + esc(slide[2]) + '</p>' +
     '<p class="onboard-note">' + esc(slide[3]) + '</p>' +
     '<div class="onboard-dots">' + introSlides.map((_,i) => '<span class="' + (i===introPage?'active':'') + '"></span>').join('') + '</div>' +
     '<div class="onboard-actions">' + (introPage ? '<button class="btn" data-intro-back>Back</button>' : '<span></span>') +
