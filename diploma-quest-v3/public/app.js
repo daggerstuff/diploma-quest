@@ -47,7 +47,7 @@ function commandCenterScene(p) {
     <div class="dq-command-scenery" aria-hidden="true"></div>
     <div class="dq-command-heading"><span>DIPLOMA QUEST</span><h1 id="dq-command-title">Command Center</h1></div>
     ${ellieGuide(`Welcome back, ${p.name}! Ready for another adventure? One focused study session brings you closer to your diploma.`,{variant:'dq-command-ellie'})}
-    <button type="button" class="dq-command-primary" data-nav="quests" aria-label="Go to the Quest Board and start a study session">
+    <button type="button" class="dq-command-primary" data-nav="quests" aria-label="Start Study Session">
        <span class="dq-command-primary-icon" aria-hidden="true">${icon('scroll')}</span><span>Start Study Session</span><span aria-hidden="true">→</span>
     </button>
   </section>`;
