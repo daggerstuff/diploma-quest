@@ -165,7 +165,7 @@ class MainActivity : ComponentActivity() {
             }
         )
     }
-    if (vm.toast.isNotBlank()) AlertDialog(onDismissRequest = { vm.clearToast() }, title = { Text("Quest updated") }, text = { Text(vm.toast) }, confirmButton = { TextButton(onClick = vm::clearToast) { Text("Continue") } })
+    if (vm.toast.isNotBlank() && !(vm.authenticated && !vm.master && !vm.state.optBoolean("onboardingComplete") && !tourClosedLocally)) AlertDialog(onDismissRequest = { vm.clearToast() }, title = { Text("Quest updated") }, text = { Text(vm.toast) }, confirmButton = { TextButton(onClick = vm::clearToast) { Text("Continue") } })
     if (eggOpen) AlertDialog(onDismissRequest = { eggOpen = false }, title = { Text("A hidden achievement ✨") }, text = { Text("I love you, Tailer", fontSize = 23.sp, fontWeight = FontWeight.Bold, color = gold) }, confirmButton = { TextButton(onClick = { eggOpen = false }) { Text("♥") } })
 }
 
