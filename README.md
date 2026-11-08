@@ -7,7 +7,7 @@ Study-companion development project. Never publish student records, evidence att
 - `diploma-quest-android/`: **primary** native Kotlin/Jetpack Compose client.
 - `diploma-quest-v3/`: Node 22 backend, server-owned ledger, curriculum, and web client.
 - `diploma-quest-ios/`: SwiftUI testing client.
-- `deployment/`: HTTPS reverse-proxy template; not a deployed service.
+- `deployment/`: HTTPS reverse-proxy configuration; public service is hosted at `https://quest.pixelthis.app` (verify health before use).
 - `.github/workflows/`: Android APK and backend integration build checks.
 
 ## Local test
@@ -19,7 +19,7 @@ python3 diploma-quest-android/qa/check_android_sources.py
 
 ## Android APK (after pushing repository)
 
-GitHub > Actions > **Android debug APK** > Run workflow. On a successful run, download the `diploma-quest-android-debug` workflow artifact, extract the APK, and install it on an Android test phone or emulator. GitHub Actions builds are not proof of physical-device usability. The Android SDK/Gradle compilation has not yet been verified in the current environment.
+The **Android debug APK** workflow now builds and uploads `diploma-quest-android-debug` on green runs. The **Android emulator smoke test** workflow verifies first launch. The installer is also distributed from `https://quest.pixelthis.app/apk/diploma-quest-latest.apk`, but its published commit may lag the latest CI run. Verify the maintenance `refresh_apk` logs before claiming the site serves the newest build. This is a debug-signed APK, not a Play Store release.
 
 ## Before the birthday reveal
 
@@ -36,4 +36,4 @@ GitHub > Actions > **Android debug APK** > Run workflow. On a successful run, do
 
 ### Important limitations
 
-This is currently a development project, **not** yet a ready-to-gift app. The API has no confirmed publicly hosted origin, the Android APK has not been compiled or device-tested, and USCI has no confirmed supported synchronization API. Be careful with evidence and student data.
+This remains a development project, **not** yet a ready-to-gift app. Backend integration, Android debug build, and Android emulator smoke workflows have passed. A public HTTPS origin and debug APK distribution are configured, but full player onboarding, real-device use, production release signing, and post-deployment data persistence are not yet established. USCI has no confirmed supported synchronization API. Be careful with evidence and student data.
