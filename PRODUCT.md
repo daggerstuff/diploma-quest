@@ -2,14 +2,14 @@
 
 ## What it is
 A private, single-family web app that gamifies finishing a high school diploma.
-A birthday gift for one player ("Tay", a teenager). One Game Master (the parent)
+A birthday surprise for one adult learner ("Tailer", nickname "Tay"). One Game Master (her partner)
 manages rewards, evidence review, and funding; the player logs focus sessions,
 practices curriculum modules, and earns XP/coins redeemable for real treats.
 
 ## Users
-- **Player (primary)**: a teenager studying for her USCI high-school diploma.
+- **Player (primary)**: an adult studying for her USCI high-school diploma.
   Opens the app after real study sessions; wants motivation, not complexity.
-- **Game Master (admin)**: the parent. Reviews evidence, funds the weekly $25
+- **Game Master (admin)**: her partner. Reviews evidence, funds the weekly $25
   budget, awards milestones, generates invite codes. Uses desktop browser.
 
 ## Core flows
