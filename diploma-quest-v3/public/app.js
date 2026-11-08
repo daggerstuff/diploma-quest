@@ -11,7 +11,8 @@ function notify(message){document.querySelector('.toast')?.remove();const n=docu
 function popup(title,content,em='trophy'){const glyph=/^\W|^\p{Extended_Pictographic}/u.test(em)&&!em.startsWith('<')?em:em;overlay.innerHTML=`<div class="overlay" data-close="1"><section class="modal"><div class="huge">${/^[a-z0-9]+$/i.test(em)?icon(em):em}</div><h2>${esc(title)}</h2>${content}<div class="row" style="justify-content:center;margin-top:20px"><button class="btn primary" data-close="1">Continue adventure</button></div></section></div>`}
 async function api(url,payload){const r=await fetch('/api/'+url,{method:payload===undefined?'GET':'POST',headers:payload===undefined?{}:{'Content-Type':'application/json'},credentials:'same-origin',body:payload===undefined?undefined:JSON.stringify(payload)});let obj;try{obj=await r.json()}catch{throw Error('Unexpected server response')}if(!r.ok)throw Error(obj.error||'Request failed');return obj}
 async function action(url,payload,done){try{const r=await api(url,payload);await refresh();if(done)done(r);else notify('Saved successfully');return r}catch(e){notify(e.message);return null}}
-async function refresh(){model=await api('bootstrap');render()}
+let firstBootstrap=true;
+async function refresh(){model=await api('bootstrap');if(firstBootstrap&&model.user?.role==='player'&&!model.onboardingComplete)pickAvatar=true;firstBootstrap=false;render()}
 function nav(name){screen=name;selectedCourse=null;if(name==='users')usersCache=null;render();scrollTo({top:0,behavior:'smooth'})}
 function has(kind,ref){return model.activities?.some(a=>a.kind===kind&&a.ref===ref)}
 const fmt=n=>'$'+(n/100).toFixed(2);
