@@ -42,13 +42,9 @@ jobs:
             gradle -p diploma-quest-android --no-daemon :app:connectedDebugAndroidTest
             adb shell am force-stop com.diplomaquest.nativeapp || true
             # Screenshot is diagnostic only; never fail a passing instrumentation suite.
-            if adb shell pm clear com.diplomaquest.nativeapp && adb shell am start -n com.diplomaquest.nativeapp/.MainActivity; then
-              sleep 5
-              mkdir -p diploma-quest-android/qa/screenshots
-              adb exec-out screencap -p > diploma-quest-android/qa/screenshots/first-launch.png || true
-            else
-              echo "::warning::Skipping optional screenshot; emulator reset was unavailable"
-            fi
+            # NOTE: this runner executes each script line as its own sh -c, so the
+            # conditional must stay on one line.
+            if adb shell pm clear com.diplomaquest.nativeapp && adb shell am start -n com.diplomaquest.nativeapp/.MainActivity; then sleep 5; mkdir -p diploma-quest-android/qa/screenshots; adb exec-out screencap -p > diploma-quest-android/qa/screenshots/first-launch.png || true; else echo "::warning::Skipping optional screenshot; emulator reset was unavailable"; fi
       - name: Upload instrumentation reports
         if: always()
         uses: actions/upload-artifact@v4
@@ -60,3 +56,4 @@ jobs:
             diploma-quest-android/qa/screenshots/
           if-no-files-found: ignore
           retention-days: 7
+
