@@ -1,0 +1,45 @@
+name: Web UI integrity
+on:
+  push:
+    branches: [master, main, develop]
+    paths:
+      - 'diploma-quest-v3/public/**'
+      - '.github/workflows/web-ui-check.yml'
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  web-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check frontend module syntax
+        run: |
+          node --check diploma-quest-v3/public/app.js
+          node --check diploma-quest-v3/public/intro.js
+          node --check diploma-quest-v3/public/icons.js
+      - name: Verify Ellie onboarding and public entry structure
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          base=Path('diploma-quest-v3/public')
+          app=(base/'app.js').read_text()
+          intro=(base/'intro.js').read_text()
+          landing=(base/'landing.html').read_text()
+          css=(base/'style.css').read_text()
+          assert 'renderIntro(app,esc,introPage)' in app
+          assert 'shell(quests())' in app
+          assert 'class="ellie-tour-backdrop"' in intro
+          assert 'data-intro-skip' in intro
+          assert 'quest-quiet' in app
+          assert 'landing-ellie' in landing
+          assert 'href="/?web=1"' in landing
+          assert 'href="/apk/diploma-quest-latest.apk"' in landing
+          assert '.ellie-tour-backdrop' in css
+          assert '.quest-main' in css
+          print('Web UI structure verified')
+          PY
