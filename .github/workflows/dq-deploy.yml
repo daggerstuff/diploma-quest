@@ -49,6 +49,7 @@ jobs:
           SHA="${{ steps.validate.outputs.sha || '' }}"
           if [ "$OP" = "deploy" ]; then
             sudo -n /usr/bin/python3 /opt/dq/bin/dq-ops.py deploy "$SHA" | tee /dev/stderr
+            sudo -n /usr/bin/python3 /opt/dq/bin/dq-ops.py restart | tee /dev/stderr
           else
             sudo -n /usr/bin/python3 /opt/dq/bin/dq-ops.py "$OP" | tee /dev/stderr
           fi
