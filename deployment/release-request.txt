@@ -1,6 +1,6 @@
 Production release request
 Hostname: quest.pixelthis.app
-Purpose: publish illustrated Adventure Map, corrected world details, and Ellie-led design system.
-Approval: user explicitly requested all new graphics integrated across game and public initial screen.
-Validation: Web UI integrity and Backend integration passed for f35ac6162bce075db95c44714af3f96aae79adfe.
-Safety: preserve functional UI controls and private student data.
+Purpose: apply the shared Ellie-led castle-library RPG design across all gameplay screens, actual playable seven-world overworld, simplified functional Command Center, Reward Vault art, Profile & Settings, and avatar validation.
+Approval: user explicitly requested implementation in the running app rather than design mockups.
+Validation: Web UI integrity passed for e39f32463dc36c5af15a4cb8d2b3a2b693f92047. Backend integration passed for 6341cb2340e66cef2118842ddfe5cdc354558ae3.
+Release note: Android build/emulator verification is tracked separately; do not imply that this web deployment produces a release-signed APK.
