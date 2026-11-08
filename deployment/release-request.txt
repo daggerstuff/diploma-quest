@@ -1,4 +1,4 @@
 Production release request
 Hostname: quest.pixelthis.app
-Purpose: deploy player onboarding, simplified signup, and authenticated account-status API
-Approval: user requested UX and status upgrades
+Purpose: finalize tested onboarding, registration, player status, and introductory module static serving
+Approval: user requested improvements to registration and first-time experience
