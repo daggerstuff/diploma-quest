@@ -794,3 +794,189 @@ body{background:#131127;image-rendering:auto}
 .dq-page-map .world .btn{margin-top:6px}
 @media(max-width:970px){.dq-page-content .loot{grid-template-columns:repeat(2,minmax(0,1fr))}.dq-vault-illustration{flex-basis:160px;height:135px}}
 @media(max-width:650px){.dq-page-content .dq-vault-hero{display:block;text-align:center;padding:16px}.dq-vault-illustration{height:135px;width:100%}.dq-page-content .dq-vault-hero .row{justify-content:center}.dq-page-content .loot{grid-template-columns:1fr}.dq-page-content .dq-loot-card{min-height:200px}.dq-page-map .module h4{font-size:17px}}
+
+
+/* Command Center v5: production-quality illustrated vertical slice.
+ * Artwork is decorative. All player state, messages and actions remain DOM content.
+ * Ellie uses the original approved yellow-bow / teal-cape sprite, never stock art. */
+:root{
+  --dq-page-cream:#fff1d1;--dq-page-gold:#ffd77e;
+  --dq-page-purple:#3a205c;--dq-page-ink:#301d47;
+  --dq-page-teal:#23c6ca;
+}
+.dq-command-scene{
+  position:relative;isolation:isolate;min-height:448px;overflow:hidden;
+  border:5px solid #bd8948;outline:3px solid #171127;
+  box-shadow:inset 0 0 0 3px #e3b46d55,7px 8px 0 #0f0b24;
+  background:#322148;margin-bottom:22px;
+}
+.dq-command-scenery{
+  position:absolute;inset:0;pointer-events:none;z-index:-1;
+  background:
+    linear-gradient(90deg,#28173742 0%,#311b4b21 45%,#21133537 100%),
+    url('/art/adventure-study.svg') center/cover no-repeat;
+  image-rendering:pixelated;
+}
+.dq-command-scene::before{content:'';position:absolute;inset:12px;border:2px solid #d8a75d44;pointer-events:none;z-index:0}
+.dq-command-scene::after{
+  content:'✦     ✧';position:absolute;top:42px;right:10%;color:#ffe8a4aa;
+  font-size:28px;letter-spacing:22px;pointer-events:none
+}
+.dq-command-heading{position:relative;text-align:center;max-width:690px;margin:21px auto 0;z-index:2}
+.dq-command-heading>span{
+  display:inline-block;background:#51266c;color:#ffe6ae;border:3px solid #f2c674;
+  padding:7px 30px;font:700 10px var(--font-pixel);letter-spacing:.3px;
+  box-shadow:3px 3px 0 #180b30;transform:translateY(7px)
+}
+.dq-command-heading h1{
+  font:800 clamp(29px,3.7vw,54px)/1.17 Georgia,'Times New Roman',serif;
+  color:#fff0c8;background:linear-gradient(#683380,#4c246a);
+  text-shadow:2px 3px #7a4b44;padding:18px 32px 17px;
+  border:4px solid #f1be64;box-shadow:inset 0 0 0 3px #ab6190,5px 6px #21122f;
+  clip-path:polygon(3% 0,97% 0,100% 14%,97% 100%,3% 100%,0 86%,0 14%);
+}
+.dq-ellie-guide{display:flex;align-items:center;gap:4px;min-width:0}
+.dq-command-ellie{position:relative;z-index:2;max-width:850px;margin:-13px auto -20px;padding:0 35px}
+.dq-ellie-character{
+  width:235px;height:265px;flex:0 0 235px;
+  background:var(--ellie-art) center bottom/contain no-repeat;
+  image-rendering:pixelated;filter:drop-shadow(7px 7px 0 #120c25ad);
+  transform-origin:bottom center;
+}
+.dq-ellie-dialogue{
+  position:relative;min-width:0;max-width:525px;flex:1;
+  background:linear-gradient(135deg,#fff8e8,#ffedca);
+  border:4px solid #c8944f;outline:2px solid #fff7df;
+  padding:21px 24px 20px;color:#301b48;
+  box-shadow:5px 6px #190e2e;line-height:1.46;
+}
+.dq-ellie-dialogue::before{
+  content:'';position:absolute;top:45%;left:-16px;
+  border-top:12px solid transparent;border-bottom:12px solid transparent;
+  border-right:14px solid #c8944f;
+}
+.dq-ellie-name{
+  position:absolute;top:-20px;left:33%;padding:5px 24px;
+  background:#5e2d78;color:#ffecc9;border:3px solid #e8b564;
+  font:700 20px Georgia,'Times New Roman',serif;
+  box-shadow:2px 3px #24122e
+}
+.dq-ellie-dialogue p{font:650 clamp(17px,1.65vw,21px)/1.52 var(--font-body),sans-serif}
+.dq-command-primary{
+  position:relative;z-index:2;display:flex;align-items:center;justify-content:center;
+  gap:22px;width:calc(100% - 85px);max-width:930px;min-height:98px;
+  padding:15px 22px;margin:0 auto 25px;
+  border:5px solid #f5c46e;outline:3px solid #23143e;
+  box-shadow:inset 0 0 0 3px #fae4a1a8,5px 7px 0 #180e2b;
+  background:linear-gradient(180deg,#2e6687,#095b68 55%,#264f77);
+  color:#fff6cf;font:800 clamp(20px,2.9vw,37px) Georgia,'Times New Roman',serif;
+  text-shadow:2px 3px #174554;cursor:pointer;
+  transition:filter .15s ease,transform .15s ease;
+}
+.dq-command-primary:hover{filter:brightness(1.17);transform:translateY(-2px)}
+.dq-command-primary:active{transform:translateY(2px);box-shadow:inset 0 0 0 3px #fae4a1a8,2px 3px 0 #180e2b}
+.dq-command-primary:focus-visible{outline:4px solid #fff4bc;outline-offset:5px}
+.dq-command-primary-icon{display:grid;place-items:center;width:58px;height:58px;flex:none}
+.dq-command-primary-icon svg{width:56px;height:56px;filter:drop-shadow(2px 2px #312643)}
+.dq-command-panels{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:stretch;gap:19px}
+.dq-rpg-panel{
+  position:relative;display:flex;flex-direction:column;min-width:0;min-height:288px;
+  color:var(--dq-page-ink);background:#ffeed1;padding:25px 19px 17px;
+  border:20px solid transparent;
+  border-image-source:url('/art/rpg-frame.svg');
+  border-image-slice:32 fill;border-image-width:20px;border-image-repeat:stretch;
+  filter:drop-shadow(4px 5px 0 #170d27);
+}
+.dq-rpg-panel-heading{
+  display:flex;align-items:center;gap:9px;position:relative;
+  background:#622f79;color:#fff0c6;border:3px solid #d69e5a;
+  box-shadow:inset 0 0 0 2px #aa6898,2px 3px #3f214b;
+  padding:9px 10px;margin:-25px 0 19px;
+}
+.dq-rpg-panel-heading>span{display:grid;place-items:center;flex:none}
+.dq-rpg-panel-heading svg{width:27px;height:27px}
+.dq-rpg-panel-heading h2{
+  font:800 clamp(17px,1.6vw,25px) Georgia,'Times New Roman',serif;
+  color:#fff5d0;white-space:normal;line-height:1.16;
+}
+.dq-rpg-panel-body{flex:1;display:flex;flex-direction:column;gap:13px;min-width:0}
+.dq-rpg-panel-footer{margin-top:15px;border-top:1px solid #d5b793;padding-top:10px}
+.dq-text-action{
+  display:block;width:100%;min-height:39px;
+  font:800 16px var(--font-body);color:#45275e;
+  background:#fff7e6;border:2px solid #ae8559;
+  box-shadow:2px 2px #e2c395;cursor:pointer;text-align:center;
+}
+.dq-text-action:hover{background:#f0d9b7}
+.dq-text-action:focus-visible{outline:3px solid #137f9b;outline-offset:2px}
+.dq-progress-identity{display:flex;align-items:center;gap:12px}
+.dq-progress-identity>div{min-width:0}
+.dq-progress-identity>div>strong{display:block;font:800 20px Georgia,serif}
+.dq-progress-identity p{color:#725775;font-size:13px;line-height:1.3;margin-top:6px}
+.dq-rank-medallion{
+  width:72px;height:78px;flex:none;display:flex;align-items:center;justify-content:center;
+  flex-direction:column;background:linear-gradient(#6a367a,#482163);
+  border:4px solid #d7a454;color:#fff2b7;font:700 14px Georgia,serif;
+  clip-path:polygon(22% 0,78% 0,100% 18%,100% 78%,50% 100%,0 78%,0 18%)
+}
+.dq-rank-medallion strong{font-size:33px;line-height:1}
+.dq-progress-meter{height:18px;border:3px solid #6c5370;background:#172340;box-shadow:inset 1px 2px 0 #090d22;border-radius:2px;overflow:hidden}
+.dq-progress-meter>span{display:block;height:100%;background:linear-gradient(90deg,#2fc3b5,#56f0e4);box-shadow:0 0 8px #90fff7}
+.dq-progress-measure{display:flex;align-items:center;justify-content:space-between;gap:5px;font:800 16px Georgia,serif}
+.dq-progress-measure small{font:600 12px var(--font-body);color:#86667e}
+.dq-progress-total{margin-top:auto;font:650 17px var(--font-body);display:flex;gap:8px;align-items:center}
+.dq-progress-total svg{height:27px;width:27px}
+.dq-progress-total strong{font:800 25px Georgia,serif;color:#552969}
+.dq-activity-entry{display:flex;gap:10px;align-items:center;padding:9px 0;border-bottom:1px solid #dbbf9e}
+.dq-activity-entry:last-child{border-bottom:0}
+.dq-activity-mark{background:#f6ddaf;border:2px solid #c9956e;padding:5px;flex:none}
+.dq-activity-mark svg{height:27px;width:27px}
+.dq-activity-entry>div:nth-child(2){flex:1;min-width:0}
+.dq-activity-entry strong,.dq-activity-entry span{display:block}
+.dq-activity-entry strong{font:800 16px Georgia,serif;color:#4d2b60}
+.dq-activity-entry span{font:500 12px var(--font-body);color:#806580;overflow-wrap:anywhere;margin-top:4px}
+.dq-activity-check{color:#247d4e!important;font-size:25px!important;flex:none}
+.dq-empty-history{margin:auto 0;color:#725775;line-height:1.5}
+.dq-treasure-summary{display:flex;gap:6px;align-items:center;justify-content:space-between;min-height:127px}
+.dq-coin-total{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.dq-coin-total svg{width:39px;height:39px}
+.dq-coin-total strong{font:800 clamp(28px,2.3vw,41px) Georgia,serif;color:#58316d}
+.dq-coin-total>span{font:650 16px var(--font-body)}
+.dq-treasure-picture{width:44%;height:125px;flex:none;background:url('/art/reward-vault.svg') center/contain no-repeat;image-rendering:pixelated}
+.dq-fund-status{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;border-top:1px solid #dbbd9a;padding-top:10px;font-weight:700}
+.dq-status{padding:5px 9px;border:2px solid #d5a869;font:800 13px var(--font-body)}
+.dq-status.is-funded{color:#24633a;background:#d2f4c8;border-color:#70b46e}
+.dq-status.is-unfunded{color:#865422;background:#ffe3af;border-color:#d5a869}
+@media(max-width:1180px){
+ .dq-command-panels{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .dq-reward-panel{grid-column:1/-1}
+ .dq-command-ellie{margin:5px auto -13px}
+}
+@media(max-width:800px){
+ .dq-command-scene{min-height:0}
+ .dq-command-heading{padding:0 15px}
+ .dq-command-heading h1{font-size:clamp(26px,5vw,43px)}
+ .dq-command-ellie{padding:15px 20px 0}
+ .dq-ellie-character{width:156px;height:203px;flex-basis:156px}
+ .dq-ellie-dialogue{padding:16px}
+ .dq-ellie-dialogue p{font-size:16px}
+ .dq-command-primary{width:calc(100% - 34px);min-height:73px;margin-bottom:20px;font-size:clamp(18px,4vw,26px);gap:12px}
+ .dq-command-primary-icon{height:41px;width:41px}
+ .dq-command-primary-icon svg{height:39px;width:39px}
+}
+@media(max-width:650px){
+ .dq-command-panels{grid-template-columns:1fr;gap:15px}
+ .dq-reward-panel{grid-column:auto}
+ .dq-rpg-panel{min-height:0}
+ .dq-command-heading>span{font-size:7px;padding:8px 16px}
+ .dq-command-heading h1{font-size:31px;padding:16px}
+ .dq-command-ellie{padding:12px 11px 3px}
+ .dq-ellie-character{width:102px;height:148px;flex-basis:102px}
+ .dq-ellie-dialogue{padding:13px 10px}
+ .dq-ellie-dialogue p{font-size:14px}
+ .dq-ellie-name{font-size:15px;left:18%;padding:4px 11px;top:-16px}
+ .dq-command-primary{min-height:65px;font-size:18px}
+}
+@media(prefers-reduced-motion:reduce){
+ .dq-command-primary{transition:none}
+}
