@@ -392,10 +392,10 @@ svg[width],svg[height]{shape-rendering:crispEdges}
   position:relative;
 }
 .welcome-guide-bubble{max-width:340px}
-/* pixel speech-bubble tail */
+/* pixel speech-bubble tail: square connector, cartridge style */
 .guide-say::before,.welcome-guide-bubble::before{
-  content:'';position:absolute;left:-8px;top:22px;width:0;height:0;
-  border-top:6px solid transparent;border-bottom:6px solid transparent;border-right:8px solid var(--cream);
+  content:'';position:absolute;left:-11px;top:22px;width:8px;height:8px;
+  background:var(--cream);
 }
 .picker-row{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin:22px 0}
 .avatar-choice{
