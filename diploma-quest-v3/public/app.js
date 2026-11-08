@@ -17,8 +17,57 @@ function nav(name){screen=name;selectedCourse=null;if(name==='users')usersCache=
 function has(kind,ref){return model.activities?.some(a=>a.kind===kind&&a.ref===ref)}
 const fmt=n=>'$'+(n/100).toFixed(2);
 function level(xp){return Math.floor((xp||0)/300)+1}
-function top(){const p=model.player;return `<div class="head"><div><div class="eyebrow">DIPLOMA QUEST / SEASON ONE</div><div class="title">${{dashboard:'Command Center',quests:'Daily Missions',map:'The Adventure Map',shop:'Reward Vault',import:'USCI Evidence Lab',master:'Game Master',users:'Registered Users'}[screen]}</div><div class="muted small">${p?esc(p.name)+' · '+(model.user.role==='master'?'Game Master':'Player'):'Awaiting first player'}</div></div><span class="tag">${icon('coin')} ${p?.coins??0} coins</span></div>`}
-function shell(content){const tabs=[['dashboard','Command Center'],['quests','Quest Board'],['map','Chapter Map'],['shop','Reward Shop'],['import','USCI Sync Lab'],['master','Game Master'],['users','Registered Users']];app.innerHTML=`<div class="shell"><aside class="sidebar"><div class="brand"><button class="emblem" data-egg title="Diploma Quest emblem">${icon("elephantbow")}</button><span>DIPLOMA <b>QUEST</b></span></div><div class="subtitle">THE NEXT CHAPTER / V3</div><div class="navs">${tabs.filter(t=>t[0]!=='master'||model.user?.role==='master').map(t=>`<button class="nav ${screen===t[0]?'active':''}" data-nav="${t[0]}">${icon(icons[t[0]])}${t[1]}</button>`).join('')}</div><div class="spacer"></div><div class="sidefoot"><button class="btn small" data-intro-replay>How this works</button><br>SECURE SAVE ACTIVE<br>Academic credit requires evidence review.<br><button class="btn small" data-action="logout">Sign out</button></div></aside><main class="main">${top()}${content}<div class="footer">Independent educational companion. Not affiliated with USCI. Manual evidence review does not equal school-authenticated synchronization.</div></main></div>`}
+const PAGE_SCENES={
+ dashboard:{title:'Command Center',eyebrow:'YOUR ADVENTURE',hint:'Welcome back! Your next study session is waiting.',visual:'library'},
+ quests:{title:'Quest Board',eyebrow:'TODAY\'S ADVENTURE',hint:'One focused session is plenty. Begin when you are ready.',visual:'focus'},
+ map:{title:'Chapter Map',eyebrow:'EXPLORE YOUR WORLDS',hint:'Choose a world and find your next chapter.',visual:'world'},
+ shop:{title:'Reward Vault',eyebrow:'TREASURE & CELEBRATIONS',hint:'Celebrate the progress you have actually earned.',visual:'treasure'},
+ import:{title:'Records & Evidence',eyebrow:'USCI EVIDENCE LAB',hint:'Track your school evidence here. Official records stay with USCI.',visual:'records'},
+ master:{title:'Game Master',eyebrow:'ADVENTURE CONTROL',hint:'Manage invitations, review evidence and fund rewards.',visual:'master'},
+ users:{title:'Registered Users',eyebrow:'GUILD REGISTER',hint:'Manage access to your private adventure.',visual:'users'}
+};
+function top(){
+ const p=model.player;
+ return `<div class="dq-topbar">
+    <div class="dq-player">${p?`<span class="dq-avatar">${avatarSvg(p.avatar)}</span><span>${esc(p.name)}</span>`:'<span>Awaiting an adventurer</span>'}</div>
+    <span class="dq-level">✦ ${p?`Level ${level(p.xp)} · Hero in Training`:'The Next Chapter'} ✦</span>
+    <span class="tag">${icon('coin')} ${p?.coins??0} coins</span>
+  </div>`;
+}
+function sceneHeader(){
+ const current=PAGE_SCENES[screen]||PAGE_SCENES.dashboard;
+ return `<section class="dq-scene dq-scene-${current.visual}" aria-label="${esc(current.title)}">
+   <div class="dq-scene-world" aria-hidden="true"></div>
+   <div class="dq-scene-content">
+     <span class="dq-scene-eyebrow">${esc(current.eyebrow)}</span>
+     <h1>${esc(current.title)}</h1>
+     <div class="dq-guide"><span class="dq-ellie-art" role="img" aria-label="Ellie the elephant, your guide"></span>
+       <div class="dq-guide-message"><strong>Ellie</strong><p>${esc(current.hint)}</p></div>
+     </div>
+   </div>
+ </section>`;
+}
+function shell(content){
+ const tabs=[['dashboard','Command Center'],['quests','Quest Board'],['map','Chapter Map'],['shop','Reward Vault'],['import','Records & Evidence'],['master','Game Master'],['users','Registered Users']];
+ const allowed=t=>model.user?.role==='master'||!['master','users'].includes(t[0]);
+ app.innerHTML=`<div class="shell dq-adventure">
+   <aside class="sidebar">
+     <div class="dq-brand-crest">${icon('scroll')}<span class="dq-brand-title">DIPLOMA<br>QUEST</span><small>THE NEXT CHAPTER</small></div>
+     <div class="navs" role="navigation" aria-label="Adventure navigation">
+       ${tabs.filter(allowed).map(t=>`<button type="button" class="nav ${screen===t[0]?'active':''}" data-nav="${t[0]}" ${screen===t[0]?'aria-current="page"':''}>${icon(icons[t[0]])}${t[1]}</button>`).join('')}
+     </div>
+     <div class="dq-side-banner" aria-hidden="true">${icon('scroll')}<span>✦</span></div>
+     <div class="spacer"></div>
+     <div class="sidefoot"><button class="btn small" data-intro-replay>Ellie's walkthrough</button>
+       <p>Private progress. School credits require evidence review.</p>
+       <button class="btn small" data-action="logout">Sign out</button>
+     </div>
+   </aside>
+   <main class="main">${top()}${sceneHeader()}<div class="dq-page-content dq-page-${screen}">${content}</div>
+   <div class="footer">Independent educational companion, not affiliated with USCI. Evidence review here is not school-authenticated synchronization.</div>
+   </main>
+ </div>`;
+}
 function authScreen(){
   const init=model.initialized, joining=init&&authMode==="register";
   const formType=!init?"setup":joining?"register":"login";
