@@ -36,6 +36,12 @@ jobs:
           curl --silent --show-error --fail --max-time 20 --output /tmp/dq-live-style.css https://quest.pixelthis.app/style.css
           grep -q 'dq-scene-content' /tmp/dq-live-style.css
           grep -q 'dq-vault-illustration' /tmp/dq-live-style.css
+          curl --silent --show-error --fail --max-time 20 --output /tmp/dq-frame.svg https://quest.pixelthis.app/art/rpg-frame.svg
+          grep -q '<svg' /tmp/dq-frame.svg
+          grep -q 'dq-command-primary' /tmp/dq-live-app.js
+          grep -q 'function rpgPanel(' /tmp/dq-live-app.js
+          grep -q 'dq-command-panels' /tmp/dq-live-style.css
+          grep -q 'dq-ellie-character' /tmp/dq-live-style.css
           python3 - "$body" <<'PY'
           import json,sys
           data=json.load(open(sys.argv[1]))
