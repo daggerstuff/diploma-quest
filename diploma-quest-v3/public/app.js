@@ -1,12 +1,12 @@
 import {renderIntro,introSlides} from './intro.js';
 import {icon,CRESTS,WORLDCREST,AVATARS} from './icons.js';
-const EMOJI_TO_KEY={'🦊':'fox','🐉':'dragon','🐈':'cat','🦄':'unicorn','🦉':'owl','🐼':'panda','🐺':'wolf','🦋':'butterfly','🐘':'elephantbow'};
+const EMOJI_TO_KEY={'🦊':'fox','🐉':'dragon','🐈':'cat','🦄':'unicorn','🦉':'owl','🐼':'panda','🐺':'wolf','🦋':'butterfly','🐘':'elephant'};
 const avatarSvg=em=>icon(AVATARS[EMOJI_TO_KEY[em]]||'fox');
 const app=document.querySelector('#app'),overlay=document.querySelector('#overlay');
 let model=null,screen='dashboard',worldIndex=0,selectedCourse=null,eggClicks=0,eggLast=0,authMode='login',introPage=0,introReplay=false,pickAvatar=false,pickedAvatar='🦊';
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const groups=[{name:'The Wordsmith Citadel',subtitle:'English',tint:'#3d2969',codes:['EL001','EL002','EL003','EL004']},{name:'The Number Forge',subtitle:'Mathematics',tint:'#574125',codes:['MT001','MT002','MT003','MT004']},{name:'The Discovery Wilds',subtitle:'Science',tint:'#17584e',codes:['SN001','SN002','SN003','SN006']},{name:'The History Archives',subtitle:'Social Science',tint:'#584029',codes:['SS005','SS004','SS006','SS001','SS003']},{name:'The Skill Trials',subtitle:'Required electives',tint:'#593744',codes:['HS002','CT001','FTXXX','FTXXX-19','FTXXX-20']},{name:'The Horizon Isles',subtitle:'General Education',tint:'#244764',codes:['EL008','HU001','AH001','PS001','SP001','CO001']},{name:'The Wildcard Realm',subtitle:'Additional electives',tint:'#4b345e',codes:['ELEC']}];
-const icons={dashboard:'dashboard',quests:'quests',map:'map',shop:'shop',import:'import',master:'master',users:'users'};
+const icons={dashboard:'dashboard',quests:'quests',map:'map',shop:'shop',import:'import',profile:'users',master:'master',users:'users'};
 function notify(message){document.querySelector('.toast')?.remove();const n=document.createElement('div');n.className='toast';n.textContent=message;document.body.append(n);setTimeout(()=>n.remove(),4000)}
 function popup(title,content,em='trophy'){const glyph=/^\W|^\p{Extended_Pictographic}/u.test(em)&&!em.startsWith('<')?em:em;overlay.innerHTML=`<div class="overlay" data-close="1"><section class="modal"><div class="huge">${/^[a-z0-9]+$/i.test(em)?icon(em):em}</div><h2>${esc(title)}</h2>${content}<div class="row" style="justify-content:center;margin-top:20px"><button class="btn primary" data-close="1">Continue adventure</button></div></section></div>`}
 async function api(url,payload){const r=await fetch('/api/'+url,{method:payload===undefined?'GET':'POST',headers:payload===undefined?{}:{'Content-Type':'application/json'},credentials:'same-origin',body:payload===undefined?undefined:JSON.stringify(payload)});let obj;try{obj=await r.json()}catch{throw Error('Unexpected server response')}if(!r.ok)throw Error(obj.error||'Request failed');return obj}
@@ -24,7 +24,8 @@ const PAGE_SCENES={
  shop:{title:'Reward Vault',eyebrow:'TREASURE & CELEBRATIONS',hint:'Celebrate the progress you have actually earned.',visual:'treasure'},
  import:{title:'Records & Evidence',eyebrow:'USCI EVIDENCE LAB',hint:'Track your school evidence here. Official records stay with USCI.',visual:'records'},
  master:{title:'Game Master',eyebrow:'ADVENTURE CONTROL',hint:'Manage invitations, review evidence and fund rewards.',visual:'master'},
- users:{title:'Registered Users',eyebrow:'GUILD REGISTER',hint:'Manage access to your private adventure.',visual:'users'}
+ users:{title:'Registered Users',eyebrow:'GUILD REGISTER',hint:'Manage access to your private adventure.',visual:'users'},
+ profile:{title:'Profile & Settings',eyebrow:'YOUR CHARACTER',hint:'Your adventure, your character. I can show you around again whenever you like.',visual:'library'}
 };
 function top(){
  const p=model.player;
@@ -48,7 +49,7 @@ function sceneHeader(){
  </section>`;
 }
 function shell(content){
- const tabs=[['dashboard','Command Center'],['quests','Quest Board'],['map','Chapter Map'],['shop','Reward Vault'],['import','Records & Evidence'],['master','Game Master'],['users','Registered Users']];
+ const tabs=[['dashboard','Command Center'],['quests','Quest Board'],['map','Chapter Map'],['shop','Reward Vault'],['import','Records & Evidence'],['profile','Profile & Settings'],['master','Game Master'],['users','Registered Users']];
  const allowed=t=>model.user?.role==='master'||!['master','users'].includes(t[0]);
  app.innerHTML=`<div class="shell dq-adventure">
    <aside class="sidebar">
@@ -112,6 +113,31 @@ function dashboard(){
    </div>
  </div>`;
 }
+function profileScreen(){
+ const p=model.player;
+ if(!p)return '<section class="panel"><h2>Character not ready</h2><p>The adventurer has not joined yet.</p></section>';
+ const avatars=[['🦊','Fox'],['🐉','Dragon'],['🐈','Cat'],['🦄','Unicorn'],['🦉','Owl'],['🐼','Panda'],['🐺','Wolf'],['🦋','Butterfly'],['🐘','Ellie']];
+ return `<div class="dq-profile-settings">
+   <section class="panel dq-profile-hero">
+     <div class="dq-profile-portrait">${avatarSvg(p.avatar)}</div>
+     <div><h2>${esc(p.name)}</h2><p class="level">Level ${level(p.xp)} · Hero in Training</p>
+       <p class="muted">${p.xp%300} / 300 XP toward the next level</p>
+       <div class="progress"><i style="width:${Math.floor((p.xp%300)/3)}%"></i></div>
+     </div>
+   </section>
+   <section class="panel">
+     <h2>Character Settings</h2>
+     ${model.user.role==='player'? `<form data-form="profile">
+       <label class="field">Adventurer name<input name="name" required minlength="1" maxlength="30" value="${esc(p.name)}"></label>
+       <label class="field">Choose a character<select name="avatar">${avatars.map(([v,label])=>`<option value="${v}" ${p.avatar===v?'selected':''}>${label}</option>`).join('')}</select></label>
+       <button class="btn primary" type="submit">Save character</button>
+     </form>`:'<p class="muted">Character changes are available when signed in as the player.</p>'}
+   </section>
+   <section class="panel dq-tour-again"><h2>Ellie's Field Guide</h2><p>Want to revisit the controls and your first steps? Ellie will walk you through the adventure again.</p>
+   <button type="button" class="btn gold" data-intro-replay>Replay walkthrough</button></section>
+   <section class="panel"><h2>Privacy & Learning</h2><p>Academic records are manually reviewed in this companion app. USCI remains the authority for official course credits.</p><button class="btn" data-nav="import">Review evidence</button></section>
+ </div>`;
+}
 function quests(){
   const p=model.player;
   if(!p)return '<div class="notice">A player must register first.</div>';
@@ -160,7 +186,7 @@ function renderAvatarPicker(){
 }
 
 function render(){if(!model){app.innerHTML=`<div class="boot">${icon('elliehero')}<br>Loading...</div>`;return}if(!model.authenticated){authScreen();return}if(model.user?.role==='player'&&pickAvatar){renderAvatarPicker();return}
-if(model.user?.role==='player'&&(!model.onboardingComplete||introReplay)){screen='quests';shell(quests());renderIntro(app,esc,introPage);return}shell(({dashboard,quests,map:chapterMap,shop,import:imports,master,users:usersScreen})[screen]())}
+if(model.user?.role==='player'&&(!model.onboardingComplete||introReplay)){screen='quests';shell(quests());renderIntro(app,esc,introPage);return}shell(({dashboard,quests,map:chapterMap,shop,import:imports,profile:profileScreen,master,users:usersScreen})[screen]())}
 app.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.authMode){authMode=b.dataset.authMode;authScreen();return}if(b.dataset.showPassword!==undefined){const input=b.parentElement.querySelector('input');input.type=input.type==='password'?'text':'password';b.textContent=input.type==='password'?'Show':'Hide';return}if(b.dataset.introReplay!==undefined){introReplay=true;introPage=0;render();return}if(b.dataset.introBack!==undefined){introPage=Math.max(0,introPage-1);render();return}if(b.dataset.introNext!==undefined){if(introPage<introSlides.length-1){introPage++;render()}else await finishIntro(true);return}if(b.dataset.introSkip!==undefined){await finishIntro(false);return}if(b.dataset.egg!==undefined){const t=Date.now();eggClicks=t-eggLast<2200?eggClicks+1:1;eggLast=t;if(eggClicks>=7){eggClicks=0;popup('CONCEALED_EGG_PHRASE','<p>Some treasures aren’t earned. They’re simply yours. ♡</p>','heart')}return}
 if(b.dataset.pickAvatar!==undefined){pickedAvatar=b.dataset.pickAvatar;render();return}
 if(b.dataset.avatarConfirm!==undefined){try{await api('profile',{name:model.player?.name||'Player',avatar:pickedAvatar});pickAvatar=false;model=await api('bootstrap');introPage=0;render()}catch(ex){notify(ex.message)}return}
