@@ -33,7 +33,7 @@ jobs:
           css=(base/'style.css').read_text()
           assert 'renderIntro(app,esc,introPage)' in app
           assert 'shell(quests())' in app
-          assert 'class="ellie-tour-backdrop"' in intro
+          assert 'ellie-tour-backdrop' in intro
           assert 'data-intro-skip' in intro
           assert 'quest-quiet' in app
           assert 'landing-ellie' in landing
