@@ -13,7 +13,7 @@ import java.util.Base64
 /** Native HTTPS client with encrypted session restoration across process restarts. */
 class QuestApi(private val context: Context) {
     private val prefs = context.getSharedPreferences("dq_config", Context.MODE_PRIVATE)
-    var baseUrl: String = prefs.getString("server", "") ?: DEFAULT_SERVER
+    var baseUrl: String = prefs.getString("server", null)?.takeIf { it.isNotEmpty() } ?: DEFAULT_SERVER
         private set
 
     private val sessions = SecureSessionStore(context)
