@@ -14,6 +14,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.Image
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -22,15 +24,15 @@ import androidx.compose.ui.unit.sp
 import org.json.JSONArray
 import org.json.JSONObject
 
-private val night = Color(0xFF0B1022)
-private val purple = Color(0xFF9D81FF)
-private val amber = Color(0xFFFFD37A)
-private val soft = Color(0xFFC2CBE5)
+private val night = Color(0xFF11162C)
+private val purple = Color(0xFF744A9F)
+private val amber = Color(0xFFFFD46C)
+private val soft = Color(0xFFE4D6BC)
 private val worldNames = listOf(
     "Wordsmith Citadel", "Number Forge", "Discovery Wilds",
     "History Archives", "Skill Trials", "Horizon Isles", "Wildcard Realm"
 )
-private val worldGlyphs = listOf("📜", "⚙", "✧", "⌛", "⚔", "✦", "◆")
+private val worldGlyphs = listOf("01", "02", "03", "04", "05", "06", "07")
 
 private fun territory(course: JSONObject): Int {
     val id = course.optString("id")
@@ -57,7 +59,7 @@ fun GiftLanding(onConnect: () -> Unit) {
     var exploring by remember { mutableStateOf(false) }
     var selectedWorld by remember { mutableIntStateOf(4) }
     var openCourse by remember { mutableStateOf("") }
-    val gradient = Brush.verticalGradient(listOf(Color(0xFF242049), night, night))
+    val gradient = Brush.verticalGradient(listOf(night, night))
 
     LazyColumn(
         modifier = Modifier.fillMaxSize().background(gradient),
@@ -72,52 +74,40 @@ fun GiftLanding(onConnect: () -> Unit) {
             }
         }
         if (!exploring) {
-            item { Spacer(Modifier.height(12.dp)) }
             item {
                 Column(
-                    Modifier.fillMaxWidth().background(
-                        Brush.linearGradient(listOf(Color(0xFF40346F), Color(0xFF1B2448))),
-                        RoundedCornerShape(26.dp)
-                    ).border(1.dp, purple.copy(alpha = .35f), RoundedCornerShape(26.dp))
-                        .padding(26.dp),
+                    Modifier.fillMaxWidth()
+                        .background(Color(0xFF272043), RoundedCornerShape(4.dp))
+                        .border(3.dp, amber, RoundedCornerShape(4.dp))
+                        .padding(24.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    Text("✦  ✧  ✦", color = amber, fontSize = 36.sp)
-                    Text("Happy Birthday, PLAYER_NAME_PLACEHOLDER", color = amber, fontWeight = FontWeight.Black,
-                        fontSize = 25.sp, textAlign = TextAlign.Center)
-                    Text("YOUR NEXT ADVENTURE", color = purple, fontSize = 13.sp, fontWeight = FontWeight.Black,
-                        letterSpacing = 2.sp)
-                    Text("The diploma is the destination. The adventure is yours.",
-                        color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.Bold,
-                        textAlign = TextAlign.Center)
-                    Text("Seven worlds, real lessons, quests, achievements, and rewards. Built around your journey, one chapter at a time.",
-                        color = soft, fontSize = 15.sp, textAlign = TextAlign.Center)
-                    Spacer(Modifier.height(4.dp))
+                    Image(
+                        painter = painterResource(R.drawable.ellie_hero),
+                        contentDescription = "Ellie the elephant, your quest guide",
+                        modifier = Modifier.size(180.dp)
+                    )
+                    Text("DIPLOMA QUEST", color = amber, fontSize = 23.sp,
+                        fontWeight = FontWeight.Black, textAlign = TextAlign.Center)
+                    Text("Happy Birthday, PLAYER_NAME_PLACEHOLDER", color = Color.White,
+                        fontSize = 21.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+                    Text("I'm Ellie. I have a little adventure for you.",
+                        color = soft, fontSize = 17.sp, textAlign = TextAlign.Center)
+                    Text("Real lessons in your school portal. Progress, worlds and rewards here. One chapter at a time.",
+                        color = soft, fontSize = 14.sp, textAlign = TextAlign.Center)
+                    Spacer(Modifier.height(6.dp))
                     Button(
+                        onClick = onConnect,
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.buttonColors(containerColor = amber, contentColor = night),
+                        shape = RoundedCornerShape(4.dp)
+                    ) { Text("Begin your adventure", fontWeight = FontWeight.Bold) }
+                    OutlinedButton(
                         onClick = { exploring = true },
                         modifier = Modifier.fillMaxWidth(),
-                        colors = ButtonDefaults.buttonColors(containerColor = amber, contentColor = night)
-                    ) { Text("Explore your worlds  →", fontWeight = FontWeight.Bold) }
-                }
-            }
-            item {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    PreviewStat("7", "Worlds", Modifier.weight(1f))
-                    PreviewStat("${courses.size}", "Chapters", Modifier.weight(1f))
-                    PreviewStat("24", "Credits", Modifier.weight(1f))
-                }
-            }
-            item { PreviewPanel {
-                Text("HOW YOUR QUEST WORKS", color = amber, fontWeight = FontWeight.Black)
-                Text("Choose a course, study for 25 minutes, practice what you learn, and earn XP. Verified school progress unlocks major milestones.",
-                    color = soft)
-                Text("Your progress and coins will sync with your private account when it is connected.",
-                    color = soft, fontSize = 13.sp)
-            } }
-            item {
-                OutlinedButton(onClick = onConnect, modifier = Modifier.fillMaxWidth()) {
-                    Text("Connect progress and rewards")
+                        shape = RoundedCornerShape(4.dp)
+                    ) { Text("Preview the seven worlds") }
                 }
             }
         } else {
@@ -185,7 +175,7 @@ fun GiftLanding(onConnect: () -> Unit) {
 @Composable
 private fun PreviewStat(value: String, title: String, modifier: Modifier = Modifier) {
     Column(
-        modifier.background(Color(0xFF1B2441), RoundedCornerShape(14.dp)).padding(14.dp),
+        modifier.background(Color(0xFF1B2441), RoundedCornerShape(4.dp)).padding(14.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text(value, color = amber, fontSize = 25.sp, fontWeight = FontWeight.Black)
@@ -196,7 +186,7 @@ private fun PreviewStat(value: String, title: String, modifier: Modifier = Modif
 @Composable
 private fun PreviewPanel(content: @Composable ColumnScope.() -> Unit) {
     Column(
-        Modifier.fillMaxWidth().background(Color(0xFF18213C), RoundedCornerShape(18.dp))
+        Modifier.fillMaxWidth().background(Color(0xFF18213C), RoundedCornerShape(4.dp))
             .border(1.dp, Color.White.copy(alpha = .1f), RoundedCornerShape(18.dp))
             .padding(17.dp),
         verticalArrangement = Arrangement.spacedBy(9.dp),
