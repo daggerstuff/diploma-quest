@@ -538,3 +538,15 @@ body{background-color:var(--ink);background-image:repeating-linear-gradient(0deg
 .tour-scene::before{content:'';position:absolute;inset:15px;background:var(--ellie-art) center / contain no-repeat;image-rendering:pixelated;z-index:1}
 .tour-scene .tour-ellie{visibility:hidden}
 @media(max-width:780px){.landing-art .art-ellie{min-height:170px}}
+
+/* Avatar selection: quiet first step, illustrated guidance, responsive choices. */
+.avatar-stage .onboard-card{width:min(780px,100%)}
+.avatar-stage-intro{display:flex;gap:24px;align-items:center;background:#2e254c;border:2px solid #a66b28;padding:15px 20px;margin:22px 0}
+.avatar-stage-intro h1{margin:0 0 10px;font-size:clamp(13px,2vw,18px)}
+.avatar-stage-intro p{color:var(--cream-dim);line-height:1.6}
+.avatar-stage-ellie{width:116px;height:150px;flex:none;background:var(--ellie-art) center / contain no-repeat;image-rendering:pixelated}
+.avatar-stage .picker-row{grid-template-columns:repeat(5,minmax(0,1fr))}
+.avatar-stage .avatar-choice{min-height:92px}
+.avatar-stage .avatar-choice span{font-family:var(--font-body);font-size:13px}
+.avatar-stage .avatar-choice svg{width:45px;height:45px}
+@media(max-width:650px){.avatar-stage-intro{gap:12px;padding:12px}.avatar-stage-ellie{width:72px;height:105px}.avatar-stage .picker-row{grid-template-columns:repeat(3,minmax(0,1fr))}}
