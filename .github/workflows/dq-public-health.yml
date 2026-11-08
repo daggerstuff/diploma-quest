@@ -23,6 +23,8 @@ jobs:
           trap 'rm -f "$body"' EXIT
           code="$(curl --silent --show-error --fail-with-body --max-time 20 --output "$body" --write-out '%{http_code}' https://quest.pixelthis.app/api/bootstrap)"
           test "$code" = "200"
+          curl --silent --show-error --fail --max-time 20 --output /tmp/dq-intro.js https://quest.pixelthis.app/intro.js
+          grep -q 'renderIntro' /tmp/dq-intro.js
           python3 - "$body" <<'PY'
           import json,sys
           data=json.load(open(sys.argv[1]))
