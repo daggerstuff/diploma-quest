@@ -22,11 +22,21 @@ test('end-to-end authorization, ledger, deduplication, and evidence',async t=>{
   assert.equal(introAsset.status,200);
   assert.match(introAsset.headers.get('content-type'),/text\/javascript/);
   assert.match(await introAsset.text(),/renderIntro/);
+  for (const asset of ['adventure-study.svg','reward-vault.svg']) {
+    const response=await fetch(base+'/art/'+asset);
+    assert.equal(response.status,200,'public artwork is served');
+    assert.match(response.headers.get('content-type'),/image\/svg\+xml/);
+    assert.match(await response.text(),/<svg/);
+  }
+  assert.equal((await fetch(base+'/art/../../server.mjs')).status,404);
+
   assert.equal((await req('GET','bootstrap')).body.initialized,false);
   assert.equal((await req('POST','setup',{username:'master',password:'strong-password-1234'})).status,201);
   assert.equal((await req('POST','setup',{username:'second',password:'strong-password-1234'})).status,409);
   assert.equal((await req('POST','invite',{})).status,201);const invitation=(await req('POST','invite',{})).body.invite;
   assert.equal((await req('POST','register',{invite:invitation,name:'Tailer',username:'tailer',password:'player-strong-password'},'player')).status,201);
+  assert.equal((await req('POST','profile',{name:'Tailer',avatar:'🐘'},'player')).status,200,'Ellie is selectable');
+  assert.equal((await req('GET','state',undefined,'player')).body.player.avatar,'🐘');
   assert.equal((await req('POST','register',{invite:invitation,name:'Thief',username:'thief',password:'player-strong-password'},'player')).status,403);
   const masterStatus=await req('GET','admin/status');
   assert.equal(masterStatus.status,200);
