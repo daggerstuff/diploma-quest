@@ -381,3 +381,29 @@ svg[width],svg[height]{shape-rendering:crispEdges}
 @media(prefers-reduced-motion:reduce){
   *{animation:none!important;transition:none!important;scroll-behavior:auto!important}
 }
+
+/* ── Ellie the elephant: guide character ── */
+.guide-elephant{width:64px;height:64px;image-rendering:pixelated;flex:none}
+.guide-elephant-lg{width:88px;height:88px;display:block;margin:0 auto 14px}
+.welcome-guide{display:flex;align-items:flex-start;gap:14px;margin-bottom:18px}
+.guide-say,.welcome-guide-bubble{
+  background:var(--ink-2);border:3px solid var(--cream);outline:2px solid var(--ink-4);
+  outline-offset:2px;padding:10px 14px;font-size:14px;color:var(--cream);line-height:1.5;
+  position:relative;
+}
+.welcome-guide-bubble{max-width:340px}
+/* pixel speech-bubble tail */
+.guide-say::before,.welcome-guide-bubble::before{
+  content:'';position:absolute;left:-8px;top:22px;width:0;height:0;
+  border-top:6px solid transparent;border-bottom:6px solid transparent;border-right:8px solid var(--cream);
+}
+.picker-row{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin:22px 0}
+.avatar-choice{
+  display:grid;place-items:center;gap:6px;background:var(--ink-5);
+  border:3px solid var(--ink-4);padding:12px 6px;font-family:var(--font-pixel);
+  font-size:14px;color:var(--cream-dim);
+}
+.avatar-choice svg{width:40px;height:40px;image-rendering:pixelated}
+.avatar-choice:hover{background:var(--ink-3);border-color:var(--slate)}
+.avatar-choice.selected{border-color:var(--gold);color:var(--gold);box-shadow:inset 2px 2px 0 #0000004d}
+@media(max-width:700px){.picker-row{grid-template-columns:repeat(3,minmax(0,1fr))}.guide-elephant{width:52px;height:52px}}
