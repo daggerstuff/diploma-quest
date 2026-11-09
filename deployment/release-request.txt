@@ -1,5 +1,6 @@
 Production release request
 Hostname: quest.pixelthis.app
-Scope: Command Center v2 immersive polish. Preserve approved Ellie yellow-bow/teal-cape/purple-book/wand illustration; add multilayer painted library and foreground props, gentle optional ambient motion, gold-bordered interactive quest CTA, settings HUD button, small-screen navigation fixes, and motion accessibility.
-Approval: user explicitly requested implementation and visual upgrading, including fixing issues discovered.
-Verification: Chrome desktop/mobile E2E including real navigation, layered art, and reduced motion passed for 3aeeb676f69465221016494dfa950a049245bbe1. Backend integration passed; no claim of full pixel-perfect app or release-signed Android.
+Scope: Ellie character refinement v3. Preserve the exact previously approved Ellie mascot artwork and design; introduce three actual UI animation modes (welcome, guide, celebrate), reusable character + magical effects, contextual study tip, staged first-use expressions, and an Ellie celebration after a real focus or reward event. Keep reduced-motion support and mobile layouts.
+Approval: user expressly requested moving to the next refinement target and enhancing the implementation.
+Verification: Chrome desktop/mobile and interaction E2E passed at 4566b2585a4c8c856a0c572aa48a5eca530f2bb5; tests exercised mood switch, guide navigation, funded study completion and earned-reward popup. Backend integration and frontend integrity green.
+Note: current states animate the approved single character artwork; they are not yet three redrawn facial-expression files. Do not claim full pixel-perfect source mockup recreation or Android production-signing.
