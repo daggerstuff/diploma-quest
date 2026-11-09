@@ -59,6 +59,13 @@ try{
       frame:getComputedStyle(document.querySelector('.dq-rpg-panel')).borderImageSource,
     }));
     assert.ok(sizes.document<=sizes.viewport+2,`Horizontal overflow at ${viewport.width}: ${JSON.stringify(sizes)}`);
+    if(viewport.width<700){
+      const visibleTabs=await page.locator('.dq-adventure .nav').evaluateAll(items=>items.filter(el=>{
+        const rect=el.getBoundingClientRect(),parent=el.parentElement.getBoundingClientRect();
+        return rect.left>=parent.left-2&&rect.right<=parent.right+2;
+      }).length);
+      assert.ok(visibleTabs>=2,`Mobile navigation should show multiple destinations without scrolling; only ${visibleTabs} visible`);
+    }
     assert.match(sizes.art,/image\/webp;base64/,'Actual Ellie asset must be present');
     assert.match(sizes.frame,/rpg-frame\.svg/,'Themed nine-slice frame should render');
     assert.equal(await page.locator('.dq-depth-far').count(),1,'Far room art layer is present');
