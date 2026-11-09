@@ -50,6 +50,15 @@ jobs:
           grep -q 'dq-ellie-sparkle' /tmp/dq-live-style.css
           grep -q 'dq-ellie-portrait' /tmp/dq-live-style.css
           grep -q 'data-ellie-state' /tmp/dq-intro.js
+          for mood in welcome guide thinking celebrate encourage; do
+            curl --silent --show-error --fail --max-time 20 --output "/tmp/dq-ellie-$mood.svg" "https://quest.pixelthis.app/art/ellie-$mood.svg"
+            grep -q '<svg' "/tmp/dq-ellie-$mood.svg"
+            grep -q 'data:image/webp;base64' "/tmp/dq-ellie-$mood.svg"
+          done
+          grep -q 'dq-ellie-gallery' /tmp/dq-live-app.js
+          grep -q 'ellie-thinking.svg' /tmp/dq-live-style.css
+          grep -q 'ellie-celebrate.svg' /tmp/dq-live-style.css
+          grep -q 'data-ellie-preview' /tmp/dq-live-app.js
           curl --silent --show-error --fail --max-time 20 --output /tmp/dq-far.svg https://quest.pixelthis.app/art/command-center-far.svg
           curl --silent --show-error --fail --max-time 20 --output /tmp/dq-near.svg https://quest.pixelthis.app/art/command-center-near.svg
           grep -q '<svg' /tmp/dq-far.svg
