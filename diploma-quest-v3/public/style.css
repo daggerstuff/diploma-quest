@@ -1161,3 +1161,37 @@ body{background:#131127;image-rendering:auto}
  .dq-ellie-portrait,.tour-ellie-portrait,.dq-celebration-ellie,
  .dq-ellie-star,.dq-ellie-portrait .dq-ellie-character{animation:none!important;transform:none!important}
 }
+
+
+/* Visual QA refinements from actual 1440px and 390px Chrome captures. */
+.dq-command-panels .dq-rpg-panel-body p,
+.dq-command-panels .dq-rpg-panel-body small,
+.dq-command-panels .dq-rpg-panel-footer,
+.dq-command-ellie .dq-ellie-dialogue p{letter-spacing:0;line-height:1.5}
+.dq-progress-identity p,.dq-activity-entry span,.dq-progress-measure small{font-size:clamp(13px,1.1vw,15px)}
+.dq-command-ellie .dq-ellie-dialogue p{font-size:clamp(16px,1.7vw,20px);font-weight:700}
+.dq-ellie-name{letter-spacing:.1px}
+.dq-command-primary:focus-visible,.dq-text-action:focus-visible{
+  outline:3px solid #4de6da;outline-offset:4px
+}
+@media(max-width:700px){
+  .dq-adventure .navs{
+    display:flex;flex-wrap:nowrap;gap:8px;overflow-x:auto;padding:3px 5px 9px;
+    scroll-snap-type:x proximity;scroll-padding-inline:8px;
+    -webkit-overflow-scrolling:touch;
+  }
+  .dq-adventure .nav{
+    width:auto!important;min-width:max-content;max-width:none;flex:0 0 auto;
+    scroll-snap-align:start;display:inline-flex;align-items:center;
+    border:2px solid #75517b;border-radius:0;padding:8px 10px;
+    font-size:14px;line-height:1.15;white-space:nowrap;
+  }
+  .dq-adventure .nav.active{border-width:2px}
+  .dq-adventure .navs::after{content:'';flex:0 0 5px}
+  .dq-adventure .sidebar{padding:10px 8px 4px}
+  .dq-command-ellie .dq-ellie-dialogue p{font-size:15px;line-height:1.5}
+  .dq-command-panels .dq-rpg-panel-body p,
+  .dq-command-panels .dq-rpg-panel-body small{font-size:14px}
+  .dq-activity-entry strong{font-size:16px}
+  .dq-activity-entry span{font-size:13px}
+}
