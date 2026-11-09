@@ -68,8 +68,8 @@ try{
       near: getComputedStyle(document.querySelector('.dq-depth-near')).backgroundImage,
       contrast: getComputedStyle(document.querySelector('.dq-ellie-dialogue')).color,
     }));
-    assert.match(visual.far,/command-center-far\\.svg/);
-    assert.match(visual.near,/command-center-near\\.svg/);
+    assert.ok(visual.far.includes('command-center-far.svg'),'The far-layer image is in computed CSS');
+    assert.ok(visual.near.includes('command-center-near.svg'),'The foreground image is in computed CSS');
     await page.emulateMedia({reducedMotion:'reduce'});
     const reducedMotion=await page.locator('.dq-ellie-character').evaluate(el=>getComputedStyle(el).animationName);
     assert.equal(reducedMotion,'none','Respect reduced-motion on Ellie');
