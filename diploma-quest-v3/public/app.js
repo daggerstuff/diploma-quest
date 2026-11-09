@@ -73,6 +73,7 @@ function commandCenterScene(p) {
 function sceneHeader(){
  const current=PAGE_SCENES[screen]||PAGE_SCENES.dashboard;
  if(screen==='dashboard'&&model.player)return commandCenterScene(model.player);
+ const mood=({quests:'guide',map:'thinking',shop:'encourage',import:'thinking',profile:'welcome',master:'guide',users:'thinking'})[screen]||'welcome';
  return `<section class="dq-scene dq-scene-${current.visual}" aria-label="${esc(current.title)}">
    <div class="dq-scene-world" aria-hidden="true"></div>
    <div class="dq-scene-content">
@@ -226,7 +227,7 @@ app.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)
 }
 if(b.dataset.ellieTip!==undefined){
   const guide=b.closest('.dq-ellie-guide');
-  if(guide){guide.dataset.ellieState='guide';const message=guide.querySelector('.dq-ellie-dialogue p');
+  if(guide){const message=guide.querySelector('.dq-ellie-dialogue p');
     if(message)message.textContent='Pick one lesson. Study for 25 minutes. Then record your session here. Small steps add up!';
     guide.dataset.ellieState='thinking';b.textContent='Encourage me ✦';b.setAttribute('aria-label','Encourage me');b.removeAttribute('data-ellie-tip');b.setAttribute('data-ellie-encourage','');
   }return;
