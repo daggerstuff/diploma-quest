@@ -221,14 +221,14 @@ function render(){if(!model){app.innerHTML=`<div class="boot">${icon('elliehero'
 if(model.user?.role==='player'&&(!model.onboardingComplete||introReplay)){screen='quests';shell(quests());renderIntro(app,esc,introPage);return}shell(({dashboard,quests,map:chapterMap,shop,import:imports,profile:profileScreen,master,users:usersScreen})[screen]())}
 app.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.authMode){authMode=b.dataset.authMode;authScreen();return}if(b.dataset.showPassword!==undefined){const input=b.parentElement.querySelector('input');input.type=input.type==='password'?'text':'password';b.textContent=input.type==='password'?'Show':'Hide';return}if(b.dataset.ellieEncourage!==undefined){
   const guide=b.closest('.dq-ellie-guide');
-  if(guide){guide.dataset.ellieState='encourage';const message=guide.querySelector('.dq-ellie-dialogue p');if(message)message.textContent='You can do this! One lesson at a time. I’ll celebrate every real step with you.';b.textContent='Back to the adventure ✦';b.disabled=true;}
+  if(guide){guide.dataset.ellieState='encourage';const message=guide.querySelector('.dq-ellie-dialogue p');if(message)message.textContent='You can do this! One lesson at a time. I’ll celebrate every real step with you.';b.textContent='Back to the adventure ✦';b.setAttribute('aria-label','Ellie encouraged you');b.disabled=true;}
   return;
 }
 if(b.dataset.ellieTip!==undefined){
   const guide=b.closest('.dq-ellie-guide');
   if(guide){guide.dataset.ellieState='guide';const message=guide.querySelector('.dq-ellie-dialogue p');
     if(message)message.textContent='Pick one lesson. Study for 25 minutes. Then record your session here. Small steps add up!';
-    guide.dataset.ellieState='thinking';b.textContent='Encourage me ✦';b.removeAttribute('data-ellie-tip');b.setAttribute('data-ellie-encourage','');
+    guide.dataset.ellieState='thinking';b.textContent='Encourage me ✦';b.setAttribute('aria-label','Encourage me');b.removeAttribute('data-ellie-tip');b.setAttribute('data-ellie-encourage','');
   }return;
 }
 if(b.dataset.introReplay!==undefined){introReplay=true;introPage=0;render();return}if(b.dataset.introBack!==undefined){introPage=Math.max(0,introPage-1);render();return}if(b.dataset.introNext!==undefined){if(introPage<introSlides.length-1){introPage++;render()}else await finishIntro(true);return}if(b.dataset.introSkip!==undefined){await finishIntro(false);return}if(b.dataset.egg!==undefined){const t=Date.now();eggClicks=t-eggLast<2200?eggClicks+1:1;eggLast=t;if(eggClicks>=7){eggClicks=0;popup('I love you, Tailer','<p>Some treasures aren’t earned. They’re simply yours. ♡</p>','heart')}return}
