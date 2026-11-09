@@ -103,6 +103,14 @@ try{
     assert.match(await welcome.locator('.dq-ellie-character').evaluate(el=>getComputedStyle(el).backgroundImage),/ellie-encourage\.svg/);
     await page.getByRole('button',{name:'Profile and settings'}).click();
     await page.getByRole('heading',{name:'Profile & Settings'}).waitFor();
+    const gallery=page.locator('.dq-ellie-gallery');
+    assert.equal(await gallery.getAttribute('data-ellie-state'),'welcome');
+    for(const state of ['guide','thinking','celebrate','encourage','welcome']){
+      await page.locator(`[data-ellie-preview="${state}"]`).click();
+      assert.equal(await gallery.getAttribute('data-ellie-state'),state);
+      assert.match(await gallery.locator('.dq-ellie-character').evaluate(el=>getComputedStyle(el).backgroundImage),new RegExp(`ellie-${state}\\.svg`));
+      assert.equal(await page.locator(`[data-ellie-preview="${state}"]`).getAttribute('aria-pressed'),'true');
+    }
     await page.locator('[data-nav="dashboard"]').first().click();
     await page.getByRole('heading',{name:'Command Center'}).waitFor();
     await page.screenshot({path:`/tmp/dq-command-center-${viewport.width}.png`,fullPage:true});
