@@ -1195,3 +1195,48 @@ body{background:#131127;image-rendering:auto}
   .dq-activity-entry strong{font-size:16px}
   .dq-activity-entry span{font-size:13px}
 }
+
+
+/* Ellie expression art v4: separate self-contained SVG sprites derived from
+   the approved mascot. No new costume, recoloring, or unrelated stock mascot. */
+:is(.dq-ellie-guide,.tour-scene,.dq-celebration-ellie)[data-ellie-state="welcome"]{
+  --ellie-expression:url('/art/ellie-welcome.svg')
+}
+:is(.dq-ellie-guide,.tour-scene,.dq-celebration-ellie)[data-ellie-state="guide"]{
+  --ellie-expression:url('/art/ellie-guide.svg')
+}
+:is(.dq-ellie-guide,.tour-scene,.dq-celebration-ellie)[data-ellie-state="thinking"]{
+  --ellie-expression:url('/art/ellie-thinking.svg')
+}
+:is(.dq-ellie-guide,.tour-scene,.dq-celebration-ellie)[data-ellie-state="celebrate"]{
+  --ellie-expression:url('/art/ellie-celebrate.svg')
+}
+:is(.dq-ellie-guide,.tour-scene,.dq-celebration-ellie)[data-ellie-state="encourage"]{
+  --ellie-expression:url('/art/ellie-encourage.svg')
+}
+.dq-ellie-guide .dq-ellie-character,
+.tour-ellie-portrait .dq-ellie-character,
+.dq-celebration-ellie .dq-ellie-character{
+  background-image:var(--ellie-expression,var(--ellie-art))!important;
+  background-position:center bottom!important;
+  background-size:contain!important;
+  background-repeat:no-repeat!important;
+  image-rendering:pixelated;
+}
+.dq-ellie-guide[data-ellie-state="thinking"] .dq-ellie-portrait{
+  animation:dq-ellie-guide 7s ease-in-out infinite
+}
+.dq-ellie-guide[data-ellie-state="thinking"] .dq-ellie-star{animation-duration:6s}
+.dq-ellie-guide[data-ellie-state="encourage"] .dq-ellie-portrait{
+  animation:dq-ellie-welcome 3s ease-in-out infinite
+}
+.tour-scene[data-ellie-state="thinking"] .tour-ellie-portrait{animation:dq-ellie-guide 7s ease-in-out infinite}
+.tour-scene[data-ellie-state="encourage"] .tour-ellie-portrait{animation:dq-ellie-welcome 3s ease-in-out infinite}
+.dq-ellie-guide[data-ellie-state="encourage"] .dq-ellie-dialogue{border-color:#5fc8a4}
+.dq-ellie-guide[data-ellie-state="thinking"] .dq-ellie-dialogue{border-color:#a98db7}
+@media(prefers-reduced-motion:reduce){
+  .dq-ellie-guide[data-ellie-state="thinking"] .dq-ellie-portrait,
+  .dq-ellie-guide[data-ellie-state="encourage"] .dq-ellie-portrait,
+  .tour-scene[data-ellie-state="thinking"] .tour-ellie-portrait,
+  .tour-scene[data-ellie-state="encourage"] .tour-ellie-portrait{animation:none!important}
+}
