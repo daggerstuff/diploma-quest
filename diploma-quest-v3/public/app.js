@@ -32,23 +32,25 @@ function top(){
  return `<div class="dq-topbar">
     <div class="dq-player">${p?`<span class="dq-avatar">${avatarSvg(p.avatar)}</span><span>${esc(p.name)}</span>`:'<span>Awaiting an adventurer</span>'}</div>
     <span class="dq-level">✦ ${p?`Level ${level(p.xp)} · Hero in Training`:'The Next Chapter'} ✦</span>
-    <span class="tag">${icon('coin')} ${p?.coins??0} coins</span>
+    <div class="dq-hud-actions">
+      <span class="tag">${icon('coin')} ${p?.coins??0} coins</span>
+      <button class="dq-hud-settings" type="button" data-nav="profile" aria-label="Profile and settings" title="Profile and settings">${icon('master')}</button>
+    </div>
   </div>`;
 }
 function rpgPanel({title,iconName='star',content,variant='',footer=''}) {
   return `<section class="dq-rpg-panel ${variant}"><div class="dq-rpg-panel-heading"><span aria-hidden="true">${icon(iconName)}</span><h2>${esc(title)}</h2></div><div class="dq-rpg-panel-body">${content}</div>${footer?`<div class="dq-rpg-panel-footer">${footer}</div>`:''}</section>`;
 }
 function ellieGuide(message, {title='Ellie',variant=''}={}) {
-  return `<div class="dq-ellie-guide ${variant}"><div class="dq-ellie-character" role="img" aria-label="Ellie, the grey elephant adventure guide with a gold bow, teal cape, purple book, and magical wand"></div><div class="dq-ellie-dialogue"><span class="dq-ellie-name">${esc(title)} ♡</span><p>${esc(message)}</p></div></div>`;
+  return `<div class="dq-ellie-guide ${variant}"><div class="dq-ellie-character" role="img" aria-label="Ellie, the grey elephant adventure guide with a gold bow, teal cape, purple book, and magical wand"></div><div class="dq-ellie-dialogue"><span class="dq-ellie-name">${esc(title)} ♡</span><p>${esc(message)}</p><span class="dq-dialogue-flourish" aria-hidden="true">✧</span></div></div>`;
 }
 function commandCenterScene(p) {
-  const name=esc(p.name);
   return `<section class="dq-command-scene" aria-labelledby="dq-command-title">
-    <div class="dq-command-scenery" aria-hidden="true"></div>
+    <div class="dq-command-scenery" aria-hidden="true"><div class="dq-scenery-depth dq-depth-far"></div><div class="dq-scenery-depth dq-depth-near"></div><div class="dq-lantern-glow"></div><div class="dq-scene-dust dq-scene-dust-a"></div><div class="dq-scene-dust dq-scene-dust-b"></div></div>
     <div class="dq-command-heading"><span>DIPLOMA QUEST</span><h1 id="dq-command-title">Command Center</h1></div>
     ${ellieGuide(`Welcome back, ${p.name}! Ready for another adventure? One focused study session brings you closer to your diploma.`,{variant:'dq-command-ellie'})}
     <button type="button" class="dq-command-primary" data-nav="quests" aria-label="Start Study Session">
-       <span class="dq-command-primary-icon" aria-hidden="true">${icon('scroll')}</span><span>Start Study Session</span><span aria-hidden="true">→</span>
+       <span class="dq-command-primary-icon" aria-hidden="true">${icon('scroll')}</span><span>Start Study Session<small>Continue your adventure</small></span><span class="dq-command-arrow" aria-hidden="true">→</span>
     </button>
   </section>`;
 }
