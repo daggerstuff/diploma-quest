@@ -44,6 +44,12 @@ jobs:
           grep -q 'dq-depth-far' /tmp/dq-live-app.js
           grep -q 'dq-command-arrow' /tmp/dq-live-style.css
           grep -q 'dq-hud-settings' /tmp/dq-live-style.css
+          grep -q 'ELLIE_STATES' /tmp/dq-live-app.js
+          grep -q 'data-ellie-tip' /tmp/dq-live-app.js
+          grep -q 'dq-celebration-ellie' /tmp/dq-live-app.js
+          grep -q 'dq-ellie-sparkle' /tmp/dq-live-style.css
+          grep -q 'dq-ellie-portrait' /tmp/dq-live-style.css
+          grep -q 'data-ellie-state' /tmp/dq-intro.js
           curl --silent --show-error --fail --max-time 20 --output /tmp/dq-far.svg https://quest.pixelthis.app/art/command-center-far.svg
           curl --silent --show-error --fail --max-time 20 --output /tmp/dq-near.svg https://quest.pixelthis.app/art/command-center-near.svg
           grep -q '<svg' /tmp/dq-far.svg
