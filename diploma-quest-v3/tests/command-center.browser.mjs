@@ -61,6 +61,23 @@ try{
     assert.ok(sizes.document<=sizes.viewport+2,`Horizontal overflow at ${viewport.width}: ${JSON.stringify(sizes)}`);
     assert.match(sizes.art,/image\/webp;base64/,'Actual Ellie asset must be present');
     assert.match(sizes.frame,/rpg-frame\.svg/,'Themed nine-slice frame should render');
+    assert.equal(await page.locator('.dq-depth-far').count(),1,'Far room art layer is present');
+    assert.equal(await page.locator('.dq-depth-near').count(),1,'Foreground props art layer is present');
+    const visual = await page.evaluate(() => ({
+      far: getComputedStyle(document.querySelector('.dq-depth-far')).backgroundImage,
+      near: getComputedStyle(document.querySelector('.dq-depth-near')).backgroundImage,
+      contrast: getComputedStyle(document.querySelector('.dq-ellie-dialogue')).color,
+    }));
+    assert.match(visual.far,/command-center-far\\.svg/);
+    assert.match(visual.near,/command-center-near\\.svg/);
+    await page.emulateMedia({reducedMotion:'reduce'});
+    const reducedMotion=await page.locator('.dq-ellie-character').evaluate(el=>getComputedStyle(el).animationName);
+    assert.equal(reducedMotion,'none','Respect reduced-motion on Ellie');
+    await page.emulateMedia({reducedMotion:'no-preference'});
+    await page.getByRole('button',{name:'Profile and settings'}).click();
+    await page.getByRole('heading',{name:'Profile & Settings'}).waitFor();
+    await page.locator('[data-nav="dashboard"]').first().click();
+    await page.getByRole('heading',{name:'Command Center'}).waitFor();
     await page.screenshot({path:`/tmp/dq-command-center-${viewport.width}.png`,fullPage:true});
     await page.getByRole('button',{name:/start study session/i}).click();
     await page.getByRole('heading',{name:'Quest Board'}).waitFor();
