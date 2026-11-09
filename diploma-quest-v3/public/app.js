@@ -8,7 +8,13 @@ const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const groups=[{name:'The Wordsmith Citadel',subtitle:'English',tint:'#3d2969',codes:['EL001','EL002','EL003','EL004']},{name:'The Number Forge',subtitle:'Mathematics',tint:'#574125',codes:['MT001','MT002','MT003','MT004']},{name:'The Discovery Wilds',subtitle:'Science',tint:'#17584e',codes:['SN001','SN002','SN003','SN006']},{name:'The History Archives',subtitle:'Social Science',tint:'#584029',codes:['SS005','SS004','SS006','SS001','SS003']},{name:'The Skill Trials',subtitle:'Required electives',tint:'#593744',codes:['HS002','CT001','FTXXX','FTXXX-19','FTXXX-20']},{name:'The Horizon Isles',subtitle:'General Education',tint:'#244764',codes:['EL008','HU001','AH001','PS001','SP001','CO001']},{name:'The Wildcard Realm',subtitle:'Additional electives',tint:'#4b345e',codes:['ELEC']}];
 const icons={dashboard:'dashboard',quests:'quests',map:'map',shop:'shop',import:'import',profile:'users',master:'master',users:'users'};
 function notify(message){document.querySelector('.toast')?.remove();const n=document.createElement('div');n.className='toast';n.textContent=message;document.body.append(n);setTimeout(()=>n.remove(),4000)}
-function popup(title,content,em='trophy'){const glyph=/^\W|^\p{Extended_Pictographic}/u.test(em)&&!em.startsWith('<')?em:em;overlay.innerHTML=`<div class="overlay" data-close="1"><section class="modal"><div class="huge">${/^[a-z0-9]+$/i.test(em)?icon(em):em}</div><h2>${esc(title)}</h2>${content}<div class="row" style="justify-content:center;margin-top:20px"><button class="btn primary" data-close="1">Continue adventure</button></div></section></div>`}
+function popup(title,content,em='trophy'){
+  overlay.innerHTML=`<div class="overlay" data-close="1"><section class="modal dq-celebration-modal" role="dialog" aria-modal="true" aria-labelledby="dq-celebration-title">
+    <div class="dq-celebration-ellie" data-ellie-state="celebrate"><div class="dq-ellie-character" role="img" aria-label="Ellie celebrates your achievement"></div>
+    <div class="dq-ellie-effects" aria-hidden="true"><span class="dq-ellie-star">✦</span><span class="dq-ellie-star">✧</span><span class="dq-ellie-star">✦</span></div></div>
+    <div class="huge">${/^[a-z0-9]+$/i.test(em)?icon(em):esc(em)}</div><h2 id="dq-celebration-title">${esc(title)}</h2>${content}
+    <div class="row" style="justify-content:center;margin-top:20px"><button class="btn primary" data-close="1">Continue adventure</button></div></section></div>`;
+}
 async function api(url,payload){const r=await fetch('/api/'+url,{method:payload===undefined?'GET':'POST',headers:payload===undefined?{}:{'Content-Type':'application/json'},credentials:'same-origin',body:payload===undefined?undefined:JSON.stringify(payload)});let obj;try{obj=await r.json()}catch{throw Error('Unexpected server response')}if(!r.ok)throw Error(obj.error||'Request failed');return obj}
 async function action(url,payload,done){try{const r=await api(url,payload);await refresh();if(done)done(r);else notify('Saved successfully');return r}catch(e){notify(e.message);return null}}
 let firstBootstrap=true;
@@ -41,14 +47,24 @@ function top(){
 function rpgPanel({title,iconName='star',content,variant='',footer=''}) {
   return `<section class="dq-rpg-panel ${variant}"><div class="dq-rpg-panel-heading"><span aria-hidden="true">${icon(iconName)}</span><h2>${esc(title)}</h2></div><div class="dq-rpg-panel-body">${content}</div>${footer?`<div class="dq-rpg-panel-footer">${footer}</div>`:''}</section>`;
 }
-function ellieGuide(message, {title='Ellie',variant=''}={}) {
-  return `<div class="dq-ellie-guide ${variant}"><div class="dq-ellie-character" role="img" aria-label="Ellie, the grey elephant adventure guide with a gold bow, teal cape, purple book, and magical wand"></div><div class="dq-ellie-dialogue"><span class="dq-ellie-name">${esc(title)} ♡</span><p>${esc(message)}</p><span class="dq-dialogue-flourish" aria-hidden="true">✧</span></div></div>`;
+const ELLIE_STATES=Object.freeze({welcome:'welcome',guide:'guide',celebrate:'celebrate'});
+function ellieGuide(message, {title='Ellie',variant='',mood='welcome',showHint=false}={}) {
+  const state=ELLIE_STATES[mood]||ELLIE_STATES.welcome;
+  return `<div class="dq-ellie-guide ${variant}" data-ellie-state="${state}">
+    <div class="dq-ellie-portrait">
+      <div class="dq-ellie-character" role="img" aria-label="Ellie, the original grey elephant guide with gold bow, teal cape, purple spellbook and star wand"></div>
+      <div class="dq-ellie-effects" aria-hidden="true"><span class="dq-ellie-star">✦</span><span class="dq-ellie-star">✧</span><span class="dq-ellie-star">✦</span></div>
+    </div>
+    <div class="dq-ellie-dialogue"><span class="dq-ellie-name">${esc(title)} ♡</span><p>${esc(message)}</p><span class="dq-dialogue-flourish" aria-hidden="true">✧</span>
+    ${showHint?'<button type="button" class="dq-ellie-hint" data-ellie-tip aria-label="Ask Ellie for a study tip">A tip from Ellie ✦</button>':''}
+    </div>
+  </div>`;
 }
 function commandCenterScene(p) {
   return `<section class="dq-command-scene" aria-labelledby="dq-command-title">
     <div class="dq-command-scenery" aria-hidden="true"><div class="dq-scenery-depth dq-depth-far"></div><div class="dq-scenery-depth dq-depth-near"></div><div class="dq-lantern-glow"></div><div class="dq-scene-dust dq-scene-dust-a"></div><div class="dq-scene-dust dq-scene-dust-b"></div></div>
     <div class="dq-command-heading"><span>DIPLOMA QUEST</span><h1 id="dq-command-title">Command Center</h1></div>
-    ${ellieGuide(`Welcome back, ${p.name}! Ready for another adventure? One focused study session brings you closer to your diploma.`,{variant:'dq-command-ellie'})}
+    ${ellieGuide(`Welcome back, ${p.name}! Every chapter begins with one lesson. Ready for your next adventure?`,{variant:'dq-command-ellie',mood:'welcome',showHint:true})}
     <button type="button" class="dq-command-primary" data-nav="quests" aria-label="Start Study Session">
        <span class="dq-command-primary-icon" aria-hidden="true">${icon('scroll')}</span><span>Start Study Session<small>Continue your adventure</small></span><span class="dq-command-arrow" aria-hidden="true">→</span>
     </button>
@@ -62,9 +78,7 @@ function sceneHeader(){
    <div class="dq-scene-content">
      <span class="dq-scene-eyebrow">${esc(current.eyebrow)}</span>
      <h1>${esc(current.title)}</h1>
-     <div class="dq-guide"><span class="dq-ellie-art" role="img" aria-label="Ellie the elephant, your guide"></span>
-       <div class="dq-guide-message"><strong>Ellie</strong><p>${esc(current.hint)}</p></div>
-     </div>
+     ${ellieGuide(current.hint,{variant:'dq-scene-ellie',mood:'guide'})}
    </div>
  </section>`;
 }
@@ -205,7 +219,14 @@ function renderAvatarPicker(){
 
 function render(){if(!model){app.innerHTML=`<div class="boot">${icon('elliehero')}<br>Loading...</div>`;return}if(!model.authenticated){authScreen();return}if(model.user?.role==='player'&&pickAvatar){renderAvatarPicker();return}
 if(model.user?.role==='player'&&(!model.onboardingComplete||introReplay)){screen='quests';shell(quests());renderIntro(app,esc,introPage);return}shell(({dashboard,quests,map:chapterMap,shop,import:imports,profile:profileScreen,master,users:usersScreen})[screen]())}
-app.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.authMode){authMode=b.dataset.authMode;authScreen();return}if(b.dataset.showPassword!==undefined){const input=b.parentElement.querySelector('input');input.type=input.type==='password'?'text':'password';b.textContent=input.type==='password'?'Show':'Hide';return}if(b.dataset.introReplay!==undefined){introReplay=true;introPage=0;render();return}if(b.dataset.introBack!==undefined){introPage=Math.max(0,introPage-1);render();return}if(b.dataset.introNext!==undefined){if(introPage<introSlides.length-1){introPage++;render()}else await finishIntro(true);return}if(b.dataset.introSkip!==undefined){await finishIntro(false);return}if(b.dataset.egg!==undefined){const t=Date.now();eggClicks=t-eggLast<2200?eggClicks+1:1;eggLast=t;if(eggClicks>=7){eggClicks=0;popup('I love you, Tailer','<p>Some treasures aren’t earned. They’re simply yours. ♡</p>','heart')}return}
+app.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.authMode){authMode=b.dataset.authMode;authScreen();return}if(b.dataset.showPassword!==undefined){const input=b.parentElement.querySelector('input');input.type=input.type==='password'?'text':'password';b.textContent=input.type==='password'?'Show':'Hide';return}if(b.dataset.ellieTip!==undefined){
+  const guide=b.closest('.dq-ellie-guide');
+  if(guide){guide.dataset.ellieState='guide';const message=guide.querySelector('.dq-ellie-dialogue p');
+    if(message)message.textContent='Pick one lesson. Study for 25 minutes. Then record your session here. Small steps add up!';
+    b.textContent='You’ve got this ✦';b.disabled=true;
+  }return;
+}
+if(b.dataset.introReplay!==undefined){introReplay=true;introPage=0;render();return}if(b.dataset.introBack!==undefined){introPage=Math.max(0,introPage-1);render();return}if(b.dataset.introNext!==undefined){if(introPage<introSlides.length-1){introPage++;render()}else await finishIntro(true);return}if(b.dataset.introSkip!==undefined){await finishIntro(false);return}if(b.dataset.egg!==undefined){const t=Date.now();eggClicks=t-eggLast<2200?eggClicks+1:1;eggLast=t;if(eggClicks>=7){eggClicks=0;popup('I love you, Tailer','<p>Some treasures aren’t earned. They’re simply yours. ♡</p>','heart')}return}
 if(b.dataset.pickAvatar!==undefined){pickedAvatar=b.dataset.pickAvatar;render();return}
 if(b.dataset.avatarConfirm!==undefined){try{await api('profile',{name:model.player?.name||'Player',avatar:pickedAvatar});pickAvatar=false;model=await api('bootstrap');introPage=0;render()}catch(ex){notify(ex.message)}return}
 if(b.dataset.refreshUsers!==undefined){usersCache=null;loadUsers();return}if(b.dataset.accountStatus!==undefined){try{const result=await api('admin/status');const container=document.querySelector('#account-status');container.textContent=result.playerRegistered?'Registered: '+result.player.name+' ('+result.player.username+'). Intro: '+(result.player.onboardingComplete?'completed':'not completed')+'. Study activities: '+result.player.activityCount+'.':'No player account has been registered yet.'}catch(ex){notify(ex.message)}return}if(b.dataset.nav)return nav(b.dataset.nav);if(b.dataset.world!==undefined){worldIndex=Number(b.dataset.world);selectedCourse=null;location.hash=worldIndex===-1?'':'world'+worldIndex;return render()}if(b.dataset.course){selectedCourse=b.dataset.course;return render()}if(b.dataset.module){const [course_id,index]=b.dataset.module.split(':');if(!confirm('Did she complete independent practice for this module?'))return;return action('practice',{course_id,index:Number(index)},r=>popup('Module mastered!',`<p>+${r.xp} XP · +${r.coins} coins</p>`,'scroll'))}
