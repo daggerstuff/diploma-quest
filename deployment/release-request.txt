@@ -1,6 +1,5 @@
 Production release request
 Hostname: quest.pixelthis.app
-Scope: Command Center production vertical slice with approved Ellie character, original full-figure mascot design, nine-slice parchment panels, a large Start Study Session action, live XP/activities/rewards, responsive layouts, and keyboard accessibility.
-Approval: user explicitly requested implementation of the Command Center milestone and preservation of Ellie's appearance from earlier generated mockups.
-Verification: Backend integration, Web UI integrity and Chrome desktop/mobile regression have passed for f51bdf6f1003df76b294fe6ae13941400716309e; all added runtime assets are same-origin.
-Do not claim full app pixel-perfect completion or an Android release from this web deployment.
+Scope: Command Center v2 immersive polish. Preserve approved Ellie yellow-bow/teal-cape/purple-book/wand illustration; add multilayer painted library and foreground props, gentle optional ambient motion, gold-bordered interactive quest CTA, settings HUD button, small-screen navigation fixes, and motion accessibility.
+Approval: user explicitly requested implementation and visual upgrading, including fixing issues discovered.
+Verification: Chrome desktop/mobile E2E including real navigation, layered art, and reduced motion passed for 3aeeb676f69465221016494dfa950a049245bbe1. Backend integration passed; no claim of full pixel-perfect app or release-signed Android.
