@@ -1094,3 +1094,70 @@ body{background:#131127;image-rendering:auto}
  .dq-command-ellie .dq-ellie-character::after{animation:none!important}
  .dq-command-primary .dq-command-arrow{transition:none}
 }
+
+
+/* Ellie character states v3. All moods reuse the exact approved Ellie sprite.
+   The art itself is never replaced with an unrelated illustration. */
+.dq-ellie-portrait,.tour-ellie-portrait{position:relative;flex:0 0 235px;width:235px;height:265px;display:grid;align-items:end;justify-items:center}
+.dq-ellie-portrait .dq-ellie-character{width:100%;height:100%;flex:none}
+.dq-ellie-effects{position:absolute;inset:0;pointer-events:none;overflow:visible}
+.dq-ellie-star{position:absolute;color:#ffe08a;filter:drop-shadow(0 0 4px #ffe1a2);font-size:21px}
+.dq-ellie-star:nth-child(1){right:9%;top:11%;animation:dq-ellie-sparkle 3.8s ease-in-out infinite}
+.dq-ellie-star:nth-child(2){left:13%;top:32%;font-size:15px;animation:dq-ellie-sparkle 4.5s ease-in-out -1.7s infinite}
+.dq-ellie-star:nth-child(3){right:18%;bottom:23%;font-size:14px;animation:dq-ellie-sparkle 5.2s ease-in-out -3.2s infinite}
+.dq-ellie-guide[data-ellie-state="welcome"] .dq-ellie-portrait{animation:dq-ellie-welcome 5.5s ease-in-out infinite}
+.dq-ellie-guide[data-ellie-state="guide"] .dq-ellie-portrait{animation:dq-ellie-guide 4.2s ease-in-out infinite}
+.dq-ellie-guide[data-ellie-state="guide"] .dq-ellie-star:nth-child(1){animation-duration:1.9s}
+.dq-ellie-guide[data-ellie-state="celebrate"] .dq-ellie-portrait{animation:dq-ellie-celebrate .85s cubic-bezier(.22,.75,.25,1) both}
+.dq-ellie-guide[data-ellie-state="celebrate"] .dq-ellie-star{animation:dq-ellie-sparkle 1s infinite}
+.dq-ellie-guide[data-ellie-state="guide"] .dq-ellie-dialogue{border-color:#b389c7}
+.dq-ellie-hint{
+ display:inline-flex;align-items:center;gap:5px;margin-top:12px;min-height:34px;padding:5px 12px;
+ background:#f9e3b4;border:2px solid #b58a58;color:#60376d;font:700 14px var(--font-body);
+ box-shadow:2px 2px #e0c18f;cursor:pointer;
+}
+.dq-ellie-hint:hover:not(:disabled){background:#ffeabb}
+.dq-ellie-hint:disabled{cursor:default;opacity:.8}
+.dq-ellie-hint:focus-visible{outline:3px solid #2584a3;outline-offset:2px}
+.dq-scene-ellie .dq-ellie-portrait{width:138px;height:157px;flex-basis:138px}
+.dq-scene-ellie{max-width:650px;gap:0}
+.dq-scene-ellie .dq-ellie-dialogue{padding:12px 17px}
+.dq-scene-ellie .dq-ellie-dialogue p{font-size:15px}
+.dq-scene-ellie .dq-ellie-name{font-size:14px;top:-16px;padding:3px 12px}
+.dq-scene-ellie .dq-ellie-character{width:100%;height:100%}
+.dq-command-ellie .dq-ellie-portrait{flex-basis:235px}
+.dq-command-ellie .dq-ellie-character{animation:none}
+.tour-scene{isolation:isolate}
+.tour-scene::before{display:none!important}
+.tour-ellie-portrait{width:min(90%,245px);height:270px;flex:initial;align-self:center;position:relative;z-index:2}
+.tour-ellie-portrait .dq-ellie-character{height:100%;width:100%;background:var(--ellie-art) center bottom/contain no-repeat;image-rendering:pixelated}
+.tour-scene[data-ellie-state="welcome"] .tour-ellie-portrait{animation:dq-ellie-welcome 5.5s ease-in-out infinite}
+.tour-scene[data-ellie-state="guide"] .tour-ellie-portrait{animation:dq-ellie-guide 4.2s ease-in-out infinite}
+.tour-scene[data-ellie-state="celebrate"] .tour-ellie-portrait{animation:dq-ellie-celebrate .85s cubic-bezier(.22,.75,.25,1) both}
+.tour-ellie-portrait .dq-ellie-star:nth-child(1){right:5%}
+.dq-celebration-modal{position:relative;padding-top:18px!important}
+.dq-celebration-ellie{position:relative;width:142px;height:169px;margin:0 auto 8px}
+.dq-celebration-ellie .dq-ellie-character{width:100%;height:100%;background:var(--ellie-art) center bottom/contain no-repeat;image-rendering:pixelated}
+.dq-celebration-ellie[data-ellie-state="celebrate"]{animation:dq-ellie-celebrate .85s cubic-bezier(.22,.75,.25,1) both}
+.dq-celebration-ellie .dq-ellie-star{font-size:23px;animation-duration:1.4s}
+@keyframes dq-ellie-welcome{0%,100%{transform:translateY(0) rotate(0)}38%{transform:translateY(-6px) rotate(-1.5deg)}70%{transform:translateY(-1px) rotate(1.3deg)}}
+@keyframes dq-ellie-guide{0%,100%{transform:translateY(0) rotate(0)}43%{transform:translateY(-3px) rotate(2.2deg)}75%{transform:translateY(-1px) rotate(1deg)}}
+@keyframes dq-ellie-celebrate{0%{transform:translateY(14px) scale(.88) rotate(-9deg);opacity:.4}45%{transform:translateY(-12px) scale(1.08) rotate(8deg);opacity:1}75%{transform:translateY(3px) scale(.98) rotate(-2deg)}100%{transform:translateY(0) scale(1) rotate(0)}}
+@keyframes dq-ellie-sparkle{0%,24%,100%{opacity:0;transform:scale(.3) rotate(-25deg)}41%,56%{opacity:1;transform:scale(1.16) rotate(28deg)}}
+@media(max-width:800px){
+ .dq-command-ellie .dq-ellie-portrait{width:156px;height:203px;flex-basis:156px}
+ .dq-scene-ellie .dq-ellie-portrait{width:100px;height:116px;flex-basis:100px}
+ .tour-ellie-portrait{width:min(85%,145px);height:140px}
+ .dq-celebration-ellie{width:110px;height:140px}
+}
+@media(max-width:650px){
+ .dq-command-ellie .dq-ellie-portrait{width:102px;height:148px;flex-basis:102px}
+ .dq-scene-ellie .dq-ellie-portrait{width:85px;height:105px;flex-basis:85px}
+ .dq-scene-ellie .dq-ellie-dialogue{padding:9px}
+ .dq-scene-ellie .dq-ellie-dialogue p{font-size:12px}
+ .dq-ellie-hint{font-size:12px;min-height:32px;padding:5px 7px}
+}
+@media(prefers-reduced-motion:reduce){
+ .dq-ellie-portrait,.tour-ellie-portrait,.dq-celebration-ellie,
+ .dq-ellie-star,.dq-ellie-portrait .dq-ellie-character{animation:none!important;transform:none!important}
+}
