@@ -1,6 +1,6 @@
 Production release request
 Hostname: quest.pixelthis.app
-Scope: Ellie character v3 plus post-screenshot visual QA. Original Ellie art retained; unified welcome/guide/celebrate character states, interactive study tips and earned-event celebrations, onboarding continuity, reduced-motion compliance, brighter mobile-readable type, and corrected horizontal mobile navigation revealing multiple destinations.
-Approval: user explicitly requested continued refinement and improvements to the existing implementation.
-Verification: Chrome desktop/mobile E2E passed for 575c6cf474a1e9e161c2063e1f9815c28a098798 including visible mobile tab-count, guide state transition, interactive profile/study flows and reward celebration. Backend integration green; web UI integrity green.
-Boundaries: mood modes animate the approved character art, rather than being three separately redrawn facial-expression sprites. Do not claim native release or pixel-perfect reproduction.
+Scope: Ellie character-art expression pack v4. Ship five individually composed facial-expression SVG character assets (welcome, guide, thinking, celebrate, encourage), preserving the exact original approved Ellie appearance and equipment; wire each into live scenes, first-use walkthrough, interactive study tips, rewards and actual milestone celebrations. Add playable "Meet Ellie" gallery in Profile & Settings; ordinary informational dialogs no longer trigger achievement fanfare.
+Approval: user explicitly requested remaining character-art refinement and more meaningful improvements.
+Verification: Backend and web integrity passed; Chrome desktop/mobile regression passed at 13f47fad1f366b030f943a366ae7e1333db98951 including all five asset endpoints, expression switching, welcome/tip transitions, profile gallery selection, real study completion, and reduced motion.
+Known scope: facial-expression variants are self-contained SVG composites using the approved original mascot body; not five wholly repainted full-body illustrations. No claims about native Android releases.
