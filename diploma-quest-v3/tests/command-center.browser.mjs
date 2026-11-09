@@ -98,7 +98,7 @@ try{
     assert.match(await welcome.locator('.dq-ellie-dialogue p').innerText(),/25 minutes/);
     const portraitAnimation=await welcome.locator('.dq-ellie-portrait').evaluate(el=>getComputedStyle(el).animationName);
     assert.match(portraitAnimation,/dq-ellie-guide/);
-    await page.getByRole('button',{name:'Encourage me ✦'}).click();
+    await page.getByRole('button',{name:'Encourage me'}).click();
     assert.equal(await welcome.getAttribute('data-ellie-state'),'encourage');
     assert.match(await welcome.locator('.dq-ellie-character').evaluate(el=>getComputedStyle(el).backgroundImage),/ellie-encourage\.svg/);
     await page.getByRole('button',{name:'Profile and settings'}).click();
