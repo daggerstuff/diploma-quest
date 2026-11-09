@@ -151,6 +151,15 @@ function profileScreen(){
        <button class="btn primary" type="submit">Save character</button>
      </form>`:'<p class="muted">Character changes are available when signed in as the player.</p>'}
    </section>
+   <section class="panel dq-ellie-gallery-panel"><h2>Meet Ellie</h2><p>She has a different expression for each part of your adventure. Say hello!</p>
+     <div class="dq-ellie-gallery" data-ellie-state="welcome">
+       <div class="dq-ellie-character" role="img" aria-label="Ellie greeting you with her magical wand"></div>
+       <p class="dq-ellie-gallery-caption" aria-live="polite">Welcome to your adventure!</p>
+     </div>
+     <div class="dq-ellie-gallery-actions" role="group" aria-label="Choose how Ellie reacts">
+       ${[['welcome','Hello'],['guide','Guide'],['thinking','Thinking'],['celebrate','Celebrate'],['encourage','Encourage']].map(([state,label])=>`<button type="button" class="dq-ellie-gallery-choice" data-ellie-preview="${state}" aria-pressed="${state==='welcome'}">${label}</button>`).join('')}
+     </div>
+   </section>
    <section class="panel dq-tour-again"><h2>Ellie's Field Guide</h2><p>Want to revisit the controls and your first steps? Ellie will walk you through the adventure again.</p>
    <button type="button" class="btn gold" data-intro-replay>Replay walkthrough</button></section>
    <section class="panel"><h2>Privacy & Learning</h2><p>Academic records are manually reviewed in this companion app. USCI remains the authority for official course credits.</p><button class="btn" data-nav="import">Review evidence</button></section>
@@ -220,7 +229,17 @@ function renderAvatarPicker(){
 
 function render(){if(!model){app.innerHTML=`<div class="boot">${icon('elliehero')}<br>Loading...</div>`;return}if(!model.authenticated){authScreen();return}if(model.user?.role==='player'&&pickAvatar){renderAvatarPicker();return}
 if(model.user?.role==='player'&&(!model.onboardingComplete||introReplay)){screen='quests';shell(quests());renderIntro(app,esc,introPage);return}shell(({dashboard,quests,map:chapterMap,shop,import:imports,profile:profileScreen,master,users:usersScreen})[screen]())}
-app.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.authMode){authMode=b.dataset.authMode;authScreen();return}if(b.dataset.showPassword!==undefined){const input=b.parentElement.querySelector('input');input.type=input.type==='password'?'text':'password';b.textContent=input.type==='password'?'Show':'Hide';return}if(b.dataset.ellieEncourage!==undefined){
+app.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.authMode){authMode=b.dataset.authMode;authScreen();return}if(b.dataset.showPassword!==undefined){const input=b.parentElement.querySelector('input');input.type=input.type==='password'?'text':'password';b.textContent=input.type==='password'?'Show':'Hide';return}if(b.dataset.elliePreview!==undefined){
+  const moods={welcome:'Welcome to your adventure!',guide:'One lesson at a time. I can help!',thinking:'What would you like to explore next?',celebrate:'You did it! I knew you could!',encourage:'Keep going. You have got this!'};
+  const mood=b.dataset.elliePreview;
+  const gallery=b.closest('.dq-ellie-gallery-panel')?.querySelector('.dq-ellie-gallery');
+  if(gallery&&Object.hasOwn(moods,mood)){
+    gallery.dataset.ellieState=mood;
+    gallery.querySelector('.dq-ellie-gallery-caption').textContent=moods[mood];
+    b.parentElement.querySelectorAll('[data-ellie-preview]').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));
+  }return;
+}
+if(b.dataset.ellieEncourage!==undefined){
   const guide=b.closest('.dq-ellie-guide');
   if(guide){guide.dataset.ellieState='encourage';const message=guide.querySelector('.dq-ellie-dialogue p');if(message)message.textContent='You can do this! One lesson at a time. I’ll celebrate every real step with you.';b.textContent='Back to the adventure ✦';b.setAttribute('aria-label','Ellie encouraged you');b.disabled=true;}
   return;
