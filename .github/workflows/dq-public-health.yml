@@ -41,6 +41,13 @@ jobs:
           grep -q 'function rpgPanel(' /tmp/dq-live-app.js
           grep -q 'dq-command-panels' /tmp/dq-live-style.css
           grep -q 'dq-ellie-character' /tmp/dq-live-style.css
+          grep -q 'dq-depth-far' /tmp/dq-live-app.js
+          grep -q 'dq-command-arrow' /tmp/dq-live-style.css
+          grep -q 'dq-hud-settings' /tmp/dq-live-style.css
+          curl --silent --show-error --fail --max-time 20 --output /tmp/dq-far.svg https://quest.pixelthis.app/art/command-center-far.svg
+          curl --silent --show-error --fail --max-time 20 --output /tmp/dq-near.svg https://quest.pixelthis.app/art/command-center-near.svg
+          grep -q '<svg' /tmp/dq-far.svg
+          grep -q '<svg' /tmp/dq-near.svg
           python3 - "$body" <<'PY'
           import json,sys
           data=json.load(open(sys.argv[1]))
