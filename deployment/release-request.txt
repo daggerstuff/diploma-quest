@@ -1,6 +1,6 @@
 Production release request
 Hostname: quest.pixelthis.app
-Scope: Ellie character refinement v3. Preserve the exact previously approved Ellie mascot artwork and design; introduce three actual UI animation modes (welcome, guide, celebrate), reusable character + magical effects, contextual study tip, staged first-use expressions, and an Ellie celebration after a real focus or reward event. Keep reduced-motion support and mobile layouts.
-Approval: user expressly requested moving to the next refinement target and enhancing the implementation.
-Verification: Chrome desktop/mobile and interaction E2E passed at 4566b2585a4c8c856a0c572aa48a5eca530f2bb5; tests exercised mood switch, guide navigation, funded study completion and earned-reward popup. Backend integration and frontend integrity green.
-Note: current states animate the approved single character artwork; they are not yet three redrawn facial-expression files. Do not claim full pixel-perfect source mockup recreation or Android production-signing.
+Scope: Ellie character v3 plus post-screenshot visual QA. Original Ellie art retained; unified welcome/guide/celebrate character states, interactive study tips and earned-event celebrations, onboarding continuity, reduced-motion compliance, brighter mobile-readable type, and corrected horizontal mobile navigation revealing multiple destinations.
+Approval: user explicitly requested continued refinement and improvements to the existing implementation.
+Verification: Chrome desktop/mobile E2E passed for 575c6cf474a1e9e161c2063e1f9815c28a098798 including visible mobile tab-count, guide state transition, interactive profile/study flows and reward celebration. Backend integration green; web UI integrity green.
+Boundaries: mood modes animate the approved character art, rather than being three separately redrawn facial-expression sprites. Do not claim native release or pixel-perfect reproduction.
