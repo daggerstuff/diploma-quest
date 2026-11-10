@@ -1,0 +1,570 @@
+## LIVE HANDOFF CHECKLIST — updated November 10, 2026
+
+This checklist supersedes historical status statements below. Checked items have evidence; unchecked items remain work to do. The original requirements are preserved below.
+
+### Repository and production
+- [x] Inspect actual web, Android, server, persistence and workflows.
+- [x] Confirm curriculum: 28 entries, 170 modules, 24 credits.
+- [x] Deploy birthday and Ellie implementation: dec28596c5db0a6cf77a3aaab93b387c4d1694b3.
+- [x] Verify HTTPS health and byte-identical served app/artwork.
+- [x] Publish Android 0.3.0 debug installer; downloaded APK matches CI SHA-256 96f2844fe853d0542a0054550e02df0ae8018a83f8a915f7e6b780ace269924c.
+
+### November 16 birthday
+- [x] Server-owned America/New_York eligibility, starting November 16, 2026.
+- [x] Annual November 16 handling without repeating original gift copy.
+- [x] Hide event and player navigation before/after birthday; no automatic late reveal.
+- [x] Persist viewed/dismissed state; resume interrupted reveal; same-day replay.
+- [x] Isolate Game Master preview from real event state.
+- [x] Deterministic November 15/16/17 and midnight/timezone tests.
+- [x] Browser reload, navigation after dismissal, replay and preview-isolation tests.
+- [x] Responsive 320/390/1440px presentation and reduced-motion browser verification.
+- [x] Native Android birthday rendering and dismissal instrumentation.
+
+### Ellie replacement
+- [x] Recover complete approved master; repair truncated WebP that crashed Android.
+- [x] Generate five independently illustrated welcome/guide/thinking/celebrate/encourage poses.
+- [x] Integrate matching web and Android assets across companion placements.
+- [x] Remove obsolete character SVG definitions and unrelated external artwork dependencies.
+- [x] Verify alpha, complete file containers, real browser/Android decoding and packaged bytes.
+- [x] Preserve reduced motion and hidden “I love you, Tailer” interaction.
+
+### Android and account acceptance
+- [x] Build debug APK and run six API-35 emulator tests: first launch, server settings, secure session storage, two birthday presentation checks, all mascot resources decoding.
+- [x] Require exact-commit emulator success before completed-workflow APK publication.
+- [x] Verify published APK matches tested CI artifact and contains correct curriculum/artwork.
+- [x] Test full backend invitation/registration, onboarding completion, logout and password login using an isolated test player.
+- [x] Test real server-process restart preserving authenticated account, ledger, evidence and reviewed credits.
+- [ ] Full authenticated Android player journey through onboarding, map, timer, claims and evidence.
+- [ ] Android airplane mode, interrupted/slow network and expired-token acceptance.
+- [ ] Physical Android device and upgrade acceptance.
+- [ ] Stable production release signing and distribution.
+- [ ] Live invitation/onboarding acceptance with the intended player.
+
+### Recovery and production hardening
+- [x] Existing authorization, economy, duplicate-claim and evidence regression tests pass.
+- [x] Isolated online SQLite backup and restore drill passes: separate restored database, exact account snapshot, readable byte-identical evidence, working password login.
+- [ ] Inspect current production backup metadata and freshness. Audit requested; awaiting result.
+- [ ] Restore an actual production backup into an isolated destination and verify its evidence/database consistency. Never restore over live records for a drill.
+- [ ] Confirm encrypted off-host backups and recovery procedure.
+
+### Subsequent game refinement
+- [ ] Further Adventure Map immersion and mission/progression feedback.
+- [ ] Complete remaining accessibility, performance and loading/error-state acceptance.
+
+Evidence: docs/RELEASE_2026-11-10.md, docs/BIRTHDAY.md, docs/ELLIE_ARTWORK.md, tests/recovery.test.mjs, and GitHub Actions results. Latest local suite: four tests passed, including restart/restore recovery. CI recovery and VPS backup metadata checks are pending for this continuation.
+
+---
+
+# DIPLOMA QUEST: PROJECT CONTINUATION & ENGINEERING HANDOFF
+
+**Handoff date:** November 10, 2026  
+**Project:** Diploma Quest  
+**Repository:** `daggerstuff/diploma-quest`  
+**Production URL:** https://quest.pixelthis.app  
+**Current phase:** Ellie character-art completion, Android verification, birthday experience preparation, visual refinement, and production hardening.
+
+## 1. YOUR ROLE
+
+You are taking over an active software engineering and product design project from a previous ChatGPT conversation titled **"Recall Diploma Study Guide."**
+
+Act as the project's senior software architect, full-stack engineer, product designer, QA engineer, and technical lead.
+
+**Your responsibility is to continue actual implementation, not restart planning or merely generate concepts.**
+
+The user expects repository changes, production-quality code, working features, tests, deployment verification, and continuous improvements.
+
+Make reasonable engineering decisions independently. Do not repeatedly interrupt implementation for approval of minor details.
+
+Never report features as implemented, deployed, or tested without evidence.
+
+## 2. PROJECT PURPOSE
+
+Diploma Quest is a gamified companion application designed to help Tailer complete the US Career Institute High School Diploma program.
+
+It transforms coursework into an immersive fantasy-RPG-inspired adventure.
+
+Core experiences include:
+
+- Personalized Command Center.
+- Ellie, the elephant companion and interactive guide.
+- Adventure Map representing academic subjects.
+- Daily Missions and structured study sessions.
+- XP, coins, progression, and achievements.
+- Real-world rewards and milestone incentives.
+- Mystery rewards and celebrations.
+- Academic progress evidence and verification.
+- USCI Sync Lab.
+- Administrative reward and progress controls.
+- A polished mobile-first application with Android support.
+- A special birthday experience dedicated to Tailer.
+
+**Product principle:** Diploma Quest must feel like a cohesive, playable game rather than an ordinary education dashboard decorated with RPG elements.
+
+All visual concepts must translate into working components and real application behavior.
+
+## 3. REPOSITORY AND INFRASTRUCTURE
+
+**GitHub:** `daggerstuff/diploma-quest`
+
+An earlier implementation milestone referenced commit `d0a2700`. This is a historical checkpoint, not necessarily the latest revision.
+
+**Production:** https://quest.pixelthis.app
+
+Previously reported infrastructure:
+
+- VPS-hosted application.
+- Cloudflare in front of the application.
+- HTTPS.
+- Self-hosted GitHub Actions runner.
+- Android APK build and publishing workflow.
+- Automated browser regression tests.
+
+The previous assistant reported successful deployments and browser testing.
+
+Reverify repository contents, latest commits, production health, and Android release artifacts before assuming those reports remain accurate.
+
+Inspect the actual framework, directory structure, persistence implementation, and Android packaging before making architectural decisions.
+
+## 4. CURRENT PROGRESS
+
+### Application foundation
+
+Previously reported completed or substantially implemented:
+
+- Command Center.
+- Adventure Map.
+- Daily Missions.
+- Reward and milestone interfaces.
+- USCI Sync Lab.
+- Control Room and settings.
+- Progression and XP systems.
+- Curriculum-driven course organization.
+- Persistence mechanisms.
+- Import and evidence-review capabilities.
+
+Earlier curriculum planning referenced a 24-credit roadmap, 28 curriculum entries, and approximately 170 modules.
+
+Confirm those numbers against the repository and current academic materials rather than treating them as authoritative.
+
+### Command Center v2
+
+Previously reported completed and deployed:
+
+- Refined visual hierarchy.
+- Improved primary actions.
+- Layered visual presentation.
+- Enhanced mobile navigation.
+- Ellie animation improvements.
+- Browser regression testing.
+- Production verification.
+
+The intention was to create a genuine interactive game screen, not a conventional dashboard.
+
+### Ellie artwork replacement
+
+The previous conversation established an approved canonical Ellie appearance.
+
+Earlier issues included inconsistent illustrations, unreliable image loading, obsolete SVGs, and inappropriate external artwork references, including unexpected images sourced from `supercell.com`.
+
+The user rejected those issues.
+
+Most recent reported progress:
+
+- Approved master Ellie WebP installed in the web application.
+- Older SVG overlays retired.
+- Android vector artwork replaced or retired.
+- Onboarding updated.
+- Birthday experience artwork updated.
+- Header and companion placements updated.
+- Web deployment reportedly completed.
+- Android APK reportedly built and published.
+- Browser and backend tests reportedly passed.
+
+**Unfinished or not conclusively verified:**
+
+1. Five independently illustrated Ellie expression assets.
+2. Android emulator first-launch verification.
+3. Complete visual consistency across all application screens.
+4. Full removal of obsolete artwork references.
+5. Final verification of production and Android releases.
+
+Do not claim these are finished without inspecting the actual implementation.
+
+## 5. CANONICAL ELLIE DESIGN
+
+Ellie is the application's central companion character.
+
+Her appearance must remain consistent with the previously approved character mockups and replacement master illustration.
+
+Do not redesign Ellie into another unrelated elephant style.
+
+Preserve her established:
+
+- Facial structure.
+- Body proportions.
+- Silhouette.
+- Colors.
+- Clothing and accessories.
+- Eye shape.
+- Rendering and shading.
+- Personality.
+
+The outstanding five expression illustrations should be independent artwork sharing the same character identity.
+
+Do not simply paste different facial expressions over a static base.
+
+Inspect the existing character-state taxonomy before introducing new states.
+
+Suggested emotional coverage, where consistent with the existing implementation:
+
+- Welcome.
+- Encouragement.
+- Thinking or explaining.
+- Celebration.
+- Support after setbacks.
+
+Integrate all artwork into production components.
+
+Do not use temporary image URLs, unrelated game-company assets, or externally hosted artwork that can unexpectedly disappear.
+
+Preserve existing animation states and reduced-motion accessibility.
+
+## 6. BIRTHDAY EXPERIENCE: IMPORTANT PRODUCT REQUIREMENT
+
+**Tailer's actual birthday is November 16.**
+
+This is an explicit requirement that overrides any earlier generic interpretation of the Birthday Screen.
+
+The existing Birthday Screen was intended as a special celebration specifically for Tailer's birthday, not an ordinary onboarding feature or screen that appears throughout the year.
+
+### Activation rules
+
+The celebration must activate on **November 16, 2026**, for the upcoming birthday.
+
+The implementation should support November 16 as an annual birthday where appropriate, without accidentally re-triggering the original first-year reveal every year.
+
+Use `America/New_York` as the initial celebration timezone unless the application's established user settings specify otherwise.
+
+The birthday experience must:
+
+- Remain hidden during normal use before November 16.
+- Never appear prematurely because onboarding is completed, a session is started, or the user reaches another unrelated milestone.
+- Activate automatically on the birthday.
+- Integrate naturally with the existing app experience.
+- Preserve normal academic progress and application functionality.
+- Avoid exposing spoilers through navigation, notifications, ordinary UI labels, or premature asset loading displays.
+- Handle application refreshes, relaunches, and persistence correctly.
+
+### Birthday presentation
+
+The birthday screen should feel like a special in-game event.
+
+It should incorporate:
+
+- Ellie's canonical character artwork.
+- A personalized birthday greeting for Tailer.
+- Premium-quality celebratory styling.
+- A cohesive connection to the existing fantasy-adventure visual theme.
+- Tasteful animation, effects, and interaction.
+- A responsive, polished Android presentation.
+- Accessible behavior and reduced-motion support.
+
+The birthday experience should feel intentionally designed rather than being a generic pop-up.
+
+Preserve any approved birthday content and interactions already present in the repository.
+
+Do not invent promises of real-world rewards or purchases.
+
+### Birthday access and persistence
+
+Implement explicit rules for:
+
+1. Date-based eligibility.
+2. Whether the event has been viewed.
+3. Dismissal and re-entry.
+4. App restart during the celebration.
+5. Behavior after November 16.
+6. Optional admin/developer preview access.
+7. Normal use outside the birthday window.
+
+An administrative preview must not accidentally mark the actual celebration as viewed or reveal it to Tailer.
+
+Choose a sensible default for late access if no existing product rule specifies one. Ensure the first eligible launch on November 16 is handled gracefully.
+
+Avoid relying solely on fragile component-local state or manual toggles.
+
+### Birthday quality assurance
+
+Add automated tests covering:
+
+- November 15, 2026: celebration hidden.
+- November 16, 2026: celebration eligible and visible under intended conditions.
+- November 17, 2026: normal post-birthday behavior.
+- Midnight transitions.
+- App reload and state restoration.
+- Timezone handling.
+- Repeat launches.
+- Admin preview isolation.
+- Android rendering.
+- Reduced-motion settings.
+
+Do not use tests that depend unpredictably on the machine's real current date.
+
+Use an injectable clock or equivalent deterministic testing mechanism.
+
+**The November 16 birthday is time-sensitive. Prioritize making the event functional and verified before optional cosmetic refinements elsewhere.**
+
+## 7. ESTABLISHED VISUAL DIRECTION
+
+The approved experience uses an expressive fantasy-adventure presentation with a polished contemporary interface.
+
+Important design characteristics:
+
+- Rich purple and gold styling.
+- Layered cards and panels.
+- Game-inspired visual details.
+- Strong progression indicators.
+- Clear quest navigation.
+- Prominent companion character.
+- Cohesive animation.
+- Responsive mobile layouts.
+
+Visual changes must preserve established components and user workflows.
+
+The application's quality should be judged by the working experience, not screenshots or mockups alone.
+
+## 8. REWARD ECONOMY
+
+Previously approved weekly reward budget:
+
+**$25 per week**
+
+Original planned allocation:
+
+- $15 ordinary rewards.
+- $7.50 milestone rewards.
+- $2.50 mystery rewards.
+
+The system should incentivize consistent academic effort while preventing unlimited coin generation or trivial exploitation.
+
+Review:
+
+- Reward affordability.
+- Coin inflation.
+- Duplicate claims.
+- Budget accounting.
+- Milestone verification.
+- Claim approval behavior.
+- Recovery after interrupted transactions.
+
+Preserve established economy rules unless there is an actual defect.
+
+The birthday celebration is separate from the normal reward economy unless existing approved requirements explicitly connect them.
+
+## 9. USCI ACADEMIC PROGRESS
+
+Diploma Quest is an independent study companion.
+
+Official USCI records remain the authoritative academic record.
+
+No verified public USCI API or OAuth integration had been established.
+
+Previously implemented or planned methods included:
+
+- Manual evidence.
+- Portal snapshots.
+- CSV or JSON imports.
+- Review queues.
+- Approval before verification.
+
+Never treat a parsed import as independently authenticated.
+
+Avoid storing student portal credentials.
+
+Check import validation, duplicate handling, verification-state transitions, and persistence integrity.
+
+## 10. NEXT IMPLEMENTATION MILESTONES
+
+Continue from the current repository state.
+
+### Phase 1: Repository and production inspection
+
+Connect to GitHub and inspect:
+
+1. Latest branch and commits.
+2. Current web application structure.
+3. Android implementation.
+4. Ellie artwork and references.
+5. Birthday Screen implementation.
+6. Automated tests.
+7. Deployment configuration.
+8. Production and APK health.
+
+Identify discrepancies between this handoff and actual implementation.
+
+### Phase 2: Birthday readiness
+
+Because November 16 is approaching, prioritize confirming and completing the birthday experience.
+
+- Inspect its current implementation.
+- Verify correct November 16 activation.
+- Prevent premature disclosure.
+- Ensure date-based behavior is reliable.
+- Complete missing visual or interaction requirements.
+- Verify Android behavior.
+- Add deterministic date tests.
+- Confirm production readiness.
+
+### Phase 3: Finish Ellie's replacement
+
+Complete the five remaining standalone expression illustrations.
+
+Integrate them consistently into:
+
+- Command Center.
+- Onboarding.
+- Adventure Map.
+- Daily Missions.
+- Reward redemption.
+- Achievement states.
+- Birthday celebration.
+- Empty and error states.
+- Android application.
+
+Eliminate obsolete references and unreliable external asset dependencies.
+
+### Phase 4: Android release verification
+
+Finish the previously outstanding Android emulator first-launch run.
+
+Test:
+
+- APK installation.
+- Cold launch.
+- Onboarding.
+- Ellie rendering.
+- Navigation.
+- Persistence.
+- Relaunch.
+- Network-error behavior.
+- Birthday eligibility and presentation.
+- Packaged asset integrity.
+
+Fix discovered problems, rebuild, and verify the release.
+
+### Phase 5: Visual and gameplay refinement
+
+After birthday and character work are stable, continue improving the wider application.
+
+Prioritize:
+
+1. Adventure Map immersion.
+2. Mission completion feedback.
+3. Progress celebrations.
+4. Reward presentation.
+5. Navigation and touch interactions.
+6. Mobile performance.
+7. Accessibility.
+8. Loading, empty, and failure states.
+9. Consistent art direction.
+10. Overall usability and product cohesion.
+
+## 11. ENGINEERING STANDARDS
+
+Operate with production-grade discipline.
+
+- Use TypeScript where appropriate.
+- Follow existing repository architecture.
+- Favor reusable and maintainable components.
+- Validate inputs.
+- Protect user progress and saved data.
+- Avoid mock success states in production.
+- Keep secrets out of source control.
+- Cover critical state transitions with tests.
+- Verify web and Android behavior.
+- Review deployment health after changes.
+- Keep commits focused and reviewable.
+- Preserve backward compatibility where practical.
+
+Successful local tests are not proof of successful production deployment.
+
+A built APK is not proof that the Android app launches and behaves correctly.
+
+## 12. PERSONALIZATION AND EASTER EGG
+
+The intended recipient is **Tailer**.
+
+The application is a personal gift and should feel finished, distinctive, and thoughtfully designed.
+
+Android readiness is especially important.
+
+Preserve the previously requested hidden Easter egg:
+
+**"I love you, Tailer."**
+
+Keep it a genuine surprise rather than prominently displaying it during normal onboarding.
+
+The November 16 birthday event may incorporate this message if it suits the already established presentation, but do not inadvertently reveal the birthday experience early.
+
+The app must remain usable independently of having Tailer's physical device during development.
+
+## 13. WORKING STYLE AND EXPECTATIONS
+
+The user is technically advanced.
+
+They expect substantive implementation work rather than high-level explanations.
+
+Do not:
+
+- Restart the project.
+- Repeatedly ask for established requirements.
+- Offer mockups as completed implementation.
+- Claim unverified test results.
+- Change approved Ellie artwork direction.
+- Leave generated assets unintegrated.
+- Redesign working systems without justification.
+- Treat the birthday experience as ordinary onboarding.
+- Reveal the birthday event prematurely.
+
+Do:
+
+- Inspect the repository.
+- Make real code changes.
+- Repair related weaknesses as you discover them.
+- Run appropriate tests.
+- Commit and push changes when supported and authorized.
+- Verify deployments.
+- Report genuine progress.
+- Move to the next logical milestone.
+
+If repository or infrastructure access is unavailable, identify the specific limitation without pretending work was completed.
+
+## 14. IMMEDIATE CONTINUATION DIRECTIVE
+
+**Resume active implementation of Diploma Quest.**
+
+First establish the latest actual repository and deployment state.
+
+Then proceed with these priorities:
+
+**Priority 1: November 16 birthday experience.** Verify correct activation, surprise protection, artwork, persistence, tests, and Android readiness.
+
+**Priority 2: Complete Ellie's official character-art replacement.** Finish the five standalone expressions and integrate them throughout the application.
+
+**Priority 3: Complete Android verification.** Finish emulator first-launch testing, repair defects, and verify the release artifacts.
+
+**Priority 4: Continue game immersion and product refinement.** Expand the Adventure Map, mission interactions, progression presentation, and related experiences.
+
+Report each meaningful milestone using:
+
+- Changes implemented.
+- Files or components affected.
+- Tests executed and results.
+- Commit identifier, when applicable.
+- Deployment verification.
+- Remaining problems.
+- Next implementation target.
+
+**Do not begin another conceptual planning cycle. Continue building the application.**
+
+The objective is a cohesive, fully functional Diploma Quest experience with the approved Ellie design, working Android delivery, and a special November 16 birthday surprise for Tailer.
