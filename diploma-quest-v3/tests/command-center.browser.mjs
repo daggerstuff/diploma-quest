@@ -42,6 +42,7 @@ try{
   const masterArt=await fetch(`${base}/art/ellie-master.webp`);
   assert.equal(masterArt.status,200,'Canonical Ellie master art is served');
   assert.ok((masterArt.headers.get('content-type')||'').includes('image/webp'));
+  assert.ok((await masterArt.arrayBuffer()).byteLength>5000,'Canonical Ellie artwork is a real image, not an empty placeholder');
   const styleText=await (await fetch(`${base}/style.css`)).text();
   assert.ok(styleText.includes('ellie-master.webp'));
   assert.ok(!['welcome','guide','thinking','celebrate','encourage'].some(mood=>styleText.includes(`/art/ellie-${mood}.svg`)),'Patched expression composites are retired');
