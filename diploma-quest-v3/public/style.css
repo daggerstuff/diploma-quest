@@ -531,7 +531,7 @@ body{background-color:var(--ink);background-image:repeating-linear-gradient(0deg
 @media(max-width:780px){.landing-card{grid-template-columns:1fr}.landing-art{min-height:220px;padding:18px;align-items:center}.landing-art .art-ellie{max-height:170px;width:170px}.landing-art-caption{font-size:8px}.landing-content{padding:24px}.landing-title{margin-top:14px}.landing-brand{justify-content:center}}
 
 /* Ellie concept-art sprite: self-contained offline asset for landing and walkthrough. */
-:root{--ellie-art:url("data:image/webp;base64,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")}
+:root{--ellie-art:url('/art/ellie-master.webp')}
 .landing-art .art-ellie{background:var(--ellie-art) center / contain no-repeat;image-rendering:pixelated;min-height:400px}
 .landing-art .art-ellie svg{visibility:hidden}
 .tour-scene{background-image:radial-gradient(circle at 50% 40%,#7651a1 0,#392654 55%,#1c203c 100%)}
@@ -1200,19 +1200,19 @@ body{background:#131127;image-rendering:auto}
 /* Ellie expression art v4: separate self-contained SVG sprites derived from
    the approved mascot. No new costume, recoloring, or unrelated stock mascot. */
 :is(.dq-ellie-guide,.tour-scene,.dq-celebration-ellie,.dq-ellie-gallery)[data-ellie-state="welcome"]{
-  --ellie-expression:url('/art/ellie-welcome.svg')
+  --ellie-expression:url('/art/ellie-master.webp')
 }
 :is(.dq-ellie-guide,.tour-scene,.dq-celebration-ellie,.dq-ellie-gallery)[data-ellie-state="guide"]{
-  --ellie-expression:url('/art/ellie-guide.svg')
+  --ellie-expression:url('/art/ellie-master.webp')
 }
 :is(.dq-ellie-guide,.tour-scene,.dq-celebration-ellie,.dq-ellie-gallery)[data-ellie-state="thinking"]{
-  --ellie-expression:url('/art/ellie-thinking.svg')
+  --ellie-expression:url('/art/ellie-master.webp')
 }
 :is(.dq-ellie-guide,.tour-scene,.dq-celebration-ellie,.dq-ellie-gallery)[data-ellie-state="celebrate"]{
-  --ellie-expression:url('/art/ellie-celebrate.svg')
+  --ellie-expression:url('/art/ellie-master.webp')
 }
 :is(.dq-ellie-guide,.tour-scene,.dq-celebration-ellie,.dq-ellie-gallery)[data-ellie-state="encourage"]{
-  --ellie-expression:url('/art/ellie-encourage.svg')
+  --ellie-expression:url('/art/ellie-master.webp')
 }
 .dq-ellie-guide .dq-ellie-character,
 .tour-ellie-portrait .dq-ellie-character,
@@ -1287,4 +1287,32 @@ body{background:#131127;image-rendering:auto}
 }
 @media(prefers-reduced-motion:reduce){
  .dq-ellie-gallery .dq-ellie-character{animation:none!important}
+}
+
+
+/* Canonical Ellie master art. Mood states change movement, never paste-on facial parts. */
+.dq-ellie-guide .dq-ellie-character,
+.tour-ellie-portrait .dq-ellie-character,
+.dq-celebration-ellie .dq-ellie-character,
+.dq-ellie-gallery .dq-ellie-character{
+  background-image:url('/art/ellie-master.webp')!important;
+  background-position:center bottom!important;
+  background-repeat:no-repeat!important;
+  background-size:contain!important;
+  image-rendering:pixelated;
+}
+.dq-ellie-guide[data-ellie-state="welcome"] .dq-ellie-portrait,
+.tour-scene[data-ellie-state="welcome"] .tour-ellie-portrait{animation:dq-ellie-welcome 5.5s ease-in-out infinite}
+.dq-ellie-guide[data-ellie-state="guide"] .dq-ellie-portrait,
+.tour-scene[data-ellie-state="guide"] .tour-ellie-portrait{animation:dq-ellie-guide 4.2s ease-in-out infinite}
+.dq-ellie-guide[data-ellie-state="thinking"] .dq-ellie-portrait,
+.tour-scene[data-ellie-state="thinking"] .tour-ellie-portrait{animation:dq-ellie-guide 7s ease-in-out infinite}
+.dq-ellie-guide[data-ellie-state="celebrate"] .dq-ellie-portrait,
+.dq-celebration-ellie[data-ellie-state="celebrate"]{animation:dq-ellie-celebrate .85s cubic-bezier(.22,.75,.25,1) both}
+.dq-ellie-guide[data-ellie-state="encourage"] .dq-ellie-portrait,
+.tour-scene[data-ellie-state="encourage"] .tour-ellie-portrait{animation:dq-ellie-welcome 3s ease-in-out infinite}
+.dq-ellie-gallery .dq-ellie-character{background-image:url('/art/ellie-master.webp')!important}
+@media(prefers-reduced-motion:reduce){
+ .dq-ellie-guide .dq-ellie-portrait,.tour-ellie-portrait,.dq-celebration-ellie,
+ .dq-ellie-gallery .dq-ellie-character,.dq-ellie-star{animation:none!important;transform:none!important}
 }
