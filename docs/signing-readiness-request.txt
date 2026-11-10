@@ -1,0 +1,1 @@
+November 10, 2026: inspect availability of the four explicitly named release-signing secrets. Print presence only, never secret values. No unsigned artifact may be presented as a signed release.
