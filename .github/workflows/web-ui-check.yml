@@ -51,7 +51,9 @@ jobs:
           assert 'dq-command-primary' in app
           assert 'dq-rpg-panel-heading' in css
           assert 'dq-ellie-character' in css
-          assert '--ellie-art:url("data:image/webp;base64,' in css
+          assert "--ellie-art:url('/art/ellie-master.webp')" in css
+          assert (base/'art'/'ellie-master.webp').is_file()
+          assert not any(f'ellie-{mood}.svg' in css for mood in ('welcome','guide','thinking','celebrate','encourage'))
           for asset in ('rpg-frame.svg','adventure-study.svg','reward-vault.svg'):
               content=(base/'art'/asset).read_text()
               assert '<svg' in content and '</svg>' in content
