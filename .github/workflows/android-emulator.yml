@@ -2,6 +2,9 @@ name: Android emulator smoke test
 on:
   push:
     branches: [master]
+    paths:
+      - 'diploma-quest-android/**'
+      - '.github/workflows/android-*.yml'
   workflow_dispatch:
 permissions:
   contents: read
@@ -56,4 +59,5 @@ jobs:
             diploma-quest-android/qa/screenshots/
           if-no-files-found: ignore
           retention-days: 7
+
 

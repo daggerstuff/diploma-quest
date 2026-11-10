@@ -54,8 +54,22 @@ jobs:
           echo 'VERIFY: canonical Ellie WebP'
           curl --silent --show-error --fail --max-time 20 --output /tmp/dq-ellie-master.webp https://quest.pixelthis.app/art/ellie-master.webp
           test "$(file -b /tmp/dq-ellie-master.webp | cut -d' ' -f1)" = "RIFF"
-          grep -q 'ellie-master.webp' /tmp/dq-live-style.css
+          grep -q 'ellie-welcome.webp' /tmp/dq-live-style.css
           ! grep -Eq 'ellie-(welcome|guide|thinking|celebrate|encourage)\\.svg' /tmp/dq-live-style.css
+          for state in master welcome guide thinking celebrate encourage; do
+            curl --silent --show-error --fail --max-time 20 --output "/tmp/dq-ellie-$state.webp" "https://quest.pixelthis.app/art/ellie-$state.webp"
+          done
+          python3 - <<'PYART'
+          from pathlib import Path
+          import struct
+          for state in ('master','welcome','guide','thinking','celebrate','encourage'):
+              data = Path(f'/tmp/dq-ellie-{state}.webp').read_bytes()
+              assert data[:4] == b'RIFF' and data[8:12] == b'WEBP', state
+              assert struct.unpack('<I', data[4:8])[0] + 8 == len(data), f'Truncated image: {state}'
+          print('VERIFY: all six live Ellie images have complete containers')
+          PYART
+          curl --silent --show-error --fail --max-time 20 --output /tmp/dq-birthday.js https://quest.pixelthis.app/birthday.js
+          grep -q 'createBirthdayController' /tmp/dq-birthday.js
           grep -q 'dq-ellie-gallery' /tmp/dq-live-app.js
           grep -q 'data-ellie-preview' /tmp/dq-live-app.js
           echo 'VERIFY: command-center far layer'
@@ -71,3 +85,4 @@ jobs:
           assert isinstance(data.get("authenticated"),bool), "missing authenticated flag"
           print(json.dumps({"ok":True,"public_tls":True,"http_status":200,"initialized":data["initialized"],"authenticated":data["authenticated"]}))
           PY
+
