@@ -43,11 +43,21 @@ try {
     await dialog.waitFor();
     assert.ok(await dialog.getByRole('img',{name:'Ellie celebrates with you'}).isVisible());
     assert.equal(await dialog.evaluate(el=>getComputedStyle(el).animationName),'none');
+    assert.match(await dialog.locator('.dq-ellie-character').evaluate(el=>getComputedStyle(el).backgroundImage),/ellie-celebrate.webp/);
+    const overlaps = await dialog.evaluate(el=> {
+      const paragraphs = [...el.querySelectorAll('p')].filter(p=>p.textContent);
+      return paragraphs.some(p=>p.getBoundingClientRect().bottom > el.querySelector('button').getBoundingClientRect().top);
+    });
+    assert.equal(overlaps,false,'Birthday copy does not overlap its action');
     assert.equal(await page.locator('#app').evaluate(el=>el.inert),true);
     assert.ok(await dialog.evaluate(el=>el.getBoundingClientRect().right<=innerWidth));
     await page.screenshot({path:`/tmp/dq-birthday-${viewport.width}.png`});
     await page.reload(); await dialog.waitFor();
     await dialog.getByRole('button',{name:'Continue my adventure'}).click(); await dialog.waitFor({state:'detached'});
+    await page.locator('[data-nav=quests]').first().click();
+    await page.getByRole('heading',{name:'Quest Board'}).waitFor();
+    assert.equal(await dialog.count(),0,'navigation cannot reopen a dismissed event');
+    await page.locator('[data-nav=dashboard]').first().click();
     await page.reload(); await page.getByRole('heading',{name:'Command Center'}).waitFor();
     assert.equal(await dialog.count(),0,'dismissal persists across reload');
     await page.getByRole('button',{name:'Your birthday celebration'}).click();await dialog.waitFor();
