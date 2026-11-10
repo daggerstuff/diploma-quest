@@ -83,8 +83,8 @@ fun GiftLanding(onConnect: () -> Unit) {
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    Image(
-                        painter = painterResource(R.drawable.ellie_hero),
+                    EllieMascot(
+                        mood = "welcome",
                         contentDescription = "Ellie the elephant, your quest guide",
                         modifier = Modifier.size(180.dp)
                     )
