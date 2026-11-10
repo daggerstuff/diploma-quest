@@ -1,0 +1,27 @@
+name: Production signing readiness
+on:
+  workflow_dispatch:
+  push:
+    branches: [master]
+    paths: ['docs/signing-readiness-request.txt']
+permissions:
+  contents: read
+jobs:
+  readiness:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check release signing configuration without exposing credentials
+        env:
+          DQ_RELEASE_KEYSTORE_B64: ${{ secrets.DQ_RELEASE_KEYSTORE_B64 }}
+          DQ_RELEASE_KEY_ALIAS: ${{ secrets.DQ_RELEASE_KEY_ALIAS }}
+          DQ_RELEASE_STORE_PASSWORD: ${{ secrets.DQ_RELEASE_STORE_PASSWORD }}
+          DQ_RELEASE_KEY_PASSWORD: ${{ secrets.DQ_RELEASE_KEY_PASSWORD }}
+        run: |
+          python3 - <<'PY'
+          import os,json
+          names=['DQ_RELEASE_KEYSTORE_B64','DQ_RELEASE_KEY_ALIAS','DQ_RELEASE_STORE_PASSWORD','DQ_RELEASE_KEY_PASSWORD']
+          missing=[name for name in names if not os.environ.get(name)]
+          print(json.dumps({'signing_configured':not missing,'missing_secret_names':missing,'release_signed':False}))
+          if missing:
+              print('::notice::Production signing is blocked until these repository secrets are configured. Never paste signing credentials into chat or commit them.')
+          PY
