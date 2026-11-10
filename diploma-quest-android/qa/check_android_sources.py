@@ -21,6 +21,10 @@ checks = {
     'App does not allow Android backup': 'android:allowBackup="false"' in manifest,
     'Easter egg retained': 'CONCEALED_EGG_PHRASE' in ui,
     'GitHub build workflow exists': (root/'.github/workflows/android-debug.yml').exists(),
+    'Canonical Ellie WebP resource exists': (root/'app/src/main/res/drawable-nodpi/ellie_master.webp').is_file(),
+    'Android uses canonical Ellie mascot composable': 'painterResource(R.drawable.ellie_master)' in ui and 'EllieMascot(' in ui,
+    'Gift landing uses canonical Ellie art': 'EllieMascot(' in (java/'GiftLanding.kt').read_text(),
+    'Retired Ellie vector is not referenced': 'R.drawable.ellie_hero' not in ui and 'R.drawable.ellie_hero' not in (java/'GiftLanding.kt').read_text(),
 }
 for name, ok in checks.items():
     print(f'{"PASS" if ok else "FAIL"} {name}')
