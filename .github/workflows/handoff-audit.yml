@@ -16,3 +16,18 @@ jobs:
         run: |
           set -euo pipefail
           sudo -n /usr/bin/python3 /opt/dq/bin/dq-ops.py backup_check
+      - name: Discover readable backup archives for an isolated restore
+        shell: bash
+        run: |
+          python3 - <<'PYBACKUP'
+          import os,json
+          candidates=[]; denied=[]
+          for directory, dirs, files in os.walk('/opt/dq', onerror=lambda e:denied.append(e.filename)):
+              if directory.count('/') > 5:
+                  dirs[:]=[];continue
+              for name in files:
+                  if name.endswith(('.age','.gpg','.tar.gz','.tgz','.sqlite.bak')):
+                      path=os.path.join(directory,name)
+                      candidates.append({'path':path,'readable':os.access(path,os.R_OK)})
+          print(json.dumps({'backup_archive_candidates':candidates,'unreadable_directories':denied}))
+          PYBACKUP

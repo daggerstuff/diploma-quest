@@ -29,6 +29,7 @@ This checklist supersedes historical status statements below. Checked items have
 - [x] Preserve reduced motion and hidden “I love you, Tailer” interaction.
 
 ### Android and account acceptance
+- [ ] Verify Android 0.3.1 HTTPS transport corrections: normalize stored/default origin and set headers before POST output. New native tests cover cookies, client restoration, expiry, server failure and offline connection.
 - [x] Build debug APK and run six API-35 emulator tests: first launch, server settings, secure session storage, two birthday presentation checks, all mascot resources decoding.
 - [x] Require exact-commit emulator success before completed-workflow APK publication.
 - [x] Verify published APK matches tested CI artifact and contains correct curriculum/artwork.

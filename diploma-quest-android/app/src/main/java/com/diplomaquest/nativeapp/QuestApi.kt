@@ -13,7 +13,7 @@ import java.util.Base64
 /** Native HTTPS client with encrypted session restoration across process restarts. */
 class QuestApi(private val context: Context) {
     private val prefs = context.getSharedPreferences("dq_config", Context.MODE_PRIVATE)
-    var baseUrl: String = prefs.getString("server", null)?.takeIf { it.isNotEmpty() } ?: DEFAULT_SERVER
+    var baseUrl: String = prefs.getString("server", null)?.trimEnd('/')?.takeIf { it.isNotEmpty() } ?: DEFAULT_SERVER.trimEnd('/')
         private set
 
     private val sessions = SecureSessionStore(context)
@@ -44,12 +44,12 @@ class QuestApi(private val context: Context) {
             connection.requestMethod = method
             connection.setRequestProperty("Accept", "application/json")
             sessions.load()?.let { connection.setRequestProperty("Cookie", it) }
+            connection.setRequestProperty("X-Diploma-Quest-Client", "android-native")
             if (json != null) {
                 connection.doOutput = true
                 connection.setRequestProperty("Content-Type", "application/json")
                 connection.outputStream.use { it.write(json.toString().toByteArray(Charsets.UTF_8)) }
             }
-            connection.setRequestProperty("X-Diploma-Quest-Client", "android-native")
             val status = connection.responseCode
             connection.getHeaderField("Set-Cookie")?.let { setCookie ->
                 if (setCookie.contains("Max-Age=0", ignoreCase = true)) {
@@ -89,4 +89,5 @@ class QuestApi(private val context: Context) {
             .put("grade", grade).put("source", "portal_screenshot").put("file", base64))
     }
 }
+
 

@@ -27,6 +27,7 @@ class FirstLaunchTest {
         // anyone who wants to point the app elsewhere.
         composeRule.onNodeWithText("Server").performClick()
         composeRule.onNodeWithText("HTTPS origin").assertExists()
-        composeRule.onNodeWithText("https://quest.pixelthis.app/").assertExists()
+        composeRule.onNodeWithText("https://quest.pixelthis.app").assertExists()
     }
 }
+
