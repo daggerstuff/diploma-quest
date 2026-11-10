@@ -31,3 +31,14 @@ jobs:
                       candidates.append({'path':path,'readable':os.access(path,os.R_OK)})
           print(json.dumps({'backup_archive_candidates':candidates,'unreadable_directories':denied}))
           PYBACKUP
+      - name: Inspect supported backup helper operations
+        run: |
+          python3 - <<'PYOPS'
+          import ast,json
+          try:
+              tree=ast.parse(open('/opt/dq/bin/dq-ops.py').read())
+              functions=[n.name for n in ast.walk(tree) if isinstance(n,(ast.FunctionDef,ast.AsyncFunctionDef)) and any(k in n.name.lower() for k in ('backup','restore','encrypt'))]
+              print(json.dumps({'backup_helper_functions':functions}))
+          except PermissionError:
+              print(json.dumps({'backup_helper_source_readable':False}))
+          PYOPS
