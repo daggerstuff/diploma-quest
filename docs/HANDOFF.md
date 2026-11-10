@@ -29,7 +29,7 @@ This checklist supersedes historical status statements below. Checked items have
 - [x] Preserve reduced motion and hidden “I love you, Tailer” interaction.
 
 ### Android and account acceptance
-- [ ] Verify Android 0.3.1 HTTPS transport corrections: normalize stored/default origin and set headers before POST output. New native tests cover cookies, client restoration, expiry, server failure and offline connection.
+- [x] Verify Android 0.3.1 HTTPS transport corrections: normalize stored/default origin and set headers before POST output. Eight emulator tests passed, including real HTTPS login POST, exact API path, client cookie restoration, expiry, delayed responses, server failure and offline connection. Commit ff055d3875813ac521e549da9fa1fa845ad384ce; emulator run 42859081044; build 42859081419; publication 42860491691 passed. The full authenticated UI journey remains unchecked below.
 - [x] Build debug APK and run six API-35 emulator tests: first launch, server settings, secure session storage, two birthday presentation checks, all mascot resources decoding.
 - [x] Require exact-commit emulator success before completed-workflow APK publication.
 - [x] Verify published APK matches tested CI artifact and contains correct curriculum/artwork.
@@ -38,14 +38,14 @@ This checklist supersedes historical status statements below. Checked items have
 - [ ] Full authenticated Android player journey through onboarding, map, timer, claims and evidence.
 - [ ] Android airplane mode, interrupted/slow network and expired-token acceptance.
 - [ ] Physical Android device and upgrade acceptance.
-- [ ] Stable production release signing and distribution.
+- [ ] Stable production release signing and distribution. BLOCKED: signing readiness run 42859480737 confirms missing DQ_RELEASE_KEYSTORE_B64, DQ_RELEASE_KEY_ALIAS, DQ_RELEASE_STORE_PASSWORD and DQ_RELEASE_KEY_PASSWORD repository secrets. Configure these securely through GitHub settings; credentials must not be pasted into chat or committed.
 - [ ] Live invitation/onboarding acceptance with the intended player.
 
 ### Recovery and production hardening
 - [x] Existing authorization, economy, duplicate-claim and evidence regression tests pass.
 - [x] Isolated online SQLite backup and restore drill passes: separate restored database, exact account snapshot, readable byte-identical evidence, working password login.
 - [x] Inspect production backup metadata: backup_check succeeded; last reported successful backup November 10, 2026 at 15:59:42 UTC (10:59:42 a.m. Eastern), 3,721 bytes, no reported error. Off-host target configured; retention reported as seven local and fourteen remote copies. This does not establish remote readability, encryption or restore validity.
-- [ ] Restore an actual production backup into an isolated destination and verify its evidence/database consistency. Never restore over live records for a drill.
+- [ ] Restore an actual production backup into an isolated destination and verify its evidence/database consistency. BLOCKED: production archives under /opt/dq/backups are not readable by the runner; helper source is also unreadable. Existing exposed operation only provides metadata. A narrowly scoped administrator-provided restore-check operation is needed. Never restore over live records for a drill.
 - [ ] Confirm encrypted off-host backups and recovery procedure.
 
 ### Subsequent game refinement
