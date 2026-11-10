@@ -4,3 +4,14 @@ Scope: Canonical Ellie mascot replacement. Serve the approved full-body Ellie ma
 Approval: user explicitly requested the official replacement across the existing web and Android project.
 Verification: browser regression passed (run 42759708716); web UI integrity passed (run 42759501092); backend integration passed (run 42759860866); Android debug APK and unit tests passed (run 42759860876); APK refresh/publish step succeeded. Android emulator first-launch instrumentation is still running under run 42759860732.
 Scope clarification: only one approved standalone full-body master image was present in the conversation files. The five UI moods currently share this canonical image with different motion treatments. The five separately redrawn full-body expression poses are not represented as separate assets and are not claimed as completed.
+
+
+
+November 10, 2026 continuation release, requested by Chad: Execute the handoff.
+Source: e866a06c3b7622daaa79656ae38e7f91c429f701.
+Deploy the November 16 New York birthday event, standalone Ellie poses, recovered master art, mobile replay and dismissal fixes, and completed-workflow APK publication.
+Backend and web integrity: passed for e866a06.
+Browser Command Center and birthday tests: passed, run 42849273209.
+Android source is unchanged from acfdd36: six emulator tests passed, run 42847636958.
+This request also grants the APK verification job actions:read so it can query the emulator outcome. It grants no Actions write permission.
+Keep the existing debug distribution status. Real-device testing and production release signing remain separate outstanding work.

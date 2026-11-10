@@ -19,7 +19,11 @@ python3 diploma-quest-android/qa/check_android_sources.py
 
 ## Android APK (after pushing repository)
 
-The **Android debug APK** workflow now builds and uploads `diploma-quest-android-debug` on green runs. The **Android emulator smoke test** workflow verifies first launch. The installer is also distributed from `https://quest.pixelthis.app/apk/diploma-quest-latest.apk`, but its published commit may lag the latest CI run. Verify the maintenance `refresh_apk` logs before claiming the site serves the newest build. This is a debug-signed APK, not a Play Store release.
+The **Android debug APK** workflow builds and uploads `diploma-quest-android-debug`, then requires emulator success for that commit. **Publish verified Android APK** runs after the completed successful workflow and verifies the installer commit. The **Android emulator smoke test** workflow checks first launch, birthday presentation and every packaged Ellie pose decoding. The installer is also distributed from `https://quest.pixelthis.app/apk/diploma-quest-latest.apk`, but its published commit may lag the latest CI run. Verify the maintenance `refresh_apk` logs before claiming the site serves the newest build. This is a debug-signed APK, not a Play Store release.
+
+## November 16 event
+
+PLAYER_NAME_PLACEHOLDER’s birthday event is gated by server time in America/New_York. The original reveal is limited to November 16, 2026; later birthdays use annual copy. Views and dismissals persist across web and Android. Game Master preview does not change player state. See [event behavior and verification](docs/BIRTHDAY.md) and [artwork provenance](docs/ELLIE_ARTWORK.md).
 
 ## Before the birthday reveal
 
@@ -37,3 +41,4 @@ The **Android debug APK** workflow now builds and uploads `diploma-quest-android
 ### Important limitations
 
 This remains a development project, **not** yet a ready-to-gift app. Backend integration, Android debug build, and Android emulator smoke workflows have passed. A public HTTPS origin and debug APK distribution are configured, but full player onboarding, real-device use, production release signing, and post-deployment data persistence are not yet established. USCI has no confirmed supported synchronization API. Be careful with evidence and student data.
+
