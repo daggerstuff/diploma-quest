@@ -429,7 +429,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-@Composable private fun EllieMascot(
+@Composable fun EllieMascot(
     mood: String,
     modifier: Modifier = Modifier,
     contentDescription: String = "Ellie, your Diploma Quest guide"
