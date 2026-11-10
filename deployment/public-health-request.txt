@@ -1,1 +1,4 @@
 Recheck deployed production after release 0a4a3a59c4fa85a5080c912755eabb9d4474cdd3. Diagnose exact failing asset request with step markers. Confirm API bootstrap 200, /art/ellie-master.webp returns valid WebP, /style.css points to master asset, and existing SVG layers remain served.
+
+
+November 10: verify deployed dec28596c5db0a6cf77a3aaab93b387c4d1694b3, the birthday client and all six complete Ellie images.
