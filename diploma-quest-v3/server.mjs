@@ -1,4 +1,5 @@
 import http from 'node:http';
+import {birthdayStatus} from './birthday.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
@@ -28,6 +29,17 @@ CREATE TABLE IF NOT EXISTS milestone_claims(player_id TEXT NOT NULL REFERENCES p
 CREATE TABLE IF NOT EXISTS mystery_claims(player_id TEXT NOT NULL REFERENCES players(id),week TEXT NOT NULL,PRIMARY KEY(player_id,week));
 CREATE TABLE IF NOT EXISTS course_xp(player_id TEXT NOT NULL REFERENCES players(id),course_id TEXT NOT NULL,PRIMARY KEY(player_id,course_id));`);
 db.exec(`CREATE TABLE IF NOT EXISTS onboarding(user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, completed_at TEXT NOT NULL);`);
+db.exec(`CREATE TABLE IF NOT EXISTS birthday_events(
+user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+event_id TEXT NOT NULL, viewed_at TEXT NOT NULL, dismissed_at TEXT,
+PRIMARY KEY(user_id,event_id));`);
+function birthdayFor(user) {
+  if (user.role !== 'player') return {eligible:false};
+  const event = birthdayStatus();
+  if (!event.eligible) return event;
+  const saved = one('SELECT viewed_at, dismissed_at FROM birthday_events WHERE user_id=? AND event_id=?', user.id, event.eventId);
+  return {...event, viewedAt:saved?.viewed_at??null, dismissedAt:saved?.dismissed_at??null, shouldShow:!saved?.dismissed_at};
+}
 const curriculum=JSON.parse(fs.readFileSync(path.join(ROOT,'curriculum.json'),'utf8'));
 const courseMap=new Map(curriculum.map(c=>[c.id,c]));
 const rewards=[{id:'treat',name:'Little Treat',coins:10},{id:'shopping',name:'Shopping Credit',coins:20},{id:'food',name:'Food or Fun',coins:40},{id:'special',name:'Something Special',coins:60},{id:'saving',name:'Big Reward',coins:200}];
@@ -72,7 +84,7 @@ function account(pid){const xp=one('SELECT COALESCE(SUM(xp),0) x FROM activity W
 const milestoneSpent=one("SELECT COALESCE(SUM(amount_cents),0) cents FROM ledger WHERE player_id=? AND kind='milestone'",pid).cents;
 const accepted=all('SELECT course_id FROM official WHERE player_id=?',pid).map(r=>r.course_id);const credits=accepted.reduce((s,id)=>s+(courseMap.get(id)?.credits||0),0);
 return {xp,coins:balance,fundedCents:funded,regularFunded:funding(pid,weekId()),milestoneReserveCents:Math.round(funded*.3)-milestoneSpent,mysteryReserveCents:Math.round(funded*.1)-bonusIssued,verified:accepted,credits};}
-function summarize(user){const p=getPlayer(user);if(!p)return {user:{role:user.role,username:user.username},onboardingComplete:!!one('SELECT 1 FROM onboarding WHERE user_id=?',user.id),player:null,curriculum,rewards,milestones};const a=account(p.id);return {user:{role:user.role,username:user.username},onboardingComplete:!!one('SELECT 1 FROM onboarding WHERE user_id=?',user.id),player:{id:p.id,name:p.name,avatar:p.avatar,...a},curriculum,rewards,milestones,activities:all('SELECT kind,ref,xp,coins,week,created FROM activity WHERE player_id=? ORDER BY created DESC LIMIT 300',p.id),evidence:all('SELECT id,course_id,status,grade,source,filename,state,reviewer,reviewed_at,created FROM evidence WHERE player_id=? ORDER BY created DESC LIMIT 100',p.id),claims:all('SELECT * FROM claims WHERE player_id=? ORDER BY created DESC LIMIT 100',p.id),funds:all('SELECT week,amount_cents FROM weekly_funds WHERE player_id=? ORDER BY week DESC LIMIT 52',p.id),ledger:all('SELECT kind,coins,amount_cents,detail,created FROM ledger WHERE player_id=? ORDER BY created DESC LIMIT 100',p.id)} }
+function summarize(user){const p=getPlayer(user);if(!p)return {user:{role:user.role,username:user.username},birthday:birthdayFor(user),onboardingComplete:!!one('SELECT 1 FROM onboarding WHERE user_id=?',user.id),player:null,curriculum,rewards,milestones};const a=account(p.id);return {user:{role:user.role,username:user.username},birthday:birthdayFor(user),onboardingComplete:!!one('SELECT 1 FROM onboarding WHERE user_id=?',user.id),player:{id:p.id,name:p.name,avatar:p.avatar,...a},curriculum,rewards,milestones,activities:all('SELECT kind,ref,xp,coins,week,created FROM activity WHERE player_id=? ORDER BY created DESC LIMIT 300',p.id),evidence:all('SELECT id,course_id,status,grade,source,filename,state,reviewer,reviewed_at,created FROM evidence WHERE player_id=? ORDER BY created DESC LIMIT 100',p.id),claims:all('SELECT * FROM claims WHERE player_id=? ORDER BY created DESC LIMIT 100',p.id),funds:all('SELECT week,amount_cents FROM weekly_funds WHERE player_id=? ORDER BY week DESC LIMIT 52',p.id),ledger:all('SELECT kind,coins,amount_cents,detail,created FROM ledger WHERE player_id=? ORDER BY created DESC LIMIT 100',p.id)} }
 function requireUser(req){const u=auth(req);if(!u)throw err(401,'Sign in required');return u}
 function requireMaster(u){if(u.role!=='master')throw err(403,'Game Master access required')}
 function requirePlayer(u){const p=getPlayer(u);if(!p)throw err(409,'No player account yet');return p}
@@ -90,6 +102,20 @@ if(req.method==='POST'&&pathname==='/api/login'){const b=await body(req);const u
 if(req.method==='POST'&&pathname==='/api/logout'){const token=/\bdq_session=([^;]+)/.exec(req.headers.cookie||'')?.[1];if(token)run('DELETE FROM sessions WHERE id_hash=?',hash(token));setCookie(res,'',true);return json(res,200,{ok:true})}
 if(req.method==='POST'&&pathname==='/api/register'){const b=await body(req);if(!validUser(b.username)||!validPass(b.password)||typeof b.invite!=='string')throw err(400,'Invalid registration');return tx(()=>{const invite=one('SELECT * FROM invites WHERE hash=? AND used=0 AND expires>?',hash(b.invite),Date.now());if(!invite)throw err(403,'Invitation expired or invalid');if(one('SELECT 1 FROM players LIMIT 1'))throw err(409,'This release supports one player account');const id=uid();run('INSERT INTO users VALUES(?,?,?,?,?)',id,b.username,passhash(b.password),'player',now());run('INSERT INTO players VALUES(?,?,?,?)',uid(),id,String(b.name||'Player One').slice(0,30),'🦊');run('UPDATE invites SET used=1 WHERE hash=?',invite.hash);startSession(res,{id});json(res,201,{ok:true})})}
 const u=requireUser(req);if(req.method==='GET'&&pathname==='/api/state')return json(res,200,summarize(u));
+if(req.method==='GET'&&pathname==='/api/birthday')return json(res,200,birthdayFor(u));
+if(req.method==='GET'&&pathname==='/api/admin/birthday-preview'){
+requireMaster(u);
+return json(res,200,{...birthdayStatus({instant:new Date('2026-11-16T17:00:00Z')}),preview:true});
+}
+if(req.method==='POST'&&['/api/birthday/viewed','/api/birthday/dismiss'].includes(pathname)){
+if(u.role!=='player')throw err(403,'Player only');
+const b=await body(req,2048),event=birthdayFor(u);
+if(!event.eligible||b?.eventId!==event.eventId)throw err(409,'Event is unavailable');
+const timestamp=now();
+run('INSERT INTO birthday_events(user_id,event_id,viewed_at) VALUES(?,?,?) ON CONFLICT(user_id,event_id) DO NOTHING',u.id,event.eventId,timestamp);
+if(pathname.endsWith('/dismiss'))run('UPDATE birthday_events SET dismissed_at=COALESCE(dismissed_at,?) WHERE user_id=? AND event_id=?',timestamp,u.id,event.eventId);
+return json(res,200,birthdayFor(u));
+}
 if(req.method==='GET'&&pathname==='/api/admin/status'){
 requireMaster(u);
 const player=one("SELECT players.name AS name, users.username AS username, users.created AS registered_at, users.id AS user_id FROM players JOIN users ON users.id=players.user_id LIMIT 1");
@@ -126,7 +152,8 @@ if(req.method==='POST'&&pathname==='/api/milestone'){requireMaster(u);const p=re
 if(req.method==='POST'&&pathname==='/api/fulfill'){requireMaster(u);const p=requirePlayer(u),b=await body(req);const r=run('UPDATE claims SET fulfilled=1 WHERE id=? AND player_id=? AND fulfilled=0',b.id,p.id);if(!r.changes)throw err(404,'Pending claim not found');return json(res,200,{ok:true})}
 throw err(404,'Endpoint not found')}
 if(req.method==='GET'&&pathname==='/'){const wantsWeb=new URL(req.url,'http://x').searchParams.has('web')||(req.headers.cookie||'').includes('dq_web=1');if(wantsWeb){res.setHeader('Set-Cookie','dq_web=1; Path=/; Max-Age=31536000; SameSite=Lax');const file=path.join(ROOT,'public','index.html');res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'});return fs.createReadStream(file).pipe(res)}const file=path.join(ROOT,'public','landing.html');res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'});return fs.createReadStream(file).pipe(res)}
-if(req.method==='GET'&&(pathname==='/app.js'||pathname==='/intro.js'||pathname==='/icons.js'||pathname==='/style.css'||pathname.startsWith('/fonts/')||pathname.startsWith('/apk/')||pathname.startsWith('/art/'))){const safe=pathname.slice(1);if(safe.startsWith('fonts/')&&!/^fonts\/[\w.-]+\.woff2$/.test(safe)||safe.startsWith('apk/')&&!/^apk\/[\w.-]+\.apk$/.test(safe)||safe.startsWith('art/')&&!/^art\/[a-z0-9-]+\.(?:svg|webp)$/.test(safe)){res.writeHead(404,{'Content-Type':'text/plain'});return res.end('not found')}const file=path.join(ROOT,'public',safe);const mime=file.endsWith('.html')?'text/html; charset=utf-8':file.endsWith('.js')?'text/javascript; charset=utf-8':file.endsWith('.svg')?'image/svg+xml; charset=utf-8':file.endsWith('.webp')?'image/webp':file.endsWith('.woff2')?'font/woff2':file.endsWith('.apk')?'application/vnd.android.package-archive':'text/css; charset=utf-8';res.writeHead(200,{'Content-Type':mime,'X-Content-Type-Options':'nosniff','Cache-Control':'no-store','Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"});return fs.createReadStream(file).pipe(res)}
+if(req.method==='GET'&&(pathname==='/app.js'||pathname==='/intro.js'||pathname==='/icons.js'||pathname==='/birthday.js'||pathname==='/style.css'||pathname.startsWith('/fonts/')||pathname.startsWith('/apk/')||pathname.startsWith('/art/'))){const safe=pathname.slice(1);if(safe.startsWith('fonts/')&&!/^fonts\/[\w.-]+\.woff2$/.test(safe)||safe.startsWith('apk/')&&!/^apk\/[\w.-]+\.apk$/.test(safe)||safe.startsWith('art/')&&!/^art\/[a-z0-9-]+\.(?:svg|webp)$/.test(safe)){res.writeHead(404,{'Content-Type':'text/plain'});return res.end('not found')}const file=path.join(ROOT,'public',safe);if(!fs.existsSync(file)||!fs.statSync(file).isFile())throw err(404,'Not found');const mime=file.endsWith('.html')?'text/html; charset=utf-8':file.endsWith('.js')?'text/javascript; charset=utf-8':file.endsWith('.svg')?'image/svg+xml; charset=utf-8':file.endsWith('.webp')?'image/webp':file.endsWith('.woff2')?'font/woff2':file.endsWith('.apk')?'application/vnd.android.package-archive':'text/css; charset=utf-8';res.writeHead(200,{'Content-Type':mime,'X-Content-Type-Options':'nosniff','Cache-Control':'no-store','Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"});return fs.createReadStream(file).pipe(res)}
 throw err(404,'Not found')})().catch(e=>{const status=e.status||((String(e.message).includes('UNIQUE constraint failed')||String(e.message).includes('PRIMARY KEY'))?409:500);if(status>=500)console.error(e);if(!res.headersSent)json(res,status,{error:status>=500?'Internal server error':e.message})})}
 if(process.env.DQ_TEST!=='1')http.createServer(route).listen(PORT,HOST,()=>console.log(`Diploma Quest v3 http://${HOST}:${PORT}`));
 export {route,db,parseCSV,weekId,account,regularEarn,ROOT};
+

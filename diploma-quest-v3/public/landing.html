@@ -34,9 +34,7 @@
 <script type="module">
 import {icon} from '/icons.js';
 const mark=document.getElementById('landing-emblem');
-const ellie=document.getElementById('landing-ellie');
 if(mark)mark.innerHTML=icon('elephantbow');
-if(ellie)ellie.innerHTML=icon('elliehero');
 const ios=document.getElementById('badge-art-ios'),android=document.getElementById('badge-art-play');
 if(ios)ios.innerHTML=icon('apple');
 if(android)android.innerHTML=icon('playstore');
@@ -47,3 +45,4 @@ if(isAndroid)document.getElementById('badge-play')?.classList.add('mine');
 if(isIOS)document.getElementById('badge-ios')?.classList.add('mine');
 </script>
 </body></html>
+

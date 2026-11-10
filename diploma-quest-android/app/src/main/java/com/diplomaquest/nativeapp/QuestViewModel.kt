@@ -72,6 +72,51 @@ class QuestViewModel(app: Application) : AndroidViewModel(app) {
 
     init { if (configured) refresh() }
 
+    var birthdayPreview by androidx.compose.runtime.mutableStateOf<JSONObject?>(null)
+        private set
+    var birthdayError by androidx.compose.runtime.mutableStateOf("")
+        private set
+    var birthdaySaving by androidx.compose.runtime.mutableStateOf(false)
+        private set
+    val birthday get() = state.optJSONObject("birthday") ?: JSONObject()
+    fun previewBirthday() {
+        viewModelScope.launch {
+            try { birthdayPreview = api.call("admin/birthday-preview") }
+            catch (e: Exception) { showError(e.message ?: "Preview unavailable") }
+        }
+    }
+    fun closeBirthdayPreview() { birthdayPreview = null }
+    fun checkBirthday() {
+        if (!authenticated || working || birthdaySaving) return
+        viewModelScope.launch {
+            try {
+                val event = api.call("birthday")
+                state = JSONObject(state.toString()).put("birthday", event)
+            } catch (_: Exception) {
+                // Fail closed rather than keep showing an event after its window.
+                state = JSONObject(state.toString()).put("birthday", JSONObject())
+            }
+        }
+    }
+    fun markBirthdayViewed() {
+        val eventId = birthday.optString("eventId")
+        if (!birthday.optBoolean("eligible") || birthdaySaving) return
+        viewModelScope.launch {
+            runCatching { api.action("birthday/viewed", payload("eventId" to eventId)) }
+        }
+    }
+    fun dismissBirthday() {
+        if (birthdaySaving || !birthday.optBoolean("eligible")) return
+        val eventId = birthday.optString("eventId")
+        birthdaySaving = true; birthdayError = ""
+        viewModelScope.launch {
+            try {
+                val event = api.action("birthday/dismiss", payload("eventId" to eventId))
+                state = JSONObject(state.toString()).put("birthday", event)
+            } catch (_: Exception) { birthdayError = "Could not save. Reconnect and try again; your progress is safe." }
+            finally { birthdaySaving = false }
+        }
+    }
     fun clearToast() { toast = "" }
     fun changeServer(url: String) { runOperation({ api.configure(url); api.call("bootstrap") }, "Server connected") }
     fun refresh() = runOperation({ api.call("bootstrap") })
@@ -105,3 +150,4 @@ fun JSONObject?.string(key: String, fallback: String = ""): String = this?.optSt
 fun JSONObject?.int(key: String): Int = this?.optInt(key) ?: 0
 fun org.json.JSONArray?.objects(): List<JSONObject> = (0 until (this?.length() ?: 0)).mapNotNull { this?.optJSONObject(it) }
 fun payload(vararg args: Pair<String, Any>): JSONObject = JSONObject().apply { args.forEach { (k,v) -> put(k,v) } }
+

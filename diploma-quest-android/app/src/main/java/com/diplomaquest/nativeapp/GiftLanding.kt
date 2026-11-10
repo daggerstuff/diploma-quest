@@ -90,7 +90,7 @@ fun GiftLanding(onConnect: () -> Unit) {
                     )
                     Text("DIPLOMA QUEST", color = amber, fontSize = 23.sp,
                         fontWeight = FontWeight.Black, textAlign = TextAlign.Center)
-                    Text("Happy Birthday, PLAYER_NAME_PLACEHOLDER", color = Color.White,
+                    Text("Your next chapter starts here", color = Color.White,
                         fontSize = 21.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
                     Text("I'm Ellie. I have a little adventure for you.",
                         color = soft, fontSize = 17.sp, textAlign = TextAlign.Center)
@@ -193,3 +193,4 @@ private fun PreviewPanel(content: @Composable ColumnScope.() -> Unit) {
         content = content
     )
 }
+
