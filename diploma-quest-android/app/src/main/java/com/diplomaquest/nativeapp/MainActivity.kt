@@ -52,6 +52,24 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable private fun QuestApp(vm: QuestViewModel) {
+    var birthdayReentry by remember { mutableStateOf(false) }
+    val event = vm.birthday
+    val birthdayVisible = vm.authenticated && !vm.master && vm.state.optBoolean("onboardingComplete") &&
+        event.optBoolean("eligible") && (event.optBoolean("shouldShow") || birthdayReentry)
+    LaunchedEffect(vm.authenticated) {
+        while (vm.authenticated) { vm.checkBirthday(); delay(30_000) }
+    }
+    LaunchedEffect(birthdayVisible, event.optString("eventId")) {
+        if (birthdayVisible) vm.markBirthdayViewed()
+    }
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, vm) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, lifecycleEvent ->
+            if (lifecycleEvent == androidx.lifecycle.Lifecycle.Event.ON_RESUME) vm.checkBirthday()
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     var tab by remember { mutableStateOf("Home") }
     var showServerSettings by remember { mutableStateOf(false) }
     var eggTaps by remember { mutableIntStateOf(0) }
@@ -64,6 +82,9 @@ class MainActivity : ComponentActivity() {
             Text("✦ DIPLOMA QUEST", color = gold, fontWeight = FontWeight.Black, fontSize = 19.sp, modifier = Modifier.weight(1f))
             if (!vm.configured && showServerSettings) {
                 TextButton(onClick = { showServerSettings = false }) { Text("← Back") }
+            }
+            if (vm.authenticated && !vm.master && event.optBoolean("eligible")) {
+                TextButton(onClick = { birthdayReentry = true }) { Text("Birthday") }
             }
             if (vm.configured) {
                 TextButton(onClick = { showServerSettings = !showServerSettings }) { Text("Server") }
@@ -166,8 +187,21 @@ class MainActivity : ComponentActivity() {
             }
         )
     }
-    if (vm.toast.isNotBlank() && !(vm.authenticated && !vm.master && !vm.state.optBoolean("onboardingComplete") && !tourClosedLocally)) AlertDialog(onDismissRequest = { vm.clearToast() }, title = { Text("Quest updated") }, text = { Text(vm.toast) }, confirmButton = { TextButton(onClick = vm::clearToast) { Text("Continue") } })
-    if (eggOpen) AlertDialog(onDismissRequest = { eggOpen = false }, title = { Text("A hidden achievement ✨") }, text = { Text("I love you, Tailer", fontSize = 23.sp, fontWeight = FontWeight.Bold, color = gold) }, confirmButton = { TextButton(onClick = { eggOpen = false }) { Text("♥") } })
+    if (!birthdayVisible && vm.birthdayPreview == null && vm.toast.isNotBlank() && !(vm.authenticated && !vm.master && !vm.state.optBoolean("onboardingComplete") && !tourClosedLocally)) AlertDialog(onDismissRequest = { vm.clearToast() }, title = { Text("Quest updated") }, text = { Text(vm.toast) }, confirmButton = { TextButton(onClick = vm::clearToast) { Text("Continue") } })
+    val previewEvent = vm.birthdayPreview.takeIf { vm.master }
+    if (birthdayVisible || (vm.master && previewEvent != null)) {
+        BirthdayScreen(
+            firstReveal = (previewEvent ?: event).optBoolean("firstReveal"),
+            preview = previewEvent != null,
+            saving = vm.birthdaySaving,
+            error = if (previewEvent != null) "" else vm.birthdayError,
+            onClose = {
+                if (previewEvent != null) vm.closeBirthdayPreview()
+                else { birthdayReentry = false; vm.dismissBirthday() }
+            }
+        )
+    }
+    if (eggOpen && !birthdayVisible) AlertDialog(onDismissRequest = { eggOpen = false }, title = { Text("A hidden achievement ✨") }, text = { Text("I love you, Tailer", fontSize = 23.sp, fontWeight = FontWeight.Bold, color = gold) }, confirmButton = { TextButton(onClick = { eggOpen = false }) { Text("♥") } })
 }
 
 @Composable private fun Configure(vm: QuestViewModel) {
@@ -397,6 +431,7 @@ class MainActivity : ComponentActivity() {
     val milestones = vm.state.optJSONArray("milestones").objects()
     val claims = vm.state.optJSONArray("claims").objects().filter { it.int("fulfilled") == 0 }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item { TextButton(onClick = vm::previewBirthday) { Text("Preview birthday event") } }
         item { Header("GAME MASTER", "Fund rewards and review real academic evidence.") }
         item { QuestCard {
             Text("WEEKLY FUNDING", color = gold, fontWeight = FontWeight.Black)
@@ -445,7 +480,13 @@ class MainActivity : ComponentActivity() {
     val scale by animateFloatAsState(targetValue = targetScale, animationSpec = tween(520), label = "ellie-scale")
     val rotation by animateFloatAsState(targetValue = targetRotation, animationSpec = tween(520), label = "ellie-rotation")
     Image(
-        painter = painterResource(R.drawable.ellie_master),
+        painter = painterResource(when (mood) {
+            "guide" -> R.drawable.ellie_guide
+            "thinking" -> R.drawable.ellie_thinking
+            "celebrate" -> R.drawable.ellie_celebrate
+            "encourage" -> R.drawable.ellie_encourage
+            else -> R.drawable.ellie_welcome
+        }),
         contentDescription = contentDescription,
         modifier = modifier.graphicsLayer {
             scaleX = scale
@@ -491,3 +532,4 @@ class MainActivity : ComponentActivity() {
 @Composable private fun StatCard(label: String, value: String, sub: String) { Surface(color = panel, shape = RoundedCornerShape(4.dp), modifier = Modifier.fillMaxWidth().border(1.dp, Color(0xFFA66B28), RoundedCornerShape(4.dp))) {
     Column(Modifier.padding(16.dp)) { Text(label, color = muted, fontSize = 11.sp); Text(value, color = gold, fontWeight = FontWeight.Black, fontSize = 27.sp); Text(sub, color = muted, fontSize = 11.sp) }
 } }
+

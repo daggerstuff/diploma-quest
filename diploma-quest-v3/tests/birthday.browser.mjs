@@ -1,0 +1,72 @@
+import {mock} from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtempSync,rmSync} from 'node:fs';
+import {join} from 'node:path';
+import {tmpdir} from 'node:os';
+import http from 'node:http';
+import {chromium} from 'playwright-core';
+
+const data=mkdtempSync(join(tmpdir(),'dq-birthday-browser-'));
+process.env.DQ_DATA_DIR=data; process.env.DQ_TEST='1';
+const {route,db}=await import('../server.mjs');
+const server=http.createServer(route);
+await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+const base=`http://127.0.0.1:${server.address().port}`;
+const cookies={}; let browser;
+async function request(path,who,payload) {
+  const r=await fetch(base+'/api/'+path,{method:payload===undefined?'GET':'POST',headers:{cookie:cookies[who]||'','content-type':'application/json'},body:payload===undefined?undefined:JSON.stringify(payload)});
+  if(r.headers.get('set-cookie'))cookies[who]=r.headers.get('set-cookie').split(';')[0];
+  assert.ok(r.ok,`${path} ${r.status}`); return r.json();
+}
+async function authenticate(page,who){const [name,value]=cookies[who].split('=');await page.context().addCookies([{name,value,url:base}]);}
+async function resync(page){await Promise.all([page.waitForResponse(r=>r.url().endsWith('/api/birthday')),page.evaluate(()=>window.dispatchEvent(new Event('focus')))]);}
+try {
+  mock.timers.enable({apis:['Date'],now:new Date('2026-11-15T17:00:00Z')});
+  await request('setup','master',{username:'master',password:'test-password-1234'});
+  const {invite}=await request('invite','master',{});
+  await request('register','player',{username:'tailer',password:'test-password-1234',name:'Tailer',invite});
+  await request('onboarding/complete','player',{});
+  browser=await chromium.launch({executablePath:process.env.CHROME_PATH,args:['--no-sandbox'],headless:true});
+  for(const viewport of [{width:390,height:844},{width:320,height:568},{width:1440,height:900}]) {
+    const context=await browser.newContext({viewport,reducedMotion:'reduce',timezoneId:'Asia/Tokyo'});
+    const page=await context.newPage(); const errors=[];
+    page.on('pageerror',e=>errors.push(e.message));
+    await authenticate(page,'player');
+    mock.timers.setTime(new Date('2026-11-16T04:59:59Z').getTime());
+    await page.goto(base+'/?web=1');await page.getByRole('heading',{name:'Command Center'}).waitFor();
+    assert.equal(await page.getByRole('dialog',{name:'Happy Birthday, Tailer'}).count(),0);
+    assert.equal(await page.getByRole('button',{name:'Your birthday celebration'}).count(),0);
+    db.prepare('DELETE FROM birthday_events').run();
+    mock.timers.setTime(new Date('2026-11-16T05:00:00Z').getTime());
+    await resync(page);
+    const dialog=page.getByRole('dialog',{name:'Happy Birthday, Tailer'});
+    await dialog.waitFor();
+    assert.ok(await dialog.getByRole('img',{name:'Ellie celebrates with you'}).isVisible());
+    assert.equal(await dialog.evaluate(el=>getComputedStyle(el).animationName),'none');
+    assert.equal(await page.locator('#app').evaluate(el=>el.inert),true);
+    assert.ok(await dialog.evaluate(el=>el.getBoundingClientRect().right<=innerWidth));
+    await page.screenshot({path:`/tmp/dq-birthday-${viewport.width}.png`});
+    await page.reload(); await dialog.waitFor();
+    await dialog.getByRole('button',{name:'Continue my adventure'}).click(); await dialog.waitFor({state:'detached'});
+    await page.reload(); await page.getByRole('heading',{name:'Command Center'}).waitFor();
+    assert.equal(await dialog.count(),0,'dismissal persists across reload');
+    await page.getByRole('button',{name:'Your birthday celebration'}).click();await dialog.waitFor();
+    await dialog.getByRole('button',{name:'Continue my adventure'}).click();await dialog.waitFor({state:'detached'});
+    mock.timers.setTime(new Date('2026-11-17T05:00:00Z').getTime());await resync(page);
+    await page.waitForFunction(()=>!document.querySelector('[data-event-slot] button'));
+    assert.equal(await dialog.count(),0);
+    assert.deepEqual(errors,[]);await context.close();
+  }
+  mock.timers.setTime(new Date('2026-11-15T17:00:00Z').getTime());
+  const page=await browser.newPage();await authenticate(page,'master');
+  await page.goto(base+'/?web=1');await page.locator('[data-nav=master]').click();
+  const before=db.prepare('SELECT * FROM birthday_events').all();
+  await page.getByRole('button',{name:'Preview birthday event'}).click();
+  await page.getByRole('dialog',{name:'Happy Birthday, Tailer'}).waitFor();
+  assert.ok(await page.getByText('GAME MASTER PREVIEW',{exact:true}).isVisible());
+  await page.getByRole('button',{name:'Close preview'}).click();
+  assert.deepEqual(db.prepare('SELECT * FROM birthday_events').all(),before);
+  console.log('Birthday browser checks passed: 320px, 390px, desktop, midnight, reload, replay, reduced motion, timezone and preview isolation.');
+} finally {
+  mock.timers.reset();await browser?.close();await new Promise(resolve=>server.close(resolve));db.close();rmSync(data,{recursive:true,force:true});
+}

@@ -531,7 +531,7 @@ body{background-color:var(--ink);background-image:repeating-linear-gradient(0deg
 @media(max-width:780px){.landing-card{grid-template-columns:1fr}.landing-art{min-height:220px;padding:18px;align-items:center}.landing-art .art-ellie{max-height:170px;width:170px}.landing-art-caption{font-size:8px}.landing-content{padding:24px}.landing-title{margin-top:14px}.landing-brand{justify-content:center}}
 
 /* Ellie concept-art sprite: self-contained offline asset for landing and walkthrough. */
-:root{--ellie-art:url('/art/ellie-master.webp')}
+:root{--ellie-art:url('/art/ellie-welcome.webp')}
 .landing-art .art-ellie{background:var(--ellie-art) center / contain no-repeat;image-rendering:pixelated;min-height:400px}
 .landing-art .art-ellie svg{visibility:hidden}
 .tour-scene{background-image:radial-gradient(circle at 50% 40%,#7651a1 0,#392654 55%,#1c203c 100%)}
@@ -1197,22 +1197,21 @@ body{background:#131127;image-rendering:auto}
 }
 
 
-/* Ellie expression art v4: separate self-contained SVG sprites derived from
-   the approved mascot. No new costume, recoloring, or unrelated stock mascot. */
-:is(.dq-ellie-guide,.tour-scene,.dq-celebration-ellie,.dq-ellie-gallery)[data-ellie-state="welcome"]{
-  --ellie-expression:url('/art/ellie-master.webp')
+/* Standalone illustrated Ellie poses, sharing the approved character identity. */
+:is(.dq-ellie-guide,.tour-scene,.dq-celebration-ellie,.dq-ellie-gallery,.dq-birthday-ellie)[data-ellie-state="welcome"]{
+  --ellie-expression:url('/art/ellie-welcome.webp')
 }
-:is(.dq-ellie-guide,.tour-scene,.dq-celebration-ellie,.dq-ellie-gallery)[data-ellie-state="guide"]{
-  --ellie-expression:url('/art/ellie-master.webp')
+:is(.dq-ellie-guide,.tour-scene,.dq-celebration-ellie,.dq-ellie-gallery,.dq-birthday-ellie)[data-ellie-state="guide"]{
+  --ellie-expression:url('/art/ellie-guide.webp')
 }
-:is(.dq-ellie-guide,.tour-scene,.dq-celebration-ellie,.dq-ellie-gallery)[data-ellie-state="thinking"]{
-  --ellie-expression:url('/art/ellie-master.webp')
+:is(.dq-ellie-guide,.tour-scene,.dq-celebration-ellie,.dq-ellie-gallery,.dq-birthday-ellie)[data-ellie-state="thinking"]{
+  --ellie-expression:url('/art/ellie-thinking.webp')
 }
-:is(.dq-ellie-guide,.tour-scene,.dq-celebration-ellie,.dq-ellie-gallery)[data-ellie-state="celebrate"]{
-  --ellie-expression:url('/art/ellie-master.webp')
+:is(.dq-ellie-guide,.tour-scene,.dq-celebration-ellie,.dq-ellie-gallery,.dq-birthday-ellie)[data-ellie-state="celebrate"]{
+  --ellie-expression:url('/art/ellie-celebrate.webp')
 }
-:is(.dq-ellie-guide,.tour-scene,.dq-celebration-ellie,.dq-ellie-gallery)[data-ellie-state="encourage"]{
-  --ellie-expression:url('/art/ellie-master.webp')
+:is(.dq-ellie-guide,.tour-scene,.dq-celebration-ellie,.dq-ellie-gallery,.dq-birthday-ellie)[data-ellie-state="encourage"]{
+  --ellie-expression:url('/art/ellie-encourage.webp')
 }
 .dq-ellie-guide .dq-ellie-character,
 .tour-ellie-portrait .dq-ellie-character,
@@ -1295,7 +1294,7 @@ body{background:#131127;image-rendering:auto}
 .tour-ellie-portrait .dq-ellie-character,
 .dq-celebration-ellie .dq-ellie-character,
 .dq-ellie-gallery .dq-ellie-character{
-  background-image:url('/art/ellie-master.webp')!important;
+  background-image:var(--ellie-expression,var(--ellie-art))!important;
   background-position:center bottom!important;
   background-repeat:no-repeat!important;
   background-size:contain!important;
@@ -1311,8 +1310,25 @@ body{background:#131127;image-rendering:auto}
 .dq-celebration-ellie[data-ellie-state="celebrate"]{animation:dq-ellie-celebrate .85s cubic-bezier(.22,.75,.25,1) both}
 .dq-ellie-guide[data-ellie-state="encourage"] .dq-ellie-portrait,
 .tour-scene[data-ellie-state="encourage"] .tour-ellie-portrait{animation:dq-ellie-welcome 3s ease-in-out infinite}
-.dq-ellie-gallery .dq-ellie-character{background-image:url('/art/ellie-master.webp')!important}
+.dq-ellie-gallery .dq-ellie-character{background-image:var(--ellie-expression,var(--ellie-art))!important}
 @media(prefers-reduced-motion:reduce){
  .dq-ellie-guide .dq-ellie-portrait,.tour-ellie-portrait,.dq-celebration-ellie,
  .dq-ellie-gallery .dq-ellie-character,.dq-ellie-star{animation:none!important;transform:none!important}
 }
+
+
+/* Date-gated special event. Artwork is shared with Ellie's achievement state. */
+.dq-birthday-backdrop{position:fixed;inset:0;z-index:2000;display:grid;place-items:center;padding:20px;background:#0b071ce8;overflow:auto;backdrop-filter:blur(8px)}
+.dq-birthday{width:min(100%,560px);max-height:calc(100dvh - 40px);overflow:auto;text-align:center;padding:clamp(20px,5vw,40px);border:2px solid #ffd46c;border-radius:24px;color:#f7e9d7;background:radial-gradient(ellipse at top,#61418a,#211535 70%);box-shadow:0 0 60px #9c71ce55;animation:dq-birthday-arrive .6s ease-out}
+.dq-birthday h1{color:#ffe7a0;font:700 clamp(24px,6vw,36px)/1.2 Georgia,serif;margin:12px 0}
+.dq-birthday p{line-height:1.6}
+.dq-birthday-ellie{height:190px;position:relative;margin:8px auto;width:190px}
+.dq-birthday-ellie .dq-ellie-character{background-image:var(--ellie-expression,var(--ellie-art));position:absolute;inset:0;background-size:contain;background-repeat:no-repeat;background-position:center}
+.dq-birthday-stars{color:#ffd46c;font-size:24px;letter-spacing:12px}
+.dq-birthday .btn{min-height:48px;white-space:normal}
+.dq-birthday-note{font-size:14px;color:#ffd5ce}
+@keyframes dq-birthday-arrive{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){.dq-birthday,.dq-birthday *{animation:none!important;transition:none!important}}
+
+img.pixel-icon{object-fit:contain;display:inline-block;width:1.5em;height:1.5em;vertical-align:middle}
+img.guide-elephant{width:84px;height:100px}

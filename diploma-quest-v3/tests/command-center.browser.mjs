@@ -35,6 +35,8 @@ try{
   const invite=(await request('POST','invite',{},admin.cookie)).json.invite;
   const player=await request('POST','register',{invite,name:'Tailer',username:'tailer',password:'player-strong-password'});
   await request('POST','onboarding/complete',{},player.cookie);
+  const birthday=(await request('GET','birthday',undefined,player.cookie)).json;
+  if(birthday.eligible)await request('POST','birthday/dismiss',{eventId:birthday.eventId},player.cookie);
 
   const chrome=process.env.CHROME_PATH;
   assert.ok(chrome,'CHROME_PATH is required for browser verification');
@@ -44,7 +46,7 @@ try{
   assert.ok((masterArt.headers.get('content-type')||'').includes('image/webp'));
   assert.ok((await masterArt.arrayBuffer()).byteLength>5000,'Canonical Ellie artwork is a real image, not an empty placeholder');
   const styleText=await (await fetch(`${base}/style.css`)).text();
-  assert.ok(styleText.includes('ellie-master.webp'));
+  assert.ok(styleText.includes('ellie-welcome.webp'));
   assert.ok(!['welcome','guide','thinking','celebrate','encourage'].some(mood=>styleText.includes(`/art/ellie-${mood}.svg`)),'Patched expression composites are retired');
   for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
     const page=await browser.newPage({viewport,deviceScaleFactor:1});
@@ -54,6 +56,15 @@ try{
     page.on('pageerror',error=>errors.push(error.message));
     await page.goto(`${base}/?web=1`,{waitUntil:'networkidle'});
     await page.getByRole('heading',{name:'Command Center'}).waitFor();
+    const decoded = await page.evaluate(async () => {
+      const states = ['master','welcome','guide','thinking','celebrate','encourage'];
+      return Promise.all(states.map(async state => {
+        const image = new Image(); image.src = `/art/ellie-${state}.webp`;
+        await image.decode(); return image.naturalWidth > 100;
+      }));
+    });
+    assert.ok(decoded.every(Boolean),'All shipped Ellie images decode in Chromium');
+
     assert.equal(await page.locator('.dq-rpg-panel').count(),3);
     assert.equal(await page.locator('.dq-ellie-character').count(),1);
     assert.ok(await page.getByRole('button',{name:/start study session/i}).isVisible());
@@ -73,7 +84,7 @@ try{
       }).length);
       assert.ok(visibleTabs>=2,`Mobile navigation should show multiple destinations without scrolling; only ${visibleTabs} visible`);
     }
-    assert.ok(sizes.art.includes('ellie-master.webp'),'Ellie uses canonical master artwork');
+    assert.ok(sizes.art.includes('ellie-welcome.webp'),'Ellie uses canonical master artwork');
     assert.match(sizes.frame,/rpg-frame\.svg/,'Themed nine-slice frame should render');
     assert.equal(await page.locator('.dq-depth-far').count(),1,'Far room art layer is present');
     assert.equal(await page.locator('.dq-depth-near').count(),1,'Foreground props art layer is present');
@@ -93,13 +104,13 @@ try{
     assert.equal(await welcome.locator('.dq-ellie-character').count(),1);
     await page.getByRole('button',{name:'Ask Ellie for a study tip'}).click();
     assert.equal(await welcome.getAttribute('data-ellie-state'),'thinking');
-    assert.ok((await welcome.locator('.dq-ellie-character').evaluate(el=>getComputedStyle(el).backgroundImage)).includes('ellie-master.webp'));
+    assert.ok((await welcome.locator('.dq-ellie-character').evaluate(el=>getComputedStyle(el).backgroundImage)).includes('ellie-thinking.webp'));
     assert.match(await welcome.locator('.dq-ellie-dialogue p').innerText(),/25 minutes/);
     const portraitAnimation=await welcome.locator('.dq-ellie-portrait').evaluate(el=>getComputedStyle(el).animationName);
     assert.match(portraitAnimation,/dq-ellie-guide/);
     await page.getByRole('button',{name:'Encourage me'}).click();
     assert.equal(await welcome.getAttribute('data-ellie-state'),'encourage');
-    assert.ok((await welcome.locator('.dq-ellie-character').evaluate(el=>getComputedStyle(el).backgroundImage)).includes('ellie-master.webp'));
+    assert.ok((await welcome.locator('.dq-ellie-character').evaluate(el=>getComputedStyle(el).backgroundImage)).includes('ellie-encourage.webp'));
     await page.getByRole('button',{name:'Profile and settings'}).click();
     await page.getByRole('heading',{name:'Profile & Settings'}).waitFor();
     const gallery=page.locator('.dq-ellie-gallery');
@@ -107,7 +118,7 @@ try{
     for(const state of ['guide','thinking','celebrate','encourage','welcome']){
       await page.locator(`[data-ellie-preview="${state}"]`).click();
       assert.equal(await gallery.getAttribute('data-ellie-state'),state);
-      assert.ok((await gallery.locator('.dq-ellie-character').evaluate(el=>getComputedStyle(el).backgroundImage)).includes('ellie-master.webp'));
+      assert.ok((await gallery.locator('.dq-ellie-character').evaluate(el=>getComputedStyle(el).backgroundImage)).includes(`ellie-${state}.webp`));
       assert.equal(await page.locator(`[data-ellie-preview="${state}"]`).getAttribute('aria-pressed'),'true');
     }
     await page.locator('[data-nav="dashboard"]').first().click();
@@ -116,7 +127,7 @@ try{
     await page.getByRole('button',{name:/start study session/i}).click();
     await page.getByRole('heading',{name:'Quest Board'}).waitFor();
     assert.equal(await page.locator('.dq-scene-ellie').getAttribute('data-ellie-state'),'guide');
-    assert.ok((await page.locator('.dq-scene-ellie .dq-ellie-character').evaluate(el=>getComputedStyle(el).backgroundImage)).includes('ellie-master.webp'));
+    assert.ok((await page.locator('.dq-scene-ellie .dq-ellie-character').evaluate(el=>getComputedStyle(el).backgroundImage)).includes('ellie-guide.webp'));
     if(viewport.width===1440){
       const funding=await request('POST','fund',{},admin.cookie);
       assert.equal(funding.json.ok,true);
@@ -124,7 +135,7 @@ try{
       await page.getByRole('button',{name:"I've completed my study session"}).click();
       await page.getByRole('dialog',{name:'Quest complete!'}).waitFor();
       assert.equal(await page.locator('.dq-celebration-ellie').getAttribute('data-ellie-state'),'celebrate');
-      assert.ok((await page.locator('.dq-celebration-ellie .dq-ellie-character').evaluate(el=>getComputedStyle(el).backgroundImage)).includes('ellie-master.webp'));
+      assert.ok((await page.locator('.dq-celebration-ellie .dq-ellie-character').evaluate(el=>getComputedStyle(el).backgroundImage)).includes('ellie-celebrate.webp'));
       assert.ok(await page.getByRole('img',{name:'Ellie celebrates your achievement'}).isVisible());
       await page.getByRole('button',{name:'Continue adventure'}).click();
     }
@@ -137,3 +148,4 @@ try{
   server.kill();
   rmSync(data,{recursive:true,force:true});
 }
+

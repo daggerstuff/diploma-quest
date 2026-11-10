@@ -5,6 +5,8 @@ on:
     paths:
       - 'diploma-quest-v3/public/**'
       - 'diploma-quest-v3/server.mjs'
+      - 'diploma-quest-v3/birthday.mjs'
+      - 'diploma-quest-v3/tests/birthday.browser.mjs'
       - 'diploma-quest-v3/tests/command-center.browser.mjs'
       - '.github/workflows/command-center-browser.yml'
   pull_request:
@@ -33,11 +35,16 @@ jobs:
           "$CHROME_PATH" --version
       - name: Test pixel UI and real navigation
         working-directory: diploma-quest-v3
-        run: node tests/command-center.browser.mjs
+        run: |
+          node tests/command-center.browser.mjs
+          node tests/birthday.browser.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: command-center-desktop-and-mobile
-          path: /tmp/dq-command-center-*.png
+          path: |
+            /tmp/dq-command-center-*.png
+            /tmp/dq-birthday-*.png
           if-no-files-found: ignore
           retention-days: 7
+
