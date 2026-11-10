@@ -1,0 +1,1 @@
+November 10, 2026: continue the handoff checklist. Read existing backup metadata with backup_check; do not modify or restore live records.
