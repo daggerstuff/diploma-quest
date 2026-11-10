@@ -20,6 +20,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -116,11 +119,7 @@ class MainActivity : ComponentActivity() {
             containerColor = panel,
             title = {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
-                    Image(
-                        painter = painterResource(R.drawable.ellie_hero),
-                        contentDescription = "Ellie the elephant, your adventure guide",
-                        modifier = Modifier.size(116.dp)
-                    )
+                    EllieMascot(mood = listOf("welcome", "guide", "thinking", "encourage")[tourStep], modifier = Modifier.size(116.dp), contentDescription = "Ellie the elephant, your adventure guide")
                     Spacer(Modifier.height(8.dp))
                     Text(tourTitles[tourStep], color = gold, fontWeight = FontWeight.Black, fontSize = 18.sp,
                         textAlign = TextAlign.Center)
@@ -430,6 +429,32 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+@Composable private fun EllieMascot(
+    mood: String,
+    modifier: Modifier = Modifier,
+    contentDescription: String = "Ellie, your Diploma Quest guide"
+) {
+    val targetScale = if (mood == "celebrate") 1.08f else 1f
+    val targetRotation = when (mood) {
+        "guide" -> 1.5f
+        "thinking" -> -2f
+        "celebrate" -> 5f
+        "encourage" -> -1f
+        else -> 0f
+    }
+    val scale by animateFloatAsState(targetValue = targetScale, animationSpec = tween(520), label = "ellie-scale")
+    val rotation by animateFloatAsState(targetValue = targetRotation, animationSpec = tween(520), label = "ellie-rotation")
+    Image(
+        painter = painterResource(R.drawable.ellie_master),
+        contentDescription = contentDescription,
+        modifier = modifier.graphicsLayer {
+            scaleX = scale
+            scaleY = scale
+            rotationZ = rotation
+        }
+    )
+}
+
 @Composable private fun Header(title: String, sub: String) {
     Row(
         modifier = Modifier.fillMaxWidth()
@@ -448,8 +473,13 @@ class MainActivity : ComponentActivity() {
             Text(sub, color = Color(0xFFE5D5E5), fontSize = 13.sp,
                 lineHeight = 19.sp)
         }
-        Image(
-            painter = painterResource(R.drawable.ellie_hero),
+        EllieMascot(
+            mood = when (title.uppercase()) {
+                "COMMAND CENTER" -> "welcome"
+                "WORLD MAP" -> "thinking"
+                "QUEST BOARD" -> "guide"
+                else -> "encourage"
+            },
             contentDescription = "Ellie the elephant, your quest guide",
             modifier = Modifier.size(82.dp)
         )
