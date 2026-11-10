@@ -43,7 +43,7 @@ This checklist supersedes historical status statements below. Checked items have
 ### Recovery and production hardening
 - [x] Existing authorization, economy, duplicate-claim and evidence regression tests pass.
 - [x] Isolated online SQLite backup and restore drill passes: separate restored database, exact account snapshot, readable byte-identical evidence, working password login.
-- [ ] Inspect current production backup metadata and freshness. Audit requested; awaiting result.
+- [x] Inspect production backup metadata: backup_check succeeded; last reported successful backup November 10, 2026 at 15:59:42 UTC (10:59:42 a.m. Eastern), 3,721 bytes, no reported error. Off-host target configured; retention reported as seven local and fourteen remote copies. This does not establish remote readability, encryption or restore validity.
 - [ ] Restore an actual production backup into an isolated destination and verify its evidence/database consistency. Never restore over live records for a drill.
 - [ ] Confirm encrypted off-host backups and recovery procedure.
 
@@ -51,7 +51,7 @@ This checklist supersedes historical status statements below. Checked items have
 - [ ] Further Adventure Map immersion and mission/progression feedback.
 - [ ] Complete remaining accessibility, performance and loading/error-state acceptance.
 
-Evidence: docs/RELEASE_2026-11-10.md, docs/BIRTHDAY.md, docs/ELLIE_ARTWORK.md, tests/recovery.test.mjs, and GitHub Actions results. Latest local suite: four tests passed, including restart/restore recovery. CI recovery and VPS backup metadata checks are pending for this continuation.
+Evidence: docs/RELEASE_2026-11-10.md, docs/BIRTHDAY.md, docs/ELLIE_ARTWORK.md, tests/recovery.test.mjs, and GitHub Actions results. Local and CI suites: four tests passed, including restart/restore recovery. CI: https://github.com/daggerstuff/diploma-quest/actions/runs/42853263465. VPS metadata audit: https://github.com/daggerstuff/diploma-quest/actions/runs/42853263520. Recovery implementation commit: b88ae1b5964a6f5072b84dcddaaf9f84fcd31051. Next: actual production-snapshot restore in isolation, then authenticated Android acceptance and release signing.
 
 ---
 
