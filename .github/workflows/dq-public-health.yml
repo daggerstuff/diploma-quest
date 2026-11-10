@@ -19,6 +19,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          set -x
           body="$(mktemp)"
           trap 'rm -f "$body"' EXIT
           code="$(curl --silent --show-error --fail-with-body --max-time 20 --output "$body" --write-out '%{http_code}' https://quest.pixelthis.app/api/bootstrap)"
@@ -50,13 +51,16 @@ jobs:
           grep -q 'dq-ellie-sparkle' /tmp/dq-live-style.css
           grep -q 'dq-ellie-portrait' /tmp/dq-live-style.css
           grep -q 'data-ellie-state' /tmp/dq-intro.js
+          echo 'VERIFY: canonical Ellie WebP'
           curl --silent --show-error --fail --max-time 20 --output /tmp/dq-ellie-master.webp https://quest.pixelthis.app/art/ellie-master.webp
           test "$(file -b /tmp/dq-ellie-master.webp | cut -d' ' -f1)" = "RIFF"
           grep -q 'ellie-master.webp' /tmp/dq-live-style.css
           ! grep -Eq 'ellie-(welcome|guide|thinking|celebrate|encourage)\\.svg' /tmp/dq-live-style.css
           grep -q 'dq-ellie-gallery' /tmp/dq-live-app.js
           grep -q 'data-ellie-preview' /tmp/dq-live-app.js
+          echo 'VERIFY: command-center far layer'
           curl --silent --show-error --fail --max-time 20 --output /tmp/dq-far.svg https://quest.pixelthis.app/art/command-center-far.svg
+          echo 'VERIFY: command-center near layer'
           curl --silent --show-error --fail --max-time 20 --output /tmp/dq-near.svg https://quest.pixelthis.app/art/command-center-near.svg
           grep -q '<svg' /tmp/dq-far.svg
           grep -q '<svg' /tmp/dq-near.svg
