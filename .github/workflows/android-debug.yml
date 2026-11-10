@@ -6,7 +6,6 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
-  actions: write
 jobs:
   debug-apk:
     runs-on: ubuntu-latest
@@ -53,21 +52,3 @@ jobs:
           done
           echo "::error::Emulator verification did not finish; APK will not be published"
           exit 1
-      - name: Publish APK to the site
-        if: success() && github.event_name == 'push' && github.ref == 'refs/heads/master'
-        run: |
-          # wait until this run's artifact is queryable, then trigger the VPS pull
-          for i in $(seq 1 12); do
-            if gh api "repos/daggerstuff/diploma-quest/actions/runs/${{ github.run_id }}/artifacts" --jq '.artifacts[]? | select(.name=="diploma-quest-android-debug") | .id' | grep -q .; then
-              gh workflow run "dq-maintenance (read-only)" -R daggerstuff/diploma-quest -f operation=refresh_apk
-              echo "dispatched refresh_apk"
-              exit 0
-            fi
-            sleep 5
-          done
-          echo "::warning::artifact never became queryable; skipping auto-publish"
-          exit 0
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-

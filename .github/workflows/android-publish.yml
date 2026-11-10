@@ -1,0 +1,33 @@
+name: Publish verified Android APK
+on:
+  workflow_run:
+    workflows: [Android debug APK]
+    types: [completed]
+permissions:
+  contents: read
+concurrency:
+  group: diploma-quest-apk-publication
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'master' && github.event.workflow_run.event == 'push'
+    runs-on: [self-hosted, linux, x64, diploma-quest-deploy]
+    timeout-minutes: 10
+    steps:
+      - name: Publish completed and emulator-verified build
+        shell: bash
+        env:
+          EXPECTED_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+          RESULT_JSON=$(sudo -n /usr/bin/python3 /opt/dq/bin/dq-ops.py refresh_apk)
+          printf '%s\n' "$RESULT_JSON"
+          export RESULT_JSON
+          python3 - <<'PY'
+          import json, os
+          result = json.loads(os.environ['RESULT_JSON'])
+          commit = result.get('apk', {}).get('commit', '')
+          if not result.get('ok') or len(commit) < 7 or not os.environ['EXPECTED_SHA'].startswith(commit):
+              raise SystemExit('Published installer does not match the verified workflow commit; inspect refresh_apk before reporting success')
+          print('Published installer matches the emulator-verified commit')
+          PY

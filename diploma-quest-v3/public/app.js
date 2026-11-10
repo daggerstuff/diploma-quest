@@ -18,9 +18,9 @@ function popup(title,content,em='trophy'){
 }
 async function api(url,payload){const r=await fetch('/api/'+url,{method:payload===undefined?'GET':'POST',headers:payload===undefined?{}:{'Content-Type':'application/json'},credentials:'same-origin',body:payload===undefined?undefined:JSON.stringify(payload)});let obj;try{obj=await r.json()}catch{throw Error('Unexpected server response')}if(!r.ok)throw Error(obj.error||'Request failed');return obj}
 async function action(url,payload,done){try{const r=await api(url,payload);await refresh();if(done)done(r);else notify('Saved successfully');return r}catch(e){notify(e.message);return null}}
-const birthday = createBirthdayController({api,app,overlay});
+const birthday = createBirthdayController({api,app,overlay,onStatus:status=>{if(model)model.birthday=status}});
 function syncBirthday(){birthday.update(model?.birthday,model?.user?.role==='player'&&model.onboardingComplete&&!introReplay&&!pickAvatar,model?.user?.role==='master')}
-async function checkBirthday(){if(!model?.authenticated)return;try{model.birthday=await api('birthday');syncBirthday()}catch{birthday.update(null,false)}}
+async function checkBirthday(){if(!model?.authenticated)return;const revision=birthday.revision;try{const status=await api('birthday');if(revision===birthday.revision){model.birthday=status;syncBirthday()}}catch{if(revision===birthday.revision){model.birthday={eligible:false};syncBirthday()}}}
 setInterval(checkBirthday,30000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkBirthday()});
 window.addEventListener('focus',checkBirthday);
@@ -101,12 +101,12 @@ function shell(content){
      </div>
      <div class="dq-side-banner" aria-hidden="true">${icon('scroll')}<span>✦</span></div>
      <div class="spacer"></div>
-     <div class="sidefoot"><div data-event-slot></div><button class="btn small" data-intro-replay>Ellie's walkthrough</button>
+     <div class="sidefoot"><button class="btn small" data-intro-replay>Ellie's walkthrough</button>
        <p>Private progress. School credits require evidence review.</p>
        <button class="btn small" data-action="logout">Sign out</button>
      </div>
    </aside>
-   <main class="main">${top()}${sceneHeader()}<div class="dq-page-content dq-page-${screen}">${content}</div>
+   <main class="main">${top()}<div class="dq-event-entry" data-event-slot></div>${sceneHeader()}<div class="dq-page-content dq-page-${screen}">${content}</div>
    <div class="footer">Independent educational companion, not affiliated with USCI. Evidence review here is not school-authenticated synchronization.</div>
    </main>
  </div>`;

@@ -1323,7 +1323,7 @@ body{background:#131127;image-rendering:auto}
 .dq-birthday h1{color:#ffe7a0;font:700 clamp(24px,6vw,36px)/1.2 Georgia,serif;margin:12px 0}
 .dq-birthday p{line-height:1.6}
 .dq-birthday-ellie{height:190px;position:relative;margin:8px auto;width:190px}
-.dq-birthday-ellie .dq-ellie-character{background-image:var(--ellie-expression,var(--ellie-art));position:absolute;inset:0;background-size:contain;background-repeat:no-repeat;background-position:center}
+.dq-birthday-ellie .dq-ellie-character{width:100%;height:100%;flex:none;background-image:var(--ellie-expression,var(--ellie-art));position:absolute;inset:0;background-size:contain;background-repeat:no-repeat;background-position:center}
 .dq-birthday-stars{color:#ffd46c;font-size:24px;letter-spacing:12px}
 .dq-birthday .btn{min-height:48px;white-space:normal}
 .dq-birthday-note{font-size:14px;color:#ffd5ce}
@@ -1332,3 +1332,7 @@ body{background:#131127;image-rendering:auto}
 
 img.pixel-icon{object-fit:contain;display:inline-block;width:1.5em;height:1.5em;vertical-align:middle}
 img.guide-elephant{width:84px;height:100px}
+
+.dq-event-entry:has(button){margin:0 0 16px}.dq-event-entry button{min-height:44px}
+
+.dq-birthday p:not(.eyebrow){font:400 16px/1.55 system-ui,sans-serif;margin:12px 0}.dq-birthday .btn{margin-top:8px}

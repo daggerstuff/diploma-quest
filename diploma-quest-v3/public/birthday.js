@@ -1,7 +1,7 @@
 // This controller receives eligibility from the server, never the device clock.
-export function createBirthdayController({api, app, overlay}) {
+export function createBirthdayController({api, app, overlay, onStatus = () => {}}) {
   let status = {eligible:false}, allowed = false, dialog = null, preview = false;
-  let previousFocus = null, previousEvent = null;
+  let previousFocus = null, previousEvent = null, revision = 0;
   const host = document.createElement('div');
   document.body.append(host);
 
@@ -43,9 +43,9 @@ export function createBirthdayController({api, app, overlay}) {
     button.textContent = preview ? 'Close preview' : 'Continue my adventure';
     button.onclick = async () => {
       if (preview) { close(); return; }
-      button.disabled = true;
-      try { status = await api('birthday/dismiss',{eventId:event.eventId}); close(); entry(); }
-      catch { button.disabled = false; dialog.querySelector('[role=status]').textContent = 'Could not save. Reconnect and try again; your progress is safe.'; }
+      button.disabled = true; revision++;
+      try { status = await api('birthday/dismiss',{eventId:event.eventId}); onStatus(status); close(); entry(); }
+      catch { button.disabled = false; const note = dialog?.querySelector('[role=status]'); if(note) note.textContent = 'Could not save. Reconnect and try again; your progress is safe.'; }
     };
     app.inert = true; overlay.inert = true; button.focus();
     if (!preview) api('birthday/viewed',{eventId:event.eventId}).catch(() => {});
@@ -56,6 +56,7 @@ export function createBirthdayController({api, app, overlay}) {
     if (event.key === 'Escape') { event.preventDefault(); dialog.querySelector('button')?.click(); }
   });
   return {
+    get revision() { return revision; },
     update(next, canShow, isMaster = false) {
       if (preview && !isMaster) close();
       status = next || {eligible:false}; allowed = canShow;
