@@ -1,0 +1,8 @@
+{
+  "alias": "diploma-quest-release",
+  "key_algorithm": "RSA",
+  "key_size_bits": 3072,
+  "certificate_sha256": "2954553998aac4ffcb4a97a4836bf3e1f70c2337cbd4a3504e68b3617a6e3685",
+  "first_verified_run": "https://github.com/daggerstuff/diploma-quest/actions/runs/42969614664",
+  "apk_sha256": "3695858954aa57b1a1d696d93e5f6047ead1a405aaa161e192c4d80ba1246581"
+}
