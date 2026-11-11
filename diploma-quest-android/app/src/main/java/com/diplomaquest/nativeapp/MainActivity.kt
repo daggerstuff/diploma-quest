@@ -166,7 +166,7 @@ class MainActivity : ComponentActivity() {
                 }
             },
             confirmButton = {
-                Button(onClick = {
+                Button(enabled = !vm.working, onClick = {
                     if (tourStep == 0) {
                         vm.execute("profile", payload(
                             "name" to vm.state.optJSONObject("player").string("name", "Player"),
@@ -180,7 +180,7 @@ class MainActivity : ComponentActivity() {
                 }) { Text(if (tourStep == 3) "Begin my quest" else "Continue") }
             },
             dismissButton = {
-                TextButton(onClick = {
+                TextButton(enabled = !vm.working, onClick = {
                     tourClosedLocally = true
                     vm.execute("onboarding/complete", message = "Walkthrough skipped")
                 }) { Text("Skip guide") }
