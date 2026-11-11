@@ -1,0 +1,50 @@
+# diploma-quest-v3
+
+## OVERVIEW
+Node 22 server + SQLite ledger + dependency-free vanilla-JS/CSS web client; the single source of truth for both native clients. Earned a file: 35 files, high symbol density, and the API contract every other subproject consumes.
+
+## WHERE TO LOOK
+| Task | Location | Notes |
+|------|----------|-------|
+| HTTP routing, auth, economy, static | `server.mjs` | `route()` at line 96; API chain lines 97-152 |
+| SQLite schema (15 tables) | `server.mjs:18-34` | `node:sqlite` `DatabaseSync`, no migrations |
+| Birthday policy | `birthday.mjs` | pure `birthdayStatus()`; injected instant |
+| Web screens | `public/app.js` | `render()` switch on `screen`; `esc()` for HTML |
+| Mascot/icons/crests | `public/icons.js` | inline SVG; Ellie via `<img>` WebP |
+| Intro walkthrough | `public/intro.js` | slides + `renderIntro` |
+| Styles | `public/style.css` | hand-rolled, 1338 lines |
+| Tests | `tests/*.test.mjs` | spawn a real server on a free port |
+| Browser tests | `tests/*.browser.mjs` | need `CHROME_PATH`; not in `npm test` |
+| Curriculum | `curriculum.json` | 28 entries / 170 modules / 24 credits |
+
+## CONVENTIONS
+- `server.mjs` is deliberately one compact file: helpers at top, then an `if (method && pathname === ...)` chain inside `route()`.
+- Every reward mutation runs inside `tx()` (`BEGIN IMMEDIATE`); ledger and activity rows are written together, never separately.
+- Auth: scrypt password hashes, SHA-256 session hashes, `dq_session` cookie; `forbidCrossSite` checks Origin against Host; auth endpoints are throttled.
+- Static serving is an explicit allowlist: exact filenames plus `/fonts/`, `/apk/`, `/art/` URL prefixes, each regex-validated. A new asset type needs a new branch.
+- Static asset responses carry the full CSP (`script-src 'self'`, `style-src 'self'`, `img-src 'self' data:`); JSON/evidence responses carry `default-src 'none'`; HTML documents set only Content-Type and Cache-Control.
+- Web client renders with `innerHTML` and `esc()`, keeps one `model` from `/api/bootstrap`, and re-renders after each `action()`.
+- Tests set `DQ_TEST=1` and a temp `DQ_DATA_DIR`; `npm test` runs only `tests/*.test.mjs`.
+
+## ANTI-PATTERNS
+- Never expose this server as-is; the README's hardening list (TLS, rate limiting, backups, migrations, managed DB) is a precondition for public use.
+- Never compute XP/coins client-side or trust client-submitted amounts; the server recomputes.
+- Never grant authoritative credit from CSV imports. Staged rows are pending until the Game Master reviews evidence.
+- Never import v2.1 browser localStorage; v3 starts a fresh database and keeps v2.1 backups separate.
+- Never add a CDN or remote font; all assets are self-hosted and the UI has no build step.
+- Do not delete or rewrite `data/` in tests; always point `DQ_DATA_DIR` at a temp directory.
+
+## COMMANDS
+```bash
+npm start                 # http://127.0.0.1:3000
+npm run dev               # node --watch
+npm test                  # node --test tests/*.test.mjs
+CHROME_PATH=/path/to/chrome node tests/birthday.browser.mjs
+CHROME_PATH=/path/to/chrome node tests/command-center.browser.mjs
+```
+
+## NOTES
+- Env: `PORT` (3000), `HOST` (127.0.0.1), `DQ_DATA_DIR`, `DQ_SECURE_COOKIE=1`, `DQ_TEST=1` (skip listen).
+- Runtime data lives in `data/quest.sqlite` and `data/evidence/` (created at runtime); both are gitignored.
+- HTML document responses carry no CSP (only static assets and JSON/evidence do), which is why `landing.html`'s inline module script runs. `PRODUCT.md`'s page-CSP claim is true only for assets.
+- `curriculum.json` is copied to `diploma-quest-android/app/src/main/assets/`; keep the copies identical when editing.
