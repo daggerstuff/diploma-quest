@@ -3,6 +3,9 @@
 This checklist supersedes historical status statements below. Checked items have evidence; unchecked items remain work to do. The original requirements are preserved below.
 
 ### Repository and production
+- [x] Migrate affected GitHub Actions from Node 20 to Node 24 action releases: checkout v5, setup-java v5, setup-node v5, upload-artifact v6, setup-gradle v5. Pin all eight GitHub-hosted workflows to ubuntu-24.04; preserve Node 22 application runtime and self-hosted VPS runner labels. Commit f7c7266147931368357246386c1928c3f84a0b4d.
+- [x] Verify migrated signed release succeeds with the original production signing certificate and zero GitHub annotations: run 42970944347. Backend integration 42970944350, web integrity 42970944280 and browser regression 42970944259 also passed.
+- [ ] Complete migrated Android debug/emulator verification (runs 42970944370 / 42970944408).
 - [x] User approved workflow activation and private-repository handoff sync. PR #2 merged as 590d58fe4d593a4e151a4794ab7f110bc3699f0e; approved audit completed.
 - [x] Inspect actual web, Android, server, persistence and workflows.
 - [x] Confirm curriculum: 28 entries, 170 modules, 24 credits.
