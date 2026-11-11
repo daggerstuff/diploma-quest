@@ -3,6 +3,7 @@
 This checklist supersedes historical status statements below. Checked items have evidence; unchecked items remain work to do. The original requirements are preserved below.
 
 ### Repository and production
+- [x] User approved workflow activation and private-repository handoff sync. PR #2 merged as 590d58fe4d593a4e151a4794ab7f110bc3699f0e; approved audit completed.
 - [x] Inspect actual web, Android, server, persistence and workflows.
 - [x] Confirm curriculum: 28 entries, 170 modules, 24 credits.
 - [x] Deploy birthday and Ellie implementation: dec28596c5db0a6cf77a3aaab93b387c4d1694b3.
@@ -35,17 +36,19 @@ This checklist supersedes historical status statements below. Checked items have
 - [x] Verify published APK matches tested CI artifact and contains correct curriculum/artwork.
 - [x] Test full backend invitation/registration, onboarding completion, logout and password login using an isolated test player.
 - [x] Test real server-process restart preserving authenticated account, ledger, evidence and reviewed credits.
-- [ ] Full authenticated Android player journey through onboarding, map, timer, claims and evidence.
+- [x] Native player UI fixture journey: registration, onboarding, world-map practice, timer start/cancel with premature claims disabled, reward redemption, activity recreation, records navigation, logout/login. Nine emulator tests passed in run 42952239884. Onboarding save-race fix: a239b185e3d1ce322e26885a80aeeedeaf903bd2 (Android 0.3.2). This is an isolated HTTPS fixture, not live-player acceptance.
+- [ ] Evidence document-picker/import staging UI and complete native acceptance against a real isolated backend.
 - [ ] Android airplane mode, interrupted/slow network and expired-token acceptance.
 - [ ] Physical Android device and upgrade acceptance.
-- [ ] Stable production release signing and distribution. BLOCKED: signing readiness run 42859480737 confirms missing DQ_RELEASE_KEYSTORE_B64, DQ_RELEASE_KEY_ALIAS, DQ_RELEASE_STORE_PASSWORD and DQ_RELEASE_KEY_PASSWORD repository secrets. Configure these securely through GitHub settings; credentials must not be pasted into chat or committed.
+- [x] Prepare conditional release compilation, signing, signature verification and private artifact-upload workflow for review: draft PR https://github.com/daggerstuff/diploma-quest/pull/2. Workflow activated with explicit approval; release variant compiled successfully in run 42955064651; actual signing and artifact upload were skipped because the four secrets remain absent.
+- [ ] Stable production release signing and distribution. BLOCKED: signing readiness run 42859480737 confirms missing DQ_RELEASE_KEYSTORE_B64, DQ_RELEASE_KEY_ALIAS, DQ_RELEASE_STORE_PASSWORD and DQ_RELEASE_KEY_PASSWORD repository secrets. A fresh readiness check during blocker resolution confirmed all four are still missing. Configure these securely through GitHub settings; credentials must not be pasted into chat or committed. Explicit approval received and workflow activated. These names were introduced for production signing; no existing key was deleted. configure-android-signing.sh in the operator package provides one-time secure operator setup. No production keystore has been created or uploaded by this assistant.
 - [ ] Live invitation/onboarding acceptance with the intended player.
 
 ### Recovery and production hardening
 - [x] Existing authorization, economy, duplicate-claim and evidence regression tests pass.
 - [x] Isolated online SQLite backup and restore drill passes: separate restored database, exact account snapshot, readable byte-identical evidence, working password login.
 - [x] Inspect production backup metadata: backup_check succeeded; last reported successful backup November 10, 2026 at 15:59:42 UTC (10:59:42 a.m. Eastern), 3,721 bytes, no reported error. Off-host target configured; retention reported as seven local and fourteen remote copies. This does not establish remote readability, encryption or restore validity.
-- [ ] Restore an actual production backup into an isolated destination and verify its evidence/database consistency. BLOCKED: production archives under /opt/dq/backups are not readable by the runner; helper source is also unreadable. Existing exposed operation only provides metadata. A narrowly scoped administrator-provided restore-check operation is needed. Never restore over live records for a drill.
+- [ ] Restore an actual production backup into an isolated destination and verify its evidence/database consistency. BLOCKED: production archives under /opt/dq/backups are not readable by the runner; helper source is also unreadable. Existing exposed operation only provides metadata. A narrowly scoped administrator-provided restore-check operation is needed. Approved maintenance inventory completed (run 42955064603): dq-runner has only the root dq-ops.py command grant, not direct archive read or install permissions. verify-backup.py in the operator package is prepared for an administrator to run with existing archive access. Never restore over live records for a drill.
 - [ ] Confirm encrypted off-host backups and recovery procedure.
 
 ### Subsequent game refinement
@@ -569,3 +572,17 @@ Report each meaningful milestone using:
 **Do not begin another conceptual planning cycle. Continue building the application.**
 
 The objective is a cohesive, fully functional Diploma Quest experience with the approved Ellie design, working Android delivery, and a special November 16 birthday surprise for Tailer.
+## Blocker resolution update
+
+- [x] Approved PR #2 merged; maintenance permissions audited.
+- [x] Publisher guard verification passed; master build/publication runs 42953616339 / 42954546062 succeeded.
+- [x] Prepare secure one-time signing-secret configuration script; shell syntax validated. Script requires operator GitHub CLI authentication and an encrypted keystore backup.
+- [x] Prepare isolated production-archive verifier; synthetic restore, corrupt attachment and path traversal tests passed. This is not an actual production restore result.
+- [ ] Administrator runs archive verifier or installs a narrowly scoped restore-check operation.
+- [ ] Operator creates/reuses release keystore and configures the four signing secrets.
+
+Operator setup instructions and scripts are delivered in diploma-quest-operator-setup.zip. Additional script publication to GitHub was rejected by automatic approval review as outside the approved PR/handoff scope; the scripts are not committed or installed.
+
+- [x] Compile the production release variant: successful; signing and private artifact upload intentionally skipped because configuration is absent.
+- [x] Save the operator setup package, with no credentials or learner data, for secure one-time configuration and administrator-run backup verification.
+- [ ] Publish the additional operator scripts to the private repository if explicitly approved; automatic review rejected that expanded payload.
