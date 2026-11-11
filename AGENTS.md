@@ -22,7 +22,7 @@ diploma-quest/
 ## WHERE TO LOOK
 | Task | Location | Notes |
 |------|----------|-------|
-| API routes, auth, schema, economy | `diploma-quest-v3/server.mjs` | single file; route chain at lines 96-157 |
+| API routes, auth, schema, economy | `diploma-quest-v3/server.mjs` | single file; `route()` holds the API chain and static branches |
 | Birthday eligibility/persistence | `diploma-quest-v3/birthday.mjs` | server-owned, America/New_York, Nov 16 |
 | Web UI screens | `diploma-quest-v3/public/app.js` | `render()` dispatch; `diploma-quest-v3/public/style.css` hand-rolled |
 | Android screens | `diploma-quest-android/app/src/main/java/com/diplomaquest/nativeapp/MainActivity.kt` | 6 tabs + configure/login in one 536-line file |
@@ -38,8 +38,8 @@ Refs = files containing the symbol (no LSP configured for this repo).
 | Symbol | Type | Location | Refs | Role |
 |--------|------|----------|------|------|
 | `birthdayStatus` | fn | `diploma-quest-v3/birthday.mjs` | 3 | event policy from injected clock |
-| `route` | fn | `diploma-quest-v3/server.mjs:96` | 1 | all HTTP routing, auth, static |
-| `summarize` | fn | `diploma-quest-v3/server.mjs:87` | 1 | `/api/state` payload |
+| `route` | fn | `diploma-quest-v3/server.mjs` | 1 | all HTTP routing, auth, static |
+| `summarize` | fn | `diploma-quest-v3/server.mjs` | 1 | `/api/state` + bootstrap payload |
 | `QuestApi` | class | `diploma-quest-android/app/src/main/java/com/diplomaquest/nativeapp/QuestApi.kt` | 5 | HTTPS + cookie transport |
 | `QuestViewModel` | class | `diploma-quest-android/app/src/main/java/com/diplomaquest/nativeapp/QuestViewModel.kt` | 3 | Compose state + actions |
 | `QuestApp` | composable | `diploma-quest-android/app/src/main/java/com/diplomaquest/nativeapp/MainActivity.kt:54` | 2 | tab switch root |
