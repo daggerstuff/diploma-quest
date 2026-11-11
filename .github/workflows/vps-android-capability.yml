@@ -1,0 +1,43 @@
+name: VPS Android capability check
+on:
+  push:
+    branches: [master]
+    paths: ['.github/workflows/vps-android-capability.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  capability:
+    runs-on: [self-hosted, linux, x64, diploma-quest-deploy]
+    timeout-minutes: 3
+    steps:
+      - name: Check Android prerequisites without changing the VPS
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import fcntl, json, os, shutil
+          kvm = False
+          try:
+              with open('/dev/kvm', 'r+b', buffering=0) as device:
+                  kvm = fcntl.ioctl(device, 0xAE00, 0) == 12
+          except OSError:
+              pass
+          memory_kib = 0
+          with open('/proc/meminfo') as source:
+              for line in source:
+                  if line.startswith('MemAvailable:'):
+                      memory_kib = int(line.split()[1])
+          sdk = os.environ.get('ANDROID_HOME') or os.environ.get('ANDROID_SDK_ROOT') or ''
+          result = {
+              'kvm_accessible_and_supported': kvm,
+              'available_memory_at_least_6_gib': memory_kib >= 6 * 1024 * 1024,
+              'workspace_disk_at_least_20_gib': shutil.disk_usage(os.getcwd()).free >= 20 * 1024**3,
+              'java_installed': shutil.which('java') is not None,
+              'android_sdk_configured': bool(sdk and os.path.isdir(sdk)),
+          }
+          print(json.dumps(result, sort_keys=True))
+          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as summary:
+              summary.write('### VPS Android prerequisites\n\n')
+              for name, ready in result.items():
+                  summary.write('- ' + name + ': ' + str(ready).lower() + '\n')
+          PY
