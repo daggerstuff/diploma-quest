@@ -1,0 +1,49 @@
+# diploma-quest-android
+
+## OVERVIEW
+Primary native client: single-activity Jetpack Compose, no WebView, speaking to the v3 API over HTTPS. Earned a file: 28 files, 42 symbols, the most UI churn, and platform rules the other clients do not have.
+
+## WHERE TO LOOK
+| Task | Location | Notes |
+|------|----------|-------|
+| App entry + tab screens | `app/src/main/java/com/diplomaquest/nativeapp/MainActivity.kt` | 536 lines; 6 tabs (5 for players) + configure/login |
+| State and actions | `app/src/main/java/com/diplomaquest/nativeapp/QuestViewModel.kt` | Compose `mutableStateOf`, `viewModelScope`, `working` guard |
+| HTTP, cookies, upload | `app/src/main/java/com/diplomaquest/nativeapp/QuestApi.kt` | `HttpURLConnection`, manual `Set-Cookie` parsing |
+| Encrypted session | `app/src/main/java/com/diplomaquest/nativeapp/SecureSessionStore.kt` | AES-GCM key in AndroidKeyStore |
+| Pre-login landing | `app/src/main/java/com/diplomaquest/nativeapp/GiftLanding.kt` | reads `app/src/main/assets/curriculum.json` |
+| Birthday UI | `app/src/main/java/com/diplomaquest/nativeapp/BirthdayScreen.kt` | `firstReveal` vs Game Master `preview` |
+| Static QA gate | `qa/check_android_sources.py` | 15 string/asset contracts |
+| Build config | `app/build.gradle.kts` | SDK 36/35/26, versionCode 5, versionName 0.3.2 |
+| Instrumentation tests | `app/src/androidTest/java/com/diplomaquest/nativeapp/` | 6 classes; no unit-test sources |
+
+## CONVENTIONS
+- One activity, private composables, `when (tab)` string routing. No Navigation library, Fragments, or XML layouts.
+- JSON via `org.json` (`JSONObject`/`JSONArray`), not kotlinx.serialization/Retrofit/Moshi.
+- No DI: `QuestApi` is constructed inside the ViewModel; `JSONObject` is used as Compose state.
+- Mutations: `api.action(...)` then `api.call("bootstrap")` to replace the whole state.
+- Server URL must be an HTTPS origin only (no path/query/userinfo/fragment); default `https://quest.pixelthis.app/`.
+- Shared UI primitives are file-level: `QuestCard`, `StatCard`, `Header`, `EllieMascot`. Colors are duplicated per file.
+- Tests are instrumentation-only. `:app:testDebugUnitTest` exists but has no tests; transport tests use MockWebServer + okhttp-tls.
+
+## ANTI-PATTERNS
+- Never write `vm.toast =` (private setter); call `vm.setNotice(...)`.
+- Never move CSV I/O off `Dispatchers.IO` or raise the 120 KB import cap.
+- Never replace `SystemClock.elapsedRealtime()` focus timing.
+- Never enable cleartext or Android backup; QA enforces `usesCleartextTraffic="false"` and `allowBackup="false"`.
+- Never reference retired `R.drawable.ellie_hero`; use `EllieMascot` with `drawable-nodpi/ellie_*.webp`.
+- Never treat the client focus timer as anti-abuse proof; the server does not verify elapsed time.
+- Keep the world-to-course-ID mapping in `MainActivity` and `GiftLanding.territory()` in sync; it is duplicated.
+
+## COMMANDS
+```bash
+python3 qa/check_android_sources.py
+gradle --no-daemon :app:testDebugUnitTest :app:assembleDebug
+gradle :app:connectedDebugAndroidTest      # emulator/device
+# no wrapper JAR/scripts committed; use Android Studio Gradle or CI setup-gradle 8.13
+```
+
+## NOTES
+- QA compares the six Ellie WebPs byte-for-byte with `diploma-quest-v3/public/art/` and validates RIFF lengths; regenerate both sides together.
+- `app/src/main/assets/curriculum.json` currently matches `diploma-quest-v3/curriculum.json`; re-copy after curriculum edits.
+- CI: root `.github/workflows/android-debug.yml` runs the QA script and `assembleDebug`; `.github/workflows/android-emulator.yml` runs API 35 instrumentation; `.github/workflows/android-publish.yml` requires an exact-commit emulator pass.
+- `DEFAULT_SERVER` is preconfigured to production; `configure()` rejects anything non-HTTPS.
