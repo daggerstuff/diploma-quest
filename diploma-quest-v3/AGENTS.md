@@ -6,8 +6,8 @@ Node 22 server + SQLite ledger + dependency-free vanilla-JS/CSS web client; the 
 ## WHERE TO LOOK
 | Task | Location | Notes |
 |------|----------|-------|
-| HTTP routing, auth, economy, static | `server.mjs` | `route()` at line 96; API chain lines 97-152 |
-| SQLite schema (15 tables) | `server.mjs:18-34` | `node:sqlite` `DatabaseSync`, no migrations |
+| HTTP routing, auth, economy, static | `server.mjs` | `route()`; API chain, then static branches |
+| SQLite schema (15 tables) | `server.mjs` schema block | `node:sqlite` `DatabaseSync`, no migrations |
 | Birthday policy | `birthday.mjs` | pure `birthdayStatus()`; injected instant |
 | Web screens | `public/app.js` | `render()` switch on `screen`; `esc()` for HTML |
 | Landing page | `public/landing.html` + `public/landing.js` | external module; CSP blocks inline scripts |
@@ -26,6 +26,8 @@ Node 22 server + SQLite ledger + dependency-free vanilla-JS/CSS web client; the 
 - HTML documents and static assets carry the same CSP (`script-src 'self'`, `style-src 'self' 'unsafe-inline'` for dynamic progress widths, `img-src 'self' data:`); JSON/evidence responses use `default-src 'none'`.
 - Web client renders with `innerHTML` and `esc()`, keeps one `model` from `/api/bootstrap`, and re-renders after each `action()`.
 - Tests set `DQ_TEST=1` and a temp `DQ_DATA_DIR`; `npm test` runs only `tests/*.test.mjs`.
+- `/api/bootstrap` and `/api/state` carry server-computed `week` and `today`; the web client must use them, never the device clock.
+- Evidence files are SHA-256 verified on review and download; tampering returns 409.
 
 ## ANTI-PATTERNS
 - Never expose this server as-is; the README's hardening list (TLS, rate limiting, backups, migrations, managed DB) is a precondition for public use.

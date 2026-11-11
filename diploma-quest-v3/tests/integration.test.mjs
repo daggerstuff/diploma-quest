@@ -60,6 +60,10 @@ test('end-to-end authorization, ledger, deduplication, and evidence',async t=>{
   assert.equal((await req('POST','onboarding/complete',{},'player')).status,200);
   assert.equal((await req('POST','onboarding/complete',{},'player')).status,200);
   assert.equal((await req('GET','state',undefined,'player')).body.onboardingComplete,true);
+  const clockState=(await req('GET','state',undefined,'player')).body;
+  assert.match(clockState.week,/^\d{4}-\d{2}-\d{2}$/);
+  assert.equal(new Date(clockState.week+'T12:00:00Z').getUTCDay(),1,'week starts on Monday');
+  assert.equal(clockState.today,new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date()));
   assert.equal((await req('GET','admin/status')).body.player.onboardingComplete,true);
   assert.equal((await req('POST','fund',{},'player')).status,403);
   assert.equal((await req('POST','focus',{})).status,403);
@@ -81,6 +85,14 @@ test('end-to-end authorization, ledger, deduplication, and evidence',async t=>{
   assert.equal((await req('POST','evidence/review',{id:metadataOnly,decision:'accept'},'player')).status,403);
   const png=Buffer.from('89504e470d0a1a0a'+('00'.repeat(100)),'hex').toString('base64');
   const upload=await req('POST','evidence',{course_id:'HS002',status:'completed',grade:'90%',source:'portal_screenshot',file:png},'player');assert.equal(upload.status,201);
+  const evFiles=fs.readdirSync(path.join(tmp,'evidence'));assert.equal(evFiles.length,1);
+  const evPath=path.join(tmp,'evidence',evFiles[0]);const evOriginal=fs.readFileSync(evPath);
+  fs.appendFileSync(evPath,Buffer.from([0]));
+  assert.equal((await req('POST','evidence/review',{id:upload.body.id,decision:'accept'})).status,409,'tampered evidence is rejected');
+  assert.equal((await fetch(`${base}/api/evidence/${upload.body.id}/file`,{headers:{Cookie:cookies.master}})).status,409,'tampered download is refused');
+  fs.writeFileSync(evPath,evOriginal);
+  const proof=await fetch(`${base}/api/evidence/${upload.body.id}/file`,{headers:{Cookie:cookies.master}});
+  assert.equal(proof.status,200);assert.match(proof.headers.get('content-type'),/image\/png/);
   assert.equal((await req('POST','evidence/review',{id:upload.body.id,decision:'accept'})).status,200);
   assert.equal((await req('POST','evidence/review',{id:upload.body.id,decision:'accept'})).status,409);
   const progress=(await req('GET','state',undefined,'player')).body;assert.equal(progress.player.credits,0.5);assert.equal(progress.player.xp,550);
