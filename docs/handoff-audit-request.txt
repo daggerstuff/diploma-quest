@@ -3,3 +3,5 @@ November 10, 2026: continue the handoff checklist. Read existing backup metadata
 Continue: inspect archive readability without changing or exporting live data.
 
 Inspect static backup/restore helper capability names without exposing source literals or credentials.
+
+Inspect effective maintenance sudo policy and existing signing tools before requesting operator changes.
