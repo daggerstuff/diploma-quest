@@ -1,0 +1,21 @@
+name: Restore CLI capability check
+on:
+  workflow_dispatch:
+  push:
+    branches: [master]
+    paths: ['.github/workflows/restore-capability.yml']
+permissions:
+  contents: read
+jobs:
+  capability:
+    runs-on: [self-hosted, linux, x64, diploma-quest-deploy]
+    timeout-minutes: 3
+    steps:
+      - name: Report only help availability and restore-command advertisement
+        run: |
+          python3 - <<'PY'
+          import subprocess,re,json
+          result=subprocess.run(['sudo','-n','/usr/bin/python3','/opt/dq/bin/dq-ops.py','--help'],capture_output=True,text=True,timeout=20)
+          advertised=bool(re.search(r'\b(?:restore[_-](?:check|verify)|verify[_-]backup)\b',result.stdout))
+          print(json.dumps({'help_exit_code':result.returncode,'restore_help_advertised':advertised,'raw_output_disclosed':False}))
+          PY
