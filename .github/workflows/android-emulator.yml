@@ -40,6 +40,11 @@ jobs:
           arch: x86_64
           target: google_apis
           profile: pixel_6
+          # The pixel_6 profile defaults to a ~7.4 GB userdata image and the
+          # hosted runner has ~7.3 GB free after the Gradle build, which aborts
+          # AVD creation with "Not enough space to create userdata partition".
+          # 4 GB is ample for this app and removes the knife-edge.
+          disk-size: 4096M
           disable-animations: true
           script: |
             gradle -p diploma-quest-android --no-daemon :app:connectedDebugAndroidTest
