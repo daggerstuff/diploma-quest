@@ -3,7 +3,7 @@
 **Status:** source/configuration prepared. Xcode build, signing, App Store Connect upload, and TestFlight invite require a Mac and the owner's Apple Developer team; none has been performed here.
 
 1. Open `DiplomaQuest.xcodeproj` using a recent Xcode version supported by App Store Connect (verify Apple's current minimum).
-2. In Signing & Capabilities, select your Apple team and choose a unique owned Bundle Identifier. Do not use the placeholder `com.example.diplomaquest`.
+2. In Signing & Capabilities, select your Apple team and replace the committed `com.diplomaquest.app` with a bundle identifier your team owns. Rerunning `create_project.py` restores the committed identifier.
 3. Set `DEVELOPMENT_TEAM` and `BUNDLE_ID` and run `release/archive.sh` on macOS, or use Xcode Product > Archive.
 4. Check Release build and real device network connectivity against an HTTPS-hosted, secured API.
 5. Use Xcode Organizer > Distribute App > App Store Connect > Upload. Complete privacy, export compliance and beta metadata.
