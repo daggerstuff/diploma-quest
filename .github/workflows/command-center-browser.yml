@@ -15,11 +15,11 @@ permissions:
   contents: read
 jobs:
   ui-smoke:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: '22'
       - name: Install browser test dependency
@@ -38,7 +38,7 @@ jobs:
         run: |
           node tests/command-center.browser.mjs
           node tests/birthday.browser.mjs
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         if: always()
         with:
           name: command-center-desktop-and-mobile
