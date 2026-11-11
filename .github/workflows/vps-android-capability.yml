@@ -11,33 +11,127 @@ jobs:
     runs-on: [self-hosted, linux, x64, diploma-quest-deploy]
     timeout-minutes: 3
     steps:
-      - name: Check Android prerequisites without changing the VPS
+      - name: Diagnose Android emulator prerequisites without changing the VPS
         shell: bash
         run: |
           python3 - <<'PY'
-          import fcntl, json, os, shutil
-          kvm = False
+          import errno, fcntl, glob, json, os, pwd, shutil
+
+          KVM_GET_API_VERSION = 0xAE00
+          KVM_MISC_MINOR = 232
+
+          def read(path):
+              try:
+                  with open(path) as source:
+                      return source.read().strip()
+              except OSError:
+                  return ''
+
+          flags = set()
+          vendor = ''
+          for line in read('/proc/cpuinfo').splitlines():
+              if line.startswith('flags'):
+                  flags = set(line.split(':', 1)[1].split())
+              elif line.startswith('vendor_id'):
+                  vendor = line.split(':', 1)[1].strip()
+
+          release = os.uname().release
+          module_files = sorted(os.path.basename(path) for path in glob.glob(
+              '/lib/modules/%s/kernel/arch/x86/kvm/*' % release))
+          kvm_module_loaded = os.path.exists('/sys/module/kvm')
+          kvm_amd_loaded = os.path.exists('/sys/module/kvm_amd')
+          kvm_intel_loaded = os.path.exists('/sys/module/kvm_intel')
+          # /sys/dev/char/10:232 is namespace independent: it exists once the kvm
+          # module registers its misc device, even when /dev/kvm is hidden from
+          # this service by device policy or a missing udev node.
+          host_kvm_chardev = os.path.exists('/sys/dev/char/10:%d' % KVM_MISC_MINOR)
+          dev_kvm = os.path.exists('/dev/kvm')
+          device_mode = ''
+          device_group = ''
+          if dev_kvm:
+              info = os.stat('/dev/kvm')
+              device_mode = oct(info.st_mode & 0o777)
+              try:
+                  device_group = pwd.getpwuid(info.st_gid).pw_name
+              except KeyError:
+                  device_group = str(info.st_gid)
+
+          api_version = None
+          ioctl_error = ''
           try:
               with open('/dev/kvm', 'r+b', buffering=0) as device:
-                  kvm = fcntl.ioctl(device, 0xAE00, 0) == 12
-          except OSError:
-              pass
+                  api_version = fcntl.ioctl(device, KVM_GET_API_VERSION, 0)
+          except OSError as exc:
+              ioctl_error = '%s %s' % (
+                  errno.errorcode.get(exc.errno, str(exc.errno)), exc.strerror or '')
+
+          user = pwd.getpwuid(os.getuid()).pw_name
+          groups = []
+          for gid in os.getgroups():
+              try:
+                  groups.append(pwd.getpwuid(gid).pw_name)
+              except KeyError:
+                  groups.append(str(gid))
+
           memory_kib = 0
-          with open('/proc/meminfo') as source:
-              for line in source:
-                  if line.startswith('MemAvailable:'):
-                      memory_kib = int(line.split()[1])
+          for line in read('/proc/meminfo').splitlines():
+              if line.startswith('MemAvailable:'):
+                  memory_kib = int(line.split()[1])
+
           sdk = os.environ.get('ANDROID_HOME') or os.environ.get('ANDROID_SDK_ROOT') or ''
+
+          if api_version == 12:
+              blocker = 'none'
+          elif not flags & {'svm', 'vmx'}:
+              blocker = 'cpu_virtualization_extensions_not_exposed'
+          elif not kvm_module_loaded:
+              blocker = 'kvm_module_not_loaded'
+          elif not host_kvm_chardev:
+              blocker = 'kvm_module_loaded_without_char_device'
+          elif not dev_kvm:
+              blocker = 'device_node_missing'
+          elif ioctl_error.startswith(('EPERM', 'EACCES')):
+              blocker = 'device_permission_denied'
+          else:
+              blocker = 'kvm_unavailable'
+
           result = {
-              'kvm_accessible_and_supported': kvm,
+              'kvm_accessible_and_supported': api_version == 12,
               'available_memory_at_least_6_gib': memory_kib >= 6 * 1024 * 1024,
               'workspace_disk_at_least_20_gib': shutil.disk_usage(os.getcwd()).free >= 20 * 1024**3,
               'java_installed': shutil.which('java') is not None,
               'android_sdk_configured': bool(sdk and os.path.isdir(sdk)),
+              'blocker': blocker,
+              'kvm_api_version': api_version,
+              'kvm_ioctl_error': ioctl_error,
+              'cpu_vendor': vendor,
+              'cpu_has_svm': 'svm' in flags,
+              'cpu_has_vmx': 'vmx' in flags,
+              'cpu_has_hypervisor_flag': 'hypervisor' in flags,
+              'kernel_release': release,
+              'kvm_module_loaded': kvm_module_loaded,
+              'kvm_amd_loaded': kvm_amd_loaded,
+              'kvm_intel_loaded': kvm_intel_loaded,
+              'kvm_module_files_present': module_files,
+              'host_kvm_char_device_registered': host_kvm_chardev,
+              'dev_kvm_present': dev_kvm,
+              'dev_kvm_mode': device_mode,
+              'dev_kvm_group': device_group,
+              'runner_user': user,
+              'runner_groups': groups,
           }
-          print(json.dumps(result, sort_keys=True))
+          print(json.dumps(result, indent=2, sort_keys=True))
           with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as summary:
               summary.write('### VPS Android prerequisites\n\n')
-              for name, ready in result.items():
-                  summary.write('- ' + name + ': ' + str(ready).lower() + '\n')
+              summary.write('Blocker: `%s`\n\n' % blocker)
+              for name in ('kvm_accessible_and_supported', 'available_memory_at_least_6_gib',
+                           'workspace_disk_at_least_20_gib', 'java_installed',
+                           'android_sdk_configured'):
+                  summary.write('- ' + name + ': ' + str(result[name]).lower() + '\n')
+              summary.write('\n#### KVM diagnosis\n\n')
+              for name in ('cpu_vendor', 'cpu_has_svm', 'cpu_has_vmx', 'kernel_release',
+                           'kvm_module_loaded', 'host_kvm_char_device_registered',
+                           'dev_kvm_present', 'dev_kvm_mode', 'dev_kvm_group',
+                           'runner_user', 'runner_groups'):
+                  summary.write('- ' + name + ': `' + str(result[name]) + '`\n')
           PY
