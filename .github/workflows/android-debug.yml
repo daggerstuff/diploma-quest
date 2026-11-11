@@ -34,7 +34,7 @@ jobs:
         run: gradle --no-daemon :app:testDebugUnitTest :app:assembleDebug
       - uses: actions/upload-artifact@v4
         with:
-          name: diploma-quest-android-debug
+          name: ${{ github.event_name == 'pull_request' && 'diploma-quest-android-pr' || 'diploma-quest-android-debug' }}
           path: diploma-quest-android/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 7
