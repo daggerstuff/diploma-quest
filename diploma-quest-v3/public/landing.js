@@ -1,0 +1,11 @@
+import {icon} from '/icons.js';
+const mark=document.getElementById('landing-emblem');
+if(mark)mark.innerHTML=icon('elephantbow');
+const ios=document.getElementById('badge-art-ios'),android=document.getElementById('badge-art-play');
+if(ios)ios.innerHTML=icon('apple');
+if(android)android.innerHTML=icon('playstore');
+const ua=navigator.userAgent||'';
+const isIOS=/iPhone|iPad|iPod/i.test(ua);
+const isAndroid=/Android/i.test(ua);
+if(isAndroid)document.getElementById('badge-play')?.classList.add('mine');
+if(isIOS)document.getElementById('badge-ios')?.classList.add('mine');

@@ -22,6 +22,18 @@ test('end-to-end authorization, ledger, deduplication, and evidence',async t=>{
   assert.equal(introAsset.status,200);
   assert.match(introAsset.headers.get('content-type'),/text\/javascript/);
   assert.match(await introAsset.text(),/renderIntro/);
+  const landingDoc=await fetch(base+'/');
+  assert.equal(landingDoc.status,200);
+  const landingCsp=landingDoc.headers.get('content-security-policy')||'';
+  assert.match(landingCsp,/script-src 'self'/);
+  assert.match(landingCsp,/frame-ancestors 'none'/);
+  const landingHtml=await landingDoc.text();
+  assert.match(landingHtml,/<script type="module" src="\/landing\.js"><\/script>/);
+  assert.doesNotMatch(landingHtml,/<script(?![^>]*\bsrc=)/i,'landing page has no inline script');
+  const landingScript=await fetch(base+'/landing.js');
+  assert.equal(landingScript.status,200);
+  assert.match(landingScript.headers.get('content-type'),/text\/javascript/);
+  assert.match(await landingScript.text(),/icons\.js/);
   for (const asset of ['adventure-study.svg','reward-vault.svg']) {
     const response=await fetch(base+'/art/'+asset);
     assert.equal(response.status,200,'public artwork is served');
