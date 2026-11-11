@@ -3,6 +3,7 @@
 This checklist supersedes historical status statements below. Checked items have evidence; unchecked items remain work to do. The original requirements are preserved below.
 
 ### Repository and production
+- [x] Check VPS Android prerequisites without changing the host: run 43051636867. At least 20 GiB disk and 6 GiB available memory passed. KVM API access failed; Java and Android SDK are absent. Emulator migration remains blocked until KVM is exposed to the runner and tooling is provisioned. No emulator jobs were moved to production.
 - [x] Migrate affected GitHub Actions from Node 20 to Node 24 action releases: checkout v5, setup-java v5, setup-node v5, upload-artifact v6, setup-gradle v5. Pin all eight GitHub-hosted workflows to ubuntu-24.04; preserve Node 22 application runtime and self-hosted VPS runner labels. Commit f7c7266147931368357246386c1928c3f84a0b4d.
 - [x] Verify migrated signed release succeeds with the original production signing certificate and zero GitHub annotations: run 42970944347. Backend integration 42970944350, web integrity 42970944280 and browser regression 42970944259 also passed.
 - [ ] Complete migrated Android debug/emulator verification (runs 42970944370 / 42970944408).
