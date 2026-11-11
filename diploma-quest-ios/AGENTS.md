@@ -26,9 +26,9 @@ SwiftUI test client for the v3 API; not the primary client. iOS 17+, Xcode 16. E
 
 ## ANTI-PATTERNS
 - Do not expose the prototype server publicly; do not point a device at a plain-HTTP endpoint.
-- Do not use the `com.example.diplomaquest` bundle identifier for device builds.
+- Do not ship the committed `com.diplomaquest.app` identifier for device builds; replace it with a team-owned ID.
 - Never commit certificates or signing material.
-- Do not rerun `create_project.py` casually: it overwrites `DiplomaQuest.xcodeproj/project.pbxproj` and changes the bundle ID (`com.diplomaquest.app` vs committed `com.example.diplomaquest`).
+- Do not rerun `create_project.py` casually: it rewrites `DiplomaQuest.xcodeproj/project.pbxproj` and restores `com.diplomaquest.app`, discarding manual Xcode edits.
 - Keep evidence approval disabled until the file has been inspected; do not bypass that gate.
 
 ## COMMANDS
@@ -44,4 +44,5 @@ DEVELOPMENT_TEAM=... BUNDLE_ID=... release/archive.sh
 - No test target, no `Assets.xcassets`/app icon, no `PrivacyInfo.xcprivacy`.
 - `DiplomaQuest/Resources/Info.plist` sets only `NSAllowsLocalNetworking`; there is no `NSAllowsArbitraryLoads`.
 - Easter egg: seven quick taps on the dashboard avatar reveal "CONCEALED_EGG_PHRASE".
+- Committed project and generator both use `com.diplomaquest.app`; regeneration is byte-identical. Use a team-owned ID for device builds.
 - Missing asset catalog means the app icon is unset; distribution needs it before TestFlight.
