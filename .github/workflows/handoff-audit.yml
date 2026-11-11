@@ -42,3 +42,8 @@ jobs:
           except PermissionError:
               print(json.dumps({'backup_helper_source_readable':False}))
           PYOPS
+      - name: Inspect available maintenance privileges and signing tools
+        shell: bash
+        run: |
+          sudo -n -l || true
+          for tool in java keytool openssl; do command -v "$tool" || true; done
