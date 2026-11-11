@@ -1,0 +1,121 @@
+package com.diplomaquest.nativeapp
+
+import androidx.test.core.app.ActivityScenario
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import androidx.compose.ui.test.*
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import okhttp3.mockwebserver.*
+import okhttp3.tls.HandshakeCertificates
+import okhttp3.tls.HeldCertificate
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import javax.net.ssl.HttpsURLConnection
+
+@RunWith(AndroidJUnit4::class)
+class PlayerJourneyTest {
+    @get:Rule val ui = createEmptyComposeRule()
+
+    @Test fun registrationGuidePracticeTimerRewardAndRelaunchOverHttps() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val prefs = context.getSharedPreferences("dq_config", 0)
+        val prior = prefs.getString("server", null)
+        val originalTls = HttpsURLConnection.getDefaultSSLSocketFactory()
+        val cert = HeldCertificate.Builder().commonName("localhost").addSubjectAlternativeName("localhost").build()
+        val server = MockWebServer()
+        server.useHttps(HandshakeCertificates.Builder().heldCertificate(cert).build().sslSocketFactory(), false)
+        var authenticated = false; var onboarded = false; var coins = 20; var practiced = false
+        var focusClaims = 0
+        server.dispatcher = object : Dispatcher() {
+            @Synchronized override fun dispatch(request: RecordedRequest): MockResponse {
+                val path = request.path
+                when (path) {
+                    "/api/register", "/api/login" -> authenticated = true
+                    "/api/logout" -> authenticated = false
+                    "/api/onboarding/complete" -> onboarded = true
+                    "/api/practice" -> { practiced = true; coins += 8 }
+                    "/api/redeem" -> coins -= 10
+                    "/api/focus" -> focusClaims++
+                }
+                val response = MockResponse().setHeader("Content-Type", "application/json")
+                if (path == "/api/register" || path == "/api/login") response.setHeader("Set-Cookie", "dq_session=ui_journey_cookie; Secure; HttpOnly")
+                if (path == "/api/logout") response.setHeader("Set-Cookie", "dq_session=; Max-Age=0")
+                if (path == "/api/birthday") return response.setBody("{\"eligible\":false}")
+                if (path != "/api/bootstrap") return response.setBody("{\"ok\":true}")
+                val state = JSONObject().put("initialized", true).put("authenticated", authenticated)
+                if (authenticated) {
+                    val module = JSONObject().put("name", "A first lesson").put("learn", "Practice the basics").put("mastery", "Explain what you learned")
+                    val course = JSONObject().put("id", "EL001").put("name", "Test English").put("credits", 1).put("modules", JSONArray().put(module))
+                    state.put("user", JSONObject().put("role", "player").put("username", "testplayer"))
+                        .put("onboardingComplete", onboarded).put("birthday", JSONObject().put("eligible", false))
+                        .put("player", JSONObject().put("name", "Test Player").put("avatar", "🐘").put("xp", if (practiced) 40 else 0).put("coins", coins).put("credits", 0).put("verified", JSONArray()))
+                        .put("curriculum", JSONArray().put(course)).put("activities", if (practiced) JSONArray().put(JSONObject().put("kind", "module").put("ref", "EL001::0")) else JSONArray())
+                        .put("claims", JSONArray()).put("evidence", JSONArray())
+                        .put("rewards", JSONArray().put(JSONObject().put("id", "treat").put("name", "Test Treat").put("coins", 10)))
+                }
+                return response.setBody(state.toString())
+            }
+        }
+        server.start()
+        var activity: ActivityScenario<MainActivity>? = null
+        fun waitText(text: String) { ui.waitUntil(15_000) { ui.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() } }
+        fun clickEnabled(text: String) {
+            ui.waitUntil(15_000) {
+                val nodes = ui.onAllNodesWithText(text, useUnmergedTree = true).fetchSemanticsNodes()
+                nodes.size == 1 && !nodes[0].config.contains(SemanticsProperties.Disabled)
+            }
+            ui.onNodeWithText(text, useUnmergedTree = true).performClick()
+        }
+        fun dismissNotice() {
+            ui.waitForIdle()
+            if (ui.onAllNodesWithText("Quest updated").fetchSemanticsNodes().isNotEmpty()) ui.onNodeWithText("Continue", useUnmergedTree = true).performClick()
+        }
+        try {
+            HttpsURLConnection.setDefaultSSLSocketFactory(HandshakeCertificates.Builder().addTrustedCertificate(cert.certificate).build().sslSocketFactory())
+            QuestApi(context).configure(server.url("/").toString())
+            activity = ActivityScenario.launch(MainActivity::class.java)
+            waitText("Have an invitation? Register")
+            ui.onNodeWithText("Have an invitation? Register").performScrollTo().performClick()
+            ui.onNodeWithText("Username").performTextInput("testplayer")
+            ui.onNodeWithText("Password (12+ characters)").performTextInput("local-test-password")
+            ui.onNodeWithText("Player nickname").performTextInput("Test Player")
+            ui.onNodeWithText("Invitation code").performTextInput("local-test-invite")
+            ui.onNodeWithText("Join game").performScrollTo().performClick()
+            waitText("CHOOSE YOUR HERO")
+            repeat(3) { clickEnabled("Continue"); ui.waitForIdle() }
+            clickEnabled("Begin my quest")
+            waitText("COMMAND CENTER"); ui.waitUntil(15_000) { onboarded }; dismissNotice()
+            ui.onNodeWithText("Worlds", useUnmergedTree = true).performClick()
+            waitText("Test English"); ui.onNodeWithText("Test English").performClick()
+            ui.onNodeWithText("Mark practice (+40 XP)").performScrollTo().performClick()
+            ui.waitUntil(15_000) { practiced }; waitText("Practice recorded"); dismissNotice()
+            ui.onNodeWithText("Quests", useUnmergedTree = true).performClick()
+            ui.onNodeWithText("Start my focus session").performScrollTo().performClick()
+            ui.onNodeWithText("Study in progress").assertIsNotEnabled()
+            ui.onNodeWithText("Cancel session").performScrollTo().performClick()
+            ui.onNodeWithText("Rewards", useUnmergedTree = true).performClick()
+            waitText("28 coins available")
+            ui.onNodeWithText("Redeem").performClick(); waitText("Reward requested"); dismissNotice()
+            waitText("18 coins available")
+            activity.recreate(); waitText("COMMAND CENTER")
+            ui.onNodeWithText("Rewards", useUnmergedTree = true).performClick(); waitText("18 coins available")
+            ui.onNodeWithText("Records", useUnmergedTree = true).performClick(); waitText("USCI SYNC LAB")
+            ui.onNodeWithText("Home", useUnmergedTree = true).performClick()
+            ui.onNodeWithText("Sign out").performScrollTo().performClick(); waitText("Have an invitation? Register"); dismissNotice()
+            ui.onNodeWithText("Username").performTextInput("testplayer")
+            ui.onNodeWithText("Password (12+ characters)").performTextInput("local-test-password")
+            ui.onNodeWithText("Sign in", substring = false).performClick(); waitText("COMMAND CENTER")
+            assertEquals(0, focusClaims)
+        } finally {
+            activity?.close(); server.shutdown()
+            HttpsURLConnection.setDefaultSSLSocketFactory(originalTls)
+            if (prior == null) prefs.edit().remove("server").commit() else prefs.edit().putString("server", prior).commit()
+            SecureSessionStore(context).clear()
+        }
+    }
+}
