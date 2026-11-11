@@ -10,6 +10,7 @@ Node 22 server + SQLite ledger + dependency-free vanilla-JS/CSS web client; the 
 | SQLite schema (15 tables) | `server.mjs:18-34` | `node:sqlite` `DatabaseSync`, no migrations |
 | Birthday policy | `birthday.mjs` | pure `birthdayStatus()`; injected instant |
 | Web screens | `public/app.js` | `render()` switch on `screen`; `esc()` for HTML |
+| Landing page | `public/landing.html` + `public/landing.js` | external module; CSP blocks inline scripts |
 | Mascot/icons/crests | `public/icons.js` | inline SVG; Ellie via `<img>` WebP |
 | Intro walkthrough | `public/intro.js` | slides + `renderIntro` |
 | Styles | `public/style.css` | hand-rolled, 1338 lines |
@@ -22,7 +23,7 @@ Node 22 server + SQLite ledger + dependency-free vanilla-JS/CSS web client; the 
 - Every reward mutation runs inside `tx()` (`BEGIN IMMEDIATE`); ledger and activity rows are written together, never separately.
 - Auth: scrypt password hashes, SHA-256 session hashes, `dq_session` cookie; `forbidCrossSite` checks Origin against Host; auth endpoints are throttled.
 - Static serving is an explicit allowlist: exact filenames plus `/fonts/`, `/apk/`, `/art/` URL prefixes, each regex-validated. A new asset type needs a new branch.
-- Static asset responses carry the full CSP (`script-src 'self'`, `style-src 'self'`, `img-src 'self' data:`); JSON/evidence responses carry `default-src 'none'`; HTML documents set only Content-Type and Cache-Control.
+- HTML documents and static assets carry the same CSP (`script-src 'self'`, `style-src 'self' 'unsafe-inline'` for dynamic progress widths, `img-src 'self' data:`); JSON/evidence responses use `default-src 'none'`.
 - Web client renders with `innerHTML` and `esc()`, keeps one `model` from `/api/bootstrap`, and re-renders after each `action()`.
 - Tests set `DQ_TEST=1` and a temp `DQ_DATA_DIR`; `npm test` runs only `tests/*.test.mjs`.
 
@@ -32,6 +33,7 @@ Node 22 server + SQLite ledger + dependency-free vanilla-JS/CSS web client; the 
 - Never grant authoritative credit from CSV imports. Staged rows are pending until the Game Master reviews evidence.
 - Never import v2.1 browser localStorage; v3 starts a fresh database and keeps v2.1 backups separate.
 - Never add a CDN or remote font; all assets are self-hosted and the UI has no build step.
+- Never add an inline `<script>`; `script-src 'self'` blocks it. Put browser code in a module file and add the path to the static allowlist.
 - Do not delete or rewrite `data/` in tests; always point `DQ_DATA_DIR` at a temp directory.
 
 ## COMMANDS
@@ -46,5 +48,5 @@ CHROME_PATH=/path/to/chrome node tests/command-center.browser.mjs
 ## NOTES
 - Env: `PORT` (3000), `HOST` (127.0.0.1), `DQ_DATA_DIR`, `DQ_SECURE_COOKIE=1`, `DQ_TEST=1` (skip listen).
 - Runtime data lives in `data/quest.sqlite` and `data/evidence/` (created at runtime); both are gitignored.
-- HTML document responses carry no CSP (only static assets and JSON/evidence do), which is why `landing.html`'s inline module script runs. `PRODUCT.md`'s page-CSP claim is true only for assets.
+- The landing page loads `public/landing.js`; any new top-level browser script needs a static-allowlist entry in `server.mjs`.
 - `curriculum.json` is copied to `diploma-quest-android/app/src/main/assets/`; keep the copies identical when editing.

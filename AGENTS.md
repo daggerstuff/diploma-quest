@@ -98,6 +98,7 @@ cd diploma-quest-ios && python3 create_project.py && open DiplomaQuest.xcodeproj
 - CI: backend integration (`node --check` + `npm test`), web UI integrity, browser regression, Android debug + emulator smoke, signed release, VPS deploy/health/maintenance. Only root `.github/workflows` runs; the nested `diploma-quest-android/.github` workflow is dead.
 - VPS deploy runs on the self-hosted `diploma-quest-deploy` runner; `dq-deploy` requires `production` environment approval. Domain: `quest.pixelthis.app`.
 - Android: default server `https://quest.pixelthis.app/`, minSdk 26, target 35, compile 36, JDK 17, Gradle 8.13, versionCode 5.
-- iOS bundle-ID drift: committed `diploma-quest-ios/DiplomaQuest.xcodeproj/project.pbxproj` says `com.example.diplomaquest`; `diploma-quest-ios/create_project.py` emits `com.diplomaquest.app` and rewrites the project.
+- iOS identity: committed `diploma-quest-ios/DiplomaQuest.xcodeproj/project.pbxproj` and `diploma-quest-ios/create_project.py` both use `com.diplomaquest.app`; regeneration is byte-identical. Replace it with a team-owned ID for device builds.
+- Web CSP is shared by HTML documents and static assets (`script-src 'self'`); the landing page script is external at `diploma-quest-v3/public/landing.js`.
 - Curriculum: 28 entries / 170 modules / 24 credits. Android bundles a copy at `diploma-quest-android/app/src/main/assets/curriculum.json`; iOS fetches it from the API.
 - Public APK at `/apk/diploma-quest-latest.apk` can lag CI; check `dq-maintenance` `refresh_apk` logs before claiming freshness.
