@@ -120,7 +120,10 @@ if [ ! -d "/home/dq-android/.android/avd/dq-ci.avd" ]; then
   log "creating dq-ci AVD"
   sudo -H -u dq-android env ANDROID_HOME="$SDK" ANDROID_SDK_ROOT="$SDK" \
     PATH="$PATH" bash -c \
-    "echo no | avdmanager create avd -n dq-ci -k '${SYSTEM_IMAGE}' -d pixel_6 --force" >/dev/null
+    "echo no | avdmanager create avd -n dq-ci -k '${SYSTEM_IMAGE}' -d pixel_6 --force && \
+     sed -i 's/disk.dataPartition.size=.*/disk.dataPartition.size=4096M/' /home/dq-android/.android/avd/dq-ci.avd/config.ini && \
+     sed -i 's/hw.ramSize=.*/hw.ramSize=3072M/' /home/dq-android/.android/avd/dq-ci.avd/config.ini && \
+     sed -i 's/vm.heapSize=.*/vm.heapSize=512M/' /home/dq-android/.android/avd/dq-ci.avd/config.ini" >/dev/null
 fi
 chown -R dq-android:dq-android "$SDK" /home/dq-android/.android 2>/dev/null || true
 

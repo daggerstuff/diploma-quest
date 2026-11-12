@@ -58,6 +58,9 @@ jobs:
           echo "ANDROID_SERIAL=emulator-$PORT" >> "$GITHUB_ENV"
           if ! avdmanager list avd -c | grep -qx "$AVD"; then
             echo no | avdmanager create avd -n "$AVD" -k 'system-images;android-37.0;google_apis;x86_64' -d pixel_6 --force
+            sed -i 's/disk.dataPartition.size=.*/disk.dataPartition.size=4096M/' "$HOME/.android/avd/$AVD.avd/config.ini" || true
+            sed -i 's/hw.ramSize=.*/hw.ramSize=3072M/' "$HOME/.android/avd/$AVD.avd/config.ini" || true
+            sed -i 's/vm.heapSize=.*/vm.heapSize=512M/' "$HOME/.android/avd/$AVD.avd/config.ini" || true
           fi
           nohup emulator -avd "$AVD" -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -no-metrics -cores 2 -port "$PORT" > "$RUNNER_TEMP/emulator.log" 2>&1 &
           echo $! > "$RUNNER_TEMP/emulator.pid"
@@ -90,5 +93,9 @@ jobs:
             rm -f "$RUNNER_TEMP/emulator.pid"
           fi
           sleep 2
+          # Match only this run's AVD so a cancelled job cannot leave QEMU behind
+          # and cannot kill another emulator on the same host.
+          pkill -f "emulator -avd ${AVD:-none}" 2>/dev/null || true
+          pkill -f "qemu-system-x86_64-headless -avd ${AVD:-none}" 2>/dev/null || true
           avdmanager delete avd -n "${AVD:-dq-ci}" 2>/dev/null || true
           true
