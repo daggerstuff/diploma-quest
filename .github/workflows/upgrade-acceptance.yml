@@ -1,0 +1,113 @@
+name: Signed cross-version upgrade acceptance
+on:
+  push:
+    branches: [master]
+    paths: ['deployment/upgrade-check-request.txt']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  release-install:
+    runs-on: [self-hosted, linux, x64, diploma-quest-android]
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+      - name: Download and verify the public production installer
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --location --max-time 120 https://quest.pixelthis.app/apk/diploma-quest-latest.apk -o "$RUNNER_TEMP/public-release.apk"
+          "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --verbose --print-certs "$RUNNER_TEMP/public-release.apk" > "$RUNNER_TEMP/public-signature.txt"
+          python3 - <<'PY'
+          import hashlib,json,os,pathlib,re
+          temp=pathlib.Path(os.environ['RUNNER_TEMP'])
+          expected=json.loads(pathlib.Path('deployment/android-signing-identity.json').read_text())['certificate_sha256']
+          # build-tools 37 prefixes this line with "V3.0 Signer: " instead of "Signer #1 ";
+          # collect every scheme's digest and require them all to match the pin.
+          actual={d.lower() for d in re.findall(r'certificate SHA-256 digest: ([0-9a-fA-F]{64})',(temp/'public-signature.txt').read_text())}
+          if actual != {expected}:
+              raise SystemExit('Public APK is not signed by the production certificate')
+          print('Public production signature verified')
+          print('APK SHA-256: '+hashlib.sha256((temp/'public-release.apk').read_bytes()).hexdigest())
+          PY
+      - name: Download preserved production-signed version 5
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import hashlib,io,json,os,pathlib,urllib.request,urllib.error,urllib.parse,zipfile
+          api='https://api.github.com/repos/daggerstuff/diploma-quest'
+          headers={'Authorization':'Bearer '+os.environ['GH_TOKEN'],'Accept':'application/vnd.github+json','User-Agent':'DiplomaQuestUpgradeCheck'}
+          with urllib.request.urlopen(urllib.request.Request(api+'/actions/runs/43191128022/artifacts',headers=headers),timeout=30) as response:
+              artifacts=[a for a in json.load(response)['artifacts'] if a['name']=='production-signed-version-5' and not a['expired']]
+          if len(artifacts)!=1:
+              raise SystemExit('The preserved version 5 artifact is unavailable')
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self,req,fp,code,msg,hdrs,newurl):
+                  return None
+          try:
+              urllib.request.build_opener(NoRedirect).open(urllib.request.Request(artifacts[0]['archive_download_url'],headers=headers),timeout=30)
+              raise SystemExit('Expected artifact download redirect')
+          except urllib.error.HTTPError as response:
+              if response.code!=302:
+                  raise
+              location=response.headers['Location']
+          if urllib.parse.urlparse(location).scheme!='https':
+              raise SystemExit('Artifact URL must use HTTPS')
+          with urllib.request.urlopen(location,timeout=60) as response:
+              data=response.read(100*1024*1024+1)
+          if len(data)>100*1024*1024:
+              raise SystemExit('Baseline archive exceeds size limit')
+          with zipfile.ZipFile(io.BytesIO(data)) as archive:
+              if archive.namelist()!=['baseline.apk'] or archive.infolist()[0].file_size>100*1024*1024:
+                  raise SystemExit('Unexpected baseline archive')
+              apk=archive.read('baseline.apk')
+          if hashlib.sha256(apk).hexdigest()!='f1973e37ea63ee22818ccabddf07fe2c3b2bfc987a95f4be2fe6d11131c7d3ba':
+              raise SystemExit('Baseline hash mismatch')
+          (pathlib.Path(os.environ['RUNNER_TEMP'])/'baseline.apk').write_bytes(apk)
+          print('Preserved production-signed version 5 hash verified')
+          PY
+      - name: Boot isolated test emulator
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -c /dev/kvm
+          AVD="dq-upgrade-$GITHUB_RUN_ID"
+          PORT=$((5554 + (GITHUB_RUN_ID % 60) * 2))
+          # GITHUB_ENV only affects later steps, so this step uses PORT directly.
+          export ANDROID_SERIAL="emulator-$PORT"
+          echo "AVD=$AVD" >> "$GITHUB_ENV"
+          echo "EMU_PORT=$PORT" >> "$GITHUB_ENV"
+          echo "ANDROID_SERIAL=emulator-$PORT" >> "$GITHUB_ENV"
+          if ! avdmanager list avd -c | grep -qx "$AVD"; then
+            echo no | avdmanager create avd -n "$AVD" -k 'system-images;android-35;google_apis;x86_64' -d pixel_6 --force
+            sed -i 's/disk.dataPartition.size=.*/disk.dataPartition.size=4096M/' "$HOME/.android/avd/$AVD.avd/config.ini" || true
+            sed -i 's/hw.ramSize=.*/hw.ramSize=3072M/' "$HOME/.android/avd/$AVD.avd/config.ini" || true
+            sed -i 's/vm.heapSize=.*/vm.heapSize=512M/' "$HOME/.android/avd/$AVD.avd/config.ini" || true
+          fi
+          nohup emulator -avd "$AVD" -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -no-metrics -cores 2 -port "$PORT" > "$RUNNER_TEMP/release-emulator.log" 2>&1 &
+          echo $! > "$RUNNER_TEMP/release-emulator.pid"
+          timeout 180 adb -s "emulator-$PORT" wait-for-device
+          timeout 900 bash -c "until [ \"\$(adb -s emulator-$PORT shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')\" = \"1\" ]; do sleep 5; done"
+          # boot_completed fires before the package service is usable; installing
+          # immediately fails with a broken pipe or DELETE_FAILED_INTERNAL_ERROR.
+          timeout 300 bash -c "until adb -s emulator-$PORT shell pm list packages >/dev/null 2>&1; do sleep 3; done"
+          sleep 10
+      - name: Verify actual version upgrade and saved server setting
+        run: |
+          python3 diploma-quest-android/qa/verify_release_upgrade.py "$RUNNER_TEMP/baseline.apk" "$RUNNER_TEMP/public-release.apk" | tee "$RUNNER_TEMP/upgrade-result.txt"
+          cat "$RUNNER_TEMP/upgrade-result.txt" >> "$GITHUB_STEP_SUMMARY"
+      - name: Clean up test emulator
+        if: always()
+        shell: bash
+        run: |
+          adb -s "emulator-${EMU_PORT:-5554}" uninstall com.diplomaquest.nativeapp 2>/dev/null || true
+          adb -s "emulator-${EMU_PORT:-5554}" emu kill 2>/dev/null || true
+          if [ -f "$RUNNER_TEMP/release-emulator.pid" ]; then kill "$(cat "$RUNNER_TEMP/release-emulator.pid")" 2>/dev/null || true; fi
+          sleep 2
+          pkill -f "emulator -avd ${AVD:-none}" 2>/dev/null || true
+          pkill -f "qemu-system-x86_64-headless -avd ${AVD:-none}" 2>/dev/null || true
+          avdmanager delete avd -n "${AVD:-dq-ci}" 2>/dev/null || true
+          rm -f "$RUNNER_TEMP/baseline.apk" "$RUNNER_TEMP/public-release.apk" "$RUNNER_TEMP/release-emulator.pid"
+

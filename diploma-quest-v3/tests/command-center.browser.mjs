@@ -137,7 +137,18 @@ try{
       assert.equal(await page.locator('.dq-celebration-ellie').getAttribute('data-ellie-state'),'celebrate');
       assert.ok((await page.locator('.dq-celebration-ellie .dq-ellie-character').evaluate(el=>getComputedStyle(el).backgroundImage)).includes('ellie-celebrate.webp'));
       assert.ok(await page.getByRole('img',{name:'Ellie celebrates your achievement'}).isVisible());
-      await page.getByRole('button',{name:'Continue adventure'}).click();
+      const continueButton=page.getByRole('button',{name:'Continue adventure'});
+      await continueButton.waitFor();
+      assert.ok(await continueButton.evaluate(el=>el===document.activeElement),'Celebration receives keyboard focus');
+      assert.equal(await page.locator('#app').evaluate(el=>el.inert),true,'Background is inert while celebrating');
+      await page.keyboard.press('Tab');
+      assert.ok(await continueButton.evaluate(el=>el===document.activeElement),'Tab stays in the dialog');
+      await page.keyboard.press('Shift+Tab');
+      assert.ok(await continueButton.evaluate(el=>el===document.activeElement),'Reverse Tab stays in the dialog');
+      await page.keyboard.press('Escape');
+      assert.equal(await page.getByRole('dialog',{name:'Quest complete!'}).count(),0,'Escape dismisses the celebration');
+      assert.equal(await page.locator('#app').evaluate(el=>el.inert),false,'Background is interactive again');
+      assert.ok(await page.locator('#app').evaluate(el=>el.contains(document.activeElement)),'Focus returns to the app');
     }
     assert.deepEqual(errors,[],`Runtime errors at ${viewport.width}`);
     await page.close();
@@ -148,4 +159,5 @@ try{
   server.kill();
   rmSync(data,{recursive:true,force:true});
 }
+
 
