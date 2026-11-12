@@ -85,11 +85,13 @@ class PlayerJourneyTest {
                 throw failure
             }
         }
-        fun clickEnabled(text: String) {
+        fun clickEnabled(text: String, scroll: Boolean = false) {
             ui.waitUntil(15_000) {
                 val nodes = ui.onAllNodesWithText(text).fetchSemanticsNodes()
                 nodes.size == 1 && !nodes[0].config.contains(SemanticsProperties.Disabled)
             }
+            if (scroll) ui.onNodeWithText(text).performScrollTo()
+            ui.waitUntil(15_000) { ui.onNodeWithText(text).isDisplayed() }
             ui.onNodeWithText(text).assertIsDisplayed().performClick()
         }
         fun dismissNotice() {
@@ -113,8 +115,15 @@ class PlayerJourneyTest {
                 input.hideSoftInputFromWindow(host.window.decorView.windowToken, 0)
                 host.currentFocus?.clearFocus()
             }
-            ui.onNodeWithText("Join game").performScrollTo()
-            clickEnabled("Join game")
+            ui.waitUntil(15_000) {
+                var keyboardVisible = true
+                activity.onActivity { host ->
+                    keyboardVisible = androidx.core.view.ViewCompat.getRootWindowInsets(host.window.decorView)
+                        ?.isVisible(androidx.core.view.WindowInsetsCompat.Type.ime()) == true
+                }
+                !keyboardVisible
+            }
+            clickEnabled("Join game", scroll = true)
             waitText("CHOOSE YOUR HERO")
             for (title in listOf("A LITTLE PROGRESS", "EVERY WIN COUNTS", "YOUR NEXT CHAPTER")) {
                 clickEnabled("Continue")
@@ -154,6 +163,10 @@ class PlayerJourneyTest {
             ui.onNodeWithText("Password (12+ characters)").performTextInput("local-test-password")
             ui.onNodeWithText("Sign in", substring = false).performClick(); waitText("COMMAND CENTER")
             assertEquals(0, focusClaims)
+        } catch (failure: Throwable) {
+            println("JOURNEY_FAILURE fontScale=$fontScale authenticated=$authenticated onboarded=$onboarded")
+            runCatching { println(ui.onRoot(useUnmergedTree = true).printToString()) }
+            throw failure
         } finally {
             activity?.close(); server.shutdown()
             HttpsURLConnection.setDefaultSSLSocketFactory(originalTls)
