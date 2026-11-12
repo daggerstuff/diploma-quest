@@ -30,6 +30,7 @@ This checklist supersedes historical status statements below. Checked items have
 ### Services, runners and backups
 - [x] `deployment-api-1` on `node:24-bookworm-slim` and `deployment-caddy-1` healthy; api on `127.0.0.1:3000`, Caddy on 80/443.
 - [x] Let's Encrypt certificate for `quest.pixelthis.app` (issuer `YE2`, valid 2026-11-12 to 2027-02-10), renewed by Caddy over HTTP-01.
+- [x] DNS cutover touched exactly one record: `quest.pixelthis.app` is now a DNS-only `A` record to `35.223.196.227`. The other 15 records in the zone (casino, paperclip, search, labelme, three MX sets, DKIM, SPF and DMARC) are unchanged.
 - [x] Deploy runner `diploma-quest-vps-01` (label `diploma-quest-deploy`) and Android runner `dq-android-01` (label `diploma-quest-android`) online on runner 2.338.2. The deploy account's only passwordless grant is `/usr/bin/python3 /opt/dq/bin/dq-ops.py *`; the Android account has no sudo and only `kvm` group access.
 - [x] Daily off-host backup timer `dq-backup.timer` enabled (03:15 UTC) writing to `gs://diploma-quest-backups-one-moon` with 7 local / 14 remote retention. Archives are TLS in transit and AES-256 at rest with Google-managed keys.
 - [x] Service recovery exercised: `dq-ops recover` restarted Docker and the stack, started (never restarted) the runner units so the in-flight job survived, and health returned 200.
@@ -38,7 +39,8 @@ This checklist supersedes historical status statements below. Checked items have
 - [x] `runner-recovery.yml` no longer calls the Azure managed identity; it runs the GCP service recovery operation. Queued Azure recovery run 43149353503 and stale acceptance run 43149140770 were cancelled.
 - [x] Legacy `refresh_apk` removed from `dq-ops`; no operation can publish an APK. Publication exists only in `android-publish.yml`, which keeps the manifest/hash/certificate checks, stale-candidate rejection and atomic replace.
 - [x] Published APKs untracked (`.gitignore` plus `.gitkeep`) so a deploy cannot revert the public installer to a committed debug build.
-- [x] Exact-commit emulator gate passed for `3652157d7a5a9281cc610e90f6762e1e8010800b` (run 43169451682).
+- [x] Exact-commit emulator gate passed for `3652157d7a5a9281cc610e90f6762e1e8010800b` (run 43169451682) and for `17caef2ceb328751877b3c831117e6bbad194f28` (run 43171373816).
+- [x] Fixed three defects the cutover exposed. (1) A shared AVD name and port 5554 let concurrent emulator runs on this host detach each other's device (run 43170387016 failed with `No connected devices`); each run now creates its own AVD, derives an even port from the run id, exports `ANDROID_SERIAL`, and deletes the AVD on cleanup. (2) The boot loop polled `adb -s emulator-` with an empty port because `GITHUB_ENV` only reaches later steps; the in-step variable is used now. (3) Build-tools 37 prints `V3.0 Signer: certificate SHA-256 digest:` instead of `Signer #1 ...`, so the anchored fingerprint regex matched nothing and the release aborted with a false certificate mismatch; signing and public acceptance now require the set of scheme digests to equal the pinned value.
 - [ ] Signed release, publication and public hash verification for the current commit.
 - [ ] Public production-signed install, launch, same-version reinstall and post-reinstall relaunch acceptance.
 - [ ] Reboot persistence on the replacement host.

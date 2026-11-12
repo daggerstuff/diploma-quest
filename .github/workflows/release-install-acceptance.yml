@@ -3,11 +3,12 @@ on:
   workflow_run:
     workflows: [Publish verified Android APK]
     types: [completed]
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
   release-install:
-    if: github.event.workflow_run.conclusion == 'success'
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
     runs-on: [self-hosted, linux, x64, diploma-quest-android]
     timeout-minutes: 25
     steps:
@@ -52,13 +53,22 @@ jobs:
           echo $! > "$RUNNER_TEMP/release-emulator.pid"
           timeout 180 adb -s "emulator-$PORT" wait-for-device
           timeout 900 bash -c "until [ \"\$(adb -s emulator-$PORT shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')\" = \"1\" ]; do sleep 5; done"
+          # boot_completed fires before the package service is usable; installing
+          # immediately fails with a broken pipe or DELETE_FAILED_INTERNAL_ERROR.
+          timeout 300 bash -c "until adb -s emulator-$PORT shell pm list packages >/dev/null 2>&1; do sleep 3; done"
+          sleep 10
       - name: Verify fresh release install launch and same-version replacement
         shell: bash
         run: |
           set -euo pipefail
           package=com.diplomaquest.nativeapp
           adb -s "$ANDROID_SERIAL" uninstall "$package" || true
-          adb -s "$ANDROID_SERIAL" install "$RUNNER_TEMP/public-release.apk"
+          for attempt in 1 2 3; do
+            adb -s "$ANDROID_SERIAL" install "$RUNNER_TEMP/public-release.apk" && break
+            echo "::warning::install attempt $attempt failed; retrying"
+            sleep 15
+          done
+          adb -s "$ANDROID_SERIAL" shell pm path "$package"
           adb -s "$ANDROID_SERIAL" logcat -c
           adb -s "$ANDROID_SERIAL" shell am start -W -n "$package/.MainActivity" | tee "$RUNNER_TEMP/release-launch.txt"
           grep -q 'Status: ok' "$RUNNER_TEMP/release-launch.txt"
@@ -67,7 +77,11 @@ jobs:
           adb -s "$ANDROID_SERIAL" shell dumpsys package "$package" > "$RUNNER_TEMP/release-package.txt"
           if grep -q 'DEBUGGABLE' "$RUNNER_TEMP/release-package.txt"; then echo "::error::Public release is debuggable"; exit 1; fi
           adb -s "$ANDROID_SERIAL" shell am force-stop "$package"
-          adb -s "$ANDROID_SERIAL" install -r "$RUNNER_TEMP/public-release.apk"
+          for attempt in 1 2 3; do
+            adb -s "$ANDROID_SERIAL" install -r "$RUNNER_TEMP/public-release.apk" && break
+            echo "::warning::reinstall attempt $attempt failed; retrying"
+            sleep 15
+          done
           adb -s "$ANDROID_SERIAL" shell am start -W -n "$package/.MainActivity" | tee "$RUNNER_TEMP/release-relaunch.txt"
           grep -q 'Status: ok' "$RUNNER_TEMP/release-relaunch.txt"
           sleep 5
