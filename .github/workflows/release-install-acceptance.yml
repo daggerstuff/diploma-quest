@@ -1,0 +1,68 @@
+name: Published signed Android acceptance
+on:
+  workflow_run:
+    workflows: [Publish verified Android APK]
+    types: [completed]
+permissions:
+  contents: read
+jobs:
+  release-install:
+    if: github.event.workflow_run.conclusion == 'success'
+    runs-on: [self-hosted, linux, x64, diploma-quest-android]
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+      - name: Download and verify the public production installer
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --location --max-time 120 https://quest.pixelthis.app/apk/diploma-quest-latest.apk -o "$RUNNER_TEMP/public-release.apk"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$RUNNER_TEMP/public-release.apk" > "$RUNNER_TEMP/public-signature.txt"
+          python3 - <<'PY'
+          import hashlib,json,os,pathlib,re
+          temp=pathlib.Path(os.environ['RUNNER_TEMP'])
+          expected=json.loads(pathlib.Path('deployment/android-signing-identity.json').read_text())['certificate_sha256']
+          actual=re.findall(r'^Signer #[0-9]+ certificate SHA-256 digest: ([0-9a-fA-F]+)$',(temp/'public-signature.txt').read_text(),re.M)
+          if actual != [expected]:
+              raise SystemExit('Public APK is not signed by the production certificate')
+          print('Public production signature verified')
+          print('APK SHA-256: '+hashlib.sha256((temp/'public-release.apk').read_bytes()).hexdigest())
+          PY
+      - name: Boot isolated test emulator
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -c /dev/kvm
+          nohup emulator -avd dq-ci -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -no-metrics -cores 2 -port 5554 > "$RUNNER_TEMP/release-emulator.log" 2>&1 &
+          echo $! > "$RUNNER_TEMP/release-emulator.pid"
+          timeout 180 adb -s emulator-5554 wait-for-device
+          timeout 900 bash -c 'until [ "$(adb -s emulator-5554 shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" = "1" ]; do sleep 5; done'
+      - name: Verify fresh release install launch and same-version replacement
+        shell: bash
+        run: |
+          set -euo pipefail
+          package=com.diplomaquest.nativeapp
+          adb -s emulator-5554 uninstall "$package" || true
+          adb -s emulator-5554 install "$RUNNER_TEMP/public-release.apk"
+          adb -s emulator-5554 logcat -c
+          adb -s emulator-5554 shell am start -W -n "$package/.MainActivity" | tee "$RUNNER_TEMP/release-launch.txt"
+          grep -q 'Status: ok' "$RUNNER_TEMP/release-launch.txt"
+          sleep 5
+          adb -s emulator-5554 shell pidof "$package"
+          adb -s emulator-5554 shell dumpsys package "$package" > "$RUNNER_TEMP/release-package.txt"
+          if grep -q 'DEBUGGABLE' "$RUNNER_TEMP/release-package.txt"; then echo "::error::Public release is debuggable"; exit 1; fi
+          adb -s emulator-5554 shell am force-stop "$package"
+          adb -s emulator-5554 install -r "$RUNNER_TEMP/public-release.apk"
+          adb -s emulator-5554 shell am start -W -n "$package/.MainActivity" | tee "$RUNNER_TEMP/release-relaunch.txt"
+          grep -q 'Status: ok' "$RUNNER_TEMP/release-relaunch.txt"
+          sleep 5
+          adb -s emulator-5554 shell pidof "$package"
+          echo "Verified production-signed install, launch, and same-version replacement. Physical-device and cross-version upgrade acceptance remain open." >> "$GITHUB_STEP_SUMMARY"
+      - name: Clean up test emulator
+        if: always()
+        shell: bash
+        run: |
+          adb -s emulator-5554 uninstall com.diplomaquest.nativeapp 2>/dev/null || true
+          adb -s emulator-5554 emu kill 2>/dev/null || true
+          if [ -f "$RUNNER_TEMP/release-emulator.pid" ]; then kill "$(cat "$RUNNER_TEMP/release-emulator.pid")" 2>/dev/null || true; fi
+          rm -f "$RUNNER_TEMP/public-release.apk" "$RUNNER_TEMP/release-emulator.pid"
