@@ -9,3 +9,5 @@
 2026-11-12: Use the corrected FirstLaunchTest touch-click import and the shared complete-suite guard. Replace obsolete run 43208063813, whose frozen source contains the compile error. Preserve stable revision 7, precompiled APKs, current swiftshader, 4 GiB guest and bounded crash diagnostics.
 
 2026-11-12: Test explicit current avdmanager path and require target=android-37.0 before boot. Previous crash assertion !rcEnc->featureInfo()->hasReadColorBufferDma matches upstream runner-images issue 14484's A/B report for old AVD tools producing android-0 metadata. Diagnose actual installed tools/metadata rather than assume RAM pressure. Preserve the complete ten-test gate and crash diagnostics.
+
+2026-11-12: Replace stalled metadata attempt 43270991178. Bound adb diagnostics and cleanup when no guest exists, validate AVD metadata before expensive compilation, and cancel superseded isolated attempts. Run the now-expanded 11-test suite including the 200% text player journey only after target metadata passes.
