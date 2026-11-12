@@ -108,7 +108,11 @@ class PlayerJourneyTest {
             ui.onNodeWithText("Password (12+ characters)").performTextInput("local-test-password")
             ui.onNodeWithText("Player nickname").performTextInput("Test Player")
             ui.onNodeWithText("Invitation code").performTextInput("local-test-invite")
-            androidx.test.espresso.Espresso.closeSoftKeyboard()
+            activity.onActivity { host ->
+                val input = host.getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
+                input.hideSoftInputFromWindow(host.window.decorView.windowToken, 0)
+                host.currentFocus?.clearFocus()
+            }
             ui.onNodeWithText("Join game").performScrollTo()
             clickEnabled("Join game")
             waitText("CHOOSE YOUR HERO")
