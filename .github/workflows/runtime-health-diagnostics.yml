@@ -17,6 +17,11 @@ jobs:
           sudo -n /usr/bin/python3 /opt/dq/bin/dq-ops.py status
           sudo -n /usr/bin/python3 /opt/dq/bin/dq-ops.py health
           getent ahostsv4 quest.pixelthis.app
+          printf 'GCP_EXTERNAL_IP='
+          curl --silent --show-error --fail --max-time 5 -H 'Metadata-Flavor: Google' http://metadata.google.internal/computeMetadata/v1/instance/network-interfaces/0/access-configs/0/external-ip
+          printf '\\n'
+          uptime -s
+          ss -ltn '( sport = :80 or sport = :443 or sport = :3000 )'
           free -m
           df -h /
           curl --silent --show-error --fail --connect-timeout 10 --max-time 20 --resolve quest.pixelthis.app:443:127.0.0.1 --output /dev/null --write-out 'LOCAL_TLS_BOOTSTRAP=%{http_code}\n' https://quest.pixelthis.app/api/bootstrap
