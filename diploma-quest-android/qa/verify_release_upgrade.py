@@ -51,7 +51,7 @@ def tap_node(node):
     adb("shell", "input", "tap", str((bounds[0]+bounds[2])//2), str((bounds[1]+bounds[3])//2))
 
 def find_text(text):
-    return next((n for n in ui() if n.get("text") == text or n.get("content-desc") == text), None)
+    return next((n for n in ui() if n.get("enabled") != "false" and (n.get("text") == text or n.get("content-desc") == text)), None)
 
 def tap_text(text):
     node = wait_for(lambda: find_text(text), "Control unavailable: " + text)
@@ -103,6 +103,10 @@ def main():
     tap_node(origin)
     adb("shell", "input", "keycombination", "KEYCODE_CTRL_LEFT", "KEYCODE_A")
     adb("shell", "input", "text", ORIGIN)
+    keyboard = adb("shell", "dumpsys", "input_method")
+    if re.search(r"(?:mInputShown|isInputShown|mIsInputViewShown)=true", keyboard):
+        adb("shell", "input", "keyevent", "KEYCODE_BACK")
+        time.sleep(1)
     tap_text("Connect securely")
     # Allow SharedPreferences.apply to persist before terminating the process.
     time.sleep(3)
@@ -118,4 +122,16 @@ def main():
     print(json.dumps({"baseline_version": old_version, "installed_version": new_version, "production_certificate_verified": True, "application_uid_preserved": True, "saved_origin_preserved": True, "launch_after_upgrade": True}))
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except Exception:
+        # Only the fresh synthetic upgrade fixture is present on this emulator.
+        output = Path(os.environ["RUNNER_TEMP"])
+        try:
+            image = subprocess.check_output(["adb", "-s", SERIAL, "exec-out", "screencap", "-p"], timeout=30)
+            (output / "upgrade-failure.png").write_bytes(image)
+            adb("shell", "uiautomator", "dump", "/sdcard/dq-upgrade.xml", timeout=30)
+            (output / "upgrade-failure.xml").write_text(adb("exec-out", "cat", "/sdcard/dq-upgrade.xml"))
+        except (subprocess.SubprocessError, OSError):
+            pass
+        raise
