@@ -85,7 +85,7 @@ class MainActivity : ComponentActivity() {
     var tourStep by remember { mutableIntStateOf(0) }
     var tourClosedLocally by remember { mutableStateOf(false) }
     var selectedIntroAvatar by remember { mutableStateOf("🐘") }
-    Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF211838), bg, Color(0xFF0F1329))))) {
+    Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF211838), bg, Color(0xFF0F1329)))).safeDrawingPadding()) {
         if (vm.configured || showServerSettings) Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("✦ DIPLOMA QUEST", color = gold, fontWeight = FontWeight.Black, fontSize = 19.sp, modifier = Modifier.weight(1f))
             if (!vm.configured && showServerSettings) {
