@@ -1,0 +1,22 @@
+name: Native text contrast
+on:
+  push:
+    branches: [master]
+    paths:
+      - 'diploma-quest-android/app/src/main/java/com/diplomaquest/nativeapp/MainActivity.kt'
+      - 'scripts/check_native_contrast.py'
+      - '.github/workflows/native-text-contrast.yml'
+  pull_request:
+    paths:
+      - 'diploma-quest-android/app/src/main/java/com/diplomaquest/nativeapp/MainActivity.kt'
+      - 'scripts/check_native_contrast.py'
+      - '.github/workflows/native-text-contrast.yml'
+permissions:
+  contents: read
+jobs:
+  contrast:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - name: Verify declared native text contrast
+        run: python3 scripts/check_native_contrast.py
