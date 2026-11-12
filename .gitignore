@@ -24,3 +24,6 @@
 *.sqlite
 *.sqlite-*
 *.log
+
+# azd environment state (contains local values, never commit)
+.azure/
