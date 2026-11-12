@@ -5,6 +5,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.compose.ui.test.*
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import okhttp3.mockwebserver.*
 import okhttp3.tls.HandshakeCertificates
@@ -21,10 +22,20 @@ import javax.net.ssl.HttpsURLConnection
 class PlayerJourneyTest {
     @get:Rule val ui = createEmptyComposeRule()
 
-    @Test fun registrationGuidePracticeTimerRewardAndRelaunchOverHttps() {
+    @Test fun registrationGuidePracticeTimerRewardAndRelaunchOverHttps() = runJourney(1f)
+
+    @Test fun largeTextMapAccessibilityAndNavigationRestoration() = runJourney(1.5f)
+
+    private fun runJourney(fontScale: Float) {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val prefs = context.getSharedPreferences("dq_config", 0)
         val prior = prefs.getString("server", null)
+        val priorFontScale = android.provider.Settings.System.getFloat(context.contentResolver, android.provider.Settings.System.FONT_SCALE, 1f)
+        fun setFontScale(value: Float) {
+            android.os.ParcelFileDescriptor.AutoCloseInputStream(
+                InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand("settings put system font_scale $value")
+            ).use { it.readBytes() }
+        }
         val originalTls = HttpsURLConnection.getDefaultSSLSocketFactory()
         val cert = HeldCertificate.Builder().commonName("localhost").addSubjectAlternativeName("localhost").build()
         val server = MockWebServer()
@@ -76,9 +87,11 @@ class PlayerJourneyTest {
             if (ui.onAllNodesWithText("Quest updated").fetchSemanticsNodes().isNotEmpty()) ui.onNodeWithText("Continue", useUnmergedTree = true).performClick()
         }
         try {
+            setFontScale(fontScale)
             HttpsURLConnection.setDefaultSSLSocketFactory(HandshakeCertificates.Builder().addTrustedCertificate(cert.certificate).build().sslSocketFactory())
             QuestApi(context).configure(server.url("/").toString())
             activity = ActivityScenario.launch(MainActivity::class.java)
+            activity.onActivity { org.junit.Assert.assertEquals(fontScale, it.resources.configuration.fontScale, 0.05f) }
             waitText("Have an invitation? Register")
             ui.onNodeWithText("Have an invitation? Register").performScrollTo().performClick()
             ui.onNodeWithText("Username").performTextInput("testplayer")
@@ -91,7 +104,18 @@ class PlayerJourneyTest {
             clickEnabled("Begin my quest")
             waitText("COMMAND CENTER"); ui.waitUntil(15_000) { onboarded }; dismissNotice()
             ui.onNodeWithText("Worlds", useUnmergedTree = true).performClick()
-            waitText("Test English"); ui.onNodeWithText("Test English").performClick()
+            waitText("Test English")
+            ui.onNodeWithText("0 of 1 modules practiced").assertExists()
+            ui.onNodeWithText("Test English").performScrollTo()
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Lessons collapsed"))
+                .performClick()
+            ui.onNodeWithText("Test English")
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Lessons expanded"))
+            activity.recreate()
+            waitText("Test English")
+            ui.onNodeWithText("Test English")
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Lessons expanded"))
             ui.onNodeWithText("Mark practice (+40 XP)").performScrollTo().performClick()
             ui.waitUntil(15_000) { practiced }; waitText("Practice recorded"); dismissNotice()
             ui.onNodeWithText("Quests", useUnmergedTree = true).performClick()
@@ -102,8 +126,7 @@ class PlayerJourneyTest {
             waitText("28 coins available")
             ui.onNodeWithText("Redeem").performClick(); waitText("Reward requested"); dismissNotice()
             waitText("18 coins available")
-            activity.recreate(); waitText("COMMAND CENTER")
-            ui.onNodeWithText("Rewards", useUnmergedTree = true).performClick(); waitText("18 coins available")
+            activity.recreate(); waitText("18 coins available")
             ui.onNodeWithText("Records", useUnmergedTree = true).performClick(); waitText("USCI SYNC LAB")
             ui.onNodeWithText("Home", useUnmergedTree = true).performClick()
             ui.onNodeWithText("Sign out").performScrollTo().performClick(); waitText("Have an invitation? Register"); dismissNotice()
@@ -114,8 +137,10 @@ class PlayerJourneyTest {
         } finally {
             activity?.close(); server.shutdown()
             HttpsURLConnection.setDefaultSSLSocketFactory(originalTls)
+            setFontScale(priorFontScale)
             if (prior == null) prefs.edit().remove("server").commit() else prefs.edit().putString("server", prior).commit()
             SecureSessionStore(context).clear()
         }
     }
 }
+
