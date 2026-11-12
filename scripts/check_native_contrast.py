@@ -7,8 +7,11 @@ root = Path(__file__).resolve().parents[1]
 source = (root / "diploma-quest-android/app/src/main/java/com/diplomaquest/nativeapp/MainActivity.kt").read_text()
 colors = dict(re.findall(r"private val (\w+) = Color\(0xFF([0-9A-Fa-f]{6})\)", source))
 theme = re.search(r"darkColorScheme\(([^)]*)\)", source)
-if not theme or not all(re.search(rf"\b{role}\s*=\s*bg\b", theme.group(1)) for role in ("onPrimary", "onSecondary")):
-    raise SystemExit("Expected explicit dark text on native primary/secondary buttons")
+if not theme:
+    raise SystemExit("Native theme declaration was not found")
+roles = dict(re.findall(r"\b(primary|onPrimary|secondary|onSecondary)\s*=\s*(\w+)\b", theme.group(1)))
+if not all(role in roles and roles[role] in colors for role in ("primary", "onPrimary", "secondary", "onSecondary")):
+    raise SystemExit("Use explicit named palette colors for native primary/secondary fills and labels")
 
 def luminance(color: str) -> float:
     channels = [int(color[i:i+2], 16) / 255 for i in (0, 2, 4)]
@@ -20,11 +23,11 @@ def contrast(foreground: str, background: str) -> float:
     return (high + 0.05) / (low + 0.05)
 
 pairs = {
-    "primary_text_on_cards": ("bright", "panel"),
+    "primary_text_on_cards": (roles["primary"], "panel"),
     "body_text_on_cards": ("muted", "panel"),
     "gold_text_on_cards": ("gold", "panel"),
-    "primary_button_label": ("bg", "bright"),
-    "secondary_button_label": ("bg", "gold"),
+    "primary_button_label": (roles["onPrimary"], roles["primary"]),
+    "secondary_button_label": (roles["onSecondary"], roles["secondary"]),
 }
 ratios = {name: contrast(colors[fg], colors[bg]) for name, (fg, bg) in pairs.items()}
 failed = [name for name, ratio in ratios.items() if ratio < 4.5]
