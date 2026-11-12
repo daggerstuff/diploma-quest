@@ -11,7 +11,7 @@ permissions:
 
 concurrency:
   group: android-current-platform-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   smoke:
@@ -63,11 +63,7 @@ jobs:
           manager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
           yes | "$manager" --licenses >/dev/null || true
           "$manager" "$DQ_TEST_SYSTEM_IMAGE"
-      - name: Compile test APKs before starting the current-platform guest
-        shell: bash
-        run: gradle -p diploma-quest-android --no-daemon --max-workers=2 :app:assembleDebug :app:assembleDebugAndroidTest
-
-      - name: Boot an isolated emulator
+      - name: Create and validate current-platform AVD
         shell: bash
         run: |
           set -euo pipefail
@@ -81,7 +77,7 @@ jobs:
           echo "EMU_PORT=$PORT" >> "$GITHUB_ENV"
           echo "ANDROID_SERIAL=emulator-$PORT" >> "$GITHUB_ENV"
           echo "PATH AVD manager: $(command -v avdmanager)"
-          cat "$ANDROID_HOME/cmdline-tools/latest/source.properties"
+          if [ -f "$ANDROID_HOME/cmdline-tools/latest/source.properties" ]; then cat "$ANDROID_HOME/cmdline-tools/latest/source.properties"; fi
           if ! "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" list avd -c | grep -qx "$AVD"; then
             echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n "$AVD" -k "$DQ_TEST_SYSTEM_IMAGE" -d pixel_6 --force
             sed -i 's/disk.dataPartition.size=.*/disk.dataPartition.size=4096M/' "$HOME/.android/avd/$AVD.avd/config.ini" || true
@@ -97,6 +93,16 @@ jobs:
           if metadata.get('target')!='android-37.0':
               raise SystemExit('API 37.0 AVD metadata is incorrect; refusing to boot a misconfigured guest')
           PY
+
+      - name: Compile test APKs before starting the current-platform guest
+        shell: bash
+        run: gradle -p diploma-quest-android --no-daemon --max-workers=2 :app:assembleDebug :app:assembleDebugAndroidTest
+
+      - name: Boot the validated isolated emulator
+        shell: bash
+        run: |
+          set -euo pipefail
+          PORT="$EMU_PORT"
           nohup emulator -avd "$AVD" -no-window -gpu swiftshader -no-snapshot -noaudio -no-boot-anim -no-metrics -cores 2 -port "$PORT" > "$RUNNER_TEMP/emulator.log" 2>&1 &
           echo $! > "$RUNNER_TEMP/emulator.pid"
           timeout 180 adb -s "emulator-$PORT" wait-for-device
@@ -116,7 +122,7 @@ jobs:
         if: failure()
         shell: bash
         run: |
-          adb -s "emulator-${EMU_PORT:-5554}" logcat -d -t 1500 > "$RUNNER_TEMP/current-platform-logcat.txt" 2>&1 || true
+          timeout 30 adb -s "emulator-${EMU_PORT:-5554}" logcat -d -t 1500 > "$RUNNER_TEMP/current-platform-logcat.txt" 2>&1 || true
           timeout 30 adb -s "emulator-${EMU_PORT:-5554}" logcat -b crash -d > "$RUNNER_TEMP/current-platform-crash.txt" 2>&1 || true
           timeout 30 adb -s "emulator-${EMU_PORT:-5554}" shell dumpsys dropbox --print system_server_crash >> "$RUNNER_TEMP/current-platform-crash.txt" 2>&1 || true
           tail -n 100 "$RUNNER_TEMP/emulator.log" || true
@@ -141,7 +147,7 @@ jobs:
         if: always()
         shell: bash
         run: |
-          adb -s "emulator-${EMU_PORT:-5554}" emu kill 2>/dev/null || true
+          timeout 10 adb -s "emulator-${EMU_PORT:-5554}" emu kill 2>/dev/null || true
           if [ -f "$RUNNER_TEMP/emulator.pid" ]; then
             kill "$(cat "$RUNNER_TEMP/emulator.pid")" 2>/dev/null || true
             rm -f "$RUNNER_TEMP/emulator.pid"
