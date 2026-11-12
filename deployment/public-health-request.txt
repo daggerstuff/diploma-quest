@@ -2,3 +2,6 @@ Recheck deployed production after release 0a4a3a59c4fa85a5080c912755eabb9d4474cd
 
 
 November 10: verify deployed dec28596c5db0a6cf77a3aaab93b387c4d1694b3, the birthday client and all six complete Ellie images.
+
+
+November 12: verify the Google Cloud replacement host end to end. Confirm API bootstrap 200 over a valid Let's Encrypt certificate, the landing page and its Android download link, every served asset, all six complete Ellie images, and the production-signed APK at /apk/diploma-quest-latest.apk.
