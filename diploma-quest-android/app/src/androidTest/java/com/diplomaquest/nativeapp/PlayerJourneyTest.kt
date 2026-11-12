@@ -26,6 +26,8 @@ class PlayerJourneyTest {
 
     @Test fun largeTextMapAccessibilityAndNavigationRestoration() = runJourney(1.5f)
 
+    @Test fun maximumTextPlayerJourneyAndNavigationRestoration() = runJourney(2f)
+
     private fun runJourney(fontScale: Float) {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val prefs = context.getSharedPreferences("dq_config", 0)
