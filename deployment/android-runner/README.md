@@ -75,7 +75,27 @@ azd provision
 - The NSG admits SSH only from the operator prefix and denies everything else
   inbound; the runner needs no inbound access because it dials out to GitHub.
 
-## Host configuration (applied over SSH, not by the template)
+## Host configuration
+
+`infra/provision-host.sh` is the single source of truth for the guest. It is
+compiled into the VM as cloud-init `customData`, and it is safe to re-run on a
+live host: swap, packages, the runner user, the SDK packages, the profile
+script and the pre-created `dq-ci` AVD are all guarded.
+
+`register-runner.sh` finishes the job once per VM, because a registration token
+cannot be baked into the template (it expires in an hour and would land in the
+deployment history):
+
+```bash
+TOKEN=$(gh api -X POST repos/daggerstuff/diploma-quest/actions/runners/registration-token --jq .token)
+scp -i ~/.ssh/<key> deployment/android-runner/register-runner.sh <admin>@<ip>:/tmp/
+ssh -i ~/.ssh/<key> <admin>@<ip> "sudo bash /tmp/register-runner.sh $TOKEN"
+```
+
+It is idempotent as well: it skips download and registration when they already
+happened, and it always rewrites `.path` and the systemd environment.
+
+What `provision-host.sh` installs:
 
 - `openjdk-17-jdk-headless`, 2 GiB swap.
 - Emulator runtime libraries: `libpulse0 libnss3 libx11-6 libxcomposite1 libxcursor1 libxi6 libxtst6 libglu1-mesa libasound2t64`. Without `libpulse0` the QEMU binary exits immediately and the job only reports that the emulator never booted.
@@ -90,5 +110,5 @@ azd provision
   and in `/opt/dq-android-runner/.path`. The drop-in alone is not enough:
   `runsvc.sh` does `export PATH=$(cat .path)`, so a stale `.path` silently hides
   `avdmanager`, `emulator` and `adb` from every job.
-- `kvm` group access only; no world-writable device and no blanket sudo grant
-  beyond the image's default admin sudo.
+- `kvm` group access only; the device stays `root:kvm 0660`, the runner account
+  has no sudo at all, and only the admin account keeps the image default.
