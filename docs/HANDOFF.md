@@ -13,11 +13,11 @@ This checklist supersedes historical status statements below. Checked items have
 - [x] Temurin JDK 25.0.5 LTS and Gradle 9.9.1.
 - [x] AGP 9.5.1, Kotlin 2.4.21, Compose compiler plugin 2.4.21, Compose BOM 2026.09.00, activity-compose 1.13.0, lifecycle-viewmodel-compose 2.11.0, androidx.test.ext:junit 1.3.0, espresso-core 3.7.0, mockwebserver/okhttp-tls 5.5.1.
 - [x] Migrated to AGP 9 built-in Kotlin: `org.jetbrains.kotlin.android` removed, KGP 2.4.21 pinned through the buildscript classpath.
-- [x] Android compileSdk 37 / targetSdk 37 / minSdk 26 (unchanged), build-tools 37.0.0, cmdline-tools 23.0, current platform-tools and emulator, system image `android-37.0;google_apis;x86_64`.
+- [x] Android compileSdk 37 / targetSdk 37 / minSdk 26 (unchanged), build-tools 37.0.0, cmdline-tools 23.0, current platform-tools and emulator. Runtime-image coverage is recorded separately below.
 - [x] GitHub Actions runner 2.338.2 (latest release) on both runners; workflow action versions at their current major tags.
 - [x] Docker 29.1.3 and Compose 2.40.3 on the host; container logs capped at 10 MiB x 3; api limited to 1.5 CPU / 768 MiB, Caddy to 0.5 CPU / 256 MiB.
 - [x] Dependabot coverage for github-actions, gradle, npm and docker in `.github/dependabot.yml`.
-- [x] Documented incompatibility: `reactivecircus/android-emulator-runner` requests `platforms;android-<api-level>` and API 37 ships as `platforms;android-37.0`, so the hosted smoke test stays on API 36 while the publication gate runs API 37 on the self-hosted runner.
+- [x] Documented incompatibility: `reactivecircus/android-emulator-runner` requests `platforms;android-<api-level>` and API 37 ships as `platforms;android-37.0`, so the hosted smoke test stays on API 36. The exact-commit publication gate actually uses API 35 for compatibility; the separate current-platform workflow resolves the stable API 37 image directly with sdkmanager.
 
 ### Production data recovery
 - [x] The Azure VM, its disks and the Azure runner were not deleted or modified, and no Azure disk is attached to the replacement host.
@@ -55,17 +55,19 @@ This checklist supersedes historical status statements below. Checked items have
 - [x] Web celebrations now move/contain keyboard focus, make the background inert, dismiss with Escape, and restore focus. Status notifications have live-region semantics; navigation respects reduced motion. Browser regressions passed in PR 43192271709 and merged master 43192635059.
 - [x] Deploy the web accessibility changes through run 43192901795; public app.js matches the verified source byte for byte (SHA-256 21ca709db036e43b5388783f4efe3fc1cae994d2ea5a00202b5be03a1207f5ed), and HTTPS bootstrap returns 200.
 - [x] Backend birthday, authorization/ledger/evidence, and isolated restart/restore tests pass locally (4/4) and in merged-master CI (43192638559). These are synthetic runtime tests; the prior production-archive restore evidence remains separate.
-- [x] Native 0.3.3 map progress, next-lesson feedback, semantic headings/expand controls, saved tab/course expansion, and shared 300-XP level display passed standard and 150% text journeys in dedicated run 43194831676 (10 tests). Follow-up button-label contrast changes are awaiting their final rerun; an onboarding test race is being corrected by awaiting each actual guide-page title.
+- [x] Native 0.3.3 map progress, next-lesson feedback, semantic headings/expand controls, saved tab/course expansion, and shared 300-XP level display passed standard and 150% text journeys in dedicated run 43194831676 (10 tests). The final button-label contrast changes and synchronized onboarding test passed all 10 tests in run 43200283274.
 - [x] Publish initial signed versionCode 6 (0.3.3): build 43194831728, publication 43196465294, public install/reinstall acceptance 43196502999. Independently downloaded APK hash matches 782b17e3bcec0c11eb64487820f1038bfaea6bd39d87a1447d42f274f7dd4153, and the established production certificate is unchanged.
 - [x] Declared native text palette contrast now has an automated guard, including actual primary/secondary fill and label colors: run 43198854290 passed. This is palette verification, not a complete accessibility certification.
-- [ ] Complete the final button-label contrast build and corrected genuine version 5 to version 6 upgrade with retained application UID, saved synthetic origin and launch evidence.
-- [ ] Verify API 37 runtime coverage explicitly. The existing publication gate uses an API 35 compatibility image despite the prior handoff claiming API 37 runtime coverage; a current-platform SDK-resolution/acceptance workflow is prepared and must be run.
+- [x] Final native button-label contrast changes passed the exact-commit 10-test gate (43200283274), signed build (43200283365), and atomic publication (43201771211). Current public versionCode 6 / 0.3.3 APK SHA-256: `85bb534225171f28e5fd392131675cbfe1e91b01b32e13ccc3e84fa1d0ec61d9`; production certificate unchanged. Public bytes verified by the publisher.
+- [ ] Corrected genuine version 5 to current version 6 upgrade: run 43201872691 queued, requiring retained UID, saved synthetic origin, successful launch and current public hash.
+- [ ] Verify API 37 runtime coverage explicitly. The existing publication gate uses an API 35 compatibility image despite the prior handoff claiming API 37 runtime coverage; current-platform run 43201477044 resolved and installed a stable API 37 image and is booting its isolated AVD. Instrumentation must still finish successfully.
 
 ### Still open from earlier work
 - [ ] Physical Android device acceptance. No physical device was available, and emulator acceptance is not physical-device acceptance.
 - [ ] Cross-version upgrade acceptance is in progress. Production-signed version 5 is preserved in baseline run 43191128022, and versionCode 6 (0.3.3) is now published. Do not count run 43196946233 as a pass: its shell pipeline hid a failed UI interaction. The upgrade workflow now uses strict pipeline failure handling, validates complete result evidence, and binds it to the current public APK hash; a successful corrected drill is still required.
 - [ ] Live invitation/onboarding acceptance with the intended player.
-- [ ] Further Adventure Map immersion and the remaining accessibility/performance acceptance.
+- [x] Native map trail progress and next unpracticed lesson feedback implemented, with cached curriculum/activity lookups and saved map/course state; verified by the native journeys above.
+- [ ] Remaining manual accessibility and performance acceptance: TalkBack reading/focus order, 200% system font on a small physical screen, touch/gesture usability, startup and frame-time profiling on the intended device. Palette contrast and automated 150% text coverage do not establish complete accessibility or device performance.
 
 ### Product invariants preserved
 - [x] Server-owned America/New_York birthday gating, November 16 activation, surprise protection, saved dismissal/replay state and Game Master preview isolation: the backend suite passes the birthday window, event authorization/persistence/replay, end-to-end authorization/ledger/evidence and restart/restore cases.
@@ -602,7 +604,7 @@ The objective is a cohesive, fully functional Diploma Quest experience with the 
 - [x] Administrator runs archive verifier or installs a narrowly scoped restore-check operation (verified against live production backup dq-data-20261112T074241Z.tar.gz on GCP VM with 0 integrity or foreign key errors).
 - [x] Create first production release keystore and configure all four signing secrets; verified signed build passed on November 11, 2026.
 
-Operator setup instructions and scripts are delivered in diploma-quest-operator-setup.zip and committed with explicit user approval as c32d44abe6492fdb0df719cc1a33503194eb2d24. The verifier is prepared but has not run against an actual production archive or been installed as a root helper.
+Operator setup instructions and scripts are delivered in diploma-quest-operator-setup.zip and committed with explicit user approval as c32d44abe6492fdb0df719cc1a33503194eb2d24. Historical setup status is superseded by the November 12 production-archive verification and GCP restore-helper evidence recorded above.
 
 - [x] Compile, sign, verify and upload the production release variant: successful run 42969614664. Earlier readiness-only runs skipped signing before configuration.
 - [x] Save the operator setup package, with no credentials or learner data, for secure one-time configuration and administrator-run backup verification.
