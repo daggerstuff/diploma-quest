@@ -1,0 +1,24 @@
+name: Preserve signed upgrade baseline
+on:
+  push:
+    branches: [master]
+    paths: ['.github/workflows/upgrade-baseline.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  preserve:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Preserve independently verified signed version 5
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/upgrade-baseline"
+          curl --fail --silent --show-error --location --max-time 120 https://quest.pixelthis.app/apk/diploma-quest-latest.apk -o "$RUNNER_TEMP/upgrade-baseline/baseline.apk"
+          echo "f1973e37ea63ee22818ccabddf07fe2c3b2bfc987a95f4be2fe6d11131c7d3ba  $RUNNER_TEMP/upgrade-baseline/baseline.apk" | sha256sum -c -
+      - uses: actions/upload-artifact@v6
+        with:
+          name: production-signed-version-5
+          path: ${{ runner.temp }}/upgrade-baseline/baseline.apk
+          if-no-files-found: error
+          retention-days: 30
