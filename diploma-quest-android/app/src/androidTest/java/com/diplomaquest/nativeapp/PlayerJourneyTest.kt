@@ -86,10 +86,15 @@ class PlayerJourneyTest {
             }
         }
         fun scrollToText(text: String) {
-            ui.onNode(
-                SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsActions.ScrollToIndex) and
-                    SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)
-            ).performScrollToNode(hasText(text))
+            ui.waitUntil(15_000) {
+                runCatching {
+                    ui.onNode(
+                        SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsActions.ScrollToIndex) and
+                            SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)
+                    ).performScrollToNode(hasText(text))
+                    ui.onNodeWithText(text).isDisplayed()
+                }.getOrDefault(false)
+            }
         }
         fun dismissKeyboard() {
             val scenario = requireNotNull(activity)
@@ -108,11 +113,11 @@ class PlayerJourneyTest {
             }
         }
         fun clickEnabled(text: String, scroll: Boolean = false) {
+            if (scroll) scrollToText(text)
             ui.waitUntil(15_000) {
                 val nodes = ui.onAllNodesWithText(text).fetchSemanticsNodes()
                 nodes.size == 1 && !nodes[0].config.contains(SemanticsProperties.Disabled)
             }
-            if (scroll) scrollToText(text)
             ui.waitUntil(15_000) { ui.onNodeWithText(text).isDisplayed() }
             ui.onNodeWithText(text).assertIsDisplayed().performClick()
         }
@@ -143,9 +148,10 @@ class PlayerJourneyTest {
             clickEnabled("Begin my quest")
             waitText("COMMAND CENTER"); ui.waitUntil(15_000) { onboarded }; dismissNotice()
             ui.onNodeWithText("Worlds", useUnmergedTree = true).performClick()
-            waitText("Test English")
+            waitText("WORLD MAP")
             ui.onNodeWithText("0 of 1 modules practiced").assertExists()
             scrollToText("Test English")
+            waitText("Test English")
             ui.onNodeWithText("Test English").assertIsDisplayed()
                 .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
                 .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Lessons collapsed"))
@@ -153,6 +159,7 @@ class PlayerJourneyTest {
             ui.onNodeWithText("Test English")
                 .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Lessons expanded"))
             activity.recreate()
+            scrollToText("Test English")
             waitText("Test English")
             ui.onNodeWithText("Test English")
                 .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Lessons expanded"))
@@ -166,11 +173,13 @@ class PlayerJourneyTest {
             scrollToText("Cancel session")
             ui.onNodeWithText("Cancel session").assertIsDisplayed().performClick()
             ui.onNodeWithText("Rewards", useUnmergedTree = true).performClick()
+            scrollToText("28 coins available")
             waitText("28 coins available")
             scrollToText("Redeem")
             ui.onNodeWithText("Redeem").assertIsDisplayed().performClick(); waitText("Reward requested"); dismissNotice()
+            scrollToText("18 coins available")
             waitText("18 coins available")
-            activity.recreate(); waitText("18 coins available")
+            activity.recreate(); scrollToText("18 coins available"); waitText("18 coins available")
             ui.onNodeWithText("Records", useUnmergedTree = true).performClick(); waitText("USCI SYNC LAB")
             ui.onNodeWithText("Home", useUnmergedTree = true).performClick()
             scrollToText("Sign out")
