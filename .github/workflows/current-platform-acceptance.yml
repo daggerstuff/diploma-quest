@@ -132,6 +132,23 @@ jobs:
           timeout 30 adb -s "emulator-${EMU_PORT:-5554}" logcat -d -t 1500 > "$RUNNER_TEMP/current-platform-logcat.txt" 2>&1 || true
           timeout 30 adb -s "emulator-${EMU_PORT:-5554}" logcat -b crash -d > "$RUNNER_TEMP/current-platform-crash.txt" 2>&1 || true
           timeout 30 adb -s "emulator-${EMU_PORT:-5554}" shell dumpsys dropbox --print system_server_crash >> "$RUNNER_TEMP/current-platform-crash.txt" 2>&1 || true
+          python3 - <<'PY'
+          import pathlib,xml.etree.ElementTree as ET
+          root=pathlib.Path('diploma-quest-android/app/build/outputs/androidTest-results/connected')
+          for report in root.rglob('TEST*.xml'):
+              data=ET.parse(report).getroot()
+              print('REPORT',report,data.attrib)
+              for case in data.iter('testcase'):
+                  for failure in case:
+                      if failure.tag in ('failure','error'):
+                          print('FAILED CASE',case.attrib,(failure.text or '')[:5000])
+          for log in root.rglob('logcat-*PlayerJourneyTest*.txt'):
+              lines=log.read_text(errors='replace').splitlines()
+              for index,line in enumerate(lines):
+                  if 'JOURNEY_FAILURE' in line:
+                      print('JOURNEY DIAGNOSTICS',log)
+                      print(chr(10).join(lines[index:index+240]))
+          PY
           tail -n 100 "$RUNNER_TEMP/emulator.log" || true
           tail -n 150 "$RUNNER_TEMP/current-platform-crash.txt" || true
           tail -n 100 "$RUNNER_TEMP/current-platform-logcat.txt" || true
