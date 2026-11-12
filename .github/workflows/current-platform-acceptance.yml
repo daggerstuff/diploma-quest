@@ -52,8 +52,13 @@ jobs:
           if not candidates:
               raise SystemExit('No stable API 37 Google APIs x86_64 system image is advertised by sdkmanager')
           image=sorted(candidates)[-1]
+          versions=set(re.findall(r'^\s*cmdline-tools;(\d+(?:\.\d+)+)\s*\|',text,re.M))
+          if not versions:
+              raise SystemExit('No versioned stable command-line tools package is advertised')
+          tools=max(versions,key=lambda value:tuple(map(int,value.split('.'))))
           with open(os.environ['GITHUB_ENV'],'a') as output:
               output.write('DQ_TEST_SYSTEM_IMAGE='+image+chr(10))
+              output.write('DQ_CLT_VERSION='+tools+chr(10))
           print('Current-platform image: '+image)
           PY
       - name: Install the resolved system image
@@ -62,7 +67,9 @@ jobs:
           set -euo pipefail
           manager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
           yes | "$manager" --licenses >/dev/null || true
-          "$manager" "$DQ_TEST_SYSTEM_IMAGE"
+          "$manager" "cmdline-tools;$DQ_CLT_VERSION" "$DQ_TEST_SYSTEM_IMAGE"
+          echo "DQ_AVD_MANAGER=$ANDROID_HOME/cmdline-tools/$DQ_CLT_VERSION/bin/avdmanager" >> "$GITHUB_ENV"
+          echo "$ANDROID_HOME/cmdline-tools/$DQ_CLT_VERSION/bin" >> "$GITHUB_PATH"
       - name: Create and validate current-platform AVD
         shell: bash
         run: |
@@ -77,9 +84,9 @@ jobs:
           echo "EMU_PORT=$PORT" >> "$GITHUB_ENV"
           echo "ANDROID_SERIAL=emulator-$PORT" >> "$GITHUB_ENV"
           echo "PATH AVD manager: $(command -v avdmanager)"
-          if [ -f "$ANDROID_HOME/cmdline-tools/latest/source.properties" ]; then cat "$ANDROID_HOME/cmdline-tools/latest/source.properties"; fi
-          if ! "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" list avd -c | grep -qx "$AVD"; then
-            echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n "$AVD" -k "$DQ_TEST_SYSTEM_IMAGE" -d pixel_6 --force
+          cat "$ANDROID_HOME/cmdline-tools/$DQ_CLT_VERSION/source.properties"
+          if ! "$DQ_AVD_MANAGER" list avd -c | grep -qx "$AVD"; then
+            echo no | "$DQ_AVD_MANAGER" create avd -n "$AVD" -k "$DQ_TEST_SYSTEM_IMAGE" -d pixel_6 --force
             sed -i 's/disk.dataPartition.size=.*/disk.dataPartition.size=4096M/' "$HOME/.android/avd/$AVD.avd/config.ini" || true
             sed -i 's/hw.ramSize=.*/hw.ramSize=4096M/' "$HOME/.android/avd/$AVD.avd/config.ini" || true
             sed -i 's/vm.heapSize=.*/vm.heapSize=512M/' "$HOME/.android/avd/$AVD.avd/config.ini" || true
@@ -157,5 +164,5 @@ jobs:
           # and cannot kill another emulator on the same host.
           pkill -f "emulator -avd ${AVD:-none}" 2>/dev/null || true
           pkill -f "qemu-system-x86_64-headless -avd ${AVD:-none}" 2>/dev/null || true
-          "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" delete avd -n "${AVD:-dq-ci}" 2>/dev/null || true
+          "$DQ_AVD_MANAGER" delete avd -n "${AVD:-dq-ci}" 2>/dev/null || true
           true
