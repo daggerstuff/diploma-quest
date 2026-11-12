@@ -14,7 +14,7 @@ final class QuestAPI: ObservableObject {
         serverURL = UserDefaults.standard.string(forKey: "dq.serverURL") ?? "http://127.0.0.1:3000"
     }
 
-    private func endpoint(_ path: String) throws -> URL {
+    nonisolated static func apiURL(serverURL: String, path: String, environment: [String: String] = ProcessInfo.processInfo.environment) throws -> URL {
         let text = serverURL.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let base = URL(string: text),
               let scheme = base.scheme?.lowercased(),
@@ -24,13 +24,17 @@ final class QuestAPI: ObservableObject {
               (base.path.isEmpty || base.path == "/") else {
             throw APIError(message: "Enter a server origin, such as https://quest.example.com")
         }
-        if scheme == "http" && !(ProcessInfo.processInfo.environment["SIMULATOR_DEVICE_NAME"] != nil && ["localhost", "127.0.0.1", "::1"].contains(host.lowercased())) {
+        if scheme == "http" && !(environment["SIMULATOR_DEVICE_NAME"] != nil && ["localhost", "127.0.0.1", "::1"].contains(host.lowercased())) {
             throw APIError(message: "iPhone connections require HTTPS. HTTP is limited to simulator loopback.")
         }
         guard let result = URL(string: "/api/\(path)", relativeTo: base)?.absoluteURL else {
             throw APIError(message: "Invalid API URL")
         }
         return result
+    }
+
+    private func endpoint(_ path: String) throws -> URL {
+        try Self.apiURL(serverURL: serverURL, path: path)
     }
 
     private let session: URLSession = {

@@ -47,10 +47,14 @@ The iOS client does not create a separate progress store. It uses `GET /api/boot
 - `DiplomaQuest/Services/QuestAPI.swift`: authenticated API client
 - `DiplomaQuest/Views/`: native pages, worlds, rewards, quests, evidence and Game Master
 - `DiplomaQuest/Resources/Info.plist`: bundle and local-network configuration
+- `DiplomaQuest/Resources/Assets.xcassets/`: single 1024px app icon (Ellie on the dark theme with a gold frame)
+- `DiplomaQuest/Resources/PrivacyInfo.xcprivacy`: no tracking, no collected data, UserDefaults reason CA92.1
+- `DiplomaQuestTests/`: XCTest coverage for model decoding and server-origin validation
 
 ## Tests run here
 
 - `swiftc -frontend -parse` on all seven Swift sources: **passed** (syntax only)
+- XCTest suite (`DiplomaQuestTests`): defined but **not run** here; `.github/workflows/ios.yml` runs it on `macos-15`
 - `plutil -lint` for the generated Xcode project: **passed**
 - Core curriculum mapping: **28/28 courses** covered once, **170 modules**
 - Existing v3 `npm test`: **passed**
