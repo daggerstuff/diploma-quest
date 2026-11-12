@@ -1,6 +1,6 @@
-# TLS terminates at the Cloudflare edge; cloudflared connects to this listener
-# over loopback, so Caddy only needs plain HTTP internally.
-:80 {
+# Set DQ_DOMAIN to the hostname whose DNS A record points to this server.
+# Caddy provisions and renews the Let's Encrypt certificate over HTTP-01.
+{$DQ_DOMAIN} {
     encode zstd gzip
     header {
         Strict-Transport-Security "max-age=31536000; includeSubDomains"

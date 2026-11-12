@@ -24,11 +24,13 @@ services:
       options: { max-size: "10m", max-file: "3" }
   caddy:
     image: caddy:2
-    ports: ["127.0.0.1:8080:80"]
+    ports: ["80:80", "443:443"]
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy-data:/data
       - caddy-config:/config
+    environment:
+      DQ_DOMAIN: ${DQ_DOMAIN:?Set DQ_DOMAIN in the deployment environment file}
     depends_on: [api]
     restart: unless-stopped
     mem_limit: 256m
