@@ -11,56 +11,44 @@ jobs:
     runs-on: [self-hosted, linux, x64, diploma-quest-deploy]
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: dddf3581c8e73533356927ce186c8ae75b869c6c
-          persist-credentials: false
-      - name: Validate strict guard with real complete and aborted reports
+      - name: Inspect only system-image revision and isolated crash evidence
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           python3 - <<'PY'
-          import io,os,pathlib,runpy,shutil,tempfile,urllib.request,urllib.error,urllib.parse,zipfile
-          verify=runpy.run_path('scripts/verify_connected_tests.py')['verify']
+          import io,os,pathlib,re,urllib.request,urllib.error,urllib.parse,zipfile
+          properties=pathlib.Path('/opt/android-sdk/system-images/android-37.0/google_apis/x86_64/source.properties')
+          if properties.is_file():
+              for line in properties.read_text().splitlines():
+                  if line.startswith(('Pkg.Revision','AndroidVersion.','SystemImage.')):
+                      print('IMAGE_METADATA',line)
+          url='https://api.github.com/repos/daggerstuff/diploma-quest/actions/artifacts/13938951030/zip'
           headers={'Authorization':'Bearer '+os.environ['GH_TOKEN'],'Accept':'application/vnd.github+json'}
           class NoRedirect(urllib.request.HTTPRedirectHandler):
               def redirect_request(self,req,fp,code,msg,hdrs,newurl):
                   return None
-          for artifact,should_pass in ((13935237803,True),(13936647865,False)):
-              url='https://api.github.com/repos/daggerstuff/diploma-quest/actions/artifacts/'+str(artifact)+'/zip'
-              try:
-                  urllib.request.build_opener(NoRedirect).open(urllib.request.Request(url,headers=headers),timeout=30)
-                  raise SystemExit('Expected artifact redirect')
-              except urllib.error.HTTPError as response:
-                  if response.code!=302:
-                      raise
-                  location=response.headers['Location']
-              if urllib.parse.urlparse(location).scheme!='https':
-                  raise SystemExit('Expected HTTPS artifact location')
-              with urllib.request.urlopen(location,timeout=60) as response:
-                  data=response.read(4*1024*1024+1)
-              if len(data)>4*1024*1024:
-                  raise SystemExit('Unexpected report archive size')
-              with tempfile.TemporaryDirectory(prefix='dq-suite-guard-') as directory:
-                  root=pathlib.Path(directory)
-                  android=root/'diploma-quest-android/app'
-                  shutil.copytree('diploma-quest-android/app/src/androidTest',android/'src/androidTest')
-                  reports=android/'build/outputs/androidTest-results/connected/debug'
-                  reports.mkdir(parents=True)
-                  with zipfile.ZipFile(io.BytesIO(data)) as archive:
-                      for index,info in enumerate(archive.infolist()):
-                          if info.filename.endswith('.xml') and 'androidTest-results/connected/debug/' in info.filename:
-                              if info.file_size>2*1024*1024:
-                                  raise SystemExit('Unexpected XML report size')
-                              (reports/(str(index)+'.xml')).write_bytes(archive.read(info))
-                  try:
-                      verify(root)
-                  except RuntimeError:
-                      if should_pass:
-                          raise
-                      print('GUARD_VERIFIED rejected real Android system-crash report')
-                  else:
-                      if not should_pass:
-                          raise SystemExit('Guard accepted an aborted runtime')
-                      print('GUARD_VERIFIED accepted actual complete ten-test suite')
+          try:
+              urllib.request.build_opener(NoRedirect).open(urllib.request.Request(url,headers=headers),timeout=30)
+              raise SystemExit('Expected artifact redirect')
+          except urllib.error.HTTPError as response:
+              if response.code!=302:
+                  raise
+              location=response.headers['Location']
+          if urllib.parse.urlparse(location).scheme!='https':
+              raise SystemExit('Expected HTTPS artifact location')
+          with urllib.request.urlopen(location,timeout=60) as response:
+              data=response.read(4*1024*1024+1)
+          if len(data)>4*1024*1024:
+              raise SystemExit('Unexpected diagnostic archive size')
+          with zipfile.ZipFile(io.BytesIO(data)) as archive:
+              for name in archive.namelist():
+                  if name.endswith('current-platform-logcat.txt'):
+                      lines=archive.read(name).decode(errors='replace').splitlines()
+                      selected=set()
+                      for index,line in enumerate(lines):
+                          if re.search(r'FATAL|Fatal|WATCHDOG|Watchdog|am_crash|Fatal signal|OutOfMemory|lowmemorykiller',line):
+                              selected.update(range(max(0,index-3),min(len(lines),index+15)))
+                      print('CRASH_MATCHES',len(selected))
+                      for index in sorted(selected):
+                          print(lines[index])
           PY
