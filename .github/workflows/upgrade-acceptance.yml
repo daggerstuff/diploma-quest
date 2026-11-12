@@ -95,9 +95,28 @@ jobs:
           timeout 300 bash -c "until adb -s emulator-$PORT shell pm list packages >/dev/null 2>&1; do sleep 3; done"
           sleep 10
       - name: Verify actual version upgrade and saved server setting
+        shell: bash
         run: |
+          set -euo pipefail
           python3 diploma-quest-android/qa/verify_release_upgrade.py "$RUNNER_TEMP/baseline.apk" "$RUNNER_TEMP/public-release.apk" | tee "$RUNNER_TEMP/upgrade-result.txt"
+          python3 - <<'PY'
+          import json,os,pathlib
+          result=json.loads((pathlib.Path(os.environ['RUNNER_TEMP'])/'upgrade-result.txt').read_text())
+          if result.get('baseline_version')!=5 or result.get('installed_version',0)<=5 or not all(result.get(k) is True for k in ('production_certificate_verified','application_uid_preserved','saved_origin_preserved','launch_after_upgrade')):
+              raise SystemExit('Upgrade acceptance did not produce complete success evidence')
+          PY
           cat "$RUNNER_TEMP/upgrade-result.txt" >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload synthetic upgrade diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v6
+        with:
+          name: signed-upgrade-diagnostics
+          path: |
+            ${{ runner.temp }}/upgrade-failure.png
+            ${{ runner.temp }}/upgrade-failure.xml
+            ${{ runner.temp }}/upgrade-result.txt
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Clean up test emulator
         if: always()
         shell: bash
