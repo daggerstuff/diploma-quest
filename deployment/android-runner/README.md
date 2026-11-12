@@ -78,10 +78,14 @@ azd provision
 ## Host configuration (applied over SSH, not by the template)
 
 - `openjdk-17-jdk-headless`, 2 GiB swap.
+- Emulator runtime libraries: `libpulse0 libnss3 libx11-6 libxcomposite1 libxcursor1 libxi6 libxtst6 libglu1-mesa libasound2t64`. Without `libpulse0` the QEMU binary exits immediately and the job only reports that the emulator never booted.
 - Android SDK at `/opt/android-sdk` with `platform-tools`, `platforms;android-36`,
   `build-tools;36.0.0`, `emulator` and `system-images;android-35;google_apis;x86_64`.
 - A dedicated `dq-android` user in the `kvm` group, running a self-hosted runner
-  labelled `diploma-quest-android` with `ANDROID_HOME` set through a systemd
-  drop-in.
+  labelled `diploma-quest-android`.
+- `ANDROID_HOME`/`JAVA_HOME` and the SDK `PATH` are set both in a systemd drop-in
+  and in `/opt/dq-android-runner/.path`. The drop-in alone is not enough:
+  `runsvc.sh` does `export PATH=$(cat .path)`, so a stale `.path` silently hides
+  `avdmanager`, `emulator` and `adb` from every job.
 - `kvm` group access only; no world-writable device and no blanket sudo grant
   beyond the image's default admin sudo.
