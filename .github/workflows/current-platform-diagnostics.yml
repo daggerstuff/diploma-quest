@@ -1,0 +1,43 @@
+name: Current platform report diagnostics
+on:
+  push:
+    branches: [master]
+    paths: ['.github/workflows/current-platform-diagnostics.yml']
+permissions:
+  actions: read
+  contents: read
+jobs:
+  report:
+    runs-on: [self-hosted, linux, x64, diploma-quest-deploy]
+    timeout-minutes: 5
+    steps:
+      - name: Read isolated API 37 test and emulator reports
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import io,os,urllib.request,urllib.error,urllib.parse,zipfile
+          url='https://api.github.com/repos/daggerstuff/diploma-quest/actions/artifacts/13936647865/zip'
+          headers={'Authorization':'Bearer '+os.environ['GH_TOKEN'],'Accept':'application/vnd.github+json'}
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self,req,fp,code,msg,hdrs,newurl):
+                  return None
+          try:
+              urllib.request.build_opener(NoRedirect).open(urllib.request.Request(url,headers=headers),timeout=30)
+              raise SystemExit('Expected artifact redirect')
+          except urllib.error.HTTPError as response:
+              if response.code!=302:
+                  raise
+              location=response.headers['Location']
+          if urllib.parse.urlparse(location).scheme!='https':
+              raise SystemExit('Expected HTTPS artifact location')
+          with urllib.request.urlopen(location,timeout=60) as response:
+              data=response.read(20*1024*1024+1)
+          if len(data)>20*1024*1024:
+              raise SystemExit('Unexpected isolated archive size')
+          with zipfile.ZipFile(io.BytesIO(data)) as archive:
+              for name in archive.namelist():
+                  if name.endswith('.xml') or name.endswith('emulator.log'):
+                      body=archive.read(name).decode(errors='replace')
+                      print('ISOLATED_REPORT',name,body[-16000:])
+          PY
