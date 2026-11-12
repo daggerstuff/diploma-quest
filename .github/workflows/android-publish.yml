@@ -1,5 +1,8 @@
 name: Publish verified Android APK
 on:
+  push:
+    branches: [master]
+    paths: ['.github/workflows/android-publish.yml']
   workflow_run:
     workflows: [Signed release build]
     types: [completed]
@@ -11,7 +14,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   publish:
-    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'master' && github.event.workflow_run.event == 'push'
+    if: (github.event_name == 'push' && github.ref == 'refs/heads/master') || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'master' && github.event.workflow_run.event == 'push')
     runs-on: [self-hosted, linux, x64, diploma-quest-deploy]
     timeout-minutes: 10
     steps:
@@ -24,14 +27,20 @@ jobs:
         run: |
           set -euo pipefail
           python3 - <<'PY'
-          import base64,hashlib,io,json,os,pathlib,tempfile,urllib.request,urllib.error,urllib.parse,zipfile
+          import base64,hashlib,io,json,os,pathlib,tempfile,subprocess,urllib.request,urllib.error,urllib.parse,zipfile
           api='https://api.github.com/repos/daggerstuff/diploma-quest'
           headers={'Authorization':'Bearer '+os.environ['GH_TOKEN'],'Accept':'application/vnd.github+json','User-Agent':'DiplomaQuestSignedPublisher'}
           def get(endpoint):
               with urllib.request.urlopen(urllib.request.Request(api+endpoint,headers=headers),timeout=30) as response:
                   return json.load(response)
-          run_id=int(os.environ['EXPECTED_RUN'])
+          run_id=int(os.environ['EXPECTED_RUN'] or 0)
           sha=os.environ['EXPECTED_SHA']
+          if not run_id:
+              latest=get('/actions/workflows/signed-release.yml/runs?status=success&per_page=1')['workflow_runs']
+              if not latest:
+                  raise SystemExit('No successful signed release exists')
+              run_id=latest[0]['id']
+              sha=latest[0]['head_sha']
           def validate_candidate():
               runs=get('/actions/workflows/signed-release.yml/runs?status=success&per_page=1')['workflow_runs']
               if not runs or runs[0]['id']!=run_id or runs[0]['head_sha']!=sha or runs[0]['head_branch']!='master' or runs[0]['event']!='push':
@@ -90,8 +99,7 @@ jobs:
           validate_candidate()
           atomic_write('diploma-quest-signed-'+sha[:12]+'.apk',apk)
           atomic_write('diploma-quest-latest.apk',apk)
-          with urllib.request.urlopen('https://quest.pixelthis.app/apk/diploma-quest-latest.apk',timeout=60) as response:
-              public=response.read(100*1024*1024+1)
+          public=subprocess.check_output(['curl','--fail','--silent','--show-error','--location','--max-time','60','--max-filesize','104857600','https://quest.pixelthis.app/apk/diploma-quest-latest.apk'])
           if hashlib.sha256(public).hexdigest()!=digest:
               raise SystemExit('Public APK does not match signed artifact')
           print(json.dumps({'published_commit':sha,'signed_run':run_id,'apk_sha256':digest,'certificate_sha256':pinned,'public_bytes_verified':True}))
