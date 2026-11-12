@@ -5,7 +5,7 @@ on:
     branches: [master]
     paths:
       - 'diploma-quest-android/**'
-      - '.github/workflows/android-emulator-selfhosted.yml'
+      - '.github/workflows/android-*.yml'
   workflow_dispatch:
 
 permissions:
