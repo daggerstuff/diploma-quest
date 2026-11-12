@@ -19,7 +19,7 @@ GRADLE_VERSION=9.9.1
 CMDLINE_TOOLS=23.0
 CMDLINE_TOOLS_ZIP=16111833
 BUILD_TOOLS=37.0.0
-SYSTEM_IMAGE='system-images;android-37.0;google_apis;x86_64'
+SYSTEM_IMAGE='system-images;android-35;google_apis;x86_64'
 SDK=/opt/android-sdk
 JAVA_HOME_DIR=/opt/java/temurin-25
 

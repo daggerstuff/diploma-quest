@@ -44,7 +44,7 @@ jobs:
           echo "EMU_PORT=$PORT" >> "$GITHUB_ENV"
           echo "ANDROID_SERIAL=emulator-$PORT" >> "$GITHUB_ENV"
           if ! avdmanager list avd -c | grep -qx "$AVD"; then
-            echo no | avdmanager create avd -n "$AVD" -k 'system-images;android-37.0;google_apis;x86_64' -d pixel_6 --force
+            echo no | avdmanager create avd -n "$AVD" -k 'system-images;android-35;google_apis;x86_64' -d pixel_6 --force
             sed -i 's/disk.dataPartition.size=.*/disk.dataPartition.size=4096M/' "$HOME/.android/avd/$AVD.avd/config.ini" || true
             sed -i 's/hw.ramSize=.*/hw.ramSize=3072M/' "$HOME/.android/avd/$AVD.avd/config.ini" || true
             sed -i 's/vm.heapSize=.*/vm.heapSize=512M/' "$HOME/.android/avd/$AVD.avd/config.ini" || true
