@@ -80,7 +80,10 @@ azd provision
 - `openjdk-17-jdk-headless`, 2 GiB swap.
 - Emulator runtime libraries: `libpulse0 libnss3 libx11-6 libxcomposite1 libxcursor1 libxi6 libxtst6 libglu1-mesa libasound2t64`. Without `libpulse0` the QEMU binary exits immediately and the job only reports that the emulator never booted.
 - Android SDK at `/opt/android-sdk` with `platform-tools`, `platforms;android-36`,
-  `build-tools;36.0.0`, `emulator` and `system-images;android-35;google_apis;x86_64`.
+  `build-tools;36.0.0`, `build-tools;35.0.0`, `emulator` and
+  `system-images;android-35;google_apis;x86_64`. Build-tools 35 is not optional:
+  the connected-test task resolves its `aapt` from 35.0.0, and the hosted image
+  happens to ship it preinstalled.
 - A dedicated `dq-android` user in the `kvm` group, running a self-hosted runner
   labelled `diploma-quest-android`.
 - `ANDROID_HOME`/`JAVA_HOME` and the SDK `PATH` are set both in a systemd drop-in
