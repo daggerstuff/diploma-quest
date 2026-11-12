@@ -52,7 +52,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         setContent {
             val vm: QuestViewModel = viewModel()
-            MaterialTheme(colorScheme = darkColorScheme(primary = bright, secondary = gold, background = bg, surface = panel)) {
+            MaterialTheme(colorScheme = darkColorScheme(primary = bright, onPrimary = bg, secondary = gold, onSecondary = bg, background = bg, surface = panel)) {
                 QuestApp(vm)
             }
         }
