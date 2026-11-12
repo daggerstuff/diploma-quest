@@ -90,7 +90,10 @@ class PlayerJourneyTest {
                 val nodes = ui.onAllNodesWithText(text).fetchSemanticsNodes()
                 nodes.size == 1 && !nodes[0].config.contains(SemanticsProperties.Disabled)
             }
-            if (scroll) ui.onNodeWithText(text).performScrollTo()
+            if (scroll) {
+                ui.onNode(SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsActions.ScrollToIndex))
+                    .performScrollToNode(hasText(text))
+            }
             ui.waitUntil(15_000) { ui.onNodeWithText(text).isDisplayed() }
             ui.onNodeWithText(text).assertIsDisplayed().performClick()
         }
