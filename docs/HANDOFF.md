@@ -41,8 +41,11 @@ This checklist supersedes historical status statements below. Checked items have
 - [x] Published APKs untracked (`.gitignore` plus `.gitkeep`) so a deploy cannot revert the public installer to a committed debug build.
 - [x] Exact-commit emulator gate passed for `3652157d7a5a9281cc610e90f6762e1e8010800b` (run 43169451682) and for `17caef2ceb328751877b3c831117e6bbad194f28` (run 43171373816).
 - [x] Fixed three defects the cutover exposed. (1) A shared AVD name and port 5554 let concurrent emulator runs on this host detach each other's device (run 43170387016 failed with `No connected devices`); each run now creates its own AVD, derives an even port from the run id, exports `ANDROID_SERIAL`, and deletes the AVD on cleanup. (2) The boot loop polled `adb -s emulator-` with an empty port because `GITHUB_ENV` only reaches later steps; the in-step variable is used now. (3) Build-tools 37 prints `V3.0 Signer: certificate SHA-256 digest:` instead of `Signer #1 ...`, so the anchored fingerprint regex matched nothing and the release aborted with a false certificate mismatch; signing and public acceptance now require the set of scheme digests to equal the pinned value.
-- [ ] Signed release, publication and public hash verification for the current commit.
-- [ ] Public production-signed install, launch, same-version reinstall and post-reinstall relaunch acceptance.
+- [x] Signed release run 43172185366 signed commit `86a8d13511825c74bf7385f601f39b3b32e6b13b` with the pinned production certificate and emitted the commit/run/hash/certificate manifest.
+- [x] Publication run 43172958124 verified that manifest against the pinned certificate, atomically replaced `/apk/diploma-quest-latest.apk`, and confirmed the public bytes. APK SHA-256 `f1973e37ea63ee22818ccabddf07fe2c3b2bfc987a95f4be2fe6d11131c7d3ba`, certificate `2954553998aac4ffcb4a97a4836bf3e1f70c2337cbd4a3504e68b3617a6e3685`, `public_bytes_verified: true`.
+- [x] Independent check outside the pipeline: downloaded the public APK and confirmed the same SHA-256 and the pinned certificate with build-tools 37 `apksigner`.
+- [x] `dq-public-health` run 43173168783 passed: TLS `/api/bootstrap` 200, served `app.js`, `style.css`, `intro.js`, `birthday.js` and all six complete Ellie WebP files.
+- [ ] Public production-signed install, launch, same-version reinstall and post-reinstall relaunch acceptance on the emulator (run 43173451614).
 - [ ] Reboot persistence on the replacement host.
 - [ ] The Cloudflare Tunnel run token is not readable with the available API token (`GET /cfd_tunnel/{id}/token` and tunnel creation both time out), so the edge runs on a direct certificate. `cloudflared-dq.service` is installed and disabled; re-enabling it needs a tunnel run token.
 
