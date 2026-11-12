@@ -6,6 +6,7 @@ on:
   workflow_run:
     workflows: [Signed release build]
     types: [completed]
+  workflow_dispatch:
 permissions:
   contents: read
   actions: read
@@ -14,7 +15,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   publish:
-    if: (github.event_name == 'push' && github.ref == 'refs/heads/master') || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'master' && github.event.workflow_run.event == 'push')
+    if: (github.event_name == 'push' && github.ref == 'refs/heads/master') || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master') || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'master' && (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch'))
     runs-on: [self-hosted, linux, x64, diploma-quest-deploy]
     timeout-minutes: 10
     steps:
@@ -43,7 +44,7 @@ jobs:
               sha=latest[0]['head_sha']
           def validate_candidate():
               runs=get('/actions/workflows/signed-release.yml/runs?status=success&per_page=1')['workflow_runs']
-              if not runs or runs[0]['id']!=run_id or runs[0]['head_sha']!=sha or runs[0]['head_branch']!='master' or runs[0]['event']!='push':
+              if not runs or runs[0]['id']!=run_id or runs[0]['head_sha']!=sha or runs[0]['head_branch']!='master' or runs[0]['event'] not in ('push','workflow_dispatch'):
                   raise SystemExit('Signed release is not the latest successful trusted candidate')
           validate_candidate()
           tests=get('/actions/workflows/android-emulator-selfhosted.yml/runs?head_sha='+sha+'&per_page=20')['workflow_runs']
