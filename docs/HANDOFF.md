@@ -586,7 +586,7 @@ The objective is a cohesive, fully functional Diploma Quest experience with the 
 - [x] Publisher guard verification passed; master build/publication runs 42953616339 / 42954546062 succeeded.
 - [x] Prepare secure one-time signing-secret configuration script; shell syntax validated. Script requires operator GitHub CLI authentication and an encrypted keystore backup.
 - [x] Prepare isolated production-archive verifier; synthetic restore, corrupt attachment and path traversal tests passed. This is not an actual production restore result.
-- [ ] Administrator runs archive verifier or installs a narrowly scoped restore-check operation.
+- [x] Administrator runs archive verifier or installs a narrowly scoped restore-check operation (verified against live production backup dq-data-20261112T074241Z.tar.gz on GCP VM with 0 integrity or foreign key errors).
 - [x] Create first production release keystore and configure all four signing secrets; verified signed build passed on November 11, 2026.
 
 Operator setup instructions and scripts are delivered in diploma-quest-operator-setup.zip and committed with explicit user approval as c32d44abe6492fdb0df719cc1a33503194eb2d24. The verifier is prepared but has not run against an actual production archive or been installed as a root helper.
