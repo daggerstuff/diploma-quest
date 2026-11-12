@@ -1,0 +1,19 @@
+[Unit]
+Description=Cloudflare Tunnel - Diploma Quest
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+ExecStart=/usr/local/bin/cloudflared tunnel --no-autoupdate run --token-file /etc/cloudflared/token
+Restart=always
+RestartSec=5
+User=cloudflared
+Group=cloudflared
+AmbientCapabilities=
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

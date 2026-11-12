@@ -1,0 +1,31 @@
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      actions:
+        patterns: ["*"]
+
+  - package-ecosystem: gradle
+    directory: /diploma-quest-android
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      android:
+        patterns: ["*"]
+
+  - package-ecosystem: npm
+    directory: /diploma-quest-v3
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 3
+
+  - package-ecosystem: docker
+    directory: /deployment
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 3

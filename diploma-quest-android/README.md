@@ -11,8 +11,8 @@ Native Android client for the shared Diploma Quest v3 server. **This is not a We
 - Session cookies are held by the Android networking stack **in memory**, and are not saved to preferences. Server URL is stored; no USCI credentials are collected.
 
 ## Build
-1. Open `diploma-quest-android` in recent Android Studio with Android SDK 36 and JDK 17 installed.
-2. Install dependencies through Gradle sync. Use compatible Gradle 8.13; `gradle/wrapper/gradle-wrapper.properties` documents the expected version but this source package **does not include a wrapper JAR or scripts**. Android Studio can use its configured Gradle installation or generate a wrapper.
+1. Open `diploma-quest-android` in recent Android Studio with Android SDK Platform 37, build-tools 37.0.0 and JDK 25 installed.
+2. Install dependencies through Gradle sync. Use compatible Gradle 9.9.1; `gradle/wrapper/gradle-wrapper.properties` documents the expected version but this source package **does not include a wrapper JAR or scripts**. Android Studio can use its configured Gradle installation or generate a wrapper.
 3. Build and run on Android 8.0+ (API 26+). In Settings/Connect, set a valid `https://` API origin.
 4. Run `diploma-quest-v3` behind the supplied Caddy HTTPS deployment template before testing on a physical device.
 5. Configure the Game Master account, fund a week, and create a player invitation in the web or native app. Sign in on Android as the player.
@@ -38,4 +38,4 @@ All coin/XP accounting and credit verification remain server-authoritative. Miss
 - Adds `qa/check_android_sources.py` for static source checks and documents scope honestly.
 
 ### Producing the APK
-Import the `diploma-quest-android` directory in Android Studio; install Android SDK Platform 36 and Gradle 8.13 as needed, then choose **Build > Build Bundle(s) / APK(s) > Build APK(s)**. Alternatively put this project at the root of a private GitHub repo, push to `main`, and run the *Android debug build* workflow. Download its `diploma-quest-android-debug` artifact after the workflow succeeds. There is no bundled Gradle wrapper JAR, so a local `./gradlew` command will not work until you generate one or install Gradle. Debug APKs are for testing, not Play Store release. Android signing, a real deployed HTTPS backend, physical device tests, and sensitive-record review are still outstanding.
+Import the `diploma-quest-android` directory in Android Studio; install Android SDK Platform 37 and Gradle 9.9.1 as needed, then choose **Build > Build Bundle(s) / APK(s) > Build APK(s)**. Alternatively put this project at the root of a private GitHub repo, push to `main`, and run the *Android debug build* workflow. Download its `diploma-quest-android-debug` artifact after the workflow succeeds. There is no bundled Gradle wrapper JAR, so a local `./gradlew` command will not work until you generate one or install Gradle. Debug APKs are for testing, not Play Store release. Android signing, a real deployed HTTPS backend, physical device tests, and sensitive-record review are still outstanding.

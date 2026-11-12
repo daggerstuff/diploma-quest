@@ -1,46 +1,25 @@
-name: Recover existing Android runner
+name: Recover Diploma Quest services
+
 on:
   push:
     branches: [master]
     paths: ['.github/workflows/runner-recovery.yml']
   workflow_dispatch:
+
 permissions:
   contents: read
+
+concurrency:
+  group: diploma-quest-service-recovery
+  cancel-in-progress: false
+
 jobs:
   recover:
     runs-on: [self-hosted, linux, x64, diploma-quest-deploy]
-    timeout-minutes: 8
+    timeout-minutes: 10
     steps:
-      - name: Check and start only the existing Android VM if stopped
+      - name: Restart stack, tunnel and runners, then verify health
         shell: bash
         run: |
-          python3 - <<'PY'
-          import json,time,urllib.request
-          metadata=urllib.request.build_opener(urllib.request.ProxyHandler({}))
-          request=urllib.request.Request('http://169.254.169.254/metadata/identity/oauth2/token?api-version=2018-02-01&resource=https%3A%2F%2Fmanagement.azure.com%2F',headers={'Metadata':'true'})
-          with metadata.open(request,timeout=10) as response:
-              token=json.load(response)['access_token']
-          resource='https://management.azure.com/subscriptions/b6fae003-fba9-4998-8c97-9982a5dcba47/resourceGroups/JERRY_GROUP/providers/Microsoft.Compute/virtualMachines/dq-android-01'
-          def call(suffix,method='GET'):
-              request=urllib.request.Request(resource+suffix,method=method,headers={'Authorization':'Bearer '+token,'Content-Type':'application/json'},data=b'' if method=='POST' else None)
-              with urllib.request.urlopen(request,timeout=30) as response:
-                  data=response.read()
-                  return json.loads(data) if data else {}
-          def power():
-              view=call('/instanceView?api-version=2024-07-01')
-              return next((s['code'] for s in view.get('statuses',[]) if s.get('code','').startswith('PowerState/')),'unknown')
-          state=power()
-          print('Android VM power state: '+state)
-          if state in ('PowerState/deallocated','PowerState/stopped'):
-              call('/start?api-version=2024-07-01','POST')
-              print('Start requested for existing Spot Android VM')
-              for attempt in range(40):
-                  if power()=='PowerState/running':
-                      print('Android VM is running')
-                      break
-                  time.sleep(5)
-              else:
-                  raise SystemExit('Existing Android VM did not reach running state')
-          elif state!='PowerState/running':
-              raise SystemExit('VM is not in a supported automatic recovery state')
-          PY
+          set -euo pipefail
+          sudo -n /usr/bin/python3 /opt/dq/bin/dq-ops.py recover | tee /dev/stderr

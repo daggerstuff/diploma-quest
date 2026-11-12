@@ -17,7 +17,7 @@ jobs:
         run: |
           set -euo pipefail
           curl --fail --location --max-time 120 https://quest.pixelthis.app/apk/diploma-quest-latest.apk -o "$RUNNER_TEMP/public-release.apk"
-          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$RUNNER_TEMP/public-release.apk" > "$RUNNER_TEMP/public-signature.txt"
+          "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --verbose --print-certs "$RUNNER_TEMP/public-release.apk" > "$RUNNER_TEMP/public-signature.txt"
           python3 - <<'PY'
           import hashlib,json,os,pathlib,re
           temp=pathlib.Path(os.environ['RUNNER_TEMP'])

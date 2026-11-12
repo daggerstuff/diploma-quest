@@ -27,3 +27,6 @@
 
 # azd environment state (contains local values, never commit)
 .azure/
+
+# Published Android artifacts are produced by android-publish.yml, never committed
+diploma-quest-v3/public/apk/*.apk

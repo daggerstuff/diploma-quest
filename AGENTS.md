@@ -81,7 +81,7 @@ cd diploma-quest-v3 && npm run dev        # node --watch
 cd diploma-quest-v3 && npm test           # node --test tests/*.test.mjs
 cd diploma-quest-v3 && CHROME_PATH=... node tests/birthday.browser.mjs
 
-# android (no wrapper committed; use Android Studio Gradle or CI 8.13)
+# android (no wrapper committed; use Android Studio Gradle or CI 9.9.1)
 python3 diploma-quest-android/qa/check_android_sources.py
 gradle --no-daemon :app:testDebugUnitTest :app:assembleDebug
 gradle :app:connectedDebugAndroidTest     # emulator/device
@@ -97,7 +97,8 @@ cd diploma-quest-ios && python3 create_project.py && open DiplomaQuest.xcodeproj
 - Node >= 22.13 (`node:sqlite` is still experimental there).
 - CI: backend integration (`node --check` + `npm test`), web UI integrity, browser regression, Android debug + emulator smoke, signed release, VPS deploy/health/maintenance. Only root `.github/workflows` runs; the nested `diploma-quest-android/.github` workflow is dead.
 - VPS deploy runs on the self-hosted `diploma-quest-deploy` runner; `dq-deploy` requires `production` environment approval. Domain: `quest.pixelthis.app`.
-- Android: default server `https://quest.pixelthis.app/`, minSdk 26, target 35, compile 36, JDK 17, Gradle 8.13, versionCode 5.
+- Android: default server `https://quest.pixelthis.app/`, minSdk 26, target 37, compile 37, JDK 25, Gradle 9.9.1, AGP 9.5.1, Kotlin 2.4.21, versionCode 5.
+- Hosting: Google Cloud `diploma-quest-vm` (`n2-standard-4`, us-central1-a, nested virtualization) runs production, both runners and the emulator. See `deployment/gcp/README.md`. The old Azure host and `deployment/android-runner/` are historical.
 - iOS identity: committed `diploma-quest-ios/DiplomaQuest.xcodeproj/project.pbxproj` and `diploma-quest-ios/create_project.py` both use `com.diplomaquest.app`; regeneration is byte-identical. Replace it with a team-owned ID for device builds.
 - Web CSP is shared by HTML documents and static assets (`script-src 'self'`); the landing page script is external at `diploma-quest-v3/public/landing.js`.
 - Curriculum: 28 entries / 170 modules / 24 credits. Android bundles a copy at `diploma-quest-android/app/src/main/assets/curriculum.json`; iOS fetches it from the API.

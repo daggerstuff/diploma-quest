@@ -1,6 +1,6 @@
 services:
   api:
-    image: node:22-bookworm-slim
+    image: node:24-bookworm-slim
     working_dir: /app
     command: ["node", "server.mjs"]
     volumes:
@@ -17,19 +17,26 @@ services:
     restart: unless-stopped
     security_opt:
       - no-new-privileges:true
+    mem_limit: 768m
+    cpus: 1.5
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
   caddy:
     image: caddy:2
-    ports: ["80:80", "443:443"]
+    ports: ["127.0.0.1:8080:80"]
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy-data:/data
       - caddy-config:/config
-    environment:
-      DQ_DOMAIN: ${DQ_DOMAIN:?Set DQ_DOMAIN in deployment/.env}
     depends_on: [api]
     restart: unless-stopped
+    mem_limit: 256m
+    cpus: 0.5
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
 volumes:
   quest-data:
   caddy-data:
   caddy-config:
-

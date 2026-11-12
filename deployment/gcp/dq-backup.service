@@ -1,0 +1,9 @@
+[Unit]
+Description=Diploma Quest off-host backup
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/dq/bin/dq-backup.sh
+TimeoutStartSec=900

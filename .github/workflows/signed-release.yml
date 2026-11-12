@@ -16,12 +16,12 @@ jobs:
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '25'
       - uses: gradle/actions/setup-gradle@v5
         with:
-          gradle-version: '8.13'
+          gradle-version: '9.9.1'
       - name: Install release SDK
-        run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0"'
+        run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" "build-tools;37.0.0"'
       - name: Compile release variant
         run: gradle -p diploma-quest-android --no-daemon :app:assembleRelease
       - name: Require exact-commit dedicated emulator verification
@@ -76,7 +76,7 @@ jobs:
           with os.fdopen(fd,'wb') as out:
               out.write(base64.b64decode(os.environ['DQ_RELEASE_KEYSTORE_B64'],validate=True))
           PY
-          signer="$ANDROID_HOME/build-tools/36.0.0/apksigner"
+          signer="$ANDROID_HOME/build-tools/37.0.0/apksigner"
           "$signer" sign --ks "$RUNNER_TEMP/dq-release.keystore" --ks-key-alias "$DQ_RELEASE_KEY_ALIAS" --ks-pass env:DQ_RELEASE_STORE_PASSWORD --key-pass env:DQ_RELEASE_KEY_PASSWORD --out "$RUNNER_TEMP/diploma-quest-release.apk" diploma-quest-android/app/build/outputs/apk/release/app-release-unsigned.apk
           "$signer" verify --verbose --print-certs "$RUNNER_TEMP/diploma-quest-release.apk" > "$RUNNER_TEMP/dq-signature.txt"
           python3 - <<'PY'

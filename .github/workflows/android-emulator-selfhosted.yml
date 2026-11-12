@@ -37,11 +37,11 @@ jobs:
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '25'
 
       - uses: gradle/actions/setup-gradle@v5
         with:
-          gradle-version: '8.13'
+          gradle-version: '9.9.1'
 
       - name: Boot emulator
         shell: bash
@@ -49,7 +49,7 @@ jobs:
           set -euo pipefail
           AVD=dq-ci
           if ! avdmanager list avd -c | grep -qx "$AVD"; then
-            echo no | avdmanager create avd -n "$AVD" -k 'system-images;android-35;google_apis;x86_64' -d pixel_6 --force
+            echo no | avdmanager create avd -n "$AVD" -k 'system-images;android-37.0;google_apis;x86_64' -d pixel_6 --force
           fi
           nohup emulator -avd "$AVD" -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -no-metrics -cores 2 -port 5554 > "$RUNNER_TEMP/emulator.log" 2>&1 &
           echo $! > "$RUNNER_TEMP/emulator.pid"

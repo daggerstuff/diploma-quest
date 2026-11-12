@@ -1,0 +1,94 @@
+#!/bin/bash
+# Consistent off-host backup of the Diploma Quest data volume.
+#
+# SQLite WAL is checkpointed inside the api container before the volume is
+# staged, so the copied quest.sqlite is self-contained. The archive is uploaded
+# to GCS (TLS in transit, AES-256 at rest with Google-managed keys) and local
+# and remote retention are both enforced.
+set -u
+RETAIN_LOCAL=7
+RETAIN_REMOTE=14
+STATE_DIR=/opt/dq/state
+BACKUP_DIR=/opt/dq/backups
+GCS_BUCKET="gs://diploma-quest-backups-one-moon"
+STAMP=$(date -u +%Y%m%dT%H%M%SZ)
+TMP=$(mktemp -d)
+FINAL=""
+log() { echo "[$(date -u +%FT%TZ)] $*" >> /var/log/dq-backup.log; }
+
+cleanup() { rm -rf "$TMP"; }
+trap cleanup EXIT
+
+fail() { log "FAIL: $1"; python3 - <<PY
+import json
+try:
+    s=json.load(open("$STATE_DIR/backup_state.json"))
+except Exception:
+    s={}
+s.update({"last_status":"failed","last_error":$2,"last_attempt":"$STAMP"})
+json.dump(s,open("$STATE_DIR/backup_state.json","w"))
+PY
+exit 1
+}
+
+mkdir -p "$BACKUP_DIR" "$STATE_DIR"
+
+CP=$(docker exec deployment-api-1 node -e "
+const {DatabaseSync}=require('node:sqlite');
+const db=new DatabaseSync('/data/quest.sqlite');
+const r=db.prepare('PRAGMA wal_checkpoint(TRUNCATE)').get();
+db.close();
+console.log(JSON.stringify(r));" 2>/dev/null) || fail "wal checkpoint failed" "\"wal checkpoint failed\""
+[ -n "$CP" ] || fail "wal checkpoint empty" "\"wal checkpoint empty\""
+log "checkpoint: $CP"
+
+docker run --rm -v deployment_quest-data:/from:ro -v "$TMP:/to" alpine \
+  sh -c 'cp -a /from/. /to/ && rm -f /to/quest.sqlite-shm /to/quest.sqlite-wal' \
+  || fail "volume staging failed" "\"volume staging failed\""
+
+FINAL="$BACKUP_DIR/dq-data-$STAMP.tar.gz"
+tar -C "$TMP" -czf "$FINAL" . || fail "tar failed" "\"tar failed\""
+chmod 600 "$FINAL"
+SIZE=$(stat -c %s "$FINAL")
+SHA=$(sha256sum "$FINAL" | awk '{print $1}')
+
+gcloud storage cp "$FINAL" "$GCS_BUCKET/" 2>>/var/log/dq-backup.log \
+  || fail "gcs push failed" "\"gcs push failed\""
+
+python3 - "$GCS_BUCKET" "$RETAIN_REMOTE" << 'PY' || log "remote retention sweep failed (non-fatal)"
+import subprocess, sys
+bucket = sys.argv[1]
+retain = int(sys.argv[2])
+cmd = ["gcloud", "storage", "ls", f"{bucket}/dq-data-*.tar.gz"]
+res = subprocess.run(cmd, capture_output=True, text=True)
+if res.returncode == 0:
+    lines = [line.strip() for line in res.stdout.strip().splitlines() if line.strip().endswith(".tar.gz")]
+    lines.sort()
+    if len(lines) > retain:
+        for url in lines[:-retain]:
+            subprocess.run(["gcloud", "storage", "rm", url], check=False)
+PY
+
+ls -1t "$BACKUP_DIR"/dq-data-*.tar.gz 2>/dev/null | tail -n +$((RETAIN_LOCAL+1)) | xargs -r rm -f
+
+python3 - "$STAMP" "$SIZE" "$SHA" <<'PY'
+import json, sys
+stamp, size, sha = sys.argv[1], int(sys.argv[2]), sys.argv[3]
+try:
+    s = json.load(open("/opt/dq/state/backup_state.json"))
+except Exception:
+    s = {}
+s.update({
+    "last_status": "success",
+    "last_backup_at": stamp,
+    "last_size_bytes": size,
+    "last_sha256": sha,
+    "last_attempt": stamp,
+    "last_error": None,
+    "offbox_target": "gs://diploma-quest-backups-one-moon",
+    "retain_local": 7, "retain_remote": 14,
+    "history": ([{"at": stamp, "size": size, "sha256": sha[:12]}] + s.get("history", []))[:20],
+})
+json.dump(s, open("/opt/dq/state/backup_state.json", "w"), indent=1)
+PY
+log "OK $FINAL size=$SIZE sha=$SHA"
