@@ -1,0 +1,87 @@
+# Android emulator runner (Azure)
+
+Provision-only azd project for a VM that exposes nested virtualization, so
+`/dev/kvm` exists inside the guest and the Android emulator can run with
+hardware acceleration.
+
+## Why this exists
+
+The production VM (`jerry`, `Standard_B4as_v2`) cannot run the emulator. Basv2
+does not support nested virtualization, so the guest CPU exposes no `svm`/`vmx`,
+`kvm_amd` refuses to bind, and no `/dev/kvm` node is ever created. No package,
+module or permission change can fix that.
+
+## What the subscription actually allows
+
+Verified against subscription `Azure for Students`:
+
+| Constraint | Value |
+| --- | --- |
+| Regional cores, Denmark East | 4 / 6 used |
+| Low-priority (Spot) cores, Denmark East | 0 / 3 used |
+| `standardDASv5Family` / `standardDSv5Family` | 0 / 0 (closed) |
+| `standardDSv3Family`, `standardFSv2Family` | 0 / 4 |
+| `standardDASv4Family` | 0 / 4, but the series does not support nested virtualization |
+| Eligible regions | Denmark East works; West Europe, North Europe, UK South and Germany West Central are refused by region policy; Sweden Central accepts deployments but has no `Dsv3`/`Fsv2` capacity |
+
+Every on-demand nested-virtualization size is therefore blocked: 4-core sizes
+exceed the regional core limit, 2-core v5 sizes hit a zero family quota, and the
+8 GiB `F2s_v2` is too small for Gradle plus the emulator.
+
+A Spot VM draws on `lowPriorityCores` instead of regional cores, which is why
+this project defaults to a Spot `Standard_D2as_v5` (2 vCPU, 8 GiB).
+
+## Cost
+
+There is no free Azure tier that supports nested virtualization: the free
+B-series allowance cannot expose it. This runs against the student credit
+instead. Spot pricing is heavily discounted but variable, and the VM bills
+while it runs, so deallocate it when idle:
+
+```bash
+az vm deallocate -g JERRY_GROUP -n dq-android-01
+az vm start -g JERRY_GROUP -n dq-android-01
+```
+
+Spot instances can be evicted with 30 seconds notice; the VM is configured with
+`evictionPolicy: Deallocate`, so a CI run may fail and need a retry.
+
+## Provision
+
+```bash
+azd auth login --managed-identity      # this host has only a system-assigned identity
+azd env new dq-android
+azd env set AZURE_SUBSCRIPTION_ID <subscription-id>
+azd env set AZURE_RESOURCE_GROUP JERRY_GROUP
+azd env set AZURE_LOCATION denmarkeast
+azd env set AZURE_VM_SIZE Standard_D2as_v5
+azd env set AZURE_SPOT true
+azd env set SSH_SOURCE_PREFIX <operator-ip>/32
+azd env set SSH_PUBLIC_KEY "$(cat ~/.ssh/<key>.pub)"
+azd provision
+```
+
+`infra/main.parameters.json` substitutes those azd environment values. The
+`.azure/` directory holds local environment state and is gitignored.
+
+## Constraints baked into the template
+
+- `securityType` is left unset. Trusted Launch requires a Gen2 image and removes
+  nested virtualization; setting `Standard` explicitly requires the
+  `Microsoft.Compute/UseStandardSecurityType` feature, which this subscription
+  does not have. The Gen1 `server` image defaults to Standard.
+- The OS disk is 64 GiB StandardSSD: the SDK, emulator and AVD need roughly
+  15 GiB.
+- The NSG admits SSH only from the operator prefix and denies everything else
+  inbound; the runner needs no inbound access because it dials out to GitHub.
+
+## Host configuration (applied over SSH, not by the template)
+
+- `openjdk-17-jdk-headless`, 2 GiB swap.
+- Android SDK at `/opt/android-sdk` with `platform-tools`, `platforms;android-36`,
+  `build-tools;36.0.0`, `emulator` and `system-images;android-35;google_apis;x86_64`.
+- A dedicated `dq-android` user in the `kvm` group, running a self-hosted runner
+  labelled `diploma-quest-android` with `ANDROID_HOME` set through a systemd
+  drop-in.
+- `kvm` group access only; no world-writable device and no blanket sudo grant
+  beyond the image's default admin sudo.
