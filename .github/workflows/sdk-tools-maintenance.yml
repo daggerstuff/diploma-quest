@@ -1,0 +1,84 @@
+name: SDK toolchain maintenance
+on:
+  push:
+    branches: [master]
+    paths: ['.github/workflows/sdk-tools-maintenance.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  tools:
+    if: github.ref == 'refs/heads/master'
+    runs-on: [self-hosted, linux, x64, diploma-quest-android]
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+      - name: Update the shared latest tools through the versioned SDK manager
+        shell: bash
+        run: |
+          set -euo pipefail
+          manager=$(python3 - <<'PY'
+          import os,pathlib,re
+          root=pathlib.Path(os.environ['ANDROID_HOME'])/'cmdline-tools'
+          versions=[p for p in root.iterdir() if re.fullmatch(r'[0-9]+(?:\.[0-9]+)+',p.name) and (p/'bin/sdkmanager').is_file()]
+          if not versions:
+              raise SystemExit('Install stable versioned Command-line Tools through current-platform acceptance first')
+          chosen=max(versions,key=lambda p:tuple(map(int,p.name.split('.'))))
+          print(chosen/'bin/sdkmanager')
+          PY
+          )
+          "$manager" --channel=0 "cmdline-tools;latest"
+          python3 - <<'PY'
+          import hashlib,os,pathlib,re
+          root=pathlib.Path(os.environ['ANDROID_HOME'])/'cmdline-tools'
+          def version(path):
+              props=(path/'source.properties').read_text()
+              match=re.search(r'^Pkg.Revision\s*=\s*([0-9.]+)',props,re.M)
+              if not match:
+                  raise SystemExit('Missing Command-line Tools revision: '+str(path))
+              return tuple(map(int,match[1].split('.')))
+          canonical=[p for p in root.iterdir() if re.fullmatch(r'[0-9]+(?:\.[0-9]+)+',p.name) and p.is_dir()]
+          expected=max(version(p) for p in canonical)
+          actual=version(root/'latest')
+          print('Shared latest tools revision:',actual,'versioned baseline:',expected)
+          if actual<expected:
+              raise SystemExit('Shared latest tools are still older than the verified versioned tools')
+          def inventory(path):
+              return {str(f.relative_to(path)):hashlib.sha256(f.read_bytes()).hexdigest()
+                      for f in path.rglob('*') if f.is_file() and f.name!='package.xml'}
+          for duplicate in root.iterdir():
+              match=re.fullmatch(r'([0-9]+(?:\.[0-9]+)+)-[0-9]+',duplicate.name)
+              if not match or duplicate.is_symlink() or not duplicate.is_dir():
+                  continue
+              canonical=root/match[1]
+              if canonical.is_dir() and inventory(canonical)==inventory(duplicate):
+                  retired=pathlib.Path(os.environ['RUNNER_TEMP'])/('retired-duplicate-'+duplicate.name)
+                  duplicate.rename(retired)
+                  print('Retired byte-identical misplaced duplicate:',duplicate.name)
+              else:
+                  print('Left nonidentical directory untouched:',duplicate.name)
+          PY
+      - name: Validate shared AVD manager against the current system image
+        shell: bash
+        run: |
+          set -euo pipefail
+          manager="$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager"
+          AVD="dq-tools-$GITHUB_RUN_ID"
+          export AVD
+          trap '"$manager" delete avd -n "$AVD" >/dev/null 2>&1 || true' EXIT
+          cat "$ANDROID_HOME/cmdline-tools/latest/source.properties"
+          echo no | "$manager" create avd -n "$AVD" -k 'system-images;android-37.0;google_apis;x86_64' -d pixel_6 --force
+          python3 - <<'PY'
+          import os,pathlib
+          path=pathlib.Path.home()/'.android/avd'/(os.environ['AVD']+'.ini')
+          metadata=dict(line.split('=',1) for line in path.read_text().splitlines() if '=' in line)
+          print('Shared latest AVD target:',metadata.get('target'))
+          if metadata.get('target')!='android-37.0':
+              raise SystemExit('Shared AVD manager still creates incorrect API 37 metadata')
+          PY
