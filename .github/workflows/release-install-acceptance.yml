@@ -33,36 +33,46 @@ jobs:
         run: |
           set -euo pipefail
           test -c /dev/kvm
-          nohup emulator -avd dq-ci -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -no-metrics -cores 2 -port 5554 > "$RUNNER_TEMP/release-emulator.log" 2>&1 &
+          AVD="dq-accept-$GITHUB_RUN_ID"
+          PORT=$((5554 + (GITHUB_RUN_ID % 60) * 2))
+          echo "AVD=$AVD" >> "$GITHUB_ENV"
+          echo "EMU_PORT=$PORT" >> "$GITHUB_ENV"
+          echo "ANDROID_SERIAL=emulator-$PORT" >> "$GITHUB_ENV"
+          if ! avdmanager list avd -c | grep -qx "$AVD"; then
+            echo no | avdmanager create avd -n "$AVD" -k 'system-images;android-37.0;google_apis;x86_64' -d pixel_6 --force
+          fi
+          nohup emulator -avd "$AVD" -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -no-metrics -cores 2 -port "$PORT" > "$RUNNER_TEMP/release-emulator.log" 2>&1 &
           echo $! > "$RUNNER_TEMP/release-emulator.pid"
-          timeout 180 adb -s emulator-5554 wait-for-device
-          timeout 900 bash -c 'until [ "$(adb -s emulator-5554 shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" = "1" ]; do sleep 5; done'
+          timeout 180 adb -s "emulator-$PORT" wait-for-device
+          timeout 900 bash -c 'until [ "$(adb -s "emulator-$EMU_PORT" shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" = "1" ]; do sleep 5; done'
       - name: Verify fresh release install launch and same-version replacement
         shell: bash
         run: |
           set -euo pipefail
           package=com.diplomaquest.nativeapp
-          adb -s emulator-5554 uninstall "$package" || true
-          adb -s emulator-5554 install "$RUNNER_TEMP/public-release.apk"
-          adb -s emulator-5554 logcat -c
-          adb -s emulator-5554 shell am start -W -n "$package/.MainActivity" | tee "$RUNNER_TEMP/release-launch.txt"
+          adb -s "$ANDROID_SERIAL" uninstall "$package" || true
+          adb -s "$ANDROID_SERIAL" install "$RUNNER_TEMP/public-release.apk"
+          adb -s "$ANDROID_SERIAL" logcat -c
+          adb -s "$ANDROID_SERIAL" shell am start -W -n "$package/.MainActivity" | tee "$RUNNER_TEMP/release-launch.txt"
           grep -q 'Status: ok' "$RUNNER_TEMP/release-launch.txt"
           sleep 5
-          adb -s emulator-5554 shell pidof "$package"
-          adb -s emulator-5554 shell dumpsys package "$package" > "$RUNNER_TEMP/release-package.txt"
+          adb -s "$ANDROID_SERIAL" shell pidof "$package"
+          adb -s "$ANDROID_SERIAL" shell dumpsys package "$package" > "$RUNNER_TEMP/release-package.txt"
           if grep -q 'DEBUGGABLE' "$RUNNER_TEMP/release-package.txt"; then echo "::error::Public release is debuggable"; exit 1; fi
-          adb -s emulator-5554 shell am force-stop "$package"
-          adb -s emulator-5554 install -r "$RUNNER_TEMP/public-release.apk"
-          adb -s emulator-5554 shell am start -W -n "$package/.MainActivity" | tee "$RUNNER_TEMP/release-relaunch.txt"
+          adb -s "$ANDROID_SERIAL" shell am force-stop "$package"
+          adb -s "$ANDROID_SERIAL" install -r "$RUNNER_TEMP/public-release.apk"
+          adb -s "$ANDROID_SERIAL" shell am start -W -n "$package/.MainActivity" | tee "$RUNNER_TEMP/release-relaunch.txt"
           grep -q 'Status: ok' "$RUNNER_TEMP/release-relaunch.txt"
           sleep 5
-          adb -s emulator-5554 shell pidof "$package"
+          adb -s "$ANDROID_SERIAL" shell pidof "$package"
           echo "Verified production-signed install, launch, and same-version replacement. Physical-device and cross-version upgrade acceptance remain open." >> "$GITHUB_STEP_SUMMARY"
       - name: Clean up test emulator
         if: always()
         shell: bash
         run: |
-          adb -s emulator-5554 uninstall com.diplomaquest.nativeapp 2>/dev/null || true
-          adb -s emulator-5554 emu kill 2>/dev/null || true
+          adb -s "emulator-${EMU_PORT:-5554}" uninstall com.diplomaquest.nativeapp 2>/dev/null || true
+          adb -s "emulator-${EMU_PORT:-5554}" emu kill 2>/dev/null || true
           if [ -f "$RUNNER_TEMP/release-emulator.pid" ]; then kill "$(cat "$RUNNER_TEMP/release-emulator.pid")" 2>/dev/null || true; fi
+          sleep 2
+          avdmanager delete avd -n "${AVD:-dq-ci}" 2>/dev/null || true
           rm -f "$RUNNER_TEMP/public-release.apk" "$RUNNER_TEMP/release-emulator.pid"

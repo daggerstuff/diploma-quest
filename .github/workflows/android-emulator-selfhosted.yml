@@ -43,18 +43,24 @@ jobs:
         with:
           gradle-version: '9.9.1'
 
-      - name: Boot emulator
+      - name: Boot an isolated emulator
         shell: bash
         run: |
           set -euo pipefail
-          AVD=dq-ci
+          # A dedicated AVD and port per run keeps concurrent emulators on this
+          # host from stealing or killing each other's device.
+          AVD="dq-ci-$GITHUB_RUN_ID"
+          PORT=$((5554 + (GITHUB_RUN_ID % 60) * 2))
+          echo "AVD=$AVD" >> "$GITHUB_ENV"
+          echo "EMU_PORT=$PORT" >> "$GITHUB_ENV"
+          echo "ANDROID_SERIAL=emulator-$PORT" >> "$GITHUB_ENV"
           if ! avdmanager list avd -c | grep -qx "$AVD"; then
             echo no | avdmanager create avd -n "$AVD" -k 'system-images;android-37.0;google_apis;x86_64' -d pixel_6 --force
           fi
-          nohup emulator -avd "$AVD" -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -no-metrics -cores 2 -port 5554 > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          nohup emulator -avd "$AVD" -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -no-metrics -cores 2 -port "$PORT" > "$RUNNER_TEMP/emulator.log" 2>&1 &
           echo $! > "$RUNNER_TEMP/emulator.pid"
-          adb wait-for-device
-          timeout 900 bash -c 'until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" = "1" ]; do sleep 5; done'
+          timeout 180 adb -s "emulator-$PORT" wait-for-device
+          timeout 900 bash -c 'until [ "$(adb -s "emulator-$EMU_PORT" shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" = "1" ]; do sleep 5; done'
           adb devices
 
       - name: Run instrumentation tests
@@ -72,14 +78,15 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-      - name: Stop emulator
+      - name: Stop emulator and remove its AVD
         if: always()
         shell: bash
         run: |
-          adb -s emulator-5554 emu kill 2>/dev/null || true
-          if [ -f "$RUNNER_TEMP/emulator.pid" ]; then kill "$(cat "$RUNNER_TEMP/emulator.pid")" 2>/dev/null || true; fi
+          adb -s "emulator-${EMU_PORT:-5554}" emu kill 2>/dev/null || true
+          if [ -f "$RUNNER_TEMP/emulator.pid" ]; then
+            kill "$(cat "$RUNNER_TEMP/emulator.pid")" 2>/dev/null || true
+            rm -f "$RUNNER_TEMP/emulator.pid"
+          fi
           sleep 2
-          pkill -f 'emulator -avd dq-ci' 2>/dev/null || true
-          pkill -f qemu-system-x86_64 2>/dev/null || true
-          rm -f "$RUNNER_TEMP/emulator.pid"
+          avdmanager delete avd -n "${AVD:-dq-ci}" 2>/dev/null || true
           true
