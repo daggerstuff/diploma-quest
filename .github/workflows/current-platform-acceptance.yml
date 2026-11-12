@@ -48,7 +48,7 @@ jobs:
           python3 - <<'PY'
           import os,pathlib,re
           text=(pathlib.Path(os.environ['RUNNER_TEMP'])/'current-sdk-list.txt').read_text()
-          candidates=set(re.findall(r'^\\s*(system-images;android-37(?:\\.0)?;google_apis;x86_64)\\s*\\|',text,re.M))
+          candidates=set(re.findall(r'^\s*(system-images;android-37(?:\.0)?;google_apis;x86_64)\s*\|',text,re.M))
           if not candidates:
               raise SystemExit('No stable API 37 Google APIs x86_64 system image is advertised by sdkmanager')
           image=sorted(candidates)[-1]
