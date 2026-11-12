@@ -11,3 +11,5 @@
 2026-11-12: Test explicit current avdmanager path and require target=android-37.0 before boot. Previous crash assertion !rcEnc->featureInfo()->hasReadColorBufferDma matches upstream runner-images issue 14484's A/B report for old AVD tools producing android-0 metadata. Diagnose actual installed tools/metadata rather than assume RAM pressure. Preserve the complete ten-test gate and crash diagnostics.
 
 2026-11-12: Replace stalled metadata attempt 43270991178. Bound adb diagnostics and cleanup when no guest exists, validate AVD metadata before expensive compilation, and cancel superseded isolated attempts. Run the now-expanded 11-test suite including the 200% text player journey only after target metadata passes.
+
+2026-11-12: Actual run 43270991178 proved cmdline-tools/latest is revision 12.0 and wrote target=android-0. Install the highest versioned stable cmdline-tools package advertised by sdkmanager, select that versioned avdmanager path explicitly, and require android-37.0 before boot. Do not treat directory name latest or prior handoff's claimed 23.0 as proof of the installed revision. Run the full 11 tests with the 200% font journey.
