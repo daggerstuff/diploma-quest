@@ -100,7 +100,10 @@ class PlayerJourneyTest {
             ui.onNodeWithText("Invitation code").performTextInput("local-test-invite")
             ui.onNodeWithText("Join game").performScrollTo().performClick()
             waitText("CHOOSE YOUR HERO")
-            repeat(3) { clickEnabled("Continue"); ui.waitForIdle() }
+            for (title in listOf("A LITTLE PROGRESS", "EVERY WIN COUNTS", "YOUR NEXT CHAPTER")) {
+                clickEnabled("Continue")
+                waitText(title)
+            }
             clickEnabled("Begin my quest")
             waitText("COMMAND CENTER"); ui.waitUntil(15_000) { onboarded }; dismissNotice()
             ui.onNodeWithText("Worlds", useUnmergedTree = true).performClick()
