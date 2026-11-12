@@ -1,0 +1,66 @@
+name: Trusted workflow migration validation
+on:
+  push:
+    branches: [master]
+    paths: ['.github/workflows/trusted-migration-validation.yml']
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: [self-hosted, linux, x64, diploma-quest-android]
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: 8fc6c4ba46649b4fcc67a366784ec120a9ae7bbf
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: '9.9.1'
+      - name: Verify native palette and source expectations
+        run: |
+          python3 scripts/check_native_contrast.py
+          python3 diploma-quest-android/qa/check_android_sources.py
+      - name: Run backend authorization birthday and recovery tests
+        working-directory: diploma-quest-v3
+        run: npm test
+      - name: Check frontend syntax
+        run: |
+          for module in diploma-quest-v3/public/{app,landing,intro,icons,birthday}.js; do node --check "$module"; done
+      - name: Install browser test dependency
+        working-directory: diploma-quest-v3
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm install --no-save --no-package-lock playwright@1.65.0
+          chrome="$(command -v google-chrome || command -v chromium || command -v chromium-browser || true)"
+          if [ -z "$chrome" ]; then
+            npx playwright install chromium
+            chrome="$(node -e "console.log(require('playwright').chromium.executablePath())")"
+          fi
+          test -x "$chrome"
+          echo "CHROME_PATH=$chrome" >> "$GITHUB_ENV"
+      - name: Verify real desktop and mobile browser journeys
+        working-directory: diploma-quest-v3
+        run: |
+          node tests/command-center.browser.mjs
+          node tests/birthday.browser.mjs
+      - name: Build native debug and unit tests
+        run: gradle -p diploma-quest-android --no-daemon :app:testDebugUnitTest :app:assembleDebug
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: trusted-action-migration-reports
+          path: |
+            diploma-quest-android/app/build/test-results/
+            /tmp/dq-command-center-*.png
+            /tmp/dq-birthday-*.png
+          if-no-files-found: ignore
+          retention-days: 7
