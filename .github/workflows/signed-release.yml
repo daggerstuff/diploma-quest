@@ -8,22 +8,11 @@ permissions:
   contents: read
   actions: read
 jobs:
-  release:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 75
+  verify:
+    if: github.ref == 'refs/heads/master'
+    runs-on: [self-hosted, linux, x64, diploma-quest-deploy]
+    timeout-minutes: 65
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-java@v6
-        with:
-          distribution: temurin
-          java-version: '25'
-      - uses: gradle/actions/setup-gradle@v6
-        with:
-          gradle-version: '9.9.1'
-      - name: Install release SDK
-        run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" "build-tools;37.0.0"'
-      - name: Compile release variant
-        run: gradle -p diploma-quest-android --no-daemon :app:assembleRelease
       - name: Require exact-commit dedicated emulator verification
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -42,6 +31,27 @@ jobs:
           done
           echo "::error::No passing dedicated emulator run for this commit"
           exit 1
+
+  release:
+    needs: verify
+    if: github.ref == 'refs/heads/master'
+    runs-on: [self-hosted, linux, x64, diploma-quest-android]
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: '9.9.1'
+      - name: Install release SDK
+        run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" "build-tools;37.0.0"'
+      - name: Compile release variant
+        run: gradle -p diploma-quest-android --no-daemon :app:assembleRelease
       - name: Check signing configuration
         id: keys
         env:
@@ -68,6 +78,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          umask 077
           trap 'rm -f "$RUNNER_TEMP/dq-release.keystore"' EXIT
           python3 - <<'PY'
           import os,base64
@@ -103,3 +114,7 @@ jobs:
             ${{ runner.temp }}/release-manifest.json
           if-no-files-found: error
           retention-days: 7
+      - name: Remove temporary signing material
+        if: always()
+        shell: bash
+        run: rm -f "$RUNNER_TEMP/dq-release.keystore" "$RUNNER_TEMP/dq-signature.txt"
