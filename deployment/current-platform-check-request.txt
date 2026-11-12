@@ -21,3 +21,5 @@ Verify API 37 with focus-independent keyboard dismissal and full 100/150/200 per
 Verify complete API 37 suite after waiting for keyboard insets and visible registration layout; capture full semantics for any failure.
 
 Verify the complete API 37 suite after 4b697c0cd0a0d31c35466ff2ed75666153610b97: scroll registration through the lazy container before asserting visibility and tapping.
+
+Verify all eleven API 37 cases with lazy-container scrolling for every off-screen journey action, including registration, practice, rewards and sign-in.
