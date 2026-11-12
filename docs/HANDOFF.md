@@ -5,7 +5,10 @@ This checklist supersedes historical status statements below. Checked items have
 ### Repository and production
 - [x] Harden signed-release workflow: require exact-commit dedicated emulator success, fail incomplete signing configuration, pin production certificate SHA-256, and emit commit/run/hash/certificate manifest. Workflow YAML/Python parsed locally; integrated run pending.
 - [x] Replace debug public publisher with signed-artifact publisher using manifest verification, exact-commit emulator recheck, stale-candidate rejection, atomic replacement in the existing writable public APK directory, and downloaded public-byte SHA-256 comparison. No root-helper changes required. Capability run 43147046725 confirmed directory write access.
-- [ ] Verify signed build 43147345481 and downstream signed public publication; current public installer remains debug until verified.
+- [x] Signed build 43147345481 and signed public publisher 43148509311 passed for ad302c543bff63abc7988bbfb75d6b52d64437e6. Production certificate matched the pinned identity and public download SHA-256 matched the signed artifact (3695858954aa57b1a1d696d93e5f6047ead1a405aaa161e192c4d80ba1246581). Landing-page latest link now serves the production-signed APK. Initial public verification failed with urllib HTTP 403 after the copy; curl-based verification and independent download both succeeded.
+- [x] Seven local publisher validation cases passed, including stale candidate, bad hash/certificate, failed emulator tests and unexpected archive contents; rejected fixtures preserved the previous installer.
+- [x] Local birthday boundaries, event persistence/authorization and synthetic restart/restore tests passed (3 tests). No actual production-archive restore claim.
+- [ ] Complete public release install/reinstall emulator acceptance (43148537307).
 - [x] Switch Android debug publication gate to android-emulator-selfhosted.yml for the exact build commit and push event (2906aa3f961195e425c5b2790594f39bdf79b81b). Dedicated emulator now triggers on the same Android workflow paths as the APK build. Gate waits up to 60 minutes for the 45-minute suite and runner queue; failure or timeout blocks publication. Existing privileged publisher and signing workflows unchanged.
 - [x] Verify migrated gate end to end: dedicated emulator run 43144603522 passed all 9 tests, APK build/unit-test/gate run 43144603517 passed, and publication run 43145726276 succeeded with the exact-commit guard. Verified APK commit 2906aa3f961195e425c5b2790594f39bdf79b81b. Hosted emulator was still running at publication, confirming it no longer blocks delivery.
 - [x] Verify production health after the diagnosis work: dq-public-health run 43098464062 passed at 3f97dcd (TLS bootstrap state and served app/artwork assets).
@@ -62,7 +65,8 @@ This checklist supersedes historical status statements below. Checked items have
 - [x] Build, sign and verify Android 0.3.2 (versionCode 5): https://github.com/daggerstuff/diploma-quest/actions/runs/42969614664 succeeded from c32d44abe6492fdb0df719cc1a33503194eb2d24. Private artifact: diploma-quest-production-signed. Certificate SHA-256: 2954553998aac4ffcb4a97a4836bf3e1f70c2337cbd4a3504e68b3617a6e3685. APK SHA-256: 3695858954aa57b1a1d696d93e5f6047ead1a405aaa161e192c4d80ba1246581 (16,025,738 bytes).
 - [x] Preserve encrypted keystore copy and signed installer outside source control. No passwords or private keys committed.
 - [ ] Confirm an independently recoverable offline keystore and password backup. An encrypted online keystore copy alone does not complete this item.
-- [ ] Stable signed public distribution and release-signed install/upgrade acceptance. Public latest APK still uses debug signing; successful private signed build does not establish public replacement or physical installation.
+- [x] Public latest APK uses production signing with exact-commit emulator evidence, pinned certificate, manifest/hash checks, stale-candidate rejection and atomic publication. Maintenance no longer exposes legacy debug refresh.
+- [ ] Physical release-signed installation and cross-version upgrade acceptance. Debug-to-production signer transition cannot be treated as an ordinary in-place update.
 - [ ] Live invitation/onboarding acceptance with the intended player.
 
 ### Recovery and production hardening
