@@ -1,36 +1,53 @@
-# TLS deployment preparation
+# Deployment
 
-This configuration is a deployment **template**. It has not been deployed and requires an owned domain, host, DNS, and operator approval.
+Production runs on Google Cloud. The authoritative host, provisioning and
+operations documentation is [`gcp/README.md`](gcp/README.md); this file covers
+the application-facing pieces that are host independent.
 
-1. Copy `.env.example` to `.env`; replace with the real domain.
-2. Install Docker and Compose on a host; point DNS to it and allow TCP 80/443.
-3. From `deployment/` run `docker compose up -d`.
-4. Check TLS and `https://YOUR_HOST/api/bootstrap` before any real student record upload.
-5. Set iOS/Android server settings to `https://YOUR_HOST`.
+## Production shape
 
-Private data is in the named `quest-data` volume. Set up encrypted off-host backups of both `quest.sqlite` and the evidence directory, verify restores, and restrict access to operators. Do **not** expose the API while relying solely on prototype-grade security. Before external testing, add ingress throttling, recovery flows, consent/privacy documents, log redaction, app monitoring, and operational incident procedures. Caddy TLS alone is not a full security audit.
+```
+browser / Android client
+        |  HTTPS (Cloudflare edge)
+        v
+quest.pixelthis.app  --CNAME-->  <tunnel>.cfargotunnel.com
+        |
+        v  cloudflared on diploma-quest-vm
+   Caddy :8080 (headers, compression, 8 MiB body cap)
+        |
+        v
+   api :3000  (node:24-bookworm-slim, /data = deployment_quest-data volume)
+```
 
-Do not commit a real `.env`, credentials, signing material, or learner documents. Do not use HTTP on physical mobile devices.
+- `compose.yaml` runs the api and Caddy. The api image is `node:24-bookworm-slim`;
+  the application code is bind-mounted read-only.
+- `Caddyfile` listens on plain HTTP internally. TLS terminates at Cloudflare and
+  the tunnel leg is encrypted, so no ACME challenge is required on the host.
+- `DQ_SECURE_COOKIE=1` makes the session cookie `Secure`.
+- Production data (SQLite database plus evidence uploads) lives in the named
+  Docker volume `deployment_quest-data`, never in the git checkout.
 
+## Public Android installer
 
-## Production hostname for Diploma Quest
+`https://quest.pixelthis.app/apk/diploma-quest-latest.apk` is written by
+`.github/workflows/android-publish.yml` after it verifies the signed-release
+manifest (commit, run id, APK SHA-256) and the pinned certificate in
+`android-signing-identity.json`. It replaces the file atomically and then
+re-downloads the public URL to compare hashes.
 
-Intended hostname: `quest.pixelthis.app`. This is separate from the zone apex `pixelthis.app`
-so existing websites and email routing are unaffected.
+APKs in `diploma-quest-v3/public/apk/` are **not** tracked in git. A deploy must
+never revert the public installer to a committed copy, and the legacy root
+`refresh_apk` helper that published debug builds is gone for good.
 
-Cloudflare DNS record to create (if not already present):
+## Signing
 
-| Type | Name | IPv4 address | Proxy status | TTL |
-|---|---|---|---|---|
-| A | quest | 9.205.154.128 | DNS only (initial TLS validation) | Auto |
+`android-signing-identity.json` pins the production certificate
+`2954553998aac4ffcb4a97a4836bf3e1f70c2337cbd4a3504e68b3617a6e3685`. Reuse the
+existing `DQ_RELEASE_*` repository secrets; never generate a replacement
+production key as routine setup. See `SIGNING_AND_RECOVERY.md`.
 
-Verify `quest.pixelthis.app` resolves to the VPS before deployment. Ensure
-inbound TCP 80 and 443 are reachable. Set the VPS environment file
-`/opt/dq/secrets/deployment.env` to include `DQ_DOMAIN=quest.pixelthis.app`
-without overwriting any unrelated variables.
+## Historical
 
-Deploy only an approved full master commit SHA via the existing `dq-deploy.yml`
-workflow. Confirm `https://quest.pixelthis.app/api/bootstrap` responds with
-JSON over a valid certificate; the deployment is not production-ready until
-this check passes. Once Caddy works directly, Cloudflare proxy mode can be
-evaluated separately with SSL/TLS encryption mode Full (strict).
+`android-runner/` is the retired Azure (azd/Bicep) emulator-runner project. It
+documents why the Azure Basv2 production VM could not expose nested
+virtualization. It is not used by any current workflow.

@@ -51,7 +51,7 @@ jobs:
                   swap_kib = int(line.split()[1])
                   break
 
-          image = os.path.join(sdk, 'system-images/android-35/google_apis/x86_64')
+          image = os.path.join(sdk, 'system-images/android-37.0/google_apis/x86_64')
           avd_home = os.path.join(os.path.expanduser('~'), '.android/avd')
 
           result = {

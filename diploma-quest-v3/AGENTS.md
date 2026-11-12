@@ -1,7 +1,7 @@
 # diploma-quest-v3
 
 ## OVERVIEW
-Node 22 server + SQLite ledger + dependency-free vanilla-JS/CSS web client; the single source of truth for both native clients. Earned a file: 35 files, high symbol density, and the API contract every other subproject consumes.
+Node 24 server + SQLite ledger + dependency-free vanilla-JS/CSS web client; the single source of truth for both native clients. Earned a file: 35 files, high symbol density, and the API contract every other subproject consumes.
 
 ## WHERE TO LOOK
 | Task | Location | Notes |

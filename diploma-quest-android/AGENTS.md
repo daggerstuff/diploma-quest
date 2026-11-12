@@ -13,7 +13,7 @@ Primary native client: single-activity Jetpack Compose, no WebView, speaking to 
 | Pre-login landing | `app/src/main/java/com/diplomaquest/nativeapp/GiftLanding.kt` | reads `app/src/main/assets/curriculum.json` |
 | Birthday UI | `app/src/main/java/com/diplomaquest/nativeapp/BirthdayScreen.kt` | `firstReveal` vs Game Master `preview` |
 | Static QA gate | `qa/check_android_sources.py` | 15 string/asset contracts |
-| Build config | `app/build.gradle.kts` | SDK 36/35/26, versionCode 5, versionName 0.3.2 |
+| Build config | `app/build.gradle.kts` | SDK 37/37/26, AGP 9.5.1, Kotlin 2.4.21, versionCode 5, versionName 0.3.2 |
 | Instrumentation tests | `app/src/androidTest/java/com/diplomaquest/nativeapp/` | 6 classes; no unit-test sources |
 
 ## CONVENTIONS
@@ -39,11 +39,11 @@ Primary native client: single-activity Jetpack Compose, no WebView, speaking to 
 python3 qa/check_android_sources.py
 gradle --no-daemon :app:testDebugUnitTest :app:assembleDebug
 gradle :app:connectedDebugAndroidTest      # emulator/device
-# no wrapper JAR/scripts committed; use Android Studio Gradle or CI setup-gradle 8.13
+# no wrapper JAR/scripts committed; use Android Studio Gradle or CI setup-gradle 9.9.1
 ```
 
 ## NOTES
 - QA compares the six Ellie WebPs byte-for-byte with `diploma-quest-v3/public/art/` and validates RIFF lengths; regenerate both sides together.
 - `app/src/main/assets/curriculum.json` currently matches `diploma-quest-v3/curriculum.json`; re-copy after curriculum edits.
-- CI: root `.github/workflows/android-debug.yml` runs the QA script and `assembleDebug`; `.github/workflows/android-emulator.yml` runs API 35 instrumentation; `.github/workflows/android-publish.yml` requires an exact-commit emulator pass.
+- CI: root `.github/workflows/android-debug.yml` runs the QA script and `assembleDebug`; `.github/workflows/android-emulator.yml` runs API 37 instrumentation; `.github/workflows/android-publish.yml` requires an exact-commit emulator pass.
 - `DEFAULT_SERVER` is preconfigured to production; `configure()` rejects anything non-HTTPS.

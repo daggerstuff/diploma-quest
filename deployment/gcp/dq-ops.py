@@ -1,0 +1,339 @@
+#!/usr/bin/env python3
+"""dq-ops: allowlisted maintenance/deploy operations for Diploma Quest.
+
+Executed via `sudo -n /usr/bin/python3 /opt/dq/bin/dq-ops.py <op> [args]`.
+Any operation not in the allowlist is rejected; free-form command execution is
+not provided. State-changing ops require an explicit, validated full commit SHA
+passed by an already-gated workflow.
+
+There is deliberately no operation that publishes an APK. Public APK
+publication lives only in android-publish.yml, which verifies the signed
+artifact manifest and the pinned production certificate before an atomic
+replace. The retired root refresh_apk helper selected debug artifacts and must
+never return.
+"""
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+
+APP_DIR = "/opt/dq/app/repo"
+GIT_SSH = ("ssh -i /opt/dq/secrets/dq-deploy.key -o IdentitiesOnly=yes "
+           "-o UserKnownHostsFile=/opt/dq/secrets/deploy_known_hosts "
+           "-o StrictHostKeyChecking=yes -o BatchMode=yes")
+COMPOSE_FILE = "/opt/dq/app/repo/deployment/compose.yaml"
+ENV_FILE = "/opt/dq/secrets/deployment.env"
+STATE_DIR = "/opt/dq/state"
+BACKUP_DIR = "/opt/dq/backups"
+BACKUP_SCRIPT = "/opt/dq/bin/dq-backup.sh"
+VERIFY_SCRIPT = "/opt/dq/bin/verify-backup.py"
+TUNNEL_UNIT = "cloudflared-dq.service"
+OPS = {
+    "status", "diagnostics", "deploy", "restart", "health",
+    "rollback", "backup_check", "runner_check", "recover", "restore_check",
+}
+ALLOWED_SERVICES = {"api", "caddy"}
+SHA_OK = re.compile(r"^[0-9a-f]{40}$")
+ARCHIVE_OK = re.compile(r"^/opt/dq/backups/dq-data-[0-9]{8}T[0-9]{6}Z\.tar\.gz$")
+
+
+def die(code, msg, **extra):
+    print(json.dumps({"ok": False, "error": msg, **extra}))
+    sys.exit(code)
+
+
+def out(data, code=0):
+    print(json.dumps({"ok": code == 0, **data}))
+    sys.exit(code)
+
+
+def run(cmd, cwd=None, timeout=180):
+    e = dict(os.environ)
+    e["PATH"] = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+    e["DEBIAN_FRONTEND"] = "noninteractive"
+    try:
+        p = subprocess.run(cmd, cwd=cwd, env=e, capture_output=True,
+                           text=True, timeout=timeout)
+        return p.returncode, p.stdout, p.stderr
+    except subprocess.TimeoutExpired:
+        return 124, "", f"timeout after {timeout}s"
+
+
+def sh(cmd_str, cwd=None, timeout=180):
+    return run(["/bin/bash", "-c", cmd_str], cwd=cwd, timeout=timeout)
+
+
+def compose(*args, timeout=180):
+    return run(["/usr/bin/docker", "compose",
+                "--env-file", ENV_FILE,
+                "-f", COMPOSE_FILE, *args], cwd=APP_DIR, timeout=timeout)
+
+
+def runner_units():
+    rc, o, _ = run(["/usr/bin/systemctl", "list-unit-files",
+                    "actions.runner.*.service", "--no-legend"])
+    if rc != 0:
+        return []
+    return [line.split()[0] for line in o.splitlines() if line.strip()]
+
+
+def current_sha():
+    rc, stdout, _ = run(["/usr/bin/git", "-C", APP_DIR, "rev-parse", "HEAD"])
+    return stdout.strip() if rc == 0 else None
+
+
+def load_json(path, default):
+    try:
+        with open(path) as f:
+            return json.load(f)
+    except Exception:
+        return default
+
+
+def deployed_stamp():
+    return load_json(os.path.join(STATE_DIR, "deployed.json"), {})
+
+
+def write_stamp(sha):
+    os.makedirs(STATE_DIR, exist_ok=True)
+    history = load_json(os.path.join(STATE_DIR, "deploy_history.json"), [])
+    prev = deployed_stamp()
+    if prev.get("sha") and prev.get("sha") != sha:
+        history.insert(0, {"sha": prev["sha"], "at": prev.get("at")})
+    history = history[:10]
+    stamp = {"sha": sha,
+             "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
+    with open(os.path.join(STATE_DIR, "deployed.json"), "w") as f:
+        json.dump(stamp, f)
+    with open(os.path.join(STATE_DIR, "deploy_history.json"), "w") as f:
+        json.dump(history, f)
+    return stamp, history
+
+
+def do_deploy(sha):
+    rc, _, err = run(["/usr/bin/git", "-C", APP_DIR, "-c", "core.sshCommand=" + GIT_SSH,
+                      "fetch", "origin", "master"], timeout=120)
+    if rc != 0:
+        die(3, "git fetch failed", stderr=(err or "")[-400:])
+    run(["/bin/chown", "-R", "dq-runner:dq-runner", APP_DIR + "/.git"], timeout=60)
+    rc, _, err = run(["/usr/bin/git", "-C", APP_DIR, "cat-file", "-e",
+                      sha + "^{commit}"])
+    if rc != 0:
+        die(3, f"commit {sha} not found on origin/master after fetch", sha=sha)
+    rc, _, _ = run(["/usr/bin/git", "-C", APP_DIR, "merge-base", "--is-ancestor",
+                    sha, "origin/master"])
+    if rc != 0:
+        die(3, f"commit {sha} is not reachable from origin/master", sha=sha)
+    rc, _, err = run(["/usr/bin/git", "-C", APP_DIR, "clean", "-fdx",
+                      "deployment"], timeout=60)
+    if rc != 0:
+        die(4, "git clean of deployment/ failed", stderr=(err or "")[-300:])
+    run(["/usr/bin/git", "-C", APP_DIR, "checkout", "--", "."], timeout=60)
+    rc, o, err = run(["/usr/bin/git", "-C", APP_DIR, "merge", "--ff-only", sha])
+    if rc != 0:
+        die(4, "ff-only merge failed; repository in unexpected state",
+            stderr=(err or "")[-400:])
+    b_rc, b_out, b_err = run([BACKUP_SCRIPT], timeout=300)
+    if b_rc != 0:
+        die(8, "pre-deploy backup failed; deploy aborted",
+            stderr=(b_err or b_out or "")[-300:])
+    rc, o, err = compose("up", "-d", "--wait", "--wait-timeout", "180",
+                         timeout=420)
+    if rc != 0:
+        die(5, "compose up failed", stderr=((err or "") + (o or ""))[-800:])
+    stamp, history = write_stamp(sha)
+    out({"op": "deploy", "deployed_sha": sha, "stamp": stamp,
+         "previous_deploy": history[0] if history else None})
+
+
+def do_recover():
+    """Restart the local service chain after a host or daemon interruption."""
+    steps = []
+    for unit in ("docker.service", TUNNEL_UNIT, *runner_units()):
+        rc, _, err = run(["/usr/bin/systemctl", "restart", unit], timeout=120)
+        steps.append({"unit": unit, "rc": rc, "error": (err or "").strip()[-200:]})
+        if rc != 0 and unit == "docker.service":
+            die(9, "docker restart failed", steps=steps)
+    rc, o, err = compose("up", "-d", "--wait", "--wait-timeout", "180",
+                         timeout=420)
+    steps.append({"unit": "compose", "rc": rc,
+                  "error": ((err or "") + (o or "")).strip()[-300:]})
+    if rc != 0:
+        die(9, "compose up failed during recovery", steps=steps)
+    h_rc, h_out, _ = run(["/usr/bin/docker", "exec", "deployment-api-1",
+                          "node", "-e",
+                          "fetch('http://127.0.0.1:3000/api/bootstrap')"
+                          ".then(r=>r.text()).then(t=>console.log(t))"
+                          ".catch(err=>{console.error(err.message);process.exit(1)})"],
+                         timeout=60)
+    out({"op": "recover", "steps": steps, "health_rc": h_rc,
+         "health_ok": h_rc == 0})
+
+
+def do_restore_check(archive):
+    """Isolated restore verification of one production archive.
+
+    Runs the operator verifier, which extracts into a private temporary
+    directory and never opens the live database.
+    """
+    if not ARCHIVE_OK.match(archive or ""):
+        die(2, "restore_check requires a path under /opt/dq/backups matching "
+               "dq-data-YYYYMMDDTHHMMSSZ.tar.gz")
+    if not os.path.isfile(archive):
+        die(2, "archive not found", archive=archive)
+    rc, o, err = run([sys.executable, VERIFY_SCRIPT, archive], timeout=600)
+    payload = None
+    try:
+        payload = json.loads(o)
+    except Exception:
+        payload = {"raw": (o or "")[:400], "stderr": (err or "")[-400:]}
+    if rc != 0:
+        die(10, "isolated restore check failed", result=payload)
+    out({"op": "restore_check", "archive": archive, "result": payload})
+
+
+def main():
+    args = sys.argv[1:]
+    if args and args[0] in ("-h", "--help"):
+        print("usage: dq-ops.py <op> [args]")
+        for name in sorted(OPS):
+            print("  " + name)
+        sys.exit(0)
+    if not args or args[0] not in OPS:
+        die(2, f"unknown or missing operation; allowed: {sorted(OPS)}")
+    op = args[0]
+
+    if op == "status":
+        _, o1, _ = run(["/usr/bin/systemctl", "is-active", "docker.service"])
+        _, o4, _ = run(["/usr/bin/systemctl", "is-active", TUNNEL_UNIT])
+        runners = {}
+        for unit in runner_units():
+            _, active, _ = run(["/usr/bin/systemctl", "is-active", unit])
+            runners[unit] = active.strip()
+        c_rc, c_out, _ = compose("ps", "--format", "json", "-a", timeout=60)
+        containers = []
+        if c_rc == 0 and c_out.strip():
+            for line in c_out.strip().splitlines():
+                try:
+                    j = json.loads(line)
+                    containers.append({
+                        "name": j.get("Name"), "service": j.get("Service"),
+                        "state": j.get("State"), "health": j.get("Health"),
+                        "status": j.get("Status"),
+                    })
+                except Exception:
+                    pass
+        _, df_out, _ = sh("df -h / | tail -1")
+        _, mem_out, _ = sh("free -m | awk 'NR==2{print $3, $7}'")
+        out({
+            "op": op,
+            "docker_service": o1.strip(),
+            "runner_services": runners,
+            "tunnel_service": o4.strip(),
+            "containers": containers,
+            "disk_root": df_out.strip(),
+            "mem_used_avail_mb": mem_out.strip(),
+            "checkout_sha": current_sha(),
+            "last_deploy": deployed_stamp(),
+            "time": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        })
+
+    elif op == "health":
+        rc, o, e = run(["/usr/bin/docker", "exec", "deployment-api-1",
+                        "node", "-e",
+                        "fetch('http://127.0.0.1:3000/api/bootstrap')"
+                        ".then(r=>r.text()).then(t=>console.log(t))"
+                        ".catch(err=>{console.error(err.message);process.exit(1)})"],
+                       timeout=60)
+        body = None
+        try:
+            body = json.loads(o)
+        except Exception:
+            body = {"raw": (o or "")[:300], "err": (e or "")[:300]}
+        out({"op": op, "rc": rc, "api_bootstrap": body})
+
+    elif op == "diagnostics":
+        c_rc, c_out, _ = compose("ps", "-a", "--format", "json", timeout=60)
+        services = []
+        if c_rc == 0:
+            for line in c_out.strip().splitlines():
+                try:
+                    j = json.loads(line)
+                    services.append({"service": j.get("Service"),
+                                     "state": j.get("State"),
+                                     "status": j.get("Status")})
+                except Exception:
+                    pass
+        d_rc, d_out, d_err = run(["/usr/bin/docker", "logs", "--tail", "80",
+                                  "deployment-api-1"], timeout=30)
+        redacted = []
+        for line in ((d_out or "") + "\n" + (d_err or "")).splitlines():
+            line = re.sub(
+                r"(?i)((password|token|secret|api[_-]?key|authorization)\s*[=:]\s*)\S+",
+                r"\1[REDACTED]", line)
+            line = re.sub(r"(?i)(Bearer\s+)\S+", r"\1[REDACTED]", line)
+            redacted.append(line)
+        out({"op": op, "services": services, "logs_rc": d_rc,
+             "api_logs_tail": redacted[-80:]})
+
+    elif op == "backup_check":
+        v_rc, v_out, _ = run(["/usr/bin/docker", "volume", "ls", "--format",
+                              "{{.Name}}"])
+        sizes = {}
+        for name in (v_out.strip().splitlines() if v_rc == 0 else []):
+            m_rc, m_out, _ = run(["/usr/bin/docker", "volume", "inspect",
+                                  "-f", "{{.Mountpoint}}", name])
+            if m_rc == 0 and m_out.strip():
+                _, sz_out, _ = sh(f"du -sb '{m_out.strip()}'")
+                first = sz_out.strip().split("\t")[0]
+                sizes[name] = int(first) if first.isdigit() else None
+        state = load_json(os.path.join(STATE_DIR, "backup_state.json"), {})
+        out({"op": op, "backup_state": state, "volumes": sizes})
+
+    elif op == "runner_check":
+        result = {}
+        journal = []
+        for unit in runner_units():
+            _, active, _ = run(["/usr/bin/systemctl", "is-active", unit])
+            _, enabled, _ = run(["/usr/bin/systemctl", "is-enabled", unit])
+            result[unit] = {"active": active.strip(), "enabled": enabled.strip()}
+            _, r_o, _ = run(["/bin/journalctl", "-u", unit, "-n", "5",
+                             "--no-pager"])
+            journal.extend((r_o or "").splitlines()[-5:])
+        out({"op": op, "runner_service": result, "recent_journal": journal})
+
+    elif op == "deploy":
+        if len(args) < 2 or not SHA_OK.match(args[1] or ""):
+            die(2, "deploy requires a full 40-hex commit SHA argument")
+        do_deploy(args[1])
+
+    elif op == "rollback":
+        history = load_json(os.path.join(STATE_DIR, "deploy_history.json"), [])
+        prev = history[0]["sha"] if history else None
+        if not prev:
+            die(6, "no previous deploy recorded to roll back to",
+                current=deployed_stamp().get("sha"))
+        do_deploy(prev)
+
+    elif op == "recover":
+        do_recover()
+
+    elif op == "restore_check":
+        if len(args) < 2:
+            die(2, "restore_check requires an archive path argument")
+        do_restore_check(args[1])
+
+    elif op == "restart":
+        svcs = [s for s in args[1:] if s in ALLOWED_SERVICES]
+        if not svcs:
+            svcs = ["api", "caddy"]
+        rc, o, err = compose("restart", *svcs, timeout=180)
+        if rc != 0:
+            die(7, "restart failed", stderr=((err or "") + (o or ""))[-400:])
+        out({"op": op, "restarted": svcs})
+
+
+if __name__ == "__main__":
+    main()
