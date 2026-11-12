@@ -42,7 +42,7 @@ import kotlinx.coroutines.delay
 
 private val bg = Color(0xFF11162C)
 private val panel = Color(0xFF272043)
-private val bright = Color(0xFF9C71CE)
+private val bright = Color(0xFFA984D8)
 private val gold = Color(0xFFFFD46C)
 private val muted = Color(0xFFE4D6BC)
 private const val XP_PER_LEVEL = 300
