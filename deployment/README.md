@@ -8,12 +8,12 @@ the application-facing pieces that are host independent.
 
 ```
 browser / Android client
-        |  HTTPS (Cloudflare edge)
+        |  HTTPS (Let's Encrypt certificate on the host)
         v
-quest.pixelthis.app  --CNAME-->  <tunnel>.cfargotunnel.com
+quest.pixelthis.app  --A-->  35.223.196.227 (diploma-quest-vm, DNS only)
         |
-        v  cloudflared on diploma-quest-vm
-   Caddy :8080 (headers, compression, 8 MiB body cap)
+        v
+   Caddy :80/:443 (ACME HTTP-01, headers, compression, 8 MiB body cap)
         |
         v
    api :3000  (node:24-bookworm-slim, /data = deployment_quest-data volume)
@@ -21,8 +21,9 @@ quest.pixelthis.app  --CNAME-->  <tunnel>.cfargotunnel.com
 
 - `compose.yaml` runs the api and Caddy. The api image is `node:24-bookworm-slim`;
   the application code is bind-mounted read-only.
-- `Caddyfile` listens on plain HTTP internally. TLS terminates at Cloudflare and
-  the tunnel leg is encrypted, so no ACME challenge is required on the host.
+- `Caddyfile` terminates TLS itself and renews through Let's Encrypt HTTP-01,
+  which needs inbound TCP 80/443 (the `http-server`/`https-server` tags are set
+  and the default VPC firewall allows both).
 - `DQ_SECURE_COOKIE=1` makes the session cookie `Secure`.
 - Production data (SQLite database plus evidence uploads) lives in the named
   Docker volume `deployment_quest-data`, never in the git checkout.

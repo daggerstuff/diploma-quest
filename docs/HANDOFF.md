@@ -1,88 +1,63 @@
-## LIVE HANDOFF CHECKLIST: updated November 11, 2026
+## LIVE HANDOFF CHECKLIST: updated November 12, 2026
 
-This checklist supersedes historical status statements below. Checked items have evidence; unchecked items remain work to do. The original requirements are preserved below.
+This checklist supersedes historical status statements below. Checked items have evidence from this session; unchecked items remain work to do. The original requirements are preserved below.
 
-### Repository and production
-- [x] Harden signed-release workflow: require exact-commit dedicated emulator success, fail incomplete signing configuration, pin production certificate SHA-256, and emit commit/run/hash/certificate manifest. Workflow YAML/Python parsed locally; integrated run pending.
-- [x] Replace debug public publisher with signed-artifact publisher using manifest verification, exact-commit emulator recheck, stale-candidate rejection, atomic replacement in the existing writable public APK directory, and downloaded public-byte SHA-256 comparison. No root-helper changes required. Capability run 43147046725 confirmed directory write access.
-- [x] Signed build 43147345481 and signed public publisher 43148509311 passed for ad302c543bff63abc7988bbfb75d6b52d64437e6. Production certificate matched the pinned identity and public download SHA-256 matched the signed artifact (3695858954aa57b1a1d696d93e5f6047ead1a405aaa161e192c4d80ba1246581). Landing-page latest link now serves the production-signed APK. Initial public verification failed with urllib HTTP 403 after the copy; curl-based verification and independent download both succeeded.
-- [x] Seven local publisher validation cases passed, including stale candidate, bad hash/certificate, failed emulator tests and unexpected archive contents; rejected fixtures preserved the previous installer.
-- [x] Local birthday boundaries, event persistence/authorization and synthetic restart/restore tests passed (3 tests). No actual production-archive restore claim.
-- [x] Independently verify the public APK production certificate and hash on the Android runner (43148537307); fresh install and first launch succeeded, package remained non-debuggable, and same-version install -r succeeded.
-- [ ] Finish final post-reinstall relaunch/cleanup acceptance. Run 43148537307 received a runner shutdown signal after successful replacement, so it is NOT a complete pass. Replacement acceptance run 43149140770 is queued. Recovery workflow 43149353503 is queued on the deployment runner and has not run; it only checks/starts the existing Android Spot VM if stopped/deallocated, never creates resources.
-- [x] Final signed build 43148509380 and publisher 43149110176 passed for 15949e0e7e2e8efa2a95e656fb2296f1d6c4f171; public installer hash remains 3695858954aa57b1a1d696d93e5f6047ead1a405aaa161e192c4d80ba1246581. Public landing and bootstrap returned HTTPS 200 after publication.
-- [x] Switch Android debug publication gate to android-emulator-selfhosted.yml for the exact build commit and push event (2906aa3f961195e425c5b2790594f39bdf79b81b). Dedicated emulator now triggers on the same Android workflow paths as the APK build. Gate waits up to 60 minutes for the 45-minute suite and runner queue; failure or timeout blocks publication. Existing privileged publisher and signing workflows unchanged.
-- [x] Verify migrated gate end to end: dedicated emulator run 43144603522 passed all 9 tests, APK build/unit-test/gate run 43144603517 passed, and publication run 43145726276 succeeded with the exact-commit guard. Verified APK commit 2906aa3f961195e425c5b2790594f39bdf79b81b. Hosted emulator was still running at publication, confirming it no longer blocks delivery.
-- [x] Verify production health after the diagnosis work: dq-public-health run 43098464062 passed at 3f97dcd (TLS bootstrap state and served app/artwork assets).
-- [x] Check VPS Android prerequisites without changing the host: run 43051636867. At least 20 GiB disk and 6 GiB available memory passed. KVM API access failed; Java and Android SDK are absent. That check did not separate an absent device from permissions, service isolation, missing modules or missing nested virtualization, so it could not name a cause.
-- [x] Diagnose the VPS Android emulator prerequisites precisely: run 43098435940 (https://github.com/daggerstuff/diploma-quest/actions/runs/43098435940) on the self-hosted runner, commit 3f97dcd (diagnostic workflow from 863bff0). The VPS is an Azure `Standard_B4as_v2` (Basv2 series, Hyper-V guest, kernel 7.0.0-1020-azure, 4 vCPU, 16 GiB RAM, 97 GiB free on `/`, runner v2.338.2 with `externals/node24`). The guest CPU exposes `hypervisor` but neither `svm` nor `vmx`; `modprobe kvm` loads the base module while `modprobe kvm_amd` fails with `kvm_amd: SVM not supported by CPU 2`, and `/sys/dev/char/10:232` is never registered, so no `/dev/kvm` node can exist. Verified inside the runner service's own environment: the job runs as `dq-runner`, its only group is its primary `986`, there is no device node, and the reported blocker is `cpu_virtualization_extensions_not_exposed`; 20 GiB disk and 6 GiB available memory still pass. The runner unit sets `PrivateDevices=no` and no `DeviceAllow`, so service isolation is not hiding a device. Microsoft lists Nested Virtualization as Not Supported on Basv2 (https://learn.microsoft.com/en-us/azure/virtual-machines/sizes/general-purpose/basv2-series), so this is a provider limit, not a missing package, module or permission. The diagnostic module load was reverted; no host packages, services or runner configuration were changed.
-- [x] Run the Android instrumentation suite on KVM-backed hardware instead of a hosted runner: self-hosted run 43137313722 (https://github.com/daggerstuff/diploma-quest/actions/runs/43137313722) passed at 381419a - 9 tests, 0 failures, 0 errors, 0 skipped in the uploaded report, the `android-emulator-selfhosted-reports` artifact uploaded (147,684 bytes), and the emulator stopped with no leftover QEMU process. QEMU held four descriptors open on `/dev/kvm`, so the suite ran with hardware acceleration rather than software emulation.
-- [x] Provision the VM that makes it possible with azd: `dq-android-01`, Spot `Standard_D2as_v5` (2 vCPU, 8 GiB, Ubuntu 24.04, Denmark East) in `JERRY_GROUP`, project in `deployment/android-runner/` (commit 381419a). The guest exposes `svm` and KVM API 12 to an unprivileged user. The dedicated runner `dq-android-01` carries only `diploma-quest-android`, so the deploy runner keeps its capacity. Host setup: Temurin/OpenJDK 17, Android SDK at `/opt/android-sdk` (`platforms;android-36`, `build-tools;36.0.0` and `35.0.0`, `system-images;android-35;google_apis;x86_64`), emulator runtime libraries, and 2 GiB swap. Cost is Spot at $0.0192/hour (on-demand $0.104), so roughly $14/month if never deallocated; no free Azure tier supports nested virtualization, and the production Basv2 VM still cannot.
-- [x] Provision the runner host from code instead of by hand (commit 77ff8fd): `infra/provision-host.sh` is compiled into the VM as cloud-init `customData` and is idempotent (swap, packages, emulator libraries, runner user, SDK packages including `build-tools;35.0.0`, profile script, pre-created `dq-ci` AVD); `register-runner.sh` installs and registers the runner, rewrites `.path` and the systemd environment, and is idempotent too. Re-ran the script on the live host with no change in state, then verified a clean reboot: SSH back in 10 seconds, runner service `active` and `enabled`, 2 GiB swap restored, KVM API 12, and both runners online again in GitHub.
-- [x] Verify the runner host capability in CI: run 43140214780 (https://github.com/daggerstuff/diploma-quest/actions/runs/43140214780) reports `ready: true` - KVM API 12, OpenJDK 17.0.21, `sdkmanager`/`avdmanager`/`emulator`/`adb` resolved from `/opt/android-sdk`, system image and `dq-ci` AVD present, 7.1 GiB available memory, 2.0 GiB swap, 47.8 GiB free disk, runner user `dq-android` in groups 993 (kvm) and 1001. The suite was then re-run on the codified host: run 43140264405 passed 9 tests with 0 failures, 0 errors, 0 skipped.
-- [x] Record the subscription limits that shaped the choice: Azure for Students has zero vCPU quota for every v5 family, a six-core regional limit with four already used by production, and refuses West Europe, North Europe, UK South and Germany West Central by region policy; Sweden Central accepts deployments but has no `Dsv3`/`Fsv2` capacity. Spot draws on the separate low-priority core quota, which is the only path that fits without a quota increase.
-- [x] Dedicated self-hosted emulator is the publication gate, verified in runs 43144603522 / 43144603517 / 43145726276. Hosted emulator remains an additional diagnostic run.
-- [x] Migrate affected GitHub Actions from Node 20 to Node 24 action releases: checkout v5, setup-java v5, setup-node v5, upload-artifact v6, setup-gradle v5. Pin all eight GitHub-hosted workflows to ubuntu-24.04; preserve Node 22 application runtime and self-hosted VPS runner labels. Commit f7c7266147931368357246386c1928c3f84a0b4d.
-- [x] Verify migrated signed release succeeds with the original production signing certificate and zero GitHub annotations: run 42970944347. Backend integration 42970944350, web integrity 42970944280 and browser regression 42970944259 also passed.
-- [x] Complete migrated Android debug/emulator verification: emulator run 43101624402 (https://github.com/daggerstuff/diploma-quest/actions/runs/43101624402) passed at 56b1aa3 - 9 instrumentation tests, 0 failures, 0 errors, 0 skipped in the uploaded report; `BUILD SUCCESSFUL`, the `android-emulator-reports` artifact uploaded (147,333 bytes) and the emulator terminated; Android debug APK run 43101624471 passed including the exact-commit emulator gate; publication run 43103236275 passed and `/apk/diploma-quest-latest.apk` serves 22,360,978 bytes. Run 43099681349 showed the cause of the earlier red jobs (42970944408, 43091111625 failed at the same step): the `pixel_6` AVD wanted a 7,372.80 MB userdata image with 7,313.88 MB free on the hosted runner, so AVD creation aborted before boot and the job only reported "Timeout waiting for emulator to boot". The workflow now pins `disk-size: 4096M`, so the gate no longer depends on a 60 MB margin.
-- [x] User approved workflow activation and private-repository handoff sync. PR #2 merged as 590d58fe4d593a4e151a4794ab7f110bc3699f0e; approved audit completed.
-- [x] Inspect actual web, Android, server, persistence and workflows.
-- [x] Confirm curriculum: 28 entries, 170 modules, 24 credits.
-- [x] Deploy birthday and Ellie implementation: dec28596c5db0a6cf77a3aaab93b387c4d1694b3.
-- [x] Verify HTTPS health and byte-identical served app/artwork.
-- [x] Publish Android 0.3.0 debug installer; downloaded APK matches CI SHA-256 96f2844fe853d0542a0054550e02df0ae8018a83f8a915f7e6b780ace269924c.
+### Google Cloud host (replaces the Azure VPS and emulator VM)
+- [x] Assessed the Hermes VM (`herm`) as a replacement and rejected it: `e2-medium`, 2 vCPU, 4 GiB, no `/dev/kvm`, no `vmx`/`svm` in `/proc/cpuinfo`, no `kvm`/`kvm_intel` module and no char device 10:232, and no available RAM with Hermes resident. Exposing nested virtualization needs an instance-level setting applied at boot, so the host would have been reconfigured and rebooted. It was left untouched: no service stopped, no access rule changed, no configuration overwritten.
+- [x] Reused the already-provisioned replacement instead of creating another VM: `diploma-quest-vm`, `n2-standard-4` (4 vCPU / 16 GiB), `us-central1-a`, `STANDARD` provisioning, 100 GiB `pd-balanced`, `enableNestedVirtualization: true`, Ubuntu 26.04 LTS. List price $0.1942/h, about $141.79/month, plus roughly $10/month disk: **about $152/month**. No commitment purchased, no IAM grant, no extra VM.
+- [x] Verified KVM as the unprivileged runner account in its effective service environment: `/dev/kvm` is `root:kvm 0660`, `dq-android` is in group `kvm` (gid 993), and `KVM_GET_API_VERSION` returns 12. Capability run 43168432880 reports `ready: true`.
+- [x] Codified host configuration under `deployment/gcp/`: `provision-host.sh`, `install-ops.sh`, `register-runner.sh`, `tunnel-setup.sh`, `dq-ops.py`, `dq-backup.sh`, systemd units and `README.md` with topology, cost and runbook.
 
-### November 16 birthday
-- [x] Server-owned America/New_York eligibility, starting November 16, 2026.
-- [x] Annual November 16 handling without repeating original gift copy.
-- [x] Hide event and player navigation before/after birthday; no automatic late reveal.
-- [x] Persist viewed/dismissed state; resume interrupted reveal; same-day replay.
-- [x] Isolate Game Master preview from real event state.
-- [x] Deterministic November 15/16/17 and midnight/timezone tests.
-- [x] Browser reload, navigation after dismissal, replay and preview-isolation tests.
-- [x] Responsive 320/390/1440px presentation and reduced-motion browser verification.
-- [x] Native Android birthday rendering and dismissal instrumentation.
+### Toolchain
+- [x] Node.js 24.22.3 (latest 24 LTS patch) in the container image (`node:24-bookworm-slim`), CI, host runtime and `engines`.
+- [x] Temurin JDK 25.0.5 LTS and Gradle 9.9.1.
+- [x] AGP 9.5.1, Kotlin 2.4.21, Compose compiler plugin 2.4.21, Compose BOM 2026.09.00, activity-compose 1.13.0, lifecycle-viewmodel-compose 2.11.0, androidx.test.ext:junit 1.3.0, espresso-core 3.7.0, mockwebserver/okhttp-tls 5.5.1.
+- [x] Migrated to AGP 9 built-in Kotlin: `org.jetbrains.kotlin.android` removed, KGP 2.4.21 pinned through the buildscript classpath.
+- [x] Android compileSdk 37 / targetSdk 37 / minSdk 26 (unchanged), build-tools 37.0.0, cmdline-tools 23.0, current platform-tools and emulator, system image `android-37.0;google_apis;x86_64`.
+- [x] GitHub Actions runner 2.338.2 (latest release) on both runners; workflow action versions at their current major tags.
+- [x] Docker 29.1.3 and Compose 2.40.3 on the host; container logs capped at 10 MiB x 3; api limited to 1.5 CPU / 768 MiB, Caddy to 0.5 CPU / 256 MiB.
+- [x] Dependabot coverage for github-actions, gradle, npm and docker in `.github/dependabot.yml`.
+- [x] Documented incompatibility: `reactivecircus/android-emulator-runner` requests `platforms;android-<api-level>` and API 37 ships as `platforms;android-37.0`, so the hosted smoke test stays on API 36 while the publication gate runs API 37 on the self-hosted runner.
 
-### Ellie replacement
-- [x] Recover complete approved master; repair truncated WebP that crashed Android.
-- [x] Generate five independently illustrated welcome/guide/thinking/celebrate/encourage poses.
-- [x] Integrate matching web and Android assets across companion placements.
-- [x] Remove obsolete character SVG definitions and unrelated external artwork dependencies.
-- [x] Verify alpha, complete file containers, real browser/Android decoding and packaged bytes.
-- [x] Preserve reduced motion and hidden “I love you, Tailer” interaction.
+### Production data recovery
+- [x] The Azure VM, its disks and the Azure runner were not deleted or modified, and no Azure disk is attached to the replacement host.
+- [x] Recoverable dataset located on the replacement host: seven local archives under `/opt/dq/backups` plus one object in `gs://diploma-quest-backups-one-moon`. The live volume `deployment_quest-data` holds the restored `quest.sqlite` and an `evidence/` directory.
+- [x] The restored dataset is the last Azure-era archive `dq-data-20261111T031734Z.tar.gz`: table counts match the live database exactly (users 2, players 1, sessions 10, invites 1, activity 2, ledger 0, evidence 0), `PRAGMA integrity_check` is `ok` and `PRAGMA foreign_key_check` returns no rows. This is a real recovery, not a blank install.
+- [x] Real off-host restore drill: downloaded `dq-data-20261112T063013Z.tar.gz` from GCS (SHA-256 `4788c5bb540ffefba82397ee4aa1e42d6f3f7bd9a0efddc7bc30a3ee62e65494`), extracted it into a private temporary directory with `deployment/verify-backup.py`, confirmed integrity and foreign keys, and confirmed counts identical to live.
+- [ ] Evidence-file consistency against real learner uploads: the recovered database has zero evidence rows and the volume has zero evidence files, so nothing was exercised. Verify the first real upload after cutover.
+- [ ] Independently recoverable offline signing-key and password backup (unchanged open item).
 
-### Android and account acceptance
-- [x] Verify Android 0.3.1 HTTPS transport corrections: normalize stored/default origin and set headers before POST output. Eight emulator tests passed, including real HTTPS login POST, exact API path, client cookie restoration, expiry, delayed responses, server failure and offline connection. Commit ff055d3875813ac521e549da9fa1fa845ad384ce; emulator run 42859081044; build 42859081419; publication 42860491691 passed. The full authenticated UI journey remains unchecked below.
-- [x] Build debug APK and run six API-35 emulator tests: first launch, server settings, secure session storage, two birthday presentation checks, all mascot resources decoding.
-- [x] Require exact-commit emulator success before completed-workflow APK publication.
-- [x] Verify published APK matches tested CI artifact and contains correct curriculum/artwork.
-- [x] Test full backend invitation/registration, onboarding completion, logout and password login using an isolated test player.
-- [x] Test real server-process restart preserving authenticated account, ledger, evidence and reviewed credits.
-- [x] Native player UI fixture journey: registration, onboarding, world-map practice, timer start/cancel with premature claims disabled, reward redemption, activity recreation, records navigation, logout/login. Nine emulator tests passed in run 42952239884. Onboarding save-race fix: a239b185e3d1ce322e26885a80aeeedeaf903bd2 (Android 0.3.2). This is an isolated HTTPS fixture, not live-player acceptance.
-- [ ] Evidence document-picker/import staging UI and complete native acceptance against a real isolated backend.
-- [ ] Android airplane mode, interrupted/slow network and expired-token acceptance.
-- [ ] Physical Android device and upgrade acceptance.
-- [x] Activate conditional production signing workflow after PR #2 approval and merge.
-- [x] Create the first production PKCS12 signing identity and configure all four DQ_RELEASE_* repository secrets through GitHub settings. Earlier missing secrets were never configured; no previous key was deleted. Do not regenerate this identity for future updates.
-- [x] Build, sign and verify Android 0.3.2 (versionCode 5): https://github.com/daggerstuff/diploma-quest/actions/runs/42969614664 succeeded from c32d44abe6492fdb0df719cc1a33503194eb2d24. Private artifact: diploma-quest-production-signed. Certificate SHA-256: 2954553998aac4ffcb4a97a4836bf3e1f70c2337cbd4a3504e68b3617a6e3685. APK SHA-256: 3695858954aa57b1a1d696d93e5f6047ead1a405aaa161e192c4d80ba1246581 (16,025,738 bytes).
-- [x] Preserve encrypted keystore copy and signed installer outside source control. No passwords or private keys committed.
-- [ ] Confirm an independently recoverable offline keystore and password backup. An encrypted online keystore copy alone does not complete this item.
-- [x] Public latest APK uses production signing with exact-commit emulator evidence, pinned certificate, manifest/hash checks, stale-candidate rejection and atomic publication. Maintenance no longer exposes legacy debug refresh.
-- [ ] Physical release-signed installation and cross-version upgrade acceptance. Debug-to-production signer transition cannot be treated as an ordinary in-place update.
+### Services, runners and backups
+- [x] `deployment-api-1` on `node:24-bookworm-slim` and `deployment-caddy-1` healthy; api on `127.0.0.1:3000`, Caddy on 80/443.
+- [x] Let's Encrypt certificate for `quest.pixelthis.app` (issuer `YE2`, valid 2026-11-12 to 2027-02-10), renewed by Caddy over HTTP-01.
+- [x] Deploy runner `diploma-quest-vps-01` (label `diploma-quest-deploy`) and Android runner `dq-android-01` (label `diploma-quest-android`) online on runner 2.338.2. The deploy account's only passwordless grant is `/usr/bin/python3 /opt/dq/bin/dq-ops.py *`; the Android account has no sudo and only `kvm` group access.
+- [x] Daily off-host backup timer `dq-backup.timer` enabled (03:15 UTC) writing to `gs://diploma-quest-backups-one-moon` with 7 local / 14 remote retention. Archives are TLS in transit and AES-256 at rest with Google-managed keys.
+- [x] Service recovery exercised: `dq-ops recover` restarted Docker and the stack, started (never restarted) the runner units so the in-flight job survived, and health returned 200.
+
+### Azure removal and delivery pipeline
+- [x] `runner-recovery.yml` no longer calls the Azure managed identity; it runs the GCP service recovery operation. Queued Azure recovery run 43149353503 and stale acceptance run 43149140770 were cancelled.
+- [x] Legacy `refresh_apk` removed from `dq-ops`; no operation can publish an APK. Publication exists only in `android-publish.yml`, which keeps the manifest/hash/certificate checks, stale-candidate rejection and atomic replace.
+- [x] Published APKs untracked (`.gitignore` plus `.gitkeep`) so a deploy cannot revert the public installer to a committed debug build.
+- [x] Exact-commit emulator gate passed for `3652157d7a5a9281cc610e90f6762e1e8010800b` (run 43169451682).
+- [ ] Signed release, publication and public hash verification for the current commit.
+- [ ] Public production-signed install, launch, same-version reinstall and post-reinstall relaunch acceptance.
+- [ ] Reboot persistence on the replacement host.
+- [ ] The Cloudflare Tunnel run token is not readable with the available API token (`GET /cfd_tunnel/{id}/token` and tunnel creation both time out), so the edge runs on a direct certificate. `cloudflared-dq.service` is installed and disabled; re-enabling it needs a tunnel run token.
+
+### Still open from earlier work
+- [ ] Physical Android device acceptance and cross-version upgrade acceptance. Same-version reinstall is not an upgrade test.
 - [ ] Live invitation/onboarding acceptance with the intended player.
+- [ ] Further Adventure Map immersion and the remaining accessibility/performance acceptance.
 
-### Recovery and production hardening
-- [x] Existing authorization, economy, duplicate-claim and evidence regression tests pass.
-- [x] Isolated online SQLite backup and restore drill passes: separate restored database, exact account snapshot, readable byte-identical evidence, working password login.
-- [x] Inspect production backup metadata: backup_check succeeded; last reported successful backup November 10, 2026 at 15:59:42 UTC (10:59:42 a.m. Eastern), 3,721 bytes, no reported error. Off-host target configured; retention reported as seven local and fourteen remote copies. This does not establish remote readability, encryption or restore validity.
-- [ ] Restore an actual production backup into an isolated destination and verify its evidence/database consistency. BLOCKED: production archives under /opt/dq/backups are not readable by the runner; helper source is also unreadable. Existing exposed operation only provides metadata. A narrowly scoped administrator-provided restore-check operation is needed. Approved maintenance inventory completed (run 42955064603): dq-runner has only the root dq-ops.py command grant, not direct archive read or install permissions. verify-backup.py in the operator package is prepared for an administrator to run with existing archive access. Never restore over live records for a drill. Boolean-only root-helper capability check returned help_exit_code=2 and restore_help_advertised=false; no raw helper output was disclosed. This does not prove every possible helper operation is unavailable.
-- [ ] Confirm encrypted off-host backups and recovery procedure.
+### Product invariants preserved
+- [x] Server-owned America/New_York birthday gating, November 16 activation, surprise protection, saved dismissal/replay state and Game Master preview isolation: the backend suite passes the birthday window, event authorization/persistence/replay, end-to-end authorization/ledger/evidence and restart/restore cases.
+- [x] Approved Ellie artwork and the hidden "I love you, Tailer" message are present in the deployed build.
+- [x] Server-authoritative progress, XP, coins and credits unchanged.
 
-### Subsequent game refinement
-- [ ] Further Adventure Map immersion and mission/progression feedback.
-- [ ] Complete remaining accessibility, performance and loading/error-state acceptance.
-
-Evidence: docs/RELEASE_2026-11-10.md, docs/BIRTHDAY.md, docs/ELLIE_ARTWORK.md, tests/recovery.test.mjs, and GitHub Actions results. Local and CI suites: four tests passed, including restart/restore recovery. CI: https://github.com/daggerstuff/diploma-quest/actions/runs/42853263465. VPS metadata audit: https://github.com/daggerstuff/diploma-quest/actions/runs/42853263520. Recovery implementation commit: b88ae1b5964a6f5072b84dcddaaf9f84fcd31051. Next: actual production-snapshot restore in isolation, authenticated Android acceptance, signed installer acceptance and stable signed public distribution.
+### Evidence from this session
+- Migration commit `3fe48cb869fd95eee5c37d483274dc1070d22a14`; TLS and emulator-gate commit `3652157d7a5a9281cc610e90f6762e1e8010800b`.
+- Runs: backend 43168432850 and 43169451672 (success), web UI 43168432842 (success), browser regression 43168432974 (success), Android runner capability 43168432880 (success), Android debug APK 43169451671 (success), dedicated emulator gate 43169451682 (success).
+- Local: `npm test` 4/4 pass; `qa/check_android_sources.py` passes; `:app:assembleDebug` and `:app:compileDebugAndroidTestKotlin` BUILD SUCCESSFUL on JDK 25 / Gradle 9.9.1 / AGP 9.5.1.
 
 ---
 

@@ -155,7 +155,11 @@ def do_deploy(sha):
 def do_recover():
     """Restart the local service chain after a host or daemon interruption."""
     steps = []
-    for unit in ("docker.service", TUNNEL_UNIT):
+    targets = ["docker.service"]
+    _, enabled, _ = run(["/usr/bin/systemctl", "is-enabled", TUNNEL_UNIT])
+    if enabled.strip() == "enabled":
+        targets.append(TUNNEL_UNIT)
+    for unit in targets:
         rc, _, err = run(["/usr/bin/systemctl", "restart", unit], timeout=120)
         steps.append({"unit": unit, "rc": rc, "error": (err or "").strip()[-200:]})
         if rc != 0 and unit == "docker.service":
