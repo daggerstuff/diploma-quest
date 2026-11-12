@@ -89,13 +89,25 @@ certificate over HTTP-01, and adds the security headers. The API also listens on
 `127.0.0.1:3000` for local health checks. `DQ_SECURE_COOKIE=1` is set so the
 session cookie is `Secure`.
 
-The earlier design fronted the origin with a Cloudflare Tunnel. That tunnel
-(`diploma-quest-jerry`) is down and its run token cannot be read with the
-available API token (`GET /cfd_tunnel/{id}/token` and tunnel creation both time
-out), so the edge was moved to a direct certificate on this host. The quest
-DNS record is now a DNS-only `A` record pointing at this VM; every other
-pixelthis.app record is untouched. `cloudflared-dq.service` is installed but
-disabled and can be re-enabled if a tunnel token becomes available.
+The quest DNS record is a DNS-only `A` record pointing at this VM; every other
+pixelthis.app record is untouched.
+
+A Cloudflare Tunnel alternative exists and is fully provisioned
+(`diploma-quest-gcp`, id `427fc0e3-c806-410c-a514-e69267263407`) with its run
+token installed at `/etc/cloudflared/token`. `cloudflared-dq.service` is
+disabled. It is pre-configured for a loop-free origin: normal traffic goes to
+`https://127.0.0.1:443` with `noTLSVerify`, and `/.well-known/acme-challenge/*`
+goes to `http://127.0.0.1:80` so HTTP-01 renewal still works through the tunnel.
+Do not point the tunnel at `http://127.0.0.1:80` for all traffic: Caddy then
+redirects every request back to HTTPS and the tunnel loops.
+
+Adopting the tunnel additionally needs HTTPS enforcement at the edge. That is a
+zone-level Cloudflare setting shared with the other pixelthis.app sites, so it
+was not changed; without it, cleartext visitors would be served the app
+(session cookies stay `Secure`, so they would simply appear signed out). To
+adopt it: enable Always Use HTTPS or a hostname-scoped redirect rule, then
+`systemctl enable --now cloudflared-dq.service` and point the quest record at
+`427fc0e3-c806-410c-a514-e69267263407.cfargotunnel.com` (proxied).
 
 ## Provision from scratch
 
