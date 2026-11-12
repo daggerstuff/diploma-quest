@@ -26,13 +26,18 @@ jobs:
         with:
           node-version: '24'
       - name: Install browser test dependency
-        run: npm install --no-save --no-package-lock playwright-core@1.65.0
+        run: npm install --no-save --no-package-lock playwright@1.65.0
         working-directory: diploma-quest-v3
       - name: Verify installed Chrome
         shell: bash
         run: |
           set -euo pipefail
-          CHROME_PATH="$(command -v google-chrome || command -v chromium || command -v chromium-browser)"
+          CHROME_PATH="$(command -v google-chrome || command -v chromium || command -v chromium-browser || true)"
+          if [ -z "$CHROME_PATH" ]; then
+            cd diploma-quest-v3
+            npx playwright install chromium
+            CHROME_PATH="$(node -e "console.log(require('playwright').chromium.executablePath())")"
+          fi
           test -x "$CHROME_PATH"
           echo "CHROME_PATH=$CHROME_PATH" >> "$GITHUB_ENV"
           "$CHROME_PATH" --version
