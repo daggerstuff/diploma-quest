@@ -64,6 +64,22 @@ azd provision
 `infra/main.parameters.json` substitutes those azd environment values. The
 `.azure/` directory holds local environment state and is gitignored.
 
+## Operator access
+
+Two keys authenticate as the admin user on `dq-android-01`, both living on the
+production VPS rather than in this repository:
+
+| Key | Fingerprint | Purpose |
+| --- | --- | --- |
+| `~/.ssh/dq-android-runner` | `SHA256:ma42FuPjv+EVii5+b1LyoAKoqDNInMCuvhbx78Mx6RI` | built the host |
+| `~/.ssh/dq-android-operator` | `SHA256:B56rtY3kKlUKb5VQx0hiu/kkxOJeijn6VUuSBstSi7w` | separate identity for agents and automation |
+
+The split exists so the build key can be retired without re-provisioning, and so
+an automated client never holds the key the host was created with. Both are
+passwordless and the admin account has sudo, so treat either as root-equivalent.
+Revoke one by deleting its line from `/home/dqadmin/.ssh/authorized_keys`; no
+reboot or re-registration is needed.
+
 ## Constraints baked into the template
 
 - `securityType` is left unset. Trusted Launch requires a Gen2 image and removes
