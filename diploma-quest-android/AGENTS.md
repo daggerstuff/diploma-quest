@@ -13,7 +13,7 @@ Primary native client: single-activity Jetpack Compose, no WebView, speaking to 
 | Pre-login landing | `app/src/main/java/com/diplomaquest/nativeapp/GiftLanding.kt` | reads `app/src/main/assets/curriculum.json` |
 | Birthday UI | `app/src/main/java/com/diplomaquest/nativeapp/BirthdayScreen.kt` | `firstReveal` vs Game Master `preview` |
 | Static QA gate | `qa/check_android_sources.py` | 15 string/asset contracts |
-| Build config | `app/build.gradle.kts` | SDK 37/37/26, AGP 9.5.1, Kotlin 2.4.21, versionCode 7, versionName 0.3.4 (prepared; publication requires unblocked hosted signing) |
+| Build config | `app/build.gradle.kts` | SDK 37/37/26, AGP 9.5.1, Kotlin 2.4.21, versionCode 7, versionName 0.3.4 (prepared; signing now runs on GCP after exact-commit verification) |
 | Instrumentation tests | `app/src/androidTest/java/com/diplomaquest/nativeapp/` | 6 classes; no unit-test sources |
 
 ## CONVENTIONS
