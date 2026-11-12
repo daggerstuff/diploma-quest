@@ -16,7 +16,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           python3 - <<'PY'
-          import io,os,urllib.request,urllib.error,urllib.parse,zipfile,xml.etree.ElementTree as ET
+          import base64,io,os,urllib.request,urllib.error,urllib.parse,zipfile,xml.etree.ElementTree as ET
           url='https://api.github.com/repos/daggerstuff/diploma-quest/actions/artifacts/13937961414/zip'
           headers={'Authorization':'Bearer '+os.environ['GH_TOKEN'],'Accept':'application/vnd.github+json'}
           class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -36,6 +36,7 @@ jobs:
           if len(data)>2*1024*1024:
               raise SystemExit('Unexpected synthetic archive size')
           with zipfile.ZipFile(io.BytesIO(data)) as archive:
+              print('SYNTHETIC_SCREENSHOT_BASE64='+base64.b64encode(archive.read('upgrade-failure.png')).decode())
               root=ET.fromstring(archive.read('upgrade-failure.xml'))
               for n in root.iter('node'):
                   if n.get('text') or n.get('content-desc') or n.get('clickable')=='true':
