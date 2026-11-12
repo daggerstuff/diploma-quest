@@ -1,0 +1,41 @@
+name: iOS build and tests
+on:
+  push:
+    branches: [master, main, develop]
+    paths:
+      - 'diploma-quest-ios/**'
+      - '.github/workflows/ios.yml'
+  pull_request:
+    paths:
+      - 'diploma-quest-ios/**'
+      - '.github/workflows/ios.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build-and-test:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - name: Regenerate the Xcode project
+        working-directory: diploma-quest-ios
+        run: python3 create_project.py
+      - name: Require the committed project to match the generator
+        working-directory: diploma-quest-ios
+        run: git diff --exit-code -- DiplomaQuest.xcodeproj/project.pbxproj
+      - name: Build for the simulator
+        working-directory: diploma-quest-ios
+        run: |
+          set -euo pipefail
+          xcodebuild -version
+          xcodebuild -project DiplomaQuest.xcodeproj -scheme DiplomaQuest \
+            -destination 'platform=iOS Simulator,name=iPhone 16,OS=latest' \
+            -configuration Debug CODE_SIGNING_ALLOWED=NO build
+      - name: Run unit tests
+        working-directory: diploma-quest-ios
+        run: |
+          set -euo pipefail
+          xcodebuild -project DiplomaQuest.xcodeproj -scheme DiplomaQuest \
+            -destination 'platform=iOS Simulator,name=iPhone 16,OS=latest' \
+            CODE_SIGNING_ALLOWED=NO test

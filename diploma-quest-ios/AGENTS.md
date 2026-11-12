@@ -13,7 +13,8 @@ SwiftUI test client for the v3 API; not the primary client. iOS 17+, Xcode 16. E
 | Auth/settings/quests/rewards | `DiplomaQuest/Views/MoreViews.swift` | sign-in, server URL, focus, shop |
 | Records + Game Master | `DiplomaQuest/Views/RecordsAndMaster.swift` | evidence preview, review, funding |
 | Theme/components | `DiplomaQuest/Views/Theme.swift` | `QuestTheme`, `QuestPanel`, `.questCanvas()` |
-| Project generator | `create_project.py` | rewrites `DiplomaQuest.xcodeproj/project.pbxproj` from globbed Swift files |
+| Project generator | `create_project.py` | rewrites `DiplomaQuest.xcodeproj/project.pbxproj` from globbed Swift files; emits app + unit-test targets |
+| Unit tests | `DiplomaQuestTests/` | model decoding and `QuestAPI.apiURL` origin rules |
 | Release | `release/archive.sh`, `release/TESTFLIGHT.md` | xcodebuild archive + TestFlight checklist |
 
 ## CONVENTIONS
@@ -35,14 +36,16 @@ SwiftUI test client for the v3 API; not the primary client. iOS 17+, Xcode 16. E
 ```bash
 # macOS only
 python3 create_project.py                  # regenerate project.pbxproj
+xcodebuild -scheme DiplomaQuest -destination 'platform=iOS Simulator,name=iPhone 16' test
 open DiplomaQuest.xcodeproj                # Xcode 16, iOS 17+ simulator
 DEVELOPMENT_TEAM=... BUNDLE_ID=... release/archive.sh
 # Linux: no xcodebuild/swiftc/plutil; only syntax-level validation is possible
 ```
 
 ## NOTES
-- No test target, no `Assets.xcassets`/app icon, no `PrivacyInfo.xcprivacy`.
+- `DiplomaQuestTests` covers model decoding and server-origin validation; the `ios.yml` macOS workflow builds and runs it.
+- `Assets.xcassets` ships a single 1024px app icon and `PrivacyInfo.xcprivacy` declares the UserDefaults reason (CA92.1).
 - `DiplomaQuest/Resources/Info.plist` sets only `NSAllowsLocalNetworking`; there is no `NSAllowsArbitraryLoads`.
 - Easter egg: seven quick taps on the dashboard avatar reveal "I love you, Tailer".
 - Committed project and generator both use `com.diplomaquest.app`; regeneration is byte-identical. Use a team-owned ID for device builds.
-- Missing asset catalog means the app icon is unset; distribution needs it before TestFlight.
+- The app icon comes from `Assets.xcassets`; distribution still needs the owner's artwork sign-off.
