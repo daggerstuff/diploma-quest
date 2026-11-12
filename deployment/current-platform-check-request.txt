@@ -19,3 +19,5 @@
 Verify API 37 with focus-independent keyboard dismissal and full 100/150/200 percent text journeys after ebff30c7bdba4c699f5c7066f42688cc74918642.
 
 Verify complete API 37 suite after waiting for keyboard insets and visible registration layout; capture full semantics for any failure.
+
+Verify the complete API 37 suite after 4b697c0cd0a0d31c35466ff2ed75666153610b97: scroll registration through the lazy container before asserting visibility and tapping.
