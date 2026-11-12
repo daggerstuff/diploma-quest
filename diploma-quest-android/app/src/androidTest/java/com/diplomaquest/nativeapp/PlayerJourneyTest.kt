@@ -76,13 +76,21 @@ class PlayerJourneyTest {
         }
         server.start()
         var activity: ActivityScenario<MainActivity>? = null
-        fun waitText(text: String) { ui.waitUntil(15_000) { ui.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() } }
+        fun waitText(text: String) {
+            try {
+                ui.waitUntil(15_000) { ui.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
+            } catch (failure: Throwable) {
+                println("JOURNEY_STATE fontScale=$fontScale waitingFor=$text authenticated=$authenticated onboarded=$onboarded")
+                runCatching { println(ui.onRoot(useUnmergedTree = true).printToString()) }
+                throw failure
+            }
+        }
         fun clickEnabled(text: String) {
             ui.waitUntil(15_000) {
-                val nodes = ui.onAllNodesWithText(text, useUnmergedTree = true).fetchSemanticsNodes()
+                val nodes = ui.onAllNodesWithText(text).fetchSemanticsNodes()
                 nodes.size == 1 && !nodes[0].config.contains(SemanticsProperties.Disabled)
             }
-            ui.onNodeWithText(text, useUnmergedTree = true).assertIsDisplayed().performClick()
+            ui.onNodeWithText(text).assertIsDisplayed().performClick()
         }
         fun dismissNotice() {
             ui.waitForIdle()
@@ -100,7 +108,9 @@ class PlayerJourneyTest {
             ui.onNodeWithText("Password (12+ characters)").performTextInput("local-test-password")
             ui.onNodeWithText("Player nickname").performTextInput("Test Player")
             ui.onNodeWithText("Invitation code").performTextInput("local-test-invite")
-            ui.onNodeWithText("Join game").performScrollTo().performClick()
+            androidx.test.espresso.Espresso.closeSoftKeyboard()
+            ui.onNodeWithText("Join game").performScrollTo()
+            clickEnabled("Join game")
             waitText("CHOOSE YOUR HERO")
             for (title in listOf("A LITTLE PROGRESS", "EVERY WIN COUNTS", "YOUR NEXT CHAPTER")) {
                 clickEnabled("Continue")
