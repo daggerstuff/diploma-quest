@@ -1,0 +1,23 @@
+name: Production runtime health diagnostics
+on:
+  push:
+    branches: [master]
+    paths: ['.github/workflows/runtime-health-diagnostics.yml']
+permissions:
+  contents: read
+jobs:
+  health:
+    runs-on: [self-hosted, linux, x64, diploma-quest-deploy]
+    timeout-minutes: 5
+    steps:
+      - name: Inspect allowlisted service health and public connectivity
+        shell: bash
+        run: |
+          set -uo pipefail
+          sudo -n /usr/bin/python3 /opt/dq/bin/dq-ops.py status
+          sudo -n /usr/bin/python3 /opt/dq/bin/dq-ops.py health
+          getent ahostsv4 quest.pixelthis.app
+          free -m
+          df -h /
+          curl --silent --show-error --fail --connect-timeout 10 --max-time 20 --resolve quest.pixelthis.app:443:127.0.0.1 --output /dev/null --write-out 'LOCAL_TLS_BOOTSTRAP=%{http_code}\n' https://quest.pixelthis.app/api/bootstrap
+          curl --silent --show-error --fail --connect-timeout 10 --max-time 20 --output /dev/null --write-out 'PUBLIC_TLS_BOOTSTRAP=%{http_code}\n' https://quest.pixelthis.app/api/bootstrap
