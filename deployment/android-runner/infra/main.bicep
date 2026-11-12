@@ -149,6 +149,7 @@ resource vm 'Microsoft.Compute/virtualMachines@2024-07-01' = {
     // to Standard, which is what nested virtualization needs.
     osProfile: {
       computerName: vmName
+      customData: base64(loadTextContent('provision-host.sh'))
       adminUsername: adminUsername
       linuxConfiguration: {
         disablePasswordAuthentication: true
