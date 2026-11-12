@@ -85,15 +85,34 @@ class PlayerJourneyTest {
                 throw failure
             }
         }
+        fun scrollToText(text: String) {
+            ui.onNode(
+                SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsActions.ScrollToIndex) and
+                    SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)
+            ).performScrollToNode(hasText(text))
+        }
+        fun dismissKeyboard() {
+            val scenario = requireNotNull(activity)
+            scenario.onActivity { host ->
+                val input = host.getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
+                input.hideSoftInputFromWindow(host.window.decorView.windowToken, 0)
+                host.currentFocus?.clearFocus()
+            }
+            ui.waitUntil(15_000) {
+                var keyboardVisible = true
+                scenario.onActivity { host ->
+                    keyboardVisible = androidx.core.view.ViewCompat.getRootWindowInsets(host.window.decorView)
+                        ?.isVisible(androidx.core.view.WindowInsetsCompat.Type.ime()) == true
+                }
+                !keyboardVisible
+            }
+        }
         fun clickEnabled(text: String, scroll: Boolean = false) {
             ui.waitUntil(15_000) {
                 val nodes = ui.onAllNodesWithText(text).fetchSemanticsNodes()
                 nodes.size == 1 && !nodes[0].config.contains(SemanticsProperties.Disabled)
             }
-            if (scroll) {
-                ui.onNode(SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsActions.ScrollToIndex))
-                    .performScrollToNode(hasText(text))
-            }
+            if (scroll) scrollToText(text)
             ui.waitUntil(15_000) { ui.onNodeWithText(text).isDisplayed() }
             ui.onNodeWithText(text).assertIsDisplayed().performClick()
         }
@@ -108,24 +127,13 @@ class PlayerJourneyTest {
             activity = ActivityScenario.launch(MainActivity::class.java)
             activity.onActivity { org.junit.Assert.assertEquals(fontScale, it.resources.configuration.fontScale, 0.05f) }
             waitText("Have an invitation? Register")
-            ui.onNodeWithText("Have an invitation? Register").performScrollTo().performClick()
+            scrollToText("Have an invitation? Register")
+            ui.onNodeWithText("Have an invitation? Register").assertIsDisplayed().performClick()
             ui.onNodeWithText("Username").performTextInput("testplayer")
             ui.onNodeWithText("Password (12+ characters)").performTextInput("local-test-password")
             ui.onNodeWithText("Player nickname").performTextInput("Test Player")
             ui.onNodeWithText("Invitation code").performTextInput("local-test-invite")
-            activity.onActivity { host ->
-                val input = host.getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
-                input.hideSoftInputFromWindow(host.window.decorView.windowToken, 0)
-                host.currentFocus?.clearFocus()
-            }
-            ui.waitUntil(15_000) {
-                var keyboardVisible = true
-                activity.onActivity { host ->
-                    keyboardVisible = androidx.core.view.ViewCompat.getRootWindowInsets(host.window.decorView)
-                        ?.isVisible(androidx.core.view.WindowInsetsCompat.Type.ime()) == true
-                }
-                !keyboardVisible
-            }
+            dismissKeyboard()
             clickEnabled("Join game", scroll = true)
             waitText("CHOOSE YOUR HERO")
             for (title in listOf("A LITTLE PROGRESS", "EVERY WIN COUNTS", "YOUR NEXT CHAPTER")) {
@@ -137,7 +145,8 @@ class PlayerJourneyTest {
             ui.onNodeWithText("Worlds", useUnmergedTree = true).performClick()
             waitText("Test English")
             ui.onNodeWithText("0 of 1 modules practiced").assertExists()
-            ui.onNodeWithText("Test English").performScrollTo()
+            scrollToText("Test English")
+            ui.onNodeWithText("Test English").assertIsDisplayed()
                 .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
                 .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Lessons collapsed"))
                 .performClick()
@@ -147,24 +156,30 @@ class PlayerJourneyTest {
             waitText("Test English")
             ui.onNodeWithText("Test English")
                 .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Lessons expanded"))
-            ui.onNodeWithText("Mark practice (+40 XP)").performScrollTo().performClick()
+            scrollToText("Mark practice (+40 XP)")
+            ui.onNodeWithText("Mark practice (+40 XP)").assertIsDisplayed().performClick()
             ui.waitUntil(15_000) { practiced }; waitText("Practice recorded"); dismissNotice()
             ui.onNodeWithText("Quests", useUnmergedTree = true).performClick()
-            ui.onNodeWithText("Start my focus session").performScrollTo().performClick()
+            scrollToText("Start my focus session")
+            ui.onNodeWithText("Start my focus session").assertIsDisplayed().performClick()
             ui.onNodeWithText("Study in progress").assertIsNotEnabled()
-            ui.onNodeWithText("Cancel session").performScrollTo().performClick()
+            scrollToText("Cancel session")
+            ui.onNodeWithText("Cancel session").assertIsDisplayed().performClick()
             ui.onNodeWithText("Rewards", useUnmergedTree = true).performClick()
             waitText("28 coins available")
-            ui.onNodeWithText("Redeem").performClick(); waitText("Reward requested"); dismissNotice()
+            scrollToText("Redeem")
+            ui.onNodeWithText("Redeem").assertIsDisplayed().performClick(); waitText("Reward requested"); dismissNotice()
             waitText("18 coins available")
             activity.recreate(); waitText("18 coins available")
             ui.onNodeWithText("Records", useUnmergedTree = true).performClick(); waitText("USCI SYNC LAB")
             ui.onNodeWithText("Home", useUnmergedTree = true).performClick()
-            ui.onNode(hasScrollAction()).performScrollToNode(hasText("Sign out"))
+            scrollToText("Sign out")
             ui.onNodeWithText("Sign out").performClick(); waitText("Have an invitation? Register"); dismissNotice()
             ui.onNodeWithText("Username").performTextInput("testplayer")
             ui.onNodeWithText("Password (12+ characters)").performTextInput("local-test-password")
-            ui.onNodeWithText("Sign in", substring = false).performClick(); waitText("COMMAND CENTER")
+            dismissKeyboard()
+            scrollToText("Sign in")
+            ui.onNodeWithText("Sign in", substring = false).assertIsDisplayed().performClick(); waitText("COMMAND CENTER")
             assertEquals(0, focusClaims)
         } catch (failure: Throwable) {
             println("JOURNEY_FAILURE fontScale=$fontScale authenticated=$authenticated onboarded=$onboarded")
