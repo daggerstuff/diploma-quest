@@ -23,3 +23,5 @@ Verify complete API 37 suite after waiting for keyboard insets and visible regis
 Verify the complete API 37 suite after 4b697c0cd0a0d31c35466ff2ed75666153610b97: scroll registration through the lazy container before asserting visibility and tapping.
 
 Verify all eleven API 37 cases with lazy-container scrolling for every off-screen journey action, including registration, practice, rewards and sign-in.
+
+Verify all eleven API 37 cases after correcting lazy-content wait order for off-screen courses and wallet balances. Registration and all onboarding actions already passed at 200 percent in 43285087055.
