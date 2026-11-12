@@ -65,7 +65,15 @@ def open_settings():
         return next((n for n in ui()
                      if n.get("class") == "android.widget.EditText"
                      and any(child.get("text") == "HTTPS origin" for child in n.iter("node"))), None)
-    return wait_for(origin_field, "Labelled HTTPS origin field unavailable")
+    try:
+        return wait_for(origin_field, "Server touch navigation did not settle", timeout=12)
+    except RuntimeError:
+        # The baseline's header touch did not navigate on this emulator. The
+        # Server button is the first focusable control after a fresh launch.
+        # Activate it through real keyboard navigation, then require the field.
+        print("UPGRADE_STAGE activating Server through keyboard focus", file=sys.stderr, flush=True)
+        adb("shell", "input", "keyevent", "KEYCODE_TAB", "KEYCODE_ENTER")
+        return wait_for(origin_field, "Labelled HTTPS origin field unavailable")
 
 def launch():
     wait_for(lambda: "MainActivity" in adb("shell", "cmd", "package", "resolve-activity", "--brief", PACKAGE), "Activity unavailable")
