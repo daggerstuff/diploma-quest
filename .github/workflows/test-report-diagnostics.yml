@@ -1,0 +1,56 @@
+name: Read Android test report diagnostics
+on:
+  push:
+    branches: [master]
+    paths: ['deployment/android-report-request.txt', '.github/workflows/test-report-diagnostics.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  report:
+    if: github.ref == 'refs/heads/master'
+    runs-on: [self-hosted, linux, x64, diploma-quest-deploy]
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Read fixture failures from the requested repository artifact
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import io,json,pathlib,re,subprocess,xml.etree.ElementTree as ET,zipfile
+          request=pathlib.Path('deployment/android-report-request.txt').read_text().strip().splitlines()[-1]
+          artifact=request.split('|',1)[0].strip()
+          if not re.fullmatch(r'[0-9]+',artifact):
+              raise SystemExit('Artifact ID must be numeric')
+          base='repos/daggerstuff/diploma-quest/actions/artifacts/'+artifact
+          metadata=json.loads(subprocess.check_output(['gh','api',base]))
+          if metadata.get('name') not in ('android-current-platform-reports','android-emulator-selfhosted-reports'):
+              raise SystemExit('Not an approved Android test report artifact')
+          if metadata.get('workflow_run',{}).get('head_branch')!='master':
+              raise SystemExit('Only trusted master test reports may be inspected here')
+          print('ARTIFACT',artifact,'RUN',metadata['workflow_run']['id'])
+          data=subprocess.check_output(['gh','api',base+'/zip'])
+          with zipfile.ZipFile(io.BytesIO(data)) as archive:
+              for entry in archive.infolist():
+                  if entry.file_size>15_000_000:
+                      continue
+                  if entry.filename.endswith('.xml') and 'TEST' in pathlib.PurePosixPath(entry.filename).name:
+                      root=ET.fromstring(archive.read(entry))
+                      print('REPORT',root.attrib)
+                      for case in root.iter('testcase'):
+                          for failure in case:
+                              if failure.tag in ('failure','error'):
+                                  print('FAILED CASE',case.attrib,(failure.text or '')[:6000])
+                  if 'logcat-' in entry.filename and 'PlayerJourneyTest' in entry.filename:
+                      lines=archive.read(entry).decode(errors='replace').splitlines()
+                      for index,line in enumerate(lines):
+                          if 'JOURNEY_FAILURE' in line:
+                              print('LAYOUT',entry.filename)
+                              print(chr(10).join(lines[index:index+240]))
+          PY
