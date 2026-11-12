@@ -1,0 +1,45 @@
+name: Native report diagnostics
+on:
+  push:
+    branches: [master]
+    paths: ['.github/workflows/native-report-diagnostics.yml']
+permissions:
+  actions: read
+  contents: read
+jobs:
+  report:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Summarize only synthetic instrumentation failures
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import io,os,urllib.request,urllib.error,urllib.parse,zipfile,xml.etree.ElementTree as ET
+          url='https://api.github.com/repos/daggerstuff/diploma-quest/actions/artifacts/13935295026/zip'
+          headers={'Authorization':'Bearer '+os.environ['GH_TOKEN'],'Accept':'application/vnd.github+json','User-Agent':'DiplomaQuestTestDiagnostics'}
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self,req,fp,code,msg,hdrs,newurl):
+                  return None
+          try:
+              urllib.request.build_opener(NoRedirect).open(urllib.request.Request(url,headers=headers),timeout=30)
+              raise SystemExit('Expected artifact redirect')
+          except urllib.error.HTTPError as response:
+              if response.code!=302:
+                  raise
+              location=response.headers['Location']
+          if urllib.parse.urlparse(location).scheme!='https':
+              raise SystemExit('Expected HTTPS artifact location')
+          with urllib.request.urlopen(location,timeout=60) as response:
+              data=response.read(20*1024*1024+1)
+          if len(data)>20*1024*1024:
+              raise SystemExit('Unexpected diagnostic archive size')
+          with zipfile.ZipFile(io.BytesIO(data)) as archive:
+              for name in archive.namelist():
+                  if name.endswith('.xml') and name.startswith('outputs/'):
+                      root=ET.fromstring(archive.read(name))
+                      print('RESULT_COUNTS',root.attrib)
+                      for failure in list(root.iter('failure'))+list(root.iter('error')):
+                          print('FAILURE_DETAIL',failure.attrib,(failure.text or '')[:9000])
+          PY
