@@ -16,7 +16,7 @@ TOKEN_FILE=/opt/dq/secrets/cf-api-token
 API=https://api.cloudflare.com/client/v4
 
 T=$(cat "$TOKEN_FILE")
-api() { curl -sS -H "Authorization: Bearer $T" -H 'Content-Type: application/json' "$@"; }
+api() { curl -sS --max-time 30 -H "Authorization: Bearer $T" -H 'Content-Type: application/json' "$@"; }
 
 TID=$(api "$API/accounts/$ACCOUNT/cfd_tunnel?name=$TUNNEL_NAME&is_deleted=false" \
   | python3 -c 'import json,sys; r=json.load(sys.stdin).get("result") or []; print(r[0]["id"] if r else "")')

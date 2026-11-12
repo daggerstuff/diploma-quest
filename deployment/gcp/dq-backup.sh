@@ -6,6 +6,8 @@
 # to GCS (TLS in transit, AES-256 at rest with Google-managed keys) and local
 # and remote retention are both enforced.
 set -u
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/snap/bin
+export PATH
 RETAIN_LOCAL=7
 RETAIN_REMOTE=14
 STATE_DIR=/opt/dq/state

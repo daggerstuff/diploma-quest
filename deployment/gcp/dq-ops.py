@@ -53,6 +53,10 @@ def run(cmd, cwd=None, timeout=180):
     e = dict(os.environ)
     e["PATH"] = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
     e["DEBIAN_FRONTEND"] = "noninteractive"
+    # The checkout is dq-runner-owned while dq-ops runs as root.
+    e["GIT_CONFIG_COUNT"] = "1"
+    e["GIT_CONFIG_KEY_0"] = "safe.directory"
+    e["GIT_CONFIG_VALUE_0"] = APP_DIR
     try:
         p = subprocess.run(cmd, cwd=cwd, env=e, capture_output=True,
                            text=True, timeout=timeout)
@@ -151,11 +155,16 @@ def do_deploy(sha):
 def do_recover():
     """Restart the local service chain after a host or daemon interruption."""
     steps = []
-    for unit in ("docker.service", TUNNEL_UNIT, *runner_units()):
+    for unit in ("docker.service", TUNNEL_UNIT):
         rc, _, err = run(["/usr/bin/systemctl", "restart", unit], timeout=120)
         steps.append({"unit": unit, "rc": rc, "error": (err or "").strip()[-200:]})
         if rc != 0 and unit == "docker.service":
             die(9, "docker restart failed", steps=steps)
+    # Runner units are only started when inactive: restarting the unit that is
+    # executing this operation would kill the job that asked for recovery.
+    for unit in runner_units():
+        rc, _, err = run(["/usr/bin/systemctl", "start", unit], timeout=120)
+        steps.append({"unit": unit, "rc": rc, "error": (err or "").strip()[-200:]})
     rc, o, err = compose("up", "-d", "--wait", "--wait-timeout", "180",
                          timeout=420)
     steps.append({"unit": "compose", "rc": rc,

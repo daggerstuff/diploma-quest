@@ -36,7 +36,11 @@ jobs:
       - name: Run first-launch instrumentation tests on emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 37
+          # API 37 ships as the `platforms;android-37.0` package, which this action
+          # cannot request (it builds `platforms;android-<api-level>`). The hosted
+          # smoke test therefore stays on API 36; the publication gate runs API 37
+          # on the self-hosted runner.
+          api-level: 36
           arch: x86_64
           target: google_apis
           profile: pixel_6
