@@ -74,7 +74,16 @@ try {
   await page.getByRole('button',{name:'Preview birthday event'}).click();
   await page.getByRole('dialog',{name:'Happy Birthday, PLAYER_NAME_PLACEHOLDER'}).waitFor();
   assert.ok(await page.getByText('GAME MASTER PREVIEW',{exact:true}).isVisible());
+  await page.evaluate(()=>{
+    document.querySelector('#overlay').innerHTML='<section data-quest-dialog role="dialog" aria-label="Pending quest update" tabindex="-1"><button data-close="1">Continue adventure</button></section>';
+  });
   await page.getByRole('button',{name:'Close preview'}).click();
+  assert.equal(await page.locator('#app').evaluate(el=>el.inert),true,'A queued quest dialog keeps the app inert after preview closes');
+  assert.equal(await page.locator('#overlay').evaluate(el=>el.inert),false);
+  const continuation=page.getByRole('button',{name:'Continue adventure'});
+  assert.ok(await continuation.evaluate(el=>el===document.activeElement),'Focus returns to the queued quest dialog');
+  await continuation.click();
+  assert.equal(await page.locator('#app').evaluate(el=>el.inert),false);
   assert.deepEqual(db.prepare('SELECT * FROM birthday_events').all(),before);
   console.log('Birthday browser checks passed: 320px, 390px, desktop, midnight, reload, replay, reduced motion, timezone and preview isolation.');
 } finally {
