@@ -1,0 +1,88 @@
+name: Android runner capability
+
+on:
+  push:
+    branches: [master]
+    paths: ['.github/workflows/android-runner-capability.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  capability:
+    runs-on: [self-hosted, linux, x64, diploma-quest-android]
+    timeout-minutes: 5
+    steps:
+      - name: Check emulator prerequisites
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import fcntl, json, os, pwd, shutil, subprocess
+
+          def which(name):
+              return shutil.which(name) or ''
+
+          def java_version():
+              try:
+                  out = subprocess.run(['java', '-version'], capture_output=True, text=True)
+                  return (out.stderr or out.stdout).splitlines()[0] if (out.stderr or out.stdout) else ''
+              except OSError:
+                  return ''
+
+          api = None
+          kvm_error = ''
+          try:
+              with open('/dev/kvm', 'r+b', buffering=0) as device:
+                  api = fcntl.ioctl(device, 0xAE00, 0)
+          except OSError as exc:
+              kvm_error = str(exc)
+
+          sdk = os.environ.get('ANDROID_HOME') or os.environ.get('ANDROID_SDK_ROOT') or ''
+          memory_kib = 0
+          for line in open('/proc/meminfo'):
+              if line.startswith('MemAvailable:'):
+                  memory_kib = int(line.split()[1])
+                  break
+
+          swap_kib = 0
+          for line in open('/proc/meminfo'):
+              if line.startswith('SwapTotal:'):
+                  swap_kib = int(line.split()[1])
+                  break
+
+          image = os.path.join(sdk, 'system-images/android-35/google_apis/x86_64')
+          avd_home = os.path.join(os.path.expanduser('~'), '.android/avd')
+
+          result = {
+              'kvm_api_version': api,
+              'kvm_error': kvm_error,
+              'dev_kvm_present': os.path.exists('/dev/kvm'),
+              'java': java_version(),
+              'android_home': sdk,
+              'sdkmanager': which('sdkmanager'),
+              'avdmanager': which('avdmanager'),
+              'emulator': which('emulator'),
+              'adb': which('adb'),
+              'system_image_present': os.path.isdir(image),
+              'avd_present': os.path.isdir(os.path.join(avd_home, 'dq-ci.avd')),
+              'available_memory_gib': round(memory_kib / 1024 / 1024, 1),
+              'swap_gib': round(swap_kib / 1024 / 1024, 1),
+              'free_disk_gib': round(shutil.disk_usage('/').free / 1024**3, 1),
+              'runner_user': pwd.getpwuid(os.getuid()).pw_name,
+              'runner_groups': sorted(os.getgroups()),
+          }
+          result['ready'] = bool(
+              api == 12 and result['java'] and result['sdkmanager'] and result['avdmanager']
+              and result['emulator'] and result['adb'] and result['system_image_present']
+              and result['available_memory_gib'] >= 6 and result['free_disk_gib'] >= 20)
+
+          print(json.dumps(result, indent=2, sort_keys=True))
+          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as summary:
+              summary.write('### Android runner capability\n\n')
+              summary.write('Ready: `%s`\n\n' % result['ready'])
+              for name in ('kvm_api_version', 'java', 'sdkmanager', 'avdmanager', 'emulator',
+                           'adb', 'system_image_present', 'avd_present', 'available_memory_gib',
+                           'swap_gib', 'free_disk_gib', 'runner_user', 'runner_groups'):
+                  summary.write('- ' + name + ': `' + str(result[name]) + '`\n')
+          PY
