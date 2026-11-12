@@ -6,6 +6,8 @@ on:
     paths:
       - 'diploma-quest-android/**'
       - '.github/workflows/android-*.yml'
+      - '.github/workflows/signed-release.yml'
+      - 'deployment/android-signing-identity.json'
   workflow_dispatch:
 
 permissions:
