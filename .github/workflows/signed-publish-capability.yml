@@ -1,0 +1,27 @@
+name: Signed APK publication capability
+on:
+  push:
+    branches: [master]
+    paths: ['.github/workflows/signed-publish-capability.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  capability:
+    runs-on: [self-hosted, linux, x64, diploma-quest-deploy]
+    timeout-minutes: 3
+    steps:
+      - name: Inspect only public APK directory permissions
+        run: |
+          python3 - <<'PY'
+          import os,json
+          results=[]
+          for root,dirs,files in os.walk('/opt/dq'):
+              dirs[:]=[d for d in dirs if d not in ('secrets','backups','data','.git','node_modules') and not d.startswith('.')]
+              if root.count('/')>7:
+                  dirs[:]=[]
+                  continue
+              if 'diploma-quest-latest.apk' in files:
+                  results.append({'public_apk_directory':root,'directory_writable':os.access(root,os.W_OK),'apk_writable':os.access(os.path.join(root,'diploma-quest-latest.apk'),os.W_OK)})
+          print(json.dumps({'public_apk_locations':results}))
+          PY
