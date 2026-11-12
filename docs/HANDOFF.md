@@ -57,6 +57,7 @@ This checklist supersedes historical status statements below. Checked items have
 ### Evidence from this session
 - Migration commit `3fe48cb869fd95eee5c37d483274dc1070d22a14`; TLS and emulator-gate commit `3652157d7a5a9281cc610e90f6762e1e8010800b`.
 - Runs: backend 43168432850 and 43169451672 (success), web UI 43168432842 (success), browser regression 43168432974 (success), Android runner capability 43168432880 (success), Android debug APK 43169451671 (success), dedicated emulator gate 43169451682 (success).
+- CI-driven deploy: `dq-release (approved request commit)` run 43171373889 deployed `17caef2ceb328751877b3c831117e6bbad194f28` on the `diploma-quest-deploy` runner through `dq-ops deploy` (pre-deploy backup, ff-only merge, compose up), recorded in `/opt/dq/state/deployed.json`.
 - Local: `npm test` 4/4 pass; `qa/check_android_sources.py` passes; `:app:assembleDebug` and `:app:compileDebugAndroidTestKotlin` BUILD SUCCESSFUL on JDK 25 / Gradle 9.9.1 / AGP 9.5.1.
 
 ---
