@@ -80,12 +80,23 @@ jobs:
           echo "AVD=$AVD" >> "$GITHUB_ENV"
           echo "EMU_PORT=$PORT" >> "$GITHUB_ENV"
           echo "ANDROID_SERIAL=emulator-$PORT" >> "$GITHUB_ENV"
-          if ! avdmanager list avd -c | grep -qx "$AVD"; then
-            echo no | avdmanager create avd -n "$AVD" -k "$DQ_TEST_SYSTEM_IMAGE" -d pixel_6 --force
+          echo "PATH AVD manager: $(command -v avdmanager)"
+          cat "$ANDROID_HOME/cmdline-tools/latest/source.properties"
+          if ! "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" list avd -c | grep -qx "$AVD"; then
+            echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n "$AVD" -k "$DQ_TEST_SYSTEM_IMAGE" -d pixel_6 --force
             sed -i 's/disk.dataPartition.size=.*/disk.dataPartition.size=4096M/' "$HOME/.android/avd/$AVD.avd/config.ini" || true
             sed -i 's/hw.ramSize=.*/hw.ramSize=4096M/' "$HOME/.android/avd/$AVD.avd/config.ini" || true
             sed -i 's/vm.heapSize=.*/vm.heapSize=512M/' "$HOME/.android/avd/$AVD.avd/config.ini" || true
           fi
+          export AVD
+          python3 - <<'PY'
+          import os,pathlib
+          ini=pathlib.Path.home()/'.android/avd'/(os.environ['AVD']+'.ini')
+          metadata=dict(line.split('=',1) for line in ini.read_text().splitlines() if '=' in line)
+          print('AVD target: '+metadata.get('target','missing'))
+          if metadata.get('target')!='android-37.0':
+              raise SystemExit('API 37.0 AVD metadata is incorrect; refusing to boot a misconfigured guest')
+          PY
           nohup emulator -avd "$AVD" -no-window -gpu swiftshader -no-snapshot -noaudio -no-boot-anim -no-metrics -cores 2 -port "$PORT" > "$RUNNER_TEMP/emulator.log" 2>&1 &
           echo $! > "$RUNNER_TEMP/emulator.pid"
           timeout 180 adb -s "emulator-$PORT" wait-for-device
@@ -140,5 +151,5 @@ jobs:
           # and cannot kill another emulator on the same host.
           pkill -f "emulator -avd ${AVD:-none}" 2>/dev/null || true
           pkill -f "qemu-system-x86_64-headless -avd ${AVD:-none}" 2>/dev/null || true
-          avdmanager delete avd -n "${AVD:-dq-ci}" 2>/dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" delete avd -n "${AVD:-dq-ci}" 2>/dev/null || true
           true
