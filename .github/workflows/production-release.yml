@@ -3,12 +3,13 @@ on:
   workflow_dispatch:
   push:
     branches: [master]
-    paths: ['docs/signing-readiness-request.txt']
+    paths: ['docs/signing-readiness-request.txt', '.github/workflows/production-release.yml']
 permissions:
   contents: read
 jobs:
   readiness:
-    runs-on: ubuntu-24.04
+    if: github.ref == 'refs/heads/master'
+    runs-on: [self-hosted, linux, x64, diploma-quest-android]
     steps:
       - name: Check release signing configuration without exposing credentials
         env:
