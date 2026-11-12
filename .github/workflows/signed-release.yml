@@ -84,8 +84,10 @@ jobs:
           temp=pathlib.Path(os.environ['RUNNER_TEMP'])
           expected=json.loads(pathlib.Path('deployment/android-signing-identity.json').read_text())['certificate_sha256'].lower()
           verified=(temp/'dq-signature.txt').read_text()
-          actual=re.findall(r'^Signer #[0-9]+ certificate SHA-256 digest: ([0-9a-fA-F]+)$',verified,re.M)
-          if actual != [expected]:
+          # build-tools 37 prefixes this line with "V3.0 Signer: " instead of "Signer #1 ";
+          # collect every scheme's digest and require them all to match the pin.
+          actual={d.lower() for d in re.findall(r'certificate SHA-256 digest: ([0-9a-fA-F]{64})',verified)}
+          if actual != {expected}:
               raise SystemExit('Release signing certificate does not match the pinned production identity')
           apk=temp/'diploma-quest-release.apk'
           manifest={'commit':os.environ['GITHUB_SHA'],'run_id':os.environ['GITHUB_RUN_ID'],'apk_sha256':hashlib.sha256(apk.read_bytes()).hexdigest(),'certificate_sha256':expected}
