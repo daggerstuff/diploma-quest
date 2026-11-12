@@ -17,3 +17,5 @@
 2026-11-12: Use source cde61294d1207419c4758e29de64394db18b4201 with corrected merged-button enabled-state waiting for 200% registration. Stable tools installation has now produced the required android-37.0 metadata in 43272600895. Replace that obsolete compile attempt so the final API 37 run exercises the corrected full 11-test suite.
 
 Verify API 37 with focus-independent keyboard dismissal and full 100/150/200 percent text journeys after ebff30c7bdba4c699f5c7066f42688cc74918642.
+
+Verify complete API 37 suite after waiting for keyboard insets and visible registration layout; capture full semantics for any failure.
