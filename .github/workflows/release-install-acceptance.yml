@@ -22,8 +22,10 @@ jobs:
           import hashlib,json,os,pathlib,re
           temp=pathlib.Path(os.environ['RUNNER_TEMP'])
           expected=json.loads(pathlib.Path('deployment/android-signing-identity.json').read_text())['certificate_sha256']
-          actual=re.findall(r'^Signer #[0-9]+ certificate SHA-256 digest: ([0-9a-fA-F]+)$',(temp/'public-signature.txt').read_text(),re.M)
-          if actual != [expected]:
+          # build-tools 37 prefixes this line with "V3.0 Signer: " instead of "Signer #1 ";
+          # collect every scheme's digest and require them all to match the pin.
+          actual={d.lower() for d in re.findall(r'certificate SHA-256 digest: ([0-9a-fA-F]{64})',(temp/'public-signature.txt').read_text())}
+          if actual != {expected}:
               raise SystemExit('Public APK is not signed by the production certificate')
           print('Public production signature verified')
           print('APK SHA-256: '+hashlib.sha256((temp/'public-release.apk').read_bytes()).hexdigest())
