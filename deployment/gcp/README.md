@@ -80,15 +80,22 @@ The production data volume is the Docker named volume `deployment_quest-data`
 | --- | --- |
 | `docker.service` | container runtime |
 | `deployment-api-1` / `deployment-caddy-1` | compose stack from `deployment/compose.yaml` |
-| `cloudflared-dq.service` | Cloudflare Tunnel to `http://127.0.0.1:8080` |
 | `actions.runner.daggerstuff-diploma-quest.diploma-quest-vps-01.service` | deploy runner, label `diploma-quest-deploy` |
 | `actions.runner.daggerstuff-diploma-quest.dq-android-01.service` | emulator runner, label `diploma-quest-android` |
 | `dq-backup.timer` | daily 03:15 UTC off-host backup |
 
-Caddy listens on plain HTTP internally and adds the security headers; TLS is
-terminated at the Cloudflare edge and the tunnel leg is encrypted. The API also
-listens on `127.0.0.1:3000` for local health checks. `DQ_SECURE_COOKIE=1` is set
-so the session cookie is `Secure` at the browser.
+Caddy serves 80/443 for `DQ_DOMAIN`, obtains and renews the Let's Encrypt
+certificate over HTTP-01, and adds the security headers. The API also listens on
+`127.0.0.1:3000` for local health checks. `DQ_SECURE_COOKIE=1` is set so the
+session cookie is `Secure`.
+
+The earlier design fronted the origin with a Cloudflare Tunnel. That tunnel
+(`diploma-quest-jerry`) is down and its run token cannot be read with the
+available API token (`GET /cfd_tunnel/{id}/token` and tunnel creation both time
+out), so the edge was moved to a direct certificate on this host. The quest
+DNS record is now a DNS-only `A` record pointing at this VM; every other
+pixelthis.app record is untouched. `cloudflared-dq.service` is installed but
+disabled and can be re-enabled if a tunnel token becomes available.
 
 ## Provision from scratch
 
@@ -102,7 +109,6 @@ gcloud compute instances create diploma-quest-vm \
 
 sudo bash deployment/gcp/provision-host.sh
 sudo bash deployment/gcp/install-ops.sh
-sudo bash deployment/gcp/tunnel-setup.sh
 sudo bash deployment/gcp/register-runner.sh "$REGISTRATION_TOKEN" deploy
 sudo bash deployment/gcp/register-runner.sh "$REGISTRATION_TOKEN" android
 ```
