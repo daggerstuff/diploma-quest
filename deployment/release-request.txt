@@ -20,3 +20,5 @@ Keep the existing debug distribution status. Real-device testing and production 
 November 12, 2026 final migration deploy: bring the Google Cloud host to the current master commit after the signed-release and acceptance fixes. Application code is unchanged since 86a8d13; this deploy aligns the checkout, Caddy config and operator scripts.
 
 November 12, 2026: final alignment deploy after installer pruning and tunnel documentation. Application code unchanged since the verified 86a8d13 signed release.
+
+2026-11-12: Deploy 0.3.3 accessibility and map refinement from merged change 0ffd9a7f28f17e7020809f4252b2227d324a4fe6. Backend, web integrity, desktop/mobile browser regressions, and Android compilation passed. Web dialogs now contain keyboard focus, support Escape dismissal, restore focus, and honor reduced-motion navigation. Preserve production data, birthday gating, signing identity, and untracked public APKs.
