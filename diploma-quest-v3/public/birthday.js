@@ -7,8 +7,10 @@ export function createBirthdayController({api, app, overlay, onStatus = () => {}
 
   function close() {
     host.replaceChildren(); dialog = null; preview = false;
-    app.inert = false; overlay.inert = false;
-    if (previousFocus?.isConnected) previousFocus.focus();
+    const pendingDialog = overlay.querySelector('[data-quest-dialog]');
+    app.inert = Boolean(pendingDialog); overlay.inert = false;
+    if (pendingDialog) (pendingDialog.querySelector('button') || pendingDialog).focus();
+    else if (previousFocus?.isConnected) previousFocus.focus();
     else app.querySelector('button')?.focus();
   }
   function entry() {
