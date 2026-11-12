@@ -84,7 +84,14 @@ jobs:
           temp=pathlib.Path(os.environ['RUNNER_TEMP'])
           expected=json.loads(pathlib.Path('deployment/android-signing-identity.json').read_text())['certificate_sha256'].lower()
           verified=(temp/'dq-signature.txt').read_text()
-          actual=re.findall(r'^Signer #\\d+ certificate SHA-256 digest: ([0-9a-fA-F]+)
+          actual=re.findall(r'^Signer #[0-9]+ certificate SHA-256 digest: ([0-9a-fA-F]+)$',verified,re.M)
+          if actual != [expected]:
+              raise SystemExit('Release signing certificate does not match the pinned production identity')
+          apk=temp/'diploma-quest-release.apk'
+          manifest={'commit':os.environ['GITHUB_SHA'],'run_id':os.environ['GITHUB_RUN_ID'],'apk_sha256':hashlib.sha256(apk.read_bytes()).hexdigest(),'certificate_sha256':expected}
+          (temp/'release-manifest.json').write_text(json.dumps(manifest,indent=2)+chr(10))
+          print('Production certificate verified: '+expected)
+          PY
       - uses: actions/upload-artifact@v6
         if: steps.keys.outputs.ready == 'true'
         with:
@@ -92,20 +99,5 @@ jobs:
           path: |
             ${{ runner.temp }}/diploma-quest-release.apk
             ${{ runner.temp }}/release-manifest.json
-          if-no-files-found: error
-          retention-days: 7
-,verified,re.M)
-          if actual != [expected]:
-              raise SystemExit('Release signing certificate does not match the pinned production identity')
-          apk=temp/'diploma-quest-release.apk'
-          manifest={'commit':os.environ['GITHUB_SHA'],'run_id':os.environ['GITHUB_RUN_ID'],'apk_sha256':hashlib.sha256(apk.read_bytes()).hexdigest(),'certificate_sha256':expected}
-          (temp/'release-manifest.json').write_text(json.dumps(manifest,indent=2)+'\\n')
-          print('Production certificate verified: '+expected)
-          PY
-      - uses: actions/upload-artifact@v6
-        if: steps.keys.outputs.ready == 'true'
-        with:
-          name: diploma-quest-production-signed
-          path: ${{ runner.temp }}/diploma-quest-release.apk
           if-no-files-found: error
           retention-days: 7
