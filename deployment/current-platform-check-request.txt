@@ -1,3 +1,5 @@
 2026-11-12: Resolve the stable API 37 Google APIs x86_64 emulator image advertised by sdkmanager and run the full current native instrumentation suite. Existing API 35 gate covers backward compatibility but is not evidence of API 37 runtime acceptance. Use a per-run disposable AVD, preserve production records, and report actual image availability or permission blockers without silently falling back to API 35.
 
 2026-11-12: Retry stable API 37 after waiting for the Android package service and collecting isolated emulator startup/logcat diagnostics. First run 43201477044 booted API 37 but executed zero tests because the package service was unavailable; it correctly failed and is not runtime acceptance.
+
+2026-11-12: Run the strict complete-suite guard after the earlier false green. Artifact 13936647865 contains only synthetic testRunFailed with INSTRUMENTATION_ABORTED: System has crashed. Require every @Test case and no failure/error/skipped nodes, and capture the emulator logcat on failure to distinguish Android system failure from an application test regression. Do not count run 43202753624 as acceptance.
