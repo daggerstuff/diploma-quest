@@ -1,4 +1,9 @@
-# Android emulator runner (Azure)
+> **RETIRED.** This Azure (azd/Bicep) project is historical and is not used by
+> any current workflow. Production, the deploy runner and the Android emulator
+> runner now run on Google Cloud; see `deployment/gcp/README.md`. Do not
+> provision from this directory.
+
+# Android emulator runner (Azure, historical)
 
 Provision-only azd project for a VM that exposes nested virtualization, so
 `/dev/kvm` exists inside the guest and the Android emulator can run with
