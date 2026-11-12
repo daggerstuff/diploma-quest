@@ -28,6 +28,6 @@ On a phone that already has version 5, install the current public APK over it an
 
 ## Operator-only remaining items
 
-- [ ] Put the existing signing keystore and its passwords into a separately recoverable encrypted offline backup. Verify the recovered certificate matches the pinned production certificate. Never generate a replacement key for this task, and never place signing material on the production runner.
+- [ ] Put the existing signing keystore and its passwords into a separately recoverable encrypted offline backup. Verify the recovered certificate matches the pinned production certificate. Never generate a replacement key for this task, and keep the offline recovery copy separate from CI. Chad explicitly authorized GCP signing: repository secrets may be injected into trusted master release jobs; temporary keystores must be mode 0600 and removed after signing.
 - [ ] Complete the intended player's live invitation/onboarding together when the reveal is appropriate. Mark this complete only after she has actually used it.
 - [ ] Add the device evidence to docs/HANDOFF.md. Leave unsuccessful or unperformed checks open.
