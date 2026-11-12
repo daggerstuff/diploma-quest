@@ -59,7 +59,13 @@ def tap_text(text):
 
 def open_settings():
     tap_text("Server")
-    return wait_for(lambda: next((n for n in ui() if n.get("class") == "android.widget.EditText"), None), "Server origin field unavailable")
+    def origin_field():
+        # Server navigation is asynchronous. The login screen also has EditTexts;
+        # identify the actual labelled origin field rather than the first field.
+        return next((n for n in ui()
+                     if n.get("class") == "android.widget.EditText"
+                     and any(child.get("text") == "HTTPS origin" for child in n.iter("node"))), None)
+    return wait_for(origin_field, "Labelled HTTPS origin field unavailable")
 
 def launch():
     wait_for(lambda: "MainActivity" in adb("shell", "cmd", "package", "resolve-activity", "--brief", PACKAGE), "Activity unavailable")
@@ -98,11 +104,14 @@ def main():
     require("Success" in adb("install", str(baseline), timeout=180), "Baseline install failed")
     require(installed_version() == old_version, "Baseline version not installed")
     uid = installed_uid()
+    print("UPGRADE_STAGE baseline installed; configuring synthetic origin", file=sys.stderr, flush=True)
     launch()
     origin = open_settings()
     tap_node(origin)
-    adb("shell", "input", "keycombination", "KEYCODE_CTRL_LEFT", "KEYCODE_A")
+    adb("shell", "input", "keyevent", "KEYCODE_MOVE_END")
+    adb("shell", "input", "keyevent", *(["KEYCODE_DEL"] * (len(origin.get("text", "")) + 8)))
     adb("shell", "input", "text", ORIGIN)
+    wait_for(lambda: any(n.get("class") == "android.widget.EditText" and n.get("text") == ORIGIN for n in ui()), "Synthetic origin was not entered in the server field")
     keyboard = adb("shell", "dumpsys", "input_method")
     if re.search(r"(?:mInputShown|isInputShown|mIsInputViewShown)=true", keyboard):
         adb("shell", "input", "keyevent", "KEYCODE_BACK")
@@ -113,6 +122,7 @@ def main():
     adb("shell", "am", "force-stop", PACKAGE)
     launch()
     require(ORIGIN in open_settings().get("text", ""), "Baseline origin was not persisted before upgrade")
+    print("UPGRADE_STAGE baseline setting persisted; replacing with newer signed APK", file=sys.stderr, flush=True)
     adb("shell", "am", "force-stop", PACKAGE)
     require("Success" in adb("install", "-r", str(candidate), timeout=180), "Cross-version install failed")
     require(installed_version() == new_version, "Installed version did not advance")
