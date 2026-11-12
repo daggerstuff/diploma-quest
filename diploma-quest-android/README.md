@@ -18,11 +18,11 @@ Native Android client for the shared Diploma Quest v3 server. **This is not a We
 5. Configure the Game Master account, fund a week, and create a player invitation in the web or native app. Sign in on Android as the player.
 
 ## Constraints
-- No APK or AAB is included: this environment has no Android SDK/Gradle build installation and has not performed an emulator/device build.
+- No APK or AAB is committed. The production installer is published to `https://quest.pixelthis.app/apk/diploma-quest-latest.apk` by the signed-release pipeline after the exact-commit instrumentation gate passes.
 - Android **does not permit cleartext HTTP**. HTTPS is mandatory even in emulator builds.
 - All progress is on the shared Node backend. Neither native client directly authenticates USCI. Claims are reviewed records, not independently verified school data.
 - No production security audit, cloud deployment, Play Store publishing, or Play signing was performed. Production deployment needs encrypted backups, secret/configuration management, monitoring and privacy review.
-- Confirm the exact compatible Gradle/AGP/Kotlin/Compose versions in Android Studio before distributing. Dependencies were selected from current official Android docs, but were not resolved/compiled in this environment.
+- Verified build environment: Temurin JDK 25.0.5, Gradle 9.9.1, AGP 9.5.1 with built-in Kotlin, Kotlin 2.4.21, Compose BOM 2026.09.00, compile/target SDK 37, build-tools 37.0.0, instrumentation on an API 37 `google_apis` x86_64 emulator with KVM.
 
 ## Server contract
 Use `/api/bootstrap`, `/api/login`, `/api/register`, `/api/focus`, `/api/practice`, `/api/weekly`, `/api/redeem`, `/api/import/preview`, `/api/import/stage`, `/api/evidence`, `/api/invite`, `/api/fund`, `/api/milestone`, `/api/fulfill` and `/api/evidence/review`.

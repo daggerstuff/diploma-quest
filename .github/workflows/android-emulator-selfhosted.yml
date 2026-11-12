@@ -51,6 +51,8 @@ jobs:
           # host from stealing or killing each other's device.
           AVD="dq-ci-$GITHUB_RUN_ID"
           PORT=$((5554 + (GITHUB_RUN_ID % 60) * 2))
+          # GITHUB_ENV only affects later steps, so this step uses PORT directly.
+          export ANDROID_SERIAL="emulator-$PORT"
           echo "AVD=$AVD" >> "$GITHUB_ENV"
           echo "EMU_PORT=$PORT" >> "$GITHUB_ENV"
           echo "ANDROID_SERIAL=emulator-$PORT" >> "$GITHUB_ENV"
@@ -60,7 +62,7 @@ jobs:
           nohup emulator -avd "$AVD" -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -no-metrics -cores 2 -port "$PORT" > "$RUNNER_TEMP/emulator.log" 2>&1 &
           echo $! > "$RUNNER_TEMP/emulator.pid"
           timeout 180 adb -s "emulator-$PORT" wait-for-device
-          timeout 900 bash -c 'until [ "$(adb -s "emulator-$EMU_PORT" shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" = "1" ]; do sleep 5; done'
+          timeout 900 bash -c "until [ \"\$(adb -s emulator-$PORT shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')\" = \"1\" ]; do sleep 5; done"
           adb devices
 
       - name: Run instrumentation tests
