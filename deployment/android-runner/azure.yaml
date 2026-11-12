@@ -1,0 +1,7 @@
+# Provision-only azd project: no services, just a nested-virtualization VM.
+name: diploma-quest-android-runner
+metadata:
+  template: diploma-quest-android-runner@0.1.0
+infra:
+  provider: bicep
+  path: infra
