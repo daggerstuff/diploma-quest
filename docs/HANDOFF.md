@@ -51,7 +51,8 @@ This checklist supersedes historical status statements below. Checked items have
 - [x] Cloudflare Tunnel re-provisioned successfully (`diploma-quest-gcp`, id `427fc0e3-c806-410c-a514-e69267263407`): the earlier token-endpoint timeouts were transient. It is pre-configured for a loop-free origin (`https://127.0.0.1:443` with `noTLSVerify`, plus an `/.well-known/acme-challenge/*` rule to the HTTP listener) but left **disabled**, because adopting it needs edge HTTPS enforcement to avoid serving cleartext and that is a zone-level setting shared with the other pixelthis.app sites. Production therefore stays on the verified direct-certificate design.
 
 ### Still open from earlier work
-- [ ] Physical Android device acceptance and cross-version upgrade acceptance. Same-version reinstall is not an upgrade test.
+- [ ] Physical Android device acceptance. No physical device was available, and emulator acceptance is not physical-device acceptance.
+- [ ] Cross-version upgrade acceptance. There is no older production-signed build to upgrade from: the production signing identity was created after versionCode 4 and only versionCode 5 has ever been signed, so no in-field upgrade path exists yet. The next release must install the current build and then the new one over it and confirm the version change and launch; the `install -r` mechanism is already exercised by the same-version reinstall step, but same-version reinstall is not an upgrade test.
 - [ ] Live invitation/onboarding acceptance with the intended player.
 - [ ] Further Adventure Map immersion and the remaining accessibility/performance acceptance.
 
