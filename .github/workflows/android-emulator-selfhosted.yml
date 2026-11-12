@@ -73,14 +73,18 @@ jobs:
         run: |
           gradle -p diploma-quest-android --no-daemon :app:connectedDebugAndroidTest
           python3 - <<'PY'
-          import glob, sys, xml.etree.ElementTree as ET
-          files = list(set(glob.glob('diploma-quest-android/app/build/outputs/androidTest-results/connected/debug/**/*.xml', recursive=True) + glob.glob('diploma-quest-android/app/build/outputs/androidTest-results/connected/debug/*.xml')))
-          if not files:
-              sys.exit("No androidTest results XML files found")
-          total = sum(int(ET.parse(f).getroot().attrib.get('tests', 0)) for f in files)
-          print(f"Verified {total} connected Android tests executed")
-          if total < 1:
-              sys.exit("Zero connected Android tests executed")
+          import glob, pathlib, re, sys, xml.etree.ElementTree as ET
+          sources = pathlib.Path('diploma-quest-android/app/src/androidTest').rglob('*.kt')
+          expected = sum(len(re.findall(r'(?m)^\s*@Test\b', source.read_text())) for source in sources)
+          files = set(glob.glob('diploma-quest-android/app/build/outputs/androidTest-results/connected/debug/**/*.xml', recursive=True))
+          roots = [ET.parse(path).getroot() for path in files]
+          cases = [case for root in roots for case in root.iter('testcase')]
+          problems = [node for root in roots for tag in ('failure', 'error', 'skipped') for node in root.iter(tag)]
+          declared_problems = sum(int(root.attrib.get(key, 0)) for root in roots for key in ('failures', 'errors', 'skipped'))
+          print(f"Connected test evidence: expected={expected}, cases={len(cases)}, problems={len(problems)}, declared_problems={declared_problems}")
+          if expected < 1 or len(cases) != expected or problems or declared_problems:
+              sys.exit("Incomplete or unsuccessful connected instrumentation suite")
+          print(f"Verified complete suite: {len(cases)} connected Android tests passed")
           PY
 
       - name: Upload instrumentation reports
