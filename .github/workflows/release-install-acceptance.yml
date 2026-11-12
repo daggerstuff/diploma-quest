@@ -62,6 +62,14 @@ jobs:
         run: |
           set -euo pipefail
           package=com.diplomaquest.nativeapp
+          # A successful install does not mean the activity is resolvable yet;
+          # am start then fails with "Activity class does not exist".
+          launch() {
+            local out=$1
+            timeout 180 bash -c "until adb -s $ANDROID_SERIAL shell cmd package resolve-activity --brief $package 2>/dev/null | grep -q MainActivity; do sleep 2; done"
+            adb -s "$ANDROID_SERIAL" shell am start -W -n "$package/.MainActivity" | tee "$out"
+            grep -q 'Status: ok' "$out"
+          }
           adb -s "$ANDROID_SERIAL" uninstall "$package" || true
           for attempt in 1 2 3; do
             adb -s "$ANDROID_SERIAL" install "$RUNNER_TEMP/public-release.apk" && break
@@ -70,8 +78,7 @@ jobs:
           done
           adb -s "$ANDROID_SERIAL" shell pm path "$package"
           adb -s "$ANDROID_SERIAL" logcat -c
-          adb -s "$ANDROID_SERIAL" shell am start -W -n "$package/.MainActivity" | tee "$RUNNER_TEMP/release-launch.txt"
-          grep -q 'Status: ok' "$RUNNER_TEMP/release-launch.txt"
+          launch "$RUNNER_TEMP/release-launch.txt"
           sleep 5
           adb -s "$ANDROID_SERIAL" shell pidof "$package"
           adb -s "$ANDROID_SERIAL" shell dumpsys package "$package" > "$RUNNER_TEMP/release-package.txt"
@@ -82,8 +89,7 @@ jobs:
             echo "::warning::reinstall attempt $attempt failed; retrying"
             sleep 15
           done
-          adb -s "$ANDROID_SERIAL" shell am start -W -n "$package/.MainActivity" | tee "$RUNNER_TEMP/release-relaunch.txt"
-          grep -q 'Status: ok' "$RUNNER_TEMP/release-relaunch.txt"
+          launch "$RUNNER_TEMP/release-relaunch.txt"
           sleep 5
           adb -s "$ANDROID_SERIAL" shell pidof "$package"
           echo "Verified production-signed install, launch, and same-version replacement. Physical-device and cross-version upgrade acceptance remain open." >> "$GITHUB_STEP_SUMMARY"
