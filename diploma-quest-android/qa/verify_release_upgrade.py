@@ -1,0 +1,121 @@
+"""Verify a real signed APK version upgrade on a disposable emulator.
+
+The saved origin is synthetic. This never signs in or touches production records.
+"""
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import time
+import xml.etree.ElementTree as ET
+
+PACKAGE = "com.diplomaquest.nativeapp"
+ORIGIN = "https://upgrade-test.invalid"
+BASELINE_SHA = "f1973e37ea63ee22818ccabddf07fe2c3b2bfc987a95f4be2fe6d11131c7d3ba"
+SERIAL = os.environ["ANDROID_SERIAL"]
+ROOT = Path(__file__).resolve().parents[2]
+PIN = json.loads((ROOT / "deployment/android-signing-identity.json").read_text())["certificate_sha256"]
+
+def command(*args, timeout=90):
+    return subprocess.check_output(args, text=True, stderr=subprocess.STDOUT, timeout=timeout)
+
+def adb(*args, timeout=90):
+    return command("adb", "-s", SERIAL, *args, timeout=timeout)
+
+def require(condition, message):
+    if not condition:
+        raise RuntimeError(message)
+
+def wait_for(check, message, timeout=90):
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        try:
+            value = check()
+            if isinstance(value, ET.Element) or value:
+                return value
+        except (subprocess.SubprocessError, ET.ParseError):
+            pass
+        time.sleep(2)
+    raise RuntimeError(message)
+
+def ui():
+    adb("shell", "uiautomator", "dump", "/sdcard/dq-upgrade.xml", timeout=30)
+    return ET.fromstring(adb("exec-out", "cat", "/sdcard/dq-upgrade.xml")).iter("node")
+
+def tap_node(node):
+    bounds = list(map(int, re.findall(r"\d+", node.attrib["bounds"])))
+    require(len(bounds) == 4, "Invalid control bounds")
+    adb("shell", "input", "tap", str((bounds[0]+bounds[2])//2), str((bounds[1]+bounds[3])//2))
+
+def find_text(text):
+    return next((n for n in ui() if n.get("text") == text or n.get("content-desc") == text), None)
+
+def tap_text(text):
+    node = wait_for(lambda: find_text(text), "Control unavailable: " + text)
+    tap_node(node)
+
+def open_settings():
+    tap_text("Server")
+    return wait_for(lambda: next((n for n in ui() if n.get("class") == "android.widget.EditText"), None), "Server origin field unavailable")
+
+def launch():
+    wait_for(lambda: "MainActivity" in adb("shell", "cmd", "package", "resolve-activity", "--brief", PACKAGE), "Activity unavailable")
+    output = adb("shell", "am", "start", "-W", "-n", PACKAGE + "/.MainActivity")
+    require("Status: ok" in output, "Activity did not launch")
+    wait_for(lambda: adb("shell", "pidof", PACKAGE).strip(), "Application process did not remain alive")
+
+def installed_version():
+    match = re.search(r"versionCode=(\d+)", adb("shell", "dumpsys", "package", PACKAGE))
+    require(match is not None, "Installed version unavailable")
+    return int(match.group(1))
+
+def installed_uid():
+    match = re.search(r"uid:(\d+)", adb("shell", "pm", "list", "packages", "-U", PACKAGE))
+    require(match is not None, "Package UID unavailable")
+    return match.group(1)
+
+def verify_apk(apk, tools):
+    report = command(str(tools / "apksigner"), "verify", "--verbose", "--print-certs", str(apk))
+    digests = {s.lower() for s in re.findall(r"certificate SHA-256 digest: ([0-9a-fA-F]{64})", report)}
+    require(digests == {PIN}, "APK certificate does not match production")
+    badging = command(str(tools / "aapt2"), "dump", "badging", str(apk))
+    match = re.search(r"package: name='([^']+)' versionCode='(\d+)'", badging)
+    require(match is not None and match.group(1) == PACKAGE, "Unexpected APK package")
+    return int(match.group(2))
+
+def main():
+    require(len(sys.argv) == 3, "Expected baseline and candidate APK paths")
+    baseline, candidate = map(Path, sys.argv[1:])
+    require(hashlib.sha256(baseline.read_bytes()).hexdigest() == BASELINE_SHA, "Baseline hash mismatch")
+    sdk = Path(os.environ["ANDROID_HOME"])
+    tools = max((p for p in (sdk / "build-tools").iterdir() if re.fullmatch(r"\d+\.\d+\.\d+", p.name)), key=lambda p: tuple(map(int, p.name.split("."))))
+    old_version, new_version = verify_apk(baseline, tools), verify_apk(candidate, tools)
+    require(old_version == 5 and new_version > old_version, "This check requires a genuine version 5 to newer-version upgrade")
+    subprocess.run(["adb", "-s", SERIAL, "uninstall", PACKAGE], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=90)
+    require("Success" in adb("install", str(baseline), timeout=180), "Baseline install failed")
+    require(installed_version() == old_version, "Baseline version not installed")
+    uid = installed_uid()
+    launch()
+    origin = open_settings()
+    tap_node(origin)
+    adb("shell", "input", "keycombination", "KEYCODE_CTRL_LEFT", "KEYCODE_A")
+    adb("shell", "input", "text", ORIGIN)
+    tap_text("Connect securely")
+    # Allow SharedPreferences.apply to persist before terminating the process.
+    time.sleep(3)
+    adb("shell", "am", "force-stop", PACKAGE)
+    launch()
+    require(ORIGIN in open_settings().get("text", ""), "Baseline origin was not persisted before upgrade")
+    adb("shell", "am", "force-stop", PACKAGE)
+    require("Success" in adb("install", "-r", str(candidate), timeout=180), "Cross-version install failed")
+    require(installed_version() == new_version, "Installed version did not advance")
+    require(installed_uid() == uid, "Upgrade changed the application UID")
+    launch()
+    require(ORIGIN in open_settings().get("text", ""), "Upgrade lost the saved server origin")
+    print(json.dumps({"baseline_version": old_version, "installed_version": new_version, "production_certificate_verified": True, "application_uid_preserved": True, "saved_origin_preserved": True, "launch_after_upgrade": True}))
+
+if __name__ == "__main__":
+    main()

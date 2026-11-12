@@ -8,14 +8,37 @@ let model=null,screen='dashboard',worldIndex=0,selectedCourse=null,eggClicks=0,e
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const groups=[{name:'The Wordsmith Citadel',subtitle:'English',tint:'#3d2969',codes:['EL001','EL002','EL003','EL004']},{name:'The Number Forge',subtitle:'Mathematics',tint:'#574125',codes:['MT001','MT002','MT003','MT004']},{name:'The Discovery Wilds',subtitle:'Science',tint:'#17584e',codes:['SN001','SN002','SN003','SN006']},{name:'The History Archives',subtitle:'Social Science',tint:'#584029',codes:['SS005','SS004','SS006','SS001','SS003']},{name:'The Skill Trials',subtitle:'Required electives',tint:'#593744',codes:['HS002','CT001','FTXXX','FTXXX-19','FTXXX-20']},{name:'The Horizon Isles',subtitle:'General Education',tint:'#244764',codes:['EL008','HU001','AH001','PS001','SP001','CO001']},{name:'The Wildcard Realm',subtitle:'Additional electives',tint:'#4b345e',codes:['ELEC']}];
 const icons={dashboard:'dashboard',quests:'quests',map:'map',shop:'shop',import:'import',profile:'users',master:'master',users:'users'};
-function notify(message){document.querySelector('.toast')?.remove();const n=document.createElement('div');n.className='toast';n.textContent=message;document.body.append(n);setTimeout(()=>n.remove(),4000)}
+function notify(message){document.querySelector('.toast')?.remove();const n=document.createElement('div');n.className='toast';n.setAttribute('role','status');n.setAttribute('aria-live','polite');n.textContent=message;document.body.append(n);setTimeout(()=>n.remove(),4000)}
+let popupFocus=null;
+function popupButtons(dialog){return [...dialog.querySelectorAll('button:not([disabled]),[href],input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])')].filter(el=>el.getClientRects().length&&el.tabIndex>=0)}
+function closePopup(){
+  if(!overlay.querySelector('[data-quest-dialog]'))return;
+  overlay.replaceChildren();app.inert=false;
+  const focus=popupFocus?.isConnected&&popupFocus.getClientRects().length?popupFocus:[...app.querySelectorAll('button:not([disabled]),a[href],input')].find(el=>el.getClientRects().length);
+  popupFocus=null;focus?.focus();syncBirthday();
+}
 function popup(title,content,em='trophy'){
+  popupFocus=document.activeElement===document.body?null:document.activeElement;
   const isMilestone=/(quest|mastered|reward|achievement|congrat|milestone|vault|unlocked|earned|level)/i.test(title);
-  overlay.innerHTML=`<div class="overlay" data-close="1"><section class="modal ${isMilestone?'dq-celebration-modal':''}" role="dialog" aria-modal="true" aria-labelledby="dq-celebration-title">
+  overlay.innerHTML=`<div class="overlay" data-close="1"><section class="modal ${isMilestone?'dq-celebration-modal':''}" data-quest-dialog role="dialog" aria-modal="true" aria-labelledby="dq-celebration-title" tabindex="-1">
     ${isMilestone?'<div class="dq-celebration-ellie" data-ellie-state="celebrate"><div class="dq-ellie-character" role="img" aria-label="Ellie celebrates your achievement"></div><div class="dq-ellie-effects" aria-hidden="true"><span class="dq-ellie-star">✦</span><span class="dq-ellie-star">✧</span><span class="dq-ellie-star">✦</span></div></div>':''}
     <div class="huge">${/^[a-z0-9]+$/i.test(em)?icon(em):esc(em)}</div><h2 id="dq-celebration-title">${esc(title)}</h2>${content}
     <div class="row" style="justify-content:center;margin-top:20px"><button class="btn primary" data-close="1">Continue adventure</button></div></section></div>`;
+  app.inert=true;
+  const dialog=overlay.querySelector('[data-quest-dialog]');
+  (popupButtons(dialog)[0]||dialog).focus();
 }
+overlay.addEventListener('keydown',event=>{
+  const dialog=overlay.querySelector('[data-quest-dialog]');if(!dialog||overlay.inert)return;
+  if(event.key==='Escape'){event.preventDefault();closePopup();return}
+  if(event.key==='Tab'){
+    event.preventDefault();const controls=popupButtons(dialog);
+    if(!controls.length){dialog.focus();return}
+    const index=controls.indexOf(document.activeElement);
+    const next=index<0?(event.shiftKey?controls.length-1:0):(index+(event.shiftKey?-1:1)+controls.length)%controls.length;
+    controls[next].focus();
+  }
+});
 async function api(url,payload){const r=await fetch('/api/'+url,{method:payload===undefined?'GET':'POST',headers:payload===undefined?{}:{'Content-Type':'application/json'},credentials:'same-origin',body:payload===undefined?undefined:JSON.stringify(payload)});let obj;try{obj=await r.json()}catch{throw Error('Unexpected server response')}if(!r.ok)throw Error(obj.error||'Request failed');return obj}
 async function action(url,payload,done){try{const r=await api(url,payload);await refresh();if(done)done(r);else notify('Saved successfully');return r}catch(e){notify(e.message);return null}}
 const birthday = createBirthdayController({api,app,overlay,onStatus:status=>{if(model)model.birthday=status}});
@@ -26,7 +49,7 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkBirth
 window.addEventListener('focus',checkBirthday);
 let firstBootstrap=true;
 async function refresh(){model=await api('bootstrap');if(firstBootstrap&&model.user?.role==='player'&&!model.onboardingComplete)pickAvatar=true;firstBootstrap=false;render()}
-function nav(name){screen=name;selectedCourse=null;if(name==='users')usersCache=null;render();scrollTo({top:0,behavior:'smooth'})}
+function nav(name){screen=name;selectedCourse=null;if(name==='users')usersCache=null;render();scrollTo({top:0,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'})}
 function has(kind,ref){return model.activities?.some(a=>a.kind===kind&&a.ref===ref)}
 const fmt=n=>'$'+(n/100).toFixed(2);
 function level(xp){return Math.floor((xp||0)/300)+1}
@@ -264,7 +287,8 @@ if(b.dataset.avatarConfirm!==undefined){try{await api('profile',{name:model.play
 if(b.dataset.refreshUsers!==undefined){usersCache=null;loadUsers();return}if(b.dataset.accountStatus!==undefined){try{const result=await api('admin/status');const container=document.querySelector('#account-status');container.textContent=result.playerRegistered?'Registered: '+result.player.name+' ('+result.player.username+'). Intro: '+(result.player.onboardingComplete?'completed':'not completed')+'. Study activities: '+result.player.activityCount+'.':'No player account has been registered yet.'}catch(ex){notify(ex.message)}return}if(b.dataset.nav)return nav(b.dataset.nav);if(b.dataset.world!==undefined){worldIndex=Number(b.dataset.world);selectedCourse=null;location.hash=worldIndex===-1?'':'world'+worldIndex;return render()}if(b.dataset.course){selectedCourse=b.dataset.course;return render()}if(b.dataset.module){const [course_id,index]=b.dataset.module.split(':');if(!confirm('Did she complete independent practice for this module?'))return;return action('practice',{course_id,index:Number(index)},r=>popup('Module mastered!',`<p>+${r.xp} XP · +${r.coins} coins</p>`,'scroll'))}
 if(b.dataset.reward){if(confirm('Redeem this reward? The Game Master will mark it delivered later.'))return action('redeem',{id:b.dataset.reward})}if(b.dataset.milestone){if(confirm('Award this verified milestone from the funded reserve?'))return action('milestone',{id:b.dataset.milestone})}if(b.dataset.fulfill)return action('fulfill',{id:b.dataset.fulfill});if(b.dataset.review){const [id,decision]=b.dataset.review.split(':');if(!confirm(decision==='accept'?'Confirm you personally inspected the original USCI portal evidence and it shows completed?':'Reject this record?'))return;return action('evidence/review',{id,decision})}
 if(b.dataset.action==='focus'){if(confirm('Confirm a completed 25-minute study session?'))return action('focus',{},r=>popup('Quest complete!',`<p>+${r.xp} XP · +${r.coins} coins earned.</p>`,'quests'))}if(b.dataset.action==='weekly')return action('weekly',{},r=>popup('Mystery vault opened!',`<p>${esc(r.prize)} · +${r.xp} XP</p>`,'star'));if(b.dataset.action==='fund'){if(confirm('Record this week’s $25 budget allocation?'))return action('fund',{})}if(b.dataset.action==='invite'){try{const r=await api('invite',{});document.querySelector('#invite-result').innerHTML=`<div class="notice"><div class="tiny">Share this single-use code privately (expires in 72 hours):</div><p class="code">${esc(r.invite)}</p><button class="btn small" data-copy="${esc(r.invite)}">Copy invitation</button></div>`}catch(e){notify(e.message)}}if(b.dataset.copy){navigator.clipboard?.writeText(b.dataset.copy).then(()=>notify('Copied')).catch(()=>notify('Copy manually'))}if(b.dataset.action==='logout'){await action('logout',{});screen='dashboard';model=await api('bootstrap');render()}});
-overlay.addEventListener('click',e=>{if(e.target.dataset.close!==undefined)overlay.innerHTML='';syncBirthday()});
+overlay.addEventListener('click',e=>{if(e.target.dataset.close!==undefined)closePopup()});
 app.addEventListener('submit',async e=>{const f=e.target.closest('form[data-form]');if(!f)return;e.preventDefault();const type=f.dataset.form,v=Object.fromEntries(new FormData(f).entries());if(['setup','login','register'].includes(type)){const button=f.querySelector('[type=submit]'),feedback=f.querySelector('.form-feedback');if(feedback)feedback.hidden=true;button.disabled=true;try{await api(type,v);model=await api('bootstrap');introPage=0;introReplay=false;screen='dashboard';if(model.user?.role==='player'&&!model.onboardingComplete){pickAvatar=true}render();window.scrollTo(0,0)}catch(ex){if(feedback){feedback.textContent=ex.message;feedback.hidden=false}else notify(ex.message);button.disabled=false}return}if(type==='profile')return action('profile',v);if(type==='csv'){try{const prev=await api('import/preview',{csv:v.csv});if(!prev.matched.length){notify('No matched course records');return}const result=document.querySelector('#csv-result');result.innerHTML=`<div class="notice">${prev.matched.length} matched courses; ${prev.unknown.length} unmatched. These are unverified claims.</div><button class="btn" id="stage-csv">Stage matched records</button>`;result.querySelector('button').onclick=()=>action('import/stage',{csv:v.csv})}catch(ex){notify(ex.message)}return}if(type==='evidence'){try{const file=f.querySelector('input[type=file]').files[0];if(!file){notify('Please attach an original record');return}if(file.size>5*1024*1024){notify('File too large (5MB maximum)');return}const data=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(',')[1]);reader.onerror=()=>reject(Error('File read failed'));reader.readAsDataURL(file)});await action('evidence',{course_id:v.course_id,status:v.status,grade:v.grade,source:'portal_screenshot',file:data})}catch(ex){notify(ex.message)}}});
 refresh().catch(e=>{app.textContent='Could not contact local server: '+e.message});
+
 

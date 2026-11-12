@@ -14,6 +14,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -38,6 +45,7 @@ private val panel = Color(0xFF272043)
 private val bright = Color(0xFF9C71CE)
 private val gold = Color(0xFFFFD46C)
 private val muted = Color(0xFFE4D6BC)
+private const val XP_PER_LEVEL = 300
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -70,7 +78,7 @@ class MainActivity : ComponentActivity() {
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
-    var tab by remember { mutableStateOf("Home") }
+    var tab by rememberSaveable { mutableStateOf("Home") }
     var showServerSettings by remember { mutableStateOf(false) }
     var eggTaps by remember { mutableIntStateOf(0) }
     var eggOpen by remember { mutableStateOf(false) }
@@ -91,8 +99,8 @@ class MainActivity : ComponentActivity() {
                 TextButton(enabled = !vm.working, onClick = { vm.refresh() }) { Text("↻ Sync") }
             }
         }
-        if (vm.error.isNotEmpty()) Text(vm.error, Modifier.fillMaxWidth().padding(horizontal = 16.dp), color = Color(0xFFFF9999))
-        if (vm.working) LinearProgressIndicator(Modifier.fillMaxWidth())
+        if (vm.error.isNotEmpty()) Text(vm.error, Modifier.fillMaxWidth().padding(horizontal = 16.dp).semantics { liveRegion = LiveRegionMode.Polite }, color = Color(0xFFFF9999))
+        if (vm.working) LinearProgressIndicator(Modifier.fillMaxWidth().semantics { stateDescription = "Syncing your quest" })
         if (!vm.configured && !showServerSettings) GiftLanding(onConnect = { showServerSettings = true })
         else if (!vm.configured || showServerSettings) Configure(vm)
         else if (!vm.authenticated) Login(vm)
@@ -252,11 +260,11 @@ class MainActivity : ComponentActivity() {
                     Text(player.string("avatar", "🦊"), modifier = Modifier.clickable { tap() }, fontSize = 62.sp)
                     Spacer(Modifier.width(14.dp))
                     Column { Text(player.string("name", "Quest Adventurer"), fontWeight = FontWeight.Bold, fontSize = 23.sp)
-                        Text("LEVEL ${xp / 100 + 1}", color = gold)
-                        Text("${xp % 100}/100 XP to next level", color = muted, fontSize = 12.sp) }
+                        Text("LEVEL ${xp / XP_PER_LEVEL + 1}", color = gold)
+                        Text("${xp % XP_PER_LEVEL}/$XP_PER_LEVEL XP to next level", color = muted, fontSize = 12.sp) }
                 }
                 Spacer(Modifier.height(12.dp))
-                LinearProgressIndicator(progress = { (xp % 100) / 100f }, modifier = Modifier.fillMaxWidth())
+                LinearProgressIndicator(progress = { (xp % XP_PER_LEVEL).toFloat() / XP_PER_LEVEL }, modifier = Modifier.fillMaxWidth().semantics { stateDescription = "${xp % XP_PER_LEVEL} of $XP_PER_LEVEL XP toward the next level" })
             }
         }
         item { Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -269,8 +277,15 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable private fun WorldsScreen(vm: QuestViewModel) {
-    val courses = vm.state.optJSONArray("curriculum").objects()
-    var world by remember { mutableStateOf(0) }
+    val courses = remember(vm.state) { vm.state.optJSONArray("curriculum").objects() }
+    val practiced = remember(vm.state) {
+        vm.state.optJSONArray("activities").objects().filter { it.string("kind") == "module" }.map { it.string("ref") }.toSet()
+    }
+    val verified = remember(vm.state) {
+        val entries = vm.state.optJSONObject("player")?.optJSONArray("verified")
+        (0 until (entries?.length() ?: 0)).map { entries!!.optString(it) }.toSet()
+    }
+    var world by rememberSaveable { mutableIntStateOf(0) }
     val worlds = listOf("Wordsmith Citadel", "Number Forge", "Discovery Wilds", "History Archives", "Skill Trials", "Horizon Isles", "Wildcard Realm")
     val groups = listOf(setOf("EL001","EL002","EL003","EL004"), emptySet(),emptySet(),emptySet(),setOf("HS002","CT001","FTXXX-19","FTXXX-20"),setOf("EL008","HU001","AH001","PS001","SP001","CO001"),setOf("ELEC"))
     fun belongs(id: String, i: Int): Boolean = when(i) {
@@ -279,32 +294,49 @@ class MainActivity : ComponentActivity() {
         2 -> id.startsWith("SN")
         else -> id.startsWith("SS")
     }
-    val filtered = courses.filter { belongs(it.string("id"),world) }
+    val filtered = remember(courses, world) { courses.filter { belongs(it.string("id"),world) } }
+    val total = filtered.sumOf { it.optJSONArray("modules")?.length() ?: 0 }
+    val completed = filtered.sumOf { course ->
+        val id = course.string("id")
+        (0 until (course.optJSONArray("modules")?.length() ?: 0)).count { "$id::$it" in practiced }
+    }
+    val next = filtered.firstNotNullOfOrNull { course ->
+        val modules = course.optJSONArray("modules").objects()
+        val index = modules.indices.firstOrNull { "${course.string("id")}::$it" !in practiced }
+        index?.let { modules[it].string("name") }
+    }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { Header("WORLD MAP", "Seven territories. One diploma.") }
         item { androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(worlds.size) { i -> FilterChip(selected = world == i, onClick = { world = i }, label = { Text(worlds[i]) }) }
         } }
-        item { Text(worlds[world], color = gold, fontSize = 24.sp, fontWeight = FontWeight.Black) }
-        items(filtered, key = { it.string("id") }) { course -> CourseCard(vm, course) }
+        item { Text(worlds[world], color = gold, fontSize = 24.sp, fontWeight = FontWeight.Black, modifier = Modifier.semantics { heading() }) }
+        item {
+            QuestCard {
+                Text("YOUR TRAIL", color = gold, fontWeight = FontWeight.Black)
+                Text("$completed of $total modules practiced", color = muted)
+                LinearProgressIndicator(progress = { if (total == 0) 0f else completed.toFloat() / total }, modifier = Modifier.fillMaxWidth().semantics { stateDescription = "$completed of $total modules practiced" })
+                Text(when { total == 0 -> "No lessons in this territory yet."; next != null -> "Next lesson: $next"; else -> "Territory practiced! Revisit a lesson or explore another world." }, color = gold)
+                Text("Practice builds your skills. School credits need separate evidence review.", color = muted, fontSize = 12.sp)
+            }
+        }
+        items(filtered, key = { it.string("id") }) { course -> CourseCard(vm, course, practiced, course.string("id") in verified) }
     }
 }
 
-@Composable private fun CourseCard(vm: QuestViewModel, course: JSONObject) {
-    var expanded by remember { mutableStateOf(false) }
+@Composable private fun CourseCard(vm: QuestViewModel, course: JSONObject, practiced: Set<String>, verified: Boolean) {
     val id = course.string("id")
-    val verifiedArray: org.json.JSONArray? = vm.state.optJSONObject("player")?.optJSONArray("verified")
-    val verified = verifiedArray != null && (0 until verifiedArray.length()).any { index -> verifiedArray.optString(index) == id }
+    var expanded by rememberSaveable(id) { mutableStateOf(false) }
     val modules = course.optJSONArray("modules").objects()
-    val practiced = vm.state.optJSONArray("activities").objects().filter { it.string("kind") == "module" }.map { it.string("ref") }.toSet()
+    val practicedCount = modules.indices.count { "$id::$it" in practiced }
     QuestCard {
-        Row(Modifier.fillMaxWidth().clickable { expanded = !expanded }, verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).semantics { stateDescription = if (expanded) "Lessons expanded" else "Lessons collapsed" }.clickable(role = Role.Button, onClickLabel = if (expanded) "Hide lessons" else "Show lessons") { expanded = !expanded }, verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(course.string("name"), fontWeight = FontWeight.Bold, fontSize = 17.sp)
                 Text("$id  •  ${course.optDouble("credits")} credits", color = muted, fontSize = 12.sp)
-                Text("${modules.count { "$id::${modules.indexOf(it)}" in practiced }}/${modules.size} modules", color = gold, fontSize = 12.sp)
+                Text("$practicedCount/${modules.size} modules practiced", color = gold, fontSize = 12.sp)
             }
-            Text(if (verified) "✓ VERIFIED" else "OPEN", color = if(verified) Color(0xFF65D7AF) else bright, fontSize = 12.sp)
+            Text(if (verified) "✓ VERIFIED" else if (expanded) "CLOSE" else "OPEN", color = if(verified) Color(0xFF65D7AF) else bright, fontSize = 12.sp)
         }
         if(expanded) modules.forEachIndexed { index, module ->
             HorizontalDivider(color = Color.White.copy(alpha=.1f))
@@ -510,7 +542,7 @@ class MainActivity : ComponentActivity() {
                 fontSize = 9.sp, color = gold, letterSpacing = 1.sp,
                 fontWeight = FontWeight.Bold)
             Text(title, fontSize = 24.sp, color = Color(0xFFFFF0CE),
-                fontWeight = FontWeight.Black, fontFamily = FontFamily.Serif)
+                fontWeight = FontWeight.Black, fontFamily = FontFamily.Serif, modifier = Modifier.semantics { heading() })
             Text(sub, color = Color(0xFFE5D5E5), fontSize = 13.sp,
                 lineHeight = 19.sp)
         }
@@ -532,4 +564,5 @@ class MainActivity : ComponentActivity() {
 @Composable private fun StatCard(label: String, value: String, sub: String) { Surface(color = panel, shape = RoundedCornerShape(4.dp), modifier = Modifier.fillMaxWidth().border(1.dp, Color(0xFFA66B28), RoundedCornerShape(4.dp))) {
     Column(Modifier.padding(16.dp)) { Text(label, color = muted, fontSize = 11.sp); Text(value, color = gold, fontWeight = FontWeight.Black, fontSize = 27.sp); Text(sub, color = muted, fontSize = 11.sp) }
 } }
+
 
