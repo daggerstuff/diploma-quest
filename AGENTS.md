@@ -5,12 +5,12 @@
 **Branch:** master
 
 ## OVERVIEW
-Private birthday-gift study game: Node 22 server-owned ledger + vanilla-JS web client, native Kotlin/Compose Android (primary client), and a SwiftUI iOS test client. Single player, one Game Master, no USCI integration.
+Private birthday-gift study game: Node 24 server-owned ledger + vanilla-JS web client, native Kotlin/Compose Android (primary client), and a SwiftUI iOS test client. Single player, one Game Master, no USCI integration.
 
 ## STRUCTURE
 ```
 diploma-quest/
-├── diploma-quest-v3/      # Node 22 API + SQLite + vanilla JS/CSS web client (no build step)
+├── diploma-quest-v3/      # Node 24 API + SQLite + vanilla JS/CSS web client (no build step)
 ├── diploma-quest-android/ # primary native client: single-activity Compose
 ├── diploma-quest-ios/     # SwiftUI test client against the same API
 ├── deployment/            # Caddy + compose template, signing/backup ops scripts
@@ -94,10 +94,10 @@ cd diploma-quest-ios && python3 create_project.py && open DiplomaQuest.xcodeproj
 ```
 
 ## NOTES
-- Node >= 22.13 (`node:sqlite` is still experimental there).
+- Node 24 is required; production and CI use the latest stable patch in the 24 series.
 - CI: backend integration (`node --check` + `npm test`), web UI integrity, browser regression, Android debug + emulator smoke, signed release, VPS deploy/health/maintenance. Only root `.github/workflows` runs; the nested `diploma-quest-android/.github` workflow is dead.
 - VPS deploy runs on the self-hosted `diploma-quest-deploy` runner; `dq-deploy` requires `production` environment approval. Domain: `quest.pixelthis.app`.
-- Android: default server `https://quest.pixelthis.app/`, minSdk 26, target 37, compile 37, JDK 25, Gradle 9.9.1, AGP 9.5.1, Kotlin 2.4.21, versionCode 5.
+- Android: default server `https://quest.pixelthis.app/`, minSdk 26, target 37, compile 37, JDK 25, Gradle 9.9.1, AGP 9.5.1, Kotlin 2.4.21, versionCode 6.
 - Hosting: Google Cloud `diploma-quest-vm` (`n2-standard-4`, us-central1-a, nested virtualization) runs production, both runners and the emulator. See `deployment/gcp/README.md`. The old Azure host and `deployment/android-runner/` are historical.
 - iOS identity: committed `diploma-quest-ios/DiplomaQuest.xcodeproj/project.pbxproj` and `diploma-quest-ios/create_project.py` both use `com.diplomaquest.app`; regeneration is byte-identical. Replace it with a team-owned ID for device builds.
 - Web CSP is shared by HTML documents and static assets (`script-src 'self'`); the landing page script is external at `diploma-quest-v3/public/landing.js`.
