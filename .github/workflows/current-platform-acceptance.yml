@@ -63,6 +63,10 @@ jobs:
           manager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
           yes | "$manager" --licenses >/dev/null || true
           "$manager" "$DQ_TEST_SYSTEM_IMAGE"
+      - name: Compile test APKs before starting the current-platform guest
+        shell: bash
+        run: gradle -p diploma-quest-android --no-daemon --max-workers=2 :app:assembleDebug :app:assembleDebugAndroidTest
+
       - name: Boot an isolated emulator
         shell: bash
         run: |
@@ -70,7 +74,7 @@ jobs:
           # A dedicated AVD and port per run keeps concurrent emulators on this
           # host from stealing or killing each other's device.
           AVD="dq-current-$GITHUB_RUN_ID"
-          PORT=$((5554 + (GITHUB_RUN_ID % 60) * 2))
+          PORT=$((5554 + (GITHUB_RUN_ID % 16) * 2))
           # GITHUB_ENV only affects later steps, so this step uses PORT directly.
           export ANDROID_SERIAL="emulator-$PORT"
           echo "AVD=$AVD" >> "$GITHUB_ENV"
@@ -79,10 +83,10 @@ jobs:
           if ! avdmanager list avd -c | grep -qx "$AVD"; then
             echo no | avdmanager create avd -n "$AVD" -k "$DQ_TEST_SYSTEM_IMAGE" -d pixel_6 --force
             sed -i 's/disk.dataPartition.size=.*/disk.dataPartition.size=4096M/' "$HOME/.android/avd/$AVD.avd/config.ini" || true
-            sed -i 's/hw.ramSize=.*/hw.ramSize=3072M/' "$HOME/.android/avd/$AVD.avd/config.ini" || true
+            sed -i 's/hw.ramSize=.*/hw.ramSize=4096M/' "$HOME/.android/avd/$AVD.avd/config.ini" || true
             sed -i 's/vm.heapSize=.*/vm.heapSize=512M/' "$HOME/.android/avd/$AVD.avd/config.ini" || true
           fi
-          nohup emulator -avd "$AVD" -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -no-metrics -cores 2 -port "$PORT" > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          nohup emulator -avd "$AVD" -no-window -gpu swiftshader -no-snapshot -noaudio -no-boot-anim -no-metrics -cores 2 -port "$PORT" > "$RUNNER_TEMP/emulator.log" 2>&1 &
           echo $! > "$RUNNER_TEMP/emulator.pid"
           timeout 180 adb -s "emulator-$PORT" wait-for-device
           timeout 900 bash -c "until [ \"\$(adb -s emulator-$PORT shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')\" = \"1\" ]; do sleep 5; done"
@@ -94,7 +98,7 @@ jobs:
         shell: bash
         run: |
           rm -rf diploma-quest-android/app/build/outputs/androidTest-results/connected
-          gradle -p diploma-quest-android --no-daemon :app:connectedDebugAndroidTest
+          gradle -p diploma-quest-android --no-daemon --max-workers=2 :app:connectedDebugAndroidTest
           python3 scripts/verify_connected_tests.py
 
       - name: Collect isolated emulator diagnostics
@@ -102,7 +106,10 @@ jobs:
         shell: bash
         run: |
           adb -s "emulator-${EMU_PORT:-5554}" logcat -d -t 1500 > "$RUNNER_TEMP/current-platform-logcat.txt" 2>&1 || true
+          timeout 30 adb -s "emulator-${EMU_PORT:-5554}" logcat -b crash -d > "$RUNNER_TEMP/current-platform-crash.txt" 2>&1 || true
+          timeout 30 adb -s "emulator-${EMU_PORT:-5554}" shell dumpsys dropbox --print system_server_crash >> "$RUNNER_TEMP/current-platform-crash.txt" 2>&1 || true
           tail -n 100 "$RUNNER_TEMP/emulator.log" || true
+          tail -n 150 "$RUNNER_TEMP/current-platform-crash.txt" || true
           tail -n 100 "$RUNNER_TEMP/current-platform-logcat.txt" || true
 
       - name: Upload instrumentation reports
@@ -115,6 +122,7 @@ jobs:
             diploma-quest-android/app/build/outputs/androidTest-results/
             ${{ runner.temp }}/emulator.log
             ${{ runner.temp }}/current-platform-logcat.txt
+            ${{ runner.temp }}/current-platform-crash.txt
           if-no-files-found: ignore
           retention-days: 7
 
