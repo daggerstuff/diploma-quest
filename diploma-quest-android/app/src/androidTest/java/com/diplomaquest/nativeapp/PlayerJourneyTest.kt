@@ -82,7 +82,7 @@ class PlayerJourneyTest {
                 val nodes = ui.onAllNodesWithText(text, useUnmergedTree = true).fetchSemanticsNodes()
                 nodes.size == 1 && !nodes[0].config.contains(SemanticsProperties.Disabled)
             }
-            ui.onNodeWithText(text, useUnmergedTree = true).performClick()
+            ui.onNodeWithText(text, useUnmergedTree = true).assertIsDisplayed().performClick()
         }
         fun dismissNotice() {
             ui.waitForIdle()
