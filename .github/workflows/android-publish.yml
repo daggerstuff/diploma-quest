@@ -103,5 +103,13 @@ jobs:
           public=subprocess.check_output(['curl','--fail','--silent','--show-error','--location','--max-time','60','--max-filesize','104857600','https://quest.pixelthis.app/apk/diploma-quest-latest.apk'])
           if hashlib.sha256(public).hexdigest()!=digest:
               raise SystemExit('Public APK does not match signed artifact')
-          print(json.dumps({'published_commit':sha,'signed_run':run_id,'apk_sha256':digest,'certificate_sha256':pinned,'public_bytes_verified':True}))
+          # Only after a verified publication: keep the public installer and the
+          # two newest versioned copies, and drop anything else (including stale
+          # debug-signed builds that must never stay downloadable).
+          versioned=sorted((p for p in directory.iterdir() if p.suffix=='.apk' and p.name!='diploma-quest-latest.apk'),key=lambda p:p.stat().st_mtime,reverse=True)
+          pruned=[]
+          for stale in versioned[2:]:
+              stale.unlink(missing_ok=True)
+              pruned.append(stale.name)
+          print(json.dumps({'published_commit':sha,'signed_run':run_id,'apk_sha256':digest,'certificate_sha256':pinned,'public_bytes_verified':True,'pruned':pruned}))
           PY
