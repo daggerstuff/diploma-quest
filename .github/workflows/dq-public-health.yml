@@ -5,6 +5,7 @@ on:
     branches: [master]
     paths:
       - deployment/public-health-request.txt
+      - '.github/workflows/dq-public-health.yml'
   workflow_dispatch:
 
 permissions:
@@ -12,7 +13,8 @@ permissions:
 
 jobs:
   bootstrap:
-    runs-on: ubuntu-24.04
+    if: github.ref == 'refs/heads/master'
+    runs-on: [self-hosted, linux, x64, diploma-quest-deploy]
     timeout-minutes: 5
     steps:
       - name: Verify TLS and public bootstrap state
