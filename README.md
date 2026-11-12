@@ -19,7 +19,7 @@ python3 diploma-quest-android/qa/check_android_sources.py
 
 ## Android APK (after pushing repository)
 
-The **Android debug APK** workflow builds and uploads `diploma-quest-android-debug`, then requires emulator success for that commit. **Publish verified Android APK** runs after the completed successful workflow and verifies the installer commit. The **Android emulator smoke test** workflow checks first launch, birthday presentation and every packaged Ellie pose decoding. The installer is also distributed from `https://quest.pixelthis.app/apk/diploma-quest-latest.apk`, but its published commit may lag the latest CI run. Verify the maintenance `refresh_apk` logs before claiming the site serves the newest build. This is a debug-signed APK, not a Play Store release.
+The **Android debug APK** workflow remains a diagnostic build. **Signed release build** requires dedicated VPS emulator success for the exact commit, signs with the established production identity, verifies the pinned certificate, and uploads a release manifest. **Publish verified Android APK** accepts only that signed artifact, rejects stale candidates, verifies its manifest and emulator evidence, atomically updates `https://quest.pixelthis.app/apk/diploma-quest-latest.apk`, and compares the public download hash. **Published signed Android acceptance** then checks the public certificate, non-debuggable release installation, launch, and same-version replacement on the dedicated emulator. This is direct APK distribution; physical-device and cross-version upgrade acceptance remain separate. Do not invoke the legacy root `refresh_apk` helper: it selects debug artifacts.
 
 ## November 16 event
 
