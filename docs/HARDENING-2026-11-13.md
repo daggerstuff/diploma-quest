@@ -19,3 +19,18 @@ The 320px navigation test requires one complete tab before horizontal scrolling,
 Browser checks used the bundled `playwright-core` runtime from temporary copies of the repository tests with absolute imports. No dependencies were installed in `diploma-quest-v3`. Synthetic screenshots and comparison scripts stayed in `/tmp/dq-hardening-tools`; no player data was used.
 
 Independent review found no actionable defects on the standards or backend/CSS intent axes; the Python/project integration review also found no concrete defects. Native execution limits above remain acceptance limits. This branch has not been deployed, signed, or published; no deployment request ledger or production signing identity was changed.
+
+## PR and hosted-CI status
+
+[Draft PR #8](https://github.com/daggerstuff/diploma-quest/pull/8) preserves source commit `203578a`. All seven Linear issues are **In Review**, awaiting merge and their remaining acceptance checks.
+
+On November 13, GitHub refused to start all six hosted checks for this PR because recent account payments failed or the spending limit needed to be increased. This is verified directly from each check's annotation, not inferred from a failing build:
+
+- [Backend integration](https://github.com/daggerstuff/diploma-quest/actions/runs/43372509675)
+- [iOS simulator](https://github.com/daggerstuff/diploma-quest/actions/runs/43372509723)
+- [Android debug APK](https://github.com/daggerstuff/diploma-quest/actions/runs/43372509592)
+- [Web integrity](https://github.com/daggerstuff/diploma-quest/actions/runs/43372509688)
+- [Browser regression](https://github.com/daggerstuff/diploma-quest/actions/runs/43372509699)
+- [Native palette](https://github.com/daggerstuff/diploma-quest/actions/runs/43372509595)
+
+No hosted test result is claimed. Local results above remain valid. GitGuardian scanned the source commit successfully and reported no secrets. Billing settings and trusted-runner restrictions were left unchanged.
