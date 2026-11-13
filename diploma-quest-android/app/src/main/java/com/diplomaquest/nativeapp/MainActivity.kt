@@ -286,15 +286,8 @@ class MainActivity : ComponentActivity() {
         (0 until (entries?.length() ?: 0)).map { entries!!.optString(it) }.toSet()
     }
     var world by rememberSaveable { mutableIntStateOf(0) }
-    val worlds = listOf("Wordsmith Citadel", "Number Forge", "Discovery Wilds", "History Archives", "Skill Trials", "Horizon Isles", "Wildcard Realm")
-    val groups = listOf(setOf("EL001","EL002","EL003","EL004"), emptySet(),emptySet(),emptySet(),setOf("HS002","CT001","FTXXX-19","FTXXX-20"),setOf("EL008","HU001","AH001","PS001","SP001","CO001"),setOf("ELEC"))
-    fun belongs(id: String, i: Int): Boolean = when(i) {
-        0,4,5,6 -> id in groups[i]
-        1 -> id.startsWith("MT")
-        2 -> id.startsWith("SN")
-        else -> id.startsWith("SS")
-    }
-    val filtered = remember(courses, world) { courses.filter { belongs(it.string("id"),world) } }
+    val worlds = Worlds.names
+    val filtered = remember(courses, world) { courses.filter { Worlds.indexOf(it.string("id")) == world } }
     val total = filtered.sumOf { it.optJSONArray("modules")?.length() ?: 0 }
     val completed = filtered.sumOf { course ->
         val id = course.string("id")

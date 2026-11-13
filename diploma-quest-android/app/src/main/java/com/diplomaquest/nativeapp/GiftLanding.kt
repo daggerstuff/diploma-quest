@@ -28,24 +28,7 @@ private val night = Color(0xFF11162C)
 private val purple = Color(0xFF744A9F)
 private val amber = Color(0xFFFFD46C)
 private val soft = Color(0xFFE4D6BC)
-private val worldNames = listOf(
-    "Wordsmith Citadel", "Number Forge", "Discovery Wilds",
-    "History Archives", "Skill Trials", "Horizon Isles", "Wildcard Realm"
-)
 private val worldGlyphs = listOf("01", "02", "03", "04", "05", "06", "07")
-
-private fun territory(course: JSONObject): Int {
-    val id = course.optString("id")
-    return when {
-        id in setOf("EL001", "EL002", "EL003", "EL004") -> 0
-        id.startsWith("MT") -> 1
-        id.startsWith("SN") -> 2
-        id.startsWith("SS") -> 3
-        id in setOf("HS002", "CT001") || id.startsWith("FT") -> 4
-        id in setOf("EL008", "HU001", "AH001", "PS001", "SP001", "CO001") -> 5
-        else -> 6
-    }
-}
 
 @Composable
 fun GiftLanding(onConnect: () -> Unit) {
@@ -118,11 +101,11 @@ fun GiftLanding(onConnect: () -> Unit) {
             }
             item {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(worldNames.size) { index ->
+                    items(Worlds.names.size) { index ->
                         FilterChip(
                             selected = selectedWorld == index,
                             onClick = { selectedWorld = index; openCourse = "" },
-                            label = { Text("${worldGlyphs[index]} ${worldNames[index]}") }
+                            label = { Text("${worldGlyphs[index]} ${Worlds.names[index]}") }
                         )
                     }
                 }
@@ -130,13 +113,13 @@ fun GiftLanding(onConnect: () -> Unit) {
             item {
                 PreviewPanel {
                     Text(worldGlyphs[selectedWorld], color = amber, fontSize = 28.sp)
-                    Text(worldNames[selectedWorld], color = amber, fontSize = 23.sp,
+                    Text(Worlds.names[selectedWorld], color = amber, fontSize = 23.sp,
                         fontWeight = FontWeight.Black)
                     Text("Companion curriculum · practice is saved once your account is connected",
                         color = soft, fontSize = 12.sp)
                 }
             }
-            val visible = courses.filter { territory(it) == selectedWorld }
+            val visible = courses.filter { Worlds.indexOf(it.optString("id")) == selectedWorld }
             items(visible, key = { it.optString("id") }) { course ->
                 val id = course.optString("id")
                 val modules = course.optJSONArray("modules")

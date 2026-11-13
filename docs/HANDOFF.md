@@ -1,3 +1,7 @@
+## November 13 hardening branch
+
+See [HARDENING-2026-11-13.md](HARDENING-2026-11-13.md) for seven Linear issue implementations, local verification, and remaining native acceptance. These changes are on `codex/linear-hardening`; production evidence below remains the November 12 ledger.
+
 ## LIVE HANDOFF CHECKLIST: updated November 12, 2026
 
 This checklist supersedes historical status statements below. Checked items have evidence from this session; unchecked items remain work to do. The original requirements are preserved below.

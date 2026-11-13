@@ -48,7 +48,7 @@ try{
   const styleText=await (await fetch(`${base}/style.css`)).text();
   assert.ok(styleText.includes('ellie-welcome.webp'));
   assert.ok(!['welcome','guide','thinking','celebrate','encourage'].some(mood=>styleText.includes(`/art/ellie-${mood}.svg`)),'Patched expression composites are retired');
-  for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
+  for(const viewport of [{width:1440,height:900},{width:390,height:844},{width:320,height:740}]){
     const page=await browser.newPage({viewport,deviceScaleFactor:1});
     const [cookieName,cookieValue]=player.cookie.split('=');
     await page.context().addCookies([{name:cookieName,value:cookieValue,url:base,httpOnly:true}]);
@@ -82,7 +82,8 @@ try{
         const rect=el.getBoundingClientRect(),parent=el.parentElement.getBoundingClientRect();
         return rect.left>=parent.left-2&&rect.right<=parent.right+2;
       }).length);
-      assert.ok(visibleTabs>=2,`Mobile navigation should show multiple destinations without scrolling; only ${visibleTabs} visible`);
+      const minimumTabs=viewport.width<360?1:2;
+      assert.ok(visibleTabs>=minimumTabs,`Mobile navigation must expose ${minimumTabs} complete destinations before scrolling; only ${visibleTabs} visible`);
     }
     assert.ok(sizes.art.includes('ellie-welcome.webp'),'Ellie uses canonical master artwork');
     assert.match(sizes.frame,/rpg-frame\.svg/,'Themed nine-slice frame should render');

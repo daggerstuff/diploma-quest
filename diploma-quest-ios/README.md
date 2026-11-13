@@ -63,3 +63,9 @@ The iOS client does not create a separate progress store. It uses `GET /api/boot
 3. Build native evidence review audit marks and photo-library scanning when permitted.
 4. Harden and deploy the backend with TLS, encrypted evidence, backups, rate limiting, migrations, and a managed database.
 5. TestFlight distribution and on-device usability testing.
+
+## Generated resources and XCTest
+
+Build and scheme changes belong in `create_project.py`. Run `python3 create_project.py` and commit both generated project and shared scheme. Regeneration retains the asset catalog, privacy manifest, and `DiplomaQuestTests` target. The Ellie icon composition still needs owner approval before TestFlight.
+
+On macOS, run `xcodebuild -project DiplomaQuest.xcodeproj -scheme DiplomaQuest -destination 'platform=iOS Simulator,name=<available iPhone>' CODE_SIGNING_ALLOWED=NO build test`. The `iOS simulator tests` workflow selects an available iPhone automatically and checks the built resource bundle. Linux structural checks do not establish an Xcode or XCTest pass.

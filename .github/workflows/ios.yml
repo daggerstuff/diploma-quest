@@ -1,0 +1,62 @@
+name: iOS simulator tests
+on:
+  push:
+    branches: [master]
+    paths: ['diploma-quest-ios/**', '.github/workflows/ios.yml']
+  pull_request:
+    paths: ['diploma-quest-ios/**', '.github/workflows/ios.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  simulator:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Regenerate project and scheme
+        run: |
+          python3 diploma-quest-ios/create_project.py
+          git diff --exit-code -- diploma-quest-ios/DiplomaQuest.xcodeproj
+      - name: Select an available iPhone simulator
+        run: |
+          xcodebuild -version
+          xcrun simctl list devices available --json > "$RUNNER_TEMP/simulators.json"
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          devices = json.loads((Path(os.environ['RUNNER_TEMP']) / 'simulators.json').read_text())['devices']
+          phones = [device for runtime, group in devices.items() if '.iOS-' in runtime
+                    for device in group if device['name'].startswith('iPhone') and device['isAvailable']]
+          if not phones:
+              raise SystemExit('No available iPhone simulator')
+          with open(os.environ['GITHUB_ENV'], 'a') as env:
+              env.write(f"DQ_SIMULATOR_ID={phones[0]['udid']}\n")
+          PY
+      - name: Build and test without signing
+        working-directory: diploma-quest-ios
+        run: |
+          xcodebuild -project DiplomaQuest.xcodeproj -scheme DiplomaQuest -configuration Debug \
+            -destination "platform=iOS Simulator,id=$DQ_SIMULATOR_ID" \
+            -derivedDataPath "$RUNNER_TEMP/dq-derived" \
+            -resultBundlePath "$RUNNER_TEMP/DiplomaQuest.xcresult" \
+            CODE_SIGNING_ALLOWED=NO build test
+      - name: Verify bundled icon and privacy manifest
+        run: |
+          bundle="$RUNNER_TEMP/dq-derived/Build/Products/Debug-iphonesimulator/DiplomaQuest.app"
+          test -f "$bundle/Assets.car"
+          test -f "$bundle/PrivacyInfo.xcprivacy"
+          cmp diploma-quest-ios/DiplomaQuest/Resources/PrivacyInfo.xcprivacy "$bundle/PrivacyInfo.xcprivacy"
+          plutil -lint "$bundle/Info.plist" "$bundle/PrivacyInfo.xcprivacy"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: ios-test-results
+          path: ${{ runner.temp }}/DiplomaQuest.xcresult
+          if-no-files-found: ignore
+          retention-days: 7

@@ -15,6 +15,15 @@ final class QuestAPI: ObservableObject {
     }
 
     private func endpoint(_ path: String) throws -> URL {
+        #if targetEnvironment(simulator)
+        let simulator = true
+        #else
+        let simulator = false
+        #endif
+        return try Self.apiURL(serverURL: serverURL, path: path, allowSimulatorHTTP: simulator)
+    }
+
+    nonisolated static func apiURL(serverURL: String, path: String, allowSimulatorHTTP: Bool = false) throws -> URL {
         let text = serverURL.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let base = URL(string: text),
               let scheme = base.scheme?.lowercased(),
@@ -24,7 +33,8 @@ final class QuestAPI: ObservableObject {
               (base.path.isEmpty || base.path == "/") else {
             throw APIError(message: "Enter a server origin, such as https://quest.example.com")
         }
-        if scheme == "http" && !(ProcessInfo.processInfo.environment["SIMULATOR_DEVICE_NAME"] != nil && ["localhost", "127.0.0.1", "::1"].contains(host.lowercased())) {
+        let loopback = ["localhost", "127.0.0.1", "::1", "[::1]"].contains(host.lowercased())
+        if scheme == "http" && !(allowSimulatorHTTP && loopback) {
             throw APIError(message: "iPhone connections require HTTPS. HTTP is limited to simulator loopback.")
         }
         guard let result = URL(string: "/api/\(path)", relativeTo: base)?.absoluteURL else {
