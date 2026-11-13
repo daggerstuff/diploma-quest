@@ -2,35 +2,29 @@ import XCTest
 @testable import DiplomaQuest
 
 final class QuestAPITests: XCTestCase {
-    func testHTTPSOriginBuildsAPIPath() throws {
-        let url = try QuestAPI.apiURL(serverURL: "https://quest.example.com", path: "bootstrap", environment: [:])
-        XCTAssertEqual(url.absoluteString, "https://quest.example.com/api/bootstrap")
+    func testHTTPSOriginsAndNestedAPIPath() throws {
+        for origin in ["https://quest.example.com", " https://quest.example.com/\n"] {
+            XCTAssertEqual(try QuestAPI.apiURL(serverURL: origin, path: "evidence/123/file").absoluteString,
+                           "https://quest.example.com/api/evidence/123/file")
+        }
+        XCTAssertEqual(try QuestAPI.apiURL(serverURL: "https://localhost:3443", path: "bootstrap").port, 3443)
     }
 
-    func testTrailingSlashOriginIsAccepted() throws {
-        let url = try QuestAPI.apiURL(serverURL: "https://quest.example.com/", path: "state", environment: [:])
-        XCTAssertEqual(url.absoluteString, "https://quest.example.com/api/state")
+    func testRejectsNonOrigins() {
+        for origin in ["", "quest.example.com", "ftp://quest.example.com", "https://user@quest.example.com",
+                       "https://user:secret@quest.example.com", "https://quest.example.com/app",
+                       "https://quest.example.com/?query=1", "https://quest.example.com/#fragment"] {
+            XCTAssertThrowsError(try QuestAPI.apiURL(serverURL: origin, path: "bootstrap"), origin)
+        }
     }
 
-    func testOriginWithPathIsRejected() {
-        XCTAssertThrowsError(try QuestAPI.apiURL(serverURL: "https://quest.example.com/app", path: "bootstrap", environment: [:]))
-    }
-
-    func testCredentialsAndQueryAreRejected() {
-        XCTAssertThrowsError(try QuestAPI.apiURL(serverURL: "https://user:pass@quest.example.com", path: "bootstrap", environment: [:]))
-        XCTAssertThrowsError(try QuestAPI.apiURL(serverURL: "https://quest.example.com?x=1", path: "bootstrap", environment: [:]))
-    }
-
-    func testPlainHTTPIsRejectedOutsideSimulator() {
-        XCTAssertThrowsError(try QuestAPI.apiURL(serverURL: "http://127.0.0.1:3000", path: "bootstrap", environment: [:]))
-    }
-
-    func testPlainHTTPLoopbackIsAllowedInSimulator() throws {
-        let url = try QuestAPI.apiURL(
-            serverURL: "http://127.0.0.1:3000",
-            path: "bootstrap",
-            environment: ["SIMULATOR_DEVICE_NAME": "iPhone 16"]
-        )
-        XCTAssertEqual(url.absoluteString, "http://127.0.0.1:3000/api/bootstrap")
+    func testHTTPRequiresSimulatorAndExactLoopbackHost() throws {
+        for origin in ["http://localhost:3000", "http://127.0.0.1:3000", "http://[::1]:3000"] {
+            XCTAssertNoThrow(try QuestAPI.apiURL(serverURL: origin, path: "bootstrap", allowSimulatorHTTP: true), origin)
+            XCTAssertThrowsError(try QuestAPI.apiURL(serverURL: origin, path: "bootstrap"), origin)
+        }
+        for origin in ["http://quest.example.com", "http://localhost.example.com", "http://192.168.1.2"] {
+            XCTAssertThrowsError(try QuestAPI.apiURL(serverURL: origin, path: "bootstrap", allowSimulatorHTTP: true), origin)
+        }
     }
 }

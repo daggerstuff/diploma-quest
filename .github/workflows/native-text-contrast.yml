@@ -11,11 +11,12 @@ on:
       - 'diploma-quest-android/app/src/main/java/com/diplomaquest/nativeapp/MainActivity.kt'
       - 'scripts/check_native_contrast.py'
       - '.github/workflows/native-text-contrast.yml'
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
   contrast:
-    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/master'
+    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/master'
     runs-on: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-24.04"]' || '["self-hosted","linux","x64","diploma-quest-android"]') }}
     steps:
       - uses: actions/checkout@v7

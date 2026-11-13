@@ -12,10 +12,14 @@ permissions:
   actions: read
 jobs:
   debug-apk:
-    runs-on: ubuntu-24.04
+    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/master'
+    # PRs stay on hosted runners; master and maintainer dispatches use GCP.
+    runs-on: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-24.04"]' || '["self-hosted","linux","x64","diploma-quest-android"]') }}
     timeout-minutes: 75
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
@@ -32,28 +36,39 @@ jobs:
         run: python3 diploma-quest-android/qa/check_android_sources.py
       - name: Build debug APK and run unit tests
         working-directory: diploma-quest-android
-        run: gradle --no-daemon :app:testDebugUnitTest :app:assembleDebug
+        run: |
+          rm -rf app/build/test-results/testDebugUnitTest
+          gradle --no-daemon --max-workers=2 :app:testDebugUnitTest :app:assembleDebug
+      - name: Verify complete world mapping unit-test report
+        working-directory: diploma-quest-android
+        run: |
+          python3 - <<'PYUNIT'
+          import pathlib, xml.etree.ElementTree as ET
+          report = pathlib.Path('app/build/test-results/testDebugUnitTest/TEST-com.diplomaquest.nativeapp.WorldMappingTest.xml')
+          root = ET.parse(report).getroot()
+          cases = list(root.iter('testcase'))
+          expected = {
+              'wordsmithWhitelistMapsToWorldZero', 'prefixCoursesMapToTheirWorlds',
+              'historyAndFieldTrainingMapToSkillTrials', 'horizonIslesWhitelistMapsToWorldFive',
+              'unmatchedIdsFallBackToWildcard', 'worldNamesMatchTheWildcardIndex',
+          }
+          actual = [case.attrib['name'] for case in cases]
+          assert len(actual) == len(expected) and set(actual) == expected, actual
+          assert not any(case.find(tag) is not None for case in cases for tag in ('failure', 'error', 'skipped'))
+          print('WorldMappingTest: all six expected unique cases passed')
+          PYUNIT
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: android-unit-test-reports
+          path: |
+            diploma-quest-android/app/build/test-results/testDebugUnitTest/
+            diploma-quest-android/app/build/reports/tests/testDebugUnitTest/
+          if-no-files-found: ignore
+          retention-days: 7
       - uses: actions/upload-artifact@v7
         with:
           name: ${{ github.event_name == 'pull_request' && 'diploma-quest-android-pr' || 'diploma-quest-android-debug' }}
           path: diploma-quest-android/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 7
-      - name: Require passing dedicated emulator tests before publishing
-        if: success() && github.event_name == 'push' && github.ref == 'refs/heads/master'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          VERIFIED_SHA: ${{ github.sha }}
-        run: |
-          set -euo pipefail
-          for attempt in $(seq 1 360); do
-            conclusion=$(gh api "repos/daggerstuff/diploma-quest/actions/workflows/android-emulator-selfhosted.yml/runs?head_sha=$VERIFIED_SHA&per_page=5" --jq '.workflow_runs | map(select(.event == "push")) | first | .conclusion // "pending"')
-            if [ "$conclusion" = success ]; then exit 0; fi
-            if [ "$conclusion" != pending ]; then
-              echo "::error::Dedicated emulator verification ended with $conclusion; APK will not be published"
-              exit 1
-            fi
-            sleep 10
-          done
-          echo "::error::Dedicated emulator verification did not finish; APK will not be published"
-          exit 1

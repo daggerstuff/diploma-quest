@@ -41,12 +41,25 @@ test('end-to-end authorization, ledger, deduplication, and evidence',async t=>{
     assert.match(await response.text(),/<svg/);
   }
   assert.equal((await fetch(base+'/art/../../server.mjs')).status,404);
+  const worldArt=await fetch(base+'/art/world-tiles.webp');
+  assert.equal(worldArt.status,200);
+  assert.match(worldArt.headers.get('content-type'),/image\/webp/);
+  assert.deepEqual(Buffer.from(await worldArt.arrayBuffer()),fs.readFileSync(path.join(ROOT,'public/art/world-tiles.webp')));
 
   assert.equal((await req('GET','bootstrap')).body.initialized,false);
   assert.equal((await req('POST','setup',{username:'master',password:'strong-password-1234'})).status,201);
   assert.equal((await req('POST','setup',{username:'second',password:'strong-password-1234'})).status,409);
   assert.equal((await req('POST','invite',{})).status,201);const invitation=(await req('POST','invite',{})).body.invite;
+  const registration={invite:invitation,name:'PLAYER_NAME_PLACEHOLDER',username:'tailer',password:'player-strong-password'};
+  assert.equal((await req('POST','register',{...registration,username:'master'},'guest')).status,409,'a real SQLite UNIQUE failure returns a conflict');
   assert.equal((await req('POST','register',{invite:invitation,name:'PLAYER_NAME_PLACEHOLDER',username:'tailer',password:'player-strong-password'},'player')).status,201);
+  const solePlayer=(await req('GET','state',undefined,'player')).body.player;
+  const secondInvite=(await req('POST','invite',{})).body.invite;
+  const secondPlayer=await req('POST','register',{...registration,invite:secondInvite,name:'Second Player',username:'secondplayer'},'guest');
+  assert.equal(secondPlayer.status,409,'a fresh invitation cannot register a second player');
+  assert.match(secondPlayer.body.error,/one player account/);
+  assert.deepEqual((await req('GET','state')).body.player,solePlayer,'master resolves the original player');
+  assert.equal((await req('POST','login',{username:'secondplayer',password:registration.password},'guest')).status,401,'rejected registration creates no user');
   assert.equal((await req('POST','profile',{name:'PLAYER_NAME_PLACEHOLDER',avatar:'🐘'},'player')).status,200,'Ellie is selectable');
   assert.equal((await req('GET','state',undefined,'player')).body.player.avatar,'🐘');
   assert.equal((await req('POST','register',{invite:invitation,name:'Thief',username:'thief',password:'player-strong-password'},'player')).status,403);
