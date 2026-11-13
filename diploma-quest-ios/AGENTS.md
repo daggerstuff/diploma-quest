@@ -28,7 +28,7 @@ SwiftUI test client for the v3 API; not the primary client. iOS 17+, Xcode 16. E
 - Do not expose the prototype server publicly; do not point a device at a plain-HTTP endpoint.
 - Do not ship the committed `com.diplomaquest.app` identifier for device builds; replace it with a team-owned ID.
 - Never commit certificates or signing material.
-- Edit `create_project.py` for build/scheme changes, then regenerate both committed outputs. It retains app resources and the XCTest target; manual project/scheme edits are overwritten. The default ID remains `com.diplomaquest.app`.
+- Edit `create_project.py` for build changes, then regenerate the committed project. It retains app resources and the XCTest target; keep the shared scheme target IDs in sync. The default ID remains `com.diplomaquest.app`.
 - Keep evidence approval disabled until the file has been inspected; do not bypass that gate.
 
 ## COMMANDS

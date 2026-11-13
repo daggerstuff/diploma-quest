@@ -47,10 +47,14 @@ The iOS client does not create a separate progress store. It uses `GET /api/boot
 - `DiplomaQuest/Services/QuestAPI.swift`: authenticated API client
 - `DiplomaQuest/Views/`: native pages, worlds, rewards, quests, evidence and Game Master
 - `DiplomaQuest/Resources/Info.plist`: bundle and local-network configuration
+- `DiplomaQuest/Resources/Assets.xcassets/`: single 1024px app icon (Ellie on the dark theme with a gold frame)
+- `DiplomaQuest/Resources/PrivacyInfo.xcprivacy`: no tracking, no collected data, UserDefaults reason CA92.1
+- `DiplomaQuestTests/`: XCTest coverage for model decoding and server-origin validation
 
 ## Tests run here
 
 - `swiftc -frontend -parse` on all seven Swift sources: **passed** (syntax only)
+- XCTest suite (`DiplomaQuestTests`): defined but **not run** here; `.github/workflows/ios.yml` runs it on `macos-15`
 - `plutil -lint` for the generated Xcode project: **passed**
 - Core curriculum mapping: **28/28 courses** covered once, **170 modules**
 - Existing v3 `npm test`: **passed**
@@ -66,6 +70,6 @@ The iOS client does not create a separate progress store. It uses `GET /api/boot
 
 ## Generated resources and XCTest
 
-Build and scheme changes belong in `create_project.py`. Run `python3 create_project.py` and commit both generated project and shared scheme. Regeneration retains the asset catalog, privacy manifest, and `DiplomaQuestTests` target. The Ellie icon composition still needs owner approval before TestFlight.
+Build changes belong in `create_project.py`. Run `python3 create_project.py` and commit the generated project; keep the shared scheme target IDs in sync. Regeneration retains the asset catalog, privacy manifest, and `DiplomaQuestTests` target. The Ellie icon composition still needs owner approval before TestFlight.
 
 On macOS, run `xcodebuild -project DiplomaQuest.xcodeproj -scheme DiplomaQuest -destination 'platform=iOS Simulator,name=<available iPhone>' CODE_SIGNING_ALLOWED=NO build test`. The `iOS simulator tests` workflow selects an available iPhone automatically and checks the built resource bundle. Linux structural checks do not establish an Xcode or XCTest pass.

@@ -286,7 +286,6 @@ class MainActivity : ComponentActivity() {
         (0 until (entries?.length() ?: 0)).map { entries!!.optString(it) }.toSet()
     }
     var world by rememberSaveable { mutableIntStateOf(0) }
-    val worlds = Worlds.names
     val filtered = remember(courses, world) { courses.filter { Worlds.indexOf(it.string("id")) == world } }
     val total = filtered.sumOf { it.optJSONArray("modules")?.length() ?: 0 }
     val completed = filtered.sumOf { course ->
@@ -301,9 +300,9 @@ class MainActivity : ComponentActivity() {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { Header("WORLD MAP", "Seven territories. One diploma.") }
         item { androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(worlds.size) { i -> FilterChip(selected = world == i, onClick = { world = i }, label = { Text(worlds[i]) }) }
+            items(Worlds.names.size) { i -> FilterChip(selected = world == i, onClick = { world = i }, label = { Text(Worlds.names[i]) }) }
         } }
-        item { Text(worlds[world], color = gold, fontSize = 24.sp, fontWeight = FontWeight.Black, modifier = Modifier.semantics { heading() }) }
+        item { Text(Worlds.names[world], color = gold, fontSize = 24.sp, fontWeight = FontWeight.Black, modifier = Modifier.semantics { heading() }) }
         item {
             QuestCard {
                 Text("YOUR TRAIL", color = gold, fontWeight = FontWeight.Black)

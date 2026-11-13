@@ -14,7 +14,8 @@ Primary native client: single-activity Jetpack Compose, no WebView, speaking to 
 | Birthday UI | `app/src/main/java/com/diplomaquest/nativeapp/BirthdayScreen.kt` | `firstReveal` vs Game Master `preview` |
 | Static QA gate | `qa/check_android_sources.py` | 15 string/asset contracts |
 | Build config | `app/build.gradle.kts` | SDK 37/37/26, AGP 9.5.1, Kotlin 2.4.21, versionCode 7, versionName 0.3.4 (prepared; signing now runs on GCP after exact-commit verification) |
-| Instrumentation tests | `app/src/androidTest/java/com/diplomaquest/nativeapp/` | 6 instrumentation classes; shared mapping JVM tests under `app/src/test/` |
+| World mapping | `app/src/main/java/com/diplomaquest/nativeapp/Worlds.kt` | single course-ID to world index; unmatched falls back to Wildcard |
+| Instrumentation tests | `app/src/androidTest/java/com/diplomaquest/nativeapp/` | 6 classes; JVM unit tests live in `app/src/test/` |
 
 ## CONVENTIONS
 - Main content consumes safe system-bar/cutout insets; preserve reachable header controls under edge-to-edge rendering.
@@ -25,7 +26,7 @@ Primary native client: single-activity Jetpack Compose, no WebView, speaking to 
 - Mutations: `api.action(...)` then `api.call("bootstrap")` to replace the whole state.
 - Server URL must be an HTTPS origin only (no path/query/userinfo/fragment); default `https://quest.pixelthis.app/`.
 - Shared UI primitives are file-level: `QuestCard`, `StatCard`, `Header`, `EllieMascot`. Colors are duplicated per file.
-- Pure world mapping has JUnit tests under `app/src/test/`; transport and UI use instrumentation with MockWebServer + okhttp-tls.
+- JVM unit tests live in `app/src/test/` (`WorldMappingTest`); instrumentation transport tests use MockWebServer + okhttp-tls.
 
 ## ANTI-PATTERNS
 - Never write `vm.toast =` (private setter); call `vm.setNotice(...)`.
@@ -34,7 +35,7 @@ Primary native client: single-activity Jetpack Compose, no WebView, speaking to 
 - Never enable cleartext or Android backup; QA enforces `usesCleartextTraffic="false"` and `allowBackup="false"`.
 - Never reference retired `R.drawable.ellie_hero`; use `EllieMascot` with `drawable-nodpi/ellie_*.webp`.
 - Never treat the client focus timer as anti-abuse proof; the server does not verify elapsed time.
-- Use `Worlds.indexOf(courseId)` and `Worlds.names` in the player map and gift preview; unknown IDs stay visible in Wildcard.
+- World-to-course-ID mapping lives in `Worlds.indexOf()`; both screens call it.
 
 ## COMMANDS
 ```bash

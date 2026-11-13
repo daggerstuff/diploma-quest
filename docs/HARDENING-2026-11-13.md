@@ -34,3 +34,11 @@ On November 13, GitHub refused to start all six hosted checks for this PR becaus
 - [Native palette](https://github.com/daggerstuff/diploma-quest/actions/runs/43372509595)
 
 No hosted test result is claimed. Local results above remain valid. GitGuardian scanned the source commit successfully and reported no secrets. Billing settings and trusted-runner restrictions were left unchanged.
+
+## GCP validation follow-up
+
+The owner authorized GCP validation of this branch. Maintainer `workflow_dispatch` runs now use the existing `diploma-quest-android` runner for backend, browser, web integrity, palette, and Android debug/unit-test checks. Pull-request events retain their existing hosted-runner boundary. No signing or publication workflow is dispatched.
+
+Integrated upstream `44a9a7e`, which added the previously missing native work to master after this branch was created. Android sources and its six mapping tests now match that upstream commit exactly; its dedicated emulator run [43373162381](https://github.com/daggerstuff/diploma-quest/actions/runs/43373162381) passed. The upstream iOS generator, icon and privacy manifest are retained, alongside this branch's additional bootstrap tests, compile-target simulator HTTP policy, explicit bundle metadata and simulator/resource-check workflow. Regeneration is stable with 46 project objects and valid shared-scheme references. The generator rewrites the project; the shared scheme is maintained alongside it.
+
+The original five standalone mapping tests and 45-object project count above describe source commit `203578a`; the merged version has six Gradle mapping tests and 46 project objects. Live GCP validation results will be recorded here when complete.

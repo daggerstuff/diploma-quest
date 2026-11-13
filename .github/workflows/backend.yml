@@ -11,7 +11,8 @@ concurrency:
   cancel-in-progress: true
 jobs:
   integration:
-    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/master'
+    # A maintainer's manual dispatch authorizes the selected ref on GCP.
+    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/master'
     runs-on: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-24.04"]' || '["self-hosted","linux","x64","diploma-quest-android"]') }}
     steps:
       - uses: actions/checkout@v7
