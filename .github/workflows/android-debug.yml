@@ -72,21 +72,3 @@ jobs:
           path: diploma-quest-android/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 7
-      - name: Require passing dedicated emulator tests before publishing
-        if: success() && github.event_name == 'push' && github.ref == 'refs/heads/master'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          VERIFIED_SHA: ${{ github.sha }}
-        run: |
-          set -euo pipefail
-          for attempt in $(seq 1 360); do
-            conclusion=$(gh api "repos/daggerstuff/diploma-quest/actions/workflows/android-emulator-selfhosted.yml/runs?head_sha=$VERIFIED_SHA&per_page=5" --jq '.workflow_runs | map(select(.event == "push")) | first | .conclusion // "pending"')
-            if [ "$conclusion" = success ]; then exit 0; fi
-            if [ "$conclusion" != pending ]; then
-              echo "::error::Dedicated emulator verification ended with $conclusion; APK will not be published"
-              exit 1
-            fi
-            sleep 10
-          done
-          echo "::error::Dedicated emulator verification did not finish; APK will not be published"
-          exit 1

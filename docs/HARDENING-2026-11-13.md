@@ -41,4 +41,20 @@ The owner authorized GCP validation of this branch. Maintainer `workflow_dispatc
 
 Integrated upstream `44a9a7e`, which added the previously missing native work to master after this branch was created. Android sources and its six mapping tests now match that upstream commit exactly; its dedicated emulator run [43373162381](https://github.com/daggerstuff/diploma-quest/actions/runs/43373162381) passed. The upstream iOS generator, icon and privacy manifest are retained, alongside this branch's additional bootstrap tests, compile-target simulator HTTP policy, explicit bundle metadata and simulator/resource-check workflow. Regeneration is stable with 46 project objects and valid shared-scheme references. The generator rewrites the project; the shared scheme is maintained alongside it.
 
-The original five standalone mapping tests and 45-object project count above describe source commit `203578a`; the merged version has six Gradle mapping tests and 46 project objects. Live GCP validation results will be recorded here when complete.
+The original five standalone mapping tests and 45-object project count above describe source commit `203578a`; the merged version has six Gradle mapping tests and 46 project objects. The completed GCP validation results are recorded below.
+
+### Completed GCP checks
+
+All five manual runs passed on `dq-android-01` for source commit `3452be60646e55239f71da34b4ad58143a4106c6`:
+
+| Check | Run | Result |
+|---|---|---|
+| Backend | [43384949074](https://github.com/daggerstuff/diploma-quest/actions/runs/43384949074) | 4/4 tests pass |
+| Web integrity | [43384952166](https://github.com/daggerstuff/diploma-quest/actions/runs/43384952166) | Source and UI structure checks pass |
+| Browser | [43384955527](https://github.com/daggerstuff/diploma-quest/actions/runs/43384955527) | Command Center and birthday regressions pass |
+| Native palette | [43384959516](https://github.com/daggerstuff/diploma-quest/actions/runs/43384959516) | All declared text contrast checks pass |
+| Android build and JVM tests | [43384962401](https://github.com/daggerstuff/diploma-quest/actions/runs/43384962401) | Full debug build succeeds; all six expected mapping tests pass |
+
+Downloaded the Android unit-report artifact and independently verified six unique cases, zero failures, zero errors and zero skips. PIX-4961's remaining Gradle acceptance is satisfied; its implementation is already on master via `44a9a7e`. The earlier local-only limitation is superseded. iOS execution still requires macOS/Xcode; the Linux runner cannot satisfy that acceptance.
+
+Review then identified a master-push scheduling problem in the old debug workflow: its final polling step waited for the emulator while occupying the same sole Android runner. Removed that redundant wait. Signed-release verification remains on the separate deploy runner, and signed publication still requires exact-commit emulator success. Follow-up review confirms the scheduling issue is resolved. No signing or publication was dispatched.
