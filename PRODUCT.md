@@ -2,14 +2,14 @@
 
 ## What it is
 A private, single-family web app that gamifies finishing a high school diploma.
-A study companion for one adult learner ("PLAYER_NAME_PLACEHOLDER", nickname "Tay"). One Game Master (her partner)
+A study companion for one adult learner (nickname "Tay"). One Game Master
 manages rewards, evidence review, and funding; the player logs focus sessions,
 practices curriculum modules, and earns XP/coins redeemable for real treats.
 
 ## Users
 - **Player (primary)**: an adult studying for her USCI high-school diploma.
   Opens the app after real study sessions; wants motivation, not complexity.
-- **Game Master (admin)**: her partner. Reviews evidence, funds the weekly $25
+- **Game Master (admin)**: the player's partner. Reviews evidence, funds the weekly $25
   budget, awards milestones, generates invite codes. Uses desktop browser.
 
 ## Core flows
@@ -28,7 +28,9 @@ practices curriculum modules, and earns XP/coins redeemable for real treats.
   milestones / $2.50 mystery). No payments processed.
 - Single-player release: one player account max (server-enforced).
 - Copy is warm, personal, honest — written for one specific teenager. Keep
-  names/voice ("Happy Birthday, PLAYER_NAME_PLACEHOLDER", "Tay") — never genericize.
+  the personal voice ("Tay") — never genericize. The birthday screen and the
+  concealed easter egg carry names that must not move into onboarding or
+  user-facing labels.
 - Affiliation disclaimer required on app screens ("Not affiliated with USCI").
 
 ## Platform & stack

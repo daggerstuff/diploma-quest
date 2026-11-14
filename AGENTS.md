@@ -5,7 +5,7 @@
 **Branch:** master
 
 ## OVERVIEW
-Private birthday-gift study game: Node 24 server-owned ledger + vanilla-JS web client, native Kotlin/Compose Android (primary client), and a SwiftUI iOS test client. Single player, one Game Master, no USCI integration.
+Private study-companion project: Node 24 server-owned ledger + vanilla-JS web client, native Kotlin/Compose Android (primary client), and a SwiftUI iOS test client. Single player, one Game Master, no USCI integration.
 
 ## STRUCTURE
 ```

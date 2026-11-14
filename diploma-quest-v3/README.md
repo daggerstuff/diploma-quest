@@ -1,6 +1,6 @@
 # Diploma Quest v3 · The Next Chapter
 
-A **runnable local-first full-stack app** with a dark game UI, 28 course tracking entries and 170 companion modules imported from the original USCI study walkthrough. Preserves the $25/week economy and secret PLAYER_NAME_PLACEHOLDER Easter egg.
+A **runnable local-first full-stack app** with a dark game UI, 28 course tracking entries and 170 companion modules imported from the original USCI study walkthrough. Preserves the $25/week economy and a concealed Easter egg.
 
 ## Quick start
 

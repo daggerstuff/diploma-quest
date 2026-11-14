@@ -8,7 +8,7 @@ final class ModelsTests: XCTestCase {
           "initialized": true,
           "authenticated": true,
           "user": {"role": "master", "username": "tay"},
-          "player": {"id": "p1", "name": "PLAYER_NAME_PLACEHOLDER", "avatar": "ellie", "xp": 120, "coins": 30,
+          "player": {"id": "p1", "name": "Test Player", "avatar": "ellie", "xp": 120, "coins": 30,
                      "fundedCents": 5000, "regularFunded": true, "milestoneReserveCents": 0,
                      "mysteryReserveCents": 0, "verified": ["CS101"], "credits": 3.5},
           "curriculum": [{"id": "c1", "code": "CS101", "name": "Intro", "credits": 3,

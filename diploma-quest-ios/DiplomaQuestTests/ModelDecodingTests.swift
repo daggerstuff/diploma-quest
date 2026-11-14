@@ -13,7 +13,7 @@ final class ModelDecodingTests: XCTestCase {
     func testPlayerBootstrapPreservesServerBalancesAndSnakeCaseFields() throws {
         let json = #"""
         {"initialized":true,"authenticated":true,"user":{"role":"player","username":"tailer"},
-         "player":{"id":"p1","name":"PLAYER_NAME_PLACEHOLDER","avatar":"elephant","xp":550,"coins":50,
+         "player":{"id":"p1","name":"Test Player","avatar":"elephant","xp":550,"coins":50,
                    "fundedCents":1000,"regularFunded":true,"milestoneReserveCents":1000,
                    "mysteryReserveCents":500,"verified":["HS002"],"credits":0.5},
          "curriculum":[{"id":"HS002","code":"HS002","name":"Study Skills","credits":0.5,
@@ -36,6 +36,6 @@ final class ModelDecodingTests: XCTestCase {
     }
 
     func testMissingAuthoritativeBalanceFailsDecoding() {
-        XCTAssertThrowsError(try JSONDecoder().decode(Player.self, from: Data(#"{"id":"p1","name":"PLAYER_NAME_PLACEHOLDER"}"#.utf8)))
+        XCTAssertThrowsError(try JSONDecoder().decode(Player.self, from: Data(#"{"id":"p1","name":"Test Player"}"#.utf8)))
     }
 }
