@@ -49,6 +49,8 @@ export default function BootScreen() {
               style={styles.panel}
             />
           ) : null}
+
+          <PixelButton label="Server settings" onPress={() => router.push('/configure')} style={styles.panel} />
         </ScrollView>
       </SafeAreaView>
     </ThemedView>

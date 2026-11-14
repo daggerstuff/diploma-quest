@@ -13,7 +13,14 @@ export async function getServerUrl(): Promise<string> {
 export function normalizeServerUrl(raw: string): string {
   const trimmed = raw.trim().replace(/\/+$/, '');
   if (!trimmed) return DEFAULT_SERVER_URL;
-  if (!/^https:\/\//.test(trimmed)) throw new Error('Server URL must use HTTPS');
+  const isHttp = /^http:\/\//.test(trimmed);
+  if (isHttp) {
+    // Dev builds may target a local server through the emulator loopback.
+    // Production stays HTTPS-only, matching the project's device rules.
+    const host = /^https?:\/\/([^/:?#]+)/.exec(trimmed)?.[1] ?? '';
+    const loopback = ['localhost', '127.0.0.1', '10.0.2.2'].includes(host);
+    if (!(__DEV__ && loopback)) throw new Error('Server URL must use HTTPS');
+  }
   return trimmed;
 }
 
