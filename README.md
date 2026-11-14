@@ -7,6 +7,7 @@ Study-companion development project. Never publish student records, evidence att
 - `diploma-quest-android/`: **primary** native Kotlin/Jetpack Compose client.
 - `diploma-quest-v3/`: Node 22 backend, server-owned ledger, curriculum, and web client.
 - `diploma-quest-ios/`: SwiftUI testing client.
+- `diploma-quest-expo/`: Expo/React Native client (SDK 58) with EAS build profiles.
 - `deployment/`: HTTPS reverse-proxy configuration; public service is hosted at `https://quest.pixelthis.app` (verify health before use).
 - `.github/workflows/`: Android APK and backend integration build checks.
 
@@ -16,6 +17,22 @@ Study-companion development project. Never publish student records, evidence att
 cd diploma-quest-v3 && npm test
 python3 diploma-quest-android/qa/check_android_sources.py
 ```
+
+## Expo client
+
+The Expo app lives in `diploma-quest-expo/`. EAS resolves `eas.json` from the
+current directory, so run EAS commands there, or use the wrapper from any
+directory:
+
+```sh
+./scripts/eas.sh build --platform android --profile preview
+```
+
+The app has `development`, `development-simulator`, `preview`,
+`preview-simulator`, and `production` profiles. See
+[diploma-quest-expo/README.md](diploma-quest-expo/README.md). Do not run
+`eas build:configure` at the repository root; it would create a second
+`eas.json` without the app config.
 
 ## Android APK (after pushing repository)
 
