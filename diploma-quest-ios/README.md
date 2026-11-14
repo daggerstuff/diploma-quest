@@ -29,7 +29,7 @@ The iOS client does not create a separate progress store. It uses `GET /api/boot
 - CSV preview/staging and evidence file upload via iOS Files app
 - Original evidence Quick Look preview and Game Master review flow
 - Game Master invitation, weekly funding, milestone awards, and reward fulfillment
-- Protected hidden Easter egg: seven quick taps on the dashboard avatar reveal **CONCEALED_EGG_PHRASE**
+- Protected hidden Easter egg: seven quick taps on the dashboard avatar reveal the hidden birthday message
 
 ## Important boundaries
 

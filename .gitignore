@@ -31,6 +31,15 @@
 # Published Android artifacts are produced by android-publish.yml, never committed
 diploma-quest-v3/public/apk/*.apk
 
+# Private narrative docs live outside the repository (see operator notes)
+/docs/BIRTHDAY.md
+/docs/HANDOFF.md
+/docs/DEVICE_ACCEPTANCE.md
+/docs/EMULATOR_ACCEPTANCE.md
+/docs/RELEASE_2026-11-10.md
+/docs/HARDENING-2026-11-13.md
+/docs/ELLIE_ARTWORK.md
+
 # QA screenshots capture personal app data (player name, balances, birthday copy)
 **/qa/screenshots/
 **/screenshots/

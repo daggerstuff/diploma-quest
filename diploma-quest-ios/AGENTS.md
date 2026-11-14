@@ -44,6 +44,6 @@ DEVELOPMENT_TEAM=... BUNDLE_ID=... release/archive.sh
 - `DiplomaQuestTests` covers bootstrap decoding and `QuestAPI.apiURL` origin rules. `.github/workflows/ios.yml` runs an unsigned simulator build/test on macOS; local structural validation does not establish an Xcode pass.
 - The resources phase includes `Assets.xcassets` (opaque 1024px Ellie icon) and `PrivacyInfo.xcprivacy` (UserDefaults CA92.1). Icon artwork sign-off and distribution validation remain pending.
 - `DiplomaQuest/Resources/Info.plist` sets only `NSAllowsLocalNetworking`; there is no `NSAllowsArbitraryLoads`.
-- Easter egg: seven quick taps on the dashboard avatar reveal "CONCEALED_EGG_PHRASE".
+- Easter egg: seven quick taps on the dashboard avatar reveal the hidden birthday message.
 - Committed project and generator both use `com.diplomaquest.app`; regeneration is byte-identical. Use a team-owned ID for device builds.
 - The icon is packaged from the existing approved Ellie master; owner approval of the icon composition remains required before TestFlight.

@@ -64,14 +64,14 @@ Refs = files containing the symbol (no LSP configured for this repo).
 - NEVER treat CSV imports or accepted evidence as independently verified USCI data; staged rows stay pending.
 - NEVER regenerate the production signing key as routine setup; reuse the configured `DQ_RELEASE_*` identity.
 - NEVER truncate `deployment/*-request.txt`; they are append-history ledgers whose edits trigger workflows.
-- NEVER move the "CONCEALED_EGG_PHRASE" trigger into onboarding or user-facing labels.
+- NEVER move the concealed easter egg's trigger into onboarding or user-facing labels.
 - Do not run `./gradlew`: no wrapper JAR or scripts are committed.
 - Do not install dependencies in `diploma-quest-v3`; it has none (`playwright-core` is installed ad hoc in CI).
 
 ## UNIQUE STYLES
 - Retro pixel RPG: chunky 4dp/4px borders, purple/gold, pixel fonts. No gradients, glassmorphism, rounded-everything, or Inter.
 - Emoji are replaced by hand-drawn inline SVG; Ellie (pixel elephant, gold bow) is the mascot and narrator.
-- Personal voice ("PLAYER_NAME_PLACEHOLDER"/"Tay") is intentional; never genericize copy. Affiliation disclaimer "Not affiliated with USCI" is required.
+- Personal voice ("Tay") is intentional; never genericize copy. Affiliation disclaimer "Not affiliated with USCI" is required.
 
 ## COMMANDS
 ```bash

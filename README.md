@@ -1,6 +1,6 @@
 # Diploma Quest
 
-Study-companion development project. Never publish student records, evidence attachments, credentials, reward budgets tied to an actual student, or screenshots with personal information.
+Personal study-companion project: a Node 24 server-owned ledger, a vanilla web client, native Android/iOS clients, and an Expo client for a single-player study game. Never publish student records, evidence attachments, credentials, reward budgets tied to a real student, or screenshots with personal information.
 
 ## Project layout
 
@@ -40,11 +40,11 @@ The **Android debug APK** workflow remains a diagnostic build. **Signed release 
 
 ## November 16 event
 
-PLAYER_NAME_PLACEHOLDER’s birthday event is gated by server time in America/New_York. The original reveal is limited to November 16, 2026; later birthdays use annual copy. Views and dismissals persist across web and Android. Game Master preview does not change player state. See [event behavior and verification](docs/BIRTHDAY.md) and [artwork provenance](docs/ELLIE_ARTWORK.md).
+The birthday event is gated by server time in America/New_York, never the device clock. The original reveal is limited to November 16, 2026; later birthdays use annual copy. Views and dismissals persist across web and Android. Game Master preview does not change player state.
 
-## Before the birthday reveal
+## Launch checklist
 
-1. Keep the repository private and use a test player account, never real student records.
+1. Use a test player account, never real student records.
 2. Complete a green backend integration build **and** an Android Gradle build.
 3. Test sign-in, course map, focus timer, session limits, quest rewards, mystery vault, claims, logout/login, and evidence staging on an emulator.
 4. Deploy the API to a real HTTPS host, initialize a Master account privately, and configure the app's endpoint.
@@ -53,7 +53,7 @@ PLAYER_NAME_PLACEHOLDER’s birthday event is gated by server time in America/Ne
 7. Test airplane-mode failure, network interruption, token expiry, slow network, small screens, and screen reader labels.
 8. Validate USCI import with redacted **test** evidence; do not imply official API sync.
 9. Make a clean Android release build, verify signing and installation, test upgrades, and use internal distribution.
-10. Preserve the concealed 'CONCEALED_EGG_PHRASE' interaction without putting its trigger in user-facing onboarding.
+10. Preserve the concealed easter egg interaction without putting its trigger in user-facing onboarding.
 
 ### Important limitations
 
