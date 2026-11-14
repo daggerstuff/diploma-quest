@@ -209,7 +209,7 @@ class MainActivity : ComponentActivity() {
             }
         )
     }
-    if (eggOpen && !birthdayVisible) AlertDialog(onDismissRequest = { eggOpen = false }, title = { Text("A hidden achievement ✨") }, text = { Text("CONCEALED_EGG_PHRASE", fontSize = 23.sp, fontWeight = FontWeight.Bold, color = gold) }, confirmButton = { TextButton(onClick = { eggOpen = false }) { Text("♥") } })
+    if (eggOpen && !birthdayVisible) AlertDialog(onDismissRequest = { eggOpen = false }, title = { Text("A hidden achievement ✨") }, text = { Text("I love you, Tailer", fontSize = 23.sp, fontWeight = FontWeight.Bold, color = gold) }, confirmButton = { TextButton(onClick = { eggOpen = false }) { Text("♥") } })
 }
 
 @Composable private fun Configure(vm: QuestViewModel) {

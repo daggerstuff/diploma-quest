@@ -30,7 +30,7 @@ export function createBirthdayController({api, app, overlay, onStatus = () => {}
       <p class="eyebrow" data-event-label></p>
       <div class="dq-birthday-stars" aria-hidden="true">✦ · ✧ · ✦</div>
       <div class="dq-birthday-ellie" data-ellie-state="celebrate"><div class="dq-ellie-character" role="img" aria-label="Ellie celebrates with you"></div></div>
-      <h1 id="dq-birthday-title">Happy Birthday, PLAYER_NAME_PLACEHOLDER</h1>
+      <h1 id="dq-birthday-title">Happy Birthday, Tailer</h1>
       <p id="dq-birthday-copy"></p>
       <p>Today is yours. Your next chapter can wait until you’re ready.</p>
       <p class="dq-birthday-note" role="status" aria-live="polite"></p>

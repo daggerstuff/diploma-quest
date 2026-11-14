@@ -19,7 +19,7 @@ checks = {
     'TLS-only remote server': 'url.protocol == "https"' in api,
     'No cleartext': 'android:usesCleartextTraffic="false"' in manifest,
     'App does not allow Android backup': 'android:allowBackup="false"' in manifest,
-    'Easter egg retained': 'CONCEALED_EGG_PHRASE' in ui,
+    'Easter egg retained': 'I love you, Tailer' in ui,
     'GitHub build workflow exists': (root/'.github/workflows/android-debug.yml').exists(),
     'Canonical Ellie WebP resource exists': (root/'app/src/main/res/drawable-nodpi/ellie_master.webp').is_file(),
     'Android uses canonical Ellie mascot composable': 'painterResource(when (mood)' in ui and 'EllieMascot(' in ui,

@@ -26,7 +26,7 @@ struct RootView: View {
                 .sheet(isPresented: $showEgg) {
                     VStack(spacing: 24) {
                         Text("💜").font(.system(size: 80))
-                        Text("CONCEALED_EGG_PHRASE").font(.largeTitle.bold()).multilineTextAlignment(.center)
+                        Text("I love you, Tailer").font(.largeTitle.bold()).multilineTextAlignment(.center)
                         Text("A secret treasure, just for you.").foregroundStyle(.secondary)
                         Button("Keep exploring") { showEgg = false }.buttonStyle(.borderedProminent).tint(QuestTheme.violet)
                     }.padding(32).frame(maxWidth: .infinity, maxHeight: .infinity).questCanvas()

@@ -72,7 +72,7 @@ export default function BirthdayScreen() {
             ✦ · ✧ · ✦
           </ThemedText>
           <Ellie mood="celebrate" size={140} />
-          <ThemedText type="title">Happy Birthday, PLAYER_NAME_PLACEHOLDER</ThemedText>
+          <ThemedText type="title">Happy Birthday, Tailer</ThemedText>
           <ThemedText themeColor="creamDim">
             {firstReveal
               ? 'A little adventure, made just for you. Ellie and your seven worlds are here whenever you want to explore.'

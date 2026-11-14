@@ -35,7 +35,7 @@ fun BirthdayScreen(firstReveal: Boolean, preview: Boolean, saving: Boolean, erro
         ) {
             Text(if (preview) "GAME MASTER PREVIEW" else "A SPECIAL CHAPTER", color = gold, fontSize = 12.sp)
             EllieMascot(mood = "celebrate", modifier = Modifier.size(180.dp), contentDescription = "Ellie celebrates with you")
-            Text("Happy Birthday, PLAYER_NAME_PLACEHOLDER", fontSize = 28.sp, fontWeight = FontWeight.Bold, color = gold, textAlign = TextAlign.Center)
+            Text("Happy Birthday, Tailer", fontSize = 28.sp, fontWeight = FontWeight.Bold, color = gold, textAlign = TextAlign.Center)
             Text(if (firstReveal) "A little adventure, made just for you. Ellie and your seven worlds are here whenever you want to explore."
                 else "Another year, another chapter. Ellie is here to celebrate you and every step you take.",
                 color = Color.White, textAlign = TextAlign.Center)

@@ -5,7 +5,7 @@ struct SignInView: View {
     @EnvironmentObject private var api: QuestAPI
     @State private var username = ""
     @State private var password = ""
-    @State private var playerName = "PLAYER_NAME_PLACEHOLDER"
+    @State private var playerName = "Tailer"
     @State private var invite = ""
     @State private var message: String?
     @State private var mode = 0

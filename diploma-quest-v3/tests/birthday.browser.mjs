@@ -24,7 +24,7 @@ try {
   mock.timers.enable({apis:['Date'],now:new Date('2026-11-15T17:00:00Z')});
   await request('setup','master',{username:'master',password:'test-password-1234'});
   const {invite}=await request('invite','master',{});
-  await request('register','player',{username:'tailer',password:'test-password-1234',name:'PLAYER_NAME_PLACEHOLDER',invite});
+  await request('register','player',{username:'tailer',password:'test-password-1234',name:'Tailer',invite});
   await request('onboarding/complete','player',{});
   browser=await chromium.launch({executablePath:process.env.CHROME_PATH,args:['--no-sandbox'],headless:true});
   for(const viewport of [{width:390,height:844},{width:320,height:568},{width:1440,height:900}]) {
@@ -34,12 +34,12 @@ try {
     await authenticate(page,'player');
     mock.timers.setTime(new Date('2026-11-16T04:59:59Z').getTime());
     await page.goto(base+'/?web=1');await page.getByRole('heading',{name:'Command Center'}).waitFor();
-    assert.equal(await page.getByRole('dialog',{name:'Happy Birthday, PLAYER_NAME_PLACEHOLDER'}).count(),0);
+    assert.equal(await page.getByRole('dialog',{name:'Happy Birthday, Tailer'}).count(),0);
     assert.equal(await page.getByRole('button',{name:'Your birthday celebration'}).count(),0);
     db.prepare('DELETE FROM birthday_events').run();
     mock.timers.setTime(new Date('2026-11-16T05:00:00Z').getTime());
     await resync(page);
-    const dialog=page.getByRole('dialog',{name:'Happy Birthday, PLAYER_NAME_PLACEHOLDER'});
+    const dialog=page.getByRole('dialog',{name:'Happy Birthday, Tailer'});
     await dialog.waitFor();
     assert.ok(await dialog.getByRole('img',{name:'Ellie celebrates with you'}).isVisible());
     assert.equal(await dialog.evaluate(el=>getComputedStyle(el).animationName),'none');
@@ -72,7 +72,7 @@ try {
   await page.goto(base+'/?web=1');await page.locator('[data-nav=master]').click();
   const before=db.prepare('SELECT * FROM birthday_events').all();
   await page.getByRole('button',{name:'Preview birthday event'}).click();
-  await page.getByRole('dialog',{name:'Happy Birthday, PLAYER_NAME_PLACEHOLDER'}).waitFor();
+  await page.getByRole('dialog',{name:'Happy Birthday, Tailer'}).waitFor();
   assert.ok(await page.getByText('GAME MASTER PREVIEW',{exact:true}).isVisible());
   await page.evaluate(()=>{
     document.querySelector('#overlay').innerHTML='<section data-quest-dialog role="dialog" aria-label="Pending quest update" tabindex="-1"><button data-close="1">Continue adventure</button></section>';

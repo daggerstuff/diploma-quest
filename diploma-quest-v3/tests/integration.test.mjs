@@ -50,9 +50,9 @@ test('end-to-end authorization, ledger, deduplication, and evidence',async t=>{
   assert.equal((await req('POST','setup',{username:'master',password:'strong-password-1234'})).status,201);
   assert.equal((await req('POST','setup',{username:'second',password:'strong-password-1234'})).status,409);
   assert.equal((await req('POST','invite',{})).status,201);const invitation=(await req('POST','invite',{})).body.invite;
-  const registration={invite:invitation,name:'PLAYER_NAME_PLACEHOLDER',username:'tailer',password:'player-strong-password'};
+  const registration={invite:invitation,name:'Tailer',username:'tailer',password:'player-strong-password'};
   assert.equal((await req('POST','register',{...registration,username:'master'},'guest')).status,409,'a real SQLite UNIQUE failure returns a conflict');
-  assert.equal((await req('POST','register',{invite:invitation,name:'PLAYER_NAME_PLACEHOLDER',username:'tailer',password:'player-strong-password'},'player')).status,201);
+  assert.equal((await req('POST','register',{invite:invitation,name:'Tailer',username:'tailer',password:'player-strong-password'},'player')).status,201);
   const solePlayer=(await req('GET','state',undefined,'player')).body.player;
   const secondInvite=(await req('POST','invite',{})).body.invite;
   const secondPlayer=await req('POST','register',{...registration,invite:secondInvite,name:'Second Player',username:'secondplayer'},'guest');
@@ -60,13 +60,13 @@ test('end-to-end authorization, ledger, deduplication, and evidence',async t=>{
   assert.match(secondPlayer.body.error,/one player account/);
   assert.deepEqual((await req('GET','state')).body.player,solePlayer,'master resolves the original player');
   assert.equal((await req('POST','login',{username:'secondplayer',password:registration.password},'guest')).status,401,'rejected registration creates no user');
-  assert.equal((await req('POST','profile',{name:'PLAYER_NAME_PLACEHOLDER',avatar:'🐘'},'player')).status,200,'Ellie is selectable');
+  assert.equal((await req('POST','profile',{name:'Tailer',avatar:'🐘'},'player')).status,200,'Ellie is selectable');
   assert.equal((await req('GET','state',undefined,'player')).body.player.avatar,'🐘');
   assert.equal((await req('POST','register',{invite:invitation,name:'Thief',username:'thief',password:'player-strong-password'},'player')).status,403);
   const masterStatus=await req('GET','admin/status');
   assert.equal(masterStatus.status,200);
   assert.equal(masterStatus.body.playerRegistered,true);
-  assert.equal(masterStatus.body.player.name,'PLAYER_NAME_PLACEHOLDER');
+  assert.equal(masterStatus.body.player.name,'Tailer');
   assert.equal(masterStatus.body.player.onboardingComplete,false);
   assert.equal((await req('GET','admin/status',undefined,'player')).status,403);
   assert.equal((await req('POST','onboarding/complete',{},'master')).status,403);

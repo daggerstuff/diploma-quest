@@ -16,7 +16,7 @@ class BirthdayScreenTest {
     @Test fun birthdayRendersCanonicalArtAndDismisses() {
         var dismissals = 0
         compose.setContent { MaterialTheme { BirthdayScreen(true, false, false, "") { dismissals++ } } }
-        compose.onNodeWithText("Happy Birthday, PLAYER_NAME_PLACEHOLDER").assertIsDisplayed()
+        compose.onNodeWithText("Happy Birthday, Tailer").assertIsDisplayed()
         compose.onNodeWithContentDescription("Ellie celebrates with you").assertIsDisplayed()
         compose.onNodeWithText("Continue my adventure").performScrollTo().performClick()
         assertEquals(1, dismissals)
