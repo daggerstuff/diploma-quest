@@ -30,3 +30,10 @@
 
 # Published Android artifacts are produced by android-publish.yml, never committed
 diploma-quest-v3/public/apk/*.apk
+
+# QA screenshots capture personal app data (player name, balances, birthday copy)
+**/qa/screenshots/
+**/screenshots/
+
+# EAS simulator dotenv carries a session token; eas-cli manages it locally
+**/.env.eas-simulator
