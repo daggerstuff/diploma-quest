@@ -23,6 +23,8 @@ jobs:
         run: |
           python3 diploma-quest-ios/create_project.py
           git diff --exit-code -- diploma-quest-ios/DiplomaQuest.xcodeproj
+      - name: Validate generated project
+        run: python3 diploma-quest-ios/qa/check_ios_project.py
       - name: Select an available iPhone simulator
         run: |
           xcodebuild -version
