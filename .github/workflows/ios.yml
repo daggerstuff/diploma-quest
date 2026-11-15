@@ -12,7 +12,17 @@ concurrency:
   group: ios-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  structure:
+    runs-on: [self-hosted, linux, x64, diploma-quest-android]
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Validate generated project
+        run: python3 diploma-quest-ios/qa/check_ios_project.py
   simulator:
+    needs: structure
     runs-on: macos-15
     timeout-minutes: 30
     steps:
@@ -23,8 +33,6 @@ jobs:
         run: |
           python3 diploma-quest-ios/create_project.py
           git diff --exit-code -- diploma-quest-ios/DiplomaQuest.xcodeproj
-      - name: Validate generated project
-        run: python3 diploma-quest-ios/qa/check_ios_project.py
       - name: Select an available iPhone simulator
         run: |
           xcodebuild -version
