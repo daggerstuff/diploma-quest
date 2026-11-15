@@ -55,7 +55,7 @@ The iOS client does not create a separate progress store. It uses `GET /api/boot
 
 - `swiftc -frontend -parse` on all seven Swift sources: **passed** (syntax only)
 - XCTest suite (`DiplomaQuestTests`): defined but **not run** here; `.github/workflows/ios.yml` runs it on `macos-15`
-- `plutil -lint` for the generated Xcode project: **passed**
+- `python3 qa/check_ios_project.py`: **passed** (object and file references, `PRODUCT_NAME` on both targets, resource membership, `TEST_HOST`, scheme blueprints, opaque 1024px icon, privacy manifest, generator idempotence)
 - Core curriculum mapping: **28/28 courses** covered once, **170 modules**
 - Existing v3 `npm test`: **passed**
 - Xcode compilation, simulator, device, UI automation and App Store validation: **not run** (Apple tooling unavailable)
@@ -73,3 +73,5 @@ The iOS client does not create a separate progress store. It uses `GET /api/boot
 Build changes belong in `create_project.py`. Run `python3 create_project.py` and commit the generated project; keep the shared scheme target IDs in sync. Regeneration retains the asset catalog, privacy manifest, and `DiplomaQuestTests` target. The Ellie icon composition still needs owner approval before TestFlight.
 
 On macOS, run `xcodebuild -project DiplomaQuest.xcodeproj -scheme DiplomaQuest -destination 'platform=iOS Simulator,name=<available iPhone>' CODE_SIGNING_ALLOWED=NO build test`. The `iOS simulator tests` workflow selects an available iPhone automatically and checks the built resource bundle. Linux structural checks do not establish an Xcode or XCTest pass.
+
+Hosted macOS jobs are currently refused before execution by a GitHub billing/spending-limit block. The workflow's `structure` job still runs the gate above on the self-hosted Linux runner and the simulator job needs it, so re-dispatch the workflow once billing is restored.
