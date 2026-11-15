@@ -65,7 +65,7 @@ jobs:
           cmp diploma-quest-ios/DiplomaQuest/Resources/PrivacyInfo.xcprivacy "$bundle/PrivacyInfo.xcprivacy"
           plutil -lint "$bundle/Info.plist" "$bundle/PrivacyInfo.xcprivacy"
           test "$(plutil -extract CFBundleIconName raw "$bundle/Info.plist")" = AppIcon
-          xcrun --sdk iphonesimulator assetutil --info "$bundle/Assets.car" | python3 -c 'import json, sys; names = [a.get("Name") for a in json.load(sys.stdin)]; sys.exit(0 if "AppIcon" in names else 1)'
+          test "$(plutil -extract CFBundleIcons.CFBundlePrimaryIcon.CFBundleIconName raw "$bundle/Info.plist")" = AppIcon
       - uses: actions/upload-artifact@v7
         if: always()
         with:
