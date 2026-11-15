@@ -2,6 +2,7 @@ package com.diplomaquest.nativeapp
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -11,6 +12,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -80,6 +82,8 @@ class MainActivity : ComponentActivity() {
     }
     var tab by rememberSaveable { mutableStateOf("Home") }
     var showServerSettings by remember { mutableStateOf(false) }
+    // Server settings is a layer over the main app: system back closes it instead of leaving the program.
+    BackHandler(enabled = showServerSettings) { showServerSettings = false }
     var eggTaps by remember { mutableIntStateOf(0) }
     var eggOpen by remember { mutableStateOf(false) }
     var tourStep by remember { mutableIntStateOf(0) }
@@ -87,15 +91,17 @@ class MainActivity : ComponentActivity() {
     var selectedIntroAvatar by remember { mutableStateOf("🐘") }
     Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF211838), bg, Color(0xFF0F1329)))).safeDrawingPadding()) {
         if (vm.configured || showServerSettings) Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("✦ DIPLOMA QUEST", color = gold, fontWeight = FontWeight.Black, fontSize = 19.sp, modifier = Modifier.weight(1f))
-            if (!vm.configured && showServerSettings) {
-                TextButton(onClick = { showServerSettings = false }) { Text("← Back") }
+            if (showServerSettings) {
+                IconButton(onClick = { showServerSettings = false }) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                }
             }
-            if (vm.authenticated && !vm.master && event.optBoolean("eligible")) {
+            Text("✦ DIPLOMA QUEST", color = gold, fontWeight = FontWeight.Black, fontSize = 19.sp, modifier = Modifier.weight(1f))
+            if (!showServerSettings && vm.authenticated && !vm.master && event.optBoolean("eligible")) {
                 TextButton(onClick = { birthdayReentry = true }) { Text("Birthday") }
             }
-            if (vm.configured) {
-                TextButton(onClick = { showServerSettings = !showServerSettings }) { Text("Server") }
+            if (vm.configured && !showServerSettings) {
+                TextButton(onClick = { showServerSettings = true }) { Text("Server") }
                 TextButton(enabled = !vm.working, onClick = { vm.refresh() }) { Text("↻ Sync") }
             }
         }
@@ -218,7 +224,7 @@ class MainActivity : ComponentActivity() {
         item { Header("CONNECT TO QUEST SERVER", "Enter the HTTPS address for your shared web + iOS + Android server.") }
         item { OutlinedTextField(url, { url = it }, label = { Text("HTTPS origin") }, singleLine = true, modifier = Modifier.fillMaxWidth(), placeholder = { Text("https://quest.example.com") }) }
         item { Button(enabled = !vm.working, onClick = { vm.changeServer(url) }, modifier = Modifier.fillMaxWidth()) { Text("Connect securely") } }
-        if (vm.configured) item { Text("To return to your quest after connecting, tap Server in the top bar.", color = muted) }
+        if (vm.configured) item { Text("Tap the back arrow in the top bar, or your device back button, to return to your quest.", color = muted) }
         item { Text("Android intentionally rejects plain HTTP, including emulator traffic. USCI credentials are never entered here.", color = muted) }
     }
 }
