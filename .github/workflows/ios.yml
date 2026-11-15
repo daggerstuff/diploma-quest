@@ -49,10 +49,13 @@ jobs:
       - name: Verify bundled icon and privacy manifest
         run: |
           bundle="$RUNNER_TEMP/dq-derived/Build/Products/Debug-iphonesimulator/DiplomaQuest.app"
+          test -x "$bundle/DiplomaQuest"
           test -f "$bundle/Assets.car"
           test -f "$bundle/PrivacyInfo.xcprivacy"
           cmp diploma-quest-ios/DiplomaQuest/Resources/PrivacyInfo.xcprivacy "$bundle/PrivacyInfo.xcprivacy"
           plutil -lint "$bundle/Info.plist" "$bundle/PrivacyInfo.xcprivacy"
+          test "$(plutil -extract CFBundleIconName raw "$bundle/Info.plist")" = AppIcon
+          xcrun --sdk iphonesimulator assetutil --info "$bundle/Assets.car" | python3 -c 'import json, sys; names = [a.get("Name") for a in json.load(sys.stdin)]; sys.exit(0 if "AppIcon" in names else 1)'
       - uses: actions/upload-artifact@v7
         if: always()
         with:
