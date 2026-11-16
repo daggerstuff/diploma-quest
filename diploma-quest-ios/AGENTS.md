@@ -44,6 +44,7 @@ DEVELOPMENT_TEAM=... BUNDLE_ID=... release/archive.sh
 
 ## NOTES
 - `DiplomaQuestTests` covers bootstrap decoding and `QuestAPI.apiURL` origin rules. `.github/workflows/ios.yml` runs an unsigned simulator build/test on macOS; local structural validation does not establish an Xcode pass.
+- The repo-root `codemagic.yaml` runs the same gate, regeneration check, `xcodebuild test` and bundle assertions on Codemagic's macOS M2 workers (500 free minutes/month on a personal account), so the suite is not tied to the GitHub macOS runner.
 - `qa/check_ios_project.py` parses the generated `project.pbxproj` and fails on unresolved references, a missing `PRODUCT_NAME` (which makes Xcode emit an unnamed `.app`), absent resource membership, a broken `TEST_HOST`, stale scheme blueprints, a non-opaque or non-1024px icon, a wrong privacy manifest, or a committed project or scheme that differs from the generator. Run it after any `create_project.py` change.
 - The resources phase includes `Assets.xcassets` (opaque 1024px Ellie icon) and `PrivacyInfo.xcprivacy` (UserDefaults CA92.1). Icon artwork sign-off and distribution validation remain pending.
 - `DiplomaQuest/Resources/Info.plist` sets only `NSAllowsLocalNetworking`; there is no `NSAllowsArbitraryLoads`.
