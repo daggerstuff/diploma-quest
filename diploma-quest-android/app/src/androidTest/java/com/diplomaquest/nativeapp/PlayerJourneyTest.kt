@@ -136,10 +136,6 @@ class PlayerJourneyTest {
             setFontScale(fontScale)
             HttpsURLConnection.setDefaultSSLSocketFactory(HandshakeCertificates.Builder().addTrustedCertificate(cert.certificate).build().sslSocketFactory())
             QuestApi(context).configure(server.url("/").toString())
-            if (fontScale == 1f && android.os.Build.VERSION.SDK_INT >= 33) {
-                context.getSharedPreferences("dq_updates", 0).edit().remove("notification_prompted").commit()
-                android.os.ParcelFileDescriptor.AutoCloseInputStream(InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand("pm revoke ${context.packageName} android.permission.POST_NOTIFICATIONS")).use { it.readBytes() }
-            }
             activity = ActivityScenario.launch(MainActivity::class.java)
             activity.onActivity { org.junit.Assert.assertEquals(fontScale, it.resources.configuration.fontScale, 0.05f) }
             waitText("Have an invitation? Register")
@@ -158,13 +154,6 @@ class PlayerJourneyTest {
                 waitText(title)
             }
             clickEnabled("Begin my quest")
-            if (fontScale == 1f && android.os.Build.VERSION.SDK_INT >= 33) {
-                val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
-                ui.waitUntil(15_000) { automation.rootInActiveWindow?.findAccessibilityNodeInfosByText("Allow")?.isNotEmpty() == true }
-                val allow = automation.rootInActiveWindow.findAccessibilityNodeInfosByText("Allow").first { it.isClickable }
-                allow.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK)
-                ui.waitUntil(15_000) { context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED }
-            }
             waitText("COMMAND CENTER"); ui.waitUntil(15_000) { onboarded }; dismissNotice()
             if (fontScale == 1f) { waitText("Update next-test is ready"); ui.onNodeWithText("Download update").assertExists() }
             scrollToText("First clue from Ellie")

@@ -1,6 +1,8 @@
 package com.diplomaquest.nativeapp
 
 import android.app.NotificationManager
+import androidx.test.core.app.ActivityScenario
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.work.ListenableWorker
@@ -8,17 +10,74 @@ import androidx.work.testing.TestListenableWorkerBuilder
 import kotlinx.coroutines.runBlocking
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.Dispatcher
+import okhttp3.mockwebserver.RecordedRequest
 import okhttp3.tls.HandshakeCertificates
 import okhttp3.tls.HeldCertificate
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
+import org.junit.Rule
+import org.junit.FixMethodOrder
+import org.junit.runners.MethodSorters
 import org.junit.runner.RunWith
 import javax.net.ssl.HttpsURLConnection
 
 @RunWith(AndroidJUnit4::class)
+@FixMethodOrder(MethodSorters.NAME_ASCENDING)
 class AppUpdatesTest {
-    @Test fun verifiedOriginVersionsAndNotificationDeduplication() = runBlocking {
+    @get:Rule val ui = createEmptyComposeRule()
+
+    @Test fun aAutomaticNotificationPromptOnAuthenticatedLaunch() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val context = instrumentation.targetContext
+        val config = context.getSharedPreferences("dq_config", 0)
+        val priorServer = config.getString("server", null)
+        val updates = context.getSharedPreferences("dq_updates", 0)
+        val priorPrompted = updates.getBoolean("notification_prompted", false)
+        val tls = HttpsURLConnection.getDefaultSSLSocketFactory()
+        val cert = HeldCertificate.Builder().commonName("localhost").addSubjectAlternativeName("localhost").build()
+        val server = MockWebServer()
+        server.useHttps(HandshakeCertificates.Builder().heldCertificate(cert).build().sslSocketFactory(), false)
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                val state = if (request.path == "/api/bootstrap") JSONObject()
+                    .put("initialized", true).put("authenticated", true).put("onboardingComplete", true)
+                    .put("user", JSONObject().put("role", "player"))
+                    .put("player", JSONObject().put("name", "Test Player").put("coins", 0).put("xp", 0))
+                    else JSONObject().put("available", false).put("eligible", false)
+                return MockResponse().setBody(state.toString()).setHeader("Content-Type", "application/json")
+            }
+        }
+        server.start()
+        var activity: ActivityScenario<MainActivity>? = null
+        try {
+            HttpsURLConnection.setDefaultSSLSocketFactory(HandshakeCertificates.Builder().addTrustedCertificate(cert.certificate).build().sslSocketFactory())
+            QuestApi(context).configure(server.url("/").toString())
+            updates.edit().remove("notification_prompted").commit()
+            if (android.os.Build.VERSION.SDK_INT >= 33) assertEquals(android.content.pm.PackageManager.PERMISSION_DENIED, context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS))
+            activity = ActivityScenario.launch(MainActivity::class.java)
+            if (android.os.Build.VERSION.SDK_INT >= 33) {
+                val automation = instrumentation.uiAutomation
+                ui.waitUntil(15_000) { automation.rootInActiveWindow?.findAccessibilityNodeInfosByText("Allow")?.any { it.isClickable && it.text?.toString() == "Allow" } == true }
+                automation.rootInActiveWindow.findAccessibilityNodeInfosByText("Allow").first { it.isClickable && it.text?.toString() == "Allow" }
+                    .performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK)
+                ui.waitUntil(15_000) { context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED }
+                activity.recreate()
+                ui.waitForIdle()
+                assertTrue(updates.getBoolean("notification_prompted", false))
+            }
+        } finally {
+            activity?.close()
+            androidx.work.WorkManager.getInstance(context).cancelUniqueWork("dq-app-updates").result.get(10, java.util.concurrent.TimeUnit.SECONDS)
+            updates.edit().putBoolean("notification_prompted", priorPrompted).commit()
+            if (priorServer == null) config.edit().remove("server").commit() else config.edit().putString("server", priorServer).commit()
+            HttpsURLConnection.setDefaultSSLSocketFactory(tls)
+            server.shutdown()
+        }
+    }
+
+    @Test fun bVerifiedOriginVersionsAndNotificationDeduplication() = runBlocking {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.targetContext
         val config = context.getSharedPreferences("dq_config", 0)
