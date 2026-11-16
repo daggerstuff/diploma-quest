@@ -99,6 +99,7 @@ test('event authorization, persistence, preview isolation and annual replay', as
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM birthday_gift_claims').get().n,1);
   assert.equal((await request('bootstrap')).body.claims.filter(c=>c.reward_id==='birthday-wish-2026').length,1);
   assert.equal((await request('birthday/wish','master',{wish:'A different present'})).status,403);
+  assert.equal((await request('fulfill','master',{id:gift.id})).status,409,'the voucher cannot be closed before Tay chooses her wish');
   for(const wish of ['', '   ', 'a'.repeat(501), 12])assert.equal((await request('birthday/wish','player',{wish})).status,400);
   assert.equal((await request('birthday/wish','player',{wish:'  A day at the beach  '})).status,200);
   assert.equal((await request('bootstrap','master')).body.claims.find(c=>c.id===gift.id).birthday_wish,'A day at the beach');
