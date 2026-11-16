@@ -258,6 +258,8 @@ class MainActivity : ComponentActivity() {
     val xp = player.int("xp")
     val coins = player.int("coins")
     val credits = player?.optDouble("credits", 0.0) ?: 0.0
+    val hints = vm.birthday.optJSONArray("hints")
+    var hintIndex by rememberSaveable { mutableIntStateOf(0) }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         item { Header("COMMAND CENTER", "Your next chapter starts here.") }
         item {
@@ -277,6 +279,15 @@ class MainActivity : ComponentActivity() {
             Box(Modifier.weight(1f)) { StatCard("WALLET", "$coins", "coins") }
             Box(Modifier.weight(1f)) { StatCard("CREDITS", "$credits", "of 24 verified") }
         } }
+        if (!vm.master && vm.state.optBoolean("onboardingComplete") && hints != null && hints.length() > 0) {
+            item {
+                QuestCard {
+                    Text("A THOUGHT FROM ELLIE", color = gold, fontWeight = FontWeight.Black)
+                    Text(hints.optString(hintIndex % hints.length()), modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                    TextButton(onClick = { hintIndex = (hintIndex + 1) % hints.length() }) { Text("Another thought from Ellie") }
+                }
+            }
+        }
         item { QuestCard { Text("MISSION BRIEF", color = gold, fontWeight = FontWeight.Black); Text("Finish 4 focused sessions on different days to unlock the weekly Mystery Vault."); Text("Finished sessions and module practice also load Ellie's fortune machine with spins on the Quest Board.", color = muted); Text("Practice in your course worlds. Academic credits require reviewed evidence from USCI.", color = muted) } }
         item { TextButton(onClick = { vm.execute("logout", message = "Signed out") }) { Text("Sign out") } }
     }
