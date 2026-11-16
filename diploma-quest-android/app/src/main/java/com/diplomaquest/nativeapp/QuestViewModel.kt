@@ -118,6 +118,35 @@ class QuestViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
     fun clearToast() { toast = "" }
+    // Ellie's fortune machine: spins, reel results and raid digs all stay server-owned.
+    var lastSpin by androidx.compose.runtime.mutableStateOf<JSONObject?>(null)
+        private set
+    var lastDig by androidx.compose.runtime.mutableStateOf<JSONObject?>(null)
+        private set
+    val casino get() = state.optJSONObject("casino") ?: JSONObject()
+    fun spinSlots() {
+        viewModelScope.launch {
+            if (working) return@launch
+            working = true; error = ""
+            try { lastSpin = api.action("casino/spin"); api.call("bootstrap") }
+            catch (e: Exception) { error = e.message ?: "Spin failed" }
+            finally { working = false }
+        }
+    }
+    fun digSpot(hole: Int) {
+        viewModelScope.launch {
+            if (working) return@launch
+            working = true; error = ""
+            try { lastDig = api.action("casino/dig", payload("hole" to hole)); api.call("bootstrap") }
+            catch (e: Exception) { error = e.message ?: "Dig failed" }
+            finally { working = false }
+        }
+    }
+    fun clearDig() { lastDig = null }
+    // Ellie's how-to plays once per app session when the Quest Board opens the machine.
+    var slotsHowToSeen by androidx.compose.runtime.mutableStateOf(false)
+        private set
+    fun markSlotsHowToSeen() { slotsHowToSeen = true }
     fun changeServer(url: String) { runOperation({ api.configure(url); api.call("bootstrap") }, "Server connected") }
     fun refresh() = runOperation({ api.call("bootstrap") })
     fun execute(path: String, payload: JSONObject = JSONObject(), message: String = "Saved") {

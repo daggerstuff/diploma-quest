@@ -6,7 +6,8 @@ Primary native client: single-activity Jetpack Compose, no WebView, speaking to 
 ## WHERE TO LOOK
 | Task | Location | Notes |
 |------|----------|-------|
-| App entry + tab screens | `app/src/main/java/com/diplomaquest/nativeapp/MainActivity.kt` | 536 lines; 6 tabs (5 for players) + configure/login |
+| App entry + tab screens | `app/src/main/java/com/diplomaquest/nativeapp/MainActivity.kt` | 6 tabs (5 for players) + configure/login; the Quest Board hosts Ellie's fortune machine |
+| Slot mini game | `app/src/main/java/com/diplomaquest/nativeapp/SlotsScreen.kt` | Coin Master-style reels/raids embedded in the Quests tab; server owns all outcomes |
 | State and actions | `app/src/main/java/com/diplomaquest/nativeapp/QuestViewModel.kt` | Compose `mutableStateOf`, `viewModelScope`, `working` guard |
 | HTTP, cookies, upload | `app/src/main/java/com/diplomaquest/nativeapp/QuestApi.kt` | `HttpURLConnection`, manual `Set-Cookie` parsing |
 | Encrypted session | `app/src/main/java/com/diplomaquest/nativeapp/SecureSessionStore.kt` | AES-GCM key in AndroidKeyStore |
@@ -25,6 +26,7 @@ Primary native client: single-activity Jetpack Compose, no WebView, speaking to 
 - JSON via `org.json` (`JSONObject`/`JSONArray`), not kotlinx.serialization/Retrofit/Moshi.
 - No DI: `QuestApi` is constructed inside the ViewModel; `JSONObject` is used as Compose state.
 - Mutations: `api.action(...)` then `api.call("bootstrap")` to replace the whole state.
+- Slot spins and raid digs follow the same rule: `vm.spinSlots()`/`vm.digSpot(n)` post to `/api/casino/*`, keep the result in `vm.lastSpin`/`vm.lastDig` for the UI, then re-fetch bootstrap. Never compute reel or coin results client-side.
 - Server URL must be an HTTPS origin only (no path/query/userinfo/fragment); default `https://quest.pixelthis.app/`.
 - Shared UI primitives are file-level: `QuestCard`, `StatCard`, `Header`, `EllieMascot`. Colors are duplicated per file.
 - JVM unit tests live in `app/src/test/` (`WorldMappingTest`); instrumentation transport tests use MockWebServer + okhttp-tls.

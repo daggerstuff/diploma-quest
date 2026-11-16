@@ -277,7 +277,7 @@ class MainActivity : ComponentActivity() {
             Box(Modifier.weight(1f)) { StatCard("WALLET", "$coins", "coins") }
             Box(Modifier.weight(1f)) { StatCard("CREDITS", "$credits", "of 24 verified") }
         } }
-        item { QuestCard { Text("MISSION BRIEF", color = gold, fontWeight = FontWeight.Black); Text("Finish 4 focused sessions on different days to unlock the weekly Mystery Vault."); Text("Practice in your course worlds. Academic credits require reviewed evidence from USCI.", color = muted) } }
+        item { QuestCard { Text("MISSION BRIEF", color = gold, fontWeight = FontWeight.Black); Text("Finish 4 focused sessions on different days to unlock the weekly Mystery Vault."); Text("Finished sessions and module practice also load Ellie's fortune machine with spins on the Quest Board.", color = muted); Text("Practice in your course worlds. Academic credits require reviewed evidence from USCI.", color = muted) } }
         item { TextButton(onClick = { vm.execute("logout", message = "Signed out") }) { Text("Sign out") } }
     }
 }
@@ -383,6 +383,7 @@ class MainActivity : ComponentActivity() {
                 Text("Session rewards are self-reported; official school credit requires separate evidence review.", color = muted, fontSize = 12.sp)
             }
         }
+        item { SlotsSection(vm) }
         item {
             QuestCard {
                 Text("WEEKLY MYSTERY VAULT", color = gold, fontWeight = FontWeight.Black)
