@@ -114,7 +114,7 @@ struct QuestsView: View {
                             ActionButton(title: "Attempt vault unlock", symbol: "sparkles") {
                                 Task {
                                     do { let result = try await api.weekly(); showResult = "\(result.prize) · +\(result.xp) XP" }
-                                    catch { error = error.localizedDescription }
+                                    catch let failure { error = failure.localizedDescription }
                                 }
                             }
                         }
@@ -136,7 +136,7 @@ struct QuestsView: View {
             }.questCanvas()
                 .confirmationDialog("Did you complete 25 focused minutes of studying?", isPresented: $confirmFocus) {
                     Button("Yes, record session") {
-                        Task { do { let result = try await api.focus(); showResult = "+\(result.xp) XP · +\(result.coins) coins" } catch { error = error.localizedDescription } }
+                        Task { do { let result = try await api.focus(); showResult = "+\(result.xp) XP · +\(result.coins) coins" } catch let failure { error = failure.localizedDescription } }
                     }
                 }
                 .alert("Quest complete", isPresented: Binding(get: { showResult != nil }, set: { if !$0 { showResult = nil } })) {
@@ -191,7 +191,7 @@ struct RewardsView: View {
                     Button("Confirm redemption") {
                         guard let reward = selectedReward else { return }
                         selectedReward = nil
-                        Task { do { try await api.submit("redeem", ["id": reward.id]) } catch { error = error.localizedDescription } }
+                        Task { do { try await api.submit("redeem", ["id": reward.id]) } catch let failure { error = failure.localizedDescription } }
                     }
                 } message: { Text("Your coins will be debited. The Game Master will mark the reward delivered.") }
                 .alert("Redemption failed", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) { Button("OK") { error = nil } } message: { Text(error ?? "") }
