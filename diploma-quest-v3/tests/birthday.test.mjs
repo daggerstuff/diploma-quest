@@ -15,7 +15,11 @@ test('birthday window uses New York midnight, independent of host timezone', () 
     ['2026-11-17T04:59:59.999Z',true],
     ['2026-11-17T05:00:00Z',false],
     ['2026-11-17T17:00:00Z',false]
-  ]) assert.equal(birthdayStatus({instant:new Date(instant)}).eligible,eligible,instant);
+  ]) {
+    const status=birthdayStatus({instant:new Date(instant)});
+    assert.equal(status.eligible,eligible,instant);
+    assert.equal(Boolean(status.hints?.length),instant >= '2026-11-16T05:00:00Z',`hint availability at ${instant}`);
+  }
   const nextYear=birthdayStatus({instant:new Date('2027-11-16T17:00:00Z')});
   assert.equal(nextYear.firstReveal,false);
   assert.equal(nextYear.eventId,'tailer-2027');
@@ -52,6 +56,8 @@ test('event authorization, persistence, preview isolation and annual replay', as
   t.mock.timers.setTime(new Date('2026-11-16T05:00:00Z').getTime());
   const event=(await request('birthday')).body;
   assert.equal(event.eligible,true); assert.equal(event.shouldShow,true);
+  assert.equal(event.hints.length,3);
+  assert.deepEqual((await request('bootstrap')).body.birthday.hints,event.hints);
   assert.equal((await request('bootstrap')).body.birthday.eventId,'tailer-2026');
   assert.deepEqual((await request('birthday','master')).body,{eligible:false});
   assert.equal((await request('birthday/viewed','master',{eventId:event.eventId})).status,403);
@@ -69,7 +75,7 @@ test('event authorization, persistence, preview isolation and annual replay', as
   await request('admin/birthday-preview','master');
   assert.deepEqual((await request('birthday')).body,dismissed,'preview cannot alter live dismissal');
   t.mock.timers.setTime(new Date('2026-11-17T05:00:00Z').getTime());
-  assert.deepEqual((await request('birthday')).body,{eligible:false});
+  assert.deepEqual((await request('birthday')).body,{eligible:false,hints:event.hints},'clues remain available after the birthday');
   assert.equal((await request('birthday/dismiss','player',{eventId:event.eventId})).status,409);
   t.mock.timers.setTime(new Date('2027-11-16T17:00:00Z').getTime());
   await request('login','player',{username:'tailer',password:'test-password-1234'});

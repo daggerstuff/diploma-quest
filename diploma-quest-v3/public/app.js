@@ -43,7 +43,7 @@ async function api(url,payload){const r=await fetch('/api/'+url,{method:payload=
 async function action(url,payload,done){try{const r=await api(url,payload);await refresh();if(done)done(r);else notify('Saved successfully');return r}catch(e){notify(e.message);return null}}
 const birthday = createBirthdayController({api,app,overlay,onStatus:status=>{if(model)model.birthday=status}});
 function syncBirthday(){birthday.update(model?.birthday,model?.user?.role==='player'&&model.onboardingComplete&&!introReplay&&!pickAvatar,model?.user?.role==='master')}
-async function checkBirthday(){if(!model?.authenticated)return;const revision=birthday.revision;try{const status=await api('birthday');if(revision===birthday.revision){model.birthday=status;syncBirthday()}}catch{if(revision===birthday.revision){model.birthday={eligible:false};syncBirthday()}}}
+async function checkBirthday(){if(!model?.authenticated)return;const revision=birthday.revision;try{const status=await api('birthday');if(revision===birthday.revision){const hintsChanged=JSON.stringify(model.birthday?.hints)!==JSON.stringify(status.hints);model.birthday=status;if(hintsChanged)render();else syncBirthday()}}catch{if(revision===birthday.revision){model.birthday={eligible:false};syncBirthday()}}}
 setInterval(checkBirthday,30000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkBirthday()});
 window.addEventListener('focus',checkBirthday);
@@ -66,7 +66,7 @@ const PAGE_SCENES={
 function top(){
  const p=model.player;
  return `<div class="dq-topbar">
-    <div class="dq-player">${p?`<span class="dq-avatar">${avatarSvg(p.avatar)}</span><span>${esc(p.name)}</span>`:'<span>Awaiting an adventurer</span>'}</div>
+    <div class="dq-player">${p?`<button type="button" class="dq-avatar" data-egg aria-label="Your hero portrait">${avatarSvg(p.avatar)}</button><span>${esc(p.name)}</span>`:'<span>Awaiting an adventurer</span>'}</div>
     <span class="dq-level">✦ ${p?`Level ${level(p.xp)} · Hero in Training`:'The Next Chapter'} ✦</span>
     <div class="dq-hud-actions">
       <span class="tag">${icon('coin')} ${p?.coins??0} coins</span>
@@ -90,11 +90,14 @@ function ellieGuide(message, {title='Ellie',variant='',mood='welcome',showHint=f
     </div>
   </div>`;
 }
+let ellieHintIndex=0;
+function availableEllieHints(){return model?.user?.role==='player'&&model.onboardingComplete?model.birthday?.hints||[]:[]}
 function commandCenterScene(p) {
+  const hints=availableEllieHints();
   return `<section class="dq-command-scene" aria-labelledby="dq-command-title">
     <div class="dq-command-scenery" aria-hidden="true"><div class="dq-scenery-depth dq-depth-far"></div><div class="dq-scenery-depth dq-depth-near"></div><div class="dq-lantern-glow"></div><div class="dq-scene-dust dq-scene-dust-a"></div><div class="dq-scene-dust dq-scene-dust-b"></div></div>
     <div class="dq-command-heading"><span>DIPLOMA QUEST</span><h1 id="dq-command-title">Command Center</h1></div>
-    ${ellieGuide(`Welcome back, ${p.name}! Every chapter begins with one lesson. Ready for your next adventure?`,{variant:'dq-command-ellie',mood:'welcome',showHint:true})}
+    ${ellieGuide(hints.length?hints[ellieHintIndex%hints.length]:`Welcome back, ${p.name}! Every chapter begins with one lesson. Ready for your next adventure?`,{variant:'dq-command-ellie',mood:'welcome',showHint:true})}
     <button type="button" class="dq-command-primary" data-nav="quests" aria-label="Start Study Session">
        <span class="dq-command-primary-icon" aria-hidden="true">${icon('scroll')}</span><span>Start Study Session<small>Continue your adventure</small></span><span class="dq-command-arrow" aria-hidden="true">→</span>
     </button>
@@ -277,6 +280,8 @@ if(b.dataset.ellieEncourage!==undefined){
 if(b.dataset.ellieTip!==undefined){
   const guide=b.closest('.dq-ellie-guide');
   if(guide){const message=guide.querySelector('.dq-ellie-dialogue p');
+    const hints=availableEllieHints();
+    if(hints.length){ellieHintIndex=(ellieHintIndex+1)%hints.length;if(message)message.textContent=hints[ellieHintIndex];guide.dataset.ellieState='thinking';return;}
     if(message)message.textContent='Pick one lesson. Study for 25 minutes. Then record your session here. Small steps add up!';
     guide.dataset.ellieState='thinking';b.textContent='Encourage me ✦';b.setAttribute('aria-label','Encourage me');b.removeAttribute('data-ellie-tip');b.setAttribute('data-ellie-encourage','');
   }return;

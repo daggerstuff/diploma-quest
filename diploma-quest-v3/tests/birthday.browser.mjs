@@ -51,9 +51,19 @@ try {
     assert.equal(overlaps,false,'Birthday copy does not overlap its action');
     assert.equal(await page.locator('#app').evaluate(el=>el.inert),true);
     assert.ok(await dialog.evaluate(el=>el.getBoundingClientRect().right<=innerWidth));
-    await page.screenshot({path:`/tmp/dq-birthday-${viewport.width}.png`});
+    await page.screenshot({path:join(tmpdir(),`dq-birthday-${process.pid}-${viewport.width}.png`)});
     await page.reload(); await dialog.waitFor();
     await dialog.getByRole('button',{name:'Continue my adventure'}).click(); await dialog.waitFor({state:'detached'});
+    const hints=(await request('birthday','player')).hints;
+    await page.getByText(hints[0],{exact:true}).waitFor();
+    await page.getByRole('button',{name:'Ask Ellie for a study tip'}).click();
+    await page.getByText(hints[1],{exact:true}).waitFor();
+    const portrait=page.getByRole('button',{name:'Your hero portrait'});
+    for(let tap=0;tap<6;tap++)await portrait.click();
+    assert.equal(await page.getByRole('dialog',{name:'I love you, Tailer'}).count(),0);
+    await portrait.click();
+    await page.getByRole('dialog',{name:'I love you, Tailer'}).waitFor();
+    await page.getByRole('button',{name:'Continue adventure',exact:true}).click();
     await page.locator('[data-nav=quests]').first().click();
     await page.getByRole('heading',{name:'Quest Board'}).waitFor();
     assert.equal(await dialog.count(),0,'navigation cannot reopen a dismissed event');
@@ -65,6 +75,7 @@ try {
     mock.timers.setTime(new Date('2026-11-17T05:00:00Z').getTime());await resync(page);
     await page.waitForFunction(()=>!document.querySelector('[data-event-slot] button'));
     assert.equal(await dialog.count(),0);
+    assert.ok(await page.locator('.dq-command-ellie .dq-ellie-dialogue p').isVisible(),'Ellie keeps sharing clues after the birthday');
     assert.deepEqual(errors,[]);await context.close();
   }
   mock.timers.setTime(new Date('2026-11-15T17:00:00Z').getTime());
