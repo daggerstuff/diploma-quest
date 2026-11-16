@@ -13,7 +13,7 @@ SwiftUI test client for the v3 API; not the primary client. iOS 17+, Xcode 16. E
 | Auth/settings/quests/rewards | `DiplomaQuest/Views/MoreViews.swift` | sign-in, server URL, focus, shop |
 | Records + Game Master | `DiplomaQuest/Views/RecordsAndMaster.swift` | evidence preview, review, funding |
 | Theme/components | `DiplomaQuest/Views/Theme.swift` | `QuestTheme`, `QuestPanel`, `.questCanvas()` |
-| Project generator | `create_project.py` | rewrites `DiplomaQuest.xcodeproj/project.pbxproj` from globbed Swift files |
+| Project generator | `create_project.py` | rewrites `project.pbxproj` and the shared scheme from globbed Swift files |
 | Release | `release/archive.sh`, `release/TESTFLIGHT.md` | xcodebuild archive + TestFlight checklist |
 
 ## CONVENTIONS
@@ -28,7 +28,7 @@ SwiftUI test client for the v3 API; not the primary client. iOS 17+, Xcode 16. E
 - Do not expose the prototype server publicly; do not point a device at a plain-HTTP endpoint.
 - Do not ship the committed `com.diplomaquest.app` identifier for device builds; replace it with a team-owned ID.
 - Never commit certificates or signing material.
-- Edit `create_project.py` for build changes, then regenerate the committed project. It retains app resources and the XCTest target; keep the shared scheme target IDs in sync. The default ID remains `com.diplomaquest.app`.
+- Edit `create_project.py` for build changes, then regenerate the committed project. It emits both `project.pbxproj` and the shared `DiplomaQuest.xcscheme` (BuildAction, TestAction, launch/profile), so target IDs and the test action cannot drift; `qa/check_ios_project.py` fails if either file differs from the generator. The default ID remains `com.diplomaquest.app`.
 - Keep evidence approval disabled until the file has been inspected; do not bypass that gate.
 
 ## COMMANDS
@@ -37,14 +37,14 @@ SwiftUI test client for the v3 API; not the primary client. iOS 17+, Xcode 16. E
 python3 qa/check_ios_project.py            # references, PRODUCT_NAME, resources, test host, scheme, icon, manifest, idempotence
 
 # macOS only
-python3 create_project.py                  # regenerate project.pbxproj
+python3 create_project.py                  # regenerate project.pbxproj and the shared scheme
 open DiplomaQuest.xcodeproj                # Xcode 16, iOS 17+ simulator
 DEVELOPMENT_TEAM=... BUNDLE_ID=... release/archive.sh
 ```
 
 ## NOTES
 - `DiplomaQuestTests` covers bootstrap decoding and `QuestAPI.apiURL` origin rules. `.github/workflows/ios.yml` runs an unsigned simulator build/test on macOS; local structural validation does not establish an Xcode pass.
-- `qa/check_ios_project.py` parses the generated `project.pbxproj` and fails on unresolved references, a missing `PRODUCT_NAME` (which makes Xcode emit an unnamed `.app`), absent resource membership, a broken `TEST_HOST`, stale scheme blueprints, a non-opaque or non-1024px icon, a wrong privacy manifest, or a committed project that differs from the generator. Run it after any `create_project.py` change.
+- `qa/check_ios_project.py` parses the generated `project.pbxproj` and fails on unresolved references, a missing `PRODUCT_NAME` (which makes Xcode emit an unnamed `.app`), absent resource membership, a broken `TEST_HOST`, stale scheme blueprints, a non-opaque or non-1024px icon, a wrong privacy manifest, or a committed project or scheme that differs from the generator. Run it after any `create_project.py` change.
 - The resources phase includes `Assets.xcassets` (opaque 1024px Ellie icon) and `PrivacyInfo.xcprivacy` (UserDefaults CA92.1). Icon artwork sign-off and distribution validation remain pending.
 - `DiplomaQuest/Resources/Info.plist` sets only `NSAllowsLocalNetworking`; there is no `NSAllowsArbitraryLoads`.
 - Easter egg: seven quick taps on the dashboard avatar reveal the hidden birthday message.
