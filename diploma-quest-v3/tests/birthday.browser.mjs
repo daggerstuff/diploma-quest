@@ -87,6 +87,14 @@ try {
     assert.equal(await page.getByRole('textbox',{name:'What is your birthday wish?'}).inputValue(),chosenWish);
     await page.locator('[data-nav=quests]').first().click();
     await page.getByRole('heading',{name:'Quest Board'}).waitFor();
+    assert.ok(await page.getByText(hints[0],{exact:true}).isVisible(),'Clues remain visible in the Quest Board header after reload');
+    await page.getByRole('button',{name:'Ask Ellie for a study tip'}).click();
+    await page.getByText(hints[1],{exact:true}).waitFor();
+    await page.route('**/api/birthday',route=>route.fulfill({status:503,contentType:'application/json',body:'{"error":"Temporary outage"}'}));
+    await resync(page);
+    await page.locator('[data-nav=map]').first().click();
+    assert.ok(await page.getByText(hints[1],{exact:true}).isVisible(),'A failed background refresh keeps previously fetched clues');
+    await page.unroute('**/api/birthday');
     assert.equal(await dialog.count(),0,'navigation cannot reopen a dismissed event');
     await page.locator('[data-nav=dashboard]').first().click();
     await page.reload(); await page.getByRole('heading',{name:'Command Center'}).waitFor();

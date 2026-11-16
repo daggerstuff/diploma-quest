@@ -43,7 +43,7 @@ async function api(url,payload){const r=await fetch('/api/'+url,{method:payload=
 async function action(url,payload,done){try{const r=await api(url,payload);await refresh();if(done)done(r);else notify('Saved successfully');return r}catch(e){notify(e.message);return null}}
 const birthday = createBirthdayController({api,app,overlay,onStatus:status=>{if(model)model.birthday=status}});
 function syncBirthday(){birthday.update(model?.birthday,model?.user?.role==='player'&&model.onboardingComplete&&!introReplay&&!pickAvatar,model?.user?.role==='master')}
-async function checkBirthday(){if(!model?.authenticated)return;const revision=birthday.revision;try{const status=await api('birthday');if(revision===birthday.revision){const hintsChanged=JSON.stringify(model.birthday?.hints)!==JSON.stringify(status.hints);model.birthday=status;if(hintsChanged)render();else syncBirthday()}}catch{if(revision===birthday.revision){model.birthday={eligible:false};syncBirthday()}}}
+async function checkBirthday(){if(!model?.authenticated)return;const revision=birthday.revision;try{const status=await api('birthday');if(revision===birthday.revision){const hintsChanged=JSON.stringify(model.birthday?.hints)!==JSON.stringify(status.hints);model.birthday=status;if(hintsChanged)render();else syncBirthday()}}catch{if(revision===birthday.revision){model.birthday={eligible:false,hints:model.birthday?.hints};syncBirthday()}}}
 setInterval(checkBirthday,30000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkBirthday()});
 window.addEventListener('focus',checkBirthday);
@@ -106,13 +106,14 @@ function commandCenterScene(p) {
 function sceneHeader(){
  const current=PAGE_SCENES[screen]||PAGE_SCENES.dashboard;
  if(screen==='dashboard'&&model.player)return commandCenterScene(model.player);
+ const hints=availableEllieHints();
  const mood=({quests:'guide',map:'thinking',shop:'encourage',import:'thinking',profile:'welcome',master:'guide',users:'thinking'})[screen]||'welcome';
  return `<section class="dq-scene dq-scene-${current.visual}" aria-label="${esc(current.title)}">
    <div class="dq-scene-world" aria-hidden="true"></div>
    <div class="dq-scene-content">
      <span class="dq-scene-eyebrow">${esc(current.eyebrow)}</span>
      <h1>${esc(current.title)}</h1>
-     ${ellieGuide(current.hint,{variant:'dq-scene-ellie',mood})}
+     ${ellieGuide(hints.length?hints[ellieHintIndex%hints.length]:current.hint,{variant:'dq-scene-ellie',mood:hints.length?'thinking':mood,showHint:hints.length>0})}
    </div>
  </section>`;
 }
