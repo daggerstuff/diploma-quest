@@ -56,6 +56,7 @@ Refs = files containing the symbol (no LSP configured for this repo).
 - iOS: `@MainActor` `ObservableObject`; `AppState` mirrors `/api/bootstrap`; snake_case JSON properties kept verbatim.
 - Native clients persist only the server URL; session state lives in the cookie (Android additionally encrypts it at rest).
 - Ellie WebP bytes must be identical between `diploma-quest-v3/public/art/` and `diploma-quest-android/app/src/main/res/drawable-nodpi/`; the QA script enforces it.
+- App icons are generated, never hand-drawn: `diploma-quest-android/qa/build_icons.py` derives the Android adaptive layers and the web `favicon.png`/`apple-touch-icon.png` from the iOS master `diploma-quest-ios/DiplomaQuest/Resources/Assets.xcassets/AppIcon.appiconset/AppIcon.png`. Rerun it after changing the master.
 
 ## ANTI-PATTERNS (THIS PROJECT)
 - NEVER expose the API on prototype security alone. HTTPS + `DQ_SECURE_COOKIE=1` before any remote client.

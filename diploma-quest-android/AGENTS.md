@@ -12,7 +12,8 @@ Primary native client: single-activity Jetpack Compose, no WebView, speaking to 
 | Encrypted session | `app/src/main/java/com/diplomaquest/nativeapp/SecureSessionStore.kt` | AES-GCM key in AndroidKeyStore |
 | Pre-login landing | `app/src/main/java/com/diplomaquest/nativeapp/GiftLanding.kt` | reads `app/src/main/assets/curriculum.json` |
 | Birthday UI | `app/src/main/java/com/diplomaquest/nativeapp/BirthdayScreen.kt` | `firstReveal` vs Game Master `preview` |
-| Static QA gate | `qa/check_android_sources.py` | 15 string/asset contracts |
+| Static QA gate | `qa/check_android_sources.py` | 19 string/asset contracts, including the launcher icon |
+| Launcher icon builder | `qa/build_icons.py` | derives adaptive layers and web icons from the iOS master |
 | Build config | `app/build.gradle.kts` | SDK 37/37/26, AGP 9.5.1, Kotlin 2.4.21, versionCode 7, versionName 0.3.4 (prepared; signing now runs on GCP after exact-commit verification) |
 | World mapping | `app/src/main/java/com/diplomaquest/nativeapp/Worlds.kt` | single course-ID to world index; unmatched falls back to Wildcard |
 | Instrumentation tests | `app/src/androidTest/java/com/diplomaquest/nativeapp/` | 6 classes; JVM unit tests live in `app/src/test/` |
@@ -40,6 +41,7 @@ Primary native client: single-activity Jetpack Compose, no WebView, speaking to 
 ## COMMANDS
 ```bash
 python3 qa/check_android_sources.py
+python3 qa/build_icons.py [--preview DIR]    # regenerate launcher and web icons
 gradle --no-daemon :app:testDebugUnitTest :app:assembleDebug
 gradle :app:connectedDebugAndroidTest      # emulator/device
 # no wrapper JAR/scripts committed; use Android Studio Gradle or CI setup-gradle 9.9.1
@@ -47,6 +49,7 @@ gradle :app:connectedDebugAndroidTest      # emulator/device
 
 ## NOTES
 - QA compares the six Ellie WebPs byte-for-byte with `diploma-quest-v3/public/art/` and validates RIFF lengths; regenerate both sides together.
+- The launcher icon is generated, not hand-drawn: `qa/build_icons.py` keys Ellie off the flat navy panel of `diploma-quest-ios/.../AppIcon.png` (the approved master), writes `mipmap-anydpi-v26/ic_launcher{,_round}.xml` with an amber `#FFC259` background plus foreground and monochrome layers, and emits `favicon.png` (32px, Ellie's head) and `apple-touch-icon.png` (180px, the framed master) for the web. Rerun it after any master change; the output is deterministic.
 - `app/src/main/assets/curriculum.json` currently matches `diploma-quest-v3/curriculum.json`; re-copy after curriculum edits.
 - CI: root `.github/workflows/android-debug.yml` runs the QA script and `assembleDebug`; `.github/workflows/android-emulator.yml` runs API 36 hosted compatibility instrumentation; `android-emulator-selfhosted.yml` gates publication on API 35; `current-platform-acceptance.yml` checks API 37 separately; `.github/workflows/android-publish.yml` requires an exact-commit emulator pass.
 - `DEFAULT_SERVER` is preconfigured to production; `configure()` rejects anything non-HTTPS.

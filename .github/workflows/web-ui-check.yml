@@ -64,6 +64,10 @@ jobs:
               content=(base/'art'/asset).read_text()
               assert '<svg' in content and '</svg>' in content
           assert "url('/art/rpg-frame.svg')" in css
+          assert '<link rel="icon" type="image/png" sizes="32x32" href="/favicon.png">' in landing
+          assert '<link rel="apple-touch-icon" href="/apple-touch-icon.png">' in landing
+          assert (base/'favicon.png').read_bytes()[:8] == b'\x89PNG\r\n\x1a\n'
+          assert (base/'apple-touch-icon.png').read_bytes()[:8] == b'\x89PNG\r\n\x1a\n'
           print('Web UI structure verified')
           PY
 
