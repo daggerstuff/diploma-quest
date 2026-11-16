@@ -106,7 +106,9 @@ test('end-to-end authorization, ledger, deduplication, and evidence',async t=>{
   fs.writeFileSync(evPath,evOriginal);
   const proof=await fetch(`${base}/api/evidence/${upload.body.id}/file`,{headers:{Cookie:cookies.master}});
   assert.equal(proof.status,200);assert.match(proof.headers.get('content-type'),/image\/png/);
-  assert.equal((await req('POST','evidence/review',{id:upload.body.id,decision:'accept'})).status,200);
+  const acceptedReview=await req('POST','evidence/review',{id:upload.body.id,decision:'accept'});
+  assert.equal(acceptedReview.status,200);
+  assert.equal(acceptedReview.body.spins,15,'accepted evidence loads fifteen spins');
   assert.equal((await req('POST','evidence/review',{id:upload.body.id,decision:'accept'})).status,409);
   const progress=(await req('GET','state',undefined,'player')).body;assert.equal(progress.player.credits,0.5);assert.equal(progress.player.xp,550);
   assert.equal((await req('POST','milestone',{id:'first'})).status,201);

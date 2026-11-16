@@ -7,7 +7,7 @@ Node 24 server + SQLite ledger + dependency-free vanilla-JS/CSS web client; the 
 | Task | Location | Notes |
 |------|----------|-------|
 | HTTP routing, auth, economy, static | `server.mjs` | `route()`; API chain, then static branches |
-| SQLite schema (15 tables) | `server.mjs` schema block | `node:sqlite` `DatabaseSync`, no migrations |
+| SQLite schema (16 tables) | `server.mjs` schema block | `node:sqlite` `DatabaseSync`, no migrations |
 | Birthday policy | `birthday.mjs` | pure `birthdayStatus()`; injected instant |
 | Web screens | `public/app.js` | `render()` switch on `screen`; `esc()` for HTML |
 | Landing page | `public/landing.html` + `public/landing.js` | external module; CSP blocks inline scripts |
@@ -15,6 +15,7 @@ Node 24 server + SQLite ledger + dependency-free vanilla-JS/CSS web client; the 
 | Intro walkthrough | `public/intro.js` | slides + `renderIntro` |
 | Styles | `public/style.css` | hand-rolled, 1338 lines |
 | Tests | `tests/*.test.mjs` | spawn a real server on a free port |
+| Ellie's Slots | `server.mjs` casino helpers + `/api/casino/*` | free play: self-refilling spins (2 min each, cap 50) and study as the fast lane (focus +10, practice +5, weekly vault +10, accepted course +15); pays from its own 60-coin weekly jackpot allowance, independent of funding |
 | Browser tests | `tests/*.browser.mjs` | need `CHROME_PATH`; not in `npm test` |
 | Curriculum | `curriculum.json` | 28 entries / 170 modules / 24 credits |
 
@@ -48,7 +49,7 @@ CHROME_PATH=/path/to/chrome node tests/command-center.browser.mjs
 ```
 
 ## NOTES
-- Env: `PORT` (3000), `HOST` (127.0.0.1), `DQ_DATA_DIR`, `DQ_SECURE_COOKIE=1`, `DQ_TEST=1` (skip listen).
+- Env: `PORT` (3000), `HOST` (127.0.0.1), `DQ_DATA_DIR`, `DQ_SECURE_COOKIE=1`, `DQ_TEST=1` (skip listen), `DQ_CASINO_TEST=1` (lets integration tests force slot reels/counters via request body; never set in production).
 - Runtime data lives in `data/quest.sqlite` and `data/evidence/` (created at runtime); both are gitignored.
 - The landing page loads `public/landing.js`; any new top-level browser script needs a static-allowlist entry in `server.mjs`.
 - `curriculum.json` is copied to `diploma-quest-android/app/src/main/assets/`; keep the copies identical when editing.

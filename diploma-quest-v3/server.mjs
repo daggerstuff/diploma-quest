@@ -34,6 +34,17 @@ db.exec(`CREATE TABLE IF NOT EXISTS birthday_events(
 user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
 event_id TEXT NOT NULL, viewed_at TEXT NOT NULL, dismissed_at TEXT,
 PRIMARY KEY(user_id,event_id));`);
+db.exec(`CREATE TABLE IF NOT EXISTS casino(
+player_id TEXT PRIMARY KEY REFERENCES players(id),
+spins INTEGER NOT NULL DEFAULT 5,
+synced_at TEXT NOT NULL,
+shields INTEGER NOT NULL DEFAULT 0,
+rival_index INTEGER NOT NULL DEFAULT 0,
+rival_hp INTEGER NOT NULL DEFAULT 3,
+week TEXT NOT NULL DEFAULT '',
+week_coins INTEGER NOT NULL DEFAULT 0,
+raid_loots TEXT NOT NULL DEFAULT '[]',
+raid_mask INTEGER NOT NULL DEFAULT 0);`);
 function birthdayFor(user) {
   if (user.role !== 'player') return {eligible:false};
   const event = birthdayStatus();
@@ -86,8 +97,82 @@ function account(pid){const xp=one('SELECT COALESCE(SUM(xp),0) x FROM activity W
 const milestoneSpent=one("SELECT COALESCE(SUM(amount_cents),0) cents FROM ledger WHERE player_id=? AND kind='milestone'",pid).cents;
 const accepted=all('SELECT course_id FROM official WHERE player_id=?',pid).map(r=>r.course_id);const credits=accepted.reduce((s,id)=>s+(courseMap.get(id)?.credits||0),0);
 return {xp,coins:balance,fundedCents:funded,regularFunded:funding(pid,weekId()),milestoneReserveCents:Math.round(funded*.3)-milestoneSpent,mysteryReserveCents:Math.round(funded*.1)-bonusIssued,verified:accepted,credits};}
+// Ellie's Slots: server-owned Coin Master-style machine. Reels, spins and rival camps are
+// decided here; clients only render. The machine refills itself and pays from its own
+// weekly jackpot allowance — separate from the funded study allowance — so it is always
+// playable and never touches the study economy.
+const CASINO_TEST=process.env.DQ_CASINO_TEST==='1';
+const CASINO_INTERVAL_MS=2*60000,CASINO_CAP=50,CASINO_START=10,CASINO_SHIELD_MAX=3,CASINO_WEEKLY_BONUS=60;
+const CASINO_SYMBOLS=['bag','stack','attack','raid','shield','energy'],CASINO_WEIGHTS=[32,14,17,16,10,11];
+const CASINO_RIVALS=[{name:'Procrastination Station',world:'Wordsmith Citadel',hp:3,vault:6,bonus:25},{name:'Snooze Bunker',world:'Number Forge',hp:4,vault:8,bonus:30},{name:'Deadline Dungeon',world:'Discovery Wilds',hp:5,vault:10,bonus:40},{name:'Cram Café Cartel',world:'History Archives',hp:6,vault:12,bonus:50},{name:'All-Nighter Fortress',world:'Skill Trials',hp:7,vault:14,bonus:65},{name:'Midterm Mansion',world:'Horizon Isles',hp:8,vault:16,bonus:80},{name:'Final Exam Fortress',world:'Wildcard Realm',hp:10,vault:20,bonus:100},{name:'Diploma Dragon Den',world:'the whole map',hp:12,vault:24,bonus:125}];
+function casinoRival(index){const tier=Math.floor(index/CASINO_RIVALS.length),r=CASINO_RIVALS[index%CASINO_RIVALS.length];return {index,tier,name:r.name,world:r.world,hp:r.hp+tier*2,vault:r.vault+tier*2,bonus:r.bonus+tier*25}}
+function casinoRow(pid){return one('SELECT * FROM casino WHERE player_id=?',pid)}
+function casinoView(pid){const row=casinoRow(pid),w=weekId(),rival=casinoRival(row?.rival_index??0),spins=row?row.spins:CASINO_START;
+let effective=spins,nextIn=0;
+if(row){const elapsed=Math.max(0,Date.now()-Date.parse(row.synced_at));if(spins>=CASINO_CAP)nextIn=0;else{const gained=Math.floor(elapsed/CASINO_INTERVAL_MS);effective=Math.min(CASINO_CAP,spins+gained);nextIn=effective>=CASINO_CAP?0:Math.ceil((CASINO_INTERVAL_MS-elapsed%CASINO_INTERVAL_MS)/1000)}}
+const raid=row&&row.raid_loots!=='[]'?{holes:JSON.parse(row.raid_loots).map((loot,i)=>({dug:!!(row.raid_mask>>i&1),loot:(row.raid_mask>>i&1)?loot:null})),digs:(row.raid_mask.toString(2).match(/1/g)||[]).length}:null;
+const weekCoins=row&&row.week===w?row.week_coins:0;
+return {spins:effective,spinsCap:CASINO_CAP,nextSpinInSec:nextIn,shields:row?.shields??0,rivalIndex:rival.index,rivalName:rival.name,rivalWorld:rival.world,rivalTier:rival.tier,rivalVault:rival.vault,rivalBonus:rival.bonus,rivalHp:row?row.rival_hp:rival.hp,rivalMaxHp:rival.hp,trophies:rival.index,week:w,weekCoins,room:Math.max(0,CASINO_WEEKLY_BONUS-weekCoins),roomCap:CASINO_WEEKLY_BONUS,raid}}
+function casinoPick(){let n=crypto.randomInt(100);for(let i=0;i<CASINO_SYMBOLS.length;i++){if(n<CASINO_WEIGHTS[i])return CASINO_SYMBOLS[i];n-=CASINO_WEIGHTS[i]}return CASINO_SYMBOLS[0]}
+// The force hooks are honored only when DQ_CASINO_TEST=1 so integration tests can reach
+// attack, raid, counter and jackpot branches without waiting on probability.
+function casinoReels(test){if(typeof test==='string'&&CASINO_SYMBOLS.includes(test))return[test,test,test];if(Array.isArray(test)&&test.length===3&&test.every(s=>CASINO_SYMBOLS.includes(s)))return test.slice();return [casinoPick(),casinoPick(),casinoPick()]}
+function casinoSpin(p,b){
+return tx(()=>{
+let row=casinoRow(p.id);
+if(!row){run('INSERT INTO casino(player_id,spins,synced_at) VALUES(?,?,?)',p.id,CASINO_START,now());row=casinoRow(p.id)}
+if(row.raid_loots!=='[]')throw err(409,'Finish your raid first — pick the remaining dig spots');
+let spins=row.spins,synced=Date.parse(row.synced_at);
+if(spins>=CASINO_CAP)synced=Date.now();
+else{const gained=Math.floor(Math.max(0,Date.now()-synced)/CASINO_INTERVAL_MS);if(gained>0){spins=Math.min(CASINO_CAP,spins+gained);synced+=gained*CASINO_INTERVAL_MS}}
+if(spins<1)throw err(409,'No spins left — the machine refills one spin every 5 minutes');
+spins-=1;
+const w=weekId(),rival=casinoRival(row.rival_index);
+let weekCoins=row.week===w?row.week_coins:0,room=Math.max(0,CASINO_WEEKLY_BONUS-weekCoins);
+const reels=casinoReels(CASINO_TEST?(Array.isArray(b.forceReels)&&b.forceReels.length===3?b.forceReels:b.force):null);
+const jackpot=reels[0]===reels[1]&&reels[1]===reels[2];
+const counts={};for(const s of reels)counts[s]=(counts[s]||0)+1;
+const grant=wanted=>{const g=Math.min(Math.max(0,wanted),room);room-=g;weekCoins+=g;return g};
+let shields=row.shields,rivalIndex=row.rival_index,rivalHp=row.rival_hp,coins=0,spinsDelta=0,shieldDelta=0,raidLoots=null,attackInfo=null,bonusTotal=0;
+if(counts.bag)coins+=grant(jackpot?60:4*counts.bag);
+if(counts.stack)coins+=grant(jackpot?90:10*counts.stack);
+if(counts.shield){const before=shields;shields=Math.min(CASINO_SHIELD_MAX,shields+counts.shield);shieldDelta=shields-before;if(shieldDelta===0)coins+=grant(5)}
+if(counts.energy)spinsDelta+=3*counts.energy;
+if(counts.attack){const damage=jackpot?2:1;rivalHp-=damage;const steal=grant((crypto.randomInt(2,7)+rival.tier*2)*(jackpot?2:1));coins+=steal;let destroyed=false;if(rivalHp<=0){destroyed=true;rivalIndex+=1;rivalHp=casinoRival(rivalIndex).hp;bonusTotal=grant(rival.bonus);ledger(p.id,'casino',bonusTotal,0,'Ellie Slots: leveled '+rival.name+' — campus bonus +'+bonusTotal+' coins')}attackInfo={damage,steal,destroyed}}
+if(counts.raid){const loots=[0,0,0,0],spots=[0,1,2,3];for(let i=3;i>0;i--){const j=crypto.randomInt(i+1);[spots[i],spots[j]]=[spots[j],spots[i]]}for(const idx of spots.slice(0,3))loots[idx]=(crypto.randomInt(2,7)+rival.tier*2)*(jackpot?2:1);raidLoots=loots}
+spins+=spinsDelta;
+const kind=raidLoots?'raid':attackInfo?'attack':counts.energy?'energy':shieldDelta>0?'shield':'coins';
+let label=jackpot?'MEGA JACKPOT! ':'';
+if(kind==='raid')label+='Raid time — pick 3 dig spots';
+else if(kind==='attack')label+=attackInfo.destroyed?'You leveled '+rival.name+'!':'Hammer time — '+rival.name+' takes a hit';
+else if(kind==='energy')label+='Energy boost — extra spins';
+else if(kind==='shield')label+='Ellie grabbed a shield for you';
+else label+='Coins for the wallet!';
+const earned=coins-bonusTotal;
+if(earned>0)ledger(p.id,'casino',earned,0,'Ellie Slots: '+label.replace('MEGA JACKPOT! ','')+' +'+earned+' coins');
+let counter=null;
+const counterRoll=CASINO_TEST?b.forceCounter===true:crypto.randomInt(100)<12;
+if(counterRoll){if(shields>0){shields-=1;counter={blocked:true,steal:0,label:'A rival camp tried to raid you — Ellie\'s shield soaked it up!'}}else{const balance=account(p.id).coins;if(balance>0){const steal=Math.min(balance,crypto.randomInt(1,rival.vault+1));ledger(p.id,'casino',-steal,0,'Ellie Slots: a rival snuck in and took '+steal+' coins');counter={blocked:false,steal,label:'A rival snuck in and grabbed '+steal+' coins!'}}}}
+run('UPDATE casino SET spins=?,synced_at=?,shields=?,rival_index=?,rival_hp=?,week=?,week_coins=?,raid_loots=?,raid_mask=? WHERE player_id=?',spins,new Date(synced).toISOString(),shields,rivalIndex,rivalHp,w,weekCoins,raidLoots?JSON.stringify(raidLoots):'[]',0,p.id);
+return {reels,jackpot,result:{kind,label,coins,spinsDelta,shieldDelta,attack:attackInfo,counter},casino:casinoView(p.id)}})}
+function casinoDig(p,b){
+return tx(()=>{
+const row=casinoRow(p.id);
+if(!row||row.raid_loots==='[]')throw err(409,'No raid in progress — spin a raid first');
+const hole=b.hole;
+if(!Number.isInteger(hole)||hole<0||hole>3)throw err(400,'Pick one of the four dig spots');
+if(row.raid_mask>>hole&1)throw err(409,'Already dug that spot');
+const loots=JSON.parse(row.raid_loots),w=weekId();
+let weekCoins=row.week===w?row.week_coins:0;
+const room=Math.max(0,CASINO_WEEKLY_BONUS-weekCoins),raw=loots[hole],loot=Math.min(raw,room),mask=row.raid_mask|1<<hole,dug=(mask.toString(2).match(/1/g)||[]).length,done=dug>=3;
+if(loot>0){weekCoins+=loot;ledger(p.id,'casino',loot,0,'Ellie Slots: dug up '+loot+' coins at '+casinoRival(row.rival_index).name)}
+if(done)run('UPDATE casino SET week=?,week_coins=?,raid_loots=?,raid_mask=? WHERE player_id=?',w,weekCoins,'[]',0,p.id);
+else run('UPDATE casino SET week=?,week_coins=?,raid_mask=? WHERE player_id=?',w,weekCoins,mask,p.id);
+return {hole,loot,raw,done,casino:casinoView(p.id)}})}
+// Study loads the machine: focus, practice, the weekly vault and accepted courses grant bonus spins.
+function casinoGrantSpins(pid,n){let row=casinoRow(pid);if(!row){run('INSERT INTO casino(player_id,spins,synced_at) VALUES(?,?,?)',pid,CASINO_START,now());row=casinoRow(pid)}run('UPDATE casino SET spins=? WHERE player_id=?',row.spins+n,pid);return n}
 function summarize(user){return {...summarizeBase(user),week:weekId(),today:localDate()}}
-function summarizeBase(user){const p=getPlayer(user);if(!p)return {user:{role:user.role,username:user.username},birthday:birthdayFor(user),onboardingComplete:!!one('SELECT 1 FROM onboarding WHERE user_id=?',user.id),player:null,curriculum,rewards,milestones};const a=account(p.id);return {user:{role:user.role,username:user.username},birthday:birthdayFor(user),onboardingComplete:!!one('SELECT 1 FROM onboarding WHERE user_id=?',user.id),player:{id:p.id,name:p.name,avatar:p.avatar,...a},curriculum,rewards,milestones,activities:all('SELECT kind,ref,xp,coins,week,created FROM activity WHERE player_id=? ORDER BY created DESC LIMIT 300',p.id),evidence:all('SELECT id,course_id,status,grade,source,filename,state,reviewer,reviewed_at,created FROM evidence WHERE player_id=? ORDER BY created DESC LIMIT 100',p.id),claims:all('SELECT * FROM claims WHERE player_id=? ORDER BY created DESC LIMIT 100',p.id),funds:all('SELECT week,amount_cents FROM weekly_funds WHERE player_id=? ORDER BY week DESC LIMIT 52',p.id),ledger:all('SELECT kind,coins,amount_cents,detail,created FROM ledger WHERE player_id=? ORDER BY created DESC LIMIT 100',p.id)} }
+function summarizeBase(user){const p=getPlayer(user);if(!p)return {user:{role:user.role,username:user.username},birthday:birthdayFor(user),onboardingComplete:!!one('SELECT 1 FROM onboarding WHERE user_id=?',user.id),player:null,curriculum,rewards,milestones};const a=account(p.id);return {user:{role:user.role,username:user.username},birthday:birthdayFor(user),onboardingComplete:!!one('SELECT 1 FROM onboarding WHERE user_id=?',user.id),player:{id:p.id,name:p.name,avatar:p.avatar,...a},curriculum,rewards,milestones,activities:all('SELECT kind,ref,xp,coins,week,created FROM activity WHERE player_id=? ORDER BY created DESC LIMIT 300',p.id),evidence:all('SELECT id,course_id,status,grade,source,filename,state,reviewer,reviewed_at,created FROM evidence WHERE player_id=? ORDER BY created DESC LIMIT 100',p.id),claims:all('SELECT * FROM claims WHERE player_id=? ORDER BY created DESC LIMIT 100',p.id),funds:all('SELECT week,amount_cents FROM weekly_funds WHERE player_id=? ORDER BY week DESC LIMIT 52',p.id),ledger:all('SELECT kind,coins,amount_cents,detail,created FROM ledger WHERE player_id=? ORDER BY created DESC LIMIT 100',p.id),casino:casinoView(p.id)} }
 function requireUser(req){const u=auth(req);if(!u)throw err(401,'Sign in required');return u}
 function requireMaster(u){if(u.role!=='master')throw err(403,'Game Master access required')}
 function requirePlayer(u){const p=getPlayer(u);if(!p)throw err(409,'No player account yet');return p}
@@ -140,9 +225,11 @@ return json(res,200,{ok:true,onboardingComplete:true});
 if(req.method==='POST'&&pathname==='/api/invite'){requireMaster(u);const token=secret();run('INSERT INTO invites VALUES(?,?,0)',hash(token),Date.now()+3*86400000);return json(res,201,{invite:token,expiresHours:72})}
 if(req.method==='POST'&&pathname==='/api/fund'){requireMaster(u);const p=requirePlayer(u),w=weekId();return tx(()=>{if(funding(p.id,w))throw err(409,'Week already funded');run('INSERT INTO weekly_funds VALUES(?,?,2500)',p.id,w);ledger(p.id,'fund',0,2500,'Weekly $25 budget: $15 regular, $7.50 milestones, $2.50 mystery');json(res,201,{ok:true,week:w})})}
 if(req.method==='POST'&&pathname==='/api/profile'){const b=await body(req),p=requirePlayer(u);if(typeof b.name!=='string'||!b.name.trim()||b.name.length>30)throw err(400,'Invalid nickname');if(!['🦊','🐉','🐈','🦄','🦉','🐼','🐺','🦋','🐘'].includes(b.avatar))throw err(400,'Invalid avatar');run('UPDATE players SET name=?,avatar=? WHERE id=?',b.name.trim(),b.avatar,p.id);return json(res,200,{ok:true})}
-if(req.method==='POST'&&pathname==='/api/focus'){if(u.role!=='player')throw err(403,'Player only');const p=requirePlayer(u),w=weekId(),day=localDate();return tx(()=>{const n=one("SELECT COUNT(*) n FROM activity WHERE player_id=? AND kind='focus' AND ref LIKE ?",p.id,day+'#%').n;if(n>=2)throw err(409,'Maximum two rewarded focus sessions per day');const coins=regularEarn(p.id,10,w);const r=activity(p.id,'focus',`${day}#${n+1}`,30,coins,w);json(res,201,r)})}
-if(req.method==='POST'&&pathname==='/api/practice'){if(u.role!=='player')throw err(403,'Player only');const p=requirePlayer(u),b=await body(req),course=courseMap.get(b.course_id);if(!course||!Number.isInteger(b.index)||b.index<0||b.index>=course.modules.length)throw err(400,'Invalid module');return tx(()=>{const coins=regularEarn(p.id,8,weekId());const r=activity(p.id,'module',`${course.id}::${b.index}`,40,coins,weekId());json(res,201,r)})}
-if(req.method==='POST'&&pathname==='/api/weekly'){if(u.role!=='player')throw err(403,'Player only');const p=requirePlayer(u),w=weekId();return tx(()=>{if(!funding(p.id,w))throw err(409,'Week needs funding');const days=new Set(all("SELECT ref FROM activity WHERE player_id=? AND kind='focus' AND week=?",p.id,w).map(x=>x.ref.split('#')[0]));if(days.size<4)throw err(409,'Four different study days required');if(one('SELECT 1 FROM mystery_claims WHERE player_id=? AND week=?',p.id,w))throw err(409,'Mystery already claimed');const reserve=account(p.id).mysteryReserveCents;if(reserve<250)throw err(409,'Mystery reserve insufficient');run('INSERT INTO mystery_claims VALUES(?,?)',p.id,w);const coins=regularEarn(p.id,4,w);const surprise=[{label:'10 bonus coins',bonusCoins:10,cents:250,extraXP:0},{label:'5 coins + 75 bonus XP',bonusCoins:5,cents:125,extraXP:75},{label:'100 bonus XP',bonusCoins:0,cents:0,extraXP:100}][crypto.randomInt(3)];activity(p.id,'weekly',w,75+surprise.extraXP,coins,w);ledger(p.id,'mystery',surprise.bonusCoins,surprise.cents,'Mystery Vault: '+surprise.label);json(res,201,{coins:coins+surprise.bonusCoins,xp:75+surprise.extraXP,prize:surprise.label})})}
+if(req.method==='POST'&&pathname==='/api/focus'){if(u.role!=='player')throw err(403,'Player only');const p=requirePlayer(u),w=weekId(),day=localDate();return tx(()=>{const n=one("SELECT COUNT(*) n FROM activity WHERE player_id=? AND kind='focus' AND ref LIKE ?",p.id,day+'#%').n;if(n>=2)throw err(409,'Maximum two rewarded focus sessions per day');const coins=regularEarn(p.id,10,w);const r=activity(p.id,'focus',`${day}#${n+1}`,30,coins,w);const spins=casinoGrantSpins(p.id,10);json(res,201,{...r,spins})})}
+if(req.method==='POST'&&pathname==='/api/practice'){if(u.role!=='player')throw err(403,'Player only');const p=requirePlayer(u),b=await body(req),course=courseMap.get(b.course_id);if(!course||!Number.isInteger(b.index)||b.index<0||b.index>=course.modules.length)throw err(400,'Invalid module');return tx(()=>{const coins=regularEarn(p.id,8,weekId());const r=activity(p.id,'module',`${course.id}::${b.index}`,40,coins,weekId());const spins=casinoGrantSpins(p.id,5);json(res,201,{...r,spins})})}
+if(req.method==='POST'&&pathname==='/api/weekly'){if(u.role!=='player')throw err(403,'Player only');const p=requirePlayer(u),w=weekId();return tx(()=>{if(!funding(p.id,w))throw err(409,'Week needs funding');const days=new Set(all("SELECT ref FROM activity WHERE player_id=? AND kind='focus' AND week=?",p.id,w).map(x=>x.ref.split('#')[0]));if(days.size<4)throw err(409,'Four different study days required');if(one('SELECT 1 FROM mystery_claims WHERE player_id=? AND week=?',p.id,w))throw err(409,'Mystery already claimed');const reserve=account(p.id).mysteryReserveCents;if(reserve<250)throw err(409,'Mystery reserve insufficient');run('INSERT INTO mystery_claims VALUES(?,?)',p.id,w);const coins=regularEarn(p.id,4,w);const surprise=[{label:'10 bonus coins',bonusCoins:10,cents:250,extraXP:0},{label:'5 coins + 75 bonus XP',bonusCoins:5,cents:125,extraXP:75},{label:'100 bonus XP',bonusCoins:0,cents:0,extraXP:100}][crypto.randomInt(3)];activity(p.id,'weekly',w,75+surprise.extraXP,coins,w);ledger(p.id,'mystery',surprise.bonusCoins,surprise.cents,'Mystery Vault: '+surprise.label);const spins=casinoGrantSpins(p.id,10);json(res,201,{coins:coins+surprise.bonusCoins,xp:75+surprise.extraXP,spins,prize:surprise.label})})}
+if(req.method==='POST'&&pathname==='/api/casino/spin'){if(u.role!=='player')throw err(403,'Player only');const p=requirePlayer(u),b=await body(req,2048);return json(res,201,casinoSpin(p,b))}
+if(req.method==='POST'&&pathname==='/api/casino/dig'){if(u.role!=='player')throw err(403,'Player only');const p=requirePlayer(u),b=await body(req,2048);return json(res,201,casinoDig(p,b))}
 if(req.method==='POST'&&pathname==='/api/redeem'){if(u.role!=='player')throw err(403,'Player only');const p=requirePlayer(u),b=await body(req),r=rewards.find(r=>r.id===b.id);if(!r)throw err(400,'Unknown reward');return tx(()=>{if(account(p.id).coins<r.coins)throw err(409,'Insufficient coins');run('INSERT INTO claims VALUES(?,?,?,?,?,?,?)',uid(),p.id,r.id,r.coins,r.coins*25,0,now());ledger(p.id,'redeem',-r.coins,0,r.name);json(res,201,{ok:true})})}
 if(req.method==='POST'&&pathname==='/api/import/preview'){const b=await body(req,160000);return json(res,200,parseCSV(b.csv))}
 if(req.method==='POST'&&pathname==='/api/import/stage'){const p=requirePlayer(u),b=await body(req,160000),parsed=parseCSV(b.csv),records=[];for(const r of parsed.matched){if(!['completed','in_progress'].includes(r.status.toLowerCase().replaceAll(' ','_')))continue;records.push(saveEvidence(p.id,{course_id:r.course_id,status:r.status.toLowerCase().replaceAll(' ','_'),grade:r.grade,source:'portal_export'}))}return json(res,201,{records,unknown:parsed.unknown,note:'Metadata-only CSV. Completed rows require separate original evidence attachment before manual acceptance.'})}
@@ -151,7 +238,7 @@ const evidenceFile=/^\/api\/evidence\/([\w-]+)\/file$/.exec(pathname);
 if(req.method==='GET'&&evidenceFile){requireMaster(u);const e=one('SELECT * FROM evidence WHERE id=?',evidenceFile[1]);if(!e?.filename)throw err(404,'No attached file');const filename=path.basename(e.filename);const mime=filename.endsWith('.pdf')?'application/pdf':filename.endsWith('.png')?'image/png':'image/jpeg';const bytes=verifyEvidence(e);res.writeHead(200,{'Content-Type':mime,'Content-Disposition':'attachment; filename="evidence'+path.extname(filename)+'"','X-Content-Type-Options':'nosniff','Cache-Control':'no-store','Content-Security-Policy':"default-src 'none'; sandbox"});return res.end(bytes)}
 if(req.method==='POST'&&pathname==='/api/evidence/review'){requireMaster(u);const b=await body(req),p=requirePlayer(u);return tx(()=>{const e=one('SELECT * FROM evidence WHERE id=? AND player_id=?',b.id,p.id);if(!e||e.state!=='pending')throw err(409,'Evidence not pending');if(!['accept','reject'].includes(b.decision))throw err(400,'Invalid decision');if(b.decision==='accept'&&(!e.filename||e.status!=='completed'))throw err(409,'Completion requires original attached evidence and completed status');if(b.decision==='accept'&&(e.course_id==='ELEC'||e.course_id.startsWith('FTXXX-')))throw err(409,'Generic elective allocations must be mapped to actual selected courses before awarding credit');if(b.decision==='accept')verifyEvidence(e);run('UPDATE evidence SET state=?,reviewer=?,reviewed_at=? WHERE id=?',b.decision==='accept'?'accepted':'rejected',u.username,now(),e.id);let xp=0;if(b.decision==='accept'){
 run('INSERT INTO official VALUES(?,?,?,?) ON CONFLICT(player_id,course_id) DO UPDATE SET evidence_id=excluded.evidence_id,reviewed_at=excluded.reviewed_at',p.id,e.course_id,e.id,now());const prior=one('SELECT 1 FROM course_xp WHERE player_id=? AND course_id=?',p.id,e.course_id);if(!prior){run('INSERT INTO course_xp VALUES(?,?)',p.id,e.course_id);activity(p.id,'course',e.course_id,250,0,weekId());xp=250}}
-return json(res,200,{ok:true,xp,method:'manual review; not independently USCI authenticated'})})}
+let spins=0;if(b.decision==='accept')spins=casinoGrantSpins(p.id,15);return json(res,200,{ok:true,xp,spins,method:'manual review; not independently USCI authenticated'})})}
 if(req.method==='POST'&&pathname==='/api/milestone'){requireMaster(u);const p=requirePlayer(u),b=await body(req),m=milestones.find(m=>m.id===b.id);if(!m)throw err(400,'Unknown milestone');return tx(()=>{const a=account(p.id);if(m.courses&&a.verified.length<m.courses||m.credits&&a.credits<m.credits)throw err(409,'Milestone not eligible');if(a.milestoneReserveCents<m.cents)throw err(409,'Milestone pool not yet funded');if(one('SELECT 1 FROM milestone_claims WHERE player_id=? AND milestone_id=?',p.id,m.id))throw err(409,'Milestone already claimed');run('INSERT INTO milestone_claims VALUES(?,?)',p.id,m.id);run('INSERT INTO claims VALUES(?,?,?,?,?,?,?)',uid(),p.id,'milestone:'+m.id,0,m.cents,0,now());ledger(p.id,'milestone',0,m.cents,m.name);json(res,201,{ok:true})})}
 if(req.method==='POST'&&pathname==='/api/fulfill'){requireMaster(u);const p=requirePlayer(u),b=await body(req);const r=run('UPDATE claims SET fulfilled=1 WHERE id=? AND player_id=? AND fulfilled=0',b.id,p.id);if(!r.changes)throw err(404,'Pending claim not found');return json(res,200,{ok:true})}
 throw err(404,'Endpoint not found')}
