@@ -10,7 +10,7 @@ const cwd=resolve(import.meta.dirname,'..');
 const data=mkdtempSync(join(tmpdir(),'dq-browser-'));
 const port=Number(process.env.DQ_BROWSER_PORT||18783);
 const base=`http://127.0.0.1:${port}`;
-const server=spawn(process.execPath,['server.mjs'],{cwd,env:{...process.env,HOST:'127.0.0.1',PORT:String(port),DQ_DATA_DIR:data},stdio:'pipe'});
+const server=spawn(process.execPath,['--import','./tests/ordinary-day-clock.mjs','server.mjs'],{cwd,env:{...process.env,HOST:'127.0.0.1',PORT:String(port),DQ_DATA_DIR:data},stdio:'pipe'});
 let serverErrors='';
 server.stderr.on('data',chunk=>{serverErrors+=chunk.toString()});
 
@@ -124,7 +124,7 @@ try{
     }
     await page.locator('[data-nav="dashboard"]').first().click();
     await page.getByRole('heading',{name:'Command Center'}).waitFor();
-    await page.screenshot({path:`/tmp/dq-command-center-${viewport.width}.png`,fullPage:true});
+    await page.screenshot({path:join(tmpdir(),`dq-command-center-${process.pid}-${viewport.width}.png`),fullPage:true});
     await page.getByRole('button',{name:/start study session/i}).click();
     await page.getByRole('heading',{name:'Quest Board'}).waitFor();
     assert.equal(await page.locator('.dq-scene-ellie').getAttribute('data-ellie-state'),'guide');
