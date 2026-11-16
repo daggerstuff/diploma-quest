@@ -296,6 +296,9 @@ class MainActivity : ComponentActivity() {
     var hintIndex by rememberSaveable { mutableIntStateOf(0) }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         item { Header("COMMAND CENTER", "Your next chapter starts here.") }
+        if (!vm.master && vm.state.optBoolean("onboardingComplete") && hints != null && hints.length() > 0) {
+            item { EllieClues(hints, hintIndex) { hintIndex = (hintIndex + 1) % hints.length() } }
+        }
         item {
             QuestCard {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -313,15 +316,6 @@ class MainActivity : ComponentActivity() {
             Box(Modifier.weight(1f)) { StatCard("WALLET", "$coins", "coins") }
             Box(Modifier.weight(1f)) { StatCard("CREDITS", "$credits", "of 24 verified") }
         } }
-        if (!vm.master && vm.state.optBoolean("onboardingComplete") && hints != null && hints.length() > 0) {
-            item {
-                QuestCard {
-                    Text("A THOUGHT FROM ELLIE", color = gold, fontWeight = FontWeight.Black)
-                    Text(hints.optString(hintIndex % hints.length()), modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-                    TextButton(onClick = { hintIndex = (hintIndex + 1) % hints.length() }) { Text("Another thought from Ellie") }
-                }
-            }
-        }
         item { QuestCard { Text("MISSION BRIEF", color = gold, fontWeight = FontWeight.Black); Text("Finish 4 focused sessions on different days to unlock the weekly Mystery Vault."); Text("Finished sessions and module practice also load Ellie's fortune machine with spins on the Quest Board.", color = muted); Text("Practice in your course worlds. Academic credits require reviewed evidence from USCI.", color = muted) } }
         item { TextButton(onClick = { vm.execute("logout", message = "Signed out") }) { Text("Sign out") } }
     }
@@ -392,7 +386,20 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+@Composable private fun EllieClues(hints: org.json.JSONArray, index: Int, next: () -> Unit) {
+    QuestCard {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            EllieMascot("thinking", Modifier.size(60.dp), "Ellie has a thought for you")
+            Text("A THOUGHT FROM ELLIE", color = gold, fontWeight = FontWeight.Black, modifier = Modifier.weight(1f))
+        }
+        Text(hints.optString(index % hints.length()), modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+        TextButton(onClick = next) { Text("Another thought from Ellie") }
+    }
+}
+
 @Composable private fun QuestsScreen(vm: QuestViewModel) {
+    var arcadeOpen by rememberSaveable { mutableStateOf(false) }
+    var hintIndex by rememberSaveable { mutableIntStateOf(0) }
     var tick by remember { mutableIntStateOf(0) }
     LaunchedEffect(vm.focusStartElapsedMs) {
         while (vm.focusStartElapsedMs != null) {
@@ -409,6 +416,9 @@ class MainActivity : ComponentActivity() {
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         item { Header("QUEST BOARD", "One meaningful study session at a time.") }
+        vm.birthday.optJSONArray("hints")?.takeIf { it.length() > 0 && vm.state.optBoolean("onboardingComplete") }?.let { hints ->
+            item { EllieClues(hints, hintIndex) { hintIndex = (hintIndex + 1) % hints.length() } }
+        }
         item {
             QuestCard {
                 Text("TODAY'S QUEST", color = gold, fontSize = 13.sp, fontWeight = FontWeight.Black)
@@ -428,7 +438,7 @@ class MainActivity : ComponentActivity() {
                 Text("Session rewards are self-reported; official school credit requires separate evidence review.", color = muted, fontSize = 12.sp)
             }
         }
-        item { SlotsSection(vm) }
+        item { CasinoPortal(vm) { arcadeOpen = true; vm.refresh() } }
         item {
             QuestCard {
                 Text("WEEKLY MYSTERY VAULT", color = gold, fontWeight = FontWeight.Black)
@@ -441,6 +451,12 @@ class MainActivity : ComponentActivity() {
         item {
             Text("Your chapter map, rewards and records are available in the tabs below.", color = muted, fontSize = 13.sp)
         }
+    }
+    if (arcadeOpen) {
+        androidx.compose.ui.window.Dialog(
+            onDismissRequest = { arcadeOpen = false },
+            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
+        ) { SlotsSection(vm) { arcadeOpen = false } }
     }
 }
 

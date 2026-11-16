@@ -1,0 +1,181 @@
+package com.diplomaquest.nativeapp
+
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.test.core.app.ActivityScenario
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import okhttp3.mockwebserver.Dispatcher
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.RecordedRequest
+import okhttp3.tls.HandshakeCertificates
+import okhttp3.tls.HeldCertificate
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import javax.net.ssl.HttpsURLConnection
+
+@RunWith(AndroidJUnit4::class)
+class CasinoJourneyTest {
+    @get:Rule val ui = createEmptyComposeRule()
+    @Test fun animatedJackpotCampRaidAndLiveBalances() = play(false)
+    @Test fun calmArcadeRemainsPlayableAtMaximumText() = play(true)
+
+    private fun play(calm: Boolean) {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val prefs = context.getSharedPreferences("dq_config", 0)
+        val previousServer = prefs.getString("server", null)
+        val previousTls = HttpsURLConnection.getDefaultSSLSocketFactory()
+        val previousFont = android.provider.Settings.System.getFloat(context.contentResolver, android.provider.Settings.System.FONT_SCALE, 1f)
+        val arcadePrefs = context.getSharedPreferences("dq_arcade", 0)
+        val previousCalm = arcadePrefs.getBoolean("calm", false)
+        fun font(value: Float) {
+            android.os.ParcelFileDescriptor.AutoCloseInputStream(InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand("settings put system font_scale $value")).use { it.readBytes() }
+        }
+        val cert = HeldCertificate.Builder().commonName("localhost").addSubjectAlternativeName("localhost").build()
+        val server = MockWebServer()
+        server.useHttps(HandshakeCertificates.Builder().heldCertificate(cert).build().sslSocketFactory(), false)
+        var spins = 10; var coins = 20; var rolls = 0; var digs = 0; var hp = 4; var raid = false
+        val failBirthday = java.util.concurrent.atomic.AtomicBoolean(false)
+        val failedBirthdayRequests = java.util.concurrent.atomic.AtomicInteger(0)
+        val dug = mutableSetOf<Int>()
+        val clue = "A clue from Ellie, right where your adventure begins."
+        fun casino() = JSONObject().put("spins", spins).put("spinsCap", 50).put("nextSpinInSec", 120)
+            .put("shields", 1).put("room", 60).put("roomCap", 60).put("rivalName", "Test Camp")
+            .put("rivalWorld", "Wordsmith Citadel").put("rivalHp", hp).put("rivalMaxHp", 4).put("rivalBonus", 10)
+            .apply { if (raid) put("raid", JSONObject().put("digs", digs).put("holes", JSONArray().apply {
+                repeat(4) { put(JSONObject().put("dug", it in dug).put("loot", if (it in dug) 9 else 0)) }
+            })) }
+        server.dispatcher = object : Dispatcher() {
+            @Synchronized override fun dispatch(request: RecordedRequest): MockResponse {
+                val response = MockResponse().setHeader("Content-Type", "application/json")
+                if (request.path == "/api/birthday" && failBirthday.get()) {
+                    failedBirthdayRequests.incrementAndGet()
+                    return response.setResponseCode(503).setBody("{\"error\":\"Temporary outage\"}")
+                }
+                val birthday = JSONObject().put("eligible", false).put("hints", JSONArray().put(clue).put("Another clue"))
+                val body = when (request.path) {
+                    "/api/birthday" -> birthday
+                    "/api/app-release" -> JSONObject().put("available", false)
+                    "/api/casino/spin" -> {
+                        rolls++; spins--
+                        val symbol = when (rolls) { 1 -> "bag"; 2 -> "attack"; else -> "raid" }
+                        if (rolls == 1) coins += 6
+                        if (rolls == 2) hp = 2
+                        if (rolls == 3) raid = true
+                        JSONObject().put("reels", JSONArray(List(3) { symbol })).put("jackpot", rolls == 1)
+                            .put("result", JSONObject().put("label", "Authoritative turn $rolls").put("coins", if (rolls == 1) 6 else 0)
+                                .apply { if (rolls == 2) put("attack", JSONObject().put("damage", 2).put("destroyed", false))
+                                    .put("counter", JSONObject().put("blocked", true).put("label", "Shield blocked the rival")) })
+                            .put("casino", casino())
+                    }
+                    "/api/casino/dig" -> {
+                        val hole = JSONObject(request.body.readUtf8()).getInt("hole")
+                        assertTrue("Cannot dig the same hole twice", dug.add(hole))
+                        digs++; coins += 2; if (digs == 3) raid = false
+                        JSONObject().put("hole", hole).put("loot", 2).put("done", digs == 3).put("casino", casino())
+                    }
+                    else -> JSONObject().put("initialized", true).put("authenticated", true).put("onboardingComplete", true)
+                        .put("user", JSONObject().put("role", "player")).put("birthday", birthday).put("casino", casino())
+                        .put("player", JSONObject().put("name", "Test Player").put("coins", coins).put("xp", 0).put("credits", 0))
+                        .put("curriculum", JSONArray()).put("claims", JSONArray()).put("activities", JSONArray()).put("rewards", JSONArray())
+                }
+                return response.setBody(body.toString())
+            }
+        }
+        server.start()
+        var activity: ActivityScenario<MainActivity>? = null
+        fun waitText(text: String) { ui.waitUntil(15_000) { ui.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() } }
+        fun spin(turn: Int) {
+            val began = android.os.SystemClock.elapsedRealtime()
+            if (calm) ui.onNodeWithText("SPIN!").performClick()
+            else {
+                ui.mainClock.autoAdvance = false
+                ui.onNodeWithText("SPIN!").performClick()
+                ui.mainClock.advanceTimeBy(32)
+                ui.onNodeWithText("SPINNING…").assertIsNotEnabled()
+                ui.onNodeWithContentDescription("Reel 1 rolling").assertIsDisplayed()
+                repeat(40) { frame ->
+                    ui.mainClock.advanceTimeBy(100); Thread.sleep(100)
+                    if (frame == 5 || frame == 12 || frame == 32) {
+                        val bitmap = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()
+                        java.io.File(context.filesDir, "arcade-$turn-$frame.png").outputStream().use { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+                        bitmap.recycle()
+                    }
+                }
+                ui.mainClock.autoAdvance = true
+            }
+            waitText("Authoritative turn $turn")
+            assertEquals(turn, rolls)
+            if (!calm) assertTrue("Rolling has a visible minimum duration", android.os.SystemClock.elapsedRealtime() - began >= 1600)
+        }
+        try {
+            font(if (calm) 2f else 1f)
+            arcadePrefs.edit().putBoolean("calm", calm).commit()
+            context.getSharedPreferences("dq_updates", 0).edit().putBoolean("notification_prompted", true).commit()
+            HttpsURLConnection.setDefaultSSLSocketFactory(HandshakeCertificates.Builder().addTrustedCertificate(cert.certificate).build().sslSocketFactory())
+            QuestApi(context).configure(server.url("/").toString())
+            activity = ActivityScenario.launch(MainActivity::class.java)
+            ui.waitUntil(15_000) {
+                var configured = 0f
+                activity.onActivity { configured = it.resources.configuration.fontScale }
+                configured == if (calm) 2f else 1f
+            }
+            waitText(clue)
+            ui.onNodeWithText(clue).assertIsDisplayed()
+            InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot().let { bitmap ->
+                java.io.File(context.filesDir, "arcade-clue-$calm.png").outputStream().use { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+                bitmap.recycle()
+            }
+            ui.onNodeWithText("Quests", useUnmergedTree = true).performClick()
+            waitText("QUEST BOARD")
+            ui.onNodeWithText(clue).assertIsDisplayed()
+            ui.onNode(SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsActions.ScrollToIndex)).performScrollToNode(hasText("Enter the arcade"))
+            ui.onNodeWithText("Enter the arcade").performClick()
+            waitText("Let's play"); ui.onNodeWithText("Let's play").performClick()
+            waitText("THE FORTUNE MACHINE")
+            spin(1)
+            ui.onNodeWithContentDescription("Reel 1: coin pouch").assertExists()
+            ui.onNodeWithText("26 COINS  ·  1/3 SHIELDS").assertExists()
+            ui.onNodeWithText("9/50 SPINS · +1 in", substring = true).assertExists()
+            spin(2)
+            ui.onNodeWithText("Shield blocked the rival").assertExists()
+            ui.onNodeWithText("2 / 4 strength · 10 coin camp bonus").assertExists()
+            spin(3)
+            ui.onNodeWithText("FINISH YOUR RAID").assertIsNotEnabled()
+            repeat(3) { hole ->
+                ui.onNodeWithContentDescription("Dig spot ${hole + 1}").performScrollTo().performClick()
+                ui.waitUntil(10_000) { digs == hole + 1 }
+                if (hole < 2) {
+                    ui.onNodeWithContentDescription("Dug spot ${hole + 1}").assertExists()
+                    ui.onNodeWithText("TREASURE FOUND · +2 coins").assertExists()
+                }
+            }
+            waitText("RAID COMPLETE · +2 coins on the final dig")
+            ui.onNodeWithText("SPIN!").assertIsEnabled()
+            ui.onNodeWithText("32 COINS  ·  1/3 SHIELDS").assertExists()
+            ui.onNodeWithText("Back to quests").performClick()
+            ui.onNode(SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsActions.ScrollToIndex)).performScrollToNode(hasText("QUEST BOARD"))
+            waitText("QUEST BOARD")
+            assertEquals(3, rolls); assertEquals(3, digs)
+            failBirthday.set(true)
+            activity.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
+            activity.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
+            ui.waitUntil(10_000) { failedBirthdayRequests.get() > 0 }
+            ui.onNode(SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsActions.ScrollToIndex)).performScrollToNode(hasText(clue))
+            ui.onNodeWithText(clue).assertIsDisplayed()
+        } finally {
+            ui.mainClock.autoAdvance = true
+            activity?.close(); server.shutdown()
+            HttpsURLConnection.setDefaultSSLSocketFactory(previousTls)
+            prefs.edit().apply { if (previousServer == null) remove("server") else putString("server", previousServer) }.commit()
+            arcadePrefs.edit().putBoolean("calm", previousCalm).commit()
+            font(previousFont)
+        }
+    }
+}

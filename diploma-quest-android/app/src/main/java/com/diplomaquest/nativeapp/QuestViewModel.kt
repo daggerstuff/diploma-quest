@@ -105,8 +105,10 @@ class QuestViewModel(app: Application) : AndroidViewModel(app) {
                 val event = api.call("birthday")
                 state = JSONObject(state.toString()).put("birthday", event)
             } catch (_: Exception) {
-                // Fail closed rather than keep showing an event after its window.
-                state = JSONObject(state.toString()).put("birthday", JSONObject())
+                val notes = birthday.optJSONArray("hints")
+                state = JSONObject(state.toString()).put("birthday", JSONObject().put("eligible", false).apply {
+                    if (notes != null) put("hints", notes)
+                })
             }
         }
     }
@@ -140,7 +142,7 @@ class QuestViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             if (working) return@launch
             working = true; error = ""
-            try { lastSpin = api.action("casino/spin"); api.call("bootstrap") }
+            try { lastDig = null; lastSpin = api.action("casino/spin"); state = api.call("bootstrap") }
             catch (e: Exception) { error = e.message ?: "Spin failed" }
             finally { working = false }
         }
@@ -149,7 +151,7 @@ class QuestViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             if (working) return@launch
             working = true; error = ""
-            try { lastDig = api.action("casino/dig", payload("hole" to hole)); api.call("bootstrap") }
+            try { lastDig = api.action("casino/dig", payload("hole" to hole)); state = api.call("bootstrap") }
             catch (e: Exception) { error = e.message ?: "Dig failed" }
             finally { working = false }
         }

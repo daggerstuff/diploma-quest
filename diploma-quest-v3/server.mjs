@@ -127,7 +127,7 @@ if(row.raid_loots!=='[]')throw err(409,'Finish your raid first — pick the rema
 let spins=row.spins,synced=Date.parse(row.synced_at);
 if(spins>=CASINO_CAP)synced=Date.now();
 else{const gained=Math.floor(Math.max(0,Date.now()-synced)/CASINO_INTERVAL_MS);if(gained>0){spins=Math.min(CASINO_CAP,spins+gained);synced+=gained*CASINO_INTERVAL_MS}}
-if(spins<1)throw err(409,'No spins left — the machine refills one spin every 5 minutes');
+if(spins<1)throw err(409,'No spins left — the machine refills one spin every 2 minutes');
 spins-=1;
 const w=weekId(),rival=casinoRival(row.rival_index);
 let weekCoins=row.week===w?row.week_coins:0,room=Math.max(0,CASINO_WEEKLY_BONUS-weekCoins);
