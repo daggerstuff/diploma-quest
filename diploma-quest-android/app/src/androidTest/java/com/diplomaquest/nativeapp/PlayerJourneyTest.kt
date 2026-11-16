@@ -121,9 +121,21 @@ class PlayerJourneyTest {
         }
         fun clickEnabled(text: String, scroll: Boolean = false) {
             if (scroll) scrollToText(text)
+            var bounds: androidx.compose.ui.geometry.Rect? = null
+            var stableSince = android.os.SystemClock.elapsedRealtime()
             ui.waitUntil(15_000) {
                 val nodes = ui.onAllNodesWithText(text).fetchSemanticsNodes()
-                nodes.size == 1 && !nodes[0].config.contains(SemanticsProperties.Disabled)
+                if (nodes.size != 1 || nodes[0].config.contains(SemanticsProperties.Disabled) || !ui.onNodeWithText(text).isDisplayed()) {
+                    stableSince = android.os.SystemClock.elapsedRealtime()
+                    false
+                } else {
+                    val current = nodes[0].boundsInWindow
+                    if (bounds != current) {
+                        bounds = current
+                        stableSince = android.os.SystemClock.elapsedRealtime()
+                    }
+                    android.os.SystemClock.elapsedRealtime() - stableSince >= 250
+                }
             }
             ui.waitUntil(15_000) { ui.onNodeWithText(text).isDisplayed() }
             ui.onNodeWithText(text).assertIsDisplayed().performClick()
@@ -229,8 +241,7 @@ class PlayerJourneyTest {
             ui.onNodeWithText("Username").performTextInput("testplayer")
             ui.onNodeWithText("Password (12+ characters)").performTextInput("local-test-password")
             dismissKeyboard()
-            scrollToText("Sign in")
-            ui.onNodeWithText("Sign in", substring = false).assertIsDisplayed().performClick(); waitText("COMMAND CENTER")
+            clickEnabled("Sign in", scroll = true); waitText("COMMAND CENTER")
             assertEquals(0, focusClaims)
         } catch (failure: Throwable) {
             println("JOURNEY_FAILURE fontScale=$fontScale authenticated=$authenticated onboarded=$onboarded")
