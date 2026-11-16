@@ -114,9 +114,10 @@ class AppUpdatesTest {
             updates.edit().remove("enabled").putInt("last_notified_version", 0).commit()
             server.enqueue(response(BuildConfig.VERSION_CODE + 1))
             assertEquals(ListenableWorker.Result.success(), TestListenableWorkerBuilder<AppUpdateWorker>(context).build().doWork())
-            assertTrue(manager.activeNotifications.any { it.id == 16011 })
+            ui.waitUntil(10_000) { manager.activeNotifications.any { it.id == 16011 } }
             assertEquals(BuildConfig.VERSION_CODE + 1, updates.getInt("last_notified_version", 0))
             manager.cancel(16011)
+            ui.waitUntil(10_000) { manager.activeNotifications.none { it.id == 16011 } }
             server.enqueue(response(BuildConfig.VERSION_CODE + 1))
             TestListenableWorkerBuilder<AppUpdateWorker>(context).build().doWork()
             assertFalse(manager.activeNotifications.any { it.id == 16011 })
