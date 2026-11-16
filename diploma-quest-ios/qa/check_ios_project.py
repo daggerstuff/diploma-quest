@@ -140,8 +140,11 @@ def check_generator_is_idempotent():
         shutil.copytree(ROOT, copy, ignore=shutil.ignore_patterns("release", "__pycache__"))
         subprocess.run([sys.executable, "create_project.py"], cwd=copy, check=True, capture_output=True)
         regenerated = (copy / "DiplomaQuest.xcodeproj" / "project.pbxproj").read_bytes()
+        regenerated_scheme = (copy / "DiplomaQuest.xcodeproj" / "xcshareddata" / "xcschemes" / "DiplomaQuest.xcscheme").read_bytes()
     if regenerated != PROJECT.read_bytes():
         fail("committed project.pbxproj differs from create_project.py output; regenerate it")
+    if regenerated_scheme != SCHEME.read_bytes():
+        fail("committed shared scheme differs from create_project.py output; regenerate it")
 
 
 def check_icon():
