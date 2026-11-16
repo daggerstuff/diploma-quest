@@ -58,11 +58,23 @@ try {
     await page.getByText(hints[0],{exact:true}).waitFor();
     await page.getByRole('button',{name:'Ask Ellie for a study tip'}).click();
     await page.getByText(hints[1],{exact:true}).waitFor();
-    const portrait=page.getByRole('button',{name:'Your hero portrait'});
-    for(let tap=0;tap<6;tap++)await portrait.click();
-    assert.equal(await page.getByRole('dialog',{name:'I love you, Tailer'}).count(),0);
-    await portrait.click();
-    await page.getByRole('dialog',{name:'I love you, Tailer'}).waitFor();
+    const portrait=page.locator('.dq-avatar');
+    for(let tap=0;tap<7;tap++)await portrait.click();
+    assert.equal(await page.getByRole('dialog',{name:'A treasure just for you'}).count(),0);
+    await page.locator('[data-nav=map]').first().click();
+    await page.locator('[data-world="6"]').click();
+    const secret=page.locator('[data-treasure]');
+    await secret.scrollIntoViewIfNeeded();
+    const box=await secret.boundingBox();
+    await page.mouse.move(box.x+box.width/2,box.y+box.height/2);
+    await page.mouse.down();
+    const treasure=page.getByRole('dialog',{name:'A treasure just for you'});
+    await treasure.waitFor();await page.mouse.up();
+    if(await treasure.getByRole('button',{name:'Claim my birthday present'}).count()){
+      await treasure.getByRole('button',{name:'Claim my birthday present'}).click();
+      await treasure.getByText('Saved in your Reward Vault. This present is already yours.').waitFor();
+    }
+    assert.equal((await request('bootstrap','player')).claims.filter(c=>c.reward_id==='birthday-wish-2026').length,1);
     await page.getByRole('button',{name:'Continue adventure',exact:true}).click();
     await page.locator('[data-nav=quests]').first().click();
     await page.getByRole('heading',{name:'Quest Board'}).waitFor();

@@ -42,9 +42,11 @@ test('event authorization, persistence, preview isolation and annual replay', as
     return {status:r.status,body:await r.json()};
   }
   assert.equal((await request('birthday')).status,401);
+  assert.equal((await request('birthday/present','guest',{})).status,401);
   await request('setup','master',{username:'master',password:'test-password-1234'});
   const invitation=(await request('invite','master',{})).body.invite;
   await request('register','player',{username:'tailer',name:'Tailer',password:'test-password-1234',invite:invitation});
+  assert.equal((await request('birthday/present','player',{})).status,409);
   await request('onboarding/complete','player',{});
   assert.deepEqual((await request('birthday')).body,{eligible:false},'onboarding cannot reveal event early');
   assert.equal((await request('birthday/dismiss','player',{eventId:'tailer-2026'})).status,409);
@@ -83,4 +85,20 @@ test('event authorization, persistence, preview isolation and annual replay', as
   assert.equal(annual.firstReveal,false); assert.equal(annual.shouldShow,true);
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM ledger').get().n,0,'birthday never changes reward economy');
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM birthday_events').get().n,1);
+  await request('login','master',{username:'master',password:'test-password-1234'});
+  assert.equal((await request('birthday/present','master',{})).status,403);
+  const before=(await request('bootstrap')).body.player;
+  const gifts=await Promise.all(Array.from({length:5},()=>request('birthday/present','player',{})));
+  assert.ok(gifts.every(g=>g.status===200));
+  assert.equal(new Set(gifts.map(g=>g.body.gift.id)).size,1,'concurrent retries award one voucher');
+  const gift=gifts[0].body.gift;
+  assert.equal(gift.reward_id,'birthday-wish-2026');
+  assert.equal(gift.coins,0);assert.equal(gift.amount_cents,0);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM birthday_gift_claims').get().n,1);
+  assert.equal((await request('bootstrap')).body.claims.filter(c=>c.reward_id==='birthday-wish-2026').length,1);
+  const after=(await request('bootstrap')).body.player;
+  for(const key of ['xp','coins','credits','milestoneReserveCents'])assert.equal(after[key],before[key]);
+  assert.equal((await request('fulfill','player',{id:gift.id})).status,403);
+  assert.equal((await request('fulfill','master',{id:gift.id})).status,200);
+  assert.equal((await request('birthday/present','player',{})).body.gift.fulfilled,1);
 });

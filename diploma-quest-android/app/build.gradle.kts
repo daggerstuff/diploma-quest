@@ -9,8 +9,8 @@ android {
         applicationId = "com.diplomaquest.nativeapp"
         minSdk = 26
         targetSdk = 37
-        versionCode = 8
-        versionName = "0.3.5"
+        versionCode = 9
+        versionName = "0.3.6"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     buildTypes {
@@ -20,7 +20,7 @@ android {
         sourceCompatibility = JavaVersion.VERSION_21
         targetCompatibility = JavaVersion.VERSION_21
     }
-    buildFeatures { compose = true }
+    buildFeatures { compose = true; buildConfig = true }
 }
 kotlin {
     compilerOptions {
@@ -28,6 +28,7 @@ kotlin {
     }
 }
 dependencies {
+    implementation("androidx.work:work-runtime-ktx:2.12.0")
     val composeBom = platform("androidx.compose:compose-bom:2026.09.00")
     implementation(composeBom)
     androidTestImplementation(composeBom)
@@ -43,6 +44,7 @@ dependencies {
     androidTestImplementation("com.squareup.okhttp3:mockwebserver:5.5.1")
     androidTestImplementation("com.squareup.okhttp3:okhttp-tls:5.5.1")
     androidTestImplementation("androidx.test.ext:junit:1.3.0")
+    androidTestImplementation("androidx.work:work-testing:2.12.0")
     androidTestImplementation("androidx.test.espresso:espresso-core:3.7.0")
     androidTestImplementation("androidx.compose.ui:ui-test-junit4")
     debugImplementation("androidx.compose.ui:ui-test-manifest")

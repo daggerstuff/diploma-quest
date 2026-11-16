@@ -44,6 +44,7 @@ class PlayerJourneyTest {
         server.useHttps(HandshakeCertificates.Builder().heldCertificate(cert).build().sslSocketFactory(), false)
         var authenticated = false; var onboarded = false; var coins = 20; var practiced = false
         var focusClaims = 0
+        var birthdayClaims = 0
         server.dispatcher = object : Dispatcher() {
             @Synchronized override fun dispatch(request: RecordedRequest): MockResponse {
                 val path = request.path
@@ -54,6 +55,7 @@ class PlayerJourneyTest {
                     "/api/practice" -> { practiced = true; coins += 8 }
                     "/api/redeem" -> coins -= 10
                     "/api/focus" -> focusClaims++
+                    "/api/birthday/present" -> birthdayClaims++
                 }
                 val response = MockResponse().setHeader("Content-Type", "application/json")
                 if (path == "/api/register" || path == "/api/login") response.setHeader("Set-Cookie", "dq_session=ui_journey_cookie; Secure; HttpOnly")
@@ -61,6 +63,7 @@ class PlayerJourneyTest {
                 val birthday = JSONObject().put("eligible", false)
                 if (onboarded) birthday.put("hints", JSONArray().put("First clue from Ellie").put("Second clue from Ellie"))
                 if (path == "/api/birthday") return response.setBody(birthday.toString())
+                if (path == "/api/app-release") return response.setBody(JSONObject().put("available", fontScale == 1f).put("versionCode", BuildConfig.VERSION_CODE + 1).put("versionName", "next-test").put("downloadPath", "/apk/diploma-quest-signed-aaaaaaaaaaaa.apk").toString())
                 if (path != "/api/bootstrap") return response.setBody("{\"ok\":true}")
                 val state = JSONObject().put("initialized", true).put("authenticated", authenticated)
                 if (authenticated) {
@@ -70,7 +73,7 @@ class PlayerJourneyTest {
                         .put("onboardingComplete", onboarded).put("birthday", birthday)
                         .put("player", JSONObject().put("name", "Test Player").put("avatar", "🐘").put("xp", if (practiced) 40 else 0).put("coins", coins).put("credits", 0).put("verified", JSONArray()))
                         .put("curriculum", JSONArray().put(course)).put("activities", if (practiced) JSONArray().put(JSONObject().put("kind", "module").put("ref", "EL001::0")) else JSONArray())
-                        .put("claims", JSONArray()).put("evidence", JSONArray())
+                        .put("claims", if (birthdayClaims > 0) JSONArray().put(JSONObject().put("id", "birthday-test").put("reward_id", "birthday-wish-2026").put("fulfilled", 0)) else JSONArray()).put("evidence", JSONArray())
                         .put("rewards", JSONArray().put(JSONObject().put("id", "treat").put("name", "Test Treat").put("coins", 10)))
                 }
                 return response.setBody(state.toString())
@@ -150,6 +153,7 @@ class PlayerJourneyTest {
             }
             clickEnabled("Begin my quest")
             waitText("COMMAND CENTER"); ui.waitUntil(15_000) { onboarded }; dismissNotice()
+            if (fontScale == 1f) { waitText("Update next-test is ready"); ui.onNodeWithText("Download update").assertExists() }
             scrollToText("First clue from Ellie")
             clickEnabled("Another thought from Ellie", scroll = true)
             ui.onNodeWithText("Second clue from Ellie").assertExists()
@@ -187,6 +191,22 @@ class PlayerJourneyTest {
             waitText("18 coins available")
             activity.recreate(); scrollToText("18 coins available"); waitText("18 coins available")
             ui.onNodeWithText("Records", useUnmergedTree = true).performClick(); waitText("USCI SYNC LAB")
+            if (fontScale == 1f) {
+                ui.onNodeWithText("Worlds", useUnmergedTree = true).performClick()
+                ui.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.HorizontalScrollAxisRange)).performScrollToNode(hasText("Wildcard Realm"))
+                ui.onNodeWithText("Wildcard Realm").performClick()
+                val secret = ui.onNode(hasText("Wildcard Realm") and SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
+                secret.performTouchInput { longClick() }
+                waitText("A treasure just for you")
+                clickEnabled("Claim my birthday present")
+                waitText("Quest updated"); dismissNotice()
+                secret.performTouchInput { longClick() }
+                waitText("Saved in your Reward Vault. This present is already yours.")
+                assertEquals(1, birthdayClaims)
+                ui.onAllNodesWithText("Keep exploring")[0].performClick()
+                ui.onNodeWithText("Rewards", useUnmergedTree = true).performClick()
+                scrollToText("Birthday wish voucher • Pending")
+            }
             ui.onNodeWithText("Home", useUnmergedTree = true).performClick()
             scrollToText("Sign out")
             ui.onNodeWithText("Sign out").performClick(); waitText("Have an invitation? Register"); dismissNotice()

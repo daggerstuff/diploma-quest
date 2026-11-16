@@ -28,7 +28,7 @@ jobs:
         run: |
           set -euo pipefail
           python3 - <<'PY'
-          import base64,hashlib,io,json,os,pathlib,tempfile,subprocess,urllib.request,urllib.error,urllib.parse,zipfile
+          import base64,hashlib,io,json,os,pathlib,re,tempfile,subprocess,urllib.request,urllib.error,urllib.parse,zipfile
           api='https://api.github.com/repos/daggerstuff/diploma-quest'
           headers={'Authorization':'Bearer '+os.environ['GH_TOKEN'],'Accept':'application/vnd.github+json','User-Agent':'DiplomaQuestSignedPublisher'}
           def get(endpoint):
@@ -103,6 +103,10 @@ jobs:
           public=subprocess.check_output(['curl','--fail','--silent','--show-error','--location','--max-time','60','--max-filesize','104857600','https://quest.pixelthis.app/apk/diploma-quest-latest.apk'])
           if hashlib.sha256(public).hexdigest()!=digest:
               raise SystemExit('Public APK does not match signed artifact')
+          code,name=manifest.get('version_code'),manifest.get('version_name')
+          if isinstance(code,int) and code>0 and isinstance(name,str) and re.fullmatch(r'[A-Za-z0-9_.+-]{1,40}',name):
+              release={'versionCode':code,'versionName':name,'commit':sha,'sha256':digest}
+              atomic_write('release.json',(json.dumps(release)+chr(10)).encode())
           # Only after a verified publication: keep the public installer and the
           # two newest versioned copies, and drop anything else (including stale
           # debug-signed builds that must never stay downloadable).

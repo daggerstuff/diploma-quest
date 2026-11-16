@@ -6,9 +6,9 @@ export function birthdayStatus({instant = new Date(), viewedAt = null, dismissed
   }).formatToParts(instant).map(p => [p.type, p.value]));
   const year = Number(parts.year);
   const hints = `${parts.year}-${parts.month}-${parts.day}` >= '2026-11-16' ? [
-    'Tay, not every treasure is on the quest board. Some are waiting right here at home.',
-    'Your hero portrait keeps you company on every adventure. Maybe it has a little magic of its own.',
-    'Seven worlds, one adventurer. A little persistence can uncover something made just for you.'
+    'Tay, the familiar path has already shared its treasure. This one waits beyond the usual rules.',
+    'A map has room for places that refuse to fit a pattern.',
+    'Not every door opens to a passing touch. Some listen when you linger.'
   ] : [];
   const eligible = year >= 2026 && parts.month === '11' && parts.day === '16';
   if (!eligible) return hints.length ? {eligible: false, hints} : {eligible: false};

@@ -1,8 +1,8 @@
 import http from 'node:http';
 import {birthdayStatus} from './birthday.mjs';
+import {publishedRelease} from './app-release.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
-import os from 'node:os';
 import crypto from 'node:crypto';
 import {fileURLToPath} from 'node:url';
 import {DatabaseSync} from 'node:sqlite';
@@ -28,6 +28,7 @@ CREATE TABLE IF NOT EXISTS official(player_id TEXT NOT NULL REFERENCES players(i
 CREATE TABLE IF NOT EXISTS claims(id TEXT PRIMARY KEY,player_id TEXT NOT NULL REFERENCES players(id),reward_id TEXT NOT NULL,coins INTEGER NOT NULL,amount_cents INTEGER NOT NULL,fulfilled INTEGER NOT NULL DEFAULT 0,created TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS milestone_claims(player_id TEXT NOT NULL REFERENCES players(id),milestone_id TEXT NOT NULL,PRIMARY KEY(player_id,milestone_id));
 CREATE TABLE IF NOT EXISTS mystery_claims(player_id TEXT NOT NULL REFERENCES players(id),week TEXT NOT NULL,PRIMARY KEY(player_id,week));
+CREATE TABLE IF NOT EXISTS birthday_gift_claims(player_id TEXT NOT NULL REFERENCES players(id),gift_id TEXT NOT NULL,claim_id TEXT NOT NULL REFERENCES claims(id),PRIMARY KEY(player_id,gift_id));
 CREATE TABLE IF NOT EXISTS course_xp(player_id TEXT NOT NULL REFERENCES players(id),course_id TEXT NOT NULL,PRIMARY KEY(player_id,course_id));`);
 db.exec(`CREATE TABLE IF NOT EXISTS onboarding(user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, completed_at TEXT NOT NULL);`);
 db.exec(`CREATE TABLE IF NOT EXISTS birthday_events(
@@ -184,6 +185,7 @@ const id=uid();if(bytes)fs.writeFileSync(path.join(DIR,'evidence',filename),byte
 function verifyEvidence(e){if(!e?.filename||!e.sha256)throw err(409,'Evidence file missing');let bytes;try{bytes=fs.readFileSync(path.join(DIR,'evidence',path.basename(e.filename)))}catch{throw err(409,'Evidence file missing')}if(hash(bytes)!==e.sha256)throw err(409,'Evidence file failed integrity check');return bytes}
 function route(req,res){return (async()=>{const url=new URL(req.url,'http://localhost');const pathname=url.pathname;
 if(req.method==='GET'&&pathname==='/api/bootstrap')return json(res,200,{initialized:!!one('SELECT 1 FROM users LIMIT 1'),authenticated:!!auth(req),...(auth(req)?summarize(auth(req)):{})});
+if(req.method==='GET'&&pathname==='/api/app-release')return json(res,200,publishedRelease(path.join(ROOT,'public','apk')));
 if(pathname.startsWith('/api/')){
 if(req.method!=='GET'){forbidCrossSite(req);throttleAuth(req,pathname);}
 if(req.method==='POST'&&pathname==='/api/setup'){if(one('SELECT 1 FROM users LIMIT 1'))throw err(409,'Already initialized');const b=await body(req);if(!validUser(b.username)||!validPass(b.password))throw err(400,'Username 3–30 characters, password at least 12 characters');const id=uid();return tx(()=>{if(one('SELECT 1 FROM users LIMIT 1'))throw err(409,'Already initialized');run('INSERT INTO users VALUES(?,?,?,?,?)',id,b.username,passhash(b.password),'master',now());startSession(res,{id});json(res,201,{ok:true})})}
@@ -191,6 +193,16 @@ if(req.method==='POST'&&pathname==='/api/login'){const b=await body(req);const u
 if(req.method==='POST'&&pathname==='/api/logout'){const token=/\bdq_session=([^;]+)/.exec(req.headers.cookie||'')?.[1];if(token)run('DELETE FROM sessions WHERE id_hash=?',hash(token));setCookie(res,'',true);return json(res,200,{ok:true})}
 if(req.method==='POST'&&pathname==='/api/register'){const b=await body(req);if(!validUser(b.username)||!validPass(b.password)||typeof b.invite!=='string')throw err(400,'Invalid registration');return tx(()=>{const invite=one('SELECT * FROM invites WHERE hash=? AND used=0 AND expires>?',hash(b.invite),Date.now());if(!invite)throw err(403,'Invitation expired or invalid');if(one('SELECT 1 FROM players LIMIT 1'))throw err(409,'This release supports one player account');const id=uid();run('INSERT INTO users VALUES(?,?,?,?,?)',id,b.username,passhash(b.password),'player',now());run('INSERT INTO players VALUES(?,?,?,?)',uid(),id,String(b.name||'Player One').slice(0,30),'🦊');run('UPDATE invites SET used=1 WHERE hash=?',invite.hash);startSession(res,{id});json(res,201,{ok:true})})}
 const u=requireUser(req);if(req.method==='GET'&&pathname==='/api/state')return json(res,200,summarize(u));
+if(req.method==='POST'&&pathname==='/api/birthday/present'){
+if(u.role!=='player')throw err(403,'Player only');
+if(!birthdayFor(u).hints?.length||!one('SELECT 1 FROM onboarding WHERE user_id=?',u.id))throw err(409,'This present is not available yet');
+const p=requirePlayer(u),giftId='birthday-wish-2026';
+return tx(()=>{
+let gift=one('SELECT claims.* FROM birthday_gift_claims JOIN claims ON claims.id=birthday_gift_claims.claim_id WHERE birthday_gift_claims.player_id=? AND gift_id=?',p.id,giftId);
+if(!gift){const id=uid();run('INSERT INTO claims VALUES(?,?,?,?,?,?,?)',id,p.id,giftId,0,0,0,now());run('INSERT INTO birthday_gift_claims VALUES(?,?,?)',p.id,giftId,id);ledger(p.id,'birthday_gift',0,0,'Birthday wish voucher');gift=one('SELECT * FROM claims WHERE id=?',id);}
+return json(res,200,{gift,title:'Birthday wish voucher',description:'Choose one birthday wish together with your Game Master. This present is yours, with no coins to spend.'});
+});
+}
 if(req.method==='GET'&&pathname==='/api/birthday')return json(res,200,birthdayFor(u));
 if(req.method==='GET'&&pathname==='/api/admin/birthday-preview'){
 requireMaster(u);

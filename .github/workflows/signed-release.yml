@@ -91,7 +91,7 @@ jobs:
           "$signer" sign --ks "$RUNNER_TEMP/dq-release.keystore" --ks-key-alias "$DQ_RELEASE_KEY_ALIAS" --ks-pass env:DQ_RELEASE_STORE_PASSWORD --key-pass env:DQ_RELEASE_KEY_PASSWORD --out "$RUNNER_TEMP/diploma-quest-release.apk" diploma-quest-android/app/build/outputs/apk/release/app-release-unsigned.apk
           "$signer" verify --verbose --print-certs "$RUNNER_TEMP/diploma-quest-release.apk" > "$RUNNER_TEMP/dq-signature.txt"
           python3 - <<'PY'
-          import hashlib,json,os,pathlib,re
+          import hashlib,json,os,pathlib,re,subprocess
           temp=pathlib.Path(os.environ['RUNNER_TEMP'])
           expected=json.loads(pathlib.Path('deployment/android-signing-identity.json').read_text())['certificate_sha256'].lower()
           verified=(temp/'dq-signature.txt').read_text()
@@ -101,7 +101,11 @@ jobs:
           if actual != {expected}:
               raise SystemExit('Release signing certificate does not match the pinned production identity')
           apk=temp/'diploma-quest-release.apk'
-          manifest={'commit':os.environ['GITHUB_SHA'],'run_id':os.environ['GITHUB_RUN_ID'],'apk_sha256':hashlib.sha256(apk.read_bytes()).hexdigest(),'certificate_sha256':expected}
+          badging=subprocess.check_output([os.environ['ANDROID_HOME']+'/build-tools/37.0.0/aapt2','dump','badging',str(apk)],text=True)
+          package=re.search(r"package: name='com.diplomaquest.nativeapp' versionCode='([0-9]+)' versionName='([^']+)'",badging)
+          if not package:
+              raise SystemExit('Cannot read signed APK version')
+          manifest={'commit':os.environ['GITHUB_SHA'],'run_id':os.environ['GITHUB_RUN_ID'],'apk_sha256':hashlib.sha256(apk.read_bytes()).hexdigest(),'certificate_sha256':expected,'version_code':int(package[1]),'version_name':package[2]}
           (temp/'release-manifest.json').write_text(json.dumps(manifest,indent=2)+chr(10))
           print('Production certificate verified: '+expected)
           PY

@@ -52,6 +52,7 @@ private const val XP_PER_LEVEL = 300
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        AppUpdates.schedule(this)
         setContent {
             val vm: QuestViewModel = viewModel()
             MaterialTheme(colorScheme = darkColorScheme(primary = bright, onPrimary = bg, secondary = gold, onSecondary = bg, background = bg, surface = panel)) {
@@ -62,6 +63,11 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable private fun QuestApp(vm: QuestViewModel) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) vm.enableUpdateAlerts()
+    }
+    LaunchedEffect(vm) { while (true) { vm.checkForUpdate(); delay(300_000) } }
     var birthdayReentry by remember { mutableStateOf(false) }
     val event = vm.birthday
     val birthdayVisible = vm.authenticated && !vm.master && vm.state.optBoolean("onboardingComplete") &&
@@ -75,7 +81,7 @@ class MainActivity : ComponentActivity() {
     val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner, vm) {
         val observer = androidx.lifecycle.LifecycleEventObserver { _, lifecycleEvent ->
-            if (lifecycleEvent == androidx.lifecycle.Lifecycle.Event.ON_RESUME) vm.checkBirthday()
+            if (lifecycleEvent == androidx.lifecycle.Lifecycle.Event.ON_RESUME) { vm.checkBirthday(); vm.checkForUpdate() }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
@@ -84,7 +90,6 @@ class MainActivity : ComponentActivity() {
     var showServerSettings by remember { mutableStateOf(false) }
     // Server settings is a layer over the main app: system back closes it instead of leaving the program.
     BackHandler(enabled = showServerSettings) { showServerSettings = false }
-    var eggTaps by remember { mutableIntStateOf(0) }
     var eggOpen by remember { mutableStateOf(false) }
     var tourStep by remember { mutableIntStateOf(0) }
     var tourClosedLocally by remember { mutableStateOf(false) }
@@ -106,15 +111,24 @@ class MainActivity : ComponentActivity() {
             }
         }
         if (vm.error.isNotEmpty()) Text(vm.error, Modifier.fillMaxWidth().padding(horizontal = 16.dp).semantics { liveRegion = LiveRegionMode.Polite }, color = Color(0xFFFF9999))
+        vm.appRelease?.let { release ->
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp).semantics { liveRegion = LiveRegionMode.Polite }, verticalAlignment = Alignment.CenterVertically) {
+                Text("Update ${release.versionName} is ready", color = gold, modifier = Modifier.weight(1f))
+                TextButton(onClick = { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(release.downloadUrl))) }) { Text("Download update") }
+            }
+        }
         if (vm.working) LinearProgressIndicator(Modifier.fillMaxWidth().semantics { stateDescription = "Syncing your quest" })
         if (!vm.configured && !showServerSettings) GiftLanding(onConnect = { showServerSettings = true })
-        else if (!vm.configured || showServerSettings) Configure(vm)
+        else if (!vm.configured || showServerSettings) Configure(vm) {
+            if (android.os.Build.VERSION.SDK_INT >= 33) notificationPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+            else vm.enableUpdateAlerts()
+        }
         else if (!vm.authenticated) Login(vm)
         else {
             Box(Modifier.weight(1f)) {
                 when(tab) {
-                    "Home" -> HomeScreen(vm) { eggTaps++; if (eggTaps >= 7) { eggOpen = true; eggTaps = 0 } }
-                    "Worlds" -> WorldsScreen(vm)
+                    "Home" -> HomeScreen(vm)
+                    "Worlds" -> WorldsScreen(vm) { if (!vm.master) eggOpen = true }
                     "Quests" -> QuestsScreen(vm)
                     "Rewards" -> RewardsScreen(vm)
                     "Records" -> RecordsScreen(vm)
@@ -215,16 +229,29 @@ class MainActivity : ComponentActivity() {
             }
         )
     }
-    if (eggOpen && !birthdayVisible) AlertDialog(onDismissRequest = { eggOpen = false }, title = { Text("A hidden achievement ✨") }, text = { Text("I love you, Tailer", fontSize = 23.sp, fontWeight = FontWeight.Bold, color = gold) }, confirmButton = { TextButton(onClick = { eggOpen = false }) { Text("♥") } })
+    if (eggOpen && !birthdayVisible) {
+        val claimed = vm.state.optJSONArray("claims").objects().any { it.string("reward_id") == "birthday-wish-2026" }
+        AlertDialog(onDismissRequest = { eggOpen = false }, title = { Text("A treasure just for you") },
+            text = { Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text("I love you, Tailer", fontSize = 23.sp, fontWeight = FontWeight.Bold, color = gold)
+                Text("Your present: a birthday wish voucher. Choose one birthday wish together with your Game Master. No coins to spend.")
+                if (claimed) Text("Saved in your Reward Vault. This present is already yours.", color = gold)
+            } }, confirmButton = { TextButton(enabled = !vm.working, onClick = {
+                if (!claimed) vm.claimBirthdayPresent()
+                eggOpen = false
+            }) { Text(if (claimed) "Keep exploring" else "Claim my birthday present") } },
+            dismissButton = { TextButton(onClick = { eggOpen = false }) { Text("Keep exploring") } })
+    }
 }
 
-@Composable private fun Configure(vm: QuestViewModel) {
+@Composable private fun Configure(vm: QuestViewModel, enableUpdates: () -> Unit) {
     var url by remember { mutableStateOf(vm.api.baseUrl) }
     LazyColumn(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         item { Header("CONNECT TO QUEST SERVER", "Enter the HTTPS address for your shared web + iOS + Android server.") }
         item { OutlinedTextField(url, { url = it }, label = { Text("HTTPS origin") }, singleLine = true, modifier = Modifier.fillMaxWidth(), placeholder = { Text("https://quest.example.com") }) }
         item { Button(enabled = !vm.working, onClick = { vm.changeServer(url) }, modifier = Modifier.fillMaxWidth()) { Text("Connect securely") } }
         if (vm.configured) item { Text("Tap the back arrow in the top bar, or your device back button, to return to your quest.", color = muted) }
+        item { TextButton(enabled = !vm.updateAlertsEnabled, onClick = enableUpdates) { Text(if (vm.updateAlertsEnabled) "Update checks enabled" else "Enable update alerts") } }
         item { Text("Android intentionally rejects plain HTTP, including emulator traffic. USCI credentials are never entered here.", color = muted) }
     }
 }
@@ -253,7 +280,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-@Composable private fun HomeScreen(vm: QuestViewModel, tap: () -> Unit) {
+@Composable private fun HomeScreen(vm: QuestViewModel) {
     val player = vm.state.optJSONObject("player")
     val xp = player.int("xp")
     val coins = player.int("coins")
@@ -265,7 +292,7 @@ class MainActivity : ComponentActivity() {
         item {
             QuestCard {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(player.string("avatar", "🦊"), modifier = Modifier.clickable { tap() }, fontSize = 62.sp)
+                    Text(player.string("avatar", "🦊"), fontSize = 62.sp)
                     Spacer(Modifier.width(14.dp))
                     Column { Text(player.string("name", "Quest Adventurer"), fontWeight = FontWeight.Bold, fontSize = 23.sp)
                         Text("LEVEL ${xp / XP_PER_LEVEL + 1}", color = gold)
@@ -293,7 +320,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-@Composable private fun WorldsScreen(vm: QuestViewModel) {
+@Composable private fun WorldsScreen(vm: QuestViewModel, treasure: () -> Unit) {
     val courses = remember(vm.state) { vm.state.optJSONArray("curriculum").objects() }
     val practiced = remember(vm.state) {
         vm.state.optJSONArray("activities").objects().filter { it.string("kind") == "module" }.map { it.string("ref") }.toSet()
@@ -319,7 +346,7 @@ class MainActivity : ComponentActivity() {
         item { androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(Worlds.names.size) { i -> FilterChip(selected = world == i, onClick = { world = i }, label = { Text(Worlds.names[i]) }) }
         } }
-        item { Text(Worlds.names[world], color = gold, fontSize = 24.sp, fontWeight = FontWeight.Black, modifier = Modifier.semantics { heading() }) }
+        item { Text(Worlds.names[world], color = gold, fontSize = 24.sp, fontWeight = FontWeight.Black, modifier = Modifier.semantics { heading() }.then(if (world == 6) Modifier.combinedClickable(onClick = {}, onLongClick = treasure) else Modifier)) }
         item {
             QuestCard {
                 Text("YOUR TRAIL", color = gold, fontWeight = FontWeight.Black)
@@ -424,7 +451,7 @@ class MainActivity : ComponentActivity() {
             }
         } }
         item { Text("REDEMPTION HISTORY", color = gold, fontWeight = FontWeight.Bold) }
-        items(claims.take(20)) { claim -> Text("${claim.string("reward_id")} • ${if (claim.int("fulfilled") == 1) "Fulfilled" else "Pending"}", color = muted) }
+        items(claims.take(20)) { claim -> Text("${if (claim.string("reward_id") == "birthday-wish-2026") "Birthday wish voucher" else claim.string("reward_id")} • ${if (claim.int("fulfilled") == 1) "Fulfilled" else "Pending"}", color = muted) }
     }
 }
 
@@ -500,7 +527,7 @@ class MainActivity : ComponentActivity() {
         } }
         item { Text("PENDING CLAIMS", color = gold, fontWeight = FontWeight.Black) }
         items(claims) { claim -> Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(claim.string("reward_id"), modifier = Modifier.weight(1f))
+            Text(if (claim.string("reward_id") == "birthday-wish-2026") "Birthday wish voucher" else claim.string("reward_id"), modifier = Modifier.weight(1f))
             TextButton(onClick = { vm.execute("fulfill", payload("id" to claim.string("id")), "Reward fulfilled") }) { Text("Fulfill") }
         } }
     }

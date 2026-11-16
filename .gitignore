@@ -30,6 +30,7 @@
 
 # Published Android artifacts are produced by android-publish.yml, never committed
 diploma-quest-v3/public/apk/*.apk
+diploma-quest-v3/public/apk/release.json
 
 # Private narrative docs live outside the repository (see operator notes)
 /docs/BIRTHDAY.md
