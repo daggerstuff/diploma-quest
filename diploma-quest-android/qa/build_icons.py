@@ -2,9 +2,9 @@
 
 The iOS asset is the approved Ellie master: Ellie on a flat navy panel inside a
 gold frame on an amber field. Android masks adaptive icons, so the framed square
-is the foreground scaled to 72% of the canvas, the smallest size whose corners
-survive a circular mask; the amber field is the background colour layer. The
-monochrome layer is Ellie keyed off the flat navy panel.
+is the foreground scaled to 86% of the canvas: the mask clips its corners, which
+buys a larger Ellie, and the amber field stays the background colour layer for
+the corner wedges. The monochrome layer is Ellie keyed off the flat navy panel.
 
 Run: python3 diploma-quest-android/qa/build_icons.py [--preview DIR]
 """
@@ -27,7 +27,7 @@ PANEL_BOX = (84, 84, 940, 940)
 FRAME_BOX = (56, 56, 968, 968)
 CANVAS = 432
 SAFE_FRACTION = 0.66
-FRAME_FRACTION = 0.72
+FRAME_FRACTION = 0.86
 FAVICON_HEAD_FRACTION = 0.52
 KEY_TOLERANCE = 12
 SIGNATURE = b"\x89PNG\r\n\x1a\n"
