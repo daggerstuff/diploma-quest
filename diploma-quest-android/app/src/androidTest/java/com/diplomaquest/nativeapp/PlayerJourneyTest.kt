@@ -137,6 +137,11 @@ class PlayerJourneyTest {
             HttpsURLConnection.setDefaultSSLSocketFactory(HandshakeCertificates.Builder().addTrustedCertificate(cert.certificate).build().sslSocketFactory())
             QuestApi(context).configure(server.url("/").toString())
             activity = ActivityScenario.launch(MainActivity::class.java)
+            ui.waitUntil(15_000) {
+                var configuredScale = 0f
+                activity.onActivity { configuredScale = it.resources.configuration.fontScale }
+                kotlin.math.abs(configuredScale - fontScale) < 0.05f
+            }
             activity.onActivity { org.junit.Assert.assertEquals(fontScale, it.resources.configuration.fontScale, 0.05f) }
             waitText("Have an invitation? Register")
             scrollToText("Have an invitation? Register")
@@ -144,6 +149,7 @@ class PlayerJourneyTest {
             ui.onNodeWithText("Username").performTextInput("testplayer")
             ui.onNodeWithText("Password (12+ characters)").performTextInput("local-test-password")
             ui.onNodeWithText("Player nickname").performTextInput("Test Player")
+            scrollToText("Invitation code")
             ui.onNodeWithText("Invitation code").performTextInput("local-test-invite")
             dismissKeyboard()
             clickEnabled("Join game", scroll = true)
@@ -209,8 +215,7 @@ class PlayerJourneyTest {
                 ui.onNodeWithText("Rewards", useUnmergedTree = true).performClick()
                 scrollToText("What is your birthday wish?")
                 ui.onNodeWithText("What is your birthday wish?").performTextInput("A birthday beach day")
-                dismissKeyboard()
-                clickEnabled("Save my wish", scroll = true)
+                ui.onNodeWithText("Save my wish").performScrollTo().assertIsDisplayed().performClick()
                 waitText("Quest updated"); dismissNotice()
                 assertEquals("A birthday beach day", birthdayWish)
                 activity.recreate()
