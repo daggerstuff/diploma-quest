@@ -50,7 +50,7 @@ struct RecordsView: View {
                                 ActionButton(title: "Stage as unverified records", symbol: "tray.and.arrow.down") {
                                     Task {
                                         do { try await api.stageCSV(csv); notice = "CSV staged for review"; self.preview = nil }
-                                        catch { error = error.localizedDescription }
+                                        catch let failure { error = failure.localizedDescription }
                                     }
                                 }
                             }
@@ -87,7 +87,7 @@ struct RecordsView: View {
                             let data = try Data(contentsOf: url)
                             let receipt = try await api.uploadEvidence(course: selectedCourse, status: status, grade: grade, bytes: data)
                             notice = "Submitted \(receipt.course) for review"
-                        } catch { error = error.localizedDescription }
+                        } catch let failure { error = failure.localizedDescription }
                     }
                 }
                 .fileImporter(isPresented: $openCSV, allowedContentTypes: [.commaSeparatedText, .plainText]) { result in
@@ -99,7 +99,7 @@ struct RecordsView: View {
                             let text = try String(contentsOf: url, encoding: .utf8)
                             csv = text
                             preview = try await api.previewCSV(text)
-                        } catch { error = error.localizedDescription }
+                        } catch let failure { error = failure.localizedDescription }
                     }
                 }
                 .alert("Record update", isPresented: Binding(get: { notice != nil }, set: { if !$0 { notice = nil } })) { Button("OK") { notice = nil } } message: { Text(notice ?? "") }
@@ -113,7 +113,7 @@ struct RecordsView: View {
             let url = FileManager.default.temporaryDirectory.appendingPathComponent("dq-evidence-\(item.id).\(ext)")
             try data.write(to: url, options: .atomic)
             previewURL = url
-        } catch { error = error.localizedDescription }
+        } catch let failure { error = failure.localizedDescription }
     }
 }
 
@@ -134,7 +134,7 @@ struct MasterView: View {
                 QuestPanel {
                     Text("INVITE PLAYER").font(.caption.bold()).foregroundStyle(QuestTheme.mint)
                     ActionButton(title: "Generate one-time invitation", symbol: "person.badge.plus") {
-                        Task { do { invitation = try await api.invite().invite } catch { error = error.localizedDescription } }
+                        Task { do { invitation = try await api.invite().invite } catch let failure { error = failure.localizedDescription } }
                     }
                     if let invitation {
                         Text(invitation).font(.caption.monospaced()).textSelection(.enabled)
@@ -144,8 +144,9 @@ struct MasterView: View {
                 QuestPanel {
                     Text("WEEKLY FUNDING").font(.caption.bold()).foregroundStyle(QuestTheme.gold)
                     Text("$25: $15 regular · $7.50 milestones · $2.50 mystery")
-                    ActionButton(title: api.state.player?.regularFunded == true ? "Current week funded" : "Record weekly funding", symbol: "wallet.pass", disabled: api.state.player == nil || api.state.player?.regularFunded == true) {
-                        Task { do { try await api.submit("fund"); success = "Funding recorded" } catch { error = error.localizedDescription } }
+                    let funded = api.state.player?.regularFunded == true
+                    ActionButton(title: funded ? "Current week funded" : "Record weekly funding", symbol: "wallet.pass", disabled: api.state.player == nil || funded) {
+                        Task { do { try await api.submit("fund"); success = "Funding recorded" } catch let failure { error = failure.localizedDescription } }
                     }
                 }
                 Text("REVIEW EVIDENCE").font(.caption.bold()).foregroundStyle(QuestTheme.mint)
@@ -164,7 +165,7 @@ struct MasterView: View {
                                         try data.write(to: url, options: .atomic)
                                         inspectedIDs.insert(record.id)
                                         previewURL = url
-                                    } catch { error = error.localizedDescription }
+                                    } catch let failure { error = failure.localizedDescription }
                                 }
                             }.font(.footnote)
                         }
@@ -172,19 +173,18 @@ struct MasterView: View {
                             ActionButton(title: "Approve after inspecting evidence", symbol: "checkmark.shield", disabled: !inspectedIDs.contains(record.id)) { pendingReview = record }
                         }
                         Button("Reject record", role: .destructive) {
-                            Task { do { try await api.submit("evidence/review", ["id": record.id, "decision": "reject"]) } catch { error = error.localizedDescription } }
+                            Task { do { try await api.submit("evidence/review", ["id": record.id, "decision": "reject"]) } catch let failure { error = failure.localizedDescription } }
                         }
                     }
                 }
                 Text("MILESTONES").font(.caption.bold()).foregroundStyle(QuestTheme.gold)
                 ForEach(api.state.milestones ?? []) { milestone in
-                    let p = api.state.player
-                    let eligible = p != nil && (milestone.courses == nil || p!.verified.count >= milestone.courses!) && (milestone.credits == nil || p!.credits >= milestone.credits!) && p!.milestoneReserveCents >= milestone.cents
+                    let eligible = isEligible(milestone, player: api.state.player)
                     QuestPanel {
                         HStack {
                             VStack(alignment: .leading) {
                                 Text(milestone.name).font(.headline)
-                                Text("$\(Double(milestone.cents) / 100, specifier: "%.2f")").foregroundStyle(QuestTheme.gold)
+                                Text(money(milestone.cents)).foregroundStyle(QuestTheme.gold)
                             }
                             Spacer()
                             Button("Award") { pendingMilestone = milestone }.disabled(!eligible)
@@ -207,16 +207,25 @@ struct MasterView: View {
             .confirmationDialog("Have you inspected the original school record and confirmed completion?", isPresented: Binding(get: { pendingReview != nil }, set: { if !$0 { pendingReview = nil } })) {
                 Button("Approve reviewed evidence") {
                     guard let record = pendingReview else { return }; pendingReview = nil
-                    Task { do { try await api.submit("evidence/review", ["id": record.id, "decision": "accept"]) } catch { error = error.localizedDescription } }
+                    Task { do { try await api.submit("evidence/review", ["id": record.id, "decision": "accept"]) } catch let failure { error = failure.localizedDescription } }
                 }
             }
             .confirmationDialog("Award milestone from funded reserve?", isPresented: Binding(get: { pendingMilestone != nil }, set: { if !$0 { pendingMilestone = nil } })) {
-                Button("Award") { guard let m = pendingMilestone else { return }; pendingMilestone = nil; Task { do { try await api.submit("milestone", ["id": m.id]) } catch { error = error.localizedDescription } } }
+                Button("Award") { guard let m = pendingMilestone else { return }; pendingMilestone = nil; Task { do { try await api.submit("milestone", ["id": m.id]) } catch let failure { error = failure.localizedDescription } } }
             }
             .confirmationDialog("Confirm reward has been delivered?", isPresented: Binding(get: { pendingClaim != nil }, set: { if !$0 { pendingClaim = nil } })) {
-                Button("Mark delivered") { guard let c = pendingClaim else { return }; pendingClaim = nil; Task { do { try await api.submit("fulfill", ["id": c.id]) } catch { error = error.localizedDescription } } }
+                Button("Mark delivered") { guard let c = pendingClaim else { return }; pendingClaim = nil; Task { do { try await api.submit("fulfill", ["id": c.id]) } catch let failure { error = failure.localizedDescription } } }
             }
             .alert("Error", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) { Button("OK") { error = nil } } message: { Text(error ?? "") }
             .alert("Update", isPresented: Binding(get: { success != nil }, set: { if !$0 { success = nil } })) { Button("OK") { success = nil } } message: { Text(success ?? "") }
+    }
+    private func isEligible(_ milestone: Milestone, player: Player?) -> Bool {
+        guard let player else { return false }
+        if let courses = milestone.courses, player.verified.count < courses { return false }
+        if let credits = milestone.credits, player.credits < credits { return false }
+        return player.milestoneReserveCents >= milestone.cents
+    }
+    private func money(_ cents: Int) -> String {
+        String(format: "$%.2f", Double(cents) / 100)
     }
 }
