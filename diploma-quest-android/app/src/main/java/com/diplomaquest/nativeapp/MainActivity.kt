@@ -64,8 +64,15 @@ class MainActivity : ComponentActivity() {
 
 @Composable private fun QuestApp(vm: QuestViewModel) {
     val context = androidx.compose.ui.platform.LocalContext.current
-    val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) vm.enableUpdateAlerts()
+    val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    LaunchedEffect(vm.authenticated, vm.state.optBoolean("onboardingComplete")) {
+        if (vm.authenticated && vm.state.optBoolean("onboardingComplete") && android.os.Build.VERSION.SDK_INT >= 33) {
+            val prefs = context.getSharedPreferences("dq_updates", 0)
+            if (!prefs.getBoolean("notification_prompted", false) && context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                prefs.edit().putBoolean("notification_prompted", true).apply()
+                notificationPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
     }
     LaunchedEffect(vm) { while (true) { vm.checkForUpdate(); delay(300_000) } }
     var birthdayReentry by remember { mutableStateOf(false) }
@@ -120,8 +127,7 @@ class MainActivity : ComponentActivity() {
         if (vm.working) LinearProgressIndicator(Modifier.fillMaxWidth().semantics { stateDescription = "Syncing your quest" })
         if (!vm.configured && !showServerSettings) GiftLanding(onConnect = { showServerSettings = true })
         else if (!vm.configured || showServerSettings) Configure(vm) {
-            if (android.os.Build.VERSION.SDK_INT >= 33) notificationPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
-            else vm.enableUpdateAlerts()
+            context.startActivity(android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.packageName))
         }
         else if (!vm.authenticated) Login(vm)
         else {
@@ -234,7 +240,7 @@ class MainActivity : ComponentActivity() {
         AlertDialog(onDismissRequest = { eggOpen = false }, title = { Text("A treasure just for you") },
             text = { Column(Modifier.verticalScroll(rememberScrollState())) {
                 Text("I love you, Tailer", fontSize = 23.sp, fontWeight = FontWeight.Bold, color = gold)
-                Text("Your present: a birthday wish voucher. Choose one birthday wish together with your Game Master. No coins to spend.")
+                Text("Your present: a birthday wish voucher. The wish is entirely your choice, Tay. Choose anything you wish for, and your Game Master will help bring it to life. No coins to spend.")
                 if (claimed) Text("Saved in your Reward Vault. This present is already yours.", color = gold)
             } }, confirmButton = { TextButton(enabled = !vm.working, onClick = {
                 if (!claimed) vm.claimBirthdayPresent()
@@ -251,7 +257,8 @@ class MainActivity : ComponentActivity() {
         item { OutlinedTextField(url, { url = it }, label = { Text("HTTPS origin") }, singleLine = true, modifier = Modifier.fillMaxWidth(), placeholder = { Text("https://quest.example.com") }) }
         item { Button(enabled = !vm.working, onClick = { vm.changeServer(url) }, modifier = Modifier.fillMaxWidth()) { Text("Connect securely") } }
         if (vm.configured) item { Text("Tap the back arrow in the top bar, or your device back button, to return to your quest.", color = muted) }
-        item { TextButton(enabled = !vm.updateAlertsEnabled, onClick = enableUpdates) { Text(if (vm.updateAlertsEnabled) "Update checks enabled" else "Enable update alerts") } }
+        item { Text("Update checks run automatically. Allow notifications to receive background alerts.", color = muted) }
+        item { TextButton(onClick = enableUpdates) { Text("Notification settings") } }
         item { Text("Android intentionally rejects plain HTTP, including emulator traffic. USCI credentials are never entered here.", color = muted) }
     }
 }
@@ -444,6 +451,9 @@ class MainActivity : ComponentActivity() {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { Header("REWARD SHOP", "Spend coins or save for bigger prizes.") }
         item { Text("${p.int("coins")} coins available", color = gold, fontSize = 20.sp, fontWeight = FontWeight.Bold) }
+        claims.firstOrNull { it.string("reward_id") == "birthday-wish-2026" }?.let { claim ->
+            item { BirthdayWishCard(vm, claim) }
+        }
         items(rewards) { reward -> QuestCard {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) { Text(reward.string("name"), fontWeight = FontWeight.Bold); Text("${reward.int("coins")} coins", color = muted) }
@@ -452,6 +462,20 @@ class MainActivity : ComponentActivity() {
         } }
         item { Text("REDEMPTION HISTORY", color = gold, fontWeight = FontWeight.Bold) }
         items(claims.take(20)) { claim -> Text("${if (claim.string("reward_id") == "birthday-wish-2026") "Birthday wish voucher" else claim.string("reward_id")} • ${if (claim.int("fulfilled") == 1) "Fulfilled" else "Pending"}", color = muted) }
+    }
+}
+
+@Composable private fun BirthdayWishCard(vm: QuestViewModel, claim: JSONObject) {
+    val saved = claim.opt("birthday_wish") as? String ?: ""
+    var wish by remember(saved) { mutableStateOf(saved) }
+    QuestCard {
+        Text("YOUR BIRTHDAY WISH", color = gold, fontWeight = FontWeight.Bold)
+        Text("The wish is entirely your choice, Tay. Choose anything you wish for. No coins to spend.", color = muted)
+        if (!vm.master && claim.int("fulfilled") == 0) {
+            OutlinedTextField(wish, { wish = it.take(500) }, label = { Text("What is your birthday wish?") }, modifier = Modifier.fillMaxWidth(), minLines = 2)
+            Text("${wish.length}/500", color = muted)
+            Button(enabled = !vm.working && wish.trim().isNotEmpty() && wish.trim() != saved, onClick = { vm.saveBirthdayWish(wish.trim()) }) { Text("Save my wish") }
+        } else Text(saved.ifBlank { "Tay can choose her wish whenever she is ready." }, color = gold)
     }
 }
 
@@ -527,7 +551,10 @@ class MainActivity : ComponentActivity() {
         } }
         item { Text("PENDING CLAIMS", color = gold, fontWeight = FontWeight.Black) }
         items(claims) { claim -> Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(if (claim.string("reward_id") == "birthday-wish-2026") "Birthday wish voucher" else claim.string("reward_id"), modifier = Modifier.weight(1f))
+            Column(Modifier.weight(1f)) {
+                Text(if (claim.string("reward_id") == "birthday-wish-2026") "Birthday wish voucher — Tay's choice" else claim.string("reward_id"))
+                (claim.opt("birthday_wish") as? String)?.let { Text(it, color = gold) }
+            }
             TextButton(onClick = { vm.execute("fulfill", payload("id" to claim.string("id")), "Reward fulfilled") }) { Text("Fulfill") }
         } }
     }

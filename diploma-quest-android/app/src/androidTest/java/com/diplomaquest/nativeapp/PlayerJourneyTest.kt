@@ -45,6 +45,7 @@ class PlayerJourneyTest {
         var authenticated = false; var onboarded = false; var coins = 20; var practiced = false
         var focusClaims = 0
         var birthdayClaims = 0
+        var birthdayWish = ""
         server.dispatcher = object : Dispatcher() {
             @Synchronized override fun dispatch(request: RecordedRequest): MockResponse {
                 val path = request.path
@@ -56,6 +57,7 @@ class PlayerJourneyTest {
                     "/api/redeem" -> coins -= 10
                     "/api/focus" -> focusClaims++
                     "/api/birthday/present" -> birthdayClaims++
+                    "/api/birthday/wish" -> birthdayWish = JSONObject(request.body.readUtf8()).getString("wish")
                 }
                 val response = MockResponse().setHeader("Content-Type", "application/json")
                 if (path == "/api/register" || path == "/api/login") response.setHeader("Set-Cookie", "dq_session=ui_journey_cookie; Secure; HttpOnly")
@@ -73,7 +75,7 @@ class PlayerJourneyTest {
                         .put("onboardingComplete", onboarded).put("birthday", birthday)
                         .put("player", JSONObject().put("name", "Test Player").put("avatar", "🐘").put("xp", if (practiced) 40 else 0).put("coins", coins).put("credits", 0).put("verified", JSONArray()))
                         .put("curriculum", JSONArray().put(course)).put("activities", if (practiced) JSONArray().put(JSONObject().put("kind", "module").put("ref", "EL001::0")) else JSONArray())
-                        .put("claims", if (birthdayClaims > 0) JSONArray().put(JSONObject().put("id", "birthday-test").put("reward_id", "birthday-wish-2026").put("fulfilled", 0)) else JSONArray()).put("evidence", JSONArray())
+                        .put("claims", if (birthdayClaims > 0) JSONArray().put(JSONObject().put("id", "birthday-test").put("reward_id", "birthday-wish-2026").put("birthday_wish", birthdayWish).put("fulfilled", 0)) else JSONArray()).put("evidence", JSONArray())
                         .put("rewards", JSONArray().put(JSONObject().put("id", "treat").put("name", "Test Treat").put("coins", 10)))
                 }
                 return response.setBody(state.toString())
@@ -134,6 +136,10 @@ class PlayerJourneyTest {
             setFontScale(fontScale)
             HttpsURLConnection.setDefaultSSLSocketFactory(HandshakeCertificates.Builder().addTrustedCertificate(cert.certificate).build().sslSocketFactory())
             QuestApi(context).configure(server.url("/").toString())
+            if (fontScale == 1f && android.os.Build.VERSION.SDK_INT >= 33) {
+                context.getSharedPreferences("dq_updates", 0).edit().remove("notification_prompted").commit()
+                android.os.ParcelFileDescriptor.AutoCloseInputStream(InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand("pm revoke ${context.packageName} android.permission.POST_NOTIFICATIONS")).use { it.readBytes() }
+            }
             activity = ActivityScenario.launch(MainActivity::class.java)
             activity.onActivity { org.junit.Assert.assertEquals(fontScale, it.resources.configuration.fontScale, 0.05f) }
             waitText("Have an invitation? Register")
@@ -152,6 +158,13 @@ class PlayerJourneyTest {
                 waitText(title)
             }
             clickEnabled("Begin my quest")
+            if (fontScale == 1f && android.os.Build.VERSION.SDK_INT >= 33) {
+                val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+                ui.waitUntil(15_000) { automation.rootInActiveWindow?.findAccessibilityNodeInfosByText("Allow")?.isNotEmpty() == true }
+                val allow = automation.rootInActiveWindow.findAccessibilityNodeInfosByText("Allow").first { it.isClickable }
+                allow.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK)
+                ui.waitUntil(15_000) { context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED }
+            }
             waitText("COMMAND CENTER"); ui.waitUntil(15_000) { onboarded }; dismissNotice()
             if (fontScale == 1f) { waitText("Update next-test is ready"); ui.onNodeWithText("Download update").assertExists() }
             scrollToText("First clue from Ellie")
@@ -205,6 +218,15 @@ class PlayerJourneyTest {
                 assertEquals(1, birthdayClaims)
                 ui.onAllNodesWithText("Keep exploring")[0].performClick()
                 ui.onNodeWithText("Rewards", useUnmergedTree = true).performClick()
+                scrollToText("What is your birthday wish?")
+                ui.onNodeWithText("What is your birthday wish?").performTextInput("A birthday beach day")
+                dismissKeyboard()
+                clickEnabled("Save my wish", scroll = true)
+                waitText("Quest updated"); dismissNotice()
+                assertEquals("A birthday beach day", birthdayWish)
+                activity.recreate()
+                scrollToText("What is your birthday wish?")
+                ui.onNodeWithText("What is your birthday wish?").assertTextContains("A birthday beach day")
                 scrollToText("Birthday wish voucher • Pending")
             }
             ui.onNodeWithText("Home", useUnmergedTree = true).performClick()

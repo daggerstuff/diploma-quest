@@ -81,9 +81,6 @@ class QuestViewModel(app: Application) : AndroidViewModel(app) {
     val birthday get() = state.optJSONObject("birthday") ?: JSONObject()
     var appRelease by androidx.compose.runtime.mutableStateOf<AppRelease?>(null)
         private set
-    var updateAlertsEnabled by androidx.compose.runtime.mutableStateOf(AppUpdates.enabled(app))
-        private set
-    fun enableUpdateAlerts() { AppUpdates.enable(getApplication()); updateAlertsEnabled = true }
     fun checkForUpdate() {
         viewModelScope.launch {
             try { appRelease = AppUpdates.latest(getApplication()) }
@@ -92,7 +89,8 @@ class QuestViewModel(app: Application) : AndroidViewModel(app) {
             catch (_: IllegalArgumentException) { appRelease = null }
         }
     }
-    fun claimBirthdayPresent() = execute("birthday/present", message = "Your birthday wish voucher is saved in the Reward Vault. Your Game Master will fulfill it with you.")
+    fun claimBirthdayPresent() = execute("birthday/present", message = "Your birthday wish voucher is saved in the Reward Vault. The wish is your choice, Tay. Choose it now or whenever you are ready.")
+    fun saveBirthdayWish(wish: String) = execute("birthday/wish", payload("wish" to wish), "Your birthday wish is saved. Your Game Master can see your choice.")
     fun previewBirthday() {
         viewModelScope.launch {
             try { birthdayPreview = api.call("admin/birthday-preview") }

@@ -24,7 +24,8 @@ class AppUpdatesTest {
         val config = context.getSharedPreferences("dq_config", 0)
         val updates = context.getSharedPreferences("dq_updates", 0)
         val priorServer = config.getString("server", null)
-        val priorEnabled = updates.getBoolean("enabled", false)
+        val hadEnabled = updates.contains("enabled")
+        val priorEnabled = updates.getBoolean("enabled", true)
         val priorNotified = updates.getInt("last_notified_version", 0)
         val tls = HttpsURLConnection.getDefaultSSLSocketFactory()
         val cert = HeldCertificate.Builder().commonName("localhost").addSubjectAlternativeName("localhost").build()
@@ -51,7 +52,7 @@ class AppUpdatesTest {
             if (android.os.Build.VERSION.SDK_INT >= 33) {
                 android.os.ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand("pm grant ${context.packageName} android.permission.POST_NOTIFICATIONS")).use { it.readBytes() }
             }
-            updates.edit().putBoolean("enabled", true).putInt("last_notified_version", 0).commit()
+            updates.edit().remove("enabled").putInt("last_notified_version", 0).commit()
             server.enqueue(response(BuildConfig.VERSION_CODE + 1))
             assertEquals(ListenableWorker.Result.success(), TestListenableWorkerBuilder<AppUpdateWorker>(context).build().doWork())
             assertTrue(manager.activeNotifications.any { it.id == 16011 })
@@ -63,6 +64,7 @@ class AppUpdatesTest {
         } finally {
             manager.cancel(16011)
             updates.edit().putBoolean("enabled", priorEnabled).putInt("last_notified_version", priorNotified).commit()
+            if (!hadEnabled) updates.edit().remove("enabled").commit()
             if (priorServer == null) config.edit().remove("server").commit() else config.edit().putString("server", priorServer).commit()
             HttpsURLConnection.setDefaultSSLSocketFactory(tls)
             server.shutdown()

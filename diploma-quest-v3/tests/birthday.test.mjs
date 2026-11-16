@@ -43,6 +43,7 @@ test('event authorization, persistence, preview isolation and annual replay', as
   }
   assert.equal((await request('birthday')).status,401);
   assert.equal((await request('birthday/present','guest',{})).status,401);
+  assert.equal((await request('birthday/wish','guest',{wish:'A day out'})).status,401);
   await request('setup','master',{username:'master',password:'test-password-1234'});
   const invitation=(await request('invite','master',{})).body.invite;
   await request('register','player',{username:'tailer',name:'Tailer',password:'test-password-1234',invite:invitation});
@@ -88,6 +89,7 @@ test('event authorization, persistence, preview isolation and annual replay', as
   await request('login','master',{username:'master',password:'test-password-1234'});
   assert.equal((await request('birthday/present','master',{})).status,403);
   const before=(await request('bootstrap')).body.player;
+  assert.equal((await request('birthday/wish','player',{wish:'A day out'})).status,409);
   const gifts=await Promise.all(Array.from({length:5},()=>request('birthday/present','player',{})));
   assert.ok(gifts.every(g=>g.status===200));
   assert.equal(new Set(gifts.map(g=>g.body.gift.id)).size,1,'concurrent retries award one voucher');
@@ -96,9 +98,19 @@ test('event authorization, persistence, preview isolation and annual replay', as
   assert.equal(gift.coins,0);assert.equal(gift.amount_cents,0);
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM birthday_gift_claims').get().n,1);
   assert.equal((await request('bootstrap')).body.claims.filter(c=>c.reward_id==='birthday-wish-2026').length,1);
+  assert.equal((await request('birthday/wish','master',{wish:'A different present'})).status,403);
+  for(const wish of ['', '   ', 'a'.repeat(501), 12])assert.equal((await request('birthday/wish','player',{wish})).status,400);
+  assert.equal((await request('birthday/wish','player',{wish:'  A day at the beach  '})).status,200);
+  assert.equal((await request('bootstrap','master')).body.claims.find(c=>c.id===gift.id).birthday_wish,'A day at the beach');
+  assert.equal((await request('birthday/wish','player',{wish:'A trip to the aquarium'})).status,200);
+  await request('logout','player',{});
+  await request('login','player',{username:'tailer',password:'test-password-1234'});
+  assert.equal((await request('bootstrap')).body.claims.find(c=>c.id===gift.id).birthday_wish,'A trip to the aquarium');
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM birthday_wishes').get().n,1);
   const after=(await request('bootstrap')).body.player;
   for(const key of ['xp','coins','credits','milestoneReserveCents'])assert.equal(after[key],before[key]);
   assert.equal((await request('fulfill','player',{id:gift.id})).status,403);
   assert.equal((await request('fulfill','master',{id:gift.id})).status,200);
   assert.equal((await request('birthday/present','player',{})).body.gift.fulfilled,1);
+  assert.equal((await request('birthday/wish','player',{wish:'A new wish'})).status,409);
 });

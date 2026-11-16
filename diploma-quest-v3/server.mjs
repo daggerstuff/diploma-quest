@@ -29,6 +29,7 @@ CREATE TABLE IF NOT EXISTS claims(id TEXT PRIMARY KEY,player_id TEXT NOT NULL RE
 CREATE TABLE IF NOT EXISTS milestone_claims(player_id TEXT NOT NULL REFERENCES players(id),milestone_id TEXT NOT NULL,PRIMARY KEY(player_id,milestone_id));
 CREATE TABLE IF NOT EXISTS mystery_claims(player_id TEXT NOT NULL REFERENCES players(id),week TEXT NOT NULL,PRIMARY KEY(player_id,week));
 CREATE TABLE IF NOT EXISTS birthday_gift_claims(player_id TEXT NOT NULL REFERENCES players(id),gift_id TEXT NOT NULL,claim_id TEXT NOT NULL REFERENCES claims(id),PRIMARY KEY(player_id,gift_id));
+CREATE TABLE IF NOT EXISTS birthday_wishes(claim_id TEXT PRIMARY KEY REFERENCES claims(id) ON DELETE CASCADE,wish TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS course_xp(player_id TEXT NOT NULL REFERENCES players(id),course_id TEXT NOT NULL,PRIMARY KEY(player_id,course_id));`);
 db.exec(`CREATE TABLE IF NOT EXISTS onboarding(user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, completed_at TEXT NOT NULL);`);
 db.exec(`CREATE TABLE IF NOT EXISTS birthday_events(
@@ -173,7 +174,7 @@ return {hole,loot,raw,done,casino:casinoView(p.id)}})}
 // Study loads the machine: focus, practice, the weekly vault and accepted courses grant bonus spins.
 function casinoGrantSpins(pid,n){let row=casinoRow(pid);if(!row){run('INSERT INTO casino(player_id,spins,synced_at) VALUES(?,?,?)',pid,CASINO_START,now());row=casinoRow(pid)}run('UPDATE casino SET spins=? WHERE player_id=?',row.spins+n,pid);return n}
 function summarize(user){return {...summarizeBase(user),week:weekId(),today:localDate()}}
-function summarizeBase(user){const p=getPlayer(user);if(!p)return {user:{role:user.role,username:user.username},birthday:birthdayFor(user),onboardingComplete:!!one('SELECT 1 FROM onboarding WHERE user_id=?',user.id),player:null,curriculum,rewards,milestones};const a=account(p.id);return {user:{role:user.role,username:user.username},birthday:birthdayFor(user),onboardingComplete:!!one('SELECT 1 FROM onboarding WHERE user_id=?',user.id),player:{id:p.id,name:p.name,avatar:p.avatar,...a},curriculum,rewards,milestones,activities:all('SELECT kind,ref,xp,coins,week,created FROM activity WHERE player_id=? ORDER BY created DESC LIMIT 300',p.id),evidence:all('SELECT id,course_id,status,grade,source,filename,state,reviewer,reviewed_at,created FROM evidence WHERE player_id=? ORDER BY created DESC LIMIT 100',p.id),claims:all('SELECT * FROM claims WHERE player_id=? ORDER BY created DESC LIMIT 100',p.id),funds:all('SELECT week,amount_cents FROM weekly_funds WHERE player_id=? ORDER BY week DESC LIMIT 52',p.id),ledger:all('SELECT kind,coins,amount_cents,detail,created FROM ledger WHERE player_id=? ORDER BY created DESC LIMIT 100',p.id),casino:casinoView(p.id)} }
+function summarizeBase(user){const p=getPlayer(user);if(!p)return {user:{role:user.role,username:user.username},birthday:birthdayFor(user),onboardingComplete:!!one('SELECT 1 FROM onboarding WHERE user_id=?',user.id),player:null,curriculum,rewards,milestones};const a=account(p.id);return {user:{role:user.role,username:user.username},birthday:birthdayFor(user),onboardingComplete:!!one('SELECT 1 FROM onboarding WHERE user_id=?',user.id),player:{id:p.id,name:p.name,avatar:p.avatar,...a},curriculum,rewards,milestones,activities:all('SELECT kind,ref,xp,coins,week,created FROM activity WHERE player_id=? ORDER BY created DESC LIMIT 300',p.id),evidence:all('SELECT id,course_id,status,grade,source,filename,state,reviewer,reviewed_at,created FROM evidence WHERE player_id=? ORDER BY created DESC LIMIT 100',p.id),claims:all('SELECT claims.*,birthday_wishes.wish AS birthday_wish FROM claims LEFT JOIN birthday_wishes ON birthday_wishes.claim_id=claims.id WHERE claims.player_id=? ORDER BY claims.created DESC LIMIT 100',p.id),funds:all('SELECT week,amount_cents FROM weekly_funds WHERE player_id=? ORDER BY week DESC LIMIT 52',p.id),ledger:all('SELECT kind,coins,amount_cents,detail,created FROM ledger WHERE player_id=? ORDER BY created DESC LIMIT 100',p.id),casino:casinoView(p.id)} }
 function requireUser(req){const u=auth(req);if(!u)throw err(401,'Sign in required');return u}
 function requireMaster(u){if(u.role!=='master')throw err(403,'Game Master access required')}
 function requirePlayer(u){const p=getPlayer(u);if(!p)throw err(409,'No player account yet');return p}
@@ -200,7 +201,19 @@ const p=requirePlayer(u),giftId='birthday-wish-2026';
 return tx(()=>{
 let gift=one('SELECT claims.* FROM birthday_gift_claims JOIN claims ON claims.id=birthday_gift_claims.claim_id WHERE birthday_gift_claims.player_id=? AND gift_id=?',p.id,giftId);
 if(!gift){const id=uid();run('INSERT INTO claims VALUES(?,?,?,?,?,?,?)',id,p.id,giftId,0,0,0,now());run('INSERT INTO birthday_gift_claims VALUES(?,?,?)',p.id,giftId,id);ledger(p.id,'birthday_gift',0,0,'Birthday wish voucher');gift=one('SELECT * FROM claims WHERE id=?',id);}
-return json(res,200,{gift,title:'Birthday wish voucher',description:'Choose one birthday wish together with your Game Master. This present is yours, with no coins to spend.'});
+return json(res,200,{gift,title:'Birthday wish voucher',description:'The wish is entirely your choice, Tay. Choose anything you wish for, and your Game Master will help bring it to life. No coins to spend.'});
+});
+}
+if(req.method==='POST'&&pathname==='/api/birthday/wish'){
+if(u.role!=='player')throw err(403,'Only you can choose your birthday wish');
+const p=requirePlayer(u),b=await body(req);
+if(typeof b.wish!=='string'||!b.wish.trim()||b.wish.trim().length>500)throw err(400,'Write your birthday wish in 1–500 characters');
+return tx(()=>{
+const gift=one("SELECT claims.id,claims.fulfilled FROM claims JOIN birthday_gift_claims ON birthday_gift_claims.claim_id=claims.id WHERE claims.player_id=? AND gift_id='birthday-wish-2026'",p.id);
+if(!gift)throw err(409,'Find and claim your birthday present first');
+if(gift.fulfilled)throw err(409,'This birthday wish has already been fulfilled');
+run('INSERT INTO birthday_wishes(claim_id,wish) VALUES(?,?) ON CONFLICT(claim_id) DO UPDATE SET wish=excluded.wish',gift.id,b.wish.trim());
+return json(res,200,{ok:true});
 });
 }
 if(req.method==='GET'&&pathname==='/api/birthday')return json(res,200,birthdayFor(u));

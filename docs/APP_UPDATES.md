@@ -5,8 +5,12 @@ and every five minutes while open. An update banner opens the signed APK in
 the browser for installation. The installed app's version code is compared
 with `/api/app-release`; equal or older releases are ignored.
 
-In **Server**, choose **Enable update alerts** and allow Android notifications.
-This schedules an hourly network check through WorkManager. Android may defer
+Starting with 0.3.7 (version code 10), update checks are enabled by default,
+including on upgrades from 0.3.6. The app automatically requests notification
+permission once after sign-in and onboarding. Android requires the player's
+consent to show notifications; **Server > Notification settings** opens the
+system settings if permission was declined. Foreground banners remain active.
+The app schedules an hourly network check through WorkManager. Android may defer
 background work to save power. Each newer version produces one notification;
 opening it starts the same download flow. Installation remains a user action.
 Versions before 0.3.6 need one manual update to gain this capability.
@@ -23,5 +27,8 @@ not advertised. No account session or school access is needed for this check.
 The relocated Android and web Easter egg awards a birthday wish voucher with
 no coin cost or fixed cash value. The server records one claim per player for
 this present, even after repeated requests, and keeps it in reward history.
-The Game Master fulfills it through the existing pending-claims controls.
+The wish is entirely Tailer's choice. After claiming the voucher, she can
+write and save her wish in Rewards, and change it until fulfillment. Her Game
+Master sees her saved choice and fulfills it through pending-claims controls.
+Existing vouchers gain the choice field without issuing a second present.
 The birthday hint schedule remains based on America/New_York.

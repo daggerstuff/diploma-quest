@@ -29,12 +29,7 @@ import java.util.concurrent.TimeUnit
 data class AppRelease(val versionCode: Int, val versionName: String, val downloadUrl: String)
 
 object AppUpdates {
-    fun enabled(context: Context): Boolean = context.getSharedPreferences("dq_updates", 0).getBoolean("enabled", false)
-
-    fun enable(context: Context) {
-        context.getSharedPreferences("dq_updates", 0).edit().putBoolean("enabled", true).apply()
-        schedule(context)
-    }
+    fun enabled(context: Context): Boolean = context.getSharedPreferences("dq_updates", 0).getBoolean("enabled", true)
 
     fun schedule(context: Context) {
         if (!enabled(context)) return

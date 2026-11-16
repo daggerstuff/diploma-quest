@@ -76,6 +76,15 @@ try {
     }
     assert.equal((await request('bootstrap','player')).claims.filter(c=>c.reward_id==='birthday-wish-2026').length,1);
     await page.getByRole('button',{name:'Continue adventure',exact:true}).click();
+    await page.locator('[data-nav=shop]').first().click();
+    const chosenWish='A birthday trip <just for me>';
+    await page.getByRole('textbox',{name:'What is your birthday wish?'}).fill(chosenWish);
+    await page.getByRole('button',{name:'Save my wish',exact:true}).click();
+    await page.getByText('Your birthday wish is saved. Your Game Master can see your choice.').waitFor();
+    await page.reload();
+    await page.locator('[data-nav=shop]').first().click();
+    await page.getByRole('textbox',{name:'What is your birthday wish?'}).waitFor();
+    assert.equal(await page.getByRole('textbox',{name:'What is your birthday wish?'}).inputValue(),chosenWish);
     await page.locator('[data-nav=quests]').first().click();
     await page.getByRole('heading',{name:'Quest Board'}).waitFor();
     assert.equal(await dialog.count(),0,'navigation cannot reopen a dismissed event');
