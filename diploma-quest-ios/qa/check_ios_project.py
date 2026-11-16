@@ -163,6 +163,15 @@ def check_icon():
         fail("AppIcon.png carries transparency")
 
 
+REQUIRED_REASON_APIS = {
+    "NSPrivacyAccessedAPICategoryUserDefaults": (r"UserDefaults", r"NSUserDefaults"),
+    "NSPrivacyAccessedAPICategorySystemBootTime": (r"systemUptime", r"mach_absolute_time"),
+    "NSPrivacyAccessedAPICategoryDiskSpace": (r"volumeAvailableCapacity", r"attributesOfFileSystem"),
+    "NSPrivacyAccessedAPICategoryFileTimestamp": (r"attributesOfItem", r"creationDate", r"modificationDate"),
+    "NSPrivacyAccessedAPICategoryActiveKeyboards": (r"UITextInputMode",),
+}
+
+
 def check_privacy_manifest():
     with PRIVACY.open("rb") as handle:
         manifest = plistlib.load(handle)
@@ -176,6 +185,11 @@ def check_privacy_manifest():
     }
     if "CA92.1" not in (reasons.get("NSPrivacyAccessedAPICategoryUserDefaults") or []):
         fail("PrivacyInfo.xcprivacy must declare UserDefaults access with reason CA92.1")
+    sources = "\n".join(path.read_text() for path in (ROOT / "DiplomaQuest").rglob("*.swift"))
+    for category, patterns in REQUIRED_REASON_APIS.items():
+        used = [pattern for pattern in patterns if re.search(pattern, sources)]
+        if used and category not in reasons:
+            fail("sources use %s, which needs %s in PrivacyInfo.xcprivacy" % (used[0], category))
 
 
 def main():
