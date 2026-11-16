@@ -23,3 +23,8 @@ birthday eligibility. Dates remain governed by America/New_York on the server.
 three raid digs, return navigation, clue retention during an outage and calm
 motion at maximum text size over HTTPS. The existing player journey covers
 onboarding, clues, the concealed trigger and Tailer's chosen birthday wish.
+
+Sign-in and registration use a regular scrolling form with keyboard insets.
+All fields stay mounted while the keyboard opens, including the invitation
+field at large text sizes. The player journey also verifies re-login after
+signing out at normal, 150% and 200% text size.

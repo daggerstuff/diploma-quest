@@ -95,10 +95,10 @@ class PlayerJourneyTest {
         fun scrollToText(text: String) {
             ui.waitUntil(15_000) {
                 runCatching {
-                    ui.onNode(
-                        SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsActions.ScrollToIndex) and
+                    val lazyList = SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsActions.ScrollToIndex) and
                             SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)
-                    ).performScrollToNode(hasText(text))
+                    if (ui.onAllNodes(lazyList).fetchSemanticsNodes().isNotEmpty()) ui.onNode(lazyList).performScrollToNode(hasText(text))
+                    else ui.onNodeWithText(text).performScrollTo()
                     ui.onNodeWithText(text).isDisplayed()
                 }.getOrDefault(false)
             }
