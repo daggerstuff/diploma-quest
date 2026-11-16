@@ -1,9 +1,10 @@
 """Derive the Android adaptive icon and the web icons from the iOS app icon.
 
 The iOS asset is the approved Ellie master: Ellie on a flat navy panel inside a
-gold frame on an amber field. Android masks adaptive icons, so the frame cannot
-survive a launcher mask; the foreground is Ellie keyed off the flat navy panel
-and the amber field becomes the background layer.
+gold frame on an amber field. Android masks adaptive icons, so the framed square
+is the foreground scaled to 72% of the canvas, the smallest size whose corners
+survive a circular mask; the amber field is the background colour layer. The
+monochrome layer is Ellie keyed off the flat navy panel.
 
 Run: python3 diploma-quest-android/qa/build_icons.py [--preview DIR]
 """
@@ -23,8 +24,10 @@ WEB = REPO / "diploma-quest-v3/public"
 AMBER = (255, 194, 89)
 PANEL = (8, 10, 26)
 PANEL_BOX = (84, 84, 940, 940)
+FRAME_BOX = (56, 56, 968, 968)
 CANVAS = 432
 SAFE_FRACTION = 0.66
+FRAME_FRACTION = 0.72
 FAVICON_HEAD_FRACTION = 0.52
 KEY_TOLERANCE = 12
 SIGNATURE = b"\x89PNG\r\n\x1a\n"
@@ -208,6 +211,43 @@ def ellie_foreground():
     return place(target_width, target_height, scaled, CANVAS, left, top), (left, top, target_width, target_height)
 
 
+def framed_foreground():
+    width, height, channels, rows = decode_png(MASTER)
+    left, top, right, bottom = FRAME_BOX
+    frame_width, frame_height = right - left, bottom - top
+    frame = bytearray(frame_width * frame_height * 4)
+    for y in range(frame_height):
+        for x in range(frame_width):
+            target = (y * frame_width + x) * 4
+            frame[target:target + 3] = rows[top + y][(left + x) * 3:(left + x) * 3 + 3]
+            frame[target + 3] = 255
+    target_size = max(1, round(CANVAS * FRAME_FRACTION))
+    scaled = resample(frame_width, frame_height, frame, target_size, target_size)
+    return place(target_size, target_size, scaled, CANVAS,
+                 (CANVAS - target_size) // 2, (CANVAS - target_size) // 2)
+
+
+def framed_monochrome():
+    width, height, channels, rows = decode_png(MASTER)
+    panel_width, panel_height, panel = key_out_panel(rows, PANEL_BOX)
+    left, top, right, bottom = bounds(panel_width, panel_height, panel)
+    art_width, art_height = right - left, bottom - top
+    art = bytearray()
+    for y in range(top, bottom):
+        start = (y * panel_width + left) * 4
+        art += panel[start:start + (right - left) * 4]
+    frame_width = FRAME_BOX[2] - FRAME_BOX[0]
+    target_size = CANVAS * FRAME_FRACTION
+    scale = target_size / frame_width
+    scaled_width = max(1, round(art_width * scale))
+    scaled_height = max(1, round(art_height * scale))
+    scaled = resample(art_width, art_height, art, scaled_width, scaled_height)
+    origin = (CANVAS - round(target_size)) // 2
+    offset_x = origin + round(((PANEL_BOX[0] - FRAME_BOX[0]) + left) * scale)
+    offset_y = origin + round(((PANEL_BOX[1] - FRAME_BOX[1]) + top) * scale)
+    return monochrome(place(scaled_width, scaled_height, scaled, CANVAS, offset_x, offset_y))
+
+
 def monochrome(foreground):
     out = bytearray(len(foreground))
     for index in range(0, len(out), 4):
@@ -293,17 +333,19 @@ def write_web_icons(foreground, box):
 
 def main():
     foreground, box = ellie_foreground()
-    encode_png(RES / "drawable-nodpi/ic_launcher_foreground.png", CANVAS, CANVAS, foreground)
-    encode_png(RES / "drawable-nodpi/ic_launcher_monochrome.png", CANVAS, CANVAS, monochrome(foreground))
+    framed = framed_foreground()
+    encode_png(RES / "drawable-nodpi/ic_launcher_foreground.png", CANVAS, CANVAS, framed)
+    encode_png(RES / "drawable-nodpi/ic_launcher_monochrome.png", CANVAS, CANVAS, framed_monochrome())
     write_adaptive_icon()
     write_web_icons(foreground, box)
     if "--preview" in sys.argv:
         target = Path(sys.argv[sys.argv.index("--preview") + 1])
         target.mkdir(parents=True, exist_ok=True)
-        encode_png(target / "adaptive-circle.png", CANVAS, CANVAS, masked_preview(foreground, "circle"))
-        encode_png(target / "adaptive-square.png", CANVAS, CANVAS, masked_preview(foreground, "square"))
-        encode_png(target / "monochrome.png", CANVAS, CANVAS, monochrome(foreground))
-        encode_png(target / "monochrome-dark.png", CANVAS, CANVAS, on_dark(monochrome(foreground)))
+        encode_png(target / "adaptive-circle.png", CANVAS, CANVAS, masked_preview(framed, "circle"))
+        encode_png(target / "adaptive-square.png", CANVAS, CANVAS, masked_preview(framed, "square"))
+        encode_png(target / "adaptive-plain.png", CANVAS, CANVAS, masked_preview(framed, "square"))
+        encode_png(target / "monochrome.png", CANVAS, CANVAS, framed_monochrome())
+        encode_png(target / "monochrome-dark.png", CANVAS, CANVAS, on_dark(framed_monochrome()))
     print("wrote adaptive icon layers, web icons, and previews")
 
 
