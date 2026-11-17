@@ -34,7 +34,10 @@ SwiftUI test client for the v3 API; not the primary client. iOS 17+, Xcode 16. E
 
 ## COMMANDS
 ```bash
-# Linux: no xcodebuild/swiftc/plutil, so this structural gate is the only local signal
+# Linux/macOS (with Swift toolchain installed): parse every .swift file; type-checks the Foundation-only model layer
+qa/swift_check.sh
+
+# Structural gate (any OS)
 python3 qa/check_ios_project.py            # references, PRODUCT_NAME, resources, test host, scheme, icon, manifest, idempotence
 
 # macOS only
@@ -45,6 +48,7 @@ DEVELOPMENT_TEAM=... BUNDLE_ID=... release/archive.sh
 
 ## NOTES
 - `DiplomaQuestTests` covers bootstrap decoding and `QuestAPI.apiURL` origin rules. `.github/workflows/ios.yml` runs an unsigned simulator build/test on macOS; local structural validation does not establish an Xcode pass.
+- `qa/swift_check.sh` parses every `.swift` file with `swiftc -parse` and type-checks `Models.swift` (Foundation-only); full compilation still requires macOS/Xcode — the Linux pass is a fast pre-filter, not a build.
 - The repo-root `codemagic.yaml` runs the same gate, regeneration check, `xcodebuild test` and bundle assertions on Codemagic's macOS M2 workers (500 free minutes/month on a personal account), so the suite is not tied to the GitHub macOS runner.
 - `qa/check_ios_project.py` parses the generated `project.pbxproj` and fails on unresolved references, a missing `PRODUCT_NAME` (which makes Xcode emit an unnamed `.app`), absent resource membership, a broken `TEST_HOST`, stale scheme blueprints, a non-opaque or non-1024px icon, a wrong privacy manifest, or a committed project or scheme that differs from the generator. Run it after any `create_project.py` change.
 - The resources phase includes `Assets.xcassets` (opaque 1024px Ellie icon) and `PrivacyInfo.xcprivacy` (UserDefaults CA92.1). Icon artwork sign-off and distribution validation remain pending.
