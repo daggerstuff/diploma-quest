@@ -13,8 +13,9 @@ diploma-quest/
 ├── diploma-quest-v3/      # Node 24 API + SQLite + vanilla JS/CSS web client (no build step)
 ├── diploma-quest-android/ # primary native client: single-activity Compose
 ├── diploma-quest-ios/     # SwiftUI test client against the same API
+├── diploma-quest-expo/    # experimental Expo client; not in CI or any release path
 ├── deployment/            # Caddy + compose template, signing/backup ops scripts
-├── .github/workflows/     # 15 workflows: CI, VPS deploy, release, health, signing
+├── .github/workflows/     # 27 workflows: CI, VPS deploy, release, health, signing
 ├── docs/                  # HANDOFF status ledger, birthday/Ellie/release notes
 └── scripts/               # one-time repo publish bootstrap
 ```
@@ -25,7 +26,7 @@ diploma-quest/
 | API routes, auth, schema, economy | `diploma-quest-v3/server.mjs` | single file; `route()` holds the API chain and static branches |
 | Birthday eligibility/persistence | `diploma-quest-v3/birthday.mjs` | server-owned, America/New_York, Nov 16 |
 | Web UI screens | `diploma-quest-v3/public/app.js` | `render()` dispatch; `diploma-quest-v3/public/style.css` hand-rolled |
-| Android screens | `diploma-quest-android/app/src/main/java/com/diplomaquest/nativeapp/MainActivity.kt` | 6 tabs + configure/login in one 536-line file |
+| Android screens | `diploma-quest-android/app/src/main/java/com/diplomaquest/nativeapp/MainActivity.kt` | tab routing + overlays; screens live in dedicated files (PlayerScreens, MasterScreen, FocusTimer…) |
 | Android transport/cookies | `diploma-quest-android/app/src/main/java/com/diplomaquest/nativeapp/QuestApi.kt` | HttpURLConnection, HTTPS only |
 | iOS screens | `diploma-quest-ios/DiplomaQuest/Views/` | TabView + Theme |
 | Deploy / release / health triggers | `deployment/*-request.txt` | editing the file IS the trigger |
@@ -96,9 +97,9 @@ cd diploma-quest-ios && python3 create_project.py && open DiplomaQuest.xcodeproj
 
 ## NOTES
 - Node 24 is required; production and CI use the latest stable patch in the 24 series.
-- CI: backend integration (`node --check` + `npm test`), web UI integrity, browser regression, Android debug + emulator smoke, signed release, VPS deploy/health/maintenance. Only root `.github/workflows` runs; the nested `diploma-quest-android/.github` workflow is dead.
+- CI: backend integration (`node --check` + `npm test`), web UI integrity, browser regression, Android debug + emulator smoke, signed release, VPS deploy/health/maintenance. Only root `.github/workflows` runs; the nested `diploma-quest-android/.github` stub was removed (2026-11-17).
 - VPS deploy runs on the self-hosted `diploma-quest-deploy` runner; `dq-deploy` requires `production` environment approval. Domain: `quest.pixelthis.app`.
-- Android: default server `https://quest.pixelthis.app/`, minSdk 26, target 37, compile 37, JDK 25, Gradle 9.9.1, AGP 9.5.1, Kotlin 2.4.21, versionCode 6.
+- Android: default server `https://quest.pixelthis.app/`, minSdk 26, target 37, compile 37, JDK 25, Gradle 9.9.1, AGP 9.5.1, Kotlin 2.4.21, versionCode 13, versionName 0.3.10.
 - Hosting: Google Cloud `diploma-quest-vm` (`n2-standard-4`, us-central1-a, nested virtualization) runs production, both runners and the emulator. See `deployment/gcp/README.md`. The old Azure host and `deployment/android-runner/` are historical.
 - iOS identity: committed `diploma-quest-ios/DiplomaQuest.xcodeproj/project.pbxproj` and `diploma-quest-ios/create_project.py` both use `com.diplomaquest.app`; regeneration is byte-identical. Replace it with a team-owned ID for device builds.
 - Web CSP is shared by HTML documents and static assets (`script-src 'self'`); the landing page script is external at `diploma-quest-v3/public/landing.js`.

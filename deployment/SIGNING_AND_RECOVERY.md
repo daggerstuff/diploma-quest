@@ -18,6 +18,14 @@ An administrator with archive read access can run:
 sudo python3 deployment/verify-backup.py /opt/dq/backups/EXACT_ARCHIVE.tar.gz
 ```
 
+### Quarterly restore drill (run at least every 90 days)
+
+1. As an administrator (not the deploy runner), list archives: `sudo ls -lt /opt/dq/backups/` (or `gcloud storage ls -l gs://diploma-quest-backups-one-moon`).
+2. Copy the newest archive to a scratch host or VM; do not extract on the production host.
+3. Run `python3 deployment/verify-backup.py <archive.tar.gz>`. Expect `ok` for the SQLite integrity and foreign-key checks and for attachment hashes.
+4. Record the archive name, date, and result in `docs/HANDOFF.md`. If verification fails, treat backups as untrusted and escalate immediately.
+5. A full restore rehearsal (fresh VM + `docker compose up` against the restored volume) is recommended once a year; the archive check alone proves extractability and integrity, not service boot.
+
 The verifier restores only into a private temporary directory, rejects unsafe archive entries, checks SQLite integrity/foreign keys and verifies attachment hashes. It never opens the live database or prints student records. The administrator can alternatively expose this through a narrowly scoped root-owned restore-check operation; broad archive access is unnecessary.
 
 An actual archive check is still required. Passing synthetic tests or observing backup metadata does not establish production restore success, off-host readability or encryption.

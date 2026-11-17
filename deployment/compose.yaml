@@ -1,8 +1,11 @@
 services:
   api:
-    image: node:24-bookworm-slim
+    # Pinned by digest; Dependabot bumps /deployment/compose.yaml weekly.
+    image: node:24-bookworm-slim@sha256:dc26ae92c9fb15cf6b1d63e20f0944b2efe0f115b20e00be48fb23fceb061c54
     working_dir: /app
     command: ["node", "server.mjs"]
+    # Runs as root today because the quest-data volume was created root-owned.
+    # To drop privileges: `sudo chown -R 1000:1000 <docker volume>` once, then set `user: "node"`.
     volumes:
       - ../diploma-quest-v3:/app:ro
       - quest-data:/data
@@ -18,15 +21,27 @@ services:
     ports:
       - "127.0.0.1:3000:3000"
     restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
     security_opt:
       - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/bootstrap').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
     mem_limit: 768m
     cpus: 1.5
     logging:
       driver: json-file
       options: { max-size: "10m", max-file: "3" }
   caddy:
-    image: caddy:2
+    # Pinned by digest; Dependabot bumps /deployment/compose.yaml weekly.
+    image: caddy:2@sha256:4851e54a46b206517c574821bb5cc67f170d2156041e9fbc4c9193b45e84a75b
     ports: ["80:80", "443:443"]
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro

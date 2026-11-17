@@ -5,11 +5,11 @@ Personal study-companion project: a Node 24 server-owned ledger, a vanilla web c
 ## Project layout
 
 - `diploma-quest-android/`: **primary** native Kotlin/Jetpack Compose client.
-- `diploma-quest-v3/`: Node 22 backend, server-owned ledger, curriculum, and web client.
+- `diploma-quest-v3/`: Node 24 backend, server-owned ledger, curriculum, and web client.
 - `diploma-quest-ios/`: SwiftUI testing client.
-- `diploma-quest-expo/`: Expo/React Native client (SDK 58) with EAS build profiles.
+- `diploma-quest-expo/`: experimental Expo/React Native client (SDK 58). Not in CI, not part of any release path, unverified against the API; kept for evaluation only.
 - `deployment/`: HTTPS reverse-proxy configuration; public service is hosted at `https://quest.pixelthis.app` (verify health before use).
-- `.github/workflows/`: Android APK and backend integration build checks.
+- `.github/workflows/`: backend integration, web UI, Android debug/emulator, signed release, VPS deploy, public health, and maintenance checks.
 
 ## Local test
 
@@ -57,5 +57,5 @@ The birthday event is gated by server time in America/New_York, never the device
 
 ### Important limitations
 
-This remains a development project, **not** yet a ready-to-gift app. Backend integration, Android debug build, and Android emulator smoke workflows have passed. A public HTTPS origin and debug APK distribution are configured, but full player onboarding, real-device use, production release signing, and post-deployment data persistence are not yet established. USCI has no confirmed supported synchronization API. Be careful with evidence and student data.
+The app is live: the signed Android release (currently 0.3.10 / code 13) is publicly installable from `https://quest.pixelthis.app`, and the server runs on GCP behind Caddy with automatic in-app update notices. Remaining caveats: physical-device installation and cross-version upgrade acceptance are still unobserved, and USCI has no confirmed supported synchronization API — all school-record verification is manual. Be careful with evidence and student data.
 

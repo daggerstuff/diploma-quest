@@ -52,3 +52,6 @@ diploma-quest-v3/public/apk/release.json
 # Local agent tooling links and initialization state
 /.agents/skills
 /.omo/init-deep.json
+
+# Agent session logs (personal details; never commit)
+codex-session-*.md

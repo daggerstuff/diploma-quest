@@ -4,7 +4,7 @@ A **runnable local-first full-stack app** with a dark game UI, 28 course trackin
 
 ## Quick start
 
-Requires **Node.js 22.13+** (uses the built-in `node:sqlite` module, which Node 22 currently identifies as experimental).
+Requires **Node.js 24+** (uses the built-in `node:sqlite` module).
 
 ```bash
 cd diploma-quest-v3
@@ -65,7 +65,7 @@ v3 creates a new server database and **does not silently import browser localSto
 
 ## Files
 
-- `server.mjs`: Node 22 server, auth, SQLite schema, reward transactions and evidence endpoints.
+- `server.mjs`: Node 24 server, auth, SQLite schema, reward transactions and evidence endpoints.
 - `public/`: app UI, styles, client interaction.
 - `curriculum.json`: 28 tracking entries and 170 guide modules.
 - `tests/integration.test.mjs`: real API smoke/invariant test.
