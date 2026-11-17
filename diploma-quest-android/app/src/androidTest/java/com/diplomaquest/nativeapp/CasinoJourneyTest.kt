@@ -151,6 +151,9 @@ class CasinoJourneyTest {
             HttpsURLConnection.setDefaultSSLSocketFactory(HandshakeCertificates.Builder().addTrustedCertificate(cert.certificate).build().sslSocketFactory())
             QuestApi(context).configure(server.url("/").toString())
             activity = ActivityScenario.launch(MainActivity::class.java)
+            if (landscape) activity.onActivity {
+                it.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+            }
             ui.waitUntil(15_000) {
                 var configured = 0f
                 var profileMatches = false
