@@ -3,6 +3,7 @@ package com.diplomaquest.nativeapp
 import android.app.Application
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -31,14 +32,15 @@ class EllieStudyDialogTest {
             JSONObject()
                 .put("name", "Thesis statements")
                 .put("learn", "Turn a topic into a claim")
-                .put("mastery", "Write one arguable sentence")
+                .put("mastery", "Write one arguable sentence"),
+            index = 0
         )
         composeRule.setContent { DiplomaQuestTheme { EllieStudyDialog(vm) } }
-        composeRule.onNodeWithText("ASK ELLIE").assertIsDisplayed()
+        composeRule.onNodeWithText("ELLIE STUDY").assertIsDisplayed()
         composeRule.onNodeWithText("Thesis statements").assertIsDisplayed()
         composeRule.onNodeWithText("English Composition · Turn a topic into a claim").assertIsDisplayed()
         composeRule.onNodeWithTag("study-ask").assertIsNotEnabled()
         composeRule.onNodeWithText("What should Ellie explain?").performTextInput("How do I start?")
-        composeRule.onNodeWithTag("study-ask").assertIsDisplayed()
+        composeRule.onNodeWithTag("study-ask").assertIsDisplayed().assertIsEnabled()
     }
 }

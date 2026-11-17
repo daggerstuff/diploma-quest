@@ -133,7 +133,7 @@ try{
       const funding=await request('POST','fund',{},admin.cookie);
       assert.equal(funding.json.ok,true);
       page.once('dialog',dialog=>dialog.accept());
-      await page.getByRole('button',{name:"I've completed my study session"}).click();
+      await page.getByRole('button',{name:"I've completed my 25-minute study session",exact:true}).click();
       await page.getByRole('dialog',{name:'Quest complete!'}).waitFor();
       assert.equal(await page.locator('.dq-celebration-ellie').getAttribute('data-ellie-state'),'celebrate');
       assert.ok((await page.locator('.dq-celebration-ellie .dq-ellie-character').evaluate(el=>getComputedStyle(el).backgroundImage)).includes('ellie-celebrate.webp'));
