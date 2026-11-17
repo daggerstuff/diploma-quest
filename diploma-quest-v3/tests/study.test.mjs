@@ -26,9 +26,11 @@ function stubProvider(answer) {
     let body = '';
     req.on('data', chunk => { body += chunk; });
     req.on('end', () => {
-      seen.push({headers: req.headers, body: JSON.parse(body || '{}')});
+      const parsed = JSON.parse(body || '{}');
+      seen.push({headers: req.headers, body: parsed});
+      const content = typeof answer === 'function' ? answer(parsed) : answer;
       res.writeHead(200, {'Content-Type': 'application/json'});
-      res.end(JSON.stringify({choices: [{message: {role: "assistant", content: answer}}]}));
+      res.end(JSON.stringify({choices: [{message: {role: "assistant", content}}]}));
     });
   });
   return new Promise(resolve => server.listen(0, '127.0.0.1', () => resolve({server, seen, port: server.address().port})));
@@ -119,4 +121,89 @@ test('Ellie study endpoint: auth, validation, provider call, and daily cap', asy
   const capped = await req('POST', 'study/ask', {question: 'One more?'});
   assert.equal(capped.status, 429, 'daily cap is enforced');
   assert.match(capped.body.error, /tomorrow/i);
+});
+
+test('Ellie study suite: explain, quiz, chat, and notes stay server-owned', async t => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'dq-suite-'));
+  const quizJson = JSON.stringify({questions: [
+    {question: 'What is a goal?', options: ['A dream', 'An outcome', 'A grade', 'A quiz'], correctIndex: 1, explanation: 'A goal is an outcome.'},
+    {question: 'What helps memory?', options: ['Spacing', 'Cramming', 'Skipping', 'Guessing'], correctIndex: 0, explanation: 'Spacing helps memory.'},
+    {question: 'What is mastery?', options: ['Speed', 'Proof', 'Luck', 'Coins'], correctIndex: 1, explanation: 'Mastery is proof.'},
+  ]});
+  const provider = await stubProvider(parsed => {
+    const last = parsed.messages.at(-1).content;
+    if (last.includes('Create exactly 3')) return quizJson;
+    if (last.includes('Walk me through')) return 'Walkthrough answer';
+    return 'Chat answer';
+  });
+  const port = await freePort();
+  const child = spawn(process.execPath, ['server.mjs'], {
+    cwd: ROOT,
+    env: {...process.env, PORT: String(port), DQ_DATA_DIR: tmp, STUDY_API_URL: `http://127.0.0.1:${provider.port}/generate`, STUDY_API_KEY: 'test-key', STUDY_DAILY_CAP: '10'},
+    stdio: 'pipe',
+  });
+  t.after(() => { child.kill(); provider.server.close(); fs.rmSync(tmp, {recursive: true, force: true}); });
+
+  const base = `http://127.0.0.1:${port}`;
+  const cookies = {master: '', player: ''};
+  async function req(method, route, payload, who = 'player') {
+    const r = await fetch(base + '/api/' + route, {
+      method,
+      headers: {...(payload === undefined ? {} : {'Content-Type': 'application/json'}), ...(cookies[who] ? {Cookie: cookies[who]} : {})},
+      body: payload === undefined ? undefined : JSON.stringify(payload),
+    });
+    const set = r.headers.get('set-cookie');
+    if (set) cookies[who] = set.split(';')[0];
+    return {status: r.status, body: await r.json()};
+  }
+  let started = false;
+  for (let i = 0; i < 100; i++) {
+    try { const r = await fetch(base + '/api/bootstrap'); if (r.ok) { started = true; break; } } catch {}
+    await sleep(35);
+  }
+  assert.ok(started, 'server started');
+
+  assert.equal((await req('POST', 'setup', {username: 'gmster', password: 'master-password-1234'}, 'master')).status, 201);
+  const invite = (await req('POST', 'invite', {}, 'master')).body.invite;
+  assert.equal((await req('POST', 'register', {invite, name: 'Tailer', username: 'tailer', password: 'player-password-1234'})).status, 201);
+  assert.equal((await req('POST', 'fund', {}, 'master')).status, 201);
+
+  const explain = await req('POST', 'study/explain', {course_id: 'HS002', index: 0});
+  assert.equal(explain.status, 200);
+  assert.equal(explain.body.answer, 'Walkthrough answer');
+  assert.equal(explain.body.course_id, 'HS002');
+  assert.equal((await req('POST', 'study/explain', {course_id: 'HS002', index: 999})).status, 400);
+
+  const quiz = await req('POST', 'study/quiz', {course_id: 'HS002', index: 1});
+  assert.equal(quiz.status, 201);
+  assert.equal(quiz.body.total, 3);
+  assert.equal(quiz.body.questions.length, 3);
+  assert.equal(quiz.body.questions[0].correctIndex, undefined, 'answers stay server-side');
+
+  const score = await req('POST', 'study/quiz/score', {quiz_id: quiz.body.quiz_id, answers: [1, 0, 1]});
+  assert.equal(score.status, 201);
+  assert.equal(score.body.score, 3);
+  assert.equal(score.body.xp, 25);
+  assert.equal(score.body.coins, 2);
+  assert.equal(score.body.results.every(r => r.correct), true);
+  assert.equal((await req('POST', 'study/quiz/score', {quiz_id: quiz.body.quiz_id, answers: [1, 0, 1]})).status, 404, 'quiz scores once');
+
+  const chat = await req('POST', 'study/chat', {
+    question: 'Explain goals again', course: 'HS002', module: 'Motivation and goals', learn: 'Turn a vague reason into goals', mastery: 'State goals',
+    history: [{role: 'user', content: 'hi'}, {role: 'assistant', content: 'hello'}],
+  });
+  assert.equal(chat.status, 200);
+  assert.equal(chat.body.answer, 'Chat answer');
+  const sent = provider.seen.at(-1).body.messages;
+  assert.equal(sent[0].role, 'system');
+  assert.equal(sent[1].role, 'user');
+  assert.equal(sent[2].role, 'assistant');
+  assert.equal(sent.at(-1).role, 'user');
+
+  assert.equal((await req('POST', 'study/notes', {course_id: 'HS002', module_name: 'Motivation and goals', prompt: 'Walkthrough', response: 'Saved answer', mode: 'explain'})).status, 201);
+  let boot = (await req('GET', 'bootstrap')).body;
+  assert.equal(boot.studyNotes.length, 1);
+  assert.equal((await req('POST', 'study/notes/delete', {id: boot.studyNotes[0].id})).status, 200);
+  boot = (await req('GET', 'bootstrap')).body;
+  assert.equal(boot.studyNotes.length, 0);
 });

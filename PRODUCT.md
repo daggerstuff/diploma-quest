@@ -14,9 +14,9 @@ practices curriculum modules, and earns XP/coins redeemable for real treats.
 
 ## Core flows
 - Auth: Game Master setup → player invite (single-use code) → player registers.
-- Player: dashboard (XP/level/progress), focus sprints (25-min study), chapter
-  map of 7 "worlds" built from a USCI companion curriculum, weekly mystery vault,
-  reward shop, CSV/portal evidence submission.
+- Player: dashboard (XP/level/progress), focus sprints (15/25/45-minute
+  presets with daily streaks), chapter map of 7 "worlds" built from a USCI
+  companion curriculum, weekly mystery vault, reward shop, CSV/portal evidence submission.
 - Game Master: player status, invite generation, weekly funding, avatar/profile,
   evidence accept/reject, milestone awards, fulfill claims, auditable ledger,
   registered-users list.

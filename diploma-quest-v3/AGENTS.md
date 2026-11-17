@@ -7,9 +7,9 @@ Node 24 server + SQLite ledger + dependency-free vanilla-JS/CSS web client; the 
 | Task | Location | Notes |
 |------|----------|-------|
 | HTTP routing, auth, economy, static | `server.mjs` | `route()`; API chain, then static branches |
-| SQLite schema (16 tables) | `server.mjs` schema block | `node:sqlite` `DatabaseSync`, no migrations |
+| SQLite schema (22 tables) | `server.mjs` schema block | `node:sqlite` `DatabaseSync`, no migrations |
 | Birthday policy | `birthday.mjs` | pure `birthdayStatus()`; injected instant |
-| Ellie study answers | `server.mjs` `askEllie()` + `/api/study/ask` | server-side chat-completions proxy, daily cap, no key in any client |
+| Ellie study suite | `server.mjs` `ellieComplete()` + `/api/study/{ask,explain,quiz,quiz/score,chat,notes,notes/delete}` | server-side chat-completions proxy, daily cap, server-scored quizzes, saved notes, no key in any client |
 | Web screens | `public/app.js` | `render()` switch on `screen`; `esc()` for HTML |
 | Landing page | `public/landing.html` + `public/landing.js` | external module; CSP blocks inline scripts |
 | Mascot/icons/crests | `public/icons.js` | inline SVG; Ellie via `<img>` WebP |
@@ -28,7 +28,7 @@ Node 24 server + SQLite ledger + dependency-free vanilla-JS/CSS web client; the 
 - HTML documents and static assets carry the same CSP (`script-src 'self'`, `style-src 'self' 'unsafe-inline'` for dynamic progress widths, `img-src 'self' data:`); JSON/evidence responses use `default-src 'none'`.
 - Web client renders with `innerHTML` and `esc()`, keeps one `model` from `/api/bootstrap`, and re-renders after each `action()`.
 - Tests set `DQ_TEST=1` and a temp `DQ_DATA_DIR`; `npm test` runs only `tests/*.test.mjs`.
-- `/api/study/ask` is the only model call: it posts an OpenAI-compatible chat completion to `STUDY_API_URL` (default Gemini's compatible endpoint) with `STUDY_API_KEY`/`STUDY_MODEL`, caps each user at `STUDY_DAILY_CAP` questions per local day in `study_questions`, and returns 503 when no key is configured. Never call a model from a client.
+- `/api/study/*` is the only model path: `ellieComplete()` posts an OpenAI-compatible chat completion to `STUDY_API_URL` (default Gemini's compatible endpoint) with `STUDY_API_KEY`/`STUDY_MODEL`, caps each user at `STUDY_DAILY_CAP` questions per local day in `study_questions`, and returns 503 when no key is configured. Explain/chat/ask share that cap; quizzes store answers server-side in `study_quizzes`, score once via `study/quiz/score`, and allow one scored quiz per module per local day; notes persist in `study_notes` and ride bootstrap. Never call a model from a client or trust client-submitted quiz answers.
 - `/api/bootstrap` and `/api/state` carry server-computed `week` and `today`; the web client must use them, never the device clock.
 - Evidence files are SHA-256 verified on review and download; tampering returns 409.
 

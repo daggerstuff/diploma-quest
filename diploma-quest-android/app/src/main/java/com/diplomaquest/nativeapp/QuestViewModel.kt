@@ -5,9 +5,12 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import android.os.SystemClock
 import android.net.Uri
+import org.json.JSONArray
 import org.json.JSONObject
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -23,24 +26,163 @@ class QuestViewModel(app: Application) : AndroidViewModel(app) {
         private set
     // Elapsed realtime cannot be advanced by adjusting the device wall clock.
     // This is UX-level validation only: server-side attestations will be required for anti-abuse.
-    var focusStartElapsedMs by androidx.compose.runtime.mutableStateOf<Long?>(null)
+    var focusState by androidx.compose.runtime.mutableStateOf(FocusTimerState())
         private set
-    var focusReady by androidx.compose.runtime.mutableStateOf(false)
+    var lastLevelUp by androidx.compose.runtime.mutableStateOf<StudySessionOutcome?>(null)
         private set
-    fun startFocus() { focusStartElapsedMs = SystemClock.elapsedRealtime(); focusReady = false }
-    fun cancelFocus() { focusStartElapsedMs = null; focusReady = false }
-    fun focusRemainingMs(): Long {
-        val start = focusStartElapsedMs ?: return 25L * 60 * 1000
-        return (25L * 60 * 1000 - (SystemClock.elapsedRealtime() - start)).coerceAtLeast(0L)
+    private var focusTickerJob: Job? = null
+    private var accumulatedPhaseMs = 0L
+    private var activeSegmentStartMs: Long? = null
+
+    fun selectFocusPreset(preset: FocusPreset) {
+        if (focusState.phase != FocusPhase.IDLE) return
+        focusState = focusState.copy(
+            preset = preset,
+            remainingMs = preset.durationMs,
+            totalPhaseMs = preset.durationMs,
+            elapsedStudyMs = 0L
+        )
     }
-    fun updateFocus() { focusReady = focusStartElapsedMs != null && focusRemainingMs() == 0L }
-    fun finishFocus() {
-        if (!focusReady || working) return
-        runOperation({
-            api.action("focus").also { cancelFocus() }
-            api.call("bootstrap")
-        }, "Focus session recorded")
+
+    fun selectFocusCourse(courseId: String) {
+        if (focusState.phase != FocusPhase.IDLE) return
+        focusState = focusState.copy(selectedCourseId = courseId.trim().take(24))
     }
+
+    fun startFocus() {
+        if (working || focusState.phase != FocusPhase.IDLE) return
+        accumulatedPhaseMs = 0L
+        activeSegmentStartMs = SystemClock.elapsedRealtime()
+        focusState = focusState.copy(
+            phase = FocusPhase.FOCUS_RUNNING,
+            remainingMs = focusState.preset.durationMs,
+            totalPhaseMs = focusState.preset.durationMs,
+            elapsedStudyMs = 0L,
+            completedPomodoros = 0
+        )
+        startFocusTicker()
+    }
+
+    fun pauseFocus() {
+        val current = focusState
+        if (!current.isRunning) return
+        val now = SystemClock.elapsedRealtime()
+        accumulatedPhaseMs = FocusTimerCalculator.computeElapsedMs(accumulatedPhaseMs, activeSegmentStartMs, now)
+        activeSegmentStartMs = null
+        focusTickerJob?.cancel()
+        val pausedPhase = if (current.isBreakActive) FocusPhase.BREAK_PAUSED else FocusPhase.FOCUS_PAUSED
+        val remaining = FocusTimerCalculator.computeRemainingMs(current.totalPhaseMs, accumulatedPhaseMs, null, now)
+        focusState = current.copy(
+            phase = pausedPhase,
+            remainingMs = remaining,
+            elapsedStudyMs = if (current.isFocusActive) accumulatedPhaseMs else current.elapsedStudyMs
+        )
+    }
+
+    fun resumeFocus() {
+        val current = focusState
+        if (!current.isPaused) return
+        activeSegmentStartMs = SystemClock.elapsedRealtime()
+        focusState = current.copy(phase = if (current.isBreakActive) FocusPhase.BREAK_RUNNING else FocusPhase.FOCUS_RUNNING)
+        startFocusTicker()
+    }
+
+    fun cancelFocus() {
+        focusTickerJob?.cancel()
+        accumulatedPhaseMs = 0L
+        activeSegmentStartMs = null
+        focusState = focusState.copy(
+            phase = FocusPhase.IDLE,
+            remainingMs = focusState.preset.durationMs,
+            totalPhaseMs = focusState.preset.durationMs,
+            elapsedStudyMs = 0L,
+            completedPomodoros = 0
+        )
+    }
+
+    fun skipBreak() {
+        if (!focusState.isBreakActive) return
+        cancelFocus()
+    }
+
+    private fun startFocusTicker() {
+        focusTickerJob?.cancel()
+        focusTickerJob = viewModelScope.launch {
+            while (true) {
+                delay(250)
+                val current = focusState
+                if (!current.isRunning) break
+                val now = SystemClock.elapsedRealtime()
+                val elapsed = FocusTimerCalculator.computeElapsedMs(accumulatedPhaseMs, activeSegmentStartMs, now)
+                val remaining = FocusTimerCalculator.computeRemainingMs(current.totalPhaseMs, accumulatedPhaseMs, activeSegmentStartMs, now)
+                focusState = current.copy(
+                    remainingMs = remaining,
+                    elapsedStudyMs = if (current.isFocusActive) elapsed.coerceAtMost(current.totalPhaseMs) else current.elapsedStudyMs
+                )
+                if (remaining == 0L) {
+                    if (current.phase == FocusPhase.FOCUS_RUNNING) {
+                        completeFocusPhase(current.copy(elapsedStudyMs = current.totalPhaseMs))
+                    } else if (current.phase == FocusPhase.BREAK_RUNNING) {
+                        accumulatedPhaseMs = 0L
+                        activeSegmentStartMs = null
+                        focusState = focusState.copy(
+                            phase = FocusPhase.IDLE,
+                            remainingMs = focusState.preset.durationMs,
+                            totalPhaseMs = focusState.preset.durationMs,
+                            elapsedStudyMs = 0L
+                        )
+                        toast = "Recharge break complete — ready for the next block."
+                    }
+                    break
+                }
+            }
+        }
+    }
+
+    private fun completeFocusPhase(completedState: FocusTimerState) {
+        focusTickerJob?.cancel()
+        accumulatedPhaseMs = 0L
+        activeSegmentStartMs = null
+        focusState = completedState.copy(phase = FocusPhase.SAVING, remainingMs = 0L)
+        viewModelScope.launch {
+            working = true
+            error = ""
+            val beforeXp = playerXp()
+            try {
+                val payload = JSONObject().put("preset", completedState.preset.serverPreset)
+                if (completedState.selectedCourseId.isNotBlank()) payload.put("course_id", completedState.selectedCourseId)
+                val receipt = api.action("focus", payload)
+                state = api.call("bootstrap")
+                toast = "Focus session recorded"
+                maybeLevelUp(beforeXp, "focus", receipt.optInt("coins").toLong())
+                accumulatedPhaseMs = 0L
+                activeSegmentStartMs = SystemClock.elapsedRealtime()
+                focusState = focusState.copy(
+                    phase = FocusPhase.BREAK_RUNNING,
+                    remainingMs = FocusTimerCalculator.BREAK_DURATION_MS,
+                    totalPhaseMs = FocusTimerCalculator.BREAK_DURATION_MS,
+                    completedPomodoros = focusState.completedPomodoros + 1
+                )
+                startFocusTicker()
+            } catch (e: Exception) {
+                error = e.message ?: "Could not save focus session"
+                cancelFocus()
+            } finally {
+                working = false
+            }
+        }
+    }
+
+    private fun playerXp(): Long = state.optJSONObject("player")?.optLong("xp") ?: -1L
+
+    private fun maybeLevelUp(beforeXp: Long, sessionKind: String, coinsDelta: Long = 0L) {
+        val afterXp = playerXp()
+        if (beforeXp < 0L || afterXp <= beforeXp) return
+        val outcome = CharacterProgression.applyStudySessionXp(beforeXp, afterXp - beforeXp, sessionKind, coinsDelta)
+        if (outcome.didLevelUp) lastLevelUp = outcome
+    }
+
+    fun clearLevelUp() { lastLevelUp = null }
     fun setNotice(message: String) { toast = message }
     fun showError(message: String) { error = message }
     fun importCsv(uri: Uri, onLoaded: (String) -> Unit) {
@@ -71,6 +213,11 @@ class QuestViewModel(app: Application) : AndroidViewModel(app) {
     val master get() = state.optJSONObject("user")?.optString("role") == "master"
 
     init { if (configured) refresh() }
+
+    override fun onCleared() {
+        focusTickerJob?.cancel()
+        super.onCleared()
+    }
 
     var birthdayPreview by androidx.compose.runtime.mutableStateOf<JSONObject?>(null)
         private set
@@ -184,37 +331,117 @@ class QuestViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var studyError by androidx.compose.runtime.mutableStateOf("")
         private set
-    fun openStudy(course: JSONObject, module: JSONObject) {
+    var studyQuiz by androidx.compose.runtime.mutableStateOf<JSONObject?>(null)
+        private set
+    var studyQuizResult by androidx.compose.runtime.mutableStateOf<JSONObject?>(null)
+        private set
+    var studyHistory by androidx.compose.runtime.mutableStateOf<List<JSONObject>>(emptyList())
+        private set
+    fun openStudy(course: JSONObject, module: JSONObject, index: Int) {
         studyModule = JSONObject()
+            .put("course_id", course.string("id"))
+            .put("index", index)
             .put("course", course.optString("name"))
             .put("module", module.optString("name"))
             .put("learn", module.optString("learn"))
             .put("mastery", module.optString("mastery"))
-        studyAnswer = ""; studyError = ""; studyBusy = false
+        studyAnswer = ""; studyError = ""; studyBusy = false; studyQuiz = null; studyQuizResult = null; studyHistory = emptyList()
     }
-    fun closeStudy() { studyModule = null; studyBusy = false }
+    fun closeStudy() { studyModule = null; studyBusy = false; studyQuiz = null; studyQuizResult = null; studyHistory = emptyList() }
+    fun clearStudyOutput() { studyAnswer = ""; studyError = ""; studyQuiz = null; studyQuizResult = null }
+    private fun studyPayload(lesson: JSONObject) = payload(
+        "course_id" to lesson.optString("course_id"),
+        "index" to lesson.optInt("index"),
+        "course" to lesson.optString("course"),
+        "module" to lesson.optString("module"),
+        "learn" to lesson.optString("learn"),
+        "mastery" to lesson.optString("mastery")
+    )
     fun askEllie(question: String) {
         val lesson = studyModule ?: return
         if (studyBusy || question.isBlank()) return
         studyBusy = true; studyError = ""; studyAnswer = ""
         viewModelScope.launch {
             try {
-                val reply = api.action("study/ask", JSONObject()
-                    .put("question", question.trim())
-                    .put("course", lesson.optString("course"))
-                    .put("module", lesson.optString("module"))
-                    .put("learn", lesson.optString("learn"))
-                    .put("mastery", lesson.optString("mastery")))
+                val history = JSONArray()
+                studyHistory.takeLast(8).forEach { history.put(it) }
+                val reply = api.action("study/chat", studyPayload(lesson).put("question", question.trim()).put("history", history))
                 studyAnswer = reply.optString("answer")
+                studyHistory = (studyHistory + listOf(
+                    JSONObject().put("role", "user").put("content", question.trim()),
+                    JSONObject().put("role", "assistant").put("content", studyAnswer)
+                )).takeLast(8)
             } catch (e: Exception) {
                 studyError = e.message ?: "Ellie could not answer"
             } finally { studyBusy = false }
         }
     }
+    fun explainStudy() {
+        val lesson = studyModule ?: return
+        if (studyBusy) return
+        studyBusy = true; studyError = ""; studyAnswer = ""
+        viewModelScope.launch {
+            try {
+                val reply = api.action("study/explain", payload("course_id" to lesson.optString("course_id"), "index" to lesson.optInt("index")))
+                studyAnswer = reply.optString("answer")
+            } catch (e: Exception) {
+                studyError = e.message ?: "Ellie could not explain"
+            } finally { studyBusy = false }
+        }
+    }
+    fun generateStudyQuiz() {
+        val lesson = studyModule ?: return
+        if (studyBusy) return
+        studyBusy = true; studyError = ""; studyAnswer = ""; studyQuizResult = null
+        viewModelScope.launch {
+            try {
+                val reply = api.action("study/quiz", payload("course_id" to lesson.optString("course_id"), "index" to lesson.optInt("index")))
+                studyQuiz = reply
+                studyAnswer = "Quiz ready — answer every question, then submit."
+            } catch (e: Exception) {
+                studyError = e.message ?: "Ellie could not build a quiz"
+            } finally { studyBusy = false }
+        }
+    }
+    fun submitStudyQuiz(answers: JSONArray) {
+        val quiz = studyQuiz ?: return
+        if (working) return
+        viewModelScope.launch {
+            working = true; error = ""
+            val beforeXp = playerXp()
+            try {
+                val result = api.action("study/quiz/score", payload("quiz_id" to quiz.string("quiz_id"), "answers" to answers))
+                studyQuizResult = result
+                state = api.call("bootstrap")
+                maybeLevelUp(beforeXp, "study", result.optInt("coins").toLong())
+            } catch (e: Exception) {
+                error = e.message ?: "Quiz could not be scored"
+            } finally { working = false }
+        }
+    }
+    fun saveStudyNote(mode: String, prompt: String, response: String) {
+        val lesson = studyModule ?: return
+        runOperation({
+            api.action("study/notes", payload(
+                "course_id" to lesson.optString("course_id"),
+                "module_name" to lesson.optString("module"),
+                "prompt" to prompt.trim().take(600),
+                "response" to response.trim().take(12000),
+                "mode" to mode
+            ))
+            api.call("bootstrap")
+        }, "Study note saved")
+    }
+    fun deleteStudyNote(id: String) {
+        runOperation({
+            api.action("study/notes/delete", payload("id" to id))
+            api.call("bootstrap")
+        }, "Study note deleted")
+    }
     fun changeServer(url: String) { runOperation({ api.configure(url); api.call("bootstrap") }, "Server connected") }
     fun refresh() = runOperation({ api.call("bootstrap") })
-    fun execute(path: String, payload: JSONObject = JSONObject(), message: String = "Saved") {
-        runOperation({ val result = api.action(path, payload); toast = if (path == "weekly") result.optString("prize", message) else message; api.call("bootstrap") })
+    fun execute(path: String, payload: JSONObject = JSONObject(), message: String = "Saved", trackLevelUp: Boolean = false) {
+        runOperation({ val result = api.action(path, payload); toast = if (path == "weekly") result.optString("prize", message) else message; api.call("bootstrap") }, trackLevelUp = trackLevelUp)
     }
     fun upload(uri: android.net.Uri, course: String, status: String, grade: String) {
         runOperation({ api.uploadEvidence(uri, course, status, grade); api.call("bootstrap") }, "Evidence pending review")
@@ -228,11 +455,16 @@ class QuestViewModel(app: Application) : AndroidViewModel(app) {
             finally { working = false }
         }
     }
-    private fun runOperation(block: suspend () -> JSONObject, success: String = "") {
+    private fun runOperation(block: suspend () -> JSONObject, success: String = "", trackLevelUp: Boolean = false) {
         viewModelScope.launch {
             if (working) return@launch
             working = true; error = ""
-            try { state = block(); if (success.isNotBlank()) toast = success }
+            val beforeXp = if (trackLevelUp) playerXp() else -1L
+            try {
+                state = block()
+                if (success.isNotBlank()) toast = success
+                if (trackLevelUp) maybeLevelUp(beforeXp, "study")
+            }
             catch(e: Exception) { error = e.message ?: "Request failed" }
             finally { working = false }
         }

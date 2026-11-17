@@ -5,7 +5,7 @@ import re
 
 root = Path(__file__).resolve().parents[1]
 java = root / 'app/src/main/java/com/diplomaquest/nativeapp'
-ui = '\n'.join((java / name).read_text() for name in ('MainActivity.kt', 'PlayerScreens.kt', 'MasterScreen.kt', 'AuthAndConfigScreens.kt'))
+ui = '\n'.join((java / name).read_text() for name in ('MainActivity.kt', 'PlayerScreens.kt', 'MasterScreen.kt', 'AuthAndConfigScreens.kt', 'StudyProgressCards.kt'))
 vm = (java / 'QuestViewModel.kt').read_text()
 api = (java / 'QuestApi.kt').read_text()
 manifest = (root / 'app/src/main/AndroidManifest.xml').read_text()
@@ -17,7 +17,7 @@ checks = {
     'CSV I/O happens on IO dispatcher': 'fun importCsv(' in vm and 'withContext(Dispatchers.IO)' in vm,
     'CSV import limited to 120 KB': 'output.size() > 120_000' in vm,
     'Focus session uses elapsed realtime': 'SystemClock.elapsedRealtime()' in vm,
-    'Focus cannot be claimed before timer completes in UI': 'enabled = vm.focusReady && !vm.working' in ui,
+    'Focus completion is timer-driven, not a manual claim button': 'FocusTimerCard(' in ui and 'finishFocus' not in vm and 'focusState' in vm,
     'TLS-only remote server': 'url.protocol == "https"' in api,
     'No cleartext': 'android:usesCleartextTraffic="false"' in manifest,
     'App does not allow Android backup': 'android:allowBackup="false"' in manifest,
@@ -31,7 +31,7 @@ checks = {
     'Adaptive launcher icon exists': (root/'app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml').is_file() and (root/'app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml').is_file(),
     'Launcher foreground and monochrome exist': (root/'app/src/main/res/drawable-nodpi/ic_launcher_foreground.png').is_file() and (root/'app/src/main/res/drawable-nodpi/ic_launcher_monochrome.png').is_file(),
     'Launcher background colour declared': '<color name="ic_launcher_background">#FFC259</color>' in (root/'app/src/main/res/values/ic_launcher_background.xml').read_text(),
-    'Study helper asks the server, never a client SDK': 'study/ask' in vm and 'firebase' not in gradle.lower() and 'generativelanguage' not in (ui + vm).lower(),
+    'Study helper asks the server, never a client SDK': 'study/chat' in vm and 'study/quiz' in vm and 'study/notes' in vm and 'firebase' not in gradle.lower() and 'generativelanguage' not in (ui + vm).lower(),
 }
 for name, ok in checks.items():
     print(f'{"PASS" if ok else "FAIL"} {name}')

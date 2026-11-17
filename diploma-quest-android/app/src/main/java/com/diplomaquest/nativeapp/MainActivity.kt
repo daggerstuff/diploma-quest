@@ -231,6 +231,9 @@ class MainActivity : ComponentActivity() {
         )
     }
     if (!birthdayVisible && vm.birthdayPreview == null && vm.toast.isNotBlank() && !(vm.authenticated && !vm.master && !vm.state.optBoolean("onboardingComplete") && !tourClosedLocally)) AlertDialog(onDismissRequest = { vm.clearToast() }, title = { Text("Quest updated") }, text = { Text(vm.toast) }, confirmButton = { TextButton(onClick = vm::clearToast) { Text("Continue") } })
+    vm.lastLevelUp?.let { outcome ->
+        if (!vm.master && !birthdayVisible) LevelUpDialog(outcome = outcome, streak = vm.state.optJSONObject("streak"), onDismiss = vm::clearLevelUp)
+    }
     val previewEvent = vm.birthdayPreview.takeIf { vm.master }
     if (birthdayVisible || (vm.master && previewEvent != null)) {
         BirthdayScreen(

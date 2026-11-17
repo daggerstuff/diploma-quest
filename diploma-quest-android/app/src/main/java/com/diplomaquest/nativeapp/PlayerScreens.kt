@@ -33,10 +33,7 @@ import com.diplomaquest.nativeapp.ui.theme.Header
 import com.diplomaquest.nativeapp.ui.theme.QuestCard
 import com.diplomaquest.nativeapp.ui.theme.QuestColors
 import com.diplomaquest.nativeapp.ui.theme.StatCard
-import kotlinx.coroutines.delay
 import org.json.JSONObject
-
-internal const val XP_PER_LEVEL = 300
 
 @Composable internal fun HomeScreen(vm: QuestViewModel) {
     val player = vm.state.optJSONObject("player")
@@ -51,18 +48,20 @@ internal const val XP_PER_LEVEL = 300
             item { EllieClues(hints, hintIndex) { hintIndex = (hintIndex + 1) % hints.length() } }
         }
         item {
+            val characterState = CharacterProgression.computeState(xp.toLong())
+            val latestActivity = vm.state.optJSONArray("activities").objects().firstOrNull()
             QuestCard {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(player.string("avatar", "🦊"), fontSize = 62.sp)
                     Spacer(Modifier.width(14.dp))
                     Column { Text(player.string("name", "Quest Adventurer"), fontWeight = FontWeight.Bold, fontSize = 23.sp)
-                        Text("LEVEL ${xp / XP_PER_LEVEL + 1}", color = QuestColors.Gold)
-                        Text("${xp % XP_PER_LEVEL}/$XP_PER_LEVEL XP to next level", color = QuestColors.Muted, fontSize = 12.sp) }
+                        Text("${characterState.totalXp} total XP", color = QuestColors.Muted, fontSize = 12.sp) }
                 }
                 Spacer(Modifier.height(12.dp))
-                LinearProgressIndicator(progress = { (xp % XP_PER_LEVEL).toFloat() / XP_PER_LEVEL }, modifier = Modifier.fillMaxWidth().semantics { stateDescription = "${xp % XP_PER_LEVEL} of $XP_PER_LEVEL XP toward the next level" })
+                CharacterXpBar(characterState, latestActivity)
             }
         }
+        item { StudyStreakCard(vm.state.optJSONObject("streak") ?: JSONObject()) }
         item { Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Box(Modifier.weight(1f)) { StatCard("WALLET", "$coins", "coins") }
             Box(Modifier.weight(1f)) { StatCard("CREDITS", "$credits", "of 24 verified") }
@@ -134,8 +133,8 @@ internal const val XP_PER_LEVEL = 300
             Text("Target: ${module.string("mastery")}", color = QuestColors.Gold, fontSize = 12.sp)
             val done = "$id::$index" in practiced
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Button(enabled = !done && !vm.master && !vm.working, onClick = { vm.execute("practice", payload("course_id" to id, "index" to index), "Practice recorded") }) { Text(if(done) "✓ Practiced" else "Mark practice (+40 XP)") }
-                TextButton(enabled = !vm.master, onClick = { vm.openStudy(course, module) }) { Text("Ask Ellie") }
+                Button(enabled = !done && !vm.master && !vm.working, onClick = { vm.execute("practice", payload("course_id" to id, "index" to index), "Practice recorded", trackLevelUp = true) }) { Text(if(done) "✓ Practiced" else "Mark practice (+40 XP)") }
+                TextButton(enabled = !vm.master, onClick = { vm.openStudy(course, module, index) }) { Text("Ask Ellie") }
             }
         }
     }
@@ -144,16 +143,12 @@ internal const val XP_PER_LEVEL = 300
 @Composable internal fun QuestsScreen(vm: QuestViewModel) {
     var arcadeOpen by rememberSaveable { mutableStateOf(false) }
     var hintIndex by rememberSaveable { mutableIntStateOf(0) }
-    var tick by remember { mutableIntStateOf(0) }
-    LaunchedEffect(vm.focusStartElapsedMs) {
-        while (vm.focusStartElapsedMs != null) {
-            vm.updateFocus()
-            tick++
-            delay(1000)
-        }
-    }
-    val remaining = remember(tick, vm.focusStartElapsedMs) { vm.focusRemainingMs() }
-    val remainingLabel = "%02d:%02d".format((remaining / 60_000), (remaining / 1000) % 60)
+    val courses = remember(vm.state) { vm.state.optJSONArray("curriculum").objects() }
+    val activities = remember(vm.state) { vm.state.optJSONArray("activities").objects() }
+    val latestActivity = activities.firstOrNull()
+    val playerXp = vm.state.optJSONObject("player")?.optLong("xp") ?: 0L
+    val characterState = CharacterProgression.computeState(playerXp)
+    val focusSessionsLogged = activities.count { it.string("kind") == "focus" }
     LazyColumn(
         Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
@@ -165,21 +160,43 @@ internal const val XP_PER_LEVEL = 300
         }
         item {
             QuestCard {
+                Text("CHARACTER XP & STUDY GAIN", color = QuestColors.Gold, fontSize = 13.sp, fontWeight = FontWeight.Black)
+                CharacterXpBar(
+                    characterState = characterState,
+                    latestActivity = latestActivity,
+                    pendingSessionXp = if (vm.focusState.isFocusActive) vm.focusState.preset.xpReward else null
+                )
+            }
+        }
+        item { StudyStreakCard(vm.state.optJSONObject("streak") ?: JSONObject()) }
+        item {
+            FocusTimerCard(
+                state = vm.focusState,
+                courses = courses,
+                focusSessionsLogged = focusSessionsLogged,
+                working = vm.working,
+                onSelectPreset = vm::selectFocusPreset,
+                onSelectCourse = vm::selectFocusCourse,
+                onStartFocus = vm::startFocus,
+                onPause = vm::pauseFocus,
+                onResume = vm::resumeFocus,
+                onReset = vm::cancelFocus,
+                onSkipBreak = vm::skipBreak
+            )
+        }
+        item {
+            QuestCard {
                 Text("TODAY'S QUEST", color = QuestColors.Gold, fontSize = 13.sp, fontWeight = FontWeight.Black)
-                Text("Focus on one lesson", fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                Text("Use your real USCI course. When you're ready, start a focused 25-minute session.", color = QuestColors.Muted)
-                Text(remainingLabel, color = QuestColors.Gold, fontSize = 38.sp, fontWeight = FontWeight.Black)
-                if (vm.focusStartElapsedMs == null) {
-                    Button(enabled = !vm.working, onClick = vm::startFocus, modifier = Modifier.fillMaxWidth()) {
-                        Text("Start my focus session")
-                    }
-                } else {
-                    Button(enabled = vm.focusReady && !vm.working, onClick = vm::finishFocus, modifier = Modifier.fillMaxWidth()) {
-                        Text(if (vm.focusReady) "Record completed session" else "Study in progress")
-                    }
-                    TextButton(onClick = vm::cancelFocus) { Text("Cancel session") }
-                }
-                Text("Session rewards are self-reported; official school credit requires separate evidence review.", color = QuestColors.Muted, fontSize = 12.sp)
+                Text("Focus on one real lesson", fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    when (vm.focusState.phase) {
+                        FocusPhase.IDLE -> "Choose a 15, 25 or 45 minute block, optionally tag the USCI course, then start when you are ready."
+                        FocusPhase.SAVING -> "Timer finished — saving your session to the server."
+                        else -> "${vm.focusState.formattedRemaining} remaining in the current ${if (vm.focusState.isBreakActive) "recharge break" else "focus block"}."
+                    },
+                    color = QuestColors.Muted
+                )
+                Text("Up to two rewarded focus sessions per day. Session rewards are self-reported; official school credit requires separate evidence review.", color = QuestColors.Muted, fontSize = 12.sp)
             }
         }
         item { CasinoPortal(vm) { arcadeOpen = true; vm.refresh() } }
@@ -187,7 +204,7 @@ internal const val XP_PER_LEVEL = 300
             QuestCard {
                 Text("WEEKLY MYSTERY VAULT", color = QuestColors.Gold, fontWeight = FontWeight.Black)
                 Text("Study on four different days during a funded week to unlock a surprise.", color = QuestColors.Muted)
-                OutlinedButton(enabled = !vm.working, onClick = { vm.execute("weekly") }) {
+                OutlinedButton(enabled = !vm.working, onClick = { vm.execute("weekly", trackLevelUp = true) }) {
                     Text("Check weekly vault")
                 }
             }
@@ -241,6 +258,7 @@ internal const val XP_PER_LEVEL = 300
 
 @Composable internal fun RecordsScreen(vm: QuestViewModel) {
     val evidence = vm.state.optJSONArray("evidence").objects()
+    val notes = vm.state.optJSONArray("studyNotes").objects()
     val courses = vm.state.optJSONArray("curriculum").objects()
     var selectedCourse by remember { mutableStateOf("") }
     var grade by remember { mutableStateOf("") }
@@ -275,5 +293,17 @@ internal const val XP_PER_LEVEL = 300
         item { Text("EVIDENCE HISTORY", color = QuestColors.Gold, fontWeight = FontWeight.Bold) }
         items(evidence.take(40)) { e -> QuestCard { Text("${e.string("course_id")} • ${e.string("status")}")
             Text("${e.string("state")}  •  ${e.string("source")}", color = QuestColors.Muted) } }
+        item { Text("STUDY NOTES", color = QuestColors.Gold, fontWeight = FontWeight.Bold) }
+        if (notes.isEmpty()) item { Text("Saved Ellie notes will appear here.", color = QuestColors.Muted) }
+        items(notes.take(20)) { note -> QuestCard {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("${note.string("course_id")} • ${note.string("module_name")}", fontWeight = FontWeight.SemiBold)
+                    Text("${note.string("mode").uppercase()} • ${note.string("prompt")}", color = QuestColors.Muted, fontSize = 12.sp)
+                    Text(note.string("response").take(220), color = QuestColors.Cream, fontSize = 13.sp, maxLines = 4)
+                }
+                TextButton(enabled = !vm.working, onClick = { vm.deleteStudyNote(note.string("id")) }) { Text("Delete") }
+            }
+        } }
     }
 }
