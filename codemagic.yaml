@@ -1,3 +1,6 @@
+# Codemagic: same iOS simulator gate as the parent branch's master builds,
+# scoped to this commercial/adventure-packs branch. Builds are unsigned
+# (CODE_SIGNING_ALLOWED=NO); the signed release pipeline lives on master.
 workflows:
   ios-simulator:
     name: iOS simulator tests (Codemagic)
@@ -11,7 +14,7 @@ workflows:
       events:
         - push
       branch_patterns:
-        - pattern: master
+        - pattern: commercial/adventure-packs
           include: true
     scripts:
       - name: Validate the generated project
