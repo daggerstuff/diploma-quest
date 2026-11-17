@@ -19,6 +19,7 @@ export function validatePack(pack:AdventurePack):void {
   for(const quest of pack.quests){
     assert(validId.test(quest.id)&&!quests.has(quest.id),"Invalid or duplicate quest id");
     quests.set(quest.id,quest);
+    assert(Boolean(quest.title.trim()&&quest.description.trim()),"Missing quest title or description");
     assert(quest.questions.length>0,"Every quest needs questions");
     assert(Number.isInteger(quest.masteryThresholdPct)&&quest.masteryThresholdPct>=1&&quest.masteryThresholdPct<=100,"Invalid mastery threshold");
     const questions=new Set<string>();
@@ -28,6 +29,7 @@ export function validatePack(pack:AdventurePack):void {
       assert(Boolean(question.prompt.trim()&&question.explanation.trim()),"Missing question or explanation");
       assert(question.choices.length>=2&&question.choices.length<=6,"Question must have 2-6 choices");
       const choices=question.choices.map(c=>c.id);
+      assert(choices.every(id=>/^[a-z][a-z0-9-]{0,63}$/.test(id)),"Invalid choice id");
       assert(new Set(choices).size===choices.length&&choices.includes(question.correctChoiceId),"Invalid or duplicate choices");
       assert(question.choices.every(c=>Boolean(c.text.trim())),"Blank answer choice");
     }
@@ -77,8 +79,9 @@ export function gradeQuest(quest:Quest,answers:Readonly<Record<string,string>>):
     assert(question.choices.some(c=>c.id===answers[question.id]),"Invalid answer for "+question.id);
   }
   const feedback=quest.questions.map(q=>({questionId:q.id,correct:answers[q.id]===q.correctChoiceId,explanation:q.explanation}));
-  const scorePct=Math.round(feedback.filter(x=>x.correct).length*100/quest.questions.length);
-  return {scorePct,mastered:scorePct>=quest.masteryThresholdPct,feedback};
+  const correctCount=feedback.filter(x=>x.correct).length;
+  const scorePct=Math.round(correctCount*100/quest.questions.length);
+  return {scorePct,mastered:correctCount*100>=quest.masteryThresholdPct*quest.questions.length,feedback};
 }
 export function submitAttempt(pack:AdventurePack,progress:LearnerProgress,questId:string,answers:Readonly<Record<string,string>>,attemptId:string,recordedAt:string):{progress:LearnerProgress;grade:GradeResult}{
   assertCompatible(pack,progress);

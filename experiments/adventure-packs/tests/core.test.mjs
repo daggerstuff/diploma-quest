@@ -50,3 +50,16 @@ test("three quest path completes at 100% independently",()=>{
   assert.deepEqual(availableQuestIds(samplePack,progress),[]);
   assert.equal(progress.attempts.length,3);
 });
+test("rounded display scores cannot grant mastery below the threshold",()=>{
+  const source=samplePack.quests[0];
+  const quest={...source,masteryThresholdPct:67,questions:[
+    ...source.questions,{...source.questions[0],id:"third-question"}
+  ]};
+  const grade=gradeQuest(quest,{"power-check":"a","record-symptoms":"b","third-question":"b"});
+  assert.equal(grade.scorePct,67);
+  assert.equal(grade.mastered,false);
+});
+test("pack validation rejects missing quest descriptions and invalid choice identifiers",()=>{
+  assert.throws(()=>validatePack({...samplePack,quests:samplePack.quests.map((q,i)=>i===0?{...q,description:" "}:q)}),/description/);
+  assert.throws(()=>validatePack({...samplePack,quests:samplePack.quests.map((q,i)=>i===0?{...q,questions:q.questions.map(question=>({...question,choices:question.choices.map((c,j)=>j===0?{...c,id:""}:c)}))}:q)}),/choice id/);
+});
