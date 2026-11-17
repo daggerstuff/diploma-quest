@@ -12,6 +12,7 @@ Primary native client: single-activity Jetpack Compose, no WebView, speaking to 
 | Configure/login | `app/src/main/java/com/diplomaquest/nativeapp/AuthAndConfigScreens.kt` | server origin and sign-in |
 | Theme, fonts, shared UI | `app/src/main/java/com/diplomaquest/nativeapp/ui/theme/Theme.kt` | `QuestColors` tokens, Press Start 2P / Pixelify Sans, `EllieMascot`, `Header`, `QuestCard`, `StatCard`, `EllieClues` |
 | Slot mini game | `app/src/main/java/com/diplomaquest/nativeapp/SlotsScreen.kt` | Coin Master-style reels/raids embedded in the Quests tab; server owns all outcomes |
+| Ellie study helper | `app/src/main/java/com/diplomaquest/nativeapp/EllieStudy.kt` | "Ask Ellie" from a course module; the answer comes from `/api/study/ask`, never a client SDK |
 | State and actions | `app/src/main/java/com/diplomaquest/nativeapp/QuestViewModel.kt` | Compose `mutableStateOf`, `viewModelScope`, `working` guard |
 | HTTP, cookies, upload | `app/src/main/java/com/diplomaquest/nativeapp/QuestApi.kt` | `HttpURLConnection`, manual `Set-Cookie` parsing |
 | Encrypted session | `app/src/main/java/com/diplomaquest/nativeapp/SecureSessionStore.kt` | AES-GCM key in AndroidKeyStore |

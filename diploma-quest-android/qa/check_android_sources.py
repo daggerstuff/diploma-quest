@@ -10,6 +10,7 @@ vm = (java / 'QuestViewModel.kt').read_text()
 api = (java / 'QuestApi.kt').read_text()
 manifest = (root / 'app/src/main/AndroidManifest.xml').read_text()
 theme = (java / 'ui/theme/Theme.kt').read_text()
+gradle = (root / 'app/build.gradle.kts').read_text()
 checks = {
     'No direct writes to private ViewModel toast setter': 'vm.toast =' not in ui,
     'CSV preview receives public notification method': 'vm.setNotice(' in ui and 'fun setNotice(' in vm,
@@ -30,6 +31,7 @@ checks = {
     'Adaptive launcher icon exists': (root/'app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml').is_file() and (root/'app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml').is_file(),
     'Launcher foreground and monochrome exist': (root/'app/src/main/res/drawable-nodpi/ic_launcher_foreground.png').is_file() and (root/'app/src/main/res/drawable-nodpi/ic_launcher_monochrome.png').is_file(),
     'Launcher background colour declared': '<color name="ic_launcher_background">#FFC259</color>' in (root/'app/src/main/res/values/ic_launcher_background.xml').read_text(),
+    'Study helper asks the server, never a client SDK': 'study/ask' in vm and 'firebase' not in gradle.lower() and 'generativelanguage' not in (ui + vm).lower(),
 }
 for name, ok in checks.items():
     print(f'{"PASS" if ok else "FAIL"} {name}')

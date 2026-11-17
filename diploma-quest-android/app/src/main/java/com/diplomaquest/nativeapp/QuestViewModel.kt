@@ -176,6 +176,41 @@ class QuestViewModel(app: Application) : AndroidViewModel(app) {
     var slotsHowToSeen by androidx.compose.runtime.mutableStateOf(false)
         private set
     fun markSlotsHowToSeen() { slotsHowToSeen = true }
+    var studyModule by androidx.compose.runtime.mutableStateOf<JSONObject?>(null)
+        private set
+    var studyBusy by androidx.compose.runtime.mutableStateOf(false)
+        private set
+    var studyAnswer by androidx.compose.runtime.mutableStateOf("")
+        private set
+    var studyError by androidx.compose.runtime.mutableStateOf("")
+        private set
+    fun openStudy(course: JSONObject, module: JSONObject) {
+        studyModule = JSONObject()
+            .put("course", course.optString("name"))
+            .put("module", module.optString("name"))
+            .put("learn", module.optString("learn"))
+            .put("mastery", module.optString("mastery"))
+        studyAnswer = ""; studyError = ""; studyBusy = false
+    }
+    fun closeStudy() { studyModule = null; studyBusy = false }
+    fun askEllie(question: String) {
+        val lesson = studyModule ?: return
+        if (studyBusy || question.isBlank()) return
+        studyBusy = true; studyError = ""; studyAnswer = ""
+        viewModelScope.launch {
+            try {
+                val reply = api.action("study/ask", JSONObject()
+                    .put("question", question.trim())
+                    .put("course", lesson.optString("course"))
+                    .put("module", lesson.optString("module"))
+                    .put("learn", lesson.optString("learn"))
+                    .put("mastery", lesson.optString("mastery")))
+                studyAnswer = reply.optString("answer")
+            } catch (e: Exception) {
+                studyError = e.message ?: "Ellie could not answer"
+            } finally { studyBusy = false }
+        }
+    }
     fun changeServer(url: String) { runOperation({ api.configure(url); api.call("bootstrap") }, "Server connected") }
     fun refresh() = runOperation({ api.call("bootstrap") })
     fun execute(path: String, payload: JSONObject = JSONObject(), message: String = "Saved") {

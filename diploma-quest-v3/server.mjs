@@ -47,6 +47,7 @@ week TEXT NOT NULL DEFAULT '',
 week_coins INTEGER NOT NULL DEFAULT 0,
 raid_loots TEXT NOT NULL DEFAULT '[]',
 raid_mask INTEGER NOT NULL DEFAULT 0);`);
+db.exec(`CREATE TABLE IF NOT EXISTS study_questions(player_id TEXT NOT NULL REFERENCES users(id),day TEXT NOT NULL,count INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(player_id,day));`);
 function birthdayFor(user) {
   if (user.role !== 'player') return {eligible:false};
   const event = birthdayStatus();
@@ -175,6 +176,28 @@ return {hole,loot,raw,done,casino:casinoView(p.id)}})}
 function casinoGrantSpins(pid,n){let row=casinoRow(pid);if(!row){run('INSERT INTO casino(player_id,spins,synced_at) VALUES(?,?,?)',pid,CASINO_START,now());row=casinoRow(pid)}run('UPDATE casino SET spins=? WHERE player_id=?',row.spins+n,pid);return n}
 function summarize(user){return {...summarizeBase(user),week:weekId(),today:localDate()}}
 function summarizeBase(user){const p=getPlayer(user);if(!p)return {user:{role:user.role,username:user.username},birthday:birthdayFor(user),onboardingComplete:!!one('SELECT 1 FROM onboarding WHERE user_id=?',user.id),player:null,curriculum,rewards,milestones};const a=account(p.id);return {user:{role:user.role,username:user.username},birthday:birthdayFor(user),onboardingComplete:!!one('SELECT 1 FROM onboarding WHERE user_id=?',user.id),player:{id:p.id,name:p.name,avatar:p.avatar,...a},curriculum,rewards,milestones,activities:all('SELECT kind,ref,xp,coins,week,created FROM activity WHERE player_id=? ORDER BY created DESC LIMIT 300',p.id),evidence:all('SELECT id,course_id,status,grade,source,filename,state,reviewer,reviewed_at,created FROM evidence WHERE player_id=? ORDER BY created DESC LIMIT 100',p.id),claims:all('SELECT claims.*,birthday_wishes.wish AS birthday_wish FROM claims LEFT JOIN birthday_wishes ON birthday_wishes.claim_id=claims.id WHERE claims.player_id=? ORDER BY claims.created DESC LIMIT 100',p.id),funds:all('SELECT week,amount_cents FROM weekly_funds WHERE player_id=? ORDER BY week DESC LIMIT 52',p.id),ledger:all('SELECT kind,coins,amount_cents,detail,created FROM ledger WHERE player_id=? ORDER BY created DESC LIMIT 100',p.id),casino:casinoView(p.id)} }
+const STUDY_KEY=process.env.STUDY_API_KEY||process.env.CLOUDFLARE_AI_API_KEY||process.env.GEMINI_API_KEY||process.env.GOOGLE_API_KEY||'';
+const STUDY_URL=process.env.STUDY_API_URL||'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions';
+const STUDY_MODEL=process.env.STUDY_MODEL||'gemini-2.5-flash';
+const STUDY_CAP=Number(process.env.STUDY_DAILY_CAP||20);
+const STUDY_SYSTEM='You are Ellie, the pixel-elephant study guide in Diploma Quest, helping a high-school student work through their U.S. Career Institute coursework. Answer in at most 180 words: plain language, one concrete example, and end with one small next step they can take today. Never invent school policy, grades or credit decisions, and never claim that practice in this app counts as official credit - real credit requires a Game Master reviewing their actual school evidence. Do not ask for or repeat personal information.';
+async function askEllie(u,res,b){
+  if(!STUDY_KEY)throw err(503,'Ellie needs a study key on the server');
+  const question=String(b.question||'').trim().slice(0,600);
+  if(!question)throw err(400,'Ask Ellie a question first');
+  const context=[b.course&&`Course: ${String(b.course).slice(0,80)}`,b.module&&`Module: ${String(b.module).slice(0,120)}`,b.learn&&`Lesson focus: ${String(b.learn).slice(0,400)}`,b.mastery&&`Mastery goal: ${String(b.mastery).slice(0,200)}`].filter(Boolean).join('\n');
+  const day=localDate();
+  const used=one('SELECT count FROM study_questions WHERE player_id=? AND day=?',u.id,day)?.count||0;
+  if(used>=STUDY_CAP)throw err(429,'Ellie has answered a lot today. Ask again tomorrow.');
+  const prompt=(context?context+'\n\n':'')+'Student question: '+question;
+  const reply=await fetch(STUDY_URL,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+STUDY_KEY},body:JSON.stringify({model:STUDY_MODEL,messages:[{role:'system',content:STUDY_SYSTEM},{role:'user',content:prompt}],max_tokens:600,temperature:0.5}),signal:AbortSignal.timeout(25000)});
+  if(!reply.ok)throw err(502,'Ellie could not answer right now');
+  const data=await reply.json();
+  const answer=String(data.choices?.[0]?.message?.content||'').trim();
+  if(!answer)throw err(502,'Ellie could not answer right now');
+  run('INSERT INTO study_questions(player_id,day,count) VALUES(?,?,1) ON CONFLICT(player_id,day) DO UPDATE SET count=count+1',u.id,day);
+  return json(res,200,{answer,remaining:Math.max(0,STUDY_CAP-used-1)})
+}
 function requireUser(req){const u=auth(req);if(!u)throw err(401,'Sign in required');return u}
 function requireMaster(u){if(u.role!=='master')throw err(403,'Game Master access required')}
 function requirePlayer(u){const p=getPlayer(u);if(!p)throw err(409,'No player account yet');return p}
@@ -266,6 +289,7 @@ run('INSERT INTO official VALUES(?,?,?,?) ON CONFLICT(player_id,course_id) DO UP
 let spins=0;if(b.decision==='accept')spins=casinoGrantSpins(p.id,15);return json(res,200,{ok:true,xp,spins,method:'manual review; not independently USCI authenticated'})})}
 if(req.method==='POST'&&pathname==='/api/milestone'){requireMaster(u);const p=requirePlayer(u),b=await body(req),m=milestones.find(m=>m.id===b.id);if(!m)throw err(400,'Unknown milestone');return tx(()=>{const a=account(p.id);if(m.courses&&a.verified.length<m.courses||m.credits&&a.credits<m.credits)throw err(409,'Milestone not eligible');if(a.milestoneReserveCents<m.cents)throw err(409,'Milestone pool not yet funded');if(one('SELECT 1 FROM milestone_claims WHERE player_id=? AND milestone_id=?',p.id,m.id))throw err(409,'Milestone already claimed');run('INSERT INTO milestone_claims VALUES(?,?)',p.id,m.id);run('INSERT INTO claims VALUES(?,?,?,?,?,?,?)',uid(),p.id,'milestone:'+m.id,0,m.cents,0,now());ledger(p.id,'milestone',0,m.cents,m.name);json(res,201,{ok:true})})}
 if(req.method==='POST'&&pathname==='/api/fulfill'){requireMaster(u);const p=requirePlayer(u),b=await body(req);if(one("SELECT 1 FROM claims WHERE id=? AND player_id=? AND reward_id='birthday-wish-2026' AND NOT EXISTS(SELECT 1 FROM birthday_wishes WHERE claim_id=claims.id)",b.id,p.id))throw err(409,'Tay needs to choose her birthday wish before it can be fulfilled');const r=run('UPDATE claims SET fulfilled=1 WHERE id=? AND player_id=? AND fulfilled=0',b.id,p.id);if(!r.changes)throw err(404,'Pending claim not found');return json(res,200,{ok:true})}
+if(req.method==='POST'&&pathname==='/api/study/ask')return askEllie(u,res,await body(req));
 throw err(404,'Endpoint not found')}
 if(req.method==='GET'&&pathname==='/'){const wantsWeb=new URL(req.url,'http://x').searchParams.has('web')||(req.headers.cookie||'').includes('dq_web=1');if(wantsWeb){res.setHeader('Set-Cookie','dq_web=1; Path=/; Max-Age=31536000; SameSite=Lax');const file=path.join(ROOT,'public','index.html');res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','Content-Security-Policy':CSP});return fs.createReadStream(file).pipe(res)}const file=path.join(ROOT,'public','landing.html');res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','Content-Security-Policy':CSP});return fs.createReadStream(file).pipe(res)}
 if(req.method==='GET'&&(pathname==='/app.js'||pathname==='/landing.js'||pathname==='/intro.js'||pathname==='/icons.js'||pathname==='/birthday.js'||pathname==='/style.css'||pathname==='/favicon.png'||pathname==='/apple-touch-icon.png'||pathname.startsWith('/fonts/')||pathname.startsWith('/apk/')||pathname.startsWith('/art/'))){const safe=pathname.slice(1);if(safe.startsWith('fonts/')&&!/^fonts\/[\w.-]+\.woff2$/.test(safe)||safe.startsWith('apk/')&&!/^apk\/[\w.-]+\.apk$/.test(safe)||safe.startsWith('art/')&&!/^art\/[a-z0-9-]+\.(?:svg|webp)$/.test(safe)){res.writeHead(404,{'Content-Type':'text/plain'});return res.end('not found')}const file=path.join(ROOT,'public',safe);if(!fs.existsSync(file)||!fs.statSync(file).isFile())throw err(404,'Not found');const mime=file.endsWith('.html')?'text/html; charset=utf-8':file.endsWith('.js')?'text/javascript; charset=utf-8':file.endsWith('.svg')?'image/svg+xml; charset=utf-8':file.endsWith('.webp')?'image/webp':file.endsWith('.png')?'image/png':file.endsWith('.woff2')?'font/woff2':file.endsWith('.apk')?'application/vnd.android.package-archive':'text/css; charset=utf-8';res.writeHead(200,{'Content-Type':mime,'X-Content-Type-Options':'nosniff','Cache-Control':'no-store','Referrer-Policy':'no-referrer','Content-Security-Policy':CSP});return fs.createReadStream(file).pipe(res)}

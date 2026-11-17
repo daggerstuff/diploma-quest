@@ -11,6 +11,9 @@ services:
       PORT: "3000"
       DQ_DATA_DIR: /data
       DQ_SECURE_COOKIE: "1"
+      STUDY_API_URL: ${STUDY_API_URL:-}
+      STUDY_API_KEY: ${STUDY_API_KEY:-}
+      STUDY_MODEL: ${STUDY_MODEL:-gemini-2.5-flash}
     expose: ["3000"]
     ports:
       - "127.0.0.1:3000:3000"

@@ -110,6 +110,7 @@ internal const val XP_PER_LEVEL = 300
         }
         items(filtered, key = { it.string("id") }) { course -> CourseCard(vm, course, practiced, course.string("id") in verified) }
     }
+    if (vm.studyModule != null) EllieStudyDialog(vm)
 }
 
 @Composable internal fun CourseCard(vm: QuestViewModel, course: JSONObject, practiced: Set<String>, verified: Boolean) {
@@ -132,7 +133,10 @@ internal const val XP_PER_LEVEL = 300
             Text(module.string("learn"), color = QuestColors.Muted, fontSize = 13.sp)
             Text("Target: ${module.string("mastery")}", color = QuestColors.Gold, fontSize = 12.sp)
             val done = "$id::$index" in practiced
-            Button(enabled = !done && !vm.master && !vm.working, onClick = { vm.execute("practice", payload("course_id" to id, "index" to index), "Practice recorded") }) { Text(if(done) "✓ Practiced" else "Mark practice (+40 XP)") }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Button(enabled = !done && !vm.master && !vm.working, onClick = { vm.execute("practice", payload("course_id" to id, "index" to index), "Practice recorded") }) { Text(if(done) "✓ Practiced" else "Mark practice (+40 XP)") }
+                TextButton(enabled = !vm.master, onClick = { vm.openStudy(course, module) }) { Text("Ask Ellie") }
+            }
         }
     }
 }
