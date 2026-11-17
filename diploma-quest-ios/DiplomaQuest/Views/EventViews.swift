@@ -122,8 +122,8 @@ struct OnboardingView: View {
                 Text(slides[page].0).font(.title.bold()).multilineTextAlignment(.center)
                 Text(slides[page].1).multilineTextAlignment(.center).foregroundStyle(.secondary)
                 HStack(spacing: 8) {
-                    ForEach(0..<slides.count, id: \.self) { i in
-                        Circle().fill(i == page ? QuestTheme.violet : Color.white.opacity(0.2)).frame(width: 8, height: 8)
+                    ForEach(0..<slides.count, id: \.self) { index in
+                        Circle().fill(index == page ? QuestTheme.violet : Color.white.opacity(0.2)).frame(width: 8, height: 8)
                     }
                 }
             } else {

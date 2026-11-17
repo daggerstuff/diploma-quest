@@ -26,7 +26,7 @@ struct RootView: View {
                         RecordsView().tabItem { Label("Records", systemImage: "checkmark.shield.fill") }.tag(4)
                     }
                     .tint(QuestTheme.violet)
-                    .fullScreenCover(isPresented: $showBirthday, onDismiss: { birthdayDismissed = true }) { BirthdayView() }
+                    .fullScreenCover(isPresented: $showBirthday, onDismiss: { birthdayDismissed = true }, content: { BirthdayView() })
                     .onChange(of: api.state.birthday?.shouldShow) { _, shouldShow in
                         if shouldShow == false { birthdayDismissed = false }
                         if shouldShow == true && !birthdayDismissed { showBirthday = true }
@@ -88,30 +88,30 @@ struct DashboardView: View {
                             .background(QuestTheme.violet.opacity(0.25), in: RoundedRectangle(cornerRadius: 12))
                             .overlay(RoundedRectangle(cornerRadius: 12).stroke(QuestTheme.violet.opacity(0.6)))
                     }
-                    if let p = api.state.player {
+                    if let player = api.state.player {
                         QuestPanel {
                             HStack(spacing: 18) {
-                                Text(p.avatar).font(.system(size: 60))
+                                Text(player.avatar).font(.system(size: 60))
                                     .accessibilityLabel("Player avatar")
                                 VStack(alignment: .leading, spacing: 8) {
-                                    Text(p.name).font(.title2.bold())
-                                    Text("LEVEL \(p.xp / 300 + 1) · EXPLORER").font(.caption.bold()).foregroundStyle(QuestTheme.mint)
-                                    ProgressView(value: Double(p.xp % 300), total: 300).tint(QuestTheme.violet)
-                                    Text("\(p.xp % 300) / 300 XP to next level").font(.caption).foregroundStyle(.secondary)
+                                    Text(player.name).font(.title2.bold())
+                                    Text("LEVEL \(player.xp / 300 + 1) · EXPLORER").font(.caption.bold()).foregroundStyle(QuestTheme.mint)
+                                    ProgressView(value: Double(player.xp % 300), total: 300).tint(QuestTheme.violet)
+                                    Text("\(player.xp % 300) / 300 XP to next level").font(.caption).foregroundStyle(.secondary)
                                 }
                             }
                         }
                         HStack(spacing: 12) {
-                            MetricView(caption: "Total XP", number: "\(p.xp)", icon: "star.fill")
-                            MetricView(caption: "Coins", number: "\(p.coins)", icon: "circle.hexagongrid.fill")
+                            MetricView(caption: "Total XP", number: "\(player.xp)", icon: "star.fill")
+                            MetricView(caption: "Coins", number: "\(player.coins)", icon: "circle.hexagongrid.fill")
                         }
                         HStack(spacing: 12) {
-                            MetricView(caption: "Verified credits", number: String(format: "%.1f / 24", p.credits), icon: "graduationcap.fill")
-                            MetricView(caption: "Courses cleared", number: "\(p.verified.count)", icon: "checkmark.seal.fill")
+                            MetricView(caption: "Verified credits", number: String(format: "%.1f / 24", player.credits), icon: "graduationcap.fill")
+                            MetricView(caption: "Courses cleared", number: "\(player.verified.count)", icon: "checkmark.seal.fill")
                         }
                         QuestPanel {
                             Text("THE DIPLOMA PATH").font(.caption.bold()).tracking(1.5).foregroundStyle(QuestTheme.gold)
-                            ProgressView(value: min(24, p.credits), total: 24).tint(QuestTheme.mint)
+                            ProgressView(value: min(24, player.credits), total: 24).tint(QuestTheme.mint)
                             Text("Official credit progress requires reviewed USCI evidence. Study achievements are tracked separately.")
                                 .font(.footnote).foregroundStyle(.secondary)
                         }

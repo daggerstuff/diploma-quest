@@ -31,7 +31,11 @@ struct SignInView: View {
                             TextField("Game Master invitation", text: $invite).textInputAutocapitalization(.never).autocorrectionDisabled()
                                 .padding(12).background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 10))
                         }
-                        ActionButton(title: mode == 0 ? "Sign in" : (api.state.initialized == true ? "Create player account" : "Create Game Master"), symbol: "arrow.right.circle", disabled: username.isEmpty || password.count < 12 || api.busy) {
+                        ActionButton(
+                            title: mode == 0 ? "Sign in" : (api.state.initialized == true ? "Create player account" : "Create Game Master"),
+                            symbol: "arrow.right.circle",
+                            disabled: username.isEmpty || password.count < 12 || api.busy
+                        ) {
                             Task {
                                 do {
                                     if mode == 0 { try await api.login(username: username, password: password) }
@@ -190,8 +194,8 @@ struct RewardsView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     PageHeader(eyebrow: "Your rewards", title: "Treasure Shop")
-                    if let p = api.state.player {
-                        MetricView(caption: "Available coins · 4 = $1", number: "\(p.coins)", icon: "circle.hexagongrid.fill")
+                    if let player = api.state.player {
+                        MetricView(caption: "Available coins · 4 = $1", number: "\(player.coins)", icon: "circle.hexagongrid.fill")
                     }
                     BirthdayWishPanel()
                     ForEach(api.state.rewards ?? []) { reward in

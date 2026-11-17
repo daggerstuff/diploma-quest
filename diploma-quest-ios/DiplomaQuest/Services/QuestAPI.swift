@@ -30,7 +30,7 @@ final class QuestAPI: ObservableObject {
               ["https", "http"].contains(scheme),
               let host = base.host, !host.isEmpty,
               base.user == nil, base.password == nil, base.query == nil, base.fragment == nil,
-              (base.path.isEmpty || base.path == "/") else {
+              base.path.isEmpty || base.path == "/" else {
             throw APIError(message: "Enter a server origin, such as https://quest.example.com")
         }
         let loopback = ["localhost", "127.0.0.1", "::1", "[::1]"].contains(host.lowercased())

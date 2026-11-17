@@ -17,6 +17,7 @@ SwiftUI test client for the v3 API; not the primary client. iOS 17+, Xcode 16. E
 | Release | `release/archive.sh`, `release/TESTFLIGHT.md` | xcodebuild archive + TestFlight checklist |
 
 ## CONVENTIONS
+- Swift is linted with SwiftLint 0.65.1 (`.swiftlint.yml` in this directory; `swiftlint lint --config .swiftlint.yml`, enforced by `.github/workflows/native-lint.yml`). Warnings (mostly >160-char SwiftUI chains) are tolerated for now; errors are not.
 - `@MainActor` `ObservableObject` with `@Published` state; every `submit()` POSTs then refreshes the whole `AppState`.
 - Snake_case JSON properties are kept verbatim (`course_id`, `amount_cents`, `reviewed_at`) instead of `CodingKeys`.
 - Every screen ends `.questCanvas()` (dark background + forced dark scheme); reuse `MetricView`, `ActionButton`, `PageHeader`.

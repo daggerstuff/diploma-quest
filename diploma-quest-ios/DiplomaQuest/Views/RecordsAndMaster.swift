@@ -250,11 +250,29 @@ struct MasterView: View {
                     Task { do { try await api.submit("evidence/review", ["id": record.id, "decision": "accept"]) } catch let failure { error = failure.localizedDescription } }
                 }
             }
-            .confirmationDialog("Award milestone from funded reserve?", isPresented: Binding(get: { pendingMilestone != nil }, set: { if !$0 { pendingMilestone = nil } })) {
-                Button("Award") { guard let m = pendingMilestone else { return }; pendingMilestone = nil; Task { do { try await api.submit("milestone", ["id": m.id]) } catch let failure { error = failure.localizedDescription } } }
+            .confirmationDialog(
+                "Award milestone from funded reserve?",
+                isPresented: Binding(get: { pendingMilestone != nil }, set: { if !$0 { pendingMilestone = nil } })
+            ) {
+                Button("Award") {
+                    guard let milestone = pendingMilestone else { return }
+                    pendingMilestone = nil
+                    Task {
+                        do { try await api.submit("milestone", ["id": milestone.id]) } catch let failure { error = failure.localizedDescription }
+                    }
+                }
             }
-            .confirmationDialog("Confirm reward has been delivered?", isPresented: Binding(get: { pendingClaim != nil }, set: { if !$0 { pendingClaim = nil } })) {
-                Button("Mark delivered") { guard let c = pendingClaim else { return }; pendingClaim = nil; Task { do { try await api.submit("fulfill", ["id": c.id]) } catch let failure { error = failure.localizedDescription } } }
+            .confirmationDialog(
+                "Confirm reward has been delivered?",
+                isPresented: Binding(get: { pendingClaim != nil }, set: { if !$0 { pendingClaim = nil } })
+            ) {
+                Button("Mark delivered") {
+                    guard let claim = pendingClaim else { return }
+                    pendingClaim = nil
+                    Task {
+                        do { try await api.submit("fulfill", ["id": claim.id]) } catch let failure { error = failure.localizedDescription }
+                    }
+                }
             }
             .alert("Error", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) { Button("OK") { error = nil } } message: { Text(error ?? "") }
             .alert("Update", isPresented: Binding(get: { success != nil }, set: { if !$0 { success = nil } })) { Button("OK") { success = nil } } message: { Text(success ?? "") }

@@ -1,0 +1,29 @@
+# SwiftLint configuration for the Diploma Quest iOS client.
+# Scope: enforce real defects and consistent style without fighting SwiftUI idioms.
+disabled_rules:
+  # The product's domain term is "Game Master"; the synonym family it suggests does not apply.
+  - inclusive_language
+  # SourceKit-backed; unavailable/unreliable on Linux CI, keeps macOS and Linux results identical.
+  - statement_position
+
+line_length:
+  warning: 160
+  error: 240
+  ignores_comments: true
+  ignores_urls: true
+
+identifier_name:
+  min_length:
+    warning: 2
+    error: 1
+  # Server-owned snake_case field names carried verbatim through Decodable models.
+  allowed_symbols:
+    - course_id
+    - reviewed_at
+    - reward_id
+    - amount_cents
+    - birthday_wish
+    - xp
+
+# Keep warnings visible but non-fatal for these gradual items.
+analyzer_rules: []

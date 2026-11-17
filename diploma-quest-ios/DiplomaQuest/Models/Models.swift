@@ -91,20 +91,20 @@ struct LedgerEntry: Codable, Identifiable {
 }
 
 struct AppState: Codable {
-    var initialized: Bool? = nil
-    var authenticated: Bool? = nil
-    var user: UserIdentity? = nil
-    var player: Player? = nil
-    var curriculum: [Course]? = nil
-    var rewards: [Reward]? = nil
-    var milestones: [Milestone]? = nil
-    var activities: [QuestActivity]? = nil
-    var evidence: [Evidence]? = nil
-    var claims: [RewardClaim]? = nil
-    var ledger: [LedgerEntry]? = nil
-    var birthday: BirthdayEvent? = nil
-    var onboardingComplete: Bool? = nil
-    var casino: CasinoState? = nil
+    var initialized: Bool?
+    var authenticated: Bool?
+    var user: UserIdentity?
+    var player: Player?
+    var curriculum: [Course]?
+    var rewards: [Reward]?
+    var milestones: [Milestone]?
+    var activities: [QuestActivity]?
+    var evidence: [Evidence]?
+    var claims: [RewardClaim]?
+    var ledger: [LedgerEntry]?
+    var birthday: BirthdayEvent?
+    var onboardingComplete: Bool?
+    var casino: CasinoState?
 }
 
 struct BirthdayEvent: Codable {
@@ -222,12 +222,12 @@ struct World: Identifiable {
     ]
     func contains(_ course: Course) -> Bool {
         switch id {
-        case "english": return ["EL001","EL002","EL003","EL004"].contains(course.id)
+        case "english": return ["EL001", "EL002", "EL003", "EL004"].contains(course.id)
         case "math": return course.id.hasPrefix("MT")
         case "science": return course.id.hasPrefix("SN")
         case "history": return course.id.hasPrefix("SS")
         case "skills": return course.id == "HS002" || course.id == "CT001" || course.id.hasPrefix("FT")
-        case "horizon": return ["EL008","HU001","AH001","PS001","SP001","CO001"].contains(course.id)
+        case "horizon": return ["EL008", "HU001", "AH001", "PS001", "SP001", "CO001"].contains(course.id)
         default: return course.id == "ELEC"
         }
     }

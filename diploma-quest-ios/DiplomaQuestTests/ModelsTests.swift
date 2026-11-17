@@ -3,7 +3,7 @@ import XCTest
 
 final class ModelsTests: XCTestCase {
     func testBootstrapDecodesSnakeCasePayload() throws {
-        let json = #"""
+        let json = Data(#"""
         {
           "initialized": true,
           "authenticated": true,
@@ -17,7 +17,7 @@ final class ModelsTests: XCTestCase {
                         "source": "csv", "filename": null, "state": "staged", "reviewer": null,
                         "reviewed_at": null, "created": "2026-01-01"}]
         }
-        """#.data(using: .utf8)!
+        """#.utf8)
         let state = try JSONDecoder().decode(AppState.self, from: json)
         XCTAssertEqual(state.player?.xp, 120)
         XCTAssertEqual(state.player?.credits, 3.5)
@@ -28,7 +28,7 @@ final class ModelsTests: XCTestCase {
     }
 
     func testPlayerRequiresEveryServerField() {
-        let json = #"{"id":"p1"}"#.data(using: .utf8)!
+        let json = Data(#"{"id":"p1"}"#.utf8)
         XCTAssertThrowsError(try JSONDecoder().decode(Player.self, from: json))
     }
 }
