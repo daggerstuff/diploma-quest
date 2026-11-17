@@ -103,9 +103,10 @@ class CasinoJourneyTest {
                 repeat(40) { frame ->
                     ui.mainClock.advanceTimeBy(100); Thread.sleep(100)
                     if (frame == 5 || frame == 12 || frame == 32) {
-                        val bitmap = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()
-                        java.io.File(context.filesDir, "arcade-$turn-$frame.png").outputStream().use { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
-                        bitmap.recycle()
+                        InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()?.let { bitmap ->
+                            java.io.File(context.filesDir, "arcade-$turn-$frame.png").outputStream().use { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+                            bitmap.recycle()
+                        }
                     }
                 }
                 ui.mainClock.autoAdvance = true
@@ -128,7 +129,7 @@ class CasinoJourneyTest {
             }
             waitText(clue)
             ui.onNodeWithText(clue).assertIsDisplayed()
-            InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot().let { bitmap ->
+            InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()?.let { bitmap ->
                 java.io.File(context.filesDir, "arcade-clue-$calm.png").outputStream().use { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
                 bitmap.recycle()
             }
