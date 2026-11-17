@@ -48,3 +48,7 @@ diploma-quest-v3/public/apk/release.json
 
 # EAS simulator dotenv carries a session token; eas-cli manages it locally
 **/.env.eas-simulator
+
+# Local agent tooling links and initialization state
+/.agents/skills
+/.omo/init-deep.json
