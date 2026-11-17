@@ -9,6 +9,7 @@ import { promisify } from "node:util";
 import { Store } from "../dist/src/backend/database.js";
 import { fixture, account, childServer, request, password } from "./helpers.mjs";
 import { samplePack } from "../dist/src/sample-pack.js";
+import { expeditionPack } from "../dist/src/expedition-pack.js";
 
 test("foreign and future databases are refused without changing their bytes", async t => {
   const dir = await mkdtemp(join(tmpdir(), "adventure-packs-isolation-"));
@@ -72,4 +73,23 @@ test("publisher CLI provisions only the commercial database and its account can 
   assert.equal(login.body.user.role, "publisher");
   assert.equal((await f.request("/api/packs", { cookie: login.cookie, body: samplePack })).status, 201);
   assert.equal(f.store.db.prepare("SELECT count(*) n FROM users").get().n, 1);
+});
+
+test("seed refuses to take over a pack identity owned by another publisher", async t => {
+  const f = await fixture(t);
+  const publisher = await account(f, "existing-publisher", "publisher");
+  assert.equal((await f.request("/api/packs", { cookie: publisher.cookie, body: samplePack })).status, 201);
+  const execute = promisify(execFile);
+  await assert.rejects(
+    execute(process.execPath, ["dist/src/backend/seed.js"], {
+      env: { ...process.env, AP_DATA_DIR: f.dir },
+    }),
+    error => {
+      assert.match(String(error.stdout) + String(error.stderr), /pack_publisher_mismatch/);
+      return true;
+    },
+  );
+  assert.equal(f.store.db.prepare("SELECT count(*) n FROM packs WHERE id=? AND version=?").get(
+    expeditionPack.id, expeditionPack.version,
+  ).n, 0);
 });

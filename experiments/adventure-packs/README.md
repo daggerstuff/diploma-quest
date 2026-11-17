@@ -6,6 +6,8 @@ idempotent attempts. It runs only on loopback and has no deployment integration.
 All commercial code/configuration/storage remains under this experiment. The browser
 player includes discovery, preview, accounts, enrollment, a region trail, lessons,
 assessment, feedback, saved progress, resume and completion.
+Signed-in learners can rotate their password with global session revocation, download
+their records as JSON and permanently delete their learner account.
 
 ## Backend quick start
 
@@ -76,10 +78,15 @@ The first pack uses original, vendor-neutral IT-support fundamentals. It is not 
 ## Commercialization boundary
 
 **Do not deploy as a paid service.** Authentication, learner isolation, server-side grading and persistence now exist. Organization tenancy, reviewed full-length curriculum, entitlements, billing, telemetry and privacy/data export remain launch requirements. TypeScript content still includes server-only answer keys for domain testing; never deliver source or build output to browsers.
+Learner password rotation, session revocation, JSON export and self-deletion now
+exist. Email verification and recovery, organization tenancy, reviewed full-length
+curriculum, entitlements, billing and telemetry remain launch requirements.
+TypeScript content still includes server-only answer keys for domain testing; never
+deliver source or build output to browsers.
 
 ## Next milestones
 
-1. Complete identity/privacy operations and independent subject-matter review.
+1. Add email verification and recovery, then complete independent subject-matter review.
 2. Validate pricing demand; implement products and entitlements before billing.
 3. Review original content and introduce organization tenancy with explicit roles.
 4. Complete operational/security launch gates in separately approved staging.

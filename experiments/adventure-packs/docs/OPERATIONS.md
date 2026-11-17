@@ -21,6 +21,12 @@ publisher with a discarded random password, not a learner or a usable login.
 Use `pnpm publisher` and the authenticated publish API for operator-managed content.
 If that pack identity already belongs to another publisher, seed must not take it over.
 
+Signed-in learners can change their password, download a JSON export and delete their
+account from `/account`. Password changes revoke all sessions. Deletion removes that
+learner's sessions, enrollments and attempts while retaining immutable packs and other
+learners' records. Publisher accounts cannot be self-deleted. Email verification and
+recovery are not implemented, so this remains a synthetic-data preview.
+
 AP_DATA_DIR selects a dedicated trusted directory. The default is the experiment's
 data/ folder. AP_PORT and AP_ORIGIN must agree with the browser origin; do not change
 only the port and expect authenticated forms to work. The listener remains loopback.

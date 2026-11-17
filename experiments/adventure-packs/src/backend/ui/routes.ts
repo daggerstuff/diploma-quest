@@ -32,6 +32,7 @@ export function registerPlayer(app: Hono<Env>, options: PlayerOptions): void {
     return c.body(asset.body);
   });
   app.get("/", c => c.html(page("Your next expedition", html`
+    ${c.req.query("account") === "deleted" ? html`<p class="notice" role="status">Your learner account and progress were deleted.</p>` : ""}
     <section class="hero"><h1>Small quests.<br>Real capability.</h1>
     <p>Learn how to troubleshoot a workstation, investigate a connection and help someone get back to work.</p>
     <a class="button" href="#catalog">Find your first expedition</a></section>
@@ -78,6 +79,36 @@ export function registerPlayer(app: Hono<Env>, options: PlayerOptions): void {
         <a class="button" href="/learn/${e.id}">Open adventure</a></article>`)
       : html`<p>Your journal is ready. Choose an adventure to start learning.</p><a class="button" href="/">Explore adventures</a>`}`, user));
   });
+  app.get("/account", c => {
+    const user = optionalUser(c);
+    if (!user) return c.redirect("/signin");
+    const updated = c.req.query("updated") === "password";
+    return c.html(page("Account", html`<div class="reading"><h1>Account and data</h1>
+      ${updated ? html`<p class="notice" role="status">Password updated. Other sessions were signed out.</p>` : ""}
+      <h2>Your account</h2><p>${user.email}</p>
+      <p>Download a JSON copy of your account, enrollments, progress and assessment attempts.
+      The file can contain sensitive learning records, so store it privately.</p>
+      <a class="button" href="/api/account/export" download>Download my data</a>
+      <h2>Change password</h2><p>Changing your password signs out every other session.</p>
+      ${apiForm("/api/account/password", "/account?updated=password", "Update password", html`
+        <label for="current-password">Current password</label>
+        <input id="current-password" name="currentPassword" type="password" autocomplete="current-password" minlength="12" maxlength="128" required>
+        <label for="new-password">New password (12–128 characters)</label>
+        <input id="new-password" name="newPassword" type="password" autocomplete="new-password" minlength="12" maxlength="128" required>
+        <label for="confirm-password">Confirm new password</label>
+        <input id="confirm-password" name="confirmPassword" type="password" autocomplete="new-password" minlength="12" maxlength="128" required>`)}
+      <h2>Delete learner account</h2>
+      ${user.role === "learner" ? html`<p>This permanently deletes your account, sessions, enrollments and assessment history.
+        It cannot be undone. Published adventures are unaffected.</p>
+        ${apiForm("/api/account/delete", "/?account=deleted", "Delete my account", html`
+          <label for="delete-password">Password</label>
+          <input id="delete-password" name="password" type="password" autocomplete="current-password" minlength="12" maxlength="128" required>
+          <label for="delete-confirmation">Type DELETE to confirm</label>
+          <input id="delete-confirmation" name="confirmation" type="text" autocomplete="off" spellcheck="false" maxlength="6" pattern="DELETE" required>`)}`
+        : html`<p>Publisher accounts are protected from self-deletion. Contact the local operator
+          for account changes.</p>`}
+      </div>`, user));
+  });
   app.get("/learn/:id", c => {
     const user = optionalUser(c);
     if (!user) return c.redirect("/signin");
@@ -112,8 +143,9 @@ export function registerPlayer(app: Hono<Env>, options: PlayerOptions): void {
   app.get("/about", c => c.html(page("About this preview", html`<div class="reading"><h1>A learning expedition, in development</h1>
     <p>Adventure Packs is a working name. This original IT-support introduction is a short practice experience, not a complete certification course.</p>
     <h2>Your data here</h2><p>This local installation stores an email, password hash, session and assessment attempts.
-    There is no advertising, billing, AI service or third-party analytics. Sign out on shared devices. Account recovery, self-service export and deletion are not available yet;
-    this preview is for synthetic testing until those controls and operator policies are ready.</p>
+    There is no advertising, billing, AI service or third-party analytics. Signed-in learners can change their password,
+    download their records and delete their account. Email verification and account recovery are not available yet;
+    this preview remains for synthetic testing until those controls and operator policies are ready.</p>
     <h2>Learning honestly</h2><p>Reading a page does not grant mastery. Passing these short questions records practice mastery only.
     Try explaining the reasoning without your notes, then revisit the lessons later.</p></div>`, optionalUser(c))));
 }

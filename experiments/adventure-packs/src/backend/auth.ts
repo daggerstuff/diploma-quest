@@ -30,6 +30,10 @@ async function verifyPassword(password: string, encoded: string): Promise<boolea
   const stored = Buffer.from(expected, "hex");
   return stored.length === key.length && timingSafeEqual(stored, key);
 }
+export async function verifyUserPassword(store: Store, userId: string, password: string): Promise<boolean> {
+  const user = store.row(passwordRow, "SELECT * FROM users WHERE id=?", [userId]);
+  return verifyPassword(password, user?.password_hash ?? dummyHash);
+}
 export async function createUser(store: Store, input: Readonly<{
   email: string; password: string; role: User["role"];
 }>): Promise<User> {
@@ -48,6 +52,20 @@ export async function login(store: Store, input: Readonly<{ email: string; passw
   const matches = await verifyPassword(input.password, user?.password_hash ?? dummyHash);
   if (!user || !matches) throw new ApiError(401, "invalid_credentials");
   return { id: user.id, email: user.email, role: user.role };
+}
+export async function changePassword(store: Store, user: User, input: Readonly<{
+  currentPassword: string; newPassword: string;
+}>): Promise<void> {
+  const current = store.row(passwordRow, "SELECT * FROM users WHERE id=?", [user.id]);
+  const matches = await verifyPassword(input.currentPassword, current?.password_hash ?? dummyHash);
+  if (!current || !matches) throw new ApiError(403, "current_password_invalid");
+  const encoded = await hashPassword(input.newPassword);
+  store.transaction(() => {
+    const latest = store.row(passwordRow, "SELECT * FROM users WHERE id=?", [user.id]);
+    if (!latest || latest.password_hash !== current.password_hash) throw new ApiError(409, "password_changed");
+    store.run("UPDATE users SET password_hash=? WHERE id=?", [encoded, user.id]);
+    store.run("DELETE FROM sessions WHERE user_id=?", [user.id]);
+  });
 }
 export function issueSession(store: Store, user: User): string {
   const token = randomBytes(32).toString("hex");

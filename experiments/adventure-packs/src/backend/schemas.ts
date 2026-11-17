@@ -26,6 +26,15 @@ export const credentials = z.strictObject({
   email: z.string().trim().toLowerCase().pipe(z.email().max(254)),
   password: z.string().min(12).max(128),
 });
+export const passwordChangeInput = z.strictObject({
+  currentPassword: z.string().min(12).max(128),
+  newPassword: z.string().min(12).max(128),
+  confirmPassword: z.string().min(12).max(128),
+});
+export const accountDeletionInput = z.strictObject({
+  password: z.string().min(12).max(128),
+  confirmation: z.literal("DELETE"),
+});
 export const enrollmentInput = z.strictObject({ packId: slug, packVersion: version });
 export const submissionInput = z.strictObject({
   questId: slug, answers: z.record(slug, choiceId).refine(a => Object.keys(a).length <= 50),

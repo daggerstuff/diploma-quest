@@ -12,6 +12,9 @@ endpoint or permissive CORS exists. Never use the personal game's cookie.
 | POST /api/auth/login | Credentials | {email,password} → 200 {user} and rotated cookie |
 | POST /api/auth/logout | Optional cookie | {} → 200 {signedOut:true}; revokes session |
 | GET /api/me | Session | {user} |
+| GET /api/account/export | Session | JSON attachment with the actor's account, enrollments, progress and attempts |
+| POST /api/account/password | Session | {currentPassword,newPassword,confirmPassword} → 200 {passwordChanged:true}; revokes all sessions and sets one replacement cookie |
+| POST /api/account/delete | Learner session | {password,confirmation:"DELETE"} → 200 {deleted:true}; deletes learner records and clears cookie |
 | GET /api/packs | None | {packs:[metadata]}; all published versions |
 | GET /api/packs/:id/:version | None | {pack} with questions/choices, without keys/explanations |
 | POST /api/packs | Publisher | Full AdventurePack → 201 {pack:metadata} |
@@ -49,14 +52,17 @@ no coins or reward payouts. Scores, timestamps, roles and owner IDs are server-o
 
 Envelope: {error:machine_code}; unexpected 500 also includes requestId.
 
-- 400: malformed JSON, invalid fields/answers/structure/path IDs.
+- 400: malformed JSON, invalid fields/answers/structure/path IDs or mismatched
+  password confirmation/deletion phrase.
 - 401: missing/malformed/expired/revoked session, invalid credentials.
-- 403: wrong/missing origin, closed registration, forbidden publication.
+- 403: wrong/missing origin, closed registration, forbidden publication, invalid
+  current password or self-deletion of a publisher account.
 - 404: missing resource or another learner's enrollment.
 - 409: account unavailable, published version exists, idempotency_conflict or
   quest_locked_or_mastered. Retry old content/key for replay; do not invent new keys
   after a transport failure.
 - 413: body above 1 MiB; 415: mutation without JSON; 429: auth rate/concurrency limit.
 
-No publication edit/delete, latest-version alias, enrollment migration, privileged
-progress reset, billing webhook, school connector or paid entitlement exists yet.
+No email verification, account recovery, MFA, publication edit/delete, latest-version
+alias, enrollment migration, privileged progress reset, billing webhook, school
+connector or paid entitlement exists yet.

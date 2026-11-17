@@ -44,7 +44,8 @@ panes, nested scrolling, decorative map states without textual equivalents.
 
 Project native HTML kit: links for navigation, buttons for mutation, fieldset and
 legend for questions, labelled inputs for identity. Repeated primitives: page
-header, reading column, region trail, quest row, tonal lesson panel, form status.
+header, reading column, account/data forms, region trail, quest row, tonal lesson
+panel, form status and success notice.
 Buttons: solid accent, pointer wash, active opacity, visible focus, disabled opacity;
 loading changes aria-busy and status text without changing button dimensions.
 Errors appear beside forms with role=alert. Pending requests keep inputs intact.

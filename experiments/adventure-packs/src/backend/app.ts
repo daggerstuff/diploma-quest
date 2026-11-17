@@ -6,12 +6,13 @@ import { bodyLimit } from "hono/body-limit";
 import { getCookie, setCookie, deleteCookie } from "hono/cookie";
 import { secureHeaders } from "hono/secure-headers";
 import { z } from "zod";
-import { authenticate, AuthLimiter, createUser, digest, issueSession, login } from "./auth.js";
+import { accountExport, deleteLearnerAccount } from "./account.js";
+import { authenticate, AuthLimiter, changePassword, createUser, digest, issueSession, login } from "./auth.js";
 import type { Store } from "./database.js";
 import { ApiError } from "./errors.js";
 import { enroll, listEnrollments, readProgress, recordAttempt } from "./enrollments.js";
 import { catalog, checkedPack, learnerPack, loadPack, packSummary, publishPack } from "./packs.js";
-import { attemptKey, credentials, enrollmentInput, slug, submissionInput, version } from "./schemas.js";
+import { accountDeletionInput, attemptKey, credentials, enrollmentInput, passwordChangeInput, slug, submissionInput, version } from "./schemas.js";
 import { registerPlayer } from "./ui/routes.js";
 
 type Env = { Bindings: HttpBindings };
@@ -37,6 +38,13 @@ export function createApp(options: AppOptions) {
   const limiter = new AuthLimiter();
   let activeAuth = 0;
   const currentUser = (c: Context<Env>) => authenticate(store, getCookie(c, cookieName));
+  const runAuth = async <T>(c: Context<Env>, work: () => Promise<T>): Promise<T> => {
+    limiter.check(c.env.incoming.socket.remoteAddress ?? "unknown");
+    if (activeAuth >= 4) throw new ApiError(429, "authentication_busy");
+    activeAuth += 1;
+    try { return await work(); }
+    finally { activeAuth -= 1; }
+  };
   app.use("*", secureHeaders({ contentSecurityPolicy: {
     defaultSrc: ["'none'"], scriptSrc: ["'self'"], styleSrc: ["'self'"], connectSrc: ["'self'"],
     formAction: ["'none'"], baseUri: ["'none'"], frameAncestors: ["'none'"],
@@ -66,20 +74,15 @@ export function createApp(options: AppOptions) {
   registerPlayer(app, { store, currentUser, allowRegistration: options.allowRegistration ?? false });
   app.get("/health", c => c.json({ service: "adventure-packs", status: "ok" }));
   for (const action of ["register", "login"] as const) {
-    app.post(`/api/auth/${action}`, async c => {
-      limiter.check(c.env.incoming.socket.remoteAddress ?? "unknown");
-      if (activeAuth >= 4) throw new ApiError(429, "authentication_busy");
+    app.post(`/api/auth/${action}`, c => runAuth(c, async () => {
       if (action === "register" && !options.allowRegistration) throw new ApiError(403, "registration_closed");
-      activeAuth += 1;
-      try {
-        const input = credentials.parse(await json(c));
-        const user = action === "register" ? await createUser(store, { ...input, role: "learner" }) : await login(store, input);
-        const priorToken = getCookie(c, cookieName);
-        if (priorToken) store.run("DELETE FROM sessions WHERE token_hash=?", [digest(priorToken)]);
-        setCookie(c, cookieName, issueSession(store, user), { ...cookieOptions, maxAge: 7 * 24 * 60 * 60 });
-        return c.json({ user }, action === "register" ? 201 : 200);
-      } finally { activeAuth -= 1; }
-    });
+      const input = credentials.parse(await json(c));
+      const user = action === "register" ? await createUser(store, { ...input, role: "learner" }) : await login(store, input);
+      const priorToken = getCookie(c, cookieName);
+      if (priorToken) store.run("DELETE FROM sessions WHERE token_hash=?", [digest(priorToken)]);
+      setCookie(c, cookieName, issueSession(store, user), { ...cookieOptions, maxAge: 7 * 24 * 60 * 60 });
+      return c.json({ user }, action === "register" ? 201 : 200);
+    }));
   }
   app.post("/api/auth/logout", c => {
     const token = getCookie(c, cookieName);
@@ -88,6 +91,28 @@ export function createApp(options: AppOptions) {
     return c.json({ signedOut: true });
   });
   app.get("/api/me", c => c.json({ user: currentUser(c) }));
+  app.get("/api/account/export", c => {
+    const user = currentUser(c);
+    c.header("Content-Disposition", `attachment; filename="adventure-packs-${user.id}.json"`);
+    return c.body(JSON.stringify(accountExport(store, user), null, 2), 200, {
+      "Content-Type": "application/json; charset=utf-8",
+    });
+  });
+  app.post("/api/account/password", c => runAuth(c, async () => {
+    const user = currentUser(c);
+    const input = passwordChangeInput.parse(await json(c));
+    if (input.newPassword !== input.confirmPassword) throw new ApiError(400, "password_confirmation_mismatch");
+    await changePassword(store, user, input);
+    setCookie(c, cookieName, issueSession(store, user), { ...cookieOptions, maxAge: 7 * 24 * 60 * 60 });
+    return c.json({ passwordChanged: true });
+  }));
+  app.post("/api/account/delete", c => runAuth(c, async () => {
+    const user = currentUser(c);
+    const input = accountDeletionInput.parse(await json(c));
+    await deleteLearnerAccount(store, user, input);
+    deleteCookie(c, cookieName, cookieOptions);
+    return c.json({ deleted: true });
+  }));
   app.get("/api/packs", c => c.json({ packs: catalog(store) }));
   app.get("/api/packs/:id/:version", c => c.json({ pack: learnerPack(loadPack(store,
     slug.parse(c.req.param("id")), version.parse(c.req.param("version")))) }));

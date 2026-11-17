@@ -12,8 +12,9 @@ lessons, assessments, feedback, retry, resume and completion; see STATUS.md.
 
 Validate the interface with keyboard and screen-reader users beyond the automated
 mobile/light/dark checks. Use synthetic accounts first, then consented pilot users
-after approval. Add verification/recovery,
-deletion/export, publisher review/suspension/withdrawal and activity audit history.
+after approval. Password rotation, session revocation, learner JSON export and
+self-deletion are implemented. Add email verification/recovery, publisher
+review/suspension/withdrawal and activity audit history.
 Review every question's originality and license. Establish adult/minor eligibility,
 consent and privacy requirements before onboarding real commercial learners.
 

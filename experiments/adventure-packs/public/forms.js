@@ -6,6 +6,10 @@ const messages = {
   authentication_rate_limited: "Too many attempts. Wait before trying again.",
   authentication_busy: "Sign-in is busy. Try again shortly.",
   authentication_required: "Your session expired. Sign in again before continuing.",
+  current_password_invalid: "Your current password was not recognized.",
+  password_changed: "Your password changed in another request. Sign in again.",
+  password_confirmation_mismatch: "The new passwords do not match.",
+  publisher_account_requires_operator: "Publisher accounts must be changed by the local operator.",
   quest_locked_or_mastered: "This quest has changed. Return to the adventure map to see your progress.",
 };
 

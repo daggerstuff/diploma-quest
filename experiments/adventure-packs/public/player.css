@@ -58,6 +58,7 @@ input[type=radio] { width: var(--s4); height: var(--s4); flex: 0 0 var(--s4); }
 .lesson h2 { margin-top: 0; }
 .lesson p:last-child { margin-bottom: 0; }
 .form-status { color: var(--error); min-height: var(--s5); }
+.notice { padding: var(--s3); border-left: var(--focus) solid var(--accent); background: var(--surface); }
 .trail { margin-top: var(--s6); }
 .region-number { color: var(--secondary); font-weight: 700; }
 .region h2 { margin-top: 0; }

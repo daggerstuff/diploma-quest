@@ -23,6 +23,7 @@ points set umask 0077. The operator must supply a dedicated, trusted directory.
 | backend/schemas.ts | Strict, bounded external-input schemas |
 | database.ts | SQLite identity guard, revision 1 schema, transactions, prepared statements |
 | auth.ts | Password derivation, safe identities, hashed sessions, auth rate limit |
+| account.ts | Owner-scoped JSON export and transactional learner deletion |
 | packs.ts | Publication authority, validation, explicit learner projections |
 | enrollments.ts | Ownership, version pinning, replay and authoritative progress |
 | app.ts | HTTP routes, cookies, origin checks, body bounds, error envelopes |
@@ -89,6 +90,15 @@ gates. PostgreSQL must preserve ownership, pinning, uniqueness and replay contra
   rotation of the presented session on login, revocation on logout. Expired sessions
   are deleted on issuance. HttpOnly, SameSite=Strict, Path=/, host-only cookies;
   HTTPS origins add Secure and the __Host- prefix.
+- Password change verifies the current credential, updates the hash, revokes every
+  session for that account and issues one replacement session. Account deletion
+  verifies the current password and confirmation phrase, then removes sessions,
+  enrollments and attempts transactionally before the learner row. Publisher
+  accounts are operator-managed because immutable packs reference their identity.
+- Account export requires the session cookie and serializes only the authenticated
+  actor's account, pinned enrollments, derived progress and attempt records. It omits
+  password hashes, session hashes and other learners. The download is marked as an
+  attachment and all responses remain non-cacheable.
 - Mutations require exact configured Origin and JSON content type. No CORS exception
   or forwarded-header trust. HTTP origins are restricted to loopback. Binding remains
   loopback-only even with an HTTPS proxy origin.
@@ -104,8 +114,9 @@ gates. PostgreSQL must preserve ownership, pinning, uniqueness and replay contra
 - Unexpected errors return generic 500 plus request ID. Logs contain only that ID
   and error class, not credentials, bodies, answers or raw SQL errors.
 
-Identity recovery, verified email, MFA, shared abuse controls, privacy operations and
-monitoring remain launch requirements. This architecture is not production approval.
+Email verification, identity recovery, MFA, shared abuse controls, monitoring and
+an exercised backup/restore procedure remain launch requirements. This architecture
+is not production approval.
 
 ## Player and content decisions, 2026-11-17
 

@@ -9,7 +9,7 @@ export function page(title: string, content: HtmlEscapedString | Promise<HtmlEsc
     <link rel="stylesheet" href="/assets/player.css"><script src="/assets/forms.js" defer></script>
     </head><body><a class="skip" href="#main">Skip to content</a>
     <header><a class="brand" href="/">Adventure Packs</a><nav aria-label="Main">
-    <a href="/">Explore</a>${user ? html`<a href="/journal">My journal</a>
+    <a href="/">Explore</a>${user ? html`<a href="/journal">My journal</a><a href="/account">Account</a>
       <form data-api="/api/auth/logout" data-next="/" data-logout><button class="quiet">Sign out</button><span role="alert"></span></form>`
       : html`<a href="/signin">Sign in</a>`}</nav></header>
     <main id="main" tabindex="-1"><noscript><p>JavaScript is needed to save account and assessment forms. Lessons and previews remain readable.</p></noscript>${content}</main>
