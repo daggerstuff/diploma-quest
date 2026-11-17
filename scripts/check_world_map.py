@@ -1,0 +1,158 @@
+#!/usr/bin/env python3
+"""Cross-client world-map parity check.
+
+Each client renders the curriculum map with its own hardcoded grouping logic:
+
+  - web   (diploma-quest-v3/public/app.js)   explicit code lists per world
+  - expo  (diploma-quest-expo/src/constants/game.ts)  same explicit lists
+  - Android (Worlds.kt)                      prefix/set rules (indexOf)
+  - iOS   (Models.swift)                     per-world contains() rules
+
+This script parses all four implementations, assigns every course in
+curriculum.json to a world in each client, and fails if any course lands in
+a different world (or nowhere) in any client. Run from repo root.
+"""
+import json
+import re
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+failures = []
+
+def curriculum_ids():
+    data = json.loads((ROOT / 'diploma-quest-v3/curriculum.json').read_text())
+    return [c['id'] for c in data]
+
+def web_worlds(text):
+    """Parse `const groups=[...]` explicit code lists, preserving order."""
+    m = re.search(r'const groups\s*=\s*\[(.*?)\];', text, re.S)
+    if not m:
+        failures.append('web: cannot locate groups array')
+        return []
+    groups = []
+    for gm in re.finditer(r"\{name:'([^']+)'[^}]*?codes:\[([^\]]*)\]", m.group(1)):
+        codes = re.findall(r"'([^']+)'", gm.group(2))
+        groups.append(codes)
+    return groups
+
+def expo_worlds(text):
+    m = re.search(r'WORLD_GROUPS[^=]*=\s*\[(.*?)\];', text, re.S)
+    if not m:
+        failures.append('expo: cannot locate WORLD_GROUPS')
+        return []
+    groups = []
+    for gm in re.finditer(r"codes:\s*\[([^\]]*)\]", m.group(1)):
+        groups.append(re.findall(r"'([^']+)'", gm.group(1)))
+    return groups
+
+def kotlin_worlds(text):
+    """Parse Worlds.kt: set definitions, indexOf when-branches, wildcard fallback."""
+    wildcard = int(re.search(r'const val WILDCARD\s*=\s*(\d+)', text).group(1))
+    sets = {name: re.findall(r'"([^"]+)"', body)
+            for name, body in re.findall(r'private val (\w+)\s*=\s*setOf\(([^)]*)\)', text)}
+    # Each branch: conditions joined by ||, then -> index (or WILDCARD).
+    body = re.search(r'fun indexOf\(.*?=\s*$|\bindexOf\b', text, re.S)  # not needed; parse when-block
+    when_body = re.search(r'when\s*\{(.*?)\}', text, re.S).group(1)
+    rules = []  # (list of conditions, world_index)
+    for line in when_body.splitlines():
+        m = re.match(r'\s*(.*?)->\s*(\w+)', line)
+        if not m:
+            continue
+        cond, target = m.groups()
+        idx = wildcard if target == 'WILDCARD' else int(target)
+        rules.append((cond, idx))
+    def name_of(cond):
+        named = re.findall(r'in (\w+)', cond)
+        prefixes = re.findall(r'startsWith\("([^"]+)"\)', cond)
+        return named, prefixes
+    def world_of(cid):
+        for cond, idx in rules:
+            if 'else' in cond:
+                return idx
+            named, prefixes = name_of(cond)
+            if any(cid in sets[n] for n in named):
+                return idx
+            if any(cid.startswith(p) for p in prefixes):
+                return idx
+        return wildcard
+    return world_of
+
+def swift_worlds(text):
+    """Parse World.all order and contains(_:) switch. Returns index-of-world per course."""
+    ids = re.findall(r'\.init\(id:\s*"([^"]+)"', text)
+    contains = re.search(r'func contains\(_ course: Course\) -> Bool \{(.*?)\n    \}', text, re.S).group(1)
+    cases = re.findall(r'case "(\w+)": return (.+?)\n', contains)
+    default = re.search(r'default: return (.+)', contains).group(1)
+    rules = []
+    for name, expr in cases:
+        idx = ids.index(name)
+        conds = expr.split('||')
+        parsed = []
+        for c in conds:
+            c = c.strip()
+            m_set = re.search(r'\[([^\]]*)\]\.contains\(course\.id\)', c)
+            if m_set:
+                parsed.append(('set', re.findall(r'"([^"]+)"', m_set.group(1))))
+                continue
+            m_pre = re.search(r'course\.id\.hasPrefix\("([^"]+)"\)', c)
+            if m_pre:
+                parsed.append(('prefix', [m_pre.group(1)]))
+                continue
+            m_eq = re.search(r'course\.id == "([^"]+)"', c)
+            if m_eq:
+                parsed.append(('eq', [m_eq.group(1)]))
+                continue
+            raise SystemExit(f'unparseable condition in Models.swift: {c}')
+        rules.append((idx, parsed))
+    d = re.search(r'course\.id == "([^"]+)"', default)
+    default_ids = [d.group(1)] if d else []
+    def world_of(cid):
+        for idx, conds in rules:
+            for kind, vals in conds:
+                if kind == 'set' and cid in vals:
+                    return idx
+                if kind == 'prefix' and any(cid.startswith(v) for v in vals):
+                    return idx
+                if kind == 'eq' and cid in vals:
+                    return idx
+        return ids.index('wildcard') if cid in default_ids else None
+    return world_of
+
+def codes_worlds(groups):
+    mapping = {}
+    for idx, codes in enumerate(groups):
+        for code in codes:
+            mapping[code] = idx
+    return mapping
+
+def main():
+    ids = curriculum_ids()
+    web = codes_worlds(web_worlds((ROOT / 'diploma-quest-v3/public/app.js').read_text()))
+    expo = codes_worlds(expo_worlds((ROOT / 'diploma-quest-expo/src/constants/game.ts').read_text()))
+    android = kotlin_worlds((ROOT / 'diploma-quest-android/app/src/main/java/com/diplomaquest/nativeapp/Worlds.kt').read_text())
+    ios = swift_worlds((ROOT / 'diploma-quest-ios/DiplomaQuest/Models/Models.swift').read_text())
+
+    def ios_world(cid):
+        idx = ios(cid)
+        return idx
+
+    for cid in ids:
+        assignments = {'web': web.get(cid), 'expo': expo.get(cid), 'android': android(cid), 'ios': ios_world(cid)}
+        present = {k: v for k, v in assignments.items() if v is not None}
+        if len(present) != 4:
+            missing = [k for k, v in assignments.items() if v is None]
+            failures.append(f'{cid}: no world in {missing}')
+        elif len(set(present.values())) != 1:
+            failures.append(f'{cid}: world mismatch {assignments}')
+
+    if failures:
+        print('World map inconsistency found:')
+        for f in failures:
+            print(' -', f)
+        return 1
+    print(f'World map parity OK across web, expo, Android and iOS for {len(ids)} courses')
+    return 0
+
+if __name__ == '__main__':
+    sys.exit(main())

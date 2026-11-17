@@ -38,6 +38,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.edit
+import androidx.core.net.toUri
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -77,7 +79,7 @@ class MainActivity : ComponentActivity() {
         if (vm.authenticated && vm.state.optBoolean("onboardingComplete") && android.os.Build.VERSION.SDK_INT >= 33) {
             val prefs = context.getSharedPreferences("dq_updates", 0)
             if (!prefs.getBoolean("notification_prompted", false) && context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
-                prefs.edit().putBoolean("notification_prompted", true).apply()
+                prefs.edit { putBoolean("notification_prompted", true) }
                 notificationPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
             }
         }
@@ -149,7 +151,7 @@ class MainActivity : ComponentActivity() {
         vm.appRelease?.let { release ->
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp).semantics { liveRegion = LiveRegionMode.Polite }, verticalAlignment = Alignment.CenterVertically) {
                 Text("Update ${release.versionName} is ready", color = gold, modifier = Modifier.weight(1f))
-                TextButton(onClick = { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(release.downloadUrl))) }) { Text("Download update") }
+                TextButton(onClick = { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, release.downloadUrl.toUri())) }) { Text("Download update") }
             }
         }
         if (vm.working) LinearProgressIndicator(Modifier.fillMaxWidth().semantics { stateDescription = "Syncing your quest" })

@@ -82,9 +82,11 @@ jobs:
           PORT=$((5554 + (GITHUB_RUN_ID % 16) * 2))
           # GITHUB_ENV only affects later steps, so this step uses PORT directly.
           export ANDROID_SERIAL="emulator-$PORT"
-          echo "AVD=$AVD" >> "$GITHUB_ENV"
-          echo "EMU_PORT=$PORT" >> "$GITHUB_ENV"
-          echo "ANDROID_SERIAL=emulator-$PORT" >> "$GITHUB_ENV"
+          {
+            echo "AVD=$AVD"
+            echo "EMU_PORT=$PORT"
+            echo "ANDROID_SERIAL=emulator-$PORT"
+          } >> "$GITHUB_ENV"
           echo "PATH AVD manager: $(command -v avdmanager)"
           cat "$ANDROID_HOME/cmdline-tools/$DQ_CLT_VERSION/source.properties"
           if ! "$DQ_AVD_MANAGER" list avd -c | grep -qx "$AVD"; then

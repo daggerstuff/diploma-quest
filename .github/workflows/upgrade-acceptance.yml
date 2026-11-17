@@ -83,9 +83,11 @@ jobs:
           PORT=$((5554 + (GITHUB_RUN_ID % 60) * 2))
           # GITHUB_ENV only affects later steps, so this step uses PORT directly.
           export ANDROID_SERIAL="emulator-$PORT"
-          echo "AVD=$AVD" >> "$GITHUB_ENV"
-          echo "EMU_PORT=$PORT" >> "$GITHUB_ENV"
-          echo "ANDROID_SERIAL=emulator-$PORT" >> "$GITHUB_ENV"
+          {
+            echo "AVD=$AVD"
+            echo "EMU_PORT=$PORT"
+            echo "ANDROID_SERIAL=emulator-$PORT"
+          } >> "$GITHUB_ENV"
           if ! avdmanager list avd -c | grep -qx "$AVD"; then
             echo no | avdmanager create avd -n "$AVD" -k 'system-images;android-35;google_apis;x86_64' -d pixel_6 --force
             sed -i 's/disk.dataPartition.size=.*/disk.dataPartition.size=4096M/' "$HOME/.android/avd/$AVD.avd/config.ini" || true

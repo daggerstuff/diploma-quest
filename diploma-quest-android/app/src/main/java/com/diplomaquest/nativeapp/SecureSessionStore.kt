@@ -4,6 +4,7 @@ import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import androidx.core.content.edit
 import java.security.KeyStore
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -43,7 +44,7 @@ internal class SecureSessionStore(
         cipher.init(Cipher.ENCRYPT_MODE, key())
         val ciphertext = cipher.doFinal(cookie.toByteArray(Charsets.UTF_8))
         val packed = cipher.iv + ciphertext
-        prefs.edit().putString("sealed", Base64.encodeToString(packed, Base64.NO_WRAP)).apply()
+        prefs.edit { putString("sealed", Base64.encodeToString(packed, Base64.NO_WRAP)) }
     }
 
     @Synchronized fun load(): String? {
@@ -63,6 +64,6 @@ internal class SecureSessionStore(
     }
 
     @Synchronized fun clear() {
-        prefs.edit().remove("sealed").commit()
+        prefs.edit(commit = true) { remove("sealed") }
     }
 }

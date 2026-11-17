@@ -2,6 +2,7 @@ package com.diplomaquest.nativeapp
 
 import android.content.Context
 import android.net.Uri
+import androidx.core.content.edit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -31,7 +32,7 @@ class QuestApi(
             "Use a HTTPS server origin, such as https://quest.example.com"
         }
         baseUrl = url.toString()
-        prefs.edit().putString("server", baseUrl).apply()
+        prefs.edit { putString("server", baseUrl) }
         sessions.clear()
     }
 
