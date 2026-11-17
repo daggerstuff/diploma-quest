@@ -8,7 +8,10 @@ import kotlinx.coroutines.delay
 import org.json.JSONObject
 
 @Stable
-internal class ArcadePresentation(private val vm: QuestViewModel, private val feedback: ArcadeFeedback) {
+internal class ArcadePresentation(
+    private val vm: QuestViewModel,
+    private val feedback: ArcadeFeedback
+) {
     var phase by mutableStateOf(ArcadePhase.READY)
         private set
     var camp by mutableStateOf(ArcadeCamp.from(vm.casino))
@@ -42,9 +45,12 @@ internal class ArcadePresentation(private val vm: QuestViewModel, private val fe
         if (busy || vm.working || activeRaid || vm.error.isNotEmpty() || readError.isNotEmpty()) return
         beforeCamp = camp
         previousSpin = vm.lastSpin
-        raid = null; digReceipt = null
+        raid = null
+        digReceipt = null
         started = SystemClock.elapsedRealtime()
-        stopped = 0; pendingSpin = true; phase = ArcadePhase.ROLLING
+        stopped = 0
+        pendingSpin = true
+        phase = ArcadePhase.ROLLING
         feedback.play(ArcadeCue.SPIN)
         vm.spinSlots()
     }
@@ -54,17 +60,24 @@ internal class ArcadePresentation(private val vm: QuestViewModel, private val fe
         if (busy || vm.working || board.complete || index !in board.spots.indices || board.spots[index].dug || vm.error.isNotEmpty()) return
         previousDig = vm.lastDig
         started = SystemClock.elapsedRealtime()
-        pendingDig = index; phase = ArcadePhase.DIGGING
+        pendingDig = index
+        phase = ArcadePhase.DIGGING
         feedback.play(ArcadeCue.DIG)
         vm.digSpot(index)
     }
 
-    suspend fun revealSpin(receipt: JSONObject?, calm: Boolean, foreground: Boolean) {
+    suspend fun revealSpin(
+        receipt: JSONObject?,
+        calm: Boolean,
+        foreground: Boolean
+    ) {
         if (!pendingSpin || receipt == null || receipt === previousSpin) return
         val outcome = ArcadeTurn.from(receipt)
         if (outcome == null) {
             readError = "Can't read this turn. Sync arcade before playing again."
-            pendingSpin = false; stopped = 3; phase = ArcadePhase.READY
+            pendingSpin = false
+            stopped = 3
+            phase = ArcadePhase.READY
             return
         }
         if (!foreground || calm) {
@@ -91,39 +104,60 @@ internal class ArcadePresentation(private val vm: QuestViewModel, private val fe
             if (attack.destroyed) {
                 phase = ArcadePhase.COLLAPSE
                 feedback.play(ArcadeCue.DESTROY)
-                impact.snapTo(0f); impact.animateTo(1f, tween(800))
+                impact.snapTo(0f)
+                impact.animateTo(1f, tween(800))
                 delay(200)
                 phase = ArcadePhase.NEXT_CAMP
                 camp = outcome.camp
-                impact.snapTo(0f); impact.animateTo(1f, tween(650))
+                impact.snapTo(0f)
+                impact.animateTo(1f, tween(650))
             }
         }
         outcome.counter?.let { counter ->
             phase = ArcadePhase.COUNTER
             feedback.play(if (counter.blocked) ArcadeCue.SHIELD else ArcadeCue.COUNTER)
-            impact.snapTo(0f); impact.animateTo(1f, tween(520))
+            impact.snapTo(0f)
+            impact.animateTo(1f, tween(520))
         }
         raid = outcome.raid
         if (outcome.jackpot || outcome.awards.coins > 0 || outcome.awards.spins > 0 || outcome.awards.shields > 0) {
             phase = ArcadePhase.REVEAL
-            feedback.play(if (outcome.jackpot) ArcadeCue.JACKPOT else if (outcome.awards.shields > 0) ArcadeCue.SHIELD else ArcadeCue.COINS)
-            celebration.snapTo(0f); celebration.animateTo(1f, tween(if (outcome.jackpot) 1100 else 700))
+            feedback.play(
+                if (outcome.jackpot) {
+                    ArcadeCue.JACKPOT
+                } else if (outcome.awards.shields > 0) {
+                    ArcadeCue.SHIELD
+                } else {
+                    ArcadeCue.COINS
+                }
+            )
+            celebration.snapTo(0f)
+            celebration.animateTo(1f, tween(if (outcome.jackpot) 1100 else 700))
         }
         finishSpin(outcome)
     }
 
     private suspend fun finishSpin(outcome: ArcadeTurn) {
-        camp = outcome.camp; raid = outcome.raid
-        impact.snapTo(1f); celebration.snapTo(1f)
-        stopped = 3; pendingSpin = false; phase = ArcadePhase.READY
+        camp = outcome.camp
+        raid = outcome.raid
+        impact.snapTo(1f)
+        celebration.snapTo(1f)
+        stopped = 3
+        pendingSpin = false
+        phase = ArcadePhase.READY
         coins = vm.state.optJSONObject("player")?.optInt("coins") ?: coins
     }
 
-    suspend fun revealDig(receipt: JSONObject?, calm: Boolean, foreground: Boolean) {
+    suspend fun revealDig(
+        receipt: JSONObject?,
+        calm: Boolean,
+        foreground: Boolean
+    ) {
         if (pendingDig == null || receipt == null || receipt === previousDig) return
         if (!receipt.has("hole") || !receipt.has("loot")) {
             readError = "Can't read this dig. Sync arcade before playing again."
-            pendingDig = null; phase = ArcadePhase.READY
+            pendingDig = null
+            phase = ArcadePhase.READY
             return
         }
         if (!calm && foreground) delay((350 - (SystemClock.elapsedRealtime() - started)).coerceAtLeast(0))
@@ -132,14 +166,18 @@ internal class ArcadePresentation(private val vm: QuestViewModel, private val fe
         if (foreground) feedback.play(if (receipt.optInt("loot") > 0) ArcadeCue.COINS else ArcadeCue.EMPTY_DIG)
         phase = ArcadePhase.REVEAL
         if (!calm && foreground) {
-            impact.snapTo(0f); impact.animateTo(1f, tween(850))
+            impact.snapTo(0f)
+            impact.animateTo(1f, tween(850))
             if (receipt.optBoolean("done") && receipt.optInt("loot") > 0) {
                 feedback.play(ArcadeCue.JACKPOT)
-                celebration.snapTo(0f); celebration.animateTo(1f, tween(800))
+                celebration.snapTo(0f)
+                celebration.animateTo(1f, tween(800))
             }
         }
-        impact.snapTo(1f); celebration.snapTo(1f)
-        pendingDig = null; phase = ArcadePhase.READY
+        impact.snapTo(1f)
+        celebration.snapTo(1f)
+        pendingDig = null
+        phase = ArcadePhase.READY
         coins = vm.state.optJSONObject("player")?.optInt("coins") ?: coins
     }
 
@@ -148,30 +186,49 @@ internal class ArcadePresentation(private val vm: QuestViewModel, private val fe
         camp = ArcadeCamp.from(vm.casino)
         coins = vm.state.optJSONObject("player")?.optInt("coins") ?: coins
         val freshRaid = ArcadeRaid.from(vm.casino.optJSONObject("raid"))
-        if (freshRaid != null && (raid == null || raid?.digs != freshRaid.digs)) raid = freshRaid
-        else if (freshRaid == null && raid?.complete != true) raid = null
+        if (freshRaid != null && (raid == null || raid?.digs != freshRaid.digs)) {
+            raid = freshRaid
+        } else if (freshRaid == null && raid?.complete != true) {
+            raid = null
+        }
     }
 
     fun failPending() {
         if (vm.working || vm.error.isEmpty()) return
-        if (pendingSpin && vm.lastSpin === previousSpin) { pendingSpin = false; stopped = 3; phase = ArcadePhase.READY }
-        if (pendingDig != null && vm.lastDig === previousDig) { pendingDig = null; phase = ArcadePhase.READY }
+        if (pendingSpin && vm.lastSpin === previousSpin) {
+            pendingSpin = false
+            stopped = 3
+            phase = ArcadePhase.READY
+        }
+        if (pendingDig != null && vm.lastDig === previousDig) {
+            pendingDig = null
+            phase = ArcadePhase.READY
+        }
     }
 
-    fun sync() { readError = ""; vm.refresh() }
-
-    private fun resultCue(outcome: ArcadeTurn) = when {
-        outcome.attack?.destroyed == true -> ArcadeCue.DESTROY
-        outcome.attack != null -> ArcadeCue.HIT
-        outcome.jackpot -> ArcadeCue.JACKPOT
-        outcome.counter?.blocked == true || outcome.awards.shields > 0 -> ArcadeCue.SHIELD
-        outcome.counter != null -> ArcadeCue.COUNTER
-        outcome.awards.coins > 0 || outcome.awards.spins > 0 -> ArcadeCue.COINS
-        else -> ArcadeCue.REEL_STOP
+    fun sync() {
+        readError = ""
+        vm.refresh()
     }
+
+    private fun resultCue(outcome: ArcadeTurn) =
+        when {
+            outcome.attack?.destroyed == true -> ArcadeCue.DESTROY
+            outcome.attack != null -> ArcadeCue.HIT
+            outcome.jackpot -> ArcadeCue.JACKPOT
+            outcome.counter?.blocked == true || outcome.awards.shields > 0 -> ArcadeCue.SHIELD
+            outcome.counter != null -> ArcadeCue.COUNTER
+            outcome.awards.coins > 0 || outcome.awards.spins > 0 -> ArcadeCue.COINS
+            else -> ArcadeCue.REEL_STOP
+        }
 }
 
-@Composable internal fun rememberArcadePresentation(vm: QuestViewModel, feedback: ArcadeFeedback, calm: Boolean, foreground: Boolean): ArcadePresentation {
+@Composable internal fun rememberArcadePresentation(
+    vm: QuestViewModel,
+    feedback: ArcadeFeedback,
+    calm: Boolean,
+    foreground: Boolean
+): ArcadePresentation {
     val game = remember(vm, feedback) { ArcadePresentation(vm, feedback) }
     LaunchedEffect(vm.lastSpin, game.pendingSpin, calm, foreground) { game.revealSpin(vm.lastSpin, calm, foreground) }
     LaunchedEffect(vm.lastDig, game.pendingDig, calm, foreground) { game.revealDig(vm.lastDig, calm, foreground) }

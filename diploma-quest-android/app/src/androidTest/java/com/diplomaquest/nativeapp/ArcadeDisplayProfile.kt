@@ -6,20 +6,34 @@ import android.provider.Settings
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.assertTrue
 
-internal fun withArcadeDisplay(narrow: Boolean = false, landscape: Boolean = false, journey: () -> Unit) {
+internal fun withArcadeDisplay(
+    narrow: Boolean = false,
+    landscape: Boolean = false,
+    journey: () -> Unit
+) {
     val instrumentation = InstrumentationRegistry.getInstrumentation()
     val automation = instrumentation.uiAutomation
     val resolver = instrumentation.targetContext.contentResolver
     val autoRotate = Settings.System.getInt(resolver, Settings.System.ACCELEROMETER_ROTATION, 0)
     val rotation = Settings.System.getInt(resolver, Settings.System.USER_ROTATION, 0)
-    fun shell(command: String) = ParcelFileDescriptor.AutoCloseInputStream(automation.executeShellCommand(command)).use {
-        it.readBytes().toString(Charsets.UTF_8)
-    }
-    val previousDensity = Regex("Override density: (\\d+)").find(shell("wm density"))?.groupValues?.get(1)?.toInt()
+
+    fun shell(command: String) =
+        ParcelFileDescriptor.AutoCloseInputStream(automation.executeShellCommand(command)).use {
+            it.readBytes().toString(Charsets.UTF_8)
+        }
+    val previousDensity =
+        Regex("Override density: (\\d+)")
+            .find(shell("wm density"))
+            ?.groupValues
+            ?.get(1)
+            ?.toInt()
     try {
-        assertTrue("Device must support the requested rotation", automation.setRotation(
-            if (landscape) UiAutomation.ROTATION_FREEZE_90 else UiAutomation.ROTATION_FREEZE_0
-        ))
+        assertTrue(
+            "Device must support the requested rotation",
+            automation.setRotation(
+                if (landscape) UiAutomation.ROTATION_FREEZE_90 else UiAutomation.ROTATION_FREEZE_0
+            )
+        )
         if (narrow) {
             val dimensions = requireNotNull(Regex("Physical size: (\\d+)x(\\d+)").find(shell("wm size")))
             val width = minOf(dimensions.groupValues[1].toInt(), dimensions.groupValues[2].toInt())
@@ -28,8 +42,11 @@ internal fun withArcadeDisplay(narrow: Boolean = false, landscape: Boolean = fal
         journey()
     } finally {
         shell("wm density ${previousDensity ?: "reset"}")
-        assertTrue("Device rotation must be restored", automation.setRotation(
-            if (autoRotate == 0) rotation else UiAutomation.ROTATION_UNFREEZE
-        ))
+        assertTrue(
+            "Device rotation must be restored",
+            automation.setRotation(
+                if (autoRotate == 0) rotation else UiAutomation.ROTATION_UNFREEZE
+            )
+        )
     }
 }

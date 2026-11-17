@@ -1,12 +1,12 @@
 package com.diplomaquest.nativeapp
 
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import androidx.compose.ui.test.*
-import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import okhttp3.mockwebserver.*
 import okhttp3.tls.HandshakeCertificates
 import okhttp3.tls.HeldCertificate
@@ -32,57 +32,140 @@ class PlayerJourneyTest {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val prefs = context.getSharedPreferences("dq_config", 0)
         val prior = prefs.getString("server", null)
-        val priorFontScale = android.provider.Settings.System.getFloat(context.contentResolver, android.provider.Settings.System.FONT_SCALE, 1f)
+        val priorFontScale =
+            android.provider.Settings.System
+                .getFloat(context.contentResolver, android.provider.Settings.System.FONT_SCALE, 1f)
+
         fun setFontScale(value: Float) {
-            android.os.ParcelFileDescriptor.AutoCloseInputStream(
-                InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand("settings put system font_scale $value")
-            ).use { it.readBytes() }
+            android.os.ParcelFileDescriptor
+                .AutoCloseInputStream(
+                    InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand("settings put system font_scale $value")
+                ).use { it.readBytes() }
         }
         val originalTls = HttpsURLConnection.getDefaultSSLSocketFactory()
-        val cert = HeldCertificate.Builder().commonName("localhost").addSubjectAlternativeName("localhost").build()
+        val cert =
+            HeldCertificate
+                .Builder()
+                .commonName("localhost")
+                .addSubjectAlternativeName("localhost")
+                .build()
         val server = MockWebServer()
-        server.useHttps(HandshakeCertificates.Builder().heldCertificate(cert).build().sslSocketFactory(), false)
-        var authenticated = false; var onboarded = false; var coins = 20; var practiced = false
+        server.useHttps(
+            HandshakeCertificates
+                .Builder()
+                .heldCertificate(cert)
+                .build()
+                .sslSocketFactory(),
+            false
+        )
+        var authenticated = false
+        var onboarded = false
+        var coins = 20
+        var practiced = false
         var focusClaims = 0
         var birthdayClaims = 0
         var birthdayWish = ""
-        server.dispatcher = object : Dispatcher() {
-            @Synchronized override fun dispatch(request: RecordedRequest): MockResponse {
-                val path = request.path
-                when (path) {
-                    "/api/register", "/api/login" -> authenticated = true
-                    "/api/logout" -> authenticated = false
-                    "/api/onboarding/complete" -> onboarded = true
-                    "/api/practice" -> { practiced = true; coins += 8 }
-                    "/api/redeem" -> coins -= 10
-                    "/api/focus" -> focusClaims++
-                    "/api/birthday/present" -> birthdayClaims++
-                    "/api/birthday/wish" -> birthdayWish = JSONObject(request.body.readUtf8()).getString("wish")
+        server.dispatcher =
+            object : Dispatcher() {
+                @Synchronized override fun dispatch(request: RecordedRequest): MockResponse {
+                    val path = request.path
+                    when (path) {
+                        "/api/register", "/api/login" -> {
+                            authenticated = true
+                        }
+
+                        "/api/logout" -> {
+                            authenticated = false
+                        }
+
+                        "/api/onboarding/complete" -> {
+                            onboarded = true
+                        }
+
+                        "/api/practice" -> {
+                            practiced = true
+                            coins += 8
+                        }
+
+                        "/api/redeem" -> {
+                            coins -= 10
+                        }
+
+                        "/api/focus" -> {
+                            focusClaims++
+                        }
+
+                        "/api/birthday/present" -> {
+                            birthdayClaims++
+                        }
+
+                        "/api/birthday/wish" -> {
+                            birthdayWish = JSONObject(request.body.readUtf8()).getString("wish")
+                        }
+                    }
+                    val response = MockResponse().setHeader("Content-Type", "application/json")
+                    if (path == "/api/register" || path == "/api/login") response.setHeader("Set-Cookie", "dq_session=ui_journey_cookie; Secure; HttpOnly")
+                    if (path == "/api/logout") response.setHeader("Set-Cookie", "dq_session=; Max-Age=0")
+                    val birthday = JSONObject().put("eligible", false)
+                    if (onboarded) birthday.put("hints", JSONArray().put("First clue from Ellie").put("Second clue from Ellie"))
+                    if (path == "/api/birthday") return response.setBody(birthday.toString())
+                    if (path == "/api/app-release") {
+                        return response.setBody(
+                            JSONObject()
+                                .put("available", fontScale == 1f)
+                                .put("versionCode", BuildConfig.VERSION_CODE + 1)
+                                .put("versionName", "next-test")
+                                .put("downloadPath", "/apk/diploma-quest-signed-aaaaaaaaaaaa.apk")
+                                .toString()
+                        )
+                    }
+                    if (path != "/api/bootstrap") return response.setBody("{\"ok\":true}")
+                    val state = JSONObject().put("initialized", true).put("authenticated", authenticated)
+                    if (authenticated) {
+                        val module = JSONObject().put("name", "A first lesson").put("learn", "Practice the basics").put("mastery", "Explain what you learned")
+                        val course =
+                            JSONObject()
+                                .put("id", "EL001")
+                                .put("name", "Test English")
+                                .put("credits", 1)
+                                .put("modules", JSONArray().put(module))
+                        state
+                            .put("user", JSONObject().put("role", "player").put("username", "testplayer"))
+                            .put("onboardingComplete", onboarded)
+                            .put("birthday", birthday)
+                            .put(
+                                "player",
+                                JSONObject()
+                                    .put("name", "Test Player")
+                                    .put("avatar", "🐘")
+                                    .put("xp", if (practiced) 40 else 0)
+                                    .put("coins", coins)
+                                    .put("credits", 0)
+                                    .put("verified", JSONArray())
+                            ).put("curriculum", JSONArray().put(course))
+                            .put("activities", if (practiced) JSONArray().put(JSONObject().put("kind", "module").put("ref", "EL001::0")) else JSONArray())
+                            .put(
+                                "claims",
+                                if (birthdayClaims > 0) {
+                                    JSONArray().put(
+                                        JSONObject()
+                                            .put("id", "birthday-test")
+                                            .put("reward_id", "birthday-wish-2026")
+                                            .put("birthday_wish", birthdayWish)
+                                            .put("fulfilled", 0)
+                                    )
+                                } else {
+                                    JSONArray()
+                                }
+                            ).put("evidence", JSONArray())
+                            .put("rewards", JSONArray().put(JSONObject().put("id", "treat").put("name", "Test Treat").put("coins", 10)))
+                    }
+                    return response.setBody(state.toString())
                 }
-                val response = MockResponse().setHeader("Content-Type", "application/json")
-                if (path == "/api/register" || path == "/api/login") response.setHeader("Set-Cookie", "dq_session=ui_journey_cookie; Secure; HttpOnly")
-                if (path == "/api/logout") response.setHeader("Set-Cookie", "dq_session=; Max-Age=0")
-                val birthday = JSONObject().put("eligible", false)
-                if (onboarded) birthday.put("hints", JSONArray().put("First clue from Ellie").put("Second clue from Ellie"))
-                if (path == "/api/birthday") return response.setBody(birthday.toString())
-                if (path == "/api/app-release") return response.setBody(JSONObject().put("available", fontScale == 1f).put("versionCode", BuildConfig.VERSION_CODE + 1).put("versionName", "next-test").put("downloadPath", "/apk/diploma-quest-signed-aaaaaaaaaaaa.apk").toString())
-                if (path != "/api/bootstrap") return response.setBody("{\"ok\":true}")
-                val state = JSONObject().put("initialized", true).put("authenticated", authenticated)
-                if (authenticated) {
-                    val module = JSONObject().put("name", "A first lesson").put("learn", "Practice the basics").put("mastery", "Explain what you learned")
-                    val course = JSONObject().put("id", "EL001").put("name", "Test English").put("credits", 1).put("modules", JSONArray().put(module))
-                    state.put("user", JSONObject().put("role", "player").put("username", "testplayer"))
-                        .put("onboardingComplete", onboarded).put("birthday", birthday)
-                        .put("player", JSONObject().put("name", "Test Player").put("avatar", "🐘").put("xp", if (practiced) 40 else 0).put("coins", coins).put("credits", 0).put("verified", JSONArray()))
-                        .put("curriculum", JSONArray().put(course)).put("activities", if (practiced) JSONArray().put(JSONObject().put("kind", "module").put("ref", "EL001::0")) else JSONArray())
-                        .put("claims", if (birthdayClaims > 0) JSONArray().put(JSONObject().put("id", "birthday-test").put("reward_id", "birthday-wish-2026").put("birthday_wish", birthdayWish).put("fulfilled", 0)) else JSONArray()).put("evidence", JSONArray())
-                        .put("rewards", JSONArray().put(JSONObject().put("id", "treat").put("name", "Test Treat").put("coins", 10)))
-                }
-                return response.setBody(state.toString())
             }
-        }
         server.start()
         var activity: ActivityScenario<MainActivity>? = null
+
         fun waitText(text: String) {
             try {
                 ui.waitUntil(15_000) { ui.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
@@ -92,17 +175,23 @@ class PlayerJourneyTest {
                 throw failure
             }
         }
+
         fun scrollToText(text: String) {
             ui.waitUntil(15_000) {
                 runCatching {
-                    val lazyList = SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsActions.ScrollToIndex) and
+                    val lazyList =
+                        SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsActions.ScrollToIndex) and
                             SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)
-                    if (ui.onAllNodes(lazyList).fetchSemanticsNodes().isNotEmpty()) ui.onNode(lazyList).performScrollToNode(hasText(text))
-                    else ui.onNodeWithText(text).performScrollTo()
+                    if (ui.onAllNodes(lazyList).fetchSemanticsNodes().isNotEmpty()) {
+                        ui.onNode(lazyList).performScrollToNode(hasText(text))
+                    } else {
+                        ui.onNodeWithText(text).performScrollTo()
+                    }
                     ui.onNodeWithText(text).isDisplayed()
                 }.getOrDefault(false)
             }
         }
+
         fun dismissKeyboard() {
             val scenario = requireNotNull(activity)
             scenario.onActivity { host ->
@@ -113,13 +202,21 @@ class PlayerJourneyTest {
             ui.waitUntil(15_000) {
                 var keyboardVisible = true
                 scenario.onActivity { host ->
-                    keyboardVisible = androidx.core.view.ViewCompat.getRootWindowInsets(host.window.decorView)
-                        ?.isVisible(androidx.core.view.WindowInsetsCompat.Type.ime()) == true
+                    keyboardVisible = androidx.core.view.ViewCompat
+                        .getRootWindowInsets(host.window.decorView)
+                        ?.isVisible(
+                            androidx.core.view.WindowInsetsCompat.Type
+                                .ime()
+                        ) == true
                 }
                 !keyboardVisible
             }
         }
-        fun clickEnabled(text: String, scroll: Boolean = false) {
+
+        fun clickEnabled(
+            text: String,
+            scroll: Boolean = false
+        ) {
             if (scroll) scrollToText(text)
             var bounds: androidx.compose.ui.geometry.Rect? = null
             var stableSince = android.os.SystemClock.elapsedRealtime()
@@ -140,13 +237,20 @@ class PlayerJourneyTest {
             ui.waitUntil(15_000) { ui.onNodeWithText(text).isDisplayed() }
             ui.onNodeWithText(text).assertIsDisplayed().performClick()
         }
+
         fun dismissNotice() {
             ui.waitForIdle()
             if (ui.onAllNodesWithText("Quest updated").fetchSemanticsNodes().isNotEmpty()) ui.onNodeWithText("Continue", useUnmergedTree = true).performClick()
         }
         try {
             setFontScale(fontScale)
-            HttpsURLConnection.setDefaultSSLSocketFactory(HandshakeCertificates.Builder().addTrustedCertificate(cert.certificate).build().sslSocketFactory())
+            HttpsURLConnection.setDefaultSSLSocketFactory(
+                HandshakeCertificates
+                    .Builder()
+                    .addTrustedCertificate(cert.certificate)
+                    .build()
+                    .sslSocketFactory()
+            )
             QuestApi(context).configure(server.url("/").toString())
             activity = ActivityScenario.launch(MainActivity::class.java)
             ui.waitUntil(15_000) {
@@ -172,8 +276,13 @@ class PlayerJourneyTest {
                 waitText(title)
             }
             clickEnabled("Begin my quest")
-            waitText("COMMAND CENTER"); ui.waitUntil(15_000) { onboarded }; dismissNotice()
-            if (fontScale == 1f) { waitText("Update next-test is ready"); ui.onNodeWithText("Download update").assertExists() }
+            waitText("COMMAND CENTER")
+            ui.waitUntil(15_000) { onboarded }
+            dismissNotice()
+            if (fontScale == 1f) {
+                waitText("Update next-test is ready")
+                ui.onNodeWithText("Download update").assertExists()
+            }
             scrollToText("First clue from Ellie")
             clickEnabled("Another thought from Ellie", scroll = true)
             ui.onNodeWithText("Second clue from Ellie").assertExists()
@@ -182,20 +291,26 @@ class PlayerJourneyTest {
             ui.onNodeWithText("0 of 1 modules practiced").assertExists()
             scrollToText("Test English")
             waitText("Test English")
-            ui.onNodeWithText("Test English").assertIsDisplayed()
+            ui
+                .onNodeWithText("Test English")
+                .assertIsDisplayed()
                 .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
                 .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Lessons collapsed"))
                 .performClick()
-            ui.onNodeWithText("Test English")
+            ui
+                .onNodeWithText("Test English")
                 .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Lessons expanded"))
             activity.recreate()
             scrollToText("Test English")
             waitText("Test English")
-            ui.onNodeWithText("Test English")
+            ui
+                .onNodeWithText("Test English")
                 .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Lessons expanded"))
             scrollToText("Mark practice (+40 XP)")
             ui.onNodeWithText("Mark practice (+40 XP)").assertIsDisplayed().performClick()
-            ui.waitUntil(15_000) { practiced }; waitText("Practice recorded"); dismissNotice()
+            ui.waitUntil(15_000) { practiced }
+            waitText("Practice recorded")
+            dismissNotice()
             ui.onNodeWithText("Quests", useUnmergedTree = true).performClick()
             scrollToText("Start 25m focus")
             ui.onNodeWithText("Start 25m focus").assertIsDisplayed().performClick()
@@ -214,11 +329,16 @@ class PlayerJourneyTest {
             scrollToText("28 coins available")
             waitText("28 coins available")
             scrollToText("Redeem")
-            ui.onNodeWithText("Redeem").assertIsDisplayed().performClick(); waitText("Reward requested"); dismissNotice()
+            ui.onNodeWithText("Redeem").assertIsDisplayed().performClick()
+            waitText("Reward requested")
+            dismissNotice()
             scrollToText("18 coins available")
             waitText("18 coins available")
-            activity.recreate(); scrollToText("18 coins available"); waitText("18 coins available")
-            ui.onNodeWithText("Records", useUnmergedTree = true).performClick(); waitText("USCI SYNC LAB")
+            activity.recreate()
+            scrollToText("18 coins available")
+            waitText("18 coins available")
+            ui.onNodeWithText("Records", useUnmergedTree = true).performClick()
+            waitText("USCI SYNC LAB")
             if (fontScale == 1f) {
                 ui.onNodeWithText("Worlds", useUnmergedTree = true).performClick()
                 ui.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.HorizontalScrollAxisRange)).performScrollToNode(hasText("Wildcard Realm"))
@@ -227,7 +347,8 @@ class PlayerJourneyTest {
                 secret.performTouchInput { longClick() }
                 waitText("A treasure just for you")
                 clickEnabled("Claim my birthday present")
-                waitText("Quest updated"); dismissNotice()
+                waitText("Quest updated")
+                dismissNotice()
                 secret.performTouchInput { longClick() }
                 waitText("Saved in your Reward Vault. This present is already yours.")
                 assertEquals(1, birthdayClaims)
@@ -235,8 +356,13 @@ class PlayerJourneyTest {
                 ui.onNodeWithText("Rewards", useUnmergedTree = true).performClick()
                 scrollToText("What is your birthday wish?")
                 ui.onNodeWithText("What is your birthday wish?").performTextInput("A birthday beach day")
-                ui.onNodeWithText("Save my wish").performScrollTo().assertIsDisplayed().performClick()
-                waitText("Quest updated"); dismissNotice()
+                ui
+                    .onNodeWithText("Save my wish")
+                    .performScrollTo()
+                    .assertIsDisplayed()
+                    .performClick()
+                waitText("Quest updated")
+                dismissNotice()
                 assertEquals("A birthday beach day", birthdayWish)
                 activity.recreate()
                 scrollToText("What is your birthday wish?")
@@ -245,18 +371,22 @@ class PlayerJourneyTest {
             }
             ui.onNodeWithText("Home", useUnmergedTree = true).performClick()
             scrollToText("Sign out")
-            ui.onNodeWithText("Sign out").performClick(); waitText("Have an invitation? Register"); dismissNotice()
+            ui.onNodeWithText("Sign out").performClick()
+            waitText("Have an invitation? Register")
+            dismissNotice()
             ui.onNodeWithText("Username").performTextInput("testplayer")
             ui.onNodeWithText("Password (12+ characters)").performTextInput("local-test-password")
             dismissKeyboard()
-            clickEnabled("Sign in", scroll = true); waitText("COMMAND CENTER")
+            clickEnabled("Sign in", scroll = true)
+            waitText("COMMAND CENTER")
             assertEquals(0, focusClaims)
         } catch (failure: Throwable) {
             println("JOURNEY_FAILURE fontScale=$fontScale authenticated=$authenticated onboarded=$onboarded")
             runCatching { println(ui.onRoot(useUnmergedTree = true).printToString()) }
             throw failure
         } finally {
-            activity?.close(); server.shutdown()
+            activity?.close()
+            server.shutdown()
             HttpsURLConnection.setDefaultSSLSocketFactory(originalTls)
             setFontScale(priorFontScale)
             if (prior == null) prefs.edit().remove("server").commit() else prefs.edit().putString("server", prior).commit()
@@ -264,4 +394,3 @@ class PlayerJourneyTest {
         }
     }
 }
-

@@ -2,8 +2,14 @@ package com.diplomaquest.nativeapp
 
 import org.json.JSONObject
 
-internal enum class CampCondition(val caption: String, val cell: Int) {
-    INTACT("Intact camp", 0), DAMAGED("Damaged camp", 1), CRITICAL("Critical camp", 2), RUBBLE("Camp in ruins", 3)
+internal enum class CampCondition(
+    val caption: String,
+    val cell: Int
+) {
+    INTACT("Intact camp", 0),
+    DAMAGED("Damaged camp", 1),
+    CRITICAL("Critical camp", 2),
+    RUBBLE("Camp in ruins", 3)
 }
 
 internal data class ArcadeCamp(
@@ -14,25 +20,37 @@ internal data class ArcadeCamp(
     val maxHp: Int,
     val bonus: Int
 ) {
-    val condition: CampCondition get() = when {
-        hp <= 0 -> CampCondition.RUBBLE
-        hp * 3 <= maxHp -> CampCondition.CRITICAL
-        hp < maxHp -> CampCondition.DAMAGED
-        else -> CampCondition.INTACT
-    }
+    val condition: CampCondition get() =
+        when {
+            hp <= 0 -> CampCondition.RUBBLE
+            hp * 3 <= maxHp -> CampCondition.CRITICAL
+            hp < maxHp -> CampCondition.DAMAGED
+            else -> CampCondition.INTACT
+        }
 
     companion object {
-        fun from(server: JSONObject) = ArcadeCamp(
-            server.optInt("rivalIndex"), server.optString("rivalName", "Procrastination Station"),
-            server.optString("rivalWorld", "Your next world"), server.optInt("rivalHp"),
-            server.optInt("rivalMaxHp", 1).coerceAtLeast(1), server.optInt("rivalBonus")
-        )
+        fun from(server: JSONObject) =
+            ArcadeCamp(
+                server.optInt("rivalIndex"),
+                server.optString("rivalName", "Procrastination Station"),
+                server.optString("rivalWorld", "Your next world"),
+                server.optInt("rivalHp"),
+                server.optInt("rivalMaxHp", 1).coerceAtLeast(1),
+                server.optInt("rivalBonus")
+            )
     }
 }
 
-internal data class ArcadeDig(val dug: Boolean, val awarded: Int? = null)
+internal data class ArcadeDig(
+    val dug: Boolean,
+    val awarded: Int? = null
+)
 
-internal data class ArcadeRaid(val spots: List<ArcadeDig>, val digs: Int, val complete: Boolean = false) {
+internal data class ArcadeRaid(
+    val spots: List<ArcadeDig>,
+    val digs: Int,
+    val complete: Boolean = false
+) {
     fun reveal(receipt: JSONObject): ArcadeRaid {
         val hole = receipt.optInt("hole", -1)
         if (hole !in spots.indices) return this
@@ -53,9 +71,21 @@ internal data class ArcadeRaid(val spots: List<ArcadeDig>, val digs: Int, val co
     }
 }
 
-internal data class ArcadeAttack(val damage: Int, val destroyed: Boolean)
-internal data class ArcadeCounter(val blocked: Boolean, val label: String)
-internal data class ArcadeAwards(val coins: Int, val spins: Int, val shields: Int)
+internal data class ArcadeAttack(
+    val damage: Int,
+    val destroyed: Boolean
+)
+
+internal data class ArcadeCounter(
+    val blocked: Boolean,
+    val label: String
+)
+
+internal data class ArcadeAwards(
+    val coins: Int,
+    val spins: Int,
+    val shields: Int
+)
 
 internal data class ArcadeTurn(
     val reels: List<String>,
@@ -75,15 +105,21 @@ internal data class ArcadeTurn(
             if (symbols.size != 3 || symbols.any { it !in arcadeSymbols }) return null
             val result = receipt.optJSONObject("result") ?: return null
             val casino = receipt.optJSONObject("casino") ?: return null
-            return ArcadeTurn(symbols, receipt.optBoolean("jackpot"), result.optString("label"),
+            return ArcadeTurn(
+                symbols,
+                receipt.optBoolean("jackpot"),
+                result.optString("label"),
                 ArcadeAwards(result.optInt("coins"), result.optInt("spinsDelta"), result.optInt("shieldDelta")),
                 result.optJSONObject("attack")?.let { ArcadeAttack(it.optInt("damage"), it.optBoolean("destroyed")) },
                 result.optJSONObject("counter")?.let { ArcadeCounter(it.optBoolean("blocked"), it.optString("label")) },
-                ArcadeCamp.from(casino), ArcadeRaid.from(casino.optJSONObject("raid")))
+                ArcadeCamp.from(casino),
+                ArcadeRaid.from(casino.optJSONObject("raid"))
+            )
         }
     }
 }
 
 internal enum class ArcadePhase { READY, ROLLING, IMPACT, COLLAPSE, NEXT_CAMP, COUNTER, DIGGING, REVEAL }
+
 internal val arcadeSymbols = listOf("bag", "stack", "attack", "raid", "shield", "energy")
 internal val arcadeSymbolNames = listOf("coin pouch", "coin stack", "hammer", "raid flag", "shield", "energy capsule")

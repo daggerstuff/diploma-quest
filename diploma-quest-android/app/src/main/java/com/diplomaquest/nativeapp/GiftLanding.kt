@@ -1,5 +1,6 @@
 package com.diplomaquest.nativeapp
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -14,15 +15,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.foundation.Image
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import org.json.JSONArray
 import com.diplomaquest.nativeapp.ui.theme.EllieMascot
+import org.json.JSONArray
 
 private val night = Color(0xFF11162C)
 private val purple = Color(0xFF744A9F)
@@ -33,12 +33,17 @@ private val worldGlyphs = listOf("01", "02", "03", "04", "05", "06", "07")
 @Composable
 fun GiftLanding(onConnect: () -> Unit) {
     val context = LocalContext.current
-    val courses = remember {
-        runCatching {
-            val json = context.assets.open("curriculum.json").bufferedReader().use { it.readText() }
-            JSONArray(json).let { arr -> (0 until arr.length()).mapNotNull { arr.optJSONObject(it) } }
-        }.getOrDefault(emptyList())
-    }
+    val courses =
+        remember {
+            runCatching {
+                val json =
+                    context.assets
+                        .open("curriculum.json")
+                        .bufferedReader()
+                        .use { it.readText() }
+                JSONArray(json).let { arr -> (0 until arr.length()).mapNotNull { arr.optJSONObject(it) } }
+            }.getOrDefault(emptyList())
+        }
     var exploring by remember { mutableStateOf(false) }
     var selectedWorld by remember { mutableIntStateOf(4) }
     var openCourse by remember { mutableStateOf("") }
@@ -51,15 +56,21 @@ fun GiftLanding(onConnect: () -> Unit) {
     ) {
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("✦ DIPLOMA QUEST", color = amber, fontSize = 19.sp, fontWeight = FontWeight.Black,
-                    modifier = Modifier.weight(1f))
+                Text(
+                    "✦ DIPLOMA QUEST",
+                    color = amber,
+                    fontSize = 19.sp,
+                    fontWeight = FontWeight.Black,
+                    modifier = Modifier.weight(1f)
+                )
                 if (exploring) TextButton(onClick = { exploring = false }) { Text("← Home") }
             }
         }
         if (!exploring) {
             item {
                 Column(
-                    Modifier.fillMaxWidth()
+                    Modifier
+                        .fillMaxWidth()
                         .background(Color(0xFF272043), RoundedCornerShape(4.dp))
                         .border(3.dp, amber, RoundedCornerShape(4.dp))
                         .padding(24.dp),
@@ -71,14 +82,32 @@ fun GiftLanding(onConnect: () -> Unit) {
                         contentDescription = "Ellie the elephant, your quest guide",
                         modifier = Modifier.size(180.dp)
                     )
-                    Text("DIPLOMA QUEST", color = amber, fontSize = 23.sp,
-                        fontWeight = FontWeight.Black, textAlign = TextAlign.Center)
-                    Text("Your next chapter starts here", color = Color.White,
-                        fontSize = 21.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-                    Text("I'm Ellie. I have a little adventure for you.",
-                        color = soft, fontSize = 17.sp, textAlign = TextAlign.Center)
-                    Text("Real lessons in your school portal. Progress, worlds and rewards here. One chapter at a time.",
-                        color = soft, fontSize = 14.sp, textAlign = TextAlign.Center)
+                    Text(
+                        "DIPLOMA QUEST",
+                        color = amber,
+                        fontSize = 23.sp,
+                        fontWeight = FontWeight.Black,
+                        textAlign = TextAlign.Center
+                    )
+                    Text(
+                        "Your next chapter starts here",
+                        color = Color.White,
+                        fontSize = 21.sp,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center
+                    )
+                    Text(
+                        "I'm Ellie. I have a little adventure for you.",
+                        color = soft,
+                        fontSize = 17.sp,
+                        textAlign = TextAlign.Center
+                    )
+                    Text(
+                        "Real lessons in your school portal. Progress, worlds and rewards here. One chapter at a time.",
+                        color = soft,
+                        fontSize = 14.sp,
+                        textAlign = TextAlign.Center
+                    )
                     Spacer(Modifier.height(6.dp))
                     Button(
                         onClick = onConnect,
@@ -96,15 +125,20 @@ fun GiftLanding(onConnect: () -> Unit) {
         } else {
             item {
                 Text("THE WORLD MAP", fontSize = 28.sp, fontWeight = FontWeight.Black, color = Color.White)
-                Text("Explore the actual diploma curriculum. Your school progress has not been imported yet.",
-                    color = soft)
+                Text(
+                    "Explore the actual diploma curriculum. Your school progress has not been imported yet.",
+                    color = soft
+                )
             }
             item {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(Worlds.names.size) { index ->
                         FilterChip(
                             selected = selectedWorld == index,
-                            onClick = { selectedWorld = index; openCourse = "" },
+                            onClick = {
+                                selectedWorld = index
+                                openCourse = ""
+                            },
                             label = { Text("${worldGlyphs[index]} ${Worlds.names[index]}") }
                         )
                     }
@@ -113,10 +147,17 @@ fun GiftLanding(onConnect: () -> Unit) {
             item {
                 PreviewPanel {
                     Text(worldGlyphs[selectedWorld], color = amber, fontSize = 28.sp)
-                    Text(Worlds.names[selectedWorld], color = amber, fontSize = 23.sp,
-                        fontWeight = FontWeight.Black)
-                    Text("Companion curriculum · practice is saved once your account is connected",
-                        color = soft, fontSize = 12.sp)
+                    Text(
+                        Worlds.names[selectedWorld],
+                        color = amber,
+                        fontSize = 23.sp,
+                        fontWeight = FontWeight.Black
+                    )
+                    Text(
+                        "Companion curriculum · practice is saved once your account is connected",
+                        color = soft,
+                        fontSize = 12.sp
+                    )
                 }
             }
             val visible = courses.filter { Worlds.indexOf(it.optString("id")) == selectedWorld }
@@ -124,23 +165,39 @@ fun GiftLanding(onConnect: () -> Unit) {
                 val id = course.optString("id")
                 val modules = course.optJSONArray("modules")
                 PreviewPanel {
-                    Column(Modifier.fillMaxWidth().clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = if (openCourse == id) "Hide lesson map" else "View lesson map") { openCourse = if(openCourse == id) "" else id }) {
-                        Text(course.optString("name"), color = Color.White,
-                            fontWeight = FontWeight.Bold, fontSize = 17.sp)
-                        Text("$id · ${course.optDouble("credits")} credits · ${modules?.length() ?: 0} modules",
-                            color = soft, fontSize = 12.sp)
-                        Text(if (openCourse == id) "▲ Hide lesson map" else "▼ View lesson map",
-                            color = amber, fontSize = 13.sp)
+                    Column(Modifier.fillMaxWidth().clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = if (openCourse == id) "Hide lesson map" else "View lesson map") { openCourse = if (openCourse == id) "" else id }) {
+                        Text(
+                            course.optString("name"),
+                            color = Color.White,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 17.sp
+                        )
+                        Text(
+                            "$id · ${course.optDouble("credits")} credits · ${modules?.length() ?: 0} modules",
+                            color = soft,
+                            fontSize = 12.sp
+                        )
+                        Text(
+                            if (openCourse == id) "▲ Hide lesson map" else "▼ View lesson map",
+                            color = amber,
+                            fontSize = 13.sp
+                        )
                     }
                     if (openCourse == id && modules != null) {
                         for (i in 0 until modules.length()) {
                             val module = modules.optJSONObject(i) ?: continue
                             HorizontalDivider(color = Color.White.copy(alpha = .12f))
-                            Text("${i + 1}. ${module.optString("name")}",
-                                color = Color.White, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                "${i + 1}. ${module.optString("name")}",
+                                color = Color.White,
+                                fontWeight = FontWeight.SemiBold
+                            )
                             Text(module.optString("learn"), color = soft, fontSize = 13.sp)
-                            Text("Mastery: ${module.optString("mastery")}",
-                                color = amber, fontSize = 12.sp)
+                            Text(
+                                "Mastery: ${module.optString("mastery")}",
+                                color = amber,
+                                fontSize = 12.sp
+                            )
                         }
                     }
                 }
@@ -156,7 +213,11 @@ fun GiftLanding(onConnect: () -> Unit) {
 }
 
 @Composable
-private fun PreviewStat(value: String, title: String, modifier: Modifier = Modifier) {
+private fun PreviewStat(
+    value: String,
+    title: String,
+    modifier: Modifier = Modifier
+) {
     Column(
         modifier.background(Color(0xFF1B2441), RoundedCornerShape(4.dp)).padding(14.dp),
         horizontalAlignment = Alignment.CenterHorizontally
@@ -169,11 +230,12 @@ private fun PreviewStat(value: String, title: String, modifier: Modifier = Modif
 @Composable
 private fun PreviewPanel(content: @Composable ColumnScope.() -> Unit) {
     Column(
-        Modifier.fillMaxWidth().background(Color(0xFF18213C), RoundedCornerShape(4.dp))
+        Modifier
+            .fillMaxWidth()
+            .background(Color(0xFF18213C), RoundedCornerShape(4.dp))
             .border(1.dp, Color.White.copy(alpha = .1f), RoundedCornerShape(18.dp))
             .padding(17.dp),
         verticalArrangement = Arrangement.spacedBy(9.dp),
         content = content
     )
 }
-

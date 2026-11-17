@@ -1,13 +1,13 @@
 package com.diplomaquest.nativeapp
 
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import javax.sound.sampled.AudioSystem
 import kotlin.math.abs
 import kotlin.math.sqrt
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
-import org.junit.Test
 
 class ArcadeSynthTest {
     @Test fun everyCueDecodesAsAudibleShortMonoPcm() {

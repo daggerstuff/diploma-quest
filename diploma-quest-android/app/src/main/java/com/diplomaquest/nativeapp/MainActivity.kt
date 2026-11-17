@@ -3,12 +3,12 @@ package com.diplomaquest.nativeapp
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.*
-import androidx.lifecycle.repeatOnLifecycle
-import androidx.lifecycle.Lifecycle
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -18,30 +18,29 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import org.json.JSONObject
 import com.diplomaquest.nativeapp.ui.theme.DiplomaQuestTheme
 import com.diplomaquest.nativeapp.ui.theme.EllieClues
 import com.diplomaquest.nativeapp.ui.theme.EllieMascot
@@ -50,6 +49,7 @@ import com.diplomaquest.nativeapp.ui.theme.QuestCard
 import com.diplomaquest.nativeapp.ui.theme.QuestColors
 import com.diplomaquest.nativeapp.ui.theme.StatCard
 import kotlinx.coroutines.delay
+import org.json.JSONObject
 
 private val bg = QuestColors.InkBg
 private val panel = QuestColors.Panel
@@ -85,16 +85,23 @@ class MainActivity : ComponentActivity() {
     val pollingLifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current
     LaunchedEffect(vm, pollingLifecycle) {
         pollingLifecycle.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            while (true) { vm.checkForUpdate(); delay(300_000) }
+            while (true) {
+                vm.checkForUpdate()
+                delay(300_000)
+            }
         }
     }
     var birthdayReentry by remember { mutableStateOf(false) }
     val event = vm.birthday
-    val birthdayVisible = vm.authenticated && !vm.master && vm.state.optBoolean("onboardingComplete") &&
-        event.optBoolean("eligible") && (event.optBoolean("shouldShow") || birthdayReentry)
+    val birthdayVisible =
+        vm.authenticated && !vm.master && vm.state.optBoolean("onboardingComplete") &&
+            event.optBoolean("eligible") && (event.optBoolean("shouldShow") || birthdayReentry)
     LaunchedEffect(vm, pollingLifecycle) {
         pollingLifecycle.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            while (vm.authenticated) { vm.checkBirthday(); delay(30_000) }
+            while (vm.authenticated) {
+                vm.checkBirthday()
+                delay(30_000)
+            }
         }
     }
     LaunchedEffect(birthdayVisible, event.optString("eventId")) {
@@ -102,9 +109,13 @@ class MainActivity : ComponentActivity() {
     }
     val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner, vm) {
-        val observer = androidx.lifecycle.LifecycleEventObserver { _, lifecycleEvent ->
-            if (lifecycleEvent == androidx.lifecycle.Lifecycle.Event.ON_RESUME) { vm.checkBirthday(); vm.checkForUpdate() }
-        }
+        val observer =
+            androidx.lifecycle.LifecycleEventObserver { _, lifecycleEvent ->
+                if (lifecycleEvent == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                    vm.checkBirthday()
+                    vm.checkForUpdate()
+                }
+            }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
@@ -117,19 +128,21 @@ class MainActivity : ComponentActivity() {
     var tourClosedLocally by remember { mutableStateOf(false) }
     var selectedIntroAvatar by remember { mutableStateOf("🐘") }
     Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF211838), bg, Color(0xFF0F1329)))).safeDrawingPadding()) {
-        if (vm.configured || showServerSettings) Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (showServerSettings) {
-                IconButton(onClick = { showServerSettings = false }) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+        if (vm.configured || showServerSettings) {
+            Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (showServerSettings) {
+                    IconButton(onClick = { showServerSettings = false }) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    }
                 }
-            }
-            Text("✦ DIPLOMA QUEST", color = gold, fontWeight = FontWeight.Black, fontSize = 19.sp, modifier = Modifier.weight(1f))
-            if (!showServerSettings && vm.authenticated && !vm.master && event.optBoolean("eligible")) {
-                TextButton(onClick = { birthdayReentry = true }) { Text("Birthday") }
-            }
-            if (vm.configured && !showServerSettings) {
-                TextButton(onClick = { showServerSettings = true }) { Text("Server") }
-                TextButton(enabled = !vm.working, onClick = { vm.refresh() }) { Text("↻ Sync") }
+                Text("✦ DIPLOMA QUEST", color = gold, fontWeight = FontWeight.Black, fontSize = 19.sp, modifier = Modifier.weight(1f))
+                if (!showServerSettings && vm.authenticated && !vm.master && event.optBoolean("eligible")) {
+                    TextButton(onClick = { birthdayReentry = true }) { Text("Birthday") }
+                }
+                if (vm.configured && !showServerSettings) {
+                    TextButton(onClick = { showServerSettings = true }) { Text("Server") }
+                    TextButton(enabled = !vm.working, onClick = { vm.refresh() }) { Text("↻ Sync") }
+                }
             }
         }
         if (vm.error.isNotEmpty()) Text(vm.error, Modifier.fillMaxWidth().padding(horizontal = 16.dp).semantics { liveRegion = LiveRegionMode.Polite }, color = Color(0xFFFF9999))
@@ -140,24 +153,30 @@ class MainActivity : ComponentActivity() {
             }
         }
         if (vm.working) LinearProgressIndicator(Modifier.fillMaxWidth().semantics { stateDescription = "Syncing your quest" })
-        if (!vm.configured && !showServerSettings) GiftLanding(onConnect = { showServerSettings = true })
-        else if (!vm.configured || showServerSettings) Configure(vm) {
-            context.startActivity(android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.packageName))
-        }
-        else if (!vm.authenticated) Login(vm)
-        else {
-            val tabs = if (vm.master) listOf("Home","Worlds","Rewards","Records","Master") else listOf("Home","Worlds","Quests","Rewards","Records")
+        if (!vm.configured && !showServerSettings) {
+            GiftLanding(onConnect = { showServerSettings = true })
+        } else if (!vm.configured || showServerSettings) {
+            Configure(vm) {
+                context.startActivity(android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.packageName))
+            }
+        } else if (!vm.authenticated) {
+            Login(vm)
+        } else {
+            val tabs = if (vm.master) listOf("Home", "Worlds", "Rewards", "Records", "Master") else listOf("Home", "Worlds", "Quests", "Rewards", "Records")
             // Phones keep the bottom bar; wide screens (tablet, foldable, landscape) get a rail so the
             // content column is not squeezed under a full-width bar.
             BoxWithConstraints(Modifier.weight(1f)) {
                 if (maxWidth >= 720.dp) {
                     Row(Modifier.fillMaxSize()) {
                         NavigationRail(containerColor = panel) {
-                            tabs.forEach { item -> NavigationRailItem(
-                                selected = tab == item,
-                                onClick = { tab = item },
-                                icon = { Icon(tabIcon(item), contentDescription = item) },
-                                label = { Text(item, maxLines = 1) }) }
+                            tabs.forEach { item ->
+                                NavigationRailItem(
+                                    selected = tab == item,
+                                    onClick = { tab = item },
+                                    icon = { Icon(tabIcon(item), contentDescription = item) },
+                                    label = { Text(item, maxLines = 1) }
+                                )
+                            }
                         }
                         Box(Modifier.weight(1f)) { TabContent(tab, vm) { if (!vm.master) eggOpen = true } }
                     }
@@ -165,11 +184,14 @@ class MainActivity : ComponentActivity() {
                     Column(Modifier.fillMaxSize()) {
                         Box(Modifier.weight(1f)) { TabContent(tab, vm) { if (!vm.master) eggOpen = true } }
                         NavigationBar(containerColor = panel) {
-                            tabs.forEach { item -> NavigationBarItem(
-                                selected = tab == item,
-                                onClick = { tab = item },
-                                icon = { Icon(tabIcon(item), contentDescription = item) },
-                                label = { Text(item, maxLines = 1) }) }
+                            tabs.forEach { item ->
+                                NavigationBarItem(
+                                    selected = tab == item,
+                                    onClick = { tab = item },
+                                    icon = { Icon(tabIcon(item), contentDescription = item) },
+                                    label = { Text(item, maxLines = 1) }
+                                )
+                            }
                         }
                     }
                 }
@@ -178,14 +200,25 @@ class MainActivity : ComponentActivity() {
     }
     if (vm.authenticated && !vm.master && !vm.state.optBoolean("onboardingComplete") && !tourClosedLocally) {
         val tourTitles = listOf("CHOOSE YOUR HERO", "A LITTLE PROGRESS", "EVERY WIN COUNTS", "YOUR NEXT CHAPTER")
-        val tourCopy = listOf(
-            "I'm Ellie. Choose the character who will join you on your adventure.",
-            "Your real lessons stay in the USCI portal. Study there, then record a finished session here.",
-            "Study earns XP, and funded activities may earn coins. Academic credits require separate evidence review.",
-            "Start with one real lesson and one focused session. You can explore everything else when you're ready."
-        )
-        val avatars = listOf("🐘" to "Ellie", "🦊" to "Fox", "🐉" to "Dragon", "🐈" to "Cat",
-            "🦄" to "Unicorn", "🦉" to "Owl", "🐼" to "Panda", "🐺" to "Wolf", "🦋" to "Butterfly")
+        val tourCopy =
+            listOf(
+                "I'm Ellie. Choose the character who will join you on your adventure.",
+                "Your real lessons stay in the USCI portal. Study there, then record a finished session here.",
+                "Study earns XP, and funded activities may earn coins. Academic credits require separate evidence review.",
+                "Start with one real lesson and one focused session. You can explore everything else when you're ready."
+            )
+        val avatars =
+            listOf(
+                "🐘" to "Ellie",
+                "🦊" to "Fox",
+                "🐉" to "Dragon",
+                "🐈" to "Cat",
+                "🦄" to "Unicorn",
+                "🦉" to "Owl",
+                "🐼" to "Panda",
+                "🐺" to "Wolf",
+                "🦋" to "Butterfly"
+            )
         AlertDialog(
             onDismissRequest = {},
             shape = RoundedCornerShape(4.dp),
@@ -194,13 +227,18 @@ class MainActivity : ComponentActivity() {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
                     EllieMascot(mood = listOf("welcome", "guide", "thinking", "encourage")[tourStep], modifier = Modifier.size(116.dp), contentDescription = "Ellie the elephant, your adventure guide")
                     Spacer(Modifier.height(8.dp))
-                    Text(tourTitles[tourStep], color = gold, fontWeight = FontWeight.Black, fontSize = 18.sp,
-                        textAlign = TextAlign.Center)
+                    Text(
+                        tourTitles[tourStep],
+                        color = gold,
+                        fontWeight = FontWeight.Black,
+                        fontSize = 18.sp,
+                        textAlign = TextAlign.Center
+                    )
                 }
             },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("Ellie's field guide · ${tourStep+1} of 4", color = gold, fontSize = 12.sp)
+                    Text("Ellie's field guide · ${tourStep + 1} of 4", color = gold, fontSize = 12.sp)
                     Text(tourCopy[tourStep], color = muted, fontSize = 15.sp)
                     if (tourStep == 0) {
                         androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
@@ -220,12 +258,18 @@ class MainActivity : ComponentActivity() {
             confirmButton = {
                 Button(enabled = !vm.working, onClick = {
                     if (tourStep == 0) {
-                        vm.execute("profile", payload(
-                            "name" to vm.state.optJSONObject("player").string("name", "Player"),
-                            "avatar" to selectedIntroAvatar
-                        ), "")
+                        vm.execute(
+                            "profile",
+                            payload(
+                                "name" to vm.state.optJSONObject("player").string("name", "Player"),
+                                "avatar" to selectedIntroAvatar
+                            ),
+                            ""
+                        )
                     }
-                    if (tourStep < 3) tourStep++ else {
+                    if (tourStep < 3) {
+                        tourStep++
+                    } else {
                         tourClosedLocally = true
                         vm.execute("onboarding/complete", message = "Your adventure is ready")
                     }
@@ -251,36 +295,57 @@ class MainActivity : ComponentActivity() {
             saving = vm.birthdaySaving,
             error = if (previewEvent != null) "" else vm.birthdayError,
             onClose = {
-                if (previewEvent != null) vm.closeBirthdayPreview()
-                else { birthdayReentry = false; vm.dismissBirthday() }
+                if (previewEvent != null) {
+                    vm.closeBirthdayPreview()
+                } else {
+                    birthdayReentry = false
+                    vm.dismissBirthday()
+                }
             }
         )
     }
     if (eggOpen && !birthdayVisible) {
-        val claimed = vm.state.optJSONArray("claims").objects().any { it.string("reward_id") == "birthday-wish-2026" }
-        AlertDialog(onDismissRequest = { eggOpen = false }, title = { Text("A treasure just for you") },
-            text = { Column(Modifier.verticalScroll(rememberScrollState())) {
-                Text("I love you, Tailer", fontSize = 23.sp, fontWeight = FontWeight.Bold, color = gold)
-                Text("Your present: a birthday wish voucher. The wish is entirely your choice, Tay. Choose anything you wish for, and your Game Master will help bring it to life. No coins to spend.")
-                if (claimed) Text("Saved in your Reward Vault. This present is already yours.", color = gold)
-            } }, confirmButton = { TextButton(enabled = !vm.working, onClick = {
-                if (!claimed) vm.claimBirthdayPresent()
-                eggOpen = false
-            }) { Text(if (claimed) "Keep exploring" else "Claim my birthday present") } },
-            dismissButton = { TextButton(onClick = { eggOpen = false }) { Text("Keep exploring") } })
+        val claimed =
+            vm.state
+                .optJSONArray("claims")
+                .objects()
+                .any { it.string("reward_id") == "birthday-wish-2026" }
+        AlertDialog(
+            onDismissRequest = { eggOpen = false },
+            title = { Text("A treasure just for you") },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    Text("I love you, Tailer", fontSize = 23.sp, fontWeight = FontWeight.Bold, color = gold)
+                    Text("Your present: a birthday wish voucher. The wish is entirely your choice, Tay. Choose anything you wish for, and your Game Master will help bring it to life. No coins to spend.")
+                    if (claimed) Text("Saved in your Reward Vault. This present is already yours.", color = gold)
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = !vm.working, onClick = {
+                    if (!claimed) vm.claimBirthdayPresent()
+                    eggOpen = false
+                }) { Text(if (claimed) "Keep exploring" else "Claim my birthday present") }
+            },
+            dismissButton = { TextButton(onClick = { eggOpen = false }) { Text("Keep exploring") } }
+        )
     }
 }
 
-private fun tabIcon(item: String) = when (item) {
-    "Home" -> Icons.Default.Home
-    "Worlds" -> Icons.Default.Map
-    "Quests" -> Icons.Default.Bolt
-    "Rewards" -> Icons.Default.CardGiftcard
-    "Records" -> Icons.Default.Verified
-    else -> Icons.Default.AdminPanelSettings
-}
+private fun tabIcon(item: String) =
+    when (item) {
+        "Home" -> Icons.Default.Home
+        "Worlds" -> Icons.Default.Map
+        "Quests" -> Icons.Default.Bolt
+        "Rewards" -> Icons.Default.CardGiftcard
+        "Records" -> Icons.Default.Verified
+        else -> Icons.Default.AdminPanelSettings
+    }
 
-@Composable private fun TabContent(tab: String, vm: QuestViewModel, treasure: () -> Unit) {
+@Composable private fun TabContent(
+    tab: String,
+    vm: QuestViewModel,
+    treasure: () -> Unit
+) {
     when (tab) {
         "Home" -> HomeScreen(vm)
         "Worlds" -> WorldsScreen(vm, treasure)

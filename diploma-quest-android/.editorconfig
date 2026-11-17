@@ -1,0 +1,16 @@
+root = true
+
+[*.{kt,kts}]
+charset = utf-8
+indent_style = space
+indent_size = 4
+insert_final_newline = true
+trim_trailing_whitespace = true
+max_line_length = off
+# Compose codebases import androidx.compose.* wholesale by convention.
+ktlint_standard_no-wildcard-imports = disabled
+# Trailing commas are not used consistently in this codebase; keep call sites as-is.
+ktlint_standard_trailing-comma-on-call-site = disabled
+ktlint_standard_trailing-comma-on-declaration-site = disabled
+
+ktlint_function_naming_ignore_when_annotated_with = Composable

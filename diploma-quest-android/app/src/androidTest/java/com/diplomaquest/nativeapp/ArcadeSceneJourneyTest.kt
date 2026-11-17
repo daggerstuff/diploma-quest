@@ -15,11 +15,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import java.io.File
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicInteger
-import javax.net.ssl.HttpsURLConnection
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -34,6 +29,11 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+import javax.net.ssl.HttpsURLConnection
 
 @RunWith(AndroidJUnit4::class)
 class ArcadeSceneJourneyTest {
@@ -57,7 +57,14 @@ class ArcadeSceneJourneyTest {
                         val strikes = ui.onAllNodes(state("Hammer strike")).fetchSemanticsNodes()
                         if (strikes.isNotEmpty()) {
                             val camp = if (turn <= 3) "OldCamp" else "NextCamp"
-                            assertTrue("Turn $turn must strike $camp", strikes.single().config[SemanticsProperties.ContentDescription].single().endsWith(": $camp"))
+                            assertTrue(
+                                "Turn $turn must strike $camp",
+                                strikes
+                                    .single()
+                                    .config[SemanticsProperties.ContentDescription]
+                                    .single()
+                                    .endsWith(": $camp")
+                            )
                             ui.onNodeWithText("HAMMER TIME").assertIsDisplayed()
                             if (!struck) capture("turn-$turn-impact")
                             struck = true
@@ -78,13 +85,30 @@ class ArcadeSceneJourneyTest {
                         ui.onAllNodesWithText("Authoritative turn $turn").fetchSemanticsNodes().isNotEmpty()
                     }
                     assertTrue("Attack impact must play even for kind=raid", struck)
-                    if (turn == 3) { assertTrue(collapsed); assertTrue(arrived) }
-                } finally { ui.mainClock.autoAdvance = true }
+                    if (turn == 3) {
+                        assertTrue(collapsed)
+                        assertTrue(arrived)
+                    }
+                } finally {
+                    ui.mainClock.autoAdvance = true
+                }
                 assertEquals(turn, fixture.spins.get())
                 when (turn) {
-                    1 -> { scene("Damaged camp: OldCamp").assertExists(); capture("old-damaged") }
-                    2 -> { scene("Critical camp: OldCamp").assertExists(); capture("old-critical") }
-                    3 -> { scene("Intact camp: NextCamp").assertExists(); capture("next-intact") }
+                    1 -> {
+                        scene("Damaged camp: OldCamp").assertExists()
+                        capture("old-damaged")
+                    }
+
+                    2 -> {
+                        scene("Critical camp: OldCamp").assertExists()
+                        capture("old-critical")
+                    }
+
+                    3 -> {
+                        scene("Intact camp: NextCamp").assertExists()
+                        capture("next-intact")
+                    }
+
                     4 -> {
                         ui.onNodeWithContentDescription("Moonlit treasure dig site").assertExists()
                         ui.onNodeWithText("FINISH YOUR RAID").assertIsNotEnabled()
@@ -106,12 +130,18 @@ class ArcadeSceneJourneyTest {
                         ui.onAllNodesWithText(if (hole == 2) "SYNC TO CONTINUE" else "FINISH YOUR RAID").fetchSemanticsNodes().isNotEmpty() &&
                             ui.onAllNodesWithText("Ellie's unearthing your treasure…").fetchSemanticsNodes().isEmpty()
                     }
-                } finally { ui.mainClock.autoAdvance = true }
+                } finally {
+                    ui.mainClock.autoAdvance = true
+                }
                 assertEquals(hole + 1, fixture.digs.get())
             }
             waitText("Dig saved. Sync arcade to refresh your wallet.")
             ui.onNodeWithText("RAID COMPLETE · +2 coins on the final dig").assertExists()
-            scene("Dug spot 3").performScrollTo().assertIsDisplayed().assertTextContains("+2").assertIsNotEnabled()
+            scene("Dug spot 3")
+                .performScrollTo()
+                .assertIsDisplayed()
+                .assertTextContains("+2")
+                .assertIsNotEnabled()
             scene("Dig spot 4").assertIsNotEnabled()
             ui.onNodeWithText("24 COINS  ·  1/3 SHIELDS").assertExists()
             ui.onNodeWithText("SYNC TO CONTINUE").assertIsNotEnabled()
@@ -164,7 +194,10 @@ class ArcadeSceneJourneyTest {
                 ui.onAllNodesWithContentDescription("Reel 1 rolling").assertCountEquals(0)
                 val reel = scene("Reel 1: coin pouch").performScrollTo()
                 val before = reel.captureToImage().asAndroidBitmap()
-                repeat(5) { ui.mainClock.advanceTimeBy(100); Thread.sleep(100) }
+                repeat(5) {
+                    ui.mainClock.advanceTimeBy(100)
+                    Thread.sleep(100)
+                }
                 val after = reel.captureToImage().asAndroidBitmap()
                 assertTrue("System animator scale zero must keep pending reels visually static with Calm motion Off", before.sameAs(after))
                 val directory = File(InstrumentationRegistry.getInstrumentation().targetContext.filesDir, "arcade-scene-evidence").apply { mkdirs() }
@@ -176,7 +209,11 @@ class ArcadeSceneJourneyTest {
                 fixture.activity.moveToState(Lifecycle.State.RESUMED)
                 advanceUntil {
                     ui.onAllNodesWithText("Authoritative turn 1").fetchSemanticsNodes().isNotEmpty() &&
-                        ui.onAllNodesWithText("SPIN!").fetchSemanticsNodes().singleOrNull()?.config
+                        ui
+                            .onAllNodesWithText("SPIN!")
+                            .fetchSemanticsNodes()
+                            .singleOrNull()
+                            ?.config
                             ?.contains(SemanticsProperties.Disabled) == false
                 }
                 repeat(3) { scene("Reel ${it + 1}: hammer").assertExists() }
@@ -184,7 +221,9 @@ class ArcadeSceneJourneyTest {
                 ui.onNodeWithText("SPIN!").assertIsEnabled()
                 ui.onAllNodes(state("Hammer strike")).assertCountEquals(0)
                 capture("background-spin-settled")
-            } finally { ui.mainClock.autoAdvance = true }
+            } finally {
+                ui.mainClock.autoAdvance = true
+            }
             click(ui.onNodeWithText("Back to quests"))
             openPortal()
             waitText("Authoritative turn 1")
@@ -198,10 +237,18 @@ class ArcadeSceneJourneyTest {
     }
 
     private fun scene(description: String) = ui.onNodeWithContentDescription(description)
+
     private fun state(description: String) = SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, description)
-    private fun switch(label: String, value: String) = scene(label)
-        .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Switch)).assert(state(value))
+
+    private fun switch(
+        label: String,
+        value: String
+    ) = scene(label)
+        .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Switch))
+        .assert(state(value))
+
     private fun waitText(text: String) = ui.waitUntil(15_000) { ui.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
+
     private fun enterArcade() {
         waitText("COMMAND CENTER")
         click(ui.onNodeWithText("Quests", useUnmergedTree = true))
@@ -210,22 +257,28 @@ class ArcadeSceneJourneyTest {
         click(ui.onNodeWithText("Let's play"))
         waitText("SPIN!")
     }
+
     private fun openPortal() {
         ui.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.ScrollToIndex)).performScrollToNode(hasText("Enter the arcade"))
         click(ui.onNodeWithText("Enter the arcade"))
         waitText("Back to quests")
     }
+
     private fun click(node: SemanticsNodeInteraction) {
         var bounds: Rect? = null
         var stableSince = SystemClock.elapsedRealtime()
         ui.waitUntil(15_000) {
             val current = node.fetchSemanticsNode().boundsInWindow
-            if (bounds != current) { bounds = current; stableSince = SystemClock.elapsedRealtime() }
+            if (bounds != current) {
+                bounds = current
+                stableSince = SystemClock.elapsedRealtime()
+            }
             node.isDisplayed() && !node.fetchSemanticsNode().config.contains(SemanticsProperties.Disabled) &&
                 SystemClock.elapsedRealtime() - stableSince >= 250
         }
         node.assertIsEnabled().assertIsDisplayed().performClick()
     }
+
     private fun advanceUntil(done: () -> Boolean) {
         val animationDeadline = ui.mainClock.currentTime + 15_000
         val wallDeadline = SystemClock.elapsedRealtime() + 60_000
@@ -236,6 +289,7 @@ class ArcadeSceneJourneyTest {
         } while (ui.mainClock.currentTime < animationDeadline && SystemClock.elapsedRealtime() < wallDeadline)
         throw AssertionError("Arcade did not reach the expected visible phase within 15 animation seconds (60 wall seconds)")
     }
+
     private fun capture(name: String) {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val directory = File(instrumentation.targetContext.filesDir, "arcade-scene-evidence").apply { mkdirs() }
@@ -245,17 +299,22 @@ class ArcadeSceneJourneyTest {
         }
         File(directory, "$name.txt").writeText(ui.onAllNodes(isRoot(), useUnmergedTree = true).printToString())
     }
+
     private fun shell(command: String) {
         ParcelFileDescriptor.AutoCloseInputStream(InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(command)).use { it.readBytes() }
     }
 
-    private inner class Fixture(private val name: String, animated: Boolean) : AutoCloseable {
+    private inner class Fixture(
+        private val name: String,
+        animated: Boolean
+    ) : AutoCloseable {
         val spins = AtomicInteger()
         val digs = AtomicInteger()
         val failedBootstraps = AtomicInteger()
         val bootstrapReads = AtomicInteger()
         val holes = java.util.concurrent.CopyOnWriteArrayList<Int>()
         val releaseSpin = CountDownLatch(1)
+
         @Volatile var holdSpin = false
         private val context = InstrumentationRegistry.getInstrumentation().targetContext
         private val config = context.getSharedPreferences("dq_config", 0)
@@ -277,71 +336,160 @@ class ArcadeSceneJourneyTest {
         val activity: ActivityScenario<MainActivity>
 
         init {
-            val cert = HeldCertificate.Builder().commonName("localhost").addSubjectAlternativeName("localhost").build()
-            server.useHttps(HandshakeCertificates.Builder().heldCertificate(cert).build().sslSocketFactory(), false)
-            server.dispatcher = object : Dispatcher() {
-                @Synchronized override fun dispatch(request: RecordedRequest): MockResponse {
-                    requests.add("${request.method} ${request.path}")
-                    val response = MockResponse().setHeader("Content-Type", "application/json")
-                    val body = when (request.path) {
-                        "/api/casino/spin" -> {
-                            assertEquals("POST", request.method)
-                            val turn = spins.incrementAndGet()
-                            if (holdSpin) assertTrue("Pending spin must be released", releaseSpin.await(20, TimeUnit.SECONDS))
-                            hp--
-                            if (turn == 3) { campIndex = 1; hp = 6 }
-                            if (turn == 4) raid = true
-                            JSONObject().put("reels", JSONArray(List(3) { if (turn == 4) "raid" else "attack" })).put("jackpot", false)
-                                .put("result", JSONObject().put("kind", if (turn == 4) "raid" else "attack").put("label", "Authoritative turn $turn")
-                                    .put("coins", 0).put("attack", JSONObject().put("damage", 1).put("destroyed", turn == 3)))
-                                .put("casino", casino())
-                        }
-                        "/api/casino/dig" -> {
-                            assertEquals("POST", request.method)
-                            val hole = JSONObject(request.body.readUtf8()).getInt("hole")
-                            assertFalse("A saved hole must never be posted again", holes.contains(hole))
-                            holes.add(hole)
-                            val count = digs.incrementAndGet()
-                            coins += 2
-                            if (count == 3) { raid = false; failBootstrap = true }
-                            JSONObject().put("hole", hole).put("loot", 2).put("done", count == 3).put("casino", casino())
-                        }
-                        "/api/bootstrap" -> {
-                            assertEquals("GET", request.method)
-                            bootstrapReads.incrementAndGet()
-                            if (failBootstrap) {
-                                failBootstrap = false
-                                failedBootstraps.incrementAndGet()
-                                return response.setResponseCode(503).setBody("{\"error\":\"Temporary wallet outage\"}")
+            val cert =
+                HeldCertificate
+                    .Builder()
+                    .commonName("localhost")
+                    .addSubjectAlternativeName("localhost")
+                    .build()
+            server.useHttps(
+                HandshakeCertificates
+                    .Builder()
+                    .heldCertificate(cert)
+                    .build()
+                    .sslSocketFactory(),
+                false
+            )
+            server.dispatcher =
+                object : Dispatcher() {
+                    @Synchronized override fun dispatch(request: RecordedRequest): MockResponse {
+                        requests.add("${request.method} ${request.path}")
+                        val response = MockResponse().setHeader("Content-Type", "application/json")
+                        val body =
+                            when (request.path) {
+                                "/api/casino/spin" -> {
+                                    assertEquals("POST", request.method)
+                                    val turn = spins.incrementAndGet()
+                                    if (holdSpin) assertTrue("Pending spin must be released", releaseSpin.await(20, TimeUnit.SECONDS))
+                                    hp--
+                                    if (turn == 3) {
+                                        campIndex = 1
+                                        hp = 6
+                                    }
+                                    if (turn == 4) raid = true
+                                    JSONObject()
+                                        .put("reels", JSONArray(List(3) { if (turn == 4) "raid" else "attack" }))
+                                        .put("jackpot", false)
+                                        .put(
+                                            "result",
+                                            JSONObject()
+                                                .put("kind", if (turn == 4) "raid" else "attack")
+                                                .put("label", "Authoritative turn $turn")
+                                                .put("coins", 0)
+                                                .put("attack", JSONObject().put("damage", 1).put("destroyed", turn == 3))
+                                        ).put("casino", casino())
+                                }
+
+                                "/api/casino/dig" -> {
+                                    assertEquals("POST", request.method)
+                                    val hole = JSONObject(request.body.readUtf8()).getInt("hole")
+                                    assertFalse("A saved hole must never be posted again", holes.contains(hole))
+                                    holes.add(hole)
+                                    val count = digs.incrementAndGet()
+                                    coins += 2
+                                    if (count == 3) {
+                                        raid = false
+                                        failBootstrap = true
+                                    }
+                                    JSONObject()
+                                        .put("hole", hole)
+                                        .put("loot", 2)
+                                        .put("done", count == 3)
+                                        .put("casino", casino())
+                                }
+
+                                "/api/bootstrap" -> {
+                                    assertEquals("GET", request.method)
+                                    bootstrapReads.incrementAndGet()
+                                    if (failBootstrap) {
+                                        failBootstrap = false
+                                        failedBootstraps.incrementAndGet()
+                                        return response.setResponseCode(503).setBody("{\"error\":\"Temporary wallet outage\"}")
+                                    }
+                                    JSONObject()
+                                        .put("initialized", true)
+                                        .put("authenticated", true)
+                                        .put("onboardingComplete", true)
+                                        .put("user", JSONObject().put("role", "player"))
+                                        .put("birthday", JSONObject().put("eligible", false))
+                                        .put("casino", casino())
+                                        .put(
+                                            "player",
+                                            JSONObject()
+                                                .put("name", "Test Player")
+                                                .put("coins", coins)
+                                                .put("xp", 0)
+                                                .put("credits", 0)
+                                        ).put("curriculum", JSONArray())
+                                        .put("claims", JSONArray())
+                                        .put("activities", JSONArray())
+                                        .put("rewards", JSONArray())
+                                }
+
+                                "/api/birthday" -> {
+                                    JSONObject().put("eligible", false)
+                                }
+
+                                "/api/app-release" -> {
+                                    JSONObject().put("available", false)
+                                }
+
+                                else -> {
+                                    return response.setResponseCode(404).setBody("{\"error\":\"Unexpected request\"}")
+                                }
                             }
-                            JSONObject().put("initialized", true).put("authenticated", true).put("onboardingComplete", true)
-                                .put("user", JSONObject().put("role", "player")).put("birthday", JSONObject().put("eligible", false)).put("casino", casino())
-                                .put("player", JSONObject().put("name", "Test Player").put("coins", coins).put("xp", 0).put("credits", 0))
-                                .put("curriculum", JSONArray()).put("claims", JSONArray()).put("activities", JSONArray()).put("rewards", JSONArray())
-                        }
-                        "/api/birthday" -> JSONObject().put("eligible", false)
-                        "/api/app-release" -> JSONObject().put("available", false)
-                        else -> return response.setResponseCode(404).setBody("{\"error\":\"Unexpected request\"}")
+                        return response.setBody(body.toString())
                     }
-                    return response.setBody(body.toString())
                 }
-            }
             server.start()
             shell("settings put global animator_duration_scale ${if (animated) 1 else 0}")
             shell("settings put system font_scale 1.0")
-            arcade.edit().putBoolean("sound", true).putBoolean("haptics", true).putBoolean("calm", false).commit()
+            arcade
+                .edit()
+                .putBoolean("sound", true)
+                .putBoolean("haptics", true)
+                .putBoolean("calm", false)
+                .commit()
             updates.edit().putBoolean("notification_prompted", true).commit()
-            HttpsURLConnection.setDefaultSSLSocketFactory(HandshakeCertificates.Builder().addTrustedCertificate(cert.certificate).build().sslSocketFactory())
+            HttpsURLConnection.setDefaultSSLSocketFactory(
+                HandshakeCertificates
+                    .Builder()
+                    .addTrustedCertificate(cert.certificate)
+                    .build()
+                    .sslSocketFactory()
+            )
             QuestApi(context).configure(server.url("/").toString())
             activity = ActivityScenario.launch(MainActivity::class.java)
         }
-        private fun casino() = JSONObject().put("spins", 10 - spins.get()).put("spinsCap", 50).put("nextSpinInSec", 3600)
-            .put("shields", 1).put("room", 60).put("roomCap", 60).put("trophies", campIndex).put("rivalIndex", campIndex)
-            .put("rivalName", if (campIndex == 0) "OldCamp" else "NextCamp").put("rivalWorld", "Wordsmith Citadel")
-            .put("rivalHp", hp).put("rivalMaxHp", if (campIndex == 0) 3 else 6).put("rivalBonus", 10)
-            .put("raid", if (raid) JSONObject().put("digs", digs.get()).put("holes", JSONArray().apply {
-                repeat(4) { put(JSONObject().put("dug", holes.contains(it)).put("loot", if (holes.contains(it)) 9 else 0)) }
-            }) else JSONObject.NULL)
+
+        private fun casino() =
+            JSONObject()
+                .put("spins", 10 - spins.get())
+                .put("spinsCap", 50)
+                .put("nextSpinInSec", 3600)
+                .put("shields", 1)
+                .put("room", 60)
+                .put("roomCap", 60)
+                .put("trophies", campIndex)
+                .put("rivalIndex", campIndex)
+                .put("rivalName", if (campIndex == 0) "OldCamp" else "NextCamp")
+                .put("rivalWorld", "Wordsmith Citadel")
+                .put("rivalHp", hp)
+                .put("rivalMaxHp", if (campIndex == 0) 3 else 6)
+                .put("rivalBonus", 10)
+                .put(
+                    "raid",
+                    if (raid) {
+                        JSONObject().put("digs", digs.get()).put(
+                            "holes",
+                            JSONArray().apply {
+                                repeat(4) { put(JSONObject().put("dug", holes.contains(it)).put("loot", if (holes.contains(it)) 9 else 0)) }
+                            }
+                        )
+                    } else {
+                        JSONObject.NULL
+                    }
+                )
 
         override fun close() {
             ui.mainClock.autoAdvance = true

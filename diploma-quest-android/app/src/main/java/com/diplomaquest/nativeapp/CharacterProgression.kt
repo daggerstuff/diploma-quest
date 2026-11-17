@@ -69,15 +69,19 @@ object CharacterProgression {
         )
     }
 
-    fun rankForLevel(level: Long): String = when {
-        level >= 15L -> "Diploma Grandmaster"
-        level >= 10L -> "Scholar Knight"
-        level >= 6L -> "Lorekeeper"
-        level >= 3L -> "Trailblazer"
-        else -> "Apprentice Scholar"
-    }
+    fun rankForLevel(level: Long): String =
+        when {
+            level >= 15L -> "Diploma Grandmaster"
+            level >= 10L -> "Scholar Knight"
+            level >= 6L -> "Lorekeeper"
+            level >= 3L -> "Trailblazer"
+            else -> "Apprentice Scholar"
+        }
 
-    fun computeBarSegments(state: CharacterLevelState, latestSessionXp: Long): XpBarSegments {
+    fun computeBarSegments(
+        state: CharacterLevelState,
+        latestSessionXp: Long
+    ): XpBarSegments {
         val totalFraction = state.progressFraction.coerceIn(0f, 1f)
         val required = state.xpRequiredForNextLevel.coerceAtLeast(1L).toFloat()
         val rawSessionFraction = latestSessionXp.coerceAtLeast(0L).toFloat() / required

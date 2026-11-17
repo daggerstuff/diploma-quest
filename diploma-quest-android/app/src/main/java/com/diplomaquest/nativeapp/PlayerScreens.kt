@@ -49,61 +49,97 @@ import org.json.JSONObject
         }
         item {
             val characterState = CharacterProgression.computeState(xp.toLong())
-            val latestActivity = vm.state.optJSONArray("activities").objects().firstOrNull()
+            val latestActivity =
+                vm.state
+                    .optJSONArray("activities")
+                    .objects()
+                    .firstOrNull()
             QuestCard {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(player.string("avatar", "🦊"), fontSize = 62.sp)
                     Spacer(Modifier.width(14.dp))
-                    Column { Text(player.string("name", "Quest Adventurer"), fontWeight = FontWeight.Bold, fontSize = 23.sp)
-                        Text("${characterState.totalXp} total XP", color = QuestColors.Muted, fontSize = 12.sp) }
+                    Column {
+                        Text(player.string("name", "Quest Adventurer"), fontWeight = FontWeight.Bold, fontSize = 23.sp)
+                        Text("${characterState.totalXp} total XP", color = QuestColors.Muted, fontSize = 12.sp)
+                    }
                 }
                 Spacer(Modifier.height(12.dp))
                 CharacterXpBar(characterState, latestActivity)
             }
         }
         item { StudyStreakCard(vm.state.optJSONObject("streak") ?: JSONObject()) }
-        item { Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Box(Modifier.weight(1f)) { StatCard("WALLET", "$coins", "coins") }
-            Box(Modifier.weight(1f)) { StatCard("CREDITS", "$credits", "of 24 verified") }
-        } }
-        item { QuestCard { Text("MISSION BRIEF", color = QuestColors.Gold, fontWeight = FontWeight.Black); Text("Finish 4 focused sessions on different days to unlock the weekly Mystery Vault."); Text("Finished sessions and module practice also load Ellie's fortune machine with spins on the Quest Board.", color = QuestColors.Muted); Text("Practice in your course worlds. Academic credits require reviewed evidence from USCI.", color = QuestColors.Muted) } }
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Box(Modifier.weight(1f)) { StatCard("WALLET", "$coins", "coins") }
+                Box(Modifier.weight(1f)) { StatCard("CREDITS", "$credits", "of 24 verified") }
+            }
+        }
+        item {
+            QuestCard {
+                Text("MISSION BRIEF", color = QuestColors.Gold, fontWeight = FontWeight.Black)
+                Text("Finish 4 focused sessions on different days to unlock the weekly Mystery Vault.")
+                Text("Finished sessions and module practice also load Ellie's fortune machine with spins on the Quest Board.", color = QuestColors.Muted)
+                Text("Practice in your course worlds. Academic credits require reviewed evidence from USCI.", color = QuestColors.Muted)
+            }
+        }
         item { TextButton(onClick = { vm.execute("logout", message = "Signed out") }) { Text("Sign out") } }
     }
 }
 
-@Composable internal fun WorldsScreen(vm: QuestViewModel, treasure: () -> Unit) {
+@Composable internal fun WorldsScreen(
+    vm: QuestViewModel,
+    treasure: () -> Unit
+) {
     val courses = remember(vm.state) { vm.state.optJSONArray("curriculum").objects() }
-    val practiced = remember(vm.state) {
-        vm.state.optJSONArray("activities").objects().filter { it.string("kind") == "module" }.map { it.string("ref") }.toSet()
-    }
-    val verified = remember(vm.state) {
-        val entries = vm.state.optJSONObject("player")?.optJSONArray("verified")
-        (0 until (entries?.length() ?: 0)).map { entries!!.optString(it) }.toSet()
-    }
+    val practiced =
+        remember(vm.state) {
+            vm.state
+                .optJSONArray("activities")
+                .objects()
+                .filter { it.string("kind") == "module" }
+                .map { it.string("ref") }
+                .toSet()
+        }
+    val verified =
+        remember(vm.state) {
+            val entries = vm.state.optJSONObject("player")?.optJSONArray("verified")
+            (0 until (entries?.length() ?: 0)).map { entries!!.optString(it) }.toSet()
+        }
     var world by rememberSaveable { mutableIntStateOf(0) }
     val filtered = remember(courses, world) { courses.filter { Worlds.indexOf(it.string("id")) == world } }
     val total = filtered.sumOf { it.optJSONArray("modules")?.length() ?: 0 }
-    val completed = filtered.sumOf { course ->
-        val id = course.string("id")
-        (0 until (course.optJSONArray("modules")?.length() ?: 0)).count { "$id::$it" in practiced }
-    }
-    val next = filtered.firstNotNullOfOrNull { course ->
-        val modules = course.optJSONArray("modules").objects()
-        val index = modules.indices.firstOrNull { "${course.string("id")}::$it" !in practiced }
-        index?.let { modules[it].string("name") }
-    }
+    val completed =
+        filtered.sumOf { course ->
+            val id = course.string("id")
+            (0 until (course.optJSONArray("modules")?.length() ?: 0)).count { "$id::$it" in practiced }
+        }
+    val next =
+        filtered.firstNotNullOfOrNull { course ->
+            val modules = course.optJSONArray("modules").objects()
+            val index = modules.indices.firstOrNull { "${course.string("id")}::$it" !in practiced }
+            index?.let { modules[it].string("name") }
+        }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { Header("WORLD MAP", "Seven territories. One diploma.") }
-        item { androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(Worlds.names.size) { i -> FilterChip(selected = world == i, onClick = { world = i }, label = { Text(Worlds.names[i]) }) }
-        } }
+        item {
+            androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(Worlds.names.size) { i -> FilterChip(selected = world == i, onClick = { world = i }, label = { Text(Worlds.names[i]) }) }
+            }
+        }
         item { Text(Worlds.names[world], color = QuestColors.Gold, fontSize = 24.sp, fontWeight = FontWeight.Black, modifier = Modifier.semantics { heading() }.then(if (world == 6) Modifier.combinedClickable(onClick = {}, onLongClick = treasure) else Modifier)) }
         item {
             QuestCard {
                 Text("YOUR TRAIL", color = QuestColors.Gold, fontWeight = FontWeight.Black)
                 Text("$completed of $total modules practiced", color = QuestColors.Muted)
                 LinearProgressIndicator(progress = { if (total == 0) 0f else completed.toFloat() / total }, modifier = Modifier.fillMaxWidth().semantics { stateDescription = "$completed of $total modules practiced" })
-                Text(when { total == 0 -> "No lessons in this territory yet."; next != null -> "Next lesson: $next"; else -> "Territory practiced! Revisit a lesson or explore another world." }, color = QuestColors.Gold)
+                Text(
+                    when {
+                        total == 0 -> "No lessons in this territory yet."
+                        next != null -> "Next lesson: $next"
+                        else -> "Territory practiced! Revisit a lesson or explore another world."
+                    },
+                    color = QuestColors.Gold
+                )
                 Text("Practice builds your skills. School credits need separate evidence review.", color = QuestColors.Muted, fontSize = 12.sp)
             }
         }
@@ -112,29 +148,53 @@ import org.json.JSONObject
     if (vm.studyModule != null) EllieStudyDialog(vm)
 }
 
-@Composable internal fun CourseCard(vm: QuestViewModel, course: JSONObject, practiced: Set<String>, verified: Boolean) {
+@Composable internal fun CourseCard(
+    vm: QuestViewModel,
+    course: JSONObject,
+    practiced: Set<String>,
+    verified: Boolean
+) {
     val id = course.string("id")
     var expanded by rememberSaveable(id) { mutableStateOf(false) }
     val modules = course.optJSONArray("modules").objects()
     val practicedCount = modules.indices.count { "$id::$it" in practiced }
     QuestCard {
-        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).semantics { stateDescription = if (expanded) "Lessons expanded" else "Lessons collapsed" }.clickable(role = Role.Button, onClickLabel = if (expanded) "Hide lessons" else "Show lessons") { expanded = !expanded }, verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .semantics { stateDescription = if (expanded) "Lessons expanded" else "Lessons collapsed" }
+                .clickable(role = Role.Button, onClickLabel = if (expanded) "Hide lessons" else "Show lessons") { expanded = !expanded },
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             Column(Modifier.weight(1f)) {
                 Text(course.string("name"), fontWeight = FontWeight.Bold, fontSize = 17.sp)
                 Text("$id  •  ${course.optDouble("credits")} credits", color = QuestColors.Muted, fontSize = 12.sp)
                 Text("$practicedCount/${modules.size} modules practiced", color = QuestColors.Gold, fontSize = 12.sp)
             }
-            Text(if (verified) "✓ VERIFIED" else if (expanded) "CLOSE" else "OPEN", color = if(verified) Color(0xFF65D7AF) else QuestColors.BrightPurple, fontSize = 12.sp)
+            Text(
+                if (verified) {
+                    "✓ VERIFIED"
+                } else if (expanded) {
+                    "CLOSE"
+                } else {
+                    "OPEN"
+                },
+                color = if (verified) Color(0xFF65D7AF) else QuestColors.BrightPurple,
+                fontSize = 12.sp
+            )
         }
-        if(expanded) modules.forEachIndexed { index, module ->
-            HorizontalDivider(color = Color.White.copy(alpha=.1f))
-            Text("${index+1}. ${module.string("name")}", fontWeight = FontWeight.SemiBold)
-            Text(module.string("learn"), color = QuestColors.Muted, fontSize = 13.sp)
-            Text("Target: ${module.string("mastery")}", color = QuestColors.Gold, fontSize = 12.sp)
-            val done = "$id::$index" in practiced
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Button(enabled = !done && !vm.master && !vm.working, onClick = { vm.execute("practice", payload("course_id" to id, "index" to index), "Practice recorded", trackLevelUp = true) }) { Text(if(done) "✓ Practiced" else "Mark practice (+40 XP)") }
-                TextButton(enabled = !vm.master, onClick = { vm.openStudy(course, module, index) }) { Text("Ask Ellie") }
+        if (expanded) {
+            modules.forEachIndexed { index, module ->
+                HorizontalDivider(color = Color.White.copy(alpha = .1f))
+                Text("${index + 1}. ${module.string("name")}", fontWeight = FontWeight.SemiBold)
+                Text(module.string("learn"), color = QuestColors.Muted, fontSize = 13.sp)
+                Text("Target: ${module.string("mastery")}", color = QuestColors.Gold, fontSize = 12.sp)
+                val done = "$id::$index" in practiced
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Button(enabled = !done && !vm.master && !vm.working, onClick = { vm.execute("practice", payload("course_id" to id, "index" to index), "Practice recorded", trackLevelUp = true) }) { Text(if (done) "✓ Practiced" else "Mark practice (+40 XP)") }
+                    TextButton(enabled = !vm.master, onClick = { vm.openStudy(course, module, index) }) { Text("Ask Ellie") }
+                }
             }
         }
     }
@@ -199,7 +259,12 @@ import org.json.JSONObject
                 Text("Up to two rewarded focus sessions per day. Session rewards are self-reported; official school credit requires separate evidence review.", color = QuestColors.Muted, fontSize = 12.sp)
             }
         }
-        item { CasinoPortal(vm) { arcadeOpen = true; vm.refresh() } }
+        item {
+            CasinoPortal(vm) {
+                arcadeOpen = true
+                vm.refresh()
+            }
+        }
         item {
             QuestCard {
                 Text("WEEKLY MYSTERY VAULT", color = QuestColors.Gold, fontWeight = FontWeight.Black)
@@ -216,7 +281,9 @@ import org.json.JSONObject
     if (arcadeOpen) {
         androidx.compose.ui.window.Dialog(
             onDismissRequest = { arcadeOpen = false },
-            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
+            properties =
+                androidx.compose.ui.window
+                    .DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
         ) { SlotsSection(vm) { arcadeOpen = false } }
     }
 }
@@ -231,18 +298,26 @@ import org.json.JSONObject
         claims.firstOrNull { it.string("reward_id") == "birthday-wish-2026" }?.let { claim ->
             item { BirthdayWishCard(vm, claim) }
         }
-        items(rewards) { reward -> QuestCard {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) { Text(reward.string("name"), fontWeight = FontWeight.Bold); Text("${reward.int("coins")} coins", color = QuestColors.Muted) }
-                Button(enabled = !vm.master && p.int("coins") >= reward.int("coins") && !vm.working, onClick = { vm.execute("redeem",payload("id" to reward.string("id")),"Reward requested") }) { Text("Redeem") }
+        items(rewards) { reward ->
+            QuestCard {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(reward.string("name"), fontWeight = FontWeight.Bold)
+                        Text("${reward.int("coins")} coins", color = QuestColors.Muted)
+                    }
+                    Button(enabled = !vm.master && p.int("coins") >= reward.int("coins") && !vm.working, onClick = { vm.execute("redeem", payload("id" to reward.string("id")), "Reward requested") }) { Text("Redeem") }
+                }
             }
-        } }
+        }
         item { Text("REDEMPTION HISTORY", color = QuestColors.Gold, fontWeight = FontWeight.Bold) }
         items(claims.take(20)) { claim -> Text("${if (claim.string("reward_id") == "birthday-wish-2026") "Birthday wish voucher" else claim.string("reward_id")} • ${if (claim.int("fulfilled") == 1) "Fulfilled" else "Pending"}", color = QuestColors.Muted) }
     }
 }
 
-@Composable internal fun BirthdayWishCard(vm: QuestViewModel, claim: JSONObject) {
+@Composable internal fun BirthdayWishCard(
+    vm: QuestViewModel,
+    claim: JSONObject
+) {
     val saved = claim.opt("birthday_wish") as? String ?: ""
     var wish by remember(saved) { mutableStateOf(saved) }
     QuestCard {
@@ -252,7 +327,9 @@ import org.json.JSONObject
             OutlinedTextField(wish, { wish = it.take(500) }, label = { Text("What is your birthday wish?") }, modifier = Modifier.fillMaxWidth(), minLines = 2)
             Text("${wish.length}/500", color = QuestColors.Muted)
             Button(enabled = !vm.working && wish.trim().isNotEmpty() && wish.trim() != saved, onClick = { vm.saveBirthdayWish(wish.trim()) }) { Text("Save my wish") }
-        } else Text(saved.ifBlank { "Tay can choose her wish whenever she is ready." }, color = QuestColors.Gold)
+        } else {
+            Text(saved.ifBlank { "Tay can choose her wish whenever she is ready." }, color = QuestColors.Gold)
+        }
     }
 }
 
@@ -264,46 +341,72 @@ import org.json.JSONObject
     var grade by remember { mutableStateOf("") }
     var completed by remember { mutableStateOf(true) }
     var csv by remember { mutableStateOf("") }
-    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null && selectedCourse.isNotEmpty()) vm.upload(uri, selectedCourse, if (completed) "completed" else "in_progress", grade)
-    }
-    val csvLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) vm.importCsv(uri) { csv = it }
-    }
+    val launcher =
+        rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            if (uri != null && selectedCourse.isNotEmpty()) vm.upload(uri, selectedCourse, if (completed) "completed" else "in_progress", grade)
+        }
+    val csvLauncher =
+        rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            if (uri != null) vm.importCsv(uri) { csv = it }
+        }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { Header("USCI SYNC LAB", "Academic records remain unverified until reviewed.") }
-        item { QuestCard { Text("IMPORT RECORD", color = QuestColors.Gold, fontWeight = FontWeight.Black)
-            Text("Choose a school progress CSV. Imported rows are staged, not automatically approved.", color = QuestColors.Muted)
-            OutlinedButton(onClick = { csvLauncher.launch(arrayOf("text/*","text/csv","application/vnd.ms-excel")) }) { Text("Select CSV") }
-            if(csv.isNotEmpty()) { Text("CSV loaded (${csv.length} characters)", color = QuestColors.Muted)
-                Button(enabled = !vm.working, onClick = { vm.request("import/preview", payload("csv" to csv)) { result -> vm.setNotice("Matched ${result.optJSONArray("matched")?.length() ?: 0}; unknown ${result.optJSONArray("unknown")?.length() ?: 0}") } }) { Text("Preview mapping") }
-                Button(enabled = !vm.working, onClick = { vm.execute("import/stage", payload("csv" to csv), "Rows staged for review") }) { Text("Stage import") }
+        item {
+            QuestCard {
+                Text("IMPORT RECORD", color = QuestColors.Gold, fontWeight = FontWeight.Black)
+                Text("Choose a school progress CSV. Imported rows are staged, not automatically approved.", color = QuestColors.Muted)
+                OutlinedButton(onClick = { csvLauncher.launch(arrayOf("text/*", "text/csv", "application/vnd.ms-excel")) }) { Text("Select CSV") }
+                if (csv.isNotEmpty()) {
+                    Text("CSV loaded (${csv.length} characters)", color = QuestColors.Muted)
+                    Button(enabled = !vm.working, onClick = { vm.request("import/preview", payload("csv" to csv)) { result -> vm.setNotice("Matched ${result.optJSONArray("matched")?.length() ?: 0}; unknown ${result.optJSONArray("unknown")?.length() ?: 0}") } }) { Text("Preview mapping") }
+                    Button(enabled = !vm.working, onClick = { vm.execute("import/stage", payload("csv" to csv), "Rows staged for review") }) { Text("Stage import") }
+                }
             }
-        } }
-        item { QuestCard { Text("UPLOAD OFFICIAL EVIDENCE", color = QuestColors.Gold, fontWeight = FontWeight.Black)
-            Text("Select the course and attach an actual school screenshot or PDF. Do not include unrelated personal information.", color = QuestColors.Muted)
-            var dropdown by remember { mutableStateOf(false) }
-            Box { OutlinedButton(onClick = { dropdown = true }) { Text(courses.firstOrNull { it.string("id") == selectedCourse }?.string("name") ?: "Choose course") }
-                DropdownMenu(expanded = dropdown, onDismissRequest = { dropdown = false }) { courses.forEach { course -> DropdownMenuItem(text = { Text(course.string("name")) }, onClick = { selectedCourse=course.string("id"); dropdown=false }) } }
+        }
+        item {
+            QuestCard {
+                Text("UPLOAD OFFICIAL EVIDENCE", color = QuestColors.Gold, fontWeight = FontWeight.Black)
+                Text("Select the course and attach an actual school screenshot or PDF. Do not include unrelated personal information.", color = QuestColors.Muted)
+                var dropdown by remember { mutableStateOf(false) }
+                Box {
+                    OutlinedButton(onClick = { dropdown = true }) { Text(courses.firstOrNull { it.string("id") == selectedCourse }?.string("name") ?: "Choose course") }
+                    DropdownMenu(expanded = dropdown, onDismissRequest = { dropdown = false }) {
+                        courses.forEach { course ->
+                            DropdownMenuItem(text = { Text(course.string("name")) }, onClick = {
+                                selectedCourse = course.string("id")
+                                dropdown = false
+                            })
+                        }
+                    }
+                }
+                OutlinedTextField(grade, { grade = it }, label = { Text("Grade, if available") })
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(completed, { completed = it })
+                    Text("Course completed")
+                }
+                Button(enabled = selectedCourse.isNotEmpty() && !vm.working, onClick = { launcher.launch(arrayOf("image/png", "image/jpeg", "application/pdf")) }) { Text("Attach proof for review") }
             }
-            OutlinedTextField(grade, { grade = it }, label = { Text("Grade, if available") })
-            Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(completed, { completed = it }); Text("Course completed") }
-            Button(enabled = selectedCourse.isNotEmpty() && !vm.working, onClick = { launcher.launch(arrayOf("image/png","image/jpeg","application/pdf")) }) { Text("Attach proof for review") }
-        } }
+        }
         item { Text("EVIDENCE HISTORY", color = QuestColors.Gold, fontWeight = FontWeight.Bold) }
-        items(evidence.take(40)) { e -> QuestCard { Text("${e.string("course_id")} • ${e.string("status")}")
-            Text("${e.string("state")}  •  ${e.string("source")}", color = QuestColors.Muted) } }
+        items(evidence.take(40)) { e ->
+            QuestCard {
+                Text("${e.string("course_id")} • ${e.string("status")}")
+                Text("${e.string("state")}  •  ${e.string("source")}", color = QuestColors.Muted)
+            }
+        }
         item { Text("STUDY NOTES", color = QuestColors.Gold, fontWeight = FontWeight.Bold) }
         if (notes.isEmpty()) item { Text("Saved Ellie notes will appear here.", color = QuestColors.Muted) }
-        items(notes.take(20)) { note -> QuestCard {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("${note.string("course_id")} • ${note.string("module_name")}", fontWeight = FontWeight.SemiBold)
-                    Text("${note.string("mode").uppercase()} • ${note.string("prompt")}", color = QuestColors.Muted, fontSize = 12.sp)
-                    Text(note.string("response").take(220), color = QuestColors.Cream, fontSize = 13.sp, maxLines = 4)
+        items(notes.take(20)) { note ->
+            QuestCard {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("${note.string("course_id")} • ${note.string("module_name")}", fontWeight = FontWeight.SemiBold)
+                        Text("${note.string("mode").uppercase()} • ${note.string("prompt")}", color = QuestColors.Muted, fontSize = 12.sp)
+                        Text(note.string("response").take(220), color = QuestColors.Cream, fontSize = 13.sp, maxLines = 4)
+                    }
+                    TextButton(enabled = !vm.working, onClick = { vm.deleteStudyNote(note.string("id")) }) { Text("Delete") }
                 }
-                TextButton(enabled = !vm.working, onClick = { vm.deleteStudyNote(note.string("id")) }) { Text("Delete") }
             }
-        } }
+        }
     }
 }

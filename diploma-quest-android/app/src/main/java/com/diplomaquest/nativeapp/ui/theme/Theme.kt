@@ -62,49 +62,54 @@ object QuestColors {
     val ArcadeWarning = Color(0xFFFFB199)
 }
 
-val PixelFontFamily = FontFamily(
-    Font(R.font.press_start_2p, FontWeight.Normal)
-)
+val PixelFontFamily =
+    FontFamily(
+        Font(R.font.press_start_2p, FontWeight.Normal)
+    )
 
-val BodyFontFamily = FontFamily(
-    Font(R.font.pixelify_sans, FontWeight.Normal)
-)
+val BodyFontFamily =
+    FontFamily(
+        Font(R.font.pixelify_sans, FontWeight.Normal)
+    )
 
-private val QuestColorScheme = darkColorScheme(
-    primary = QuestColors.BrightPurple,
-    onPrimary = QuestColors.InkBg,
-    secondary = QuestColors.Gold,
-    onSecondary = QuestColors.InkBg,
-    tertiary = QuestColors.Mint,
-    onTertiary = QuestColors.InkBg,
-    background = QuestColors.InkBg,
-    onBackground = QuestColors.Cream,
-    surface = QuestColors.Panel,
-    onSurface = QuestColors.Cream,
-    surfaceVariant = QuestColors.HeroPanel,
-    onSurfaceVariant = QuestColors.Muted,
-    outline = QuestColors.GoldDeep,
-    error = QuestColors.ErrorRose
-)
+private val QuestColorScheme =
+    darkColorScheme(
+        primary = QuestColors.BrightPurple,
+        onPrimary = QuestColors.InkBg,
+        secondary = QuestColors.Gold,
+        onSecondary = QuestColors.InkBg,
+        tertiary = QuestColors.Mint,
+        onTertiary = QuestColors.InkBg,
+        background = QuestColors.InkBg,
+        onBackground = QuestColors.Cream,
+        surface = QuestColors.Panel,
+        onSurface = QuestColors.Cream,
+        surfaceVariant = QuestColors.HeroPanel,
+        onSurfaceVariant = QuestColors.Muted,
+        outline = QuestColors.GoldDeep,
+        error = QuestColors.ErrorRose
+    )
 
-private val QuestTypography = Typography(
-    displaySmall = TextStyle(fontFamily = PixelFontFamily, fontSize = 20.sp, lineHeight = 28.sp),
-    headlineSmall = TextStyle(fontFamily = PixelFontFamily, fontSize = 15.sp, lineHeight = 22.sp),
-    titleLarge = TextStyle(fontFamily = BodyFontFamily, fontWeight = FontWeight.Bold, fontSize = 22.sp, lineHeight = 28.sp),
-    titleMedium = TextStyle(fontFamily = BodyFontFamily, fontWeight = FontWeight.Bold, fontSize = 18.sp, lineHeight = 24.sp),
-    bodyLarge = TextStyle(fontFamily = BodyFontFamily, fontSize = 16.sp, lineHeight = 22.sp),
-    bodyMedium = TextStyle(fontFamily = BodyFontFamily, fontSize = 14.sp, lineHeight = 20.sp),
-    labelLarge = TextStyle(fontFamily = BodyFontFamily, fontWeight = FontWeight.Bold, fontSize = 14.sp),
-    labelSmall = TextStyle(fontFamily = PixelFontFamily, fontSize = 9.sp, lineHeight = 14.sp)
-)
+private val QuestTypography =
+    Typography(
+        displaySmall = TextStyle(fontFamily = PixelFontFamily, fontSize = 20.sp, lineHeight = 28.sp),
+        headlineSmall = TextStyle(fontFamily = PixelFontFamily, fontSize = 15.sp, lineHeight = 22.sp),
+        titleLarge = TextStyle(fontFamily = BodyFontFamily, fontWeight = FontWeight.Bold, fontSize = 22.sp, lineHeight = 28.sp),
+        titleMedium = TextStyle(fontFamily = BodyFontFamily, fontWeight = FontWeight.Bold, fontSize = 18.sp, lineHeight = 24.sp),
+        bodyLarge = TextStyle(fontFamily = BodyFontFamily, fontSize = 16.sp, lineHeight = 22.sp),
+        bodyMedium = TextStyle(fontFamily = BodyFontFamily, fontSize = 14.sp, lineHeight = 20.sp),
+        labelLarge = TextStyle(fontFamily = BodyFontFamily, fontWeight = FontWeight.Bold, fontSize = 14.sp),
+        labelSmall = TextStyle(fontFamily = PixelFontFamily, fontSize = 9.sp, lineHeight = 14.sp)
+    )
 
-private val QuestShapes = Shapes(
-    extraSmall = RoundedCornerShape(4.dp),
-    small = RoundedCornerShape(4.dp),
-    medium = RoundedCornerShape(4.dp),
-    large = RoundedCornerShape(4.dp),
-    extraLarge = RoundedCornerShape(4.dp)
-)
+private val QuestShapes =
+    Shapes(
+        extraSmall = RoundedCornerShape(4.dp),
+        small = RoundedCornerShape(4.dp),
+        medium = RoundedCornerShape(4.dp),
+        large = RoundedCornerShape(4.dp),
+        extraLarge = RoundedCornerShape(4.dp)
+    )
 
 @Composable
 fun DiplomaQuestTheme(content: @Composable () -> Unit) {
@@ -119,43 +124,50 @@ fun EllieMascot(
     motionEnabled: Boolean = true
 ) {
     val targetScale = if (mood == "celebrate") 1.08f else 1f
-    val targetRotation = when (mood) {
-        "guide" -> 1.5f
-        "thinking" -> -2f
-        "celebrate" -> 5f
-        "encourage" -> -1f
-        else -> 0f
-    }
+    val targetRotation =
+        when (mood) {
+            "guide" -> 1.5f
+            "thinking" -> -2f
+            "celebrate" -> 5f
+            "encourage" -> -1f
+            else -> 0f
+        }
     val scale by animateFloatAsState(targetValue = if (motionEnabled) targetScale else 1f, animationSpec = tween(if (motionEnabled) 520 else 0), label = "ellie-scale")
     val rotation by animateFloatAsState(targetValue = if (motionEnabled) targetRotation else 0f, animationSpec = tween(if (motionEnabled) 520 else 0), label = "ellie-rotation")
     Image(
-        painter = painterResource(
-            when (mood) {
-                "guide" -> R.drawable.ellie_guide
-                "thinking" -> R.drawable.ellie_thinking
-                "celebrate" -> R.drawable.ellie_celebrate
-                "encourage" -> R.drawable.ellie_encourage
-                "master" -> R.drawable.ellie_master
-                else -> R.drawable.ellie_welcome
-            }
-        ),
+        painter =
+            painterResource(
+                when (mood) {
+                    "guide" -> R.drawable.ellie_guide
+                    "thinking" -> R.drawable.ellie_thinking
+                    "celebrate" -> R.drawable.ellie_celebrate
+                    "encourage" -> R.drawable.ellie_encourage
+                    "master" -> R.drawable.ellie_master
+                    else -> R.drawable.ellie_welcome
+                }
+            ),
         contentDescription = contentDescription,
-        modifier = modifier.graphicsLayer {
-            scaleX = scale
-            scaleY = scale
-            rotationZ = rotation
-        }
+        modifier =
+            modifier.graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+                rotationZ = rotation
+            }
     )
 }
 
 @Composable
-fun Header(title: String, sub: String) {
+fun Header(
+    title: String,
+    sub: String
+) {
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(QuestColors.HeroPanel, RoundedCornerShape(4.dp))
-            .border(3.dp, QuestColors.GoldBorder, RoundedCornerShape(4.dp))
-            .padding(horizontal = 15.dp, vertical = 11.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .background(QuestColors.HeroPanel, RoundedCornerShape(4.dp))
+                .border(3.dp, QuestColors.GoldBorder, RoundedCornerShape(4.dp))
+                .padding(horizontal = 15.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
@@ -178,13 +190,14 @@ fun Header(title: String, sub: String) {
             Text(sub, color = QuestColors.Subtitle, fontSize = 14.sp, lineHeight = 19.sp)
         }
         EllieMascot(
-            mood = when (title.uppercase()) {
-                "COMMAND CENTER" -> "welcome"
-                "WORLD MAP" -> "thinking"
-                "QUEST BOARD" -> "guide"
-                "GAME MASTER" -> "master"
-                else -> "encourage"
-            },
+            mood =
+                when (title.uppercase()) {
+                    "COMMAND CENTER" -> "welcome"
+                    "WORLD MAP" -> "thinking"
+                    "QUEST BOARD" -> "guide"
+                    "GAME MASTER" -> "master"
+                    else -> "encourage"
+                },
             contentDescription = "Ellie the elephant, your quest guide",
             modifier = Modifier.size(82.dp)
         )
@@ -192,7 +205,10 @@ fun Header(title: String, sub: String) {
 }
 
 @Composable
-fun QuestCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+fun QuestCard(
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit
+) {
     Surface(
         color = QuestColors.Panel,
         shape = RoundedCornerShape(4.dp),
@@ -203,7 +219,11 @@ fun QuestCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.()
 }
 
 @Composable
-fun StatCard(label: String, value: String, sub: String) {
+fun StatCard(
+    label: String,
+    value: String,
+    sub: String
+) {
     Surface(
         color = QuestColors.Panel,
         shape = RoundedCornerShape(4.dp),
@@ -218,7 +238,11 @@ fun StatCard(label: String, value: String, sub: String) {
 }
 
 @Composable
-fun EllieClues(hints: JSONArray, index: Int, next: () -> Unit) {
+fun EllieClues(
+    hints: JSONArray,
+    index: Int,
+    next: () -> Unit
+) {
     QuestCard {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             EllieMascot("thinking", Modifier.size(60.dp), "Ellie has a thought for you")

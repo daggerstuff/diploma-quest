@@ -26,6 +26,7 @@ Primary native client: single-activity Jetpack Compose, no WebView, speaking to 
 | Instrumentation tests | `app/src/androidTest/java/com/diplomaquest/nativeapp/` | 6 classes; JVM unit tests live in `app/src/test/` |
 
 ## CONVENTIONS
+- Kotlin is linted with ktlint 1.8.0 (`.editorconfig` in this directory; run `ktlint "app/src/**/*.kt"` from here, or rely on `.github/workflows/native-lint.yml`). Compose wildcard imports and PascalCase composables are intentionally allowed; run `ktlint --format` before committing.
 - Main content consumes safe system-bar/cutout insets; preserve reachable header controls under edge-to-edge rendering.
 - All emulator checks must pass `scripts/verify_connected_tests.py`: every expected unique test, no failures/errors/skips, no stale reports.
 - One activity, `when (tab)` string routing across `PlayerScreens`, `MasterScreen` and `AuthAndConfigScreens`. No Navigation library, Fragments, or XML layouts.

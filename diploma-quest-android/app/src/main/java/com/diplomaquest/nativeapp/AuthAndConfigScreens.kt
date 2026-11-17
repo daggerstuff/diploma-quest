@@ -34,7 +34,10 @@ import com.diplomaquest.nativeapp.ui.theme.StatCard
 import kotlinx.coroutines.delay
 import org.json.JSONObject
 
-@Composable internal fun Configure(vm: QuestViewModel, enableUpdates: () -> Unit) {
+@Composable internal fun Configure(
+    vm: QuestViewModel,
+    enableUpdates: () -> Unit
+) {
     var url by remember { mutableStateOf(vm.api.baseUrl) }
     LazyColumn(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         item { Header("CONNECT TO QUEST SERVER", "Enter the HTTPS address for your shared web + iOS + Android server.") }
@@ -53,18 +56,51 @@ import org.json.JSONObject
     var invite by remember { mutableStateOf("") }
     var nickname by remember { mutableStateOf("") }
     var register by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(
+        Modifier
+            .fillMaxSize()
+            .imePadding()
+            .verticalScroll(rememberScrollState())
+            .padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
         Header(if (vm.initialized) "ENTER THE GUILD" else "CREATE GAME MASTER", "Your progress and rewards live on the shared server.")
         OutlinedTextField(username, { username = it }, label = { Text("Username") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-        OutlinedTextField(password, { password = it }, label = { Text("Password (12+ characters)") }, modifier = Modifier.fillMaxWidth(), singleLine = true, visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation())
+        OutlinedTextField(
+            password,
+            { password = it },
+            label = { Text("Password (12+ characters)") },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            visualTransformation =
+                androidx.compose.ui.text.input
+                    .PasswordVisualTransformation()
+        )
         if (register && vm.initialized) {
             OutlinedTextField(nickname, { nickname = it }, label = { Text("Player nickname") }, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(invite, { invite = it }, label = { Text("Invitation code") }, modifier = Modifier.fillMaxWidth())
         }
         Button(onClick = {
-            val path = if (!vm.initialized) "setup" else if (register) "register" else "login"
+            val path =
+                if (!vm.initialized) {
+                    "setup"
+                } else if (register) {
+                    "register"
+                } else {
+                    "login"
+                }
             vm.execute(path, payload("username" to username, "password" to password, "name" to nickname, "invite" to invite), "Signed in")
-        }, modifier = Modifier.fillMaxWidth()) { Text(if (!vm.initialized) "Create Game Master" else if (register) "Join game" else "Sign in") }
+        }, modifier = Modifier.fillMaxWidth()) {
+            Text(
+                if (!vm.initialized) {
+                    "Create Game Master"
+                } else if (register) {
+                    "Join game"
+                } else {
+                    "Sign in"
+                }
+            )
+        }
         if (vm.initialized) TextButton(onClick = { register = !register }) { Text(if (register) "Already have an account? Sign in" else "Have an invitation? Register") }
     }
 }

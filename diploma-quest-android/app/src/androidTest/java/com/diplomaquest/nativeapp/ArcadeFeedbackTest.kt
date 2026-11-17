@@ -6,21 +6,24 @@ import android.media.AudioManager
 import android.os.SystemClock
 import android.view.HapticFeedbackConstants
 import android.view.View
-import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.core.app.ActivityScenario
+import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withContext
 
 @RunWith(AndroidJUnit4::class)
 class ArcadeFeedbackTest {
-    private class FeedbackView(context: Context) : View(context) {
+    private class FeedbackView(
+        context: Context
+    ) : View(context) {
         val effects = mutableListOf<Int>()
+
         override fun performHapticFeedback(feedbackConstant: Int): Boolean {
             effects.add(feedbackConstant)
             return true
@@ -35,7 +38,12 @@ class ArcadeFeedbackTest {
         assertTrue("Test device must have media volume", audio.getStreamVolume(AudioManager.STREAM_MUSIC) > 0)
         lateinit var feedback: ArcadeFeedback
         val activity = ActivityScenario.launch(MainActivity::class.java)
-        activity.onActivity { feedback = ArcadeFeedback(it.window.decorView); feedback.update(true, false, true); feedback.setResumed(true) }
+        activity.onActivity {
+            feedback = ArcadeFeedback(it.window.decorView)
+            feedback.update(true, false, true)
+            feedback.setResumed(true)
+        }
+
         fun play(cue: ArcadeCue): Int {
             var stream = 0
             instrumentation.runOnMainSync { stream = feedback.play(cue) }
@@ -57,7 +65,10 @@ class ArcadeFeedbackTest {
             assertTrue("Unmuting must permit a fresh native cue", play(ArcadeCue.JACKPOT) > 0)
             instrumentation.runOnMainSync { feedback.setResumed(false) }
             assertEquals("Background cue must not start native audio", 0, play(ArcadeCue.DIG))
-            instrumentation.runOnMainSync { feedback.setResumed(true); feedback.update(true, false, false) }
+            instrumentation.runOnMainSync {
+                feedback.setResumed(true)
+                feedback.update(true, false, false)
+            }
             assertEquals("Hidden arcade must not start native audio", 0, play(ArcadeCue.DIG))
             instrumentation.runOnMainSync { feedback.update(true, false, true) }
             assertTrue("Foreground arcade must accept a fresh dig cue", play(ArcadeCue.DIG) > 0)
@@ -73,10 +84,16 @@ class ArcadeFeedbackTest {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         instrumentation.runOnMainSync {
             val context = instrumentation.targetContext
-            assertEquals("Device must permit haptics", AudioManager.RINGER_MODE_NORMAL,
-                context.getSystemService(AudioManager::class.java).ringerMode)
-            assertEquals("Device must permit feedback", NotificationManager.INTERRUPTION_FILTER_ALL,
-                context.getSystemService(NotificationManager::class.java).currentInterruptionFilter)
+            assertEquals(
+                "Device must permit haptics",
+                AudioManager.RINGER_MODE_NORMAL,
+                context.getSystemService(AudioManager::class.java).ringerMode
+            )
+            assertEquals(
+                "Device must permit feedback",
+                NotificationManager.INTERRUPTION_FILTER_ALL,
+                context.getSystemService(NotificationManager::class.java).currentInterruptionFilter
+            )
             val view = FeedbackView(context)
             val feedback = ArcadeFeedback(view)
             try {

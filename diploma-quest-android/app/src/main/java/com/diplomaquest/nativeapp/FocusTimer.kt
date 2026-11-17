@@ -69,12 +69,21 @@ object FocusTimerCalculator {
         return "%02d:%02d".format(minutes, seconds)
     }
 
-    fun computeElapsedMs(accumulatedMs: Long, segmentStartMs: Long?, nowMs: Long): Long {
+    fun computeElapsedMs(
+        accumulatedMs: Long,
+        segmentStartMs: Long?,
+        nowMs: Long
+    ): Long {
         val runningDelta = if (segmentStartMs != null) (nowMs - segmentStartMs).coerceAtLeast(0L) else 0L
         return accumulatedMs.coerceAtLeast(0L) + runningDelta
     }
 
-    fun computeRemainingMs(totalDurationMs: Long, accumulatedMs: Long, segmentStartMs: Long?, nowMs: Long): Long {
+    fun computeRemainingMs(
+        totalDurationMs: Long,
+        accumulatedMs: Long,
+        segmentStartMs: Long?,
+        nowMs: Long
+    ): Long {
         val elapsed = computeElapsedMs(accumulatedMs, segmentStartMs, nowMs)
         return (totalDurationMs.coerceAtLeast(0L) - elapsed).coerceAtLeast(0L)
     }

@@ -63,30 +63,45 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 @Composable
-fun StudyStreakCard(streak: JSONObject, modifier: Modifier = Modifier) {
+fun StudyStreakCard(
+    streak: JSONObject,
+    modifier: Modifier = Modifier
+) {
     val current = streak.optInt("current", 0).toLong()
     val best = streak.optInt("best", 0).toLong()
     val studiedToday = streak.optBoolean("studiedToday", false)
     val atRisk = streak.optBoolean("streakAtRisk", false)
-    val accent = when {
-        studiedToday -> QuestColors.Mint
-        atRisk -> QuestColors.Gold
-        else -> QuestColors.Muted
-    }
-    val status = when {
-        studiedToday -> "STUDIED TODAY"
-        atRisk -> "KEEP IT ALIVE"
-        else -> "START TODAY"
-    }
-    val cycleDayCount = when {
-        current <= 0L -> 0
-        current % 7L == 0L -> 7
-        else -> (current % 7L).toInt()
-    }
-    val accessibility = buildString {
-        append("$current day study streak. Best streak $best days. ")
-        append(if (studiedToday) "Completed for today." else if (atRisk) "Study today to extend your streak." else "Complete a study activity to start a new streak.")
-    }
+    val accent =
+        when {
+            studiedToday -> QuestColors.Mint
+            atRisk -> QuestColors.Gold
+            else -> QuestColors.Muted
+        }
+    val status =
+        when {
+            studiedToday -> "STUDIED TODAY"
+            atRisk -> "KEEP IT ALIVE"
+            else -> "START TODAY"
+        }
+    val cycleDayCount =
+        when {
+            current <= 0L -> 0
+            current % 7L == 0L -> 7
+            else -> (current % 7L).toInt()
+        }
+    val accessibility =
+        buildString {
+            append("$current day study streak. Best streak $best days. ")
+            append(
+                if (studiedToday) {
+                    "Completed for today."
+                } else if (atRisk) {
+                    "Study today to extend your streak."
+                } else {
+                    "Complete a study activity to start a new streak."
+                }
+            )
+        }
     QuestCard(modifier = modifier.semantics { stateDescription = accessibility }) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -111,7 +126,9 @@ fun StudyStreakCard(streak: JSONObject, modifier: Modifier = Modifier) {
             for (day in 1..7) {
                 val filled = day <= cycleDayCount
                 Box(
-                    Modifier.weight(1f).height(18.dp)
+                    Modifier
+                        .weight(1f)
+                        .height(18.dp)
                         .background(if (filled) accent else QuestColors.InkDeep, RoundedCornerShape(2.dp))
                         .border(1.5.dp, if (filled) QuestColors.Cream else QuestColors.GoldDeep, RoundedCornerShape(2.dp)),
                     contentAlignment = Alignment.Center
@@ -144,17 +161,19 @@ fun CharacterXpBar(
     val segments = CharacterProgression.computeBarSegments(characterState, latestSessionXp)
     val animatedBase by animateFloatAsState(segments.baseFraction, animationSpec = spring(stiffness = Spring.StiffnessMediumLow), label = "xp-base-fill")
     val animatedTotal by animateFloatAsState(segments.totalFraction, animationSpec = spring(stiffness = Spring.StiffnessMediumLow), label = "xp-total-fill")
-    val sessionLabel = when (latestActivity?.optString("kind").orEmpty()) {
-        "focus" -> "Study session"
-        "module" -> "Module practice"
-        "weekly" -> "Mystery vault"
-        "course" -> "Course credit"
-        else -> "Study progress"
-    }
-    val accessibility = buildString {
-        append("Level ${characterState.level} ${characterState.rankTitle}. ")
-        append("${characterState.xpIntoLevel} of ${characterState.xpRequiredForNextLevel} XP toward level ${characterState.level + 1}.")
-    }
+    val sessionLabel =
+        when (latestActivity?.optString("kind").orEmpty()) {
+            "focus" -> "Study session"
+            "module" -> "Module practice"
+            "weekly" -> "Mystery vault"
+            "course" -> "Course credit"
+            else -> "Study progress"
+        }
+    val accessibility =
+        buildString {
+            append("Level ${characterState.level} ${characterState.rankTitle}. ")
+            append("${characterState.xpIntoLevel} of ${characterState.xpRequiredForNextLevel} XP toward level ${characterState.level + 1}.")
+        }
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -180,7 +199,11 @@ fun CharacterXpBar(
             }
         }
         Box(
-            Modifier.fillMaxWidth().height(22.dp).border(2.dp, QuestColors.GoldBorder, RoundedCornerShape(3.dp)).semantics { stateDescription = accessibility },
+            Modifier
+                .fillMaxWidth()
+                .height(22.dp)
+                .border(2.dp, QuestColors.GoldBorder, RoundedCornerShape(3.dp))
+                .semantics { stateDescription = accessibility },
             contentAlignment = Alignment.Center
         ) {
             Canvas(Modifier.fillMaxSize()) {
@@ -189,17 +212,41 @@ fun CharacterXpBar(
                 val baseWidth = (barWidth * animatedBase).coerceIn(0f, barWidth)
                 val totalWidth = (barWidth * animatedTotal).coerceIn(baseWidth, barWidth)
                 if (baseWidth > 0f) {
-                    drawRect(QuestColors.Gold, androidx.compose.ui.geometry.Offset.Zero, androidx.compose.ui.geometry.Size(baseWidth, barHeight))
+                    drawRect(
+                        QuestColors.Gold,
+                        androidx.compose.ui.geometry.Offset.Zero,
+                        androidx.compose.ui.geometry
+                            .Size(baseWidth, barHeight)
+                    )
                 }
                 if (totalWidth > baseWidth) {
-                    drawRect(QuestColors.Mint, androidx.compose.ui.geometry.Offset(baseWidth, 0f), androidx.compose.ui.geometry.Size(totalWidth - baseWidth, barHeight))
+                    drawRect(
+                        QuestColors.Mint,
+                        androidx.compose.ui.geometry
+                            .Offset(baseWidth, 0f),
+                        androidx.compose.ui.geometry
+                            .Size(totalWidth - baseWidth, barHeight)
+                    )
                 }
                 if (totalWidth > 0f) {
-                    drawRect(androidx.compose.ui.graphics.Color.White.copy(alpha = 0.22f), androidx.compose.ui.geometry.Offset.Zero, androidx.compose.ui.geometry.Size(totalWidth, barHeight * 0.22f))
+                    drawRect(
+                        androidx.compose.ui.graphics.Color.White
+                            .copy(alpha = 0.22f),
+                        androidx.compose.ui.geometry.Offset.Zero,
+                        androidx.compose.ui.geometry
+                            .Size(totalWidth, barHeight * 0.22f)
+                    )
                 }
                 for (i in 1 until 10) {
                     val x = barWidth * (i / 10f)
-                    drawLine(QuestColors.InkBg.copy(alpha = 0.65f), androidx.compose.ui.geometry.Offset(x, 0f), androidx.compose.ui.geometry.Offset(x, barHeight), strokeWidth = 2.dp.toPx())
+                    drawLine(
+                        QuestColors.InkBg.copy(alpha = 0.65f),
+                        androidx.compose.ui.geometry
+                            .Offset(x, 0f),
+                        androidx.compose.ui.geometry
+                            .Offset(x, barHeight),
+                        strokeWidth = 2.dp.toPx()
+                    )
                 }
             }
             Text(
@@ -227,7 +274,11 @@ fun CharacterXpBar(
 }
 
 @Composable
-fun LevelUpDialog(outcome: StudySessionOutcome, streak: JSONObject?, onDismiss: () -> Unit) {
+fun LevelUpDialog(
+    outcome: StudySessionOutcome,
+    streak: JSONObject?,
+    onDismiss: () -> Unit
+) {
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = QuestColors.HeroPanel,
@@ -287,23 +338,27 @@ fun FocusTimerCard(
 ) {
     var courseDropdownOpen by remember { mutableStateOf(false) }
     val animatedSweep by animateFloatAsState(state.progressFraction, animationSpec = spring(stiffness = Spring.StiffnessLow), label = "focus-dial")
-    val phaseBadge = when (state.phase) {
-        FocusPhase.IDLE -> "READY"
-        FocusPhase.FOCUS_RUNNING -> "FOCUSING"
-        FocusPhase.FOCUS_PAUSED -> "PAUSED"
-        FocusPhase.SAVING -> "SAVING"
-        FocusPhase.BREAK_RUNNING -> "SHORT BREAK"
-        FocusPhase.BREAK_PAUSED -> "BREAK PAUSED"
-    }
-    val dialColor = when {
-        state.isBreakActive -> QuestColors.Mint
-        state.phase == FocusPhase.SAVING -> QuestColors.Sky
-        state.isFocusActive -> QuestColors.Gold
-        else -> QuestColors.BrightPurple
-    }
-    val selectedCourseLabel = courses.firstOrNull { it.string("id") == state.selectedCourseId }
-        ?.let { "${it.string("id")} · ${it.string("name")}" }
-        ?: "General study session"
+    val phaseBadge =
+        when (state.phase) {
+            FocusPhase.IDLE -> "READY"
+            FocusPhase.FOCUS_RUNNING -> "FOCUSING"
+            FocusPhase.FOCUS_PAUSED -> "PAUSED"
+            FocusPhase.SAVING -> "SAVING"
+            FocusPhase.BREAK_RUNNING -> "SHORT BREAK"
+            FocusPhase.BREAK_PAUSED -> "BREAK PAUSED"
+        }
+    val dialColor =
+        when {
+            state.isBreakActive -> QuestColors.Mint
+            state.phase == FocusPhase.SAVING -> QuestColors.Sky
+            state.isFocusActive -> QuestColors.Gold
+            else -> QuestColors.BrightPurple
+        }
+    val selectedCourseLabel =
+        courses
+            .firstOrNull { it.string("id") == state.selectedCourseId }
+            ?.let { "${it.string("id")} · ${it.string("name")}" }
+            ?: "General study session"
 
     QuestCard(modifier = modifier.testTag("focus_timer_card")) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
@@ -332,11 +387,17 @@ fun FocusTimerCard(
                     Text("Course tag: $selectedCourseLabel", maxLines = 1)
                 }
                 DropdownMenu(expanded = courseDropdownOpen, onDismissRequest = { courseDropdownOpen = false }) {
-                    DropdownMenuItem(text = { Text("General study session") }, onClick = { onSelectCourse(""); courseDropdownOpen = false })
+                    DropdownMenuItem(text = { Text("General study session") }, onClick = {
+                        onSelectCourse("")
+                        courseDropdownOpen = false
+                    })
                     courses.forEach { course ->
                         DropdownMenuItem(
                             text = { Text("${course.string("id")} · ${course.string("name")}") },
-                            onClick = { onSelectCourse(course.string("id")); courseDropdownOpen = false }
+                            onClick = {
+                                onSelectCourse(course.string("id"))
+                                courseDropdownOpen = false
+                            }
                         )
                     }
                 }
@@ -385,42 +446,53 @@ fun FocusTimerCard(
             }
         }
         when (state.phase) {
-            FocusPhase.IDLE -> Button(
-                enabled = !working,
-                onClick = onStartFocus,
-                colors = ButtonDefaults.buttonColors(containerColor = QuestColors.Gold, contentColor = QuestColors.InkDeep),
-                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("start_focus_button")
-            ) {
-                Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
-                Text("Start ${state.preset.minutes}m focus", fontFamily = PixelFontFamily, fontSize = 10.sp)
-            }
-            FocusPhase.FOCUS_RUNNING, FocusPhase.BREAK_RUNNING -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = onPause, modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("pause_focus_button")) {
-                    Icon(Icons.Default.Pause, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Pause")
-                }
-                OutlinedButton(onClick = if (state.isBreakActive) onSkipBreak else onReset, modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("cancel_focus_button")) {
-                    Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(if (state.isBreakActive) "Skip break" else "Reset")
-                }
-            }
-            FocusPhase.FOCUS_PAUSED, FocusPhase.BREAK_PAUSED -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = onResume, modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("resume_focus_button")) {
+            FocusPhase.IDLE -> {
+                Button(
+                    enabled = !working,
+                    onClick = onStartFocus,
+                    colors = ButtonDefaults.buttonColors(containerColor = QuestColors.Gold, contentColor = QuestColors.InkDeep),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("start_focus_button")
+                ) {
                     Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Resume")
-                }
-                OutlinedButton(onClick = if (state.isBreakActive) onSkipBreak else onReset, modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("cancel_focus_button")) {
-                    Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(if (state.isBreakActive) "Skip break" else "Reset")
+                    Text("Start ${state.preset.minutes}m focus", fontFamily = PixelFontFamily, fontSize = 10.sp)
                 }
             }
-            FocusPhase.SAVING -> TextButton(enabled = false, onClick = {}, modifier = Modifier.fillMaxWidth()) {
-                Text("Saving your study session to the server...")
+
+            FocusPhase.FOCUS_RUNNING, FocusPhase.BREAK_RUNNING -> {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = onPause, modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("pause_focus_button")) {
+                        Icon(Icons.Default.Pause, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Pause")
+                    }
+                    OutlinedButton(onClick = if (state.isBreakActive) onSkipBreak else onReset, modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("cancel_focus_button")) {
+                        Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(if (state.isBreakActive) "Skip break" else "Reset")
+                    }
+                }
+            }
+
+            FocusPhase.FOCUS_PAUSED, FocusPhase.BREAK_PAUSED -> {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = onResume, modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("resume_focus_button")) {
+                        Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Resume")
+                    }
+                    OutlinedButton(onClick = if (state.isBreakActive) onSkipBreak else onReset, modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("cancel_focus_button")) {
+                        Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(if (state.isBreakActive) "Skip break" else "Reset")
+                    }
+                }
+            }
+
+            FocusPhase.SAVING -> {
+                TextButton(enabled = false, onClick = {}, modifier = Modifier.fillMaxWidth()) {
+                    Text("Saving your study session to the server...")
+                }
             }
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {

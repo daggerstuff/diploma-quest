@@ -10,27 +10,37 @@ internal enum class ArcadeCue { SPIN, REEL_STOP, COINS, JACKPOT, HIT, DESTROY, D
 
 internal object ArcadeSynth {
     const val SAMPLE_RATE = 22_050
-    private data class Note(val hz: Double, val endHz: Double = hz, val seconds: Double = 0.085)
+
+    private data class Note(
+        val hz: Double,
+        val endHz: Double = hz,
+        val seconds: Double = 0.085
+    )
 
     fun wav(cue: ArcadeCue): ByteArray {
-        val notes = when (cue) {
-            ArcadeCue.SPIN -> listOf(Note(330.0), Note(440.0), Note(660.0))
-            ArcadeCue.REEL_STOP -> listOf(Note(660.0, 440.0, 0.055))
-            ArcadeCue.COINS -> listOf(Note(880.0), Note(1174.66), Note(1567.98))
-            ArcadeCue.JACKPOT -> listOf(Note(523.25), Note(659.25), Note(783.99), Note(1046.5, seconds = 0.18))
-            ArcadeCue.HIT -> listOf(Note(180.0, 55.0, 0.16))
-            ArcadeCue.DESTROY -> listOf(Note(220.0, 65.0, 0.14), Note(130.0, 35.0, 0.25))
-            ArcadeCue.DIG -> listOf(Note(240.0, 100.0, 0.09), Note(480.0, seconds = 0.055))
-            ArcadeCue.EMPTY_DIG -> listOf(Note(220.0, 150.0, 0.11))
-            ArcadeCue.SHIELD -> listOf(Note(523.25), Note(783.99), Note(1046.5))
-            ArcadeCue.COUNTER -> listOf(Note(392.0), Note(329.63), Note(261.63, seconds = 0.12))
-        }
+        val notes =
+            when (cue) {
+                ArcadeCue.SPIN -> listOf(Note(330.0), Note(440.0), Note(660.0))
+                ArcadeCue.REEL_STOP -> listOf(Note(660.0, 440.0, 0.055))
+                ArcadeCue.COINS -> listOf(Note(880.0), Note(1174.66), Note(1567.98))
+                ArcadeCue.JACKPOT -> listOf(Note(523.25), Note(659.25), Note(783.99), Note(1046.5, seconds = 0.18))
+                ArcadeCue.HIT -> listOf(Note(180.0, 55.0, 0.16))
+                ArcadeCue.DESTROY -> listOf(Note(220.0, 65.0, 0.14), Note(130.0, 35.0, 0.25))
+                ArcadeCue.DIG -> listOf(Note(240.0, 100.0, 0.09), Note(480.0, seconds = 0.055))
+                ArcadeCue.EMPTY_DIG -> listOf(Note(220.0, 150.0, 0.11))
+                ArcadeCue.SHIELD -> listOf(Note(523.25), Note(783.99), Note(1046.5))
+                ArcadeCue.COUNTER -> listOf(Note(392.0), Note(329.63), Note(261.63, seconds = 0.12))
+            }
         val sampleCount = notes.sumOf { (it.seconds * SAMPLE_RATE).toInt() }
         val dataSize = sampleCount * 2
         val buffer = ByteBuffer.allocate(44 + dataSize).order(ByteOrder.LITTLE_ENDIAN)
         buffer.put("RIFF".toByteArray(Charsets.US_ASCII)).putInt(36 + dataSize)
         buffer.put("WAVEfmt ".toByteArray(Charsets.US_ASCII)).putInt(16)
-        buffer.putShort(1).putShort(1).putInt(SAMPLE_RATE).putInt(SAMPLE_RATE * 2)
+        buffer
+            .putShort(1)
+            .putShort(1)
+            .putInt(SAMPLE_RATE)
+            .putInt(SAMPLE_RATE * 2)
         buffer.putShort(2).putShort(16)
         buffer.put("data".toByteArray(Charsets.US_ASCII)).putInt(dataSize)
         for (note in notes) {

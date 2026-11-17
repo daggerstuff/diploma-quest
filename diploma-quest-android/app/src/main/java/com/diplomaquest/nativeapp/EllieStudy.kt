@@ -75,7 +75,10 @@ internal fun EllieStudyDialog(vm: QuestViewModel) {
                     listOf("chat" to "CHAT", "explain" to "EXPLAIN", "quiz" to "QUIZ").forEach { (value, label) ->
                         TextButton(
                             enabled = !vm.studyBusy,
-                            onClick = { mode = value; vm.clearStudyOutput() },
+                            onClick = {
+                                mode = value
+                                vm.clearStudyOutput()
+                            },
                             modifier = Modifier.testTag("study-mode-$value")
                         ) {
                             Text(
@@ -94,7 +97,11 @@ internal fun EllieStudyDialog(vm: QuestViewModel) {
                             modifier = Modifier.fillMaxWidth().testTag("study-explain")
                         ) { Text(if (vm.studyBusy) "Ellie is thinking…" else "Get walkthrough") }
                     }
-                    "quiz" -> StudyQuizPanel(vm, questions, answers)
+
+                    "quiz" -> {
+                        StudyQuizPanel(vm, questions, answers)
+                    }
+
                     else -> {
                         OutlinedTextField(
                             question,
@@ -123,7 +130,11 @@ internal fun EllieStudyDialog(vm: QuestViewModel) {
 }
 
 @Composable
-private fun StudyQuizPanel(vm: QuestViewModel, questions: List<JSONObject>, answers: MutableList<Int?>) {
+private fun StudyQuizPanel(
+    vm: QuestViewModel,
+    questions: List<JSONObject>,
+    answers: MutableList<Int?>
+) {
     if (questions.isEmpty()) {
         Button(
             enabled = !vm.studyBusy,
@@ -162,7 +173,11 @@ private fun StudyQuizPanel(vm: QuestViewModel, questions: List<JSONObject>, answ
 }
 
 @Composable
-private fun StudyAnswer(vm: QuestViewModel, mode: String, prompt: String) {
+private fun StudyAnswer(
+    vm: QuestViewModel,
+    mode: String,
+    prompt: String
+) {
     Text("ELLIE SAYS", fontFamily = PixelFontFamily, fontSize = 10.sp, color = QuestColors.Mint)
     Text(vm.studyAnswer, color = QuestColors.Cream, fontSize = 15.sp, lineHeight = 22.sp)
     Text(
