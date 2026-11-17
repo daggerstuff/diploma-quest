@@ -138,30 +138,33 @@ class MainActivity : ComponentActivity() {
         }
         else if (!vm.authenticated) Login(vm)
         else {
-            Box(Modifier.weight(1f)) {
-                when(tab) {
-                    "Home" -> HomeScreen(vm)
-                    "Worlds" -> WorldsScreen(vm) { if (!vm.master) eggOpen = true }
-                    "Quests" -> QuestsScreen(vm)
-                    "Rewards" -> RewardsScreen(vm)
-                    "Records" -> RecordsScreen(vm)
-                    "Master" -> MasterScreen(vm)
-                }
-            }
             val tabs = if (vm.master) listOf("Home","Worlds","Rewards","Records","Master") else listOf("Home","Worlds","Quests","Rewards","Records")
-            NavigationBar(containerColor = panel) {
-                tabs.forEach { item -> NavigationBarItem(
-                    selected = tab == item,
-                    onClick = { tab = item },
-                    icon = { Icon(when(item) {
-                        "Home" -> Icons.Default.Home
-                        "Worlds" -> Icons.Default.Map
-                        "Quests" -> Icons.Default.Bolt
-                        "Rewards" -> Icons.Default.CardGiftcard
-                        "Records" -> Icons.Default.Verified
-                        else -> Icons.Default.AdminPanelSettings
-                    }, contentDescription = item) },
-                    label = { Text(item, maxLines = 1) }) }
+            // Phones keep the bottom bar; wide screens (tablet, foldable, landscape) get a rail so the
+            // content column is not squeezed under a full-width bar.
+            BoxWithConstraints(Modifier.weight(1f)) {
+                if (maxWidth >= 720.dp) {
+                    Row(Modifier.fillMaxSize()) {
+                        NavigationRail(containerColor = panel) {
+                            tabs.forEach { item -> NavigationRailItem(
+                                selected = tab == item,
+                                onClick = { tab = item },
+                                icon = { Icon(tabIcon(item), contentDescription = item) },
+                                label = { Text(item, maxLines = 1) }) }
+                        }
+                        Box(Modifier.weight(1f)) { TabContent(tab, vm) { if (!vm.master) eggOpen = true } }
+                    }
+                } else {
+                    Column(Modifier.fillMaxSize()) {
+                        Box(Modifier.weight(1f)) { TabContent(tab, vm) { if (!vm.master) eggOpen = true } }
+                        NavigationBar(containerColor = panel) {
+                            tabs.forEach { item -> NavigationBarItem(
+                                selected = tab == item,
+                                onClick = { tab = item },
+                                icon = { Icon(tabIcon(item), contentDescription = item) },
+                                label = { Text(item, maxLines = 1) }) }
+                        }
+                    }
+                }
             }
         }
     }
@@ -254,6 +257,26 @@ class MainActivity : ComponentActivity() {
                 eggOpen = false
             }) { Text(if (claimed) "Keep exploring" else "Claim my birthday present") } },
             dismissButton = { TextButton(onClick = { eggOpen = false }) { Text("Keep exploring") } })
+    }
+}
+
+private fun tabIcon(item: String) = when (item) {
+    "Home" -> Icons.Default.Home
+    "Worlds" -> Icons.Default.Map
+    "Quests" -> Icons.Default.Bolt
+    "Rewards" -> Icons.Default.CardGiftcard
+    "Records" -> Icons.Default.Verified
+    else -> Icons.Default.AdminPanelSettings
+}
+
+@Composable private fun TabContent(tab: String, vm: QuestViewModel, treasure: () -> Unit) {
+    when (tab) {
+        "Home" -> HomeScreen(vm)
+        "Worlds" -> WorldsScreen(vm, treasure)
+        "Quests" -> QuestsScreen(vm)
+        "Rewards" -> RewardsScreen(vm)
+        "Records" -> RecordsScreen(vm)
+        "Master" -> MasterScreen(vm)
     }
 }
 
