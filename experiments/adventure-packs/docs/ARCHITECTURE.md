@@ -1,0 +1,105 @@
+# Architecture and decisions
+
+## Isolation
+
+The commercial branch and this experiment own the entire service. There are no
+imports, jobs, migrations, credentials or network calls into the personal game.
+The service binds only to loopback and has no deployment integration. Its database
+defaults to the experiment's `data/` directory. AP_* settings and ap_session /
+__Host-ap_session cookies are separate. Eventual deployment needs a distinct origin,
+service identity, storage volume, backups and secrets, with explicit approval.
+
+Storage checks SQLite application_id (0x41504b53, APKS), existing tables and
+user_version before changing pragmas/schema. Foreign databases and unknown future
+revisions fail closed. This guard is not permission to point the service at personal
+data. New directories use mode 0700; the database uses 0600 and executable entry
+points set umask 0077. The operator must supply a dedicated, trusted directory.
+
+## Components and storage
+
+| Module | Responsibility |
+| --- | --- |
+| src/core.ts | Existing pure validation, grading, unlocks, progression |
+| backend/schemas.ts | Strict, bounded external-input schemas |
+| database.ts | SQLite identity guard, revision 1 schema, transactions, prepared statements |
+| auth.ts | Password derivation, safe identities, hashed sessions, auth rate limit |
+| packs.ts | Publication authority, validation, explicit learner projections |
+| enrollments.ts | Ownership, version pinning, replay and authoritative progress |
+| app.ts | HTTP routes, cookies, origin checks, body bounds, error envelopes |
+| config.ts, main.ts, provision.ts | Isolated storage, loopback service, publisher CLI |
+
+Node 24 and built-in node:sqlite retain the Node prototype toolchain without a
+database service dependency. Hono supplies HTTP routing, bounded bodies and headers;
+Zod parses trust boundaries. Prepared SQLite statements and constraints are sufficient
+for this first relational model; no ORM is needed. Dependencies are locked with pnpm.
+This is a single-host foundation, not a horizontally scaled architecture.
+
+| Relation | Key / invariants |
+| --- | --- |
+| users | UUID; unique normalized email; password hash; learner/publisher role |
+| sessions | SHA-256 of 256-bit random token; user FK; absolute expiry |
+| packs | (id,version) primary key; publisher FK; immutable validated content JSON |
+| enrollments | UUID; learner FK; composite pack FK; unique learner/pack/version |
+| attempts | UUID; enrollment FK; unique enrollment/idempotency-key; fingerprint and exact receipt |
+
+The first publisher claims a pack ID; a different publisher cannot publish versions
+of it. Publication is immutable through the API and a database trigger rejects
+updates. No edit/delete endpoint exists. New content requires a new version.
+Enrollment pins that version; no automatic migration occurs.
+
+Enrollment is the authorization boundary. The actor always comes from the session,
+never a supplied learner ID. Queries use both actor and enrollment ID; other learners
+receive 404. The catalog is intentionally public and shared. Organization tenants,
+classrooms and delegated roles are absent; client tenant IDs cannot establish them.
+
+## Submission transaction
+
+1. Authenticate and validate UUID, idempotency key, quest ID and bounded answers.
+2. Begin SQLite IMMEDIATE transaction; load the actor-owned enrollment.
+3. Hash quest ID and sorted answer pairs for an order-independent fingerprint.
+4. Check (enrollment,key) before locks/mastery. Identical content returns the stored
+   receipt; different content returns 409.
+5. Load the immutable pinned pack and persisted attempts; derive current progress.
+6. Require an available quest and exactly one valid choice per question; grade on
+   the server. Mastery compares exact integer fractions; rounding is display-only.
+7. Insert the attempt and complete receipt; commit before sending success.
+
+Progress is derived from append-only API attempt history, not a second mutable
+counter. The unique key and transaction serialize retries across processes sharing
+the database. A response lost after commit can be retried after restart or mastery
+changes. Failed writes roll back and leave the key usable. Receipts have the same
+retention as attempts, without a separate short deduplication window.
+
+WAL, foreign keys and a five-second busy timeout are enabled. Storage must be local
+disk on one host, not NFS or independent replicas. Synchronous SQLite blocks the
+event loop and serializes writers; load testing and a storage transition are launch
+gates. PostgreSQL must preserve ownership, pinning, uniqueness and replay contracts.
+
+## Security decisions
+
+- Passwords: random salts and scrypt N=32768,r=8,p=3, 64-byte key; constant-time
+  comparison. Missing users still derive a key. Input is 12–128 characters with no
+  silent trimming or truncation.
+- Only local provisioning assigns publisher authority. Registration is off by
+  default; extra fields such as role, learner ID or score are rejected.
+- Sessions: random 32-byte token, only hash persisted, seven-day absolute expiry,
+  rotation of the presented session on login, revocation on logout. Expired sessions
+  are deleted on issuance. HttpOnly, SameSite=Strict, Path=/, host-only cookies;
+  HTTPS origins add Secure and the __Host- prefix.
+- Mutations require exact configured Origin and JSON content type. No CORS exception
+  or forwarded-header trust. HTTP origins are restricted to loopback. Binding remains
+  loopback-only even with an HTTPS proxy origin.
+- Auth: 20 requests per socket peer per 15 minutes, bounded in-memory buckets, four
+  simultaneous expensive auth operations per process. Spoofed forwarding headers do
+  not change the socket peer.
+- Bodies are capped at 1 MiB, schemas bound complexity, SQL uses parameters, responses
+  are non-cacheable with security headers. A 413 closes its connection to avoid
+  reusing a partially consumed request.
+- Public projections omit correctChoiceId and explanations. Submission feedback
+  includes explanations, never key fields. This is practice, not high-stakes exam
+  security. There is no static filesystem or build-output route.
+- Unexpected errors return generic 500 plus request ID. Logs contain only that ID
+  and error class, not credentials, bodies, answers or raw SQL errors.
+
+Identity recovery, verified email, MFA, shared abuse controls, privacy operations and
+monitoring remain launch requirements. This architecture is not production approval.

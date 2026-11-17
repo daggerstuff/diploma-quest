@@ -12,7 +12,8 @@
       "ES2022",
       "DOM"
     ],
-    "types": [],
+    "types": ["node"],
+    "verbatimModuleSyntax": true,
     "skipLibCheck": true
   },
   "include": [

@@ -1,0 +1,110 @@
+import { randomUUID } from "node:crypto";
+import { Hono } from "hono";
+import type { Context } from "hono";
+import type { HttpBindings } from "@hono/node-server";
+import { bodyLimit } from "hono/body-limit";
+import { getCookie, setCookie, deleteCookie } from "hono/cookie";
+import { secureHeaders } from "hono/secure-headers";
+import { z } from "zod";
+import { authenticate, AuthLimiter, createUser, digest, issueSession, login } from "./auth.js";
+import type { Store } from "./database.js";
+import { ApiError } from "./errors.js";
+import { enroll, listEnrollments, readProgress, recordAttempt } from "./enrollments.js";
+import { catalog, checkedPack, learnerPack, loadPack, packSummary, publishPack } from "./packs.js";
+import { attemptKey, credentials, enrollmentInput, slug, submissionInput, version } from "./schemas.js";
+
+type Env = { Bindings: HttpBindings };
+export type AppOptions = Readonly<{ store: Store; origin: string; allowRegistration?: boolean }>;
+async function json(c: Context<Env>): Promise<unknown> {
+  try { return await c.req.json<unknown>(); }
+  catch (error) {
+    if (error instanceof SyntaxError) throw new ApiError(400, "invalid_json");
+    throw error;
+  }
+}
+export function createApp(options: AppOptions) {
+  const { store } = options;
+  const origin = new URL(options.origin);
+  if (origin.origin !== options.origin || (origin.protocol !== "https:" &&
+    !(origin.protocol === "http:" && ["127.0.0.1", "localhost", "[::1]"].includes(origin.hostname)))) {
+    throw new Error("AP_ORIGIN must be an exact HTTPS origin, or HTTP loopback for local development");
+  }
+  const secure = origin.protocol === "https:";
+  const cookieName = secure ? "__Host-ap_session" : "ap_session";
+  const cookieOptions = { path: "/", httpOnly: true, sameSite: "Strict", secure } satisfies Parameters<typeof setCookie>[3];
+  const app = new Hono<Env>();
+  const limiter = new AuthLimiter();
+  let activeAuth = 0;
+  const currentUser = (c: Context<Env>) => authenticate(store, getCookie(c, cookieName));
+  app.use("*", secureHeaders({ contentSecurityPolicy: { defaultSrc: ["'none'"], frameAncestors: ["'none'"] } }));
+  app.use("*", async (c, next) => { c.header("Cache-Control", "no-store"); await next(); });
+  app.use("*", bodyLimit({ maxSize: 1024 * 1024, onError: c => {
+    c.header("Connection", "close");
+    return c.json({ error: "body_too_large" }, 413);
+  } }));
+  app.use("*", async (c, next) => {
+    if (!["GET", "HEAD", "OPTIONS"].includes(c.req.method)) {
+      if (c.req.header("Origin") !== origin.origin) throw new ApiError(403, "origin_required");
+      if (!/^application\/json(?:\s*;.*)?$/i.test(c.req.header("Content-Type") ?? "")) {
+        throw new ApiError(415, "json_required");
+      }
+    }
+    await next();
+  });
+  app.onError((error, c) => {
+    if (error instanceof ApiError) return c.json({ error: error.code }, error.status);
+    if (error instanceof z.ZodError) return c.json({ error: "invalid_input" }, 400);
+    const requestId = randomUUID();
+    console.error("Adventure Packs request failed", { requestId, name: error.name });
+    return c.json({ error: "internal_error", requestId }, 500);
+  });
+  app.notFound(c => c.json({ error: "not_found" }, 404));
+  app.get("/health", c => c.json({ service: "adventure-packs", status: "ok" }));
+  for (const action of ["register", "login"] as const) {
+    app.post(`/api/auth/${action}`, async c => {
+      limiter.check(c.env.incoming.socket.remoteAddress ?? "unknown");
+      if (activeAuth >= 4) throw new ApiError(429, "authentication_busy");
+      if (action === "register" && !options.allowRegistration) throw new ApiError(403, "registration_closed");
+      activeAuth += 1;
+      try {
+        const input = credentials.parse(await json(c));
+        const user = action === "register" ? await createUser(store, { ...input, role: "learner" }) : await login(store, input);
+        const priorToken = getCookie(c, cookieName);
+        if (priorToken) store.run("DELETE FROM sessions WHERE token_hash=?", [digest(priorToken)]);
+        setCookie(c, cookieName, issueSession(store, user), { ...cookieOptions, maxAge: 7 * 24 * 60 * 60 });
+        return c.json({ user }, action === "register" ? 201 : 200);
+      } finally { activeAuth -= 1; }
+    });
+  }
+  app.post("/api/auth/logout", c => {
+    const token = getCookie(c, cookieName);
+    if (token) store.run("DELETE FROM sessions WHERE token_hash=?", [digest(token)]);
+    deleteCookie(c, cookieName, cookieOptions);
+    return c.json({ signedOut: true });
+  });
+  app.get("/api/me", c => c.json({ user: currentUser(c) }));
+  app.get("/api/packs", c => c.json({ packs: catalog(store) }));
+  app.get("/api/packs/:id/:version", c => c.json({ pack: learnerPack(loadPack(store,
+    slug.parse(c.req.param("id")), version.parse(c.req.param("version")))) }));
+  app.post("/api/packs", async c => {
+    const user = currentUser(c);
+    if (user.role !== "publisher") throw new ApiError(403, "publisher_required");
+    const pack = checkedPack(await json(c));
+    publishPack(store, user, pack);
+    return c.json({ pack: packSummary(pack) }, 201);
+  });
+  app.get("/api/enrollments", c => c.json({ enrollments: listEnrollments(store, currentUser(c).id) }));
+  app.post("/api/enrollments", async c => {
+    const user = currentUser(c);
+    return c.json({ enrollment: enroll(store, user.id, enrollmentInput.parse(await json(c))) }, 201);
+  });
+  app.get("/api/enrollments/:id/progress", c => c.json({ progress: readProgress(store, currentUser(c).id, z.uuid().parse(c.req.param("id"))) }));
+  app.post("/api/enrollments/:id/attempts", async c => {
+    const user = currentUser(c);
+    const id = z.uuid().parse(c.req.param("id"));
+    const key = attemptKey.parse(c.req.header("Idempotency-Key"));
+    const input = submissionInput.parse(await json(c));
+    return c.json(recordAttempt(store, { learnerId: user.id, enrollmentId: id }, { ...input, key }), 201);
+  });
+  return app;
+}

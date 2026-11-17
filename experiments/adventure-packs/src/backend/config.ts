@@ -1,0 +1,25 @@
+import { chmodSync, mkdirSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { resolve } from "node:path";
+import { z } from "zod";
+import { Store } from "./database.js";
+
+const settings = z.object({
+  AP_DATA_DIR: z.string().min(1).optional(),
+  AP_PORT: z.coerce.number().int().min(0).max(65535).default(4317),
+  AP_ORIGIN: z.url().default("http://127.0.0.1:4317"),
+  AP_ALLOW_REGISTRATION: z.enum(["0", "1"]).default("0"),
+});
+export function configuration() {
+  const env = settings.parse(process.env);
+  const root = fileURLToPath(new URL("../../../", import.meta.url));
+  const dataDir = resolve(env.AP_DATA_DIR ?? resolve(root, "data"));
+  return { dataDir, port: env.AP_PORT, origin: env.AP_ORIGIN, allowRegistration: env.AP_ALLOW_REGISTRATION === "1" };
+}
+export function openStorage(dataDir: string): Store {
+  mkdirSync(dataDir, { recursive: true, mode: 0o700 });
+  const filename = resolve(dataDir, "adventure-packs.sqlite");
+  const store = new Store(filename);
+  chmodSync(filename, 0o600);
+  return store;
+}

@@ -6,13 +6,24 @@
   "description": "Isolated, vendor-neutral certification adventure pack prototype",
   "scripts": {
     "build": "tsc -p tsconfig.json",
-    "test": "npm run build && node --test tests/*.test.mjs",
-    "demo": "npm run build && node dist/src/demo.js"
+    "test": "pnpm build && node --test tests/*.test.mjs",
+    "demo": "pnpm build && node dist/src/demo.js",
+    "start": "node dist/src/backend/main.js",
+    "publisher": "node dist/src/backend/provision.js",
+    "lint": "oxlint --type-aware src tests"
   },
   "devDependencies": {
+    "@types/node": "^24.19.2",
+    "oxlint": "1.93.0",
+    "oxlint-tsgolint": "7.0.2007",
     "typescript": "^5.8.3"
   },
   "engines": {
-    "node": ">=22"
+    "node": ">=24.13.0 <25"
+  },
+  "dependencies": {
+    "@hono/node-server": "2.1.8",
+    "hono": "4.13.18",
+    "zod": "4.6.7"
   }
 }
