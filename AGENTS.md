@@ -97,7 +97,7 @@ cd diploma-quest-ios && python3 create_project.py && open DiplomaQuest.xcodeproj
 
 ## NOTES
 - Node 24 is required; production and CI use the latest stable patch in the 24 series.
-- CI: backend integration (`node --check` + `npm test`), web UI integrity, browser regression, Android debug + emulator smoke, signed release, VPS deploy/health/maintenance. Only root `.github/workflows` runs; the nested `diploma-quest-android/.github` stub was removed (2026-11-17).
+- CI: backend integration (`node --check` + `npm test`), web UI integrity, browser regression, Android debug + emulator smoke, signed release, VPS deploy/health/maintenance, plus `native-lint.yml` (ktlint + SwiftLint). Only root `.github/workflows` runs; the nested `diploma-quest-android/.github` stub was removed (2026-11-17).
 - VPS deploy runs on the self-hosted `diploma-quest-deploy` runner; `dq-deploy` requires `production` environment approval. Domain: `quest.pixelthis.app`.
 - Android: default server `https://quest.pixelthis.app/`, minSdk 26, target 37, compile 37, JDK 25, Gradle 9.9.1, AGP 9.5.1, Kotlin 2.4.21, versionCode 13, versionName 0.3.10.
 - Hosting: Google Cloud `diploma-quest-vm` (`n2-standard-4`, us-central1-a, nested virtualization) runs production, both runners and the emulator. See `deployment/gcp/README.md`. The old Azure host and `deployment/android-runner/` are historical.
