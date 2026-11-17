@@ -6,7 +6,11 @@ Primary native client: single-activity Jetpack Compose, no WebView, speaking to 
 ## WHERE TO LOOK
 | Task | Location | Notes |
 |------|----------|-------|
-| App entry + tab screens | `app/src/main/java/com/diplomaquest/nativeapp/MainActivity.kt` | 6 tabs (5 for players) + configure/login; the Quest Board hosts Ellie's fortune machine |
+| App entry + shell | `app/src/main/java/com/diplomaquest/nativeapp/MainActivity.kt` | activity, tab routing (bottom bar or rail), onboarding, birthday and easter-egg dialogs |
+| Player screens | `app/src/main/java/com/diplomaquest/nativeapp/PlayerScreens.kt` | Home, Worlds, Quests, Rewards, Records and their cards |
+| Game Master screen | `app/src/main/java/com/diplomaquest/nativeapp/MasterScreen.kt` | funding, invitations, evidence queue, milestones, claims |
+| Configure/login | `app/src/main/java/com/diplomaquest/nativeapp/AuthAndConfigScreens.kt` | server origin and sign-in |
+| Theme, fonts, shared UI | `app/src/main/java/com/diplomaquest/nativeapp/ui/theme/Theme.kt` | `QuestColors` tokens, Press Start 2P / Pixelify Sans, `EllieMascot`, `Header`, `QuestCard`, `StatCard`, `EllieClues` |
 | Slot mini game | `app/src/main/java/com/diplomaquest/nativeapp/SlotsScreen.kt` | Coin Master-style reels/raids embedded in the Quests tab; server owns all outcomes |
 | State and actions | `app/src/main/java/com/diplomaquest/nativeapp/QuestViewModel.kt` | Compose `mutableStateOf`, `viewModelScope`, `working` guard |
 | HTTP, cookies, upload | `app/src/main/java/com/diplomaquest/nativeapp/QuestApi.kt` | `HttpURLConnection`, manual `Set-Cookie` parsing |
@@ -22,13 +26,14 @@ Primary native client: single-activity Jetpack Compose, no WebView, speaking to 
 ## CONVENTIONS
 - Main content consumes safe system-bar/cutout insets; preserve reachable header controls under edge-to-edge rendering.
 - All emulator checks must pass `scripts/verify_connected_tests.py`: every expected unique test, no failures/errors/skips, no stale reports.
-- One activity, private composables, `when (tab)` string routing. No Navigation library, Fragments, or XML layouts.
+- One activity, `when (tab)` string routing across `PlayerScreens`, `MasterScreen` and `AuthAndConfigScreens`. No Navigation library, Fragments, or XML layouts.
 - JSON via `org.json` (`JSONObject`/`JSONArray`), not kotlinx.serialization/Retrofit/Moshi.
 - No DI: `QuestApi` is constructed inside the ViewModel; `JSONObject` is used as Compose state.
 - Mutations: `api.action(...)` then `api.call("bootstrap")` to replace the whole state.
 - Slot spins and raid digs follow the same rule: `vm.spinSlots()`/`vm.digSpot(n)` post to `/api/casino/*`, keep the result in `vm.lastSpin`/`vm.lastDig` for the UI, then re-fetch bootstrap. Never compute reel or coin results client-side.
 - Server URL must be an HTTPS origin only (no path/query/userinfo/fragment); default `https://quest.pixelthis.app/`.
-- Shared UI primitives are file-level: `QuestCard`, `StatCard`, `Header`, `EllieMascot`. Colors are duplicated per file.
+- Shared UI primitives live in `ui/theme/Theme.kt` (`QuestCard`, `StatCard`, `Header`, `EllieMascot`, `EllieClues`) alongside the `QuestColors` tokens and the bundled pixel fonts; screens reference tokens rather than new literals.
+- Navigation is one activity with a `tab` string: a bottom bar under 720dp and a `NavigationRail` at or above it, both driven by `tabIcon`/`TabContent`.
 - JVM unit tests live in `app/src/test/` (`WorldMappingTest`); instrumentation transport tests use MockWebServer + okhttp-tls.
 
 ## ANTI-PATTERNS
