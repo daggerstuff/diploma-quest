@@ -13,14 +13,17 @@ roles = dict(re.findall(r"\b(primary|onPrimary|secondary|onSecondary)\s*=\s*Ques
 if not all(role in roles and roles[role] in colors for role in ("primary", "onPrimary", "secondary", "onSecondary")):
     raise SystemExit("Use explicit named palette colors for native primary/secondary fills and labels")
 
+
 def luminance(color: str) -> float:
     channels = [int(color[i:i+2], 16) / 255 for i in (0, 2, 4)]
     linear = [v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4 for v in channels]
     return sum(v * weight for v, weight in zip(linear, (0.2126, 0.7152, 0.0722)))
 
+
 def contrast(foreground: str, background: str) -> float:
     low, high = sorted((luminance(foreground), luminance(background)))
     return (high + 0.05) / (low + 0.05)
+
 
 pairs = {
     "primary_text_on_cards": (roles["primary"], "Panel"),
