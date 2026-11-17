@@ -26,16 +26,29 @@ class CasinoJourneyTest {
     @Test fun animatedJackpotCampRaidAndLiveBalances() = play(false)
     @Test fun calmArcadeRemainsPlayableAtMaximumText() = play(true)
 
-    private fun play(calm: Boolean) {
+    @Test fun narrowPhoneReelsAndMaximumTextRemainPlayable() = withArcadeDisplay(narrow = true) {
+        play(false, expectedWidth = 320)
+        play(true, expectedWidth = 320)
+    }
+
+    @Test fun landscapeArcadeRemainsPlayableAtMaximumText() = withArcadeDisplay(landscape = true) {
+        play(true, landscape = true)
+    }
+
+    private fun play(calm: Boolean, expectedWidth: Int? = null, landscape: Boolean = false) {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val prefs = context.getSharedPreferences("dq_config", 0)
         val previousServer = prefs.getString("server", null)
         val previousTls = HttpsURLConnection.getDefaultSSLSocketFactory()
         val previousFont = android.provider.Settings.System.getFloat(context.contentResolver, android.provider.Settings.System.FONT_SCALE, 1f)
+        val previousAnimatorScale = android.provider.Settings.Global.getFloat(context.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
         val arcadePrefs = context.getSharedPreferences("dq_arcade", 0)
         val previousCalm = arcadePrefs.getBoolean("calm", false)
         fun font(value: Float) {
             android.os.ParcelFileDescriptor.AutoCloseInputStream(InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand("settings put system font_scale $value")).use { it.readBytes() }
+        }
+        fun animator(value: Float) {
+            android.os.ParcelFileDescriptor.AutoCloseInputStream(InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand("settings put global animator_duration_scale $value")).use { it.readBytes() }
         }
         val cert = HeldCertificate.Builder().commonName("localhost").addSubjectAlternativeName("localhost").build()
         val server = MockWebServer()
@@ -99,11 +112,22 @@ class CasinoJourneyTest {
                 ui.onNodeWithText("SPIN!").performClick()
                 ui.mainClock.advanceTimeBy(32)
                 ui.onNodeWithText("SPINNING…").assertIsNotEnabled()
-                ui.onNodeWithContentDescription("Reel 1 rolling").assertIsDisplayed()
+                try {
+                    ui.onNodeWithContentDescription("Reel 1 rolling").assertIsDisplayed()
+                } catch (failure: AssertionError) {
+                    captureArcadeScreen().let { bitmap ->
+                        java.io.File(context.filesDir, "arcade-spin-start-failed.png").outputStream().use {
+                            assertTrue(bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it))
+                        }
+                        bitmap.recycle()
+                    }
+                    java.io.File(context.filesDir, "arcade-spin-start-failed.txt").writeText(ui.onAllNodes(isRoot(), useUnmergedTree = true).printToString())
+                    throw failure
+                }
                 repeat(40) { frame ->
                     ui.mainClock.advanceTimeBy(100); Thread.sleep(100)
                     if (frame == 5 || frame == 12 || frame == 32) {
-                        val bitmap = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()
+                        val bitmap = captureArcadeScreen()
                         java.io.File(context.filesDir, "arcade-$turn-$frame.png").outputStream().use { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
                         bitmap.recycle()
                     }
@@ -111,10 +135,16 @@ class CasinoJourneyTest {
                 ui.mainClock.autoAdvance = true
             }
             waitText("Authoritative turn $turn")
+            if (calm && turn == 1) {
+                val bitmap = captureArcadeScreen()
+                java.io.File(context.filesDir, "arcade-large-game.png").outputStream().use { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+                bitmap.recycle()
+            }
             assertEquals(turn, rolls)
             if (!calm) assertTrue("Rolling has a visible minimum duration", android.os.SystemClock.elapsedRealtime() - began >= 1600)
         }
         try {
+            animator(1f)
             font(if (calm) 2f else 1f)
             arcadePrefs.edit().putBoolean("calm", calm).commit()
             context.getSharedPreferences("dq_updates", 0).edit().putBoolean("notification_prompted", true).commit()
@@ -123,17 +153,26 @@ class CasinoJourneyTest {
             activity = ActivityScenario.launch(MainActivity::class.java)
             ui.waitUntil(15_000) {
                 var configured = 0f
-                activity.onActivity { configured = it.resources.configuration.fontScale }
-                configured == if (calm) 2f else 1f
+                var profileMatches = false
+                activity.onActivity {
+                    val configuration = it.resources.configuration
+                    configured = configuration.fontScale
+                    profileMatches = (expectedWidth == null || kotlin.math.abs(configuration.screenWidthDp - expectedWidth) <= 1) &&
+                        (!landscape || configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE)
+                }
+                configured == (if (calm) 2f else 1f) && profileMatches
             }
+            waitText("COMMAND CENTER")
+            ui.onNode(SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsActions.ScrollToIndex)).performScrollToNode(hasText(clue))
             waitText(clue)
             ui.onNodeWithText(clue).assertIsDisplayed()
-            InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot().let { bitmap ->
+            captureArcadeScreen().let { bitmap ->
                 java.io.File(context.filesDir, "arcade-clue-$calm.png").outputStream().use { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
                 bitmap.recycle()
             }
             ui.onNodeWithText("Quests", useUnmergedTree = true).performClick()
             waitText("QUEST BOARD")
+            ui.onNode(SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsActions.ScrollToIndex)).performScrollToNode(hasText(clue))
             ui.onNodeWithText(clue).assertIsDisplayed()
             ui.onNode(SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsActions.ScrollToIndex)).performScrollToNode(hasText("Enter the arcade"))
             ui.onNodeWithText("Enter the arcade").performClick()
@@ -149,16 +188,29 @@ class CasinoJourneyTest {
             spin(3)
             ui.onNodeWithText("FINISH YOUR RAID").assertIsNotEnabled()
             repeat(3) { hole ->
-                ui.onNodeWithContentDescription("Dig spot ${hole + 1}").performScrollTo().performClick()
+                val spot = "Dig spot ${hole + 1}"
+                ui.onNodeWithContentDescription(spot).performScrollTo()
+                ui.waitUntil(10_000) {
+                    ui.onAllNodesWithContentDescription(spot).fetchSemanticsNodes().singleOrNull()?.config
+                        ?.contains(androidx.compose.ui.semantics.SemanticsProperties.Disabled) == false
+                }
+                ui.onNodeWithContentDescription(spot).assertIsEnabled().performClick()
                 ui.waitUntil(10_000) { digs == hole + 1 }
+                ui.waitUntil(10_000) { ui.onAllNodesWithContentDescription("Dug spot ${hole + 1}").fetchSemanticsNodes().isNotEmpty() }
                 if (hole < 2) {
                     ui.onNodeWithContentDescription("Dug spot ${hole + 1}").assertExists()
                     ui.onNodeWithText("TREASURE FOUND · +2 coins").assertExists()
                 }
             }
             waitText("RAID COMPLETE · +2 coins on the final dig")
+            ui.waitUntil(10_000) { ui.onAllNodesWithText("SPIN!").fetchSemanticsNodes().isNotEmpty() }
             ui.onNodeWithText("SPIN!").assertIsEnabled()
             ui.onNodeWithText("32 COINS  ·  1/3 SHIELDS").assertExists()
+            if (calm) {
+                val bitmap = captureArcadeScreen()
+                java.io.File(context.filesDir, "arcade-large-raid.png").outputStream().use { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+                bitmap.recycle()
+            }
             ui.onNodeWithText("Back to quests").performClick()
             ui.onNode(SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsActions.ScrollToIndex)).performScrollToNode(hasText("QUEST BOARD"))
             waitText("QUEST BOARD")
@@ -176,6 +228,7 @@ class CasinoJourneyTest {
             prefs.edit().apply { if (previousServer == null) remove("server") else putString("server", previousServer) }.commit()
             arcadePrefs.edit().putBoolean("calm", previousCalm).commit()
             font(previousFont)
+            animator(previousAnimatorScale)
         }
     }
 }

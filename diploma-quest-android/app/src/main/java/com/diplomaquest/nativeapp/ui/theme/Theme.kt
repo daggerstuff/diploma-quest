@@ -56,6 +56,10 @@ object QuestColors {
     val Mint = Color(0xFF65D7AF)
     val Sky = Color(0xFF5FE0DB)
     val ErrorRose = Color(0xFFFF9999)
+    val ArcadePlum = Color(0xFF8363AB)
+    val ArcadeSoil = Color(0xFF59404B)
+    val ArcadeInk = Color(0xFF17122C)
+    val ArcadeWarning = Color(0xFFFFB199)
 }
 
 val PixelFontFamily = FontFamily(
@@ -111,7 +115,8 @@ fun DiplomaQuestTheme(content: @Composable () -> Unit) {
 fun EllieMascot(
     mood: String,
     modifier: Modifier = Modifier,
-    contentDescription: String = "Ellie, your Diploma Quest guide"
+    contentDescription: String = "Ellie, your Diploma Quest guide",
+    motionEnabled: Boolean = true
 ) {
     val targetScale = if (mood == "celebrate") 1.08f else 1f
     val targetRotation = when (mood) {
@@ -121,8 +126,8 @@ fun EllieMascot(
         "encourage" -> -1f
         else -> 0f
     }
-    val scale by animateFloatAsState(targetValue = targetScale, animationSpec = tween(520), label = "ellie-scale")
-    val rotation by animateFloatAsState(targetValue = targetRotation, animationSpec = tween(520), label = "ellie-rotation")
+    val scale by animateFloatAsState(targetValue = if (motionEnabled) targetScale else 1f, animationSpec = tween(if (motionEnabled) 520 else 0), label = "ellie-scale")
+    val rotation by animateFloatAsState(targetValue = if (motionEnabled) targetRotation else 0f, animationSpec = tween(if (motionEnabled) 520 else 0), label = "ellie-rotation")
     Image(
         painter = painterResource(
             when (mood) {

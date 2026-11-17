@@ -1,15 +1,15 @@
 """Check the declared native text palette, not full screen-reader/visual conformance."""
 import json
-from pathlib import Path
 import re
+from pathlib import Path
 
 root = Path(__file__).resolve().parents[1]
-source = (root / "diploma-quest-android/app/src/main/java/com/diplomaquest/nativeapp/MainActivity.kt").read_text()
-colors = dict(re.findall(r"private val (\w+) = Color\(0xFF([0-9A-Fa-f]{6})\)", source))
+source = (root / "diploma-quest-android/app/src/main/java/com/diplomaquest/nativeapp/ui/theme/Theme.kt").read_text()
+colors = dict(re.findall(r"\bval (\w+) = Color\(0xFF([0-9A-Fa-f]{6})\)", source))
 theme = re.search(r"darkColorScheme\(([^)]*)\)", source)
 if not theme:
     raise SystemExit("Native theme declaration was not found")
-roles = dict(re.findall(r"\b(primary|onPrimary|secondary|onSecondary)\s*=\s*(\w+)\b", theme.group(1)))
+roles = dict(re.findall(r"\b(primary|onPrimary|secondary|onSecondary)\s*=\s*QuestColors\.(\w+)\b", theme.group(1)))
 if not all(role in roles and roles[role] in colors for role in ("primary", "onPrimary", "secondary", "onSecondary")):
     raise SystemExit("Use explicit named palette colors for native primary/secondary fills and labels")
 
@@ -23,11 +23,15 @@ def contrast(foreground: str, background: str) -> float:
     return (high + 0.05) / (low + 0.05)
 
 pairs = {
-    "primary_text_on_cards": (roles["primary"], "panel"),
-    "body_text_on_cards": ("muted", "panel"),
-    "gold_text_on_cards": ("gold", "panel"),
+    "primary_text_on_cards": (roles["primary"], "Panel"),
+    "body_text_on_cards": ("Muted", "Panel"),
+    "gold_text_on_cards": ("Gold", "Panel"),
     "primary_button_label": (roles["onPrimary"], roles["primary"]),
     "secondary_button_label": (roles["onSecondary"], roles["secondary"]),
+    "arcade_body_text": ("Muted", "ArcadeInk"),
+    "arcade_gold_text": ("Gold", "ArcadeInk"),
+    "arcade_button_label": ("ArcadeInk", "Gold"),
+    "arcade_warning_text": ("ArcadeWarning", "Panel"),
 }
 ratios = {name: contrast(colors[fg], colors[bg]) for name, (fg, bg) in pairs.items()}
 failed = [name for name, ratio in ratios.items() if ratio < 4.5]

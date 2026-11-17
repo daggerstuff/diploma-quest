@@ -142,8 +142,15 @@ class QuestViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             if (working) return@launch
             working = true; error = ""
-            try { lastDig = null; lastSpin = api.action("casino/spin"); state = api.call("bootstrap") }
-            catch (e: Exception) { error = e.message ?: "Spin failed" }
+            var recorded = false
+            try {
+                lastDig = null
+                val receipt = api.action("casino/spin")
+                lastSpin = receipt; recorded = true
+                applyCasinoReceipt(receipt)
+                state = api.call("bootstrap")
+            }
+            catch (e: Exception) { error = if (recorded) "Turn saved. Sync arcade to refresh your wallet." else e.message ?: "Spin failed" }
             finally { working = false }
         }
     }
@@ -151,12 +158,20 @@ class QuestViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             if (working) return@launch
             working = true; error = ""
-            try { lastDig = api.action("casino/dig", payload("hole" to hole)); state = api.call("bootstrap") }
-            catch (e: Exception) { error = e.message ?: "Dig failed" }
+            var recorded = false
+            try {
+                val receipt = api.action("casino/dig", payload("hole" to hole))
+                lastDig = receipt; recorded = true
+                applyCasinoReceipt(receipt)
+                state = api.call("bootstrap")
+            }
+            catch (e: Exception) { error = if (recorded) "Dig saved. Sync arcade to refresh your wallet." else e.message ?: "Dig failed" }
             finally { working = false }
         }
     }
-    fun clearDig() { lastDig = null }
+    private fun applyCasinoReceipt(receipt: JSONObject) {
+        receipt.optJSONObject("casino")?.let { state = JSONObject(state.toString()).put("casino", it) }
+    }
     // Ellie's how-to plays once per app session when the Quest Board opens the machine.
     var slotsHowToSeen by androidx.compose.runtime.mutableStateOf(false)
         private set
