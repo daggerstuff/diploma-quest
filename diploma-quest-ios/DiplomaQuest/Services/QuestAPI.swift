@@ -77,6 +77,12 @@ final class QuestAPI: ObservableObject {
         catch { lastError = error.localizedDescription }
     }
 
+    func refreshBirthday() async {
+        guard state.authenticated == true, state.user?.role == "player" else { return }
+        do { state.birthday = try await request("birthday") }
+        catch { /* keep the last known hints on a transient failure */ }
+    }
+
     func submit(_ path: String, _ payload: [String: Any] = [:]) async throws {
         busy = true
         defer { busy = false }
@@ -107,6 +113,40 @@ final class QuestAPI: ObservableObject {
         let result: MysteryResponse = try await request("weekly", method: "POST", payload: [:]); await refresh(); return result
     }
     func invite() async throws -> InviteResponse { try await request("invite", method: "POST", payload: [:]) }
+    func completeOnboarding() async throws { try await submit("onboarding/complete") }
+    func saveProfile(name: String, avatar: String) async throws { try await submit("profile", ["name": name, "avatar": avatar]) }
+
+    func birthday() async throws -> BirthdayEvent { try await request("birthday") }
+    @discardableResult
+    func birthdayEvent(_ path: String, eventId: String) async throws -> BirthdayEvent {
+        let result: BirthdayEvent = try await request(path, method: "POST", payload: ["eventId": eventId])
+        await refresh(); return result
+    }
+    @discardableResult
+    func claimBirthdayPresent() async throws -> BirthdayGift {
+        let result: BirthdayGift = try await request("birthday/present", method: "POST", payload: [:])
+        await refresh(); return result
+    }
+    func saveBirthdayWish(_ wish: String) async throws { try await submit("birthday/wish", ["wish": wish]) }
+    func adminBirthdayPreview() async throws -> BirthdayEvent { try await request("admin/birthday-preview") }
+
+    @discardableResult
+    func casinoSpin() async throws -> SpinReceipt {
+        let result: SpinReceipt = try await request("casino/spin", method: "POST", payload: [:])
+        await refresh(); return result
+    }
+    @discardableResult
+    func casinoDig(hole: Int) async throws -> DigReceipt {
+        let result: DigReceipt = try await request("casino/dig", method: "POST", payload: ["hole": hole])
+        await refresh(); return result
+    }
+    func studyAsk(question: String, course: String, module: String, learn: String, mastery: String) async throws -> StudyReply {
+        try await request("study/ask", method: "POST", payload: ["question": question, "course": course, "module": module, "learn": learn, "mastery": mastery])
+    }
+    func appRelease() async throws -> AppRelease { try await request("app-release") }
+    func adminStatus() async throws -> AdminStatus { try await request("admin/status") }
+    func adminUsers() async throws -> AdminUsers { try await request("admin/users") }
+
     func previewCSV(_ csv: String) async throws -> CSVPreview { try await request("import/preview", method: "POST", payload: ["csv": csv]) }
     func stageCSV(_ csv: String) async throws { try await submit("import/stage", ["csv": csv]) }
     func uploadEvidence(course: String, status: String, grade: String, bytes: Data) async throws -> EvidenceReceipt {

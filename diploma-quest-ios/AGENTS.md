@@ -9,7 +9,7 @@ SwiftUI test client for the v3 API; not the primary client. iOS 17+, Xcode 16. E
 | App entry | `DiplomaQuest/DiplomaQuestApp.swift` | `@StateObject QuestAPI`, injects `RootView` |
 | API client | `DiplomaQuest/Services/QuestAPI.swift` | `@MainActor ObservableObject`; URLSession cookies |
 | Models | `DiplomaQuest/Models/Models.swift` | `AppState` mirrors `/api/bootstrap`; `World.all` hardcodes 7 |
-| Dashboard/worlds/course | `DiplomaQuest/Views/MainViews.swift` | auth gate, tabs, Easter egg taps |
+| Dashboard/worlds/course | `DiplomaQuest/Views/MainViews.swift` | auth gate, tabs, concealed-gift long-press |
 | Auth/settings/quests/rewards | `DiplomaQuest/Views/MoreViews.swift` | sign-in, server URL, focus, shop |
 | Records + Game Master | `DiplomaQuest/Views/RecordsAndMaster.swift` | evidence preview, review, funding |
 | Theme/components | `DiplomaQuest/Views/Theme.swift` | `QuestTheme`, `QuestPanel`, `.questCanvas()` |
@@ -48,6 +48,6 @@ DEVELOPMENT_TEAM=... BUNDLE_ID=... release/archive.sh
 - `qa/check_ios_project.py` parses the generated `project.pbxproj` and fails on unresolved references, a missing `PRODUCT_NAME` (which makes Xcode emit an unnamed `.app`), absent resource membership, a broken `TEST_HOST`, stale scheme blueprints, a non-opaque or non-1024px icon, a wrong privacy manifest, or a committed project or scheme that differs from the generator. Run it after any `create_project.py` change.
 - The resources phase includes `Assets.xcassets` (opaque 1024px Ellie icon) and `PrivacyInfo.xcprivacy` (UserDefaults CA92.1). Icon artwork sign-off and distribution validation remain pending.
 - `DiplomaQuest/Resources/Info.plist` sets only `NSAllowsLocalNetworking`; there is no `NSAllowsArbitraryLoads`.
-- Easter egg: seven quick taps on the dashboard avatar reveal the hidden birthday message.
+- Concealed gift: long-press the Wildcard Realm world heading (player only) reveals the birthday treasure sheet, which claims the once-only wish voucher; the wish itself is chosen in Rewards. The old seven-tap avatar trigger is gone.
 - Committed project and generator both use `com.diplomaquest.app`; regeneration is byte-identical. Use a team-owned ID for device builds.
 - The icon is packaged from the existing approved Ellie master; owner approval of the icon composition remains required before TestFlight.

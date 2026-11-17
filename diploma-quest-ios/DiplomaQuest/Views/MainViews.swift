@@ -3,37 +3,44 @@ import UniformTypeIdentifiers
 
 struct RootView: View {
     @EnvironmentObject private var api: QuestAPI
+    @Environment(\.scenePhase) private var scenePhase
     @State private var selected = 0
-    @State private var eggTaps = 0
-    @State private var lastEggTap = Date.distantPast
-    @State private var showEgg = false
+    @State private var showBirthday = false
+    @State private var birthdayDismissed = false
+
+    private var needsOnboarding: Bool {
+        api.state.authenticated == true && api.state.user?.role == "player" && api.state.onboardingComplete == false
+    }
 
     var body: some View {
         Group {
             if api.state.authenticated == true, api.state.user != nil {
-                TabView(selection: $selected) {
-                    DashboardView(eggTap: {
-                        if Date().timeIntervalSince(lastEggTap) > 2.2 { eggTaps = 0 }
-                        lastEggTap = Date(); eggTaps += 1
-                        if eggTaps >= 7 { eggTaps = 0; showEgg = true }
-                    }).tabItem { Label("Home", systemImage: "house.fill") }.tag(0)
-                    WorldsView().tabItem { Label("Worlds", systemImage: "map.fill") }.tag(1)
-                    QuestsView().tabItem { Label("Quests", systemImage: "bolt.fill") }.tag(2)
-                    RewardsView().tabItem { Label("Rewards", systemImage: "gift.fill") }.tag(3)
-                    RecordsView().tabItem { Label("Records", systemImage: "checkmark.shield.fill") }.tag(4)
-                }
-                .tint(QuestTheme.violet)
-                .sheet(isPresented: $showEgg) {
-                    VStack(spacing: 24) {
-                        Text("💜").font(.system(size: 80))
-                        Text("I love you, Tailer").font(.largeTitle.bold()).multilineTextAlignment(.center)
-                        Text("A secret treasure, just for you.").foregroundStyle(.secondary)
-                        Button("Keep exploring") { showEgg = false }.buttonStyle(.borderedProminent).tint(QuestTheme.violet)
-                    }.padding(32).frame(maxWidth: .infinity, maxHeight: .infinity).questCanvas()
+                if needsOnboarding {
+                    OnboardingView()
+                } else {
+                    TabView(selection: $selected) {
+                        DashboardView().tabItem { Label("Home", systemImage: "house.fill") }.tag(0)
+                        WorldsView().tabItem { Label("Worlds", systemImage: "map.fill") }.tag(1)
+                        QuestsView().tabItem { Label("Quests", systemImage: "bolt.fill") }.tag(2)
+                        RewardsView().tabItem { Label("Rewards", systemImage: "gift.fill") }.tag(3)
+                        RecordsView().tabItem { Label("Records", systemImage: "checkmark.shield.fill") }.tag(4)
+                    }
+                    .tint(QuestTheme.violet)
+                    .fullScreenCover(isPresented: $showBirthday, onDismiss: { birthdayDismissed = true }) { BirthdayView() }
+                    .onChange(of: api.state.birthday?.shouldShow) { _, shouldShow in
+                        if shouldShow == false { birthdayDismissed = false }
+                        if shouldShow == true && !birthdayDismissed { showBirthday = true }
+                    }
+                    .onAppear {
+                        if api.state.birthday?.shouldShow == true && !birthdayDismissed { showBirthday = true }
+                    }
                 }
             } else { SignInView() }
         }
         .task { await api.refresh() }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { Task { await api.refreshBirthday() } }
+        }
         .alert("Connection issue", isPresented: Binding(get: { api.lastError != nil }, set: { if !$0 { api.lastError = nil } })) {
             Button("OK") { api.lastError = nil }
         } message: { Text(api.lastError ?? "") }
@@ -42,16 +49,49 @@ struct RootView: View {
 
 struct DashboardView: View {
     @EnvironmentObject private var api: QuestAPI
-    let eggTap: () -> Void
+    @State private var update: AppRelease?
+    @State private var updateDismissed = false
+    @State private var showBirthday = false
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
                     PageHeader(eyebrow: "Your adventure awaits", title: "Command Center")
+                    if let update, !updateDismissed {
+                        QuestPanel {
+                            HStack {
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text("UPDATE \(update.versionName ?? "") AVAILABLE").font(.caption.bold()).foregroundStyle(QuestTheme.gold)
+                                    Text("A newer signed build is published. Install it from the browser to keep your quests in sync.").font(.footnote).foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                Button("Dismiss") { updateDismissed = true }.font(.caption)
+                            }
+                            if let path = update.downloadPath, let base = URL(string: api.serverURL) {
+                                Link(destination: base.appendingPathComponent(path.hasPrefix("/") ? String(path.dropFirst()) : path)) {
+                                    Label("Download update", systemImage: "arrow.down.circle.fill")
+                                        .font(.subheadline.bold())
+                                        .frame(maxWidth: .infinity)
+                                        .padding(.vertical, 11)
+                                        .background(QuestTheme.violet, in: RoundedRectangle(cornerRadius: 12))
+                                        .foregroundStyle(.white)
+                                }
+                            }
+                        }
+                    }
+                    ElliesClueStrip()
+                    if api.state.birthday?.eligible == true {
+                        Button("Your birthday celebration") { showBirthday = true }
+                            .font(.subheadline.bold())
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 11)
+                            .background(QuestTheme.violet.opacity(0.25), in: RoundedRectangle(cornerRadius: 12))
+                            .overlay(RoundedRectangle(cornerRadius: 12).stroke(QuestTheme.violet.opacity(0.6)))
+                    }
                     if let p = api.state.player {
                         QuestPanel {
                             HStack(spacing: 18) {
-                                Button(action: eggTap) { Text(p.avatar).font(.system(size: 60)) }
+                                Text(p.avatar).font(.system(size: 60))
                                     .accessibilityLabel("Player avatar")
                                 VStack(alignment: .leading, spacing: 8) {
                                     Text(p.name).font(.title2.bold())
@@ -82,6 +122,34 @@ struct DashboardView: View {
                     NavigationLink("Connection & account settings", destination: SettingsView()).font(.footnote)
                 }.padding(18)
             }.questCanvas().navigationBarTitleDisplayMode(.inline)
+                .task { await checkForUpdate() }
+                .fullScreenCover(isPresented: $showBirthday) { BirthdayView() }
+        }
+    }
+
+    private func checkForUpdate() async {
+        guard let release = try? await api.appRelease(), release.available,
+              let remote = release.versionCode,
+              let local = Int(Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "") else { return }
+        if remote > local { update = release }
+    }
+}
+
+struct ElliesClueStrip: View {
+    @EnvironmentObject private var api: QuestAPI
+    @State private var index = 0
+    private var hints: [String] { api.state.birthday?.hints ?? [] }
+    var body: some View {
+        if !hints.isEmpty {
+            QuestPanel {
+                Text("ELLIE'S CLUES").font(.caption.bold()).tracking(1.5).foregroundStyle(QuestTheme.gold)
+                Text(hints[index % hints.count]).font(.subheadline)
+                HStack {
+                    Button("Another thought from Ellie") { index += 1 }.font(.caption)
+                    Spacer()
+                    Text("\(min(index + 1, hints.count)) / \(hints.count)").font(.caption).foregroundStyle(.secondary)
+                }
+            }
         }
     }
 }
@@ -121,10 +189,15 @@ struct WorldDetailView: View {
     @EnvironmentObject private var api: QuestAPI
     let world: World
     let courses: [Course]
+    @State private var showTreasure = false
+    private var isWildcard: Bool { world.id == "wildcard" }
+    private var canFindTreasure: Bool { isWildcard && api.state.user?.role == "player" }
     var body: some View {
         ScrollView {
             VStack(spacing: 14) {
                 PageHeader(eyebrow: world.subtitle, title: world.title)
+                    .contentShape(Rectangle())
+                    .onLongPressGesture(minimumDuration: 0.6) { if canFindTreasure { showTreasure = true } }
                 ForEach(courses) { course in
                     NavigationLink(destination: CourseDetailView(course: course)) {
                         QuestPanel {
@@ -143,12 +216,14 @@ struct WorldDetailView: View {
                 }
             }.padding(18)
         }.questCanvas()
+            .sheet(isPresented: $showTreasure) { TreasureView() }
     }
 }
 
 struct CourseDetailView: View {
     @EnvironmentObject private var api: QuestAPI
     @State private var selectedModule: Int?
+    @State private var studyModule: StudyLesson?
     @State private var resultText: String?
     @State private var errorText: String?
     let course: Course
@@ -173,8 +248,20 @@ struct CourseDetailView: View {
                         Text("MASTERY TARGET").font(.caption.bold()).foregroundStyle(QuestTheme.gold)
                         Text(module.mastery).font(.subheadline)
                         if isPlayer {
-                            ActionButton(title: completed(index) ? "Already practiced" : "Mark independent practice done", symbol: "checkmark.circle", disabled: completed(index)) {
-                                selectedModule = index
+                            HStack(spacing: 10) {
+                                ActionButton(title: completed(index) ? "Already practiced" : "Mark independent practice done", symbol: "checkmark.circle", disabled: completed(index)) {
+                                    selectedModule = index
+                                }
+                                Button {
+                                    studyModule = StudyLesson(course: course.name, module: module.name, learn: module.learn, mastery: module.mastery)
+                                } label: {
+                                    Label("Ask Ellie", systemImage: "bubble.left.and.text.bubble.right.fill")
+                                        .font(.subheadline.bold())
+                                        .padding(.vertical, 13)
+                                        .padding(.horizontal, 14)
+                                        .background(QuestTheme.card, in: RoundedRectangle(cornerRadius: 13))
+                                        .overlay(RoundedRectangle(cornerRadius: 13).stroke(QuestTheme.violet.opacity(0.5)))
+                                }
                             }
                         }
                     }
@@ -194,5 +281,73 @@ struct CourseDetailView: View {
             } message: { Text("This is a self-reported study activity. It does not mark an official USCI course completed.") }
             .alert("Practice recorded", isPresented: Binding(get: { resultText != nil }, set: { if !$0 { resultText = nil } })) { Button("Continue") { resultText = nil } } message: { Text(resultText ?? "") }
             .alert("Could not record practice", isPresented: Binding(get: { errorText != nil }, set: { if !$0 { errorText = nil } })) { Button("OK") { errorText = nil } } message: { Text(errorText ?? "") }
+            .sheet(item: $studyModule) { lesson in
+                StudySheet(lesson: lesson)
+            }
+    }
+}
+
+struct StudyLesson: Identifiable {
+    let course: String
+    let module: String
+    let learn: String
+    let mastery: String
+    var id: String { "\(course)::\(module)" }
+}
+
+struct StudySheet: View {
+    @EnvironmentObject private var api: QuestAPI
+    @Environment(\.dismiss) private var dismiss
+    let lesson: StudyLesson
+    @State private var question = ""
+    @State private var answer = ""
+    @State private var remaining: Int?
+    @State private var busy = false
+    @State private var error: String?
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    PageHeader(eyebrow: lesson.course, title: lesson.module)
+                    Text(lesson.learn).font(.subheadline).foregroundStyle(.secondary)
+                    Text("MASTERY TARGET").font(.caption.bold()).foregroundStyle(QuestTheme.gold)
+                    Text(lesson.mastery).font(.subheadline)
+                    QuestPanel {
+                        Text("ASK ELLIE").font(.caption.bold()).tracking(1.5).foregroundStyle(QuestTheme.mint)
+                        TextField("What part should we untangle?", text: $question, axis: .vertical)
+                            .lineLimit(3...6)
+                            .padding(12)
+                            .background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 10))
+                        ActionButton(title: busy ? "Ellie is thinking…" : "Ask Ellie", symbol: "bubble.left.fill",
+                                     disabled: busy || question.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) {
+                            Task { await ask() }
+                        }
+                        if let remaining { Text("\(remaining) questions left today").font(.caption).foregroundStyle(.secondary) }
+                    }
+                    if !answer.isEmpty {
+                        QuestPanel {
+                            Text("ELLIE SAYS").font(.caption.bold()).tracking(1.5).foregroundStyle(QuestTheme.gold)
+                            Text(answer).font(.subheadline)
+                        }
+                    }
+                    if let error { Text(error).font(.caption).foregroundStyle(.red) }
+                }.padding(18)
+            }.questCanvas().navigationBarTitleDisplayMode(.inline)
+                .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Done") { dismiss() } } }
+        }
+    }
+
+    private func ask() async {
+        guard !busy else { return }
+        busy = true; error = nil; answer = ""
+        defer { busy = false }
+        do {
+            let reply = try await api.studyAsk(question: question.trimmingCharacters(in: .whitespacesAndNewlines),
+                                               course: lesson.course, module: lesson.module,
+                                               learn: lesson.learn, mastery: lesson.mastery)
+            answer = reply.answer
+            remaining = reply.remaining
+        } catch let failure { error = failure.localizedDescription }
     }
 }

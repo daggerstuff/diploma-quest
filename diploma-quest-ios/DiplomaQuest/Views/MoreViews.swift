@@ -59,6 +59,9 @@ struct SettingsView: View {
     @EnvironmentObject private var api: QuestAPI
     @State private var address = ""
     @State private var message: String?
+    @State private var profileName = ""
+    @State private var profileAvatar = "🦊"
+    private let profileAvatars = ["🦊", "🐉", "🐈", "🦄", "🦉", "🐼", "🐺", "🦋", "🐘"]
     var body: some View {
         Form {
             Section("Diploma Quest server") {
@@ -74,6 +77,21 @@ struct SettingsView: View {
                 if api.state.authenticated == true {
                     Button("Sign out", role: .destructive) {
                         Task { do { try await api.logout() } catch { message = error.localizedDescription } }
+                    }
+                }
+            }
+            if api.state.user?.role == "player", api.state.player != nil {
+                Section("Character profile") {
+                    TextField("Display name", text: $profileName)
+                        .onAppear { profileName = api.state.player?.name ?? "" }
+                    Picker("Avatar", selection: $profileAvatar) {
+                        ForEach(profileAvatars, id: \.self) { Text($0).tag($0) }
+                    }
+                    Button("Save profile") {
+                        Task {
+                            do { try await api.saveProfile(name: profileName, avatar: profileAvatar); message = "Profile saved" }
+                            catch let failure { message = failure.localizedDescription }
+                        }
                     }
                 }
             }
@@ -94,11 +112,26 @@ struct QuestsView: View {
     @State private var confirmFocus = false
     @State private var showResult: String?
     @State private var error: String?
+    @State private var showSlots = false
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     PageHeader(eyebrow: "Earn your way forward", title: "Quest Board")
+                    if api.state.user?.role == "player" {
+                        QuestPanel {
+                            Label("Ellie's Slots", systemImage: "die.face.5.fill").font(.title3.bold()).foregroundStyle(QuestTheme.gold)
+                            Text("Spin the reels, hammer rival camps and dig up raid loot. The machine refills spins on its own — study sessions speed that up.").foregroundStyle(.secondary)
+                            if let casino = api.state.casino {
+                                HStack {
+                                    Text("\(casino.spins) spins ready").font(.caption.bold()).foregroundStyle(QuestTheme.mint)
+                                    Spacer()
+                                    Text("vs \(casino.rivalName)").font(.caption).foregroundStyle(.secondary)
+                                }
+                            }
+                            ActionButton(title: "Open the arcade", symbol: "gamecontroller.fill") { showSlots = true }
+                        }
+                    }
                     QuestPanel {
                         Label("Focus session", systemImage: "timer").font(.title3.bold())
                         Text("Complete 25 focused minutes of study. Up to two rewarded sessions per day.").foregroundStyle(.secondary)
@@ -143,6 +176,7 @@ struct QuestsView: View {
                     Button("Continue") { showResult = nil }
                 } message: { Text(showResult ?? "") }
                 .alert("Quest unavailable", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) { Button("OK") { error = nil } } message: { Text(error ?? "") }
+                .sheet(isPresented: $showSlots) { SlotsView() }
         }
     }
 }
@@ -159,6 +193,7 @@ struct RewardsView: View {
                     if let p = api.state.player {
                         MetricView(caption: "Available coins · 4 = $1", number: "\(p.coins)", icon: "circle.hexagongrid.fill")
                     }
+                    BirthdayWishPanel()
                     ForEach(api.state.rewards ?? []) { reward in
                         QuestPanel {
                             HStack {
@@ -196,5 +231,55 @@ struct RewardsView: View {
                 } message: { Text("Your coins will be debited. The Game Master will mark the reward delivered.") }
                 .alert("Redemption failed", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) { Button("OK") { error = nil } } message: { Text(error ?? "") }
         }
+    }
+}
+
+struct BirthdayWishPanel: View {
+    @EnvironmentObject private var api: QuestAPI
+    @State private var wish = ""
+    @State private var saved = false
+    @State private var busy = false
+    @State private var error: String?
+    @State private var notice: String?
+
+    private var gift: RewardClaim? {
+        api.state.claims?.first { $0.reward_id == "birthday-wish-2026" }
+    }
+
+    var body: some View {
+        if let gift {
+            QuestPanel {
+                Text("YOUR BIRTHDAY WISH").font(.caption.bold()).tracking(1.5).foregroundStyle(QuestTheme.gold)
+                Text("The wish is entirely your choice, Tay. Choose anything you wish for. No coins to spend.")
+                    .font(.footnote).foregroundStyle(.secondary)
+                if api.state.user?.role == "player" && gift.fulfilled == 0 {
+                    TextField("What is your birthday wish?", text: $wish, axis: .vertical)
+                        .lineLimit(3...5)
+                        .padding(12)
+                        .background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 10))
+                    ActionButton(title: busy ? "Saving…" : "Save my wish", symbol: "heart.fill", disabled: busy || wish.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) {
+                        Task { await save() }
+                    }
+                } else {
+                    Text(gift.birthday_wish?.isEmpty == false ? gift.birthday_wish! : "Tay can choose her wish whenever she is ready.")
+                        .font(.subheadline)
+                }
+                if let error { Text(error).font(.caption).foregroundStyle(.red) }
+                if let notice { Text(notice).font(.caption).foregroundStyle(QuestTheme.mint) }
+            }
+            .onAppear { wish = gift.birthday_wish ?? "" }
+            .onChange(of: gift.birthday_wish) { _, value in if !saved { wish = value ?? "" } }
+        }
+    }
+
+    private func save() async {
+        guard !busy else { return }
+        busy = true; error = nil; notice = nil
+        defer { busy = false }
+        do {
+            try await api.saveBirthdayWish(wish.trimmingCharacters(in: .whitespacesAndNewlines))
+            saved = true
+            notice = "Your birthday wish is saved. Your Game Master can see your choice."
+        } catch let failure { error = failure.localizedDescription }
     }
 }

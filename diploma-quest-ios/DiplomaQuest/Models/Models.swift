@@ -78,6 +78,7 @@ struct RewardClaim: Codable, Identifiable {
     let amount_cents: Int
     let fulfilled: Int
     let created: String
+    let birthday_wish: String?
 }
 
 struct LedgerEntry: Codable, Identifiable {
@@ -101,7 +102,92 @@ struct AppState: Codable {
     var evidence: [Evidence]? = nil
     var claims: [RewardClaim]? = nil
     var ledger: [LedgerEntry]? = nil
+    var birthday: BirthdayEvent? = nil
+    var onboardingComplete: Bool? = nil
+    var casino: CasinoState? = nil
 }
+
+struct BirthdayEvent: Codable {
+    var eligible: Bool?
+    var eventId: String?
+    var year: Int?
+    var firstReveal: Bool?
+    var shouldShow: Bool?
+    var hints: [String]?
+    var viewedAt: String?
+    var dismissedAt: String?
+    var timeZone: String?
+    var preview: Bool?
+}
+
+struct CasinoHole: Codable { let dug: Bool; let loot: Int? }
+struct CasinoRaid: Codable { let holes: [CasinoHole]; let digs: Int }
+struct CasinoState: Codable {
+    let spins: Int
+    let spinsCap: Int
+    let nextSpinInSec: Int
+    let shields: Int
+    let rivalIndex: Int
+    let rivalName: String
+    let rivalWorld: String
+    let rivalTier: Int
+    let rivalVault: Int
+    let rivalBonus: Int
+    let rivalHp: Int
+    let rivalMaxHp: Int
+    let trophies: Int
+    let week: String
+    let weekCoins: Int
+    let room: Int
+    let roomCap: Int
+    let raid: CasinoRaid?
+}
+
+struct SpinAttack: Codable { let damage: Int; let steal: Int; let destroyed: Bool }
+struct SpinCounter: Codable { let blocked: Bool; let steal: Int; let label: String }
+struct SpinResultInfo: Codable {
+    let kind: String
+    let label: String
+    let coins: Int
+    let spinsDelta: Int
+    let shieldDelta: Int
+    let attack: SpinAttack?
+    let counter: SpinCounter?
+}
+struct SpinReceipt: Codable { let reels: [String]; let jackpot: Bool; let result: SpinResultInfo; let casino: CasinoState }
+struct DigReceipt: Codable { let hole: Int; let loot: Int; let raw: Int; let done: Bool; let casino: CasinoState }
+struct StudyReply: Codable { let answer: String; let remaining: Int }
+struct AppRelease: Codable {
+    let available: Bool
+    let versionCode: Int?
+    let versionName: String?
+    let sha256: String?
+    let downloadPath: String?
+}
+struct BirthdayGift: Codable {
+    struct Gift: Codable { let id: String; let reward_id: String; let coins: Int; let amount_cents: Int; let fulfilled: Int; let created: String }
+    let gift: Gift?
+    let title: String?
+    let description: String?
+}
+struct AdminPlayer: Codable {
+    let name: String
+    let username: String
+    let registeredAt: String
+    let onboardingComplete: Bool?
+    let activityCount: Int?
+    let evidenceCount: Int?
+}
+struct AdminStatus: Codable { let playerRegistered: Bool?; let player: AdminPlayer? }
+struct AdminUser: Codable, Identifiable {
+    let username: String
+    let role: String
+    let registeredAt: String
+    let playerName: String?
+    let avatar: String?
+    var id: String { username }
+}
+struct AdminUsers: Codable { let users: [AdminUser]; let activeSessions: Int; let count: Int }
 
 struct EmptyResponse: Decodable { let ok: Bool? }
 struct InviteResponse: Decodable { let invite: String; let expiresHours: Int }

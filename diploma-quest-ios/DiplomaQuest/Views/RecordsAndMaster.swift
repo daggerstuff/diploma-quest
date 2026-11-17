@@ -194,10 +194,30 @@ struct MasterView: View {
                 Text("REWARD FULFILLMENT").font(.caption.bold()).foregroundStyle(QuestTheme.mint)
                 ForEach((api.state.claims ?? []).filter { $0.fulfilled == 0 }) { claim in
                     QuestPanel {
-                        HStack {
-                            Text(claim.reward_id)
-                            Spacer()
-                            Button("Mark delivered") { pendingClaim = claim }
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack {
+                                Text(claim.reward_id == "birthday-wish-2026" ? "Birthday wish voucher" : claim.reward_id)
+                                Spacer()
+                                Button("Mark delivered") { pendingClaim = claim }
+                            }
+                            if claim.reward_id == "birthday-wish-2026" {
+                                Text(claim.birthday_wish?.isEmpty == false ? "Wish: \(claim.birthday_wish!)" : "Waiting for Tay to choose her wish")
+                                    .font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                }
+                PlayerStatusPanel()
+                RegisteredUsersPanel()
+                QuestPanel {
+                    Text("BIRTHDAY EVENT").font(.caption.bold()).foregroundStyle(QuestTheme.gold)
+                    Text("Preview what the player sees on her birthday, without changing her record.").font(.footnote).foregroundStyle(.secondary)
+                    ActionButton(title: "Preview birthday event", symbol: "eye") {
+                        Task {
+                            do {
+                                let preview = try await api.adminBirthdayPreview()
+                                success = preview.eligible == true ? "Birthday event is live for the player." : "Birthday event is not currently eligible."
+                            } catch let failure { error = failure.localizedDescription }
                         }
                     }
                 }
@@ -227,5 +247,64 @@ struct MasterView: View {
     }
     private func money(_ cents: Int) -> String {
         String(format: "$%.2f", Double(cents) / 100)
+    }
+}
+
+struct PlayerStatusPanel: View {
+    @EnvironmentObject private var api: QuestAPI
+    @State private var status: AdminStatus?
+    @State private var loaded = false
+    var body: some View {
+        QuestPanel {
+            Text("PLAYER ACCOUNT STATUS").font(.caption.bold()).foregroundStyle(QuestTheme.mint)
+            if let status, let player = status.player {
+                Text("\(player.name) (@\(player.username))").font(.headline)
+                Text("Registered \(String(player.registeredAt.prefix(10))) · intro \(player.onboardingComplete == true ? "completed" : "not completed") · \(player.activityCount ?? 0) activities · \(player.evidenceCount ?? 0) records")
+                    .font(.footnote).foregroundStyle(.secondary)
+            } else if loaded {
+                Text("No player account has been registered yet.").font(.footnote).foregroundStyle(.secondary)
+            }
+            if !loaded {
+                Button("Check player status") {
+                    Task {
+                        status = try? await api.adminStatus()
+                        loaded = true
+                    }
+                }.font(.footnote)
+            }
+        }
+    }
+}
+
+struct RegisteredUsersPanel: View {
+    @EnvironmentObject private var api: QuestAPI
+    @State private var users: AdminUsers?
+    @State private var loaded = false
+    var body: some View {
+        QuestPanel {
+            Text("REGISTERED USERS").font(.caption.bold()).foregroundStyle(QuestTheme.mint)
+            if let users {
+                Text("\(users.count) account\(users.count == 1 ? "" : "s") · \(users.activeSessions) active session\(users.activeSessions == 1 ? "" : "s")")
+                    .font(.footnote).foregroundStyle(.secondary)
+                ForEach(users.users) { user in
+                    HStack {
+                        Text(user.avatar ?? "")
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(user.username).font(.subheadline.bold())
+                            Text("\(user.role == "master" ? "Game Master" : "Player")\(user.playerName.map { " · \($0)" } ?? "") · \(String(user.registeredAt.prefix(10)))")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+            } else if loaded {
+                Text("Could not load users.").font(.footnote).foregroundStyle(.secondary)
+            }
+            Button(loaded ? "Refresh users" : "Load users") {
+                Task {
+                    users = try? await api.adminUsers()
+                    loaded = true
+                }
+            }.font(.footnote)
+        }
     }
 }
