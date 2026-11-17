@@ -1,7 +1,6 @@
 """Source consistency gate. Not a replacement for Gradle compilation or device tests."""
-from pathlib import Path
-import json
 import re
+from pathlib import Path
 
 root = Path(__file__).resolve().parents[1]
 java = root / 'app/src/main/java/com/diplomaquest/nativeapp'
@@ -42,6 +41,7 @@ if not all(checks.values()):
 
 # RIFF length validation catches a truncated WebP before Gradle produces an APK.
 import struct
+
 web = root.parent / 'diploma-quest-v3/public/art'
 seen = set()
 for state in ('master', 'welcome', 'guide', 'thinking', 'celebrate', 'encourage'):

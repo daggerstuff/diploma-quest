@@ -57,7 +57,7 @@ jobs:
           curl --silent --show-error --fail --max-time 20 --output /tmp/dq-ellie-master.webp https://quest.pixelthis.app/art/ellie-master.webp
           test "$(file -b /tmp/dq-ellie-master.webp | cut -d' ' -f1)" = "RIFF"
           grep -q 'ellie-welcome.webp' /tmp/dq-live-style.css
-          ! grep -Eq 'ellie-(welcome|guide|thinking|celebrate|encourage)\\.svg' /tmp/dq-live-style.css
+          if grep -Eq 'ellie-(welcome|guide|thinking|celebrate|encourage)\.svg' /tmp/dq-live-style.css; then echo '::error::stylesheet references retired ellie SVG art'; exit 1; fi
           for state in master welcome guide thinking celebrate encourage; do
             curl --silent --show-error --fail --max-time 20 --output "/tmp/dq-ellie-$state.webp" "https://quest.pixelthis.app/art/ellie-$state.webp"
           done

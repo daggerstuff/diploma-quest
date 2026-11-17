@@ -24,7 +24,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          for attempt in $(seq 1 360); do
+          for _ in $(seq 1 360); do
             conclusion=$(gh api "repos/daggerstuff/diploma-quest/actions/workflows/android-emulator-selfhosted.yml/runs?head_sha=$VERIFIED_SHA&per_page=20" --jq '.workflow_runs | map(select(.head_branch == "master" and (.event == "push" or .event == "workflow_dispatch"))) | first | .conclusion // "pending"')
             if [ "$conclusion" = success ]; then exit 0; fi
             if [ "$conclusion" != pending ]; then

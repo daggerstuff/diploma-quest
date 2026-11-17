@@ -1,0 +1,5 @@
+# Self-hosted runner labels used across this repository's workflows.
+self-hosted-runner:
+  labels:
+    - diploma-quest-android
+    - diploma-quest-deploy
