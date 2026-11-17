@@ -4,9 +4,11 @@
 
 Repository privacy verified via `gh repo view`: private. Commercial worktree:
 `/home/chad/diploma-quest-commercial`, branch `commercial/adventure-packs`.
-Current commercial HEAD `bc68d0fc757607b0318edecf9992f9558131b5b1` is pushed and
-aligned with `origin/commercial/adventure-packs`. Common ancestor with master
-`f72e7d7`; baseline divergence was master 48 / commercial 9 commits.
+Commercial implementation anchor `bc68d0fc757607b0318edecf9992f9558131b5b1` is
+pushed. Documentation-only Linear reconciliation follows that implementation without
+changing the runtime evidence. Check the live branch with `git status` for current
+upstream alignment. Common ancestor with master `f72e7d7`; baseline divergence was
+master 48 / commercial 9 commits.
 Local and remote master both `d432933a6649147741dcd54773f7158eb1c7404c`.
 GitHub reports `protected: false` for master: the directive is enforced as an
 operating constraint; server-side protection is not enabled by this work.
