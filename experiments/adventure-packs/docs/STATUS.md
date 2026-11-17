@@ -4,9 +4,9 @@
 
 Repository privacy verified via `gh repo view`: private. Commercial worktree:
 `/home/chad/diploma-quest-commercial`, branch `commercial/adventure-packs`.
-Milestone base HEAD `15719db`, five commits ahead of remote `bf1f08e`. Common
-ancestor with master `f72e7d7`; baseline divergence was master 48 / commercial
-9 commits.
+Current commercial HEAD `bc68d0fc757607b0318edecf9992f9558131b5b1` is pushed and
+aligned with `origin/commercial/adventure-packs`. Common ancestor with master
+`f72e7d7`; baseline divergence was master 48 / commercial 9 commits.
 Local and remote master both `d432933a6649147741dcd54773f7158eb1c7404c`.
 GitHub reports `protected: false` for master: the directive is enforced as an
 operating constraint; server-side protection is not enabled by this work.
@@ -39,6 +39,14 @@ Retained the functional authenticated backend rather than replacing it.
   sequence, validates amount/currency and atomically updates order state and access.
 - Local seed command, design tokens, curriculum process and sourced commercial
   recommendation.
+
+## Linear reconciliation
+
+The [diploma](https://linear.app/pixelated/project/diploma-ccfbda6a969b) project was
+reconciled on 2026-11-17. The commercial issue mapping, milestone progress and local
+evidence are maintained in [LINEAR.md](LINEAR.md). The project status update records
+the completed foundation/MVP/commerce work, the `master` branch-protection gap and
+the next pilot/provider gates.
 
 ## Verification
 
@@ -98,7 +106,7 @@ SQLite is single-host and the auth limiter is per-process. Independent subject-m
 review and delayed transfer evaluation have not occurred. Seven reused questions cannot
 establish broad competency.
 
-Now: review and commit the reproducible playable baseline.
+Now: complete private pilot readiness and enable server-side protection for `master`.
 Next: select and integrate an approved sandbox billing provider behind the existing
 order/event boundary; continue email recovery and reviewed transfer scenarios.
 Later: PostgreSQL/institution roles and separately authorized pilot operations.

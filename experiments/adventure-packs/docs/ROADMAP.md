@@ -1,5 +1,16 @@
 # Commercial roadmap
 
+Linear project: [diploma](https://linear.app/pixelated/project/diploma-ccfbda6a969b).
+Detailed issue and milestone mapping: [LINEAR.md](LINEAR.md).
+
+| Linear milestone | Issues | Current progress |
+| --- | --- | ---: |
+| Commercial Foundation | DIP-10 through DIP-12 | 75% |
+| Playable Commercial MVP | DIP-14 through DIP-18 | 100% |
+| Content & Learning Quality | DIP-19 through DIP-21 | 25% |
+| Monetization & Pilot Readiness | DIP-13, DIP-22 through DIP-24 | 31.25% |
+| Platform Expansion | DIP-25 through DIP-28 | 0% |
+
 ## 1. Local foundation (implemented)
 
 Implemented: isolated service/storage/configuration; learner and publisher identities;

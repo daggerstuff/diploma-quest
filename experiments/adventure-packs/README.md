@@ -78,10 +78,11 @@ order. Test billing is disabled unless `AP_ENABLE_TEST_BILLING=1` and a private
 `AP_TEST_BILLING_SECRET` of at least 32 characters are configured. The signed test
 webhook exists only for local contract testing and never contacts a payment provider.
 
-See [API](docs/API.md), [architecture](docs/ARCHITECTURE.md), [audit and test results](docs/AUDIT.md)
-and [commercial roadmap](docs/ROADMAP.md). The original core API and console demo are
-preserved. Never serve `dist/` publicly: it contains server-only grading content.
-Only two named browser assets are served; there is no static filesystem route.
+See [API](docs/API.md), [architecture](docs/ARCHITECTURE.md), [audit and test results](docs/AUDIT.md),
+[commercial roadmap](docs/ROADMAP.md) and [Linear tracking](docs/LINEAR.md). The
+original core API and console demo are preserved. Never serve `dist/` publicly: it
+contains server-only grading content. Only two named browser assets are served; there
+is no static filesystem route.
 
 Open `http://127.0.0.1:4317`, preview the adventure, create a synthetic adult account,
 then select the pack and begin. `pnpm seed` publishes the original 0.2.0 introduction
