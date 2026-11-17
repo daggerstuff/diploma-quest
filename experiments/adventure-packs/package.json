@@ -10,6 +10,7 @@
     "demo": "pnpm build && node dist/src/demo.js",
     "start": "node dist/src/backend/main.js",
     "publisher": "node dist/src/backend/provision.js",
+    "entitlement": "node dist/src/backend/entitlement.js",
     "seed": "pnpm build && node dist/src/backend/seed.js",
     "test:browser": "pnpm build && node --test tests/player.browser.mjs",
     "lint": "oxlint --type-aware src tests public"

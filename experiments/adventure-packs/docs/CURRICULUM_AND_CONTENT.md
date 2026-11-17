@@ -19,8 +19,10 @@ learner review has occurred. Do not label the content professionally reviewed.
 
 Authoring workflow: original plain-text lessons and objectives -> strict bounded
 schema -> structural validation -> human factual/safety/licensing review -> objective
-coverage and ambiguous-distractor review -> keyboard/player preview -> publish a new
-immutable semantic version. Preserve old versions for their pinned enrollments.
+coverage and ambiguous-distractor review -> choose free or paid access -> keyboard/
+player preview -> publish a new immutable semantic version. Preserve old versions for
+their pinned enrollments. A paid entitlement applies to the exact published version;
+new versions require an explicit access decision and grant.
 Correcting released scoring or requirements requires a new version; explicit progress
 migration is future work. A schema revision is required for incompatible formats.
 

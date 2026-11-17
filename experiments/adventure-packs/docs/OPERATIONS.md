@@ -27,6 +27,23 @@ learner's sessions, enrollments and attempts while retaining immutable packs and
 learners' records. Publisher accounts cannot be self-deleted. Email verification and
 recovery are not implemented, so this remains a synthetic-data preview.
 
+Paid versions remain locked until the local operator grants that exact pack version:
+
+```sh
+AP_ENTITLEMENT_ACTION=grant \
+AP_LEARNER_EMAIL=learner@example.test \
+AP_PACK_ID=it-support-foundations \
+AP_PACK_VERSION=0.3.0 \
+AP_ENTITLEMENT_SOURCE=local-operator \
+pnpm entitlement
+```
+
+Set `AP_ENTITLEMENT_ACTION=revoke` to pause access. Revocation preserves enrollments,
+attempts and receipts. Regranting restores access to the same version. This command
+never creates a learner, charges money, calls a payment provider or grants a different
+pack version. Existing revision-1 databases migrate to revision 2 by adding the
+entitlement relation; the service fails closed on unknown future revisions.
+
 AP_DATA_DIR selects a dedicated trusted directory. The default is the experiment's
 data/ folder. AP_PORT and AP_ORIGIN must agree with the browser origin; do not change
 only the port and expect authenticated forms to work. The listener remains loopback.

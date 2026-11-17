@@ -6,7 +6,8 @@ export const version = z.string().regex(/^\d{1,6}\.\d{1,6}\.\d{1,6}$/);
 const choiceId = z.string().regex(/^[a-z][a-z0-9-]{0,63}$/);
 export const packSchema = z.strictObject({
   schemaVersion: z.literal(1), id: slug, version, title: text, audience: text,
-  publisher: text, license: text, estimatedMinutes: z.number().int().min(1).max(100000), disclaimer: text,
+  publisher: text, license: text, access: z.enum(["free", "paid"]).default("free"),
+  estimatedMinutes: z.number().int().min(1).max(100000), disclaimer: text,
   worlds: z.array(z.strictObject({ id: slug, title: text, questIds: z.array(slug).min(1).max(100) })).min(1).max(100),
   quests: z.array(z.strictObject({
     id: slug, title: text, description: text,

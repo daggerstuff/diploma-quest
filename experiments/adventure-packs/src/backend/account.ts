@@ -2,6 +2,7 @@ import { z } from "zod";
 import { verifyUserPassword } from "./auth.js";
 import type { Store } from "./database.js";
 import { listEnrollments, readProgress } from "./enrollments.js";
+import { listEntitlements } from "./entitlements.js";
 import { ApiError } from "./errors.js";
 import { loadPack } from "./packs.js";
 import { userRow } from "./schemas.js";
@@ -22,6 +23,13 @@ export function accountExport(store: Store, user: User) {
       role: account.role,
       createdAt: new Date(account.created_at).toISOString(),
     },
+    entitlements: listEntitlements(store, user.id).map(entitlement => ({
+      packId: entitlement.pack_id,
+      packVersion: entitlement.pack_version,
+      source: entitlement.source,
+      grantedAt: new Date(entitlement.granted_at).toISOString(),
+      revokedAt: entitlement.revoked_at === null ? null : new Date(entitlement.revoked_at).toISOString(),
+    })),
     enrollments: listEnrollments(store, user.id).map(entry => ({
       id: entry.id,
       packId: entry.pack_id,
@@ -44,6 +52,7 @@ export async function deleteLearnerAccount(store: Store, user: User, input: Read
     const current = store.row(userRow, "SELECT * FROM users WHERE id=?", [user.id]);
     if (!current) throw new ApiError(401, "authentication_required");
     if (current.role !== "learner") throw new ApiError(403, "publisher_account_requires_operator");
+    store.run("DELETE FROM entitlements WHERE learner_id=?", [user.id]);
     store.run("DELETE FROM attempts WHERE enrollment_id IN (SELECT id FROM enrollments WHERE learner_id=?)", [user.id]);
     store.run("DELETE FROM enrollments WHERE learner_id=?", [user.id]);
     store.run("DELETE FROM sessions WHERE user_id=?", [user.id]);

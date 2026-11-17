@@ -3,7 +3,8 @@ export type Choice = Readonly<{id:string;text:string}>;
 export type Question = Readonly<{id:string;prompt:string;choices:readonly Choice[];correctChoiceId:string;explanation:string}>;
 export type Lesson = Readonly<{ title: string; body: string }>;
 export type Quest = Readonly<{id:string;title:string;description:string;lessons?:readonly Lesson[];objectives?:readonly string[];prerequisiteQuestIds:readonly string[];masteryThresholdPct:number;questions:readonly Question[]}>;
-export type AdventurePack = Readonly<{schemaVersion:1;id:string;version:string;title:string;audience:string;publisher:string;license:string;estimatedMinutes:number;disclaimer:string;worlds:readonly Readonly<{id:string;title:string;questIds:readonly string[]}>[];quests:readonly Quest[]}>;
+export type PackAccess = "free" | "paid";
+export type AdventurePack = Readonly<{schemaVersion:1;id:string;version:string;title:string;audience:string;publisher:string;license:string;access:PackAccess;estimatedMinutes:number;disclaimer:string;worlds:readonly Readonly<{id:string;title:string;questIds:readonly string[]}>[];quests:readonly Quest[]}>;
 export type Attempt = Readonly<{id:string;questId:string;answered:Readonly<Record<string,string>>;scorePct:number;mastered:boolean;recordedAt:string}>;
 export type LearnerProgress = Readonly<{packId:string;packVersion:string;attempts:readonly Attempt[]}>;
 export type GradeResult = Readonly<{scorePct:number;mastered:boolean;feedback:readonly Readonly<{questionId:string;correct:boolean;explanation:string}>[]}>;
@@ -13,6 +14,7 @@ export function validatePack(pack:AdventurePack):void {
   assert(pack.schemaVersion===1,"Unsupported schema version");
   assert(validId.test(pack.id),"Invalid pack id");
   assert(/^\d+\.\d+\.\d+$/.test(pack.version),"Invalid semantic version");
+  assert(pack.access==="free"||pack.access==="paid","Invalid access model");
   assert(Boolean(pack.title.trim()&&pack.publisher.trim()&&pack.license.trim()&&pack.disclaimer.trim()),"Missing publisher, license, disclaimer, or title");
   assert(Number.isSafeInteger(pack.estimatedMinutes)&&pack.estimatedMinutes>0,"Invalid duration");
   assert(pack.worlds.length>0&&pack.quests.length>0,"Pack must have worlds and quests");

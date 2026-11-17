@@ -51,7 +51,7 @@ success thresholds before collecting data. Obtain permission before any outreach
 
 Minimum paid pilot: independently reviewed scenarios, novel transfer questions,
 account recovery/verification, export/deletion, clear terms/privacy/refunds, secure
-separate hosting and recovery drill, entitlement enforcement and test-mode billing,
+separate hosting and recovery drill, version entitlement enforcement and test-mode billing,
 support process and keyboard/screen-reader user testing. Neither completion nor
 engagement alone demonstrates learning gain. No paid pilot is authorized yet.
 

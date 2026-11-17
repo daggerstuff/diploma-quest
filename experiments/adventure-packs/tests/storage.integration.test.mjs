@@ -26,6 +26,22 @@ test("foreign and future databases are refused without changing their bytes", as
   }
 });
 
+test("revision 1 databases migrate to the entitlement schema", async t => {
+  const dir = await mkdtemp(join(tmpdir(), "adventure-packs-migration-"));
+  t.after(() => rm(dir, { recursive: true }));
+  const path = join(dir, "adventure-packs.sqlite");
+  new Store(path).close();
+  const legacy = new DatabaseSync(path);
+  legacy.exec("DROP TABLE entitlements; PRAGMA user_version=1");
+  legacy.close();
+  const migrated = new Store(path);
+  t.after(() => migrated.close());
+  assert.equal(migrated.db.prepare("PRAGMA user_version").get().user_version, 2);
+  assert.equal(migrated.db.prepare(
+    "SELECT name FROM sqlite_master WHERE type='table' AND name='entitlements'",
+  ).get().name, "entitlements");
+});
+
 test("two independent HTTP processes serialize duplicate and competing submissions; progress survives restart", async t => {
   const f = await fixture(t);
   const publisher = await account(f, "publisher", "publisher");

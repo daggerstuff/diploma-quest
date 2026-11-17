@@ -51,6 +51,9 @@ loading changes aria-busy and status text without changing button dimensions.
 Errors appear beside forms with role=alert. Pending requests keep inputs intact.
 Empty catalog explains how to return; loading announces saving; offline retry
 retains the identical attempt key and answers in the current form.
+Paid catalog cards say "Paid preview"; locked previews state that access is required
+without implying checkout exists. Revoked journal entries say "Access paused" and
+explain that progress is preserved.
 
 ## 6. Motion and interaction
 

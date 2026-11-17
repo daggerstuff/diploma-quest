@@ -2,7 +2,7 @@ import type { AdventurePack } from "./core.js";
 /** Original educational examples; no vendor exam affiliation or credential claim. */
 export const samplePack:AdventurePack={
   schemaVersion:1,id:"it-support-foundations",version:"0.1.0",title:"IT Support Foundations: First Expedition",
-  audience:"Adults exploring entry-level IT support",publisher:"Diploma Quest",license:"Original demo content, rights reserved",
+  audience:"Adults exploring entry-level IT support",publisher:"Diploma Quest",license:"Original demo content, rights reserved",access:"free",
   estimatedMinutes:25,
   disclaimer:"Independent practice only. Not affiliated with or endorsed by any certification vendor. No academic credit is awarded.",
   worlds:[

@@ -8,6 +8,8 @@ player includes discovery, preview, accounts, enrollment, a region trail, lesson
 assessment, feedback, saved progress, resume and completion.
 Signed-in learners can rotate their password with global session revocation, download
 their records as JSON and permanently delete their learner account.
+Free packs remain open; paid pack versions require an active, version-specific local
+entitlement before enrollment or premium content is delivered.
 
 ## Backend quick start
 
@@ -34,6 +36,19 @@ Run `pnpm publisher` with `AP_PUBLISHER_EMAIL` and `AP_PUBLISHER_PASSWORD` suppl
 privately in its process environment to create a publisher. Never put passwords in
 command arguments, shell history or committed files. It creates a new account and
 never promotes or overwrites an existing account. Registration always creates learners.
+
+Grant or revoke a local paid-version entitlement with synthetic account details:
+
+```sh
+AP_ENTITLEMENT_ACTION=grant \
+AP_LEARNER_EMAIL=learner@example.test \
+AP_PACK_ID=it-support-foundations \
+AP_PACK_VERSION=0.3.0 \
+pnpm entitlement
+```
+
+Use `AP_ENTITLEMENT_ACTION=revoke` to pause access. Revocation retains the learner's
+enrollment and progress. This CLI is an operator tool, not a purchase flow.
 
 See [API](docs/API.md), [architecture](docs/ARCHITECTURE.md), [audit and test results](docs/AUDIT.md)
 and [commercial roadmap](docs/ROADMAP.md). The original core API and console demo are
@@ -74,20 +89,23 @@ The first pack uses original, vendor-neutral IT-support fundamentals. It is not 
 - Validation of unique IDs, all quest/world references, prerequisite cycles, question options and mastery thresholds
 - Pure progression with version pinning, unlocks, retries, duplicate-attempt protection and deterministic grading
 - Original four-question engine fixture and expanded seven-question introduction
+- Free and paid version access models, public previews, operator grants and reversible
+  entitlements without a billing provider
 
 ## Commercialization boundary
 
-**Do not deploy as a paid service.** Authentication, learner isolation, server-side grading and persistence now exist. Organization tenancy, reviewed full-length curriculum, entitlements, billing, telemetry and privacy/data export remain launch requirements. TypeScript content still includes server-only answer keys for domain testing; never deliver source or build output to browsers.
-Learner password rotation, session revocation, JSON export and self-deletion now
-exist. Email verification and recovery, organization tenancy, reviewed full-length
-curriculum, entitlements, billing and telemetry remain launch requirements.
+**Do not deploy as a paid service.** Authentication, learner isolation, server-side
+grading, persistence, version entitlements, password rotation, JSON export and
+self-deletion now exist. Email verification and recovery, organization tenancy,
+reviewed full-length curriculum, provider-integrated billing and telemetry remain
+launch requirements.
 TypeScript content still includes server-only answer keys for domain testing; never
 deliver source or build output to browsers.
 
 ## Next milestones
 
 1. Add email verification and recovery, then complete independent subject-matter review.
-2. Validate pricing demand; implement products and entitlements before billing.
+2. Validate pricing demand; add products, offers, orders and a test-mode billing provider.
 3. Review original content and introduce organization tenancy with explicit roles.
 4. Complete operational/security launch gates in separately approved staging.
 5. Keep all changes on the commercial branch; no production deployment or merge into master.

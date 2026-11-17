@@ -9,9 +9,10 @@ import { z } from "zod";
 import { accountExport, deleteLearnerAccount } from "./account.js";
 import { authenticate, AuthLimiter, changePassword, createUser, digest, issueSession, login } from "./auth.js";
 import type { Store } from "./database.js";
+import { hasPackAccess } from "./entitlements.js";
 import { ApiError } from "./errors.js";
-import { enroll, listEnrollments, readProgress, recordAttempt } from "./enrollments.js";
-import { catalog, checkedPack, learnerPack, loadPack, packSummary, publishPack } from "./packs.js";
+import { enroll, listEnrollments, readProgress, recordAttempt, requireEnrollmentAccess } from "./enrollments.js";
+import { catalog, checkedPack, learnerPack, loadPack, packPreview, packSummary, publishPack } from "./packs.js";
 import { accountDeletionInput, attemptKey, credentials, enrollmentInput, passwordChangeInput, slug, submissionInput, version } from "./schemas.js";
 import { registerPlayer } from "./ui/routes.js";
 
@@ -38,6 +39,10 @@ export function createApp(options: AppOptions) {
   const limiter = new AuthLimiter();
   let activeAuth = 0;
   const currentUser = (c: Context<Env>) => authenticate(store, getCookie(c, cookieName));
+  const optionalUser = (c: Context<Env>) => {
+    try { return currentUser(c); }
+    catch (error) { if (error instanceof ApiError && error.status === 401) return undefined; throw error; }
+  };
   const runAuth = async <T>(c: Context<Env>, work: () => Promise<T>): Promise<T> => {
     limiter.check(c.env.incoming.socket.remoteAddress ?? "unknown");
     if (activeAuth >= 4) throw new ApiError(429, "authentication_busy");
@@ -114,8 +119,14 @@ export function createApp(options: AppOptions) {
     return c.json({ deleted: true });
   }));
   app.get("/api/packs", c => c.json({ packs: catalog(store) }));
-  app.get("/api/packs/:id/:version", c => c.json({ pack: learnerPack(loadPack(store,
+  app.get("/api/packs/:id/:version/preview", c => c.json({ pack: packPreview(loadPack(store,
     slug.parse(c.req.param("id")), version.parse(c.req.param("version")))) }));
+  app.get("/api/packs/:id/:version", c => {
+    const pack = loadPack(store, slug.parse(c.req.param("id")), version.parse(c.req.param("version")));
+    const user = optionalUser(c);
+    if (!hasPackAccess(store, user, pack)) throw new ApiError(403, "pack_entitlement_required");
+    return c.json({ pack: learnerPack(pack) });
+  });
   app.post("/api/packs", async c => {
     const user = currentUser(c);
     if (user.role !== "publisher") throw new ApiError(403, "publisher_required");
@@ -126,15 +137,20 @@ export function createApp(options: AppOptions) {
   app.get("/api/enrollments", c => c.json({ enrollments: listEnrollments(store, currentUser(c).id) }));
   app.post("/api/enrollments", async c => {
     const user = currentUser(c);
-    return c.json({ enrollment: enroll(store, user.id, enrollmentInput.parse(await json(c))) }, 201);
+    return c.json({ enrollment: enroll(store, user, enrollmentInput.parse(await json(c))) }, 201);
   });
-  app.get("/api/enrollments/:id/progress", c => c.json({ progress: readProgress(store, currentUser(c).id, z.uuid().parse(c.req.param("id"))) }));
+  app.get("/api/enrollments/:id/progress", c => {
+    const user = currentUser(c);
+    const id = z.uuid().parse(c.req.param("id"));
+    requireEnrollmentAccess(store, user, id);
+    return c.json({ progress: readProgress(store, user.id, id) });
+  });
   app.post("/api/enrollments/:id/attempts", async c => {
     const user = currentUser(c);
     const id = z.uuid().parse(c.req.param("id"));
     const key = attemptKey.parse(c.req.header("Idempotency-Key"));
     const input = submissionInput.parse(await json(c));
-    return c.json(recordAttempt(store, { learnerId: user.id, enrollmentId: id }, { ...input, key }), 201);
+    return c.json(recordAttempt(store, user, { ...input, enrollmentId: id, key }), 201);
   });
   return app;
 }

@@ -36,8 +36,18 @@ export function loadPack(store: Store, id: string, version: string): AdventurePa
 export function packSummary(pack: AdventurePack) {
   return {
     id: pack.id, version: pack.version, title: pack.title, audience: pack.audience,
-    publisher: pack.publisher, license: pack.license, estimatedMinutes: pack.estimatedMinutes,
+    publisher: pack.publisher, license: pack.license, access: pack.access, estimatedMinutes: pack.estimatedMinutes,
     disclaimer: pack.disclaimer,
+  };
+}
+export function packPreview(pack: AdventurePack) {
+  return {
+    ...packSummary(pack), schemaVersion: pack.schemaVersion, worlds: pack.worlds,
+    quests: pack.quests.map(quest => ({
+      id: quest.id, title: quest.title, description: quest.description,
+      objectives: quest.objectives, prerequisiteQuestIds: quest.prerequisiteQuestIds,
+      masteryThresholdPct: quest.masteryThresholdPct,
+    })),
   };
 }
 export function learnerPack(pack: AdventurePack) {

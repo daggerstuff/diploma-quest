@@ -28,6 +28,11 @@ Validate one-time packs versus subscription demand with pilot feedback. Decide w
 access is permanent to a version, whether updates are included, and refund/withdrawal
 behavior. Do not invent prices or promise certification outcomes prematurely.
 
+Provider-independent paid-version entitlements are implemented for local validation:
+free and paid pack access, public previews, operator grants, revocation, access checks
+on enrollment/content/progress/attempts, migration from revision 1 and audit export.
+No product, order, checkout, provider webhook or real charge exists.
+
 Model products, offers, orders, entitlements and billing_events separately. Products
 reference content/version policies; provider price IDs are configuration, not access
 checks. Amounts use integer minor units plus currency. Explicit order states cover

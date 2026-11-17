@@ -21,9 +21,10 @@ points set umask 0077. The operator must supply a dedicated, trusted directory.
 | --- | --- |
 | src/core.ts | Existing pure validation, grading, unlocks, progression |
 | backend/schemas.ts | Strict, bounded external-input schemas |
-| database.ts | SQLite identity guard, revision 1 schema, transactions, prepared statements |
+| database.ts | SQLite identity guard, revision 2 schema, transactions, prepared statements |
 | auth.ts | Password derivation, safe identities, hashed sessions, auth rate limit |
 | account.ts | Owner-scoped JSON export and transactional learner deletion |
+| entitlements.ts | Version-specific paid-pack access, grants and revocation |
 | packs.ts | Publication authority, validation, explicit learner projections |
 | enrollments.ts | Ownership, version pinning, replay and authoritative progress |
 | app.ts | HTTP routes, cookies, origin checks, body bounds, error envelopes |
@@ -43,6 +44,7 @@ This is a single-host foundation, not a horizontally scaled architecture.
 | users | UUID; unique normalized email; password hash; learner/publisher role |
 | sessions | SHA-256 of 256-bit random token; user FK; absolute expiry |
 | packs | (id,version) primary key; publisher FK; immutable validated content JSON |
+| entitlements | UUID; learner FK; composite pack-version FK; unique learner/pack/version; grant source and timestamps |
 | enrollments | UUID; learner FK; composite pack FK; unique learner/pack/version |
 | attempts | UUID; enrollment FK; unique enrollment/idempotency-key; fingerprint and exact receipt |
 
@@ -50,6 +52,19 @@ The first publisher claims a pack ID; a different publisher cannot publish versi
 of it. Publication is immutable through the API and a database trigger rejects
 updates. No edit/delete endpoint exists. New content requires a new version.
 Enrollment pins that version; no automatic migration occurs.
+
+Each pack version declares `access: "free" | "paid"`. Missing access metadata in
+historical content is parsed as free. A paid version exposes only metadata, worlds,
+quest titles, descriptions, objectives and prerequisite counts through the preview
+projection. Lessons, questions, choices and grading keys require an active
+entitlement. Entitlements are version-specific, so publishing a new version does not
+silently extend an earlier grant. The local `pnpm entitlement` operator command grants
+or revokes a paid version; there is no purchase, order or provider callback path yet.
+
+Enrollment, full pack retrieval, progress, attempts and premium HTML routes re-check
+access on every request. Revocation blocks content and new attempts while preserving
+the enrollment, attempt history and replay receipts. Regranting the same version
+restores access without a progress migration.
 
 Enrollment is the authorization boundary. The actor always comes from the session,
 never a supplied learner ID. Queries use both actor and enrollment ID; other learners
@@ -97,7 +112,8 @@ gates. PostgreSQL must preserve ownership, pinning, uniqueness and replay contra
   accounts are operator-managed because immutable packs reference their identity.
 - Account export requires the session cookie and serializes only the authenticated
   actor's account, pinned enrollments, derived progress and attempt records. It omits
-  password hashes, session hashes and other learners. The download is marked as an
+  password hashes, session hashes and other learners. Entitlement history, including
+  revocation time and local grant source, is included. The download is marked as an
   attachment and all responses remain non-cacheable.
 - Mutations require exact configured Origin and JSON content type. No CORS exception
   or forwarded-header trust. HTTP origins are restricted to loopback. Binding remains
@@ -116,7 +132,8 @@ gates. PostgreSQL must preserve ownership, pinning, uniqueness and replay contra
 
 Email verification, identity recovery, MFA, shared abuse controls, monitoring and
 an exercised backup/restore procedure remain launch requirements. This architecture
-is not production approval.
+is not production approval. Payment-provider integration must update orders and
+entitlements atomically and may not trust browser redirects.
 
 ## Player and content decisions, 2026-11-17
 

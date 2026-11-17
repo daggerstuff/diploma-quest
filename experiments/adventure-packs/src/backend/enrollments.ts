@@ -4,8 +4,10 @@ import { availableQuestIds, completionPct, freshProgress, submitAttempt } from "
 import type { AdventurePack, Attempt, GradeResult, LearnerProgress } from "../core.js";
 import type { Store } from "./database.js";
 import { digest } from "./auth.js";
+import { requirePackAccess } from "./entitlements.js";
 import { ApiError } from "./errors.js";
 import { loadPack } from "./packs.js";
+import type { User } from "./schemas.js";
 
 const enrollmentRow = z.object({ id: z.string(), pack_id: z.string(), pack_version: z.string(), created_at: z.number() });
 const feedbackSchema = z.array(z.object({ questionId: z.string(), correct: z.boolean(), explanation: z.string() }));
@@ -23,14 +25,15 @@ export function enrollment(store: Store, learnerId: string, id: string): Enrollm
   if (!row) throw new ApiError(404, "enrollment_not_found");
   return row;
 }
-export function enroll(store: Store, learnerId: string, input: Readonly<{ packId: string; packVersion: string }>): Enrollment {
+export function enroll(store: Store, learner: User, input: Readonly<{ packId: string; packVersion: string }>): Enrollment {
   return store.transaction(() => {
-    loadPack(store, input.packId, input.packVersion);
+    const pack = loadPack(store, input.packId, input.packVersion);
+    requirePackAccess(store, learner, pack);
     const existing = store.row(enrollmentRow, "SELECT * FROM enrollments WHERE learner_id=? AND pack_id=? AND pack_version=?",
-      [learnerId, input.packId, input.packVersion]);
+      [learner.id, input.packId, input.packVersion]);
     if (existing) return existing;
     const result = { id: randomUUID(), pack_id: input.packId, pack_version: input.packVersion, created_at: Date.now() };
-    store.run("INSERT INTO enrollments VALUES (?,?,?,?,?)", [result.id, learnerId, result.pack_id, result.pack_version, result.created_at]);
+    store.run("INSERT INTO enrollments VALUES (?,?,?,?,?)", [result.id, learner.id, result.pack_id, result.pack_version, result.created_at]);
     return result;
   });
 }
@@ -55,10 +58,17 @@ export function readProgress(store: Store, learnerId: string, id: string) {
     return { ...state, completionPct: completionPct(pack, state), availableQuestIds: availableQuestIds(pack, state) };
   });
 }
-export function recordAttempt(store: Store, actor: Readonly<{ learnerId: string; enrollmentId: string }>,
-  submission: Readonly<{ key: string; questId: string; answers: Readonly<Record<string, string>> }>): Receipt {
+export function requireEnrollmentAccess(store: Store, learner: User, id: string): Enrollment {
+  const entry = enrollment(store, learner.id, id);
+  requirePackAccess(store, learner, loadPack(store, entry.pack_id, entry.pack_version));
+  return entry;
+}
+export function recordAttempt(store: Store, actor: User,
+  submission: Readonly<{ enrollmentId: string; key: string; questId: string; answers: Readonly<Record<string, string>> }>): Receipt {
   return store.transaction(() => {
-    const entry = enrollment(store, actor.learnerId, actor.enrollmentId);
+    const entry = enrollment(store, actor.id, submission.enrollmentId);
+    const pack = loadPack(store, entry.pack_id, entry.pack_version);
+    requirePackAccess(store, actor, pack);
     const fingerprint = digest(JSON.stringify({ questId: submission.questId,
       answers: Object.entries(submission.answers).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0) }));
     const previous = store.row(attemptRow, "SELECT * FROM attempts WHERE enrollment_id=? AND attempt_key=?", [entry.id, submission.key]);
@@ -66,7 +76,6 @@ export function recordAttempt(store: Store, actor: Readonly<{ learnerId: string;
       if (previous.request_hash !== fingerprint) throw new ApiError(409, "idempotency_conflict");
       return receiptSchema.parse(JSON.parse(previous.result));
     }
-    const pack = loadPack(store, entry.pack_id, entry.pack_version);
     const state = progress(store, entry, pack);
     const quest = pack.quests.find(q => q.id === submission.questId);
     if (!quest) throw new ApiError(404, "quest_not_found");

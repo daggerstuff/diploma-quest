@@ -64,27 +64,31 @@ TypeScript restored the generated output before the final full-suite verificatio
 
 ## Remaining risks and production gates
 
-1. Identity: no verified email, recovery, MFA, compromised-password screening,
-   deletion/export or publisher offboarding. Registration conflicts disclose account
-   availability. Define consent, retention and access policies before real data.
+1. Identity: at audit time there was no verified email, recovery, MFA,
+   compromised-password screening, deletion/export or publisher offboarding. Export,
+   learner deletion and password/session rotation were added later; see STATUS.md.
+   Registration conflicts still disclose account availability.
 2. Availability: auth limits are process-local and reset on restart; users behind
    one proxy share a peer budget. Learning/catalog APIs need aggregate limits,
    pagination, bounded history and quotas. Synchronous SQLite and serialized writers
    need load testing. Do not expose publicly yet.
-3. Operations: only schema revision 1 exists. Add migration history, operator locks,
-   tested backup/restore, corruption handling and a PostgreSQL path. The app does not
-   encrypt files at rest; deployment needs approved volume encryption/access controls.
+3. Operations: at audit time only schema revision 1 existed. Revision 2 and a tested
+   revision-1 migration were added later. Add broader migration history, operator
+   locks, tested backup/restore, corruption handling and a PostgreSQL path. The app
+   does not encrypt files at rest; deployment needs approved volume encryption/access
+   controls.
 4. Tenancy: learner isolation exists; organizations, classrooms, teachers, seats and
    tenant audit trails do not. Do not claim enterprise tenancy or import real records.
 5. Content: originality, licensing and pedagogy require review. Post-attempt feedback
    allows answer harvesting; high-stakes exam security is absent. No withdrawal or
    publisher-review workflow exists. No affiliation or official credits are implied.
-6. Commerce: packs are currently publicly readable and enrollable. No checkout,
-   entitlements, refunds, webhook handling, tax or revenue accounting exists. Do not
-   sell access through this API yet.
-7. Product: no new browser UI, accessibility acceptance, API versioning, metrics,
-   alerts, audit logs, terms/consent or recovery drills. This is not a penetration test
-   or production approval.
+6. Commerce: at audit time packs were publicly readable and enrollable. Local
+   version-specific paid entitlements were added later, but no checkout, orders,
+   refunds, webhook handling, tax or revenue accounting exists. Do not sell access
+   through this API yet.
+7. Product: the audit preceded the current browser UI and accessibility matrix. API
+   versioning, metrics, alerts, audit logs, terms/consent and recovery drills remain
+   absent. This is not a penetration test or production approval.
 
 No deployment, paid service, merge into master or personal-game modification is
 part of this pass.

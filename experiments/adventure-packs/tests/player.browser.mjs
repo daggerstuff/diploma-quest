@@ -5,6 +5,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createServer } from "node:http";
 import { once } from "node:events";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
 import { chromium, expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { getRequestListener } from "@hono/node-server";
@@ -157,5 +159,79 @@ test("browser: preview, registration, failed attempt, interrupted response, resu
   assert.equal(store.db.prepare("SELECT count(*) n FROM attempts").get().n, 0);
   await page.goto(mapUrl);
   await expect(page).toHaveURL(origin + "/signin");
+  assert.deepEqual(errors, []);
+});
+
+test("browser: paid preview requires entitlement and revocation pauses access", { timeout: 60000 }, async t => {
+  const dir = await mkdtemp(join(tmpdir(), "adventure-paid-browser-"));
+  const store = new Store(join(dir, "adventure-packs.sqlite"));
+  const publisher = await createUser(store, { email: "publisher@example.test", password: "synthetic-browser-password", role: "publisher" });
+  const paidPack = { ...structuredClone(expeditionPack), version: "0.3.0", access: "paid", title: "Paid Expedition" };
+  await createUser(store, { email: "paid-learner@example.test", password: "synthetic-browser-password", role: "learner" });
+  publishPack(store, publisher, paidPack);
+  const server = createServer();
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const address = server.address();
+  assert.ok(address && typeof address !== "string");
+  const origin = `http://127.0.0.1:${address.port}`;
+  const app = createApp({ store, origin, allowRegistration: true });
+  server.on("request", getRequestListener(app.fetch));
+  const browser = await chromium.launch({ headless: true });
+  t.after(async () => {
+    await browser.close();
+    await new Promise(resolve => server.close(resolve));
+    store.close();
+    await rm(dir, { recursive: true });
+  });
+  const context = await browser.newContext({ viewport: { width: 390, height: 900 }, colorScheme: "light" });
+  const page = await context.newPage();
+  const errors = [];
+  page.on("pageerror", error => errors.push(error.message));
+  const captures = process.env.AP_QA_DIR;
+  if (captures) await mkdir(captures, { recursive: true });
+  const capture = async name => {
+    const audit = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"]).analyze();
+    assert.deepEqual(audit.violations.map(violation => violation.id), [], `${name}: accessibility`);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, `${name}: reflow`);
+    if (captures) await page.screenshot({ path: join(captures, `${name}-390-light.png`), fullPage: true });
+  };
+  await page.goto(origin);
+  await page.getByRole("article").filter({ hasText: paidPack.title }).getByRole("link", { name: "Preview adventure" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(paidPack.title);
+  await expect(page.getByRole("status")).toContainText("needs an active entitlement");
+  assert.equal(await page.getByRole("button", { name: "Begin or resume adventure" }).count(), 0);
+  await capture("paid-preview");
+
+  await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Sign in" }).click();
+  const login = page.locator('form[data-api="/api/auth/login"]');
+  await login.getByLabel("Email").fill("paid-learner@example.test");
+  await login.getByLabel("Password", { exact: false }).fill("synthetic-browser-password");
+  await login.getByRole("button").click();
+  await expect(page).toHaveURL(origin + "/journal");
+  const previewUrl = `${origin}/packs/${paidPack.id}/${paidPack.version}`;
+  await page.goto(previewUrl);
+  await expect(page.getByRole("status")).toContainText("needs an active entitlement");
+
+  const execute = promisify(execFile);
+  const entitlement = action => execute(process.execPath, ["dist/src/backend/entitlement.js"], {
+    env: {
+      ...process.env, AP_DATA_DIR: dir, AP_ENTITLEMENT_ACTION: action,
+      AP_LEARNER_EMAIL: "paid-learner@example.test", AP_PACK_ID: paidPack.id,
+      AP_PACK_VERSION: paidPack.version, AP_ENTITLEMENT_SOURCE: "browser-test",
+    },
+  });
+  await entitlement("grant");
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Begin or resume adventure" })).toBeVisible();
+  await capture("paid-entitled");
+  await page.getByRole("button", { name: "Begin or resume adventure" }).click();
+  await expect(page).toHaveURL(/\/learn\/[a-f0-9-]+$/);
+  const mapUrl = page.url();
+
+  await entitlement("revoke");
+  await page.goto(mapUrl);
+  await expect(page).toHaveURL(origin + "/journal");
+  await expect(page.getByText("Access paused")).toBeVisible();
   assert.deepEqual(errors, []);
 });

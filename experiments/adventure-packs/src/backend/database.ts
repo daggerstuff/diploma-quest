@@ -17,7 +17,7 @@ export class Store {
         throw new StorageError("Not an Adventure Packs database");
       }
       const revision = this.row(z.object({ user_version: z.number() }), "PRAGMA user_version")?.user_version;
-      if (revision !== 0 && revision !== 1) throw new StorageError("Unsupported database revision");
+      if (revision !== 0 && revision !== 1 && revision !== 2) throw new StorageError("Unsupported database revision");
       this.db.exec("PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL;");
       this.transaction(() => {
         this.db.exec(`
@@ -36,6 +36,15 @@ export class Store {
           ) STRICT;
           CREATE TRIGGER IF NOT EXISTS packs_immutable BEFORE UPDATE ON packs
           BEGIN SELECT RAISE(ABORT,'Published packs are immutable'); END;
+          CREATE TABLE IF NOT EXISTS entitlements (
+            id TEXT PRIMARY KEY, learner_id TEXT NOT NULL REFERENCES users(id),
+            pack_id TEXT NOT NULL, pack_version TEXT NOT NULL, source TEXT NOT NULL,
+            granted_at INTEGER NOT NULL, revoked_at INTEGER,
+            FOREIGN KEY(pack_id,pack_version) REFERENCES packs(id,version),
+            UNIQUE(learner_id,pack_id,pack_version)
+          ) STRICT;
+          CREATE INDEX IF NOT EXISTS entitlements_access
+            ON entitlements(learner_id,pack_id,pack_version,revoked_at);
           CREATE TABLE IF NOT EXISTS enrollments (
             id TEXT PRIMARY KEY, learner_id TEXT NOT NULL REFERENCES users(id),
             pack_id TEXT NOT NULL, pack_version TEXT NOT NULL, created_at INTEGER NOT NULL,
@@ -49,7 +58,7 @@ export class Store {
             UNIQUE(enrollment_id,attempt_key)
           ) STRICT;
           CREATE INDEX IF NOT EXISTS attempts_enrollment ON attempts(enrollment_id,recorded_at,id);
-          PRAGMA application_id=${applicationId}; PRAGMA user_version=1;
+          PRAGMA application_id=${applicationId}; PRAGMA user_version=2;
         `);
       });
     } catch (error) {
