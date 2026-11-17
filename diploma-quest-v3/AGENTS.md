@@ -52,7 +52,7 @@ CHROME_PATH=/path/to/chrome node tests/command-center.browser.mjs
 
 ## NOTES
 - Env: `PORT` (3000), `HOST` (127.0.0.1), `DQ_DATA_DIR`, `DQ_SECURE_COOKIE=1`, `DQ_TEST=1` (skip listen), `DQ_CASINO_TEST=1` (lets integration tests force slot reels/counters via request body; never set in production).
-- Study answers run on Cloudflare Workers AI with `@cf/deepseek-ai/deepseek-v4-flash-0731` (`STUDY_MODEL` in `/opt/dq/secrets/deployment.env`). Llama models are not permitted for this project; the Gemini key on this host is out of prepayment credits.
+- Study answers run on Cloudflare Workers AI with `@cf/deepseek-ai/deepseek-v4.1-flash-1017` (`STUDY_MODEL` in `/opt/dq/secrets/deployment.env`). Llama models are not permitted for this project; the Gemini key on this host is out of prepayment credits.
 - Runtime data lives in `data/quest.sqlite` and `data/evidence/` (created at runtime); both are gitignored.
 - The landing page loads `public/landing.js`; any new top-level browser script needs a static-allowlist entry in `server.mjs`.
 - `curriculum.json` is copied to `diploma-quest-android/app/src/main/assets/`; keep the copies identical when editing.
