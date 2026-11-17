@@ -14,6 +14,10 @@ on:
           - backup_check
           - runner_check
 
+concurrency:
+  group: dq-maintenance
+  cancel-in-progress: false
+
 jobs:
   maintenance:
     runs-on: [self-hosted, linux, x64, diploma-quest-deploy]
@@ -22,9 +26,10 @@ jobs:
     steps:
       - name: Run allowlisted read-only operation
         shell: bash
+        env:
+          OP: ${{ inputs.operation }}
         run: |
           set -euo pipefail
-          OP="${{ inputs.operation }}"
           case "$OP" in
             status|diagnostics|health|backup_check|runner_check) ;;
             *) echo "::error::operation '$OP' is not allowlisted"; exit 1 ;;

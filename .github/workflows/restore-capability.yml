@@ -1,6 +1,9 @@
 name: Restore CLI capability check
 on:
   workflow_dispatch:
+  # Weekly read-only probe: fails loudly if the restore-check capability disappears.
+  schedule:
+    - cron: '17 13 * * 1'
   push:
     branches: [master]
     paths: ['.github/workflows/restore-capability.yml']

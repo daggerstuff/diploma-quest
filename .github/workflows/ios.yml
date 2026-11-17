@@ -13,10 +13,11 @@ concurrency:
   cancel-in-progress: true
 jobs:
   structure:
-    runs-on: [self-hosted, linux, x64, diploma-quest-android]
+    # PRs may touch ios code; never run PR-controlled code on the shared self-hosted host.
+    runs-on: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-24.04"]' || '["self-hosted","linux","x64","diploma-quest-android"]') }}
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
       - name: Validate generated project
@@ -26,7 +27,7 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
       - name: Regenerate project and scheme
@@ -66,7 +67,7 @@ jobs:
           plutil -lint "$bundle/Info.plist" "$bundle/PrivacyInfo.xcprivacy"
           test "$(plutil -extract CFBundleIconName raw "$bundle/Info.plist")" = AppIcon
           test "$(plutil -extract CFBundleIcons.CFBundlePrimaryIcon.CFBundleIconName raw "$bundle/Info.plist")" = AppIcon
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()
         with:
           name: ios-test-results

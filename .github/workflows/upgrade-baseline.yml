@@ -16,7 +16,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/upgrade-baseline"
           curl --fail --silent --show-error --location --max-time 120 https://quest.pixelthis.app/apk/diploma-quest-latest.apk -o "$RUNNER_TEMP/upgrade-baseline/baseline.apk"
           echo "f1973e37ea63ee22818ccabddf07fe2c3b2bfc987a95f4be2fe6d11131c7d3ba  $RUNNER_TEMP/upgrade-baseline/baseline.apk" | sha256sum -c -
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: production-signed-version-5
           path: ${{ runner.temp }}/upgrade-baseline/baseline.apk
