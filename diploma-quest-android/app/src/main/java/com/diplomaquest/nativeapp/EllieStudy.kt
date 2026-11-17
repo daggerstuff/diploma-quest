@@ -23,6 +23,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -70,7 +71,7 @@ internal fun EllieStudyDialog(vm: QuestViewModel) {
                 Button(
                     enabled = !vm.studyBusy && question.isNotBlank(),
                     onClick = { vm.askEllie(question) },
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth().testTag("study-ask")
                 ) { Text(if (vm.studyBusy) "Ellie is thinking…" else "Ask Ellie") }
                 if (vm.studyBusy) LinearProgressIndicator(Modifier.fillMaxWidth().semantics { stateDescription = "Ellie is writing" })
                 if (vm.studyAnswer.isNotBlank()) {
