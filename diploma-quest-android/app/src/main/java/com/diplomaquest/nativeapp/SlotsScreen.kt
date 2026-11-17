@@ -69,7 +69,8 @@ private val pixelShape = RoundedCornerShape(4.dp)
         lifecycle.addObserver(observer)
         onDispose { lifecycle.removeObserver(observer) }
     }
-    val reduceMotion = calm || Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+    val animatorScaleOff = remember { Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }
+    val reduceMotion = calm || animatorScaleOff
     val feedback = rememberArcadeFeedback(sound, haptics, foreground)
     val game = rememberArcadePresentation(vm, feedback, reduceMotion, foreground && !settings && !help)
     val scroll = rememberScrollState()

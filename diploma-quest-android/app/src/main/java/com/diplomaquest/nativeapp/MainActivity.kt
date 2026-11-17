@@ -7,6 +7,8 @@ import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.*
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.lifecycle.Lifecycle
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -80,13 +82,20 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
-    LaunchedEffect(vm) { while (true) { vm.checkForUpdate(); delay(300_000) } }
+    val pollingLifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    LaunchedEffect(vm, pollingLifecycle) {
+        pollingLifecycle.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) { vm.checkForUpdate(); delay(300_000) }
+        }
+    }
     var birthdayReentry by remember { mutableStateOf(false) }
     val event = vm.birthday
     val birthdayVisible = vm.authenticated && !vm.master && vm.state.optBoolean("onboardingComplete") &&
         event.optBoolean("eligible") && (event.optBoolean("shouldShow") || birthdayReentry)
-    LaunchedEffect(vm.authenticated) {
-        while (vm.authenticated) { vm.checkBirthday(); delay(30_000) }
+    LaunchedEffect(vm, pollingLifecycle) {
+        pollingLifecycle.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (vm.authenticated) { vm.checkBirthday(); delay(30_000) }
+        }
     }
     LaunchedEffect(birthdayVisible, event.optString("eventId")) {
         if (birthdayVisible) vm.markBirthdayViewed()

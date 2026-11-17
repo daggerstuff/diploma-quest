@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Pre-Android 12 counterpart of data_extraction_rules.xml. -->
+<full-backup-content>
+    <exclude domain="sharedpref" path="dq_session_v1.xml"/>
+    <exclude domain="sharedpref" path="dq_arcade.xml"/>
+</full-backup-content>

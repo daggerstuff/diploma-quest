@@ -18,9 +18,10 @@ Primary native client: single-activity Jetpack Compose, no WebView, speaking to 
 | Encrypted session | `app/src/main/java/com/diplomaquest/nativeapp/SecureSessionStore.kt` | AES-GCM key in AndroidKeyStore |
 | Pre-login landing | `app/src/main/java/com/diplomaquest/nativeapp/GiftLanding.kt` | reads `app/src/main/assets/curriculum.json` |
 | Birthday UI | `app/src/main/java/com/diplomaquest/nativeapp/BirthdayScreen.kt` | `firstReveal` vs Game Master `preview` |
-| Static QA gate | `qa/check_android_sources.py` | 19 string/asset contracts, including the launcher icon |
+| Static QA gate | `qa/check_android_sources.py` | source/asset contracts incl. curriculum.json parity with the web copy |
 | Launcher icon builder | `qa/build_icons.py` | derives adaptive layers and web icons from the iOS master |
-| Build config | `app/build.gradle.kts` | SDK 37/37/26, AGP 9.5.1, Kotlin 2.4.21, versionCode 7, versionName 0.3.4 (prepared; signing now runs on GCP after exact-commit verification) |
+| Build config | `app/build.gradle.kts` | SDK 37/37/26, AGP 9.5.1, Kotlin 2.4.21, versionCode 13, versionName 0.3.10 (signed releases build on GCP after exact-commit verification) |
+| Backup rules | `app/src/main/res/xml/data_extraction_rules.xml` + `backup_rules.xml` | pre-12 and 12+ exclusion of `dq_session_v1`/`dq_arcade` from cloud backup and device transfer |
 | World mapping | `app/src/main/java/com/diplomaquest/nativeapp/Worlds.kt` | single course-ID to world index; unmatched falls back to Wildcard |
 | Instrumentation tests | `app/src/androidTest/java/com/diplomaquest/nativeapp/` | 6 classes; JVM unit tests live in `app/src/test/` |
 
@@ -36,6 +37,9 @@ Primary native client: single-activity Jetpack Compose, no WebView, speaking to 
 - Shared UI primitives live in `ui/theme/Theme.kt` (`QuestCard`, `StatCard`, `Header`, `EllieMascot`, `EllieClues`) alongside the `QuestColors` tokens and the bundled pixel fonts; screens reference tokens rather than new literals.
 - Navigation is one activity with a `tab` string: a bottom bar under 720dp and a `NavigationRail` at or above it, both driven by `tabIcon`/`TabContent`.
 - JVM unit tests live in `app/src/test/` (`WorldMappingTest`); instrumentation transport tests use MockWebServer + okhttp-tls.
+
+## RELEASE DECISIONS
+- `isMinifyEnabled` stays `false` until R8 is rehearsed against the exact-commit signed release gate; enabling it unverified risks breaking the production signing pipeline. Revisit deliberately.
 
 ## ANTI-PATTERNS
 - Never write `vm.toast =` (private setter); call `vm.setNotice(...)`.

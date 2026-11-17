@@ -124,7 +124,7 @@ fun GiftLanding(onConnect: () -> Unit) {
                 val id = course.optString("id")
                 val modules = course.optJSONArray("modules")
                 PreviewPanel {
-                    Column(Modifier.fillMaxWidth().clickable { openCourse = if(openCourse == id) "" else id }) {
+                    Column(Modifier.fillMaxWidth().clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = if (openCourse == id) "Hide lesson map" else "View lesson map") { openCourse = if(openCourse == id) "" else id }) {
                         Text(course.optString("name"), color = Color.White,
                             fontWeight = FontWeight.Bold, fontSize = 17.sp)
                         Text("$id · ${course.optDouble("credits")} credits · ${modules?.length() ?: 0} modules",

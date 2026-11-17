@@ -137,8 +137,8 @@ fun StudyStreakCard(streak: JSONObject, modifier: Modifier = Modifier) {
 fun CharacterXpBar(
     characterState: CharacterLevelState,
     latestActivity: JSONObject?,
+    modifier: Modifier = Modifier,
     pendingSessionXp: Long? = null,
-    modifier: Modifier = Modifier
 ) {
     val latestSessionXp = latestActivity?.optInt("xp", 0)?.toLong() ?: 0L
     val segments = CharacterProgression.computeBarSegments(characterState, latestSessionXp)

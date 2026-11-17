@@ -216,7 +216,6 @@ class QuestViewModel(app: Application) : AndroidViewModel(app) {
 
     override fun onCleared() {
         focusTickerJob?.cancel()
-        super.onCleared()
     }
 
     var birthdayPreview by androidx.compose.runtime.mutableStateOf<JSONObject?>(null)
