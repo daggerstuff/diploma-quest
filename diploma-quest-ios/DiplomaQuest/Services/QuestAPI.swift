@@ -99,7 +99,7 @@ final class QuestAPI: ObservableObject {
         try await submit("logout")
         // Clear server cookies on device after revocation.
         if let host = URL(string: serverURL)?.host {
-            HTTPCookieStorage.shared.cookies?.filter { $0.domain.contains(host) }.forEach(HTTPCookieStorage.shared.deleteCookie)
+            HTTPCookieStorage.shared.cookies?.filter { $0.domain == host || $0.domain.hasSuffix("." + host) }.forEach(HTTPCookieStorage.shared.deleteCookie)
         }
     }
 

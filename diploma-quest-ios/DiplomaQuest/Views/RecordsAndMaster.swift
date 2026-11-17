@@ -77,7 +77,8 @@ struct RecordsView: View {
                 }.padding(18)
             }.questCanvas()
                 .quickLookPreview($previewURL)
-                .onAppear { if selectedCourse.isEmpty { selectedCourse = courses.first?.id ?? "" } }
+                .onChange(of: previewURL) { oldValue, newValue in if newValue == nil { removeEvidenceCopy(oldValue) } }
+                .onAppear { purgeStaleEvidenceCopies(); if selectedCourse.isEmpty { selectedCourse = courses.first?.id ?? "" } }
                 .fileImporter(isPresented: $openEvidence, allowedContentTypes: [.pdf, .png, .jpeg]) { result in
                     Task {
                         do {
@@ -106,7 +107,24 @@ struct RecordsView: View {
                 .alert("Import error", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) { Button("OK") { error = nil } } message: { Text(error ?? "") }
         }
     }
-    private func inspect(_ item: Evidence) async {
+    /// QuickLook temp files hold school evidence; never leave them behind.
+private func removeEvidenceCopy(_ url: URL?) {
+    guard let url else { return }
+    try? FileManager.default.removeItem(at: url)
+}
+
+/// Backstop for copies orphaned by an earlier launch: drop dq-evidence-*/dq-review-* older than an hour.
+private func purgeStaleEvidenceCopies() {
+    let dir = FileManager.default.temporaryDirectory
+    guard let items = try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: [.contentModificationDateKey]) else { return }
+    let cutoff = Date().addingTimeInterval(-3600)
+    for url in items where url.lastPathComponent.hasPrefix("dq-evidence-") || url.lastPathComponent.hasPrefix("dq-review-") {
+        let modified = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantPast
+        if modified < cutoff { try? FileManager.default.removeItem(at: url) }
+    }
+}
+
+private func inspect(_ item: Evidence) async {
         do {
             let data = try await api.evidenceData(item.id)
             let ext = (item.filename as NSString?)?.pathExtension ?? "pdf"
@@ -224,6 +242,8 @@ struct MasterView: View {
             }.padding(18)
         }.questCanvas()
             .quickLookPreview($previewURL)
+            .onChange(of: previewURL) { oldValue, newValue in if newValue == nil { removeEvidenceCopy(oldValue) } }
+            .onAppear { purgeStaleEvidenceCopies() }
             .confirmationDialog("Have you inspected the original school record and confirmed completion?", isPresented: Binding(get: { pendingReview != nil }, set: { if !$0 { pendingReview = nil } })) {
                 Button("Approve reviewed evidence") {
                     guard let record = pendingReview else { return }; pendingReview = nil

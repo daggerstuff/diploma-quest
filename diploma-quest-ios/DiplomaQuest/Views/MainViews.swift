@@ -95,9 +95,9 @@ struct DashboardView: View {
                                     .accessibilityLabel("Player avatar")
                                 VStack(alignment: .leading, spacing: 8) {
                                     Text(p.name).font(.title2.bold())
-                                    Text("LEVEL \(p.xp / 100 + 1) · EXPLORER").font(.caption.bold()).foregroundStyle(QuestTheme.mint)
-                                    ProgressView(value: Double(p.xp % 100), total: 100).tint(QuestTheme.violet)
-                                    Text("\(p.xp % 100) / 100 XP to next level").font(.caption).foregroundStyle(.secondary)
+                                    Text("LEVEL \(p.xp / 300 + 1) · EXPLORER").font(.caption.bold()).foregroundStyle(QuestTheme.mint)
+                                    ProgressView(value: Double(p.xp % 300), total: 300).tint(QuestTheme.violet)
+                                    Text("\(p.xp % 300) / 300 XP to next level").font(.caption).foregroundStyle(.secondary)
                                 }
                             }
                         }
