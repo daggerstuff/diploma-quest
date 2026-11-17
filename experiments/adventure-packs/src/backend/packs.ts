@@ -45,6 +45,7 @@ export function learnerPack(pack: AdventurePack) {
     ...packSummary(pack), schemaVersion: pack.schemaVersion, worlds: pack.worlds,
     quests: pack.quests.map(quest => ({
       id: quest.id, title: quest.title, description: quest.description,
+      lessons: quest.lessons, objectives: quest.objectives,
       prerequisiteQuestIds: quest.prerequisiteQuestIds, masteryThresholdPct: quest.masteryThresholdPct,
       questions: quest.questions.map(question => ({
         id: question.id, prompt: question.prompt, choices: question.choices,

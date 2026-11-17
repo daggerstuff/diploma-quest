@@ -1,5 +1,9 @@
 # First-pass audit and verification
 
+Historical baseline and backend audit. See [STATUS.md](STATUS.md) for the subsequent
+browser-player milestone and current verification; launch gaps below remain open
+unless explicitly closed there.
+
 ## Baseline and repairs
 
 Audited committed branch bf1f08e522656c4a0de0d4e8d8d14002d33fc14a: seven files,

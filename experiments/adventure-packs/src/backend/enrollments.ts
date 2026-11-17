@@ -37,6 +37,12 @@ export function enroll(store: Store, learnerId: string, input: Readonly<{ packId
 export function listEnrollments(store: Store, learnerId: string): Enrollment[] {
   return store.rows(enrollmentRow, "SELECT * FROM enrollments WHERE learner_id=? ORDER BY created_at,id", [learnerId]);
 }
+export function readReceipt(store: Store, learnerId: string, id: string, attemptId: string): Receipt {
+  enrollment(store, learnerId, id);
+  const row = store.row(attemptRow, "SELECT * FROM attempts WHERE enrollment_id=? AND id=?", [id, attemptId]);
+  if (!row) throw new ApiError(404, "attempt_not_found");
+  return receiptSchema.parse(JSON.parse(row.result));
+}
 function progress(store: Store, entry: Enrollment, pack: AdventurePack): LearnerProgress {
   const attempts = store.rows(attemptRow, "SELECT * FROM attempts WHERE enrollment_id=? ORDER BY recorded_at,id", [entry.id]);
   return { ...freshProgress(pack), attempts: attempts.map(a => receiptSchema.parse(JSON.parse(a.result)).attempt) };

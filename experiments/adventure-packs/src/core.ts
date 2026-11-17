@@ -1,7 +1,8 @@
 /** Isolated, pure adventure-pack engine. Do not connect to the live Diploma Quest game. */
 export type Choice = Readonly<{id:string;text:string}>;
 export type Question = Readonly<{id:string;prompt:string;choices:readonly Choice[];correctChoiceId:string;explanation:string}>;
-export type Quest = Readonly<{id:string;title:string;description:string;prerequisiteQuestIds:readonly string[];masteryThresholdPct:number;questions:readonly Question[]}>;
+export type Lesson = Readonly<{ title: string; body: string }>;
+export type Quest = Readonly<{id:string;title:string;description:string;lessons?:readonly Lesson[];objectives?:readonly string[];prerequisiteQuestIds:readonly string[];masteryThresholdPct:number;questions:readonly Question[]}>;
 export type AdventurePack = Readonly<{schemaVersion:1;id:string;version:string;title:string;audience:string;publisher:string;license:string;estimatedMinutes:number;disclaimer:string;worlds:readonly Readonly<{id:string;title:string;questIds:readonly string[]}>[];quests:readonly Quest[]}>;
 export type Attempt = Readonly<{id:string;questId:string;answered:Readonly<Record<string,string>>;scorePct:number;mastered:boolean;recordedAt:string}>;
 export type LearnerProgress = Readonly<{packId:string;packVersion:string;attempts:readonly Attempt[]}>;
@@ -20,6 +21,8 @@ export function validatePack(pack:AdventurePack):void {
     assert(validId.test(quest.id)&&!quests.has(quest.id),"Invalid or duplicate quest id");
     quests.set(quest.id,quest);
     assert(Boolean(quest.title.trim()&&quest.description.trim()),"Missing quest title or description");
+    if (quest.lessons) assert(quest.lessons.length > 0 && quest.lessons.every(lesson => Boolean(lesson.title.trim() && lesson.body.trim())), "Invalid lessons");
+    if (quest.objectives) assert(quest.objectives.length > 0 && quest.objectives.every(objective => Boolean(objective.trim())), "Invalid objectives");
     assert(quest.questions.length>0,"Every quest needs questions");
     assert(Number.isInteger(quest.masteryThresholdPct)&&quest.masteryThresholdPct>=1&&quest.masteryThresholdPct<=100,"Invalid mastery threshold");
     const questions=new Set<string>();

@@ -27,6 +27,9 @@ points set umask 0077. The operator must supply a dedicated, trusted directory.
 | enrollments.ts | Ownership, version pinning, replay and authoritative progress |
 | app.ts | HTTP routes, cookies, origin checks, body bounds, error envelopes |
 | config.ts, main.ts, provision.ts | Isolated storage, loopback service, publisher CLI |
+| ui/layout.ts, ui/routes.ts, ui/trail.ts | Escaped server-rendered discovery, identity and learner pages |
+| public/forms.js, public/player.css | Same-origin JSON form transport and responsive design tokens |
+| expedition-pack.ts, backend/seed.ts | New original lesson-bearing content revision and local catalog setup |
 
 Node 24 and built-in node:sqlite retain the Node prototype toolchain without a
 database service dependency. Hono supplies HTTP routing, bounded bodies and headers;
@@ -97,9 +100,32 @@ gates. PostgreSQL must preserve ownership, pinning, uniqueness and replay contra
   reusing a partially consumed request.
 - Public projections omit correctChoiceId and explanations. Submission feedback
   includes explanations, never key fields. This is practice, not high-stakes exam
-  security. There is no static filesystem or build-output route.
+  security. Two explicitly named public assets are served; there is no static filesystem or build-output route.
 - Unexpected errors return generic 500 plus request ID. Logs contain only that ID
   and error class, not credentials, bodies, answers or raw SQL errors.
 
 Identity recovery, verified email, MFA, shared abuse controls, privacy operations and
 monitoring remain launch requirements. This architecture is not production approval.
+
+## Player and content decisions, 2026-11-17
+
+Retain the modular Hono monolith and SQLite for this local validation milestone.
+PostgreSQL is the intended commercial multi-host storage path; adding it now would
+increase setup cost before a pilot has users. No database migration is needed for
+optional lesson/objective fields inside versioned content JSON. Existing 0.1.0
+documents still parse. The new sample is 0.2.0 and never rewrites an enrollment.
+
+Use Hono escaped HTML templates rather than adding React/Next or a bundler to a
+three-quest player. Native links provide history, reload and resume; a small external
+script converts forms into the already secured JSON API. Server-side lesson routes
+enforce owner and prerequisite checks; result pages load only owner-scoped stored
+receipts. Public previews show objectives, not assessment answers. New content must
+use plain text; publisher text is escaped, never trusted HTML.
+
+The client retains an uncertain attempt and its key in the current form only. It
+allows unchanged replay and blocks edited answers until the learner checks the map.
+Reloading loses unsaved input but cannot lose a committed attempt; the journal derives
+state from the database. No credentials, session tokens or answer history are stored
+in browser localStorage. CSP permits same-origin scripts/styles/connect only; blocks
+inline code, framing, base overrides and native form submission. JSON mutation origin
+and content-type checks are unchanged. Deployment still requires a separate origin.

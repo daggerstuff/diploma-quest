@@ -1,16 +1,18 @@
 # Commercial roadmap
 
-## 1. Local foundation (this pass)
+## 1. Local foundation (implemented)
 
 Implemented: isolated service/storage/configuration; learner and publisher identities;
 immutable packs; owner-scoped enrollments; server grading/progress; atomic replay;
 tested boundaries and existing prototype compatibility. No payment provider added.
+The local player includes catalog, preview, account entry, journal, region map,
+lessons, assessments, feedback, retry, resume and completion; see STATUS.md.
 
 ## 2. Private learning pilot
 
-Build a separate accessible learner interface: catalog, enrollment, quest play,
-feedback, retry and recovery. Test keyboard, screen-reader, mobile and reduced-motion
-flows with synthetic accounts, then consented pilot users. Add verification/recovery,
+Validate the interface with keyboard and screen-reader users beyond the automated
+mobile/light/dark checks. Use synthetic accounts first, then consented pilot users
+after approval. Add verification/recovery,
 deletion/export, publisher review/suspension/withdrawal and activity audit history.
 Review every question's originality and license. Establish adult/minor eligibility,
 consent and privacy requirements before onboarding real commercial learners.

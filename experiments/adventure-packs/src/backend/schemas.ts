@@ -10,13 +10,17 @@ export const packSchema = z.strictObject({
   worlds: z.array(z.strictObject({ id: slug, title: text, questIds: z.array(slug).min(1).max(100) })).min(1).max(100),
   quests: z.array(z.strictObject({
     id: slug, title: text, description: text,
+    lessons: z.array(z.strictObject({ title: text, body: text })).min(1).max(20).optional(),
+    objectives: z.array(text).min(1).max(20).optional(),
     prerequisiteQuestIds: z.array(slug).max(100),
     masteryThresholdPct: z.number().int().min(1).max(100),
     questions: z.array(z.strictObject({
       id: slug, prompt: text, choices: z.array(z.strictObject({ id: choiceId, text })).min(2).max(6),
       correctChoiceId: choiceId, explanation: text,
     })).min(1).max(50),
-  })).min(1).max(100),
+  }).transform(({ lessons, objectives, ...quest }) => ({
+    ...quest, ...(lessons === undefined ? {} : { lessons }), ...(objectives === undefined ? {} : { objectives }),
+  }))).min(1).max(100),
 });
 export const credentials = z.strictObject({
   email: z.string().trim().toLowerCase().pipe(z.email().max(254)),

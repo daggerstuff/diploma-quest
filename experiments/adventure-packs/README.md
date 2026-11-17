@@ -1,9 +1,11 @@
-# Adventure Packs: commercial backend foundation
+# Adventure Packs: local commercial learning application
 
 The standalone backend now provides authenticated learners, publisher-owned immutable
 pack versions, owner-scoped enrollments, persistent progress and transactionally
 idempotent attempts. It runs only on loopback and has no deployment integration.
-All commercial code/configuration/storage remains under this experiment.
+All commercial code/configuration/storage remains under this experiment. The browser
+player includes discovery, preview, accounts, enrollment, a region trail, lessons,
+assessment, feedback, saved progress, resume and completion.
 
 ## Backend quick start
 
@@ -16,6 +18,7 @@ pnpm build
 pnpm test
 pnpm lint
 pnpm demo
+pnpm seed
 AP_ALLOW_REGISTRATION=1 pnpm start
 ```
 
@@ -32,8 +35,19 @@ never promotes or overwrites an existing account. Registration always creates le
 
 See [API](docs/API.md), [architecture](docs/ARCHITECTURE.md), [audit and test results](docs/AUDIT.md)
 and [commercial roadmap](docs/ROADMAP.md). The original core API and console demo are
-preserved; no new browser UI is included. Never serve `dist/` publicly: it contains
-server-only grading content. No static filesystem route exists in the new service.
+preserved. Never serve `dist/` publicly: it contains server-only grading content.
+Only two named browser assets are served; there is no static filesystem route.
+
+Open `http://127.0.0.1:4317`, preview the adventure, create a synthetic adult account,
+then select the pack and begin. `pnpm seed` publishes the original 0.2.0 introduction
+to a new dedicated commercial database; reruns preserve the immutable version. It
+does not change existing 0.1.0 content. If another publisher already owns that pack
+ID, use that publisher's authenticated publishing API instead of the seed command.
+
+Browser verification: `pnpm exec playwright install chromium` once, then
+`pnpm test:browser`. Optional `AP_QA_DIR=/tmp/adventure-packs-qa pnpm test:browser`
+saves synthetic-data screenshots outside the repository. No browser evidence or
+learner records should be committed. See [current status](docs/STATUS.md).
 
 This foundation is not cleared for a public or paid launch. Production deployment,
 paid services and merging into master require separate explicit approval.
@@ -57,7 +71,7 @@ The first pack uses original, vendor-neutral IT-support fundamentals. It is not 
 - A versioned learning-pack schema with explicit licensing and non-affiliation metadata
 - Validation of unique IDs, all quest/world references, prerequisite cycles, question options and mastery thresholds
 - Pure progression with version pinning, unlocks, retries, duplicate-attempt protection and deterministic grading
-- Example pack and seven regression tests
+- Original four-question engine fixture and expanded seven-question introduction
 
 ## Commercialization boundary
 
@@ -65,7 +79,7 @@ The first pack uses original, vendor-neutral IT-support fundamentals. It is not 
 
 ## Next milestones
 
-1. Build a standalone player interface and complete identity/privacy operations.
+1. Complete identity/privacy operations and independent subject-matter review.
 2. Validate pricing demand; implement products and entitlements before billing.
 3. Review original content and introduce organization tenancy with explicit roles.
 4. Complete operational/security launch gates in separately approved staging.

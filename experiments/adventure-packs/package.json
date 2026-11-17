@@ -10,9 +10,13 @@
     "demo": "pnpm build && node dist/src/demo.js",
     "start": "node dist/src/backend/main.js",
     "publisher": "node dist/src/backend/provision.js",
-    "lint": "oxlint --type-aware src tests"
+    "seed": "pnpm build && node dist/src/backend/seed.js",
+    "test:browser": "pnpm build && node --test tests/player.browser.mjs",
+    "lint": "oxlint --type-aware src tests public"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.0",
+    "@playwright/test": "^1.65.1",
     "@types/node": "^24.19.2",
     "oxlint": "1.93.0",
     "oxlint-tsgolint": "7.0.2007",

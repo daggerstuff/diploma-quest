@@ -1,0 +1,49 @@
+# Local operations
+
+Use the commercial worktree and Node 24.13+ (24 series), never the personal game's
+database, configuration or production helpers. No production or paid resources are
+needed. Never use real learner data in these checks.
+
+```sh
+cd experiments/adventure-packs
+pnpm install --frozen-lockfile
+pnpm test
+pnpm lint
+pnpm exec playwright install chromium
+pnpm test:browser
+pnpm seed
+AP_ALLOW_REGISTRATION=1 pnpm start
+```
+
+Open http://127.0.0.1:4317. `pnpm seed` builds and publishes 0.2.0 in the dedicated
+commercial database. Repeating it does not replace content. It creates a synthetic
+publisher with a discarded random password, not a learner or a usable login.
+Use `pnpm publisher` and the authenticated publish API for operator-managed content.
+If that pack identity already belongs to another publisher, seed must not take it over.
+
+AP_DATA_DIR selects a dedicated trusted directory. The default is the experiment's
+data/ folder. AP_PORT and AP_ORIGIN must agree with the browser origin; do not change
+only the port and expect authenticated forms to work. The listener remains loopback.
+Registration is off without AP_ALLOW_REGISTRATION=1. The .env.example file is not
+loaded automatically. Shut down with SIGTERM or Ctrl-C. Rebuild after source edits.
+
+`pnpm test` uses disposable database directories, ephemeral HTTP ports and synthetic
+accounts. The browser test uses its actual ephemeral origin, real Chromium and axe.
+It needs installed browser system dependencies; on a fresh Linux CI image use
+`pnpm exec playwright install --with-deps chromium` in a dedicated runner environment.
+No commercial GitHub workflow was added and no CI success is claimed for this pass.
+AP_QA_DIR optionally writes screenshots outside the repository. They contain only
+test fixtures; do not point real-account captures into committed folders.
+
+Observed separately: `pnpm demo` completes the original pack at 100%; `pnpm seed`
+on a disposable AP_DATA_DIR publishes once and reports existing content on rerun.
+
+Recovery before any external pilot: define retention and deletion policies; quiesce
+writers, take a consistent SQLite backup using its backup facility, protect the
+backup with distinct access controls, restore to a new dedicated directory, and
+verify identity, sessions, pinned enrollment progress and replay receipts. This
+procedure has not been exercised; copying the main file alone while WAL writers
+are active is not an approved backup. A restore drill is a launch gate.
+
+No public deployment, DNS, payment, messaging or production-maintenance commands
+are authorized by this local runbook.

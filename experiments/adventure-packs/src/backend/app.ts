@@ -12,6 +12,7 @@ import { ApiError } from "./errors.js";
 import { enroll, listEnrollments, readProgress, recordAttempt } from "./enrollments.js";
 import { catalog, checkedPack, learnerPack, loadPack, packSummary, publishPack } from "./packs.js";
 import { attemptKey, credentials, enrollmentInput, slug, submissionInput, version } from "./schemas.js";
+import { registerPlayer } from "./ui/routes.js";
 
 type Env = { Bindings: HttpBindings };
 export type AppOptions = Readonly<{ store: Store; origin: string; allowRegistration?: boolean }>;
@@ -36,7 +37,10 @@ export function createApp(options: AppOptions) {
   const limiter = new AuthLimiter();
   let activeAuth = 0;
   const currentUser = (c: Context<Env>) => authenticate(store, getCookie(c, cookieName));
-  app.use("*", secureHeaders({ contentSecurityPolicy: { defaultSrc: ["'none'"], frameAncestors: ["'none'"] } }));
+  app.use("*", secureHeaders({ contentSecurityPolicy: {
+    defaultSrc: ["'none'"], scriptSrc: ["'self'"], styleSrc: ["'self'"], connectSrc: ["'self'"],
+    formAction: ["'none'"], baseUri: ["'none'"], frameAncestors: ["'none'"],
+  } }));
   app.use("*", async (c, next) => { c.header("Cache-Control", "no-store"); await next(); });
   app.use("*", bodyLimit({ maxSize: 1024 * 1024, onError: c => {
     c.header("Connection", "close");
@@ -59,6 +63,7 @@ export function createApp(options: AppOptions) {
     return c.json({ error: "internal_error", requestId }, 500);
   });
   app.notFound(c => c.json({ error: "not_found" }, 404));
+  registerPlayer(app, { store, currentUser, allowRegistration: options.allowRegistration ?? false });
   app.get("/health", c => c.json({ service: "adventure-packs", status: "ok" }));
   for (const action of ["register", "login"] as const) {
     app.post(`/api/auth/${action}`, async c => {
