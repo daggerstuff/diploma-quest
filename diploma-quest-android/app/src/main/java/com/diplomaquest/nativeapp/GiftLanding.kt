@@ -22,6 +22,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.json.JSONArray
+import com.diplomaquest.nativeapp.ui.theme.EllieMascot
 
 private val night = Color(0xFF11162C)
 private val purple = Color(0xFF744A9F)

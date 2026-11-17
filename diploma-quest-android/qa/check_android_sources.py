@@ -9,6 +9,7 @@ ui = (java / 'MainActivity.kt').read_text()
 vm = (java / 'QuestViewModel.kt').read_text()
 api = (java / 'QuestApi.kt').read_text()
 manifest = (root / 'app/src/main/AndroidManifest.xml').read_text()
+theme = (java / 'ui/theme/Theme.kt').read_text()
 checks = {
     'No direct writes to private ViewModel toast setter': 'vm.toast =' not in ui,
     'CSV preview receives public notification method': 'vm.setNotice(' in ui and 'fun setNotice(' in vm,
@@ -22,7 +23,7 @@ checks = {
     'Easter egg retained': 'I love you, Tailer' in ui,
     'GitHub build workflow exists': (root/'.github/workflows/android-debug.yml').exists(),
     'Canonical Ellie WebP resource exists': (root/'app/src/main/res/drawable-nodpi/ellie_master.webp').is_file(),
-    'Android uses canonical Ellie mascot composable': 'painterResource(when (mood)' in ui and 'EllieMascot(' in ui,
+    'Android uses canonical Ellie mascot composable': 'painterResource(when (mood)' in theme and 'EllieMascot(' in theme,
     'Gift landing uses canonical Ellie art': 'EllieMascot(' in (java/'GiftLanding.kt').read_text(),
     'Retired Ellie vector is not referenced': 'R.drawable.ellie_hero' not in ui and 'R.drawable.ellie_hero' not in (java/'GiftLanding.kt').read_text(),
     'Launcher icon declared in manifest': 'android:icon="@mipmap/ic_launcher"' in manifest and 'android:roundIcon="@mipmap/ic_launcher_round"' in manifest,

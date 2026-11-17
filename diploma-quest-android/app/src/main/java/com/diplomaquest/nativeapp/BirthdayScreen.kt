@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.diplomaquest.nativeapp.ui.theme.EllieMascot
 
 // Eligibility, viewed state and dismissal are server-owned and shared with web.
 // Static decoration intentionally respects disabled system animations.

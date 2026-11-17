@@ -40,13 +40,20 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import org.json.JSONObject
+import com.diplomaquest.nativeapp.ui.theme.DiplomaQuestTheme
+import com.diplomaquest.nativeapp.ui.theme.EllieClues
+import com.diplomaquest.nativeapp.ui.theme.EllieMascot
+import com.diplomaquest.nativeapp.ui.theme.Header
+import com.diplomaquest.nativeapp.ui.theme.QuestCard
+import com.diplomaquest.nativeapp.ui.theme.QuestColors
+import com.diplomaquest.nativeapp.ui.theme.StatCard
 import kotlinx.coroutines.delay
 
-private val bg = Color(0xFF11162C)
-private val panel = Color(0xFF272043)
-private val bright = Color(0xFFA984D8)
-private val gold = Color(0xFFFFD46C)
-private val muted = Color(0xFFE4D6BC)
+private val bg = QuestColors.InkBg
+private val panel = QuestColors.Panel
+private val bright = QuestColors.BrightPurple
+private val gold = QuestColors.Gold
+private val muted = QuestColors.Muted
 private const val XP_PER_LEVEL = 300
 
 class MainActivity : ComponentActivity() {
@@ -55,7 +62,7 @@ class MainActivity : ComponentActivity() {
         AppUpdates.schedule(this)
         setContent {
             val vm: QuestViewModel = viewModel()
-            MaterialTheme(colorScheme = darkColorScheme(primary = bright, onPrimary = bg, secondary = gold, onSecondary = bg, background = bg, surface = panel)) {
+            DiplomaQuestTheme {
                 QuestApp(vm)
             }
         }
@@ -384,17 +391,6 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-@Composable private fun EllieClues(hints: org.json.JSONArray, index: Int, next: () -> Unit) {
-    QuestCard {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            EllieMascot("thinking", Modifier.size(60.dp), "Ellie has a thought for you")
-            Text("A THOUGHT FROM ELLIE", color = gold, fontWeight = FontWeight.Black, modifier = Modifier.weight(1f))
-        }
-        Text(hints.optString(index % hints.length()), modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-        TextButton(onClick = next) { Text("Another thought from Ellie") }
-    }
-}
-
 @Composable private fun QuestsScreen(vm: QuestViewModel) {
     var arcadeOpen by rememberSaveable { mutableStateOf(false) }
     var hintIndex by rememberSaveable { mutableIntStateOf(0) }
@@ -573,74 +569,3 @@ class MainActivity : ComponentActivity() {
         } }
     }
 }
-
-@Composable fun EllieMascot(
-    mood: String,
-    modifier: Modifier = Modifier,
-    contentDescription: String = "Ellie, your Diploma Quest guide"
-) {
-    val targetScale = if (mood == "celebrate") 1.08f else 1f
-    val targetRotation = when (mood) {
-        "guide" -> 1.5f
-        "thinking" -> -2f
-        "celebrate" -> 5f
-        "encourage" -> -1f
-        else -> 0f
-    }
-    val scale by animateFloatAsState(targetValue = targetScale, animationSpec = tween(520), label = "ellie-scale")
-    val rotation by animateFloatAsState(targetValue = targetRotation, animationSpec = tween(520), label = "ellie-rotation")
-    Image(
-        painter = painterResource(when (mood) {
-            "guide" -> R.drawable.ellie_guide
-            "thinking" -> R.drawable.ellie_thinking
-            "celebrate" -> R.drawable.ellie_celebrate
-            "encourage" -> R.drawable.ellie_encourage
-            else -> R.drawable.ellie_welcome
-        }),
-        contentDescription = contentDescription,
-        modifier = modifier.graphicsLayer {
-            scaleX = scale
-            scaleY = scale
-            rotationZ = rotation
-        }
-    )
-}
-
-@Composable private fun Header(title: String, sub: String) {
-    Row(
-        modifier = Modifier.fillMaxWidth()
-            .background(Color(0xFF33224D), RoundedCornerShape(4.dp))
-            .border(3.dp, Color(0xFFD9A256), RoundedCornerShape(4.dp))
-            .padding(horizontal = 15.dp, vertical = 11.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-            Text("DIPLOMA QUEST / THE NEXT CHAPTER",
-                fontSize = 9.sp, color = gold, letterSpacing = 1.sp,
-                fontWeight = FontWeight.Bold)
-            Text(title, fontSize = 24.sp, color = Color(0xFFFFF0CE),
-                fontWeight = FontWeight.Black, fontFamily = FontFamily.Serif, modifier = Modifier.semantics { heading() })
-            Text(sub, color = Color(0xFFE5D5E5), fontSize = 13.sp,
-                lineHeight = 19.sp)
-        }
-        EllieMascot(
-            mood = when (title.uppercase()) {
-                "COMMAND CENTER" -> "welcome"
-                "WORLD MAP" -> "thinking"
-                "QUEST BOARD" -> "guide"
-                else -> "encourage"
-            },
-            contentDescription = "Ellie the elephant, your quest guide",
-            modifier = Modifier.size(82.dp)
-        )
-    }
-}
-@Composable private fun QuestCard(content: @Composable ColumnScope.() -> Unit) { Surface(color = panel, shape = RoundedCornerShape(4.dp), modifier = Modifier.fillMaxWidth().border(2.dp, Color(0xFFA66B28), RoundedCornerShape(4.dp))) {
-    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp), content = content)
-} }
-@Composable private fun StatCard(label: String, value: String, sub: String) { Surface(color = panel, shape = RoundedCornerShape(4.dp), modifier = Modifier.fillMaxWidth().border(1.dp, Color(0xFFA66B28), RoundedCornerShape(4.dp))) {
-    Column(Modifier.padding(16.dp)) { Text(label, color = muted, fontSize = 11.sp); Text(value, color = gold, fontWeight = FontWeight.Black, fontSize = 27.sp); Text(sub, color = muted, fontSize = 11.sp) }
-} }
-
-

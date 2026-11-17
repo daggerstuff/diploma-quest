@@ -35,6 +35,7 @@ import kotlinx.coroutines.delay
 import org.json.JSONObject
 import kotlin.math.floor
 import kotlin.math.sin
+import com.diplomaquest.nativeapp.ui.theme.EllieMascot
 
 private val panel = Color(0xFF272043)
 private val gold = Color(0xFFFFD46C)
