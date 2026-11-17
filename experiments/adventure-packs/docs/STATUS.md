@@ -9,9 +9,10 @@ pushed. Documentation-only Linear reconciliation follows that implementation wit
 changing the runtime evidence. Check the live branch with `git status` for current
 upstream alignment. Common ancestor with master `f72e7d7`; baseline divergence was
 master 48 / commercial 9 commits.
-Local and remote master both `d432933a6649147741dcd54773f7158eb1c7404c`.
-GitHub reports `protected: false` for master: the directive is enforced as an
-operating constraint; server-side protection is not enabled by this work.
+Local and remote master both `3c0b862ec1fe47188a1eb2903e0ded75a67c78d4`.
+GitHub reports `protected: true` for master. Pull requests, the
+`integration`/`web-check`/`ui-smoke` checks, administrator enforcement, blocked force
+pushes/deletion and conversation resolution are enabled.
 No repository settings, production files, deployment triggers or remote refs changed.
 
 Baseline: `pnpm test` 18/18, `pnpm lint` clean, `pnpm demo` 100% completion.
@@ -65,6 +66,7 @@ the next pilot/provider gates.
 | Paid-access regression | Passes; mutation treating paid packs as free makes the test fail |
 | Billing-amount regression | Passes; mutation skipping amount/currency comparison makes the test fail |
 | Live CLI/curl commerce journey | Product, offer, pending order, signed payment, duplicate event and refund verified; refunded content returned 403 |
+| GitHub `master` protection | Verified through the API: protected, strict required checks, admin enforcement and force-push/deletion blocks |
 | `pnpm audit --prod` | No known vulnerabilities |
 
 Free-player journey: preview -> registration -> password rotation -> enrollment ->
@@ -108,7 +110,7 @@ SQLite is single-host and the auth limiter is per-process. Independent subject-m
 review and delayed transfer evaluation have not occurred. Seven reused questions cannot
 establish broad competency.
 
-Now: complete private pilot readiness and enable server-side protection for `master`.
+Now: complete private pilot readiness, account recovery and independent learning review.
 Next: select and integrate an approved sandbox billing provider behind the existing
 order/event boundary; continue email recovery and reviewed transfer scenarios.
 Later: PostgreSQL/institution roles and separately authorized pilot operations.

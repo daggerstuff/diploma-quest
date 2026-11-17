@@ -14,7 +14,7 @@ personal-game issues are not evidence of commercial progress.
 
 | Linear milestone | Progress | Issues | Current state |
 | --- | ---: | --- | --- |
-| Commercial Foundation | 75% | DIP-10 through DIP-12 | Baseline and modular-monolith architecture complete; branch protection remains open |
+| Commercial Foundation | 100% | DIP-10 through DIP-12 | Baseline, modular-monolith architecture and repository isolation complete |
 | Playable Commercial MVP | 100% | DIP-14 through DIP-18 | Complete local learner and player journey |
 | Content & Learning Quality | 25% | DIP-19 through DIP-21 | Working sample content and accessibility foundation; independent review and deeper learning design remain |
 | Monetization & Pilot Readiness | 31.25% | DIP-13, DIP-22 through DIP-24 | Entitlements and commerce contracts complete; pilot, provider and growth validation remain |
@@ -25,7 +25,7 @@ personal-game issues are not evidence of commercial progress.
 | Issue | State | Local evidence or remaining gap |
 | --- | --- | --- |
 | DIP-10 | Done | Baseline audit, build, tests and commercial branch isolation verified |
-| DIP-11 | In Progress | Dedicated branch, worktree and storage isolation exist; GitHub `master` protection is still not enabled |
+| DIP-11 | Done | Dedicated branch/worktree/storage isolation and server-side `master` protection verified |
 | DIP-12 | Done | Hono modular monolith, SQLite boundaries and architecture decisions documented |
 | DIP-13 | Backlog | Initial learner segment and willingness-to-pay remain unvalidated |
 | DIP-14 | Done | Immutable versioned pack catalog and publisher ownership enforced |
@@ -50,3 +50,7 @@ The 2026-11-17 reconciliation used the pushed commercial commit
 `bc68d0fc757607b0318edecf9992f9558131b5b1` and the evidence recorded in
 [STATUS.md](STATUS.md). Future status changes should update this file, the Linear
 project, and the affected roadmap section together.
+
+`DIP-11` was subsequently closed after GitHub verified `master` protection with
+required pull requests, strict `integration`/`web-check`/`ui-smoke` checks,
+administrator enforcement, blocked force pushes/deletion and conversation resolution.

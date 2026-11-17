@@ -5,7 +5,7 @@ Detailed issue and milestone mapping: [LINEAR.md](LINEAR.md).
 
 | Linear milestone | Issues | Current progress |
 | --- | --- | ---: |
-| Commercial Foundation | DIP-10 through DIP-12 | 75% |
+| Commercial Foundation | DIP-10 through DIP-12 | 100% |
 | Playable Commercial MVP | DIP-14 through DIP-18 | 100% |
 | Content & Learning Quality | DIP-19 through DIP-21 | 25% |
 | Monetization & Pilot Readiness | DIP-13, DIP-22 through DIP-24 | 31.25% |
