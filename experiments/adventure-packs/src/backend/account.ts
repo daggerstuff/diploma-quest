@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { verifyUserPassword } from "./auth.js";
+import { listOrderEvents, listOrders } from "./commerce.js";
 import type { Store } from "./database.js";
 import { listEnrollments, readProgress } from "./enrollments.js";
 import { listEntitlements } from "./entitlements.js";
@@ -30,6 +31,17 @@ export function accountExport(store: Store, user: User) {
       grantedAt: new Date(entitlement.granted_at).toISOString(),
       revokedAt: entitlement.revoked_at === null ? null : new Date(entitlement.revoked_at).toISOString(),
     })),
+    orders: listOrders(store, user.id).map(order => ({
+      id: order.id, offerId: order.offer_id, productId: order.product_id,
+      packId: order.pack_id, packVersion: order.pack_version,
+      amountMinor: order.amount_minor, currency: order.currency,
+      provider: order.provider, state: order.state, providerSequence: order.provider_sequence,
+      createdAt: new Date(order.created_at).toISOString(), updatedAt: new Date(order.updated_at).toISOString(),
+    })),
+    billingEvents: listOrderEvents(store, user.id).map(event => ({
+      provider: event.provider, id: event.event_id, orderId: event.order_id, type: event.type,
+      sequence: event.provider_sequence, processedAt: new Date(event.processed_at).toISOString(),
+    })),
     enrollments: listEnrollments(store, user.id).map(entry => ({
       id: entry.id,
       packId: entry.pack_id,
@@ -53,6 +65,7 @@ export async function deleteLearnerAccount(store: Store, user: User, input: Read
     if (!current) throw new ApiError(401, "authentication_required");
     if (current.role !== "learner") throw new ApiError(403, "publisher_account_requires_operator");
     store.run("DELETE FROM entitlements WHERE learner_id=?", [user.id]);
+    store.run("DELETE FROM orders WHERE learner_id=?", [user.id]);
     store.run("DELETE FROM attempts WHERE enrollment_id IN (SELECT id FROM enrollments WHERE learner_id=?)", [user.id]);
     store.run("DELETE FROM enrollments WHERE learner_id=?", [user.id]);
     store.run("DELETE FROM sessions WHERE user_id=?", [user.id]);

@@ -21,10 +21,12 @@ points set umask 0077. The operator must supply a dedicated, trusted directory.
 | --- | --- |
 | src/core.ts | Existing pure validation, grading, unlocks, progression |
 | backend/schemas.ts | Strict, bounded external-input schemas |
-| database.ts | SQLite identity guard, revision 2 schema, transactions, prepared statements |
+| database.ts | SQLite identity guard, revision 3 schema, transactions, prepared statements |
 | auth.ts | Password derivation, safe identities, hashed sessions, auth rate limit |
 | account.ts | Owner-scoped JSON export and transactional learner deletion |
 | entitlements.ts | Version-specific paid-pack access, grants and revocation |
+| commerce.ts | Products, versioned offers, learner orders and order audit views |
+| billing.ts | Signed local test-provider events and atomic order/entitlement transitions |
 | packs.ts | Publication authority, validation, explicit learner projections |
 | enrollments.ts | Ownership, version pinning, replay and authoritative progress |
 | app.ts | HTTP routes, cookies, origin checks, body bounds, error envelopes |
@@ -45,6 +47,10 @@ This is a single-host foundation, not a horizontally scaled architecture.
 | sessions | SHA-256 of 256-bit random token; user FK; absolute expiry |
 | packs | (id,version) primary key; publisher FK; immutable validated content JSON |
 | entitlements | UUID; learner FK; composite pack-version FK; unique learner/pack/version; grant source and timestamps |
+| products | Publisher-owned offer metadata referencing a pack ID |
+| offers | Product/pack-version offer with positive integer minor-unit amount and three-letter currency |
+| orders | Learner/offer snapshot with amount, currency, provider sequence and explicit state |
+| billing_events | Provider/event primary key, order FK, transition type, sequence and payload hash |
 | enrollments | UUID; learner FK; composite pack FK; unique learner/pack/version |
 | attempts | UUID; enrollment FK; unique enrollment/idempotency-key; fingerprint and exact receipt |
 
@@ -59,12 +65,36 @@ quest titles, descriptions, objectives and prerequisite counts through the previ
 projection. Lessons, questions, choices and grading keys require an active
 entitlement. Entitlements are version-specific, so publishing a new version does not
 silently extend an earlier grant. The local `pnpm entitlement` operator command grants
-or revokes a paid version; there is no purchase, order or provider callback path yet.
+or revokes a paid version.
 
 Enrollment, full pack retrieval, progress, attempts and premium HTML routes re-check
 access on every request. Revocation blocks content and new attempts while preserving
 the enrollment, attempt history and replay receipts. Regranting the same version
 restores access without a progress migration.
+
+Products and offers are operator-created through `pnpm commerce`; there is no public
+product-creation route. A product belongs to the publisher that owns the pack ID. An
+offer references an exact immutable paid pack version. A learner order snapshots the
+product, offer, amount and currency. Client input is limited to an offer ID.
+
+## Local billing transaction
+
+The test provider signs `<timestamp>.<raw JSON>` with HMAC-SHA256. The endpoint rejects
+timestamps older than five minutes. Inside one SQLite `BEGIN IMMEDIATE` transaction it:
+
+1. rejects a reused provider/event ID with a different payload hash;
+2. returns the stored result for an identical duplicate;
+3. rejects a sequence less than or equal to the order's last provider sequence;
+4. verifies the event amount and currency against the order snapshot;
+5. updates the explicit order state;
+6. grants the version entitlement for `payment_succeeded`, or revokes it for refund,
+   dispute and order-revocation events;
+7. inserts the immutable provider-event audit row and commits.
+
+This makes order state and access authority change atomically. A refund/dispute event
+arriving before a lower-sequence payment leaves the lower event stale rather than
+regranting access. The provider integration is local and deliberately cannot make
+network calls, collect payment details, charge money or create a browser checkout.
 
 Enrollment is the authorization boundary. The actor always comes from the session,
 never a supplied learner ID. Queries use both actor and enrollment ID; other learners
@@ -132,8 +162,8 @@ gates. PostgreSQL must preserve ownership, pinning, uniqueness and replay contra
 
 Email verification, identity recovery, MFA, shared abuse controls, monitoring and
 an exercised backup/restore procedure remain launch requirements. This architecture
-is not production approval. Payment-provider integration must update orders and
-entitlements atomically and may not trust browser redirects.
+is not production approval. A real provider integration must preserve these event,
+amount, currency and transaction checks and may not trust browser redirects.
 
 ## Player and content decisions, 2026-11-17
 

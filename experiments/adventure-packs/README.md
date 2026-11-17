@@ -10,6 +10,9 @@ Signed-in learners can rotate their password with global session revocation, dow
 their records as JSON and permanently delete their learner account.
 Free packs remain open; paid pack versions require an active, version-specific local
 entitlement before enrollment or premium content is delivered.
+Publisher-owned products and offers snapshot an exact paid pack version. Learner
+orders remain pending until a signed local test-provider event atomically changes the
+order and entitlement.
 
 ## Backend quick start
 
@@ -49,6 +52,31 @@ pnpm entitlement
 
 Use `AP_ENTITLEMENT_ACTION=revoke` to pause access. Revocation retains the learner's
 enrollment and progress. This CLI is an operator tool, not a purchase flow.
+
+Create a publisher-owned product and offer with `pnpm commerce`:
+
+```sh
+AP_COMMERCE_ACTION=create-product \
+AP_OPERATOR_EMAIL=publisher@example.test \
+AP_PACK_ID=it-support-foundations \
+AP_PRODUCT_TITLE="Safe IT Support Scenarios" \
+AP_PRODUCT_DESCRIPTION="A paid practice expedition." \
+pnpm commerce
+
+AP_COMMERCE_ACTION=create-offer \
+AP_OPERATOR_EMAIL=publisher@example.test \
+AP_PRODUCT_ID=<product-id> \
+AP_PACK_VERSION=0.3.0 \
+AP_AMOUNT_MINOR=1200 \
+AP_CURRENCY=USD \
+pnpm commerce
+```
+
+Amounts are integer minor units. Offers reference an immutable pack version. Learner
+orders are created through `POST /api/orders`; no browser redirect can fulfill an
+order. Test billing is disabled unless `AP_ENABLE_TEST_BILLING=1` and a private
+`AP_TEST_BILLING_SECRET` of at least 32 characters are configured. The signed test
+webhook exists only for local contract testing and never contacts a payment provider.
 
 See [API](docs/API.md), [architecture](docs/ARCHITECTURE.md), [audit and test results](docs/AUDIT.md)
 and [commercial roadmap](docs/ROADMAP.md). The original core API and console demo are
@@ -91,21 +119,24 @@ The first pack uses original, vendor-neutral IT-support fundamentals. It is not 
 - Original four-question engine fixture and expanded seven-question introduction
 - Free and paid version access models, public previews, operator grants and reversible
   entitlements without a billing provider
+- Publisher-owned products and versioned offers, learner orders, signed test-provider
+  events, amount validation, event deduplication, stale-event rejection and atomic
+  paid/refunded/disputed/revoked transitions
 
 ## Commercialization boundary
 
 **Do not deploy as a paid service.** Authentication, learner isolation, server-side
-grading, persistence, version entitlements, password rotation, JSON export and
-self-deletion now exist. Email verification and recovery, organization tenancy,
-reviewed full-length curriculum, provider-integrated billing and telemetry remain
-launch requirements.
+grading, persistence, version entitlements, products/offers/orders, a signed local
+test-billing contract, password rotation, JSON export and self-deletion now exist.
+Email verification and recovery, organization tenancy, reviewed full-length curriculum,
+a real sandbox/live payment provider and telemetry remain launch requirements.
 TypeScript content still includes server-only answer keys for domain testing; never
 deliver source or build output to browsers.
 
 ## Next milestones
 
 1. Add email verification and recovery, then complete independent subject-matter review.
-2. Validate pricing demand; add products, offers, orders and a test-mode billing provider.
+2. Validate pricing demand and select a sandbox payment provider after business review.
 3. Review original content and introduce organization tenancy with explicit roles.
 4. Complete operational/security launch gates in separately approved staging.
 5. Keep all changes on the commercial branch; no production deployment or merge into master.

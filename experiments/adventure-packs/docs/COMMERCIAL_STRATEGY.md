@@ -55,6 +55,11 @@ separate hosting and recovery drill, version entitlement enforcement and test-mo
 support process and keyboard/screen-reader user testing. Neither completion nor
 engagement alone demonstrates learning gain. No paid pilot is authorized yet.
 
+The current local test provider proves signed event, deduplication, ordering, amount,
+refund and dispute contracts against synthetic orders. It does not prove provider
+selection, tax handling, chargeback operations, support load, checkout usability or
+willingness to pay.
+
 Unknowns: actual completion and delayed retention, appeal of the journal/map,
 price acceptance, support burden, educator referral access, content production cost,
 and whether scenario practice adds value beyond free videos.

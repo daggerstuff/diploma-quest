@@ -42,7 +42,35 @@ Set `AP_ENTITLEMENT_ACTION=revoke` to pause access. Revocation preserves enrollm
 attempts and receipts. Regranting restores access to the same version. This command
 never creates a learner, charges money, calls a payment provider or grants a different
 pack version. Existing revision-1 databases migrate to revision 2 by adding the
-entitlement relation; the service fails closed on unknown future revisions.
+entitlement relation; revision 2 adds products, offers, orders and billing events.
+The current schema revision is 3, and the service fails closed on unknown future
+revisions.
+
+Create products and offers only against synthetic pack versions:
+
+```sh
+AP_COMMERCE_ACTION=create-product \
+AP_OPERATOR_EMAIL=publisher@example.test \
+AP_PACK_ID=it-support-foundations \
+AP_PRODUCT_TITLE="Safe IT Support Scenarios" \
+AP_PRODUCT_DESCRIPTION="A paid practice expedition." \
+pnpm commerce
+
+AP_COMMERCE_ACTION=create-offer \
+AP_OPERATOR_EMAIL=publisher@example.test \
+AP_PRODUCT_ID=<product-id> \
+AP_PACK_VERSION=0.3.0 \
+AP_AMOUNT_MINOR=1200 \
+AP_CURRENCY=USD \
+pnpm commerce
+```
+
+Test billing stays off by default. To exercise the signed webhook locally, set
+`AP_ENABLE_TEST_BILLING=1` and a private `AP_TEST_BILLING_SECRET` of at least 32
+characters in the service process. Sign `<timestamp>.<raw-body>` with HMAC-SHA256 and
+send the timestamp and signature in `X-Test-Billing-Timestamp` and
+`X-Test-Billing-Signature`. Keep the secret out of command arguments, logs and
+committed files. This is a local contract fixture, not a payment integration.
 
 AP_DATA_DIR selects a dedicated trusted directory. The default is the experiment's
 data/ folder. AP_PORT and AP_ORIGIN must agree with the browser origin; do not change

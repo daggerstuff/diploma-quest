@@ -4,7 +4,7 @@
 
 Repository privacy verified via `gh repo view`: private. Commercial worktree:
 `/home/chad/diploma-quest-commercial`, branch `commercial/adventure-packs`.
-Milestone base HEAD `5262791`, four commits ahead of remote `bf1f08e`. Common
+Milestone base HEAD `15719db`, five commits ahead of remote `bf1f08e`. Common
 ancestor with master `f72e7d7`; baseline divergence was master 48 / commercial
 9 commits.
 Local and remote master both `d432933a6649147741dcd54773f7158eb1c7404c`.
@@ -32,7 +32,11 @@ Retained the functional authenticated backend rather than replacing it.
 - Pack versions declare free or paid access. Paid versions expose a public preview
   without lessons or questions; active version-specific entitlements are required for
   full content, enrollment, progress and attempts. Operator grants and revocation
-  preserve progress and migrate revision-1 databases to revision 2.
+  preserve progress and migrate revision-1/2 databases to revision 3.
+- Publisher-owned products and exact-version offers use positive integer minor units
+  and three-letter currencies. Learner orders snapshot server-owned amounts. A signed,
+  time-bounded local test-provider webhook deduplicates event IDs, rejects stale
+  sequence, validates amount/currency and atomically updates order state and access.
 - Local seed command, design tokens, curriculum process and sourced commercial
   recommendation.
 
@@ -40,15 +44,17 @@ Retained the functional authenticated backend rather than replacing it.
 
 | Command | Observed result |
 | --- | --- |
-| `pnpm test` | 25/25 unit/HTTP/storage tests pass; includes build |
+| `pnpm test` | 27/27 unit/HTTP/storage tests pass; includes build |
 | `pnpm lint` | Type-aware oxlint clean across source, tests and browser JS |
-| `AP_QA_DIR=/tmp/adventure-packs-entitlements-qa pnpm test:browser` | Free-player and paid-access Chromium journeys pass |
+| `AP_QA_DIR=/tmp/adventure-packs-commerce-qa pnpm test:browser` | Free-player and paid-access Chromium journeys pass |
 | Frontend `check-draft-guard.ts public src/backend/ui` | Five files clean |
 | `pnpm demo` | Original engine sample completes at 100% |
 | `pnpm seed` twice in disposable AP_DATA_DIR | Publishes once; second run preserves content |
 | Seed ownership regression | Passes; mutation removing publisher check makes the test fail |
 | Password-session regression | Passes; mutation skipping global session deletion makes the test fail |
 | Paid-access regression | Passes; mutation treating paid packs as free makes the test fail |
+| Billing-amount regression | Passes; mutation skipping amount/currency comparison makes the test fail |
+| Live CLI/curl commerce journey | Product, offer, pending order, signed payment, duplicate event and refund verified; refunded content returned 403 |
 | `pnpm audit --prod` | No known vulnerabilities |
 
 Free-player journey: preview -> registration -> password rotation -> enrollment ->
@@ -58,10 +64,12 @@ sign in/resume -> remaining quests -> completion -> read-only review -> account
 deletion. Paid-access journey: locked preview -> sign in -> operator grant -> full
 content -> enrollment -> operator revocation -> journal access paused. No page errors.
 API suites cover cross-learner access, export/deletion isolation, version entitlements,
-pinning, migration, database failures, two-process concurrency and restart.
+pinning, migration, commerce ownership, signed webhook rejection, duplicate event
+replay, stale/out-of-order events, amount mismatch, refund/dispute transitions,
+database failures, two-process concurrency and restart.
 
 38 synthetic-data screenshots: the 36-state responsive matrix plus paid locked and
-entitled states in `/tmp/adventure-packs-entitlements-qa`. Captures are temporary local
+entitled states in `/tmp/adventure-packs-commerce-qa`. Captures are temporary local
 evidence, not committed. Mobile map, catalog and paid preview captures were visually
 inspected. No image-reference fidelity claim; the region trail is deliberately simple,
 with no artwork yet.
@@ -82,16 +90,17 @@ These are accessibility foundations, not a WCAG conformance certification.
 ## Remaining risks and next priority
 
 Local validation application, not production-ready. No organization tenancy,
-products, orders, checkout, billing provider, analytics, verified email, recovery,
-operational recovery drill or public deployment. Entitlements are local operator grants,
-not purchases; revocation semantics and delayed access policy still need product review.
+browser checkout, real billing provider, refund tooling, tax handling, analytics,
+verified email, recovery, operational recovery drill or public deployment. Commerce
+events are local synthetic contracts, not purchases; retention, access-expiry and
+chargeback policy still need product and finance review.
 SQLite is single-host and the auth limiter is per-process. Independent subject-matter
 review and delayed transfer evaluation have not occurred. Seven reused questions cannot
 establish broad competency.
 
 Now: review and commit the reproducible playable baseline.
-Next: model products/orders and integrate a test-mode billing provider behind the
-existing entitlement boundary; continue email recovery and reviewed transfer scenarios.
+Next: select and integrate an approved sandbox billing provider behind the existing
+order/event boundary; continue email recovery and reviewed transfer scenarios.
 Later: PostgreSQL/institution roles and separately authorized pilot operations.
 Explore: $12/$19 scenario packs and educator referrals; no demand proven.
 Avoid: marketplace, live billing, paid AI, production reuse and native duplication.

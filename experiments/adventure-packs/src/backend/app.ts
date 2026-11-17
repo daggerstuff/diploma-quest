@@ -8,6 +8,8 @@ import { secureHeaders } from "hono/secure-headers";
 import { z } from "zod";
 import { accountExport, deleteLearnerAccount } from "./account.js";
 import { authenticate, AuthLimiter, changePassword, createUser, digest, issueSession, login } from "./auth.js";
+import { applyTestBillingEvent, parseTestBillingEvent, verifyTestBillingSignature } from "./billing.js";
+import { createOrder, listOffers, listOrders, order, orderInput } from "./commerce.js";
 import type { Store } from "./database.js";
 import { hasPackAccess } from "./entitlements.js";
 import { ApiError } from "./errors.js";
@@ -17,7 +19,9 @@ import { accountDeletionInput, attemptKey, credentials, enrollmentInput, passwor
 import { registerPlayer } from "./ui/routes.js";
 
 type Env = { Bindings: HttpBindings };
-export type AppOptions = Readonly<{ store: Store; origin: string; allowRegistration?: boolean }>;
+export type AppOptions = Readonly<{
+  store: Store; origin: string; allowRegistration?: boolean; testBillingSecret?: string;
+}>;
 async function json(c: Context<Env>): Promise<unknown> {
   try { return await c.req.json<unknown>(); }
   catch (error) {
@@ -31,6 +35,9 @@ export function createApp(options: AppOptions) {
   if (origin.origin !== options.origin || (origin.protocol !== "https:" &&
     !(origin.protocol === "http:" && ["127.0.0.1", "localhost", "[::1]"].includes(origin.hostname)))) {
     throw new Error("AP_ORIGIN must be an exact HTTPS origin, or HTTP loopback for local development");
+  }
+  if (options.testBillingSecret !== undefined && options.testBillingSecret.length < 32) {
+    throw new Error("Test billing secret must contain at least 32 characters");
   }
   const secure = origin.protocol === "https:";
   const cookieName = secure ? "__Host-ap_session" : "ap_session";
@@ -61,7 +68,10 @@ export function createApp(options: AppOptions) {
   } }));
   app.use("*", async (c, next) => {
     if (!["GET", "HEAD", "OPTIONS"].includes(c.req.method)) {
-      if (c.req.header("Origin") !== origin.origin) throw new ApiError(403, "origin_required");
+      const testBillingWebhook = c.req.path === "/api/billing/test/webhook";
+      if (!testBillingWebhook && c.req.header("Origin") !== origin.origin) {
+        throw new ApiError(403, "origin_required");
+      }
       if (!/^application\/json(?:\s*;.*)?$/i.test(c.req.header("Content-Type") ?? "")) {
         throw new ApiError(415, "json_required");
       }
@@ -78,6 +88,22 @@ export function createApp(options: AppOptions) {
   app.notFound(c => c.json({ error: "not_found" }, 404));
   registerPlayer(app, { store, currentUser, allowRegistration: options.allowRegistration ?? false });
   app.get("/health", c => c.json({ service: "adventure-packs", status: "ok" }));
+  app.post("/api/billing/test/webhook", async c => {
+    if (!options.testBillingSecret) throw new ApiError(404, "test_billing_disabled");
+    const raw = await c.req.text();
+    const timestampHeader = c.req.header("X-Test-Billing-Timestamp");
+    const timestamp = timestampHeader === undefined ? Number.NaN : Number(timestampHeader);
+    verifyTestBillingSignature({
+      secret: options.testBillingSecret, timestamp,
+      signature: c.req.header("X-Test-Billing-Signature"), raw,
+    });
+    const event = parseTestBillingEvent(raw);
+    const result = applyTestBillingEvent(store, event, raw);
+    return c.json({
+      received: true, duplicate: result.duplicate,
+      order: { id: result.order.id, state: result.order.state, providerSequence: result.order.provider_sequence },
+    });
+  });
   for (const action of ["register", "login"] as const) {
     app.post(`/api/auth/${action}`, c => runAuth(c, async () => {
       if (action === "register" && !options.allowRegistration) throw new ApiError(403, "registration_closed");
@@ -119,6 +145,7 @@ export function createApp(options: AppOptions) {
     return c.json({ deleted: true });
   }));
   app.get("/api/packs", c => c.json({ packs: catalog(store) }));
+  app.get("/api/offers", c => c.json({ offers: listOffers(store) }));
   app.get("/api/packs/:id/:version/preview", c => c.json({ pack: packPreview(loadPack(store,
     slug.parse(c.req.param("id")), version.parse(c.req.param("version")))) }));
   app.get("/api/packs/:id/:version", c => {
@@ -135,6 +162,13 @@ export function createApp(options: AppOptions) {
     return c.json({ pack: packSummary(pack) }, 201);
   });
   app.get("/api/enrollments", c => c.json({ enrollments: listEnrollments(store, currentUser(c).id) }));
+  app.get("/api/orders", c => c.json({ orders: listOrders(store, currentUser(c).id) }));
+  app.get("/api/orders/:id", c => c.json({ order: order(store, currentUser(c).id, z.uuid().parse(c.req.param("id"))) }));
+  app.post("/api/orders", async c => {
+    const user = currentUser(c);
+    const input = orderInput.parse(await json(c));
+    return c.json({ order: createOrder(store, user, input.offerId) }, 201);
+  });
   app.post("/api/enrollments", async c => {
     const user = currentUser(c);
     return c.json({ enrollment: enroll(store, user, enrollmentInput.parse(await json(c))) }, 201);

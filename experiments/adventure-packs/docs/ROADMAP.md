@@ -31,7 +31,11 @@ behavior. Do not invent prices or promise certification outcomes prematurely.
 Provider-independent paid-version entitlements are implemented for local validation:
 free and paid pack access, public previews, operator grants, revocation, access checks
 on enrollment/content/progress/attempts, migration from revision 1 and audit export.
-No product, order, checkout, provider webhook or real charge exists.
+Publisher-owned products and versioned offers, learner orders, explicit order states,
+and a signed local test-provider webhook are also implemented. Event ID deduplication,
+payload hashing, monotonic provider sequence, amount/currency checks and atomic
+order/entitlement transitions are covered by integration tests. No browser checkout,
+real provider, network payment call, refund operator tooling or real charge exists.
 
 Model products, offers, orders, entitlements and billing_events separately. Products
 reference content/version policies; provider price IDs are configuration, not access
@@ -43,11 +47,10 @@ The current public pack-content endpoint cannot remain unchanged for paid packs.
 Keep enrollment version pinning independent of price changes. Specify access-expiry
 behavior without deleting learning history.
 
-Webhooks must verify signatures, deduplicate provider/event ID, check order/amount/
-currency and atomically update payment state and entitlement. Never trust a browser
-success redirect. Test duplicate, delayed, out-of-order, refund and dispute events
-with local fixtures before selecting or activating a provider. This roadmap does
-not authorize a paid service.
+The local test webhook now verifies signatures, deduplicates provider/event ID, checks
+order/amount/currency, rejects stale sequence and atomically updates payment state and
+entitlement. Never trust a browser success redirect. A real provider adapter must
+preserve these contracts and be selected only after explicit approval.
 
 Gate: no access bypass/double fulfillment; replay/refund tests pass; support can
 explain access from audit history; explicit approval before sandbox integration or

@@ -26,20 +26,24 @@ test("foreign and future databases are refused without changing their bytes", as
   }
 });
 
-test("revision 1 databases migrate to the entitlement schema", async t => {
+test("revision 1 and 2 databases migrate to the current commerce schema", async t => {
   const dir = await mkdtemp(join(tmpdir(), "adventure-packs-migration-"));
   t.after(() => rm(dir, { recursive: true }));
-  const path = join(dir, "adventure-packs.sqlite");
-  new Store(path).close();
-  const legacy = new DatabaseSync(path);
-  legacy.exec("DROP TABLE entitlements; PRAGMA user_version=1");
-  legacy.close();
-  const migrated = new Store(path);
-  t.after(() => migrated.close());
-  assert.equal(migrated.db.prepare("PRAGMA user_version").get().user_version, 2);
-  assert.equal(migrated.db.prepare(
-    "SELECT name FROM sqlite_master WHERE type='table' AND name='entitlements'",
-  ).get().name, "entitlements");
+  for (const revision of [1, 2]) {
+    const path = join(dir, `revision-${revision}.sqlite`);
+    new Store(path).close();
+    const legacy = new DatabaseSync(path);
+    legacy.exec(`DROP TABLE billing_events; DROP TABLE orders; DROP TABLE offers; DROP TABLE products;
+      ${revision === 1 ? "DROP TABLE entitlements;" : ""} PRAGMA user_version=${revision};`);
+    legacy.close();
+    const migrated = new Store(path);
+    assert.equal(migrated.db.prepare("PRAGMA user_version").get().user_version, 3);
+    const tables = migrated.db.prepare(
+      "SELECT name FROM sqlite_master WHERE type='table' AND name IN ('entitlements','products','offers','orders','billing_events')",
+    ).all().map(row => row.name).sort();
+    assert.deepEqual(tables, ["billing_events", "entitlements", "offers", "orders", "products"]);
+    migrated.close();
+  }
 });
 
 test("two independent HTTP processes serialize duplicate and competing submissions; progress survives restart", async t => {

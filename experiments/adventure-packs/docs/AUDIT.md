@@ -83,9 +83,9 @@ TypeScript restored the generated output before the final full-suite verificatio
    allows answer harvesting; high-stakes exam security is absent. No withdrawal or
    publisher-review workflow exists. No affiliation or official credits are implied.
 6. Commerce: at audit time packs were publicly readable and enrollable. Local
-   version-specific paid entitlements were added later, but no checkout, orders,
-   refunds, webhook handling, tax or revenue accounting exists. Do not sell access
-   through this API yet.
+   version-specific paid entitlements, products, offers, orders and a signed local
+   test webhook were added later, but no browser checkout, real provider, refund
+   tooling, tax or revenue accounting exists. Do not sell access through this API yet.
 7. Product: the audit preceded the current browser UI and accessibility matrix. API
    versioning, metrics, alerts, audit logs, terms/consent and recovery drills remain
    absent. This is not a penetration test or production approval.
