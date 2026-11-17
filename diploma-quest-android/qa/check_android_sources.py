@@ -5,7 +5,7 @@ import re
 
 root = Path(__file__).resolve().parents[1]
 java = root / 'app/src/main/java/com/diplomaquest/nativeapp'
-ui = (java / 'MainActivity.kt').read_text()
+ui = '\n'.join((java / name).read_text() for name in ('MainActivity.kt', 'PlayerScreens.kt', 'MasterScreen.kt', 'AuthAndConfigScreens.kt'))
 vm = (java / 'QuestViewModel.kt').read_text()
 api = (java / 'QuestApi.kt').read_text()
 manifest = (root / 'app/src/main/AndroidManifest.xml').read_text()
@@ -23,7 +23,7 @@ checks = {
     'Easter egg retained': 'I love you, Tailer' in ui,
     'GitHub build workflow exists': (root/'.github/workflows/android-debug.yml').exists(),
     'Canonical Ellie WebP resource exists': (root/'app/src/main/res/drawable-nodpi/ellie_master.webp').is_file(),
-    'Android uses canonical Ellie mascot composable': 'painterResource(when (mood)' in theme and 'EllieMascot(' in theme,
+    'Android uses canonical Ellie mascot composable': bool(re.search(r'painterResource\(\s*when \(mood\)', theme)) and 'EllieMascot(' in theme,
     'Gift landing uses canonical Ellie art': 'EllieMascot(' in (java/'GiftLanding.kt').read_text(),
     'Retired Ellie vector is not referenced': 'R.drawable.ellie_hero' not in ui and 'R.drawable.ellie_hero' not in (java/'GiftLanding.kt').read_text(),
     'Launcher icon declared in manifest': 'android:icon="@mipmap/ic_launcher"' in manifest and 'android:roundIcon="@mipmap/ic_launcher_round"' in manifest,
