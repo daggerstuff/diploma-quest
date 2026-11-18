@@ -40,17 +40,23 @@ test('registration, progress and evidence survive server restart and isolated ba
   const snapshot=await req('bootstrap');
   const snapshotTime=performance.now();
   const CASINO_REFILL_SECONDS=120;
+  const CASINO_SPIN_CAP=50;
   function assertRestoredState(actual,message){
     const {nextSpinInSec,spins,...casino}=actual.casino;
     const {nextSpinInSec:originalCountdown,spins:originalSpins,...originalCasino}=snapshot.casino;
-    const elapsedSeconds=Math.ceil((performance.now()-snapshotTime)/1000);
-    const refillCycles=Math.floor(elapsedSeconds/CASINO_REFILL_SECONDS);
-    if(refillCycles===0){
+    const elapsed=performance.now()-snapshotTime;
+    const untilRefill=CASINO_REFILL_SECONDS-originalCountdown;
+    const refillBound=(elapsedMs)=>Math.max(0,Math.floor((elapsedMs/1000+untilRefill)/CASINO_REFILL_SECONDS));
+    const minRefills=refillBound(Math.floor(elapsed));
+    const maxRefills=refillBound(Math.ceil(elapsed)+1000);
+    const minSpins=Math.min(CASINO_SPIN_CAP,originalSpins+minRefills);
+    const maxSpins=Math.min(CASINO_SPIN_CAP,originalSpins+maxRefills);
+    assert.ok(spins>=minSpins&&spins<=maxSpins,`spin refills follow elapsed refill cycles (${minSpins}..${maxSpins}, got ${spins})`);
+    if(maxRefills===0){
+      const elapsedSeconds=Math.ceil(elapsed/1000);
       assert.ok(Number.isInteger(nextSpinInSec)&&nextSpinInSec<=originalCountdown&&nextSpinInSec>=Math.max(0,originalCountdown-elapsedSeconds-1),'spin countdown advances only by elapsed time');
-      assert.equal(spins,originalSpins,'no spin refill inside one refill cycle');
     }else{
       assert.ok(Number.isInteger(nextSpinInSec)&&nextSpinInSec>=0&&nextSpinInSec<=CASINO_REFILL_SECONDS,'a refill cycle resets the spin countdown');
-      assert.ok(spins>=originalSpins&&spins<=Math.min(50,originalSpins+refillCycles),'spin refills follow elapsed refill cycles');
     }
     assert.deepEqual({...actual,casino},{...snapshot,casino:originalCasino},message);
   }
