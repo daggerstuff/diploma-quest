@@ -46,17 +46,19 @@ case "$ROLE" in
 esac
 
 EXPECTED_NAME="dq-$ROLE-gcp"
-REGISTRATION="$RUNNER_HOME/.runner"
-if [ ! -f "$REGISTRATION" ]; then
-  REGISTRATION="$RUNNER_HOME/.runner_migrated"
-fi
-if [ -f "$REGISTRATION" ]; then
-  REGISTERED_NAME=$(python3 -c 'import json,sys; from pathlib import Path; print(json.loads(Path(sys.argv[1]).read_text(encoding="utf-8-sig"))["agentName"])' "$REGISTRATION")
-  if [ "$REGISTERED_NAME" != "$EXPECTED_NAME" ]; then
-    echo "Existing runner '$REGISTERED_NAME' is not '$EXPECTED_NAME'; migrate the copied registration before installing services." >&2
-    exit 1
+REGISTRATION=""
+# A copied host can carry both files, and the listener prefers .runner_migrated
+# over .runner, so every registration present has to name this host.
+for candidate in "$RUNNER_HOME/.runner" "$RUNNER_HOME/.runner_migrated"; do
+  if [ -f "$candidate" ]; then
+    REGISTERED_NAME=$(python3 -c 'import json,sys; from pathlib import Path; print(json.loads(Path(sys.argv[1]).read_text(encoding="utf-8-sig"))["agentName"])' "$candidate")
+    if [ "$REGISTERED_NAME" != "$EXPECTED_NAME" ]; then
+      echo "Existing runner '$REGISTERED_NAME' in $candidate is not '$EXPECTED_NAME'; migrate the copied registration before installing services." >&2
+      exit 1
+    fi
+    [ -n "$REGISTRATION" ] || REGISTRATION="$candidate"
   fi
-fi
+done
 
 mkdir -p "$RUNNER_HOME"
 chown "$RUNNER_USER:$RUNNER_USER" "$RUNNER_HOME"
@@ -66,7 +68,7 @@ if [ ! -x "$RUNNER_HOME/config.sh" ]; then
     "cd $RUNNER_HOME && curl -fsSLo runner.tar.gz https://github.com/actions/runner/releases/download/v$RUNNER_VERSION/actions-runner-linux-x64-$RUNNER_VERSION.tar.gz && tar xzf runner.tar.gz && rm -f runner.tar.gz"
 fi
 
-if [ ! -f "$REGISTRATION" ]; then
+if [ -z "$REGISTRATION" ]; then
   sudo -H -u "$RUNNER_USER" env RUNNER_TOKEN="$TOKEN" bash -c \
     "cd $RUNNER_HOME && ./config.sh --url $REPO_URL --token \"\$RUNNER_TOKEN\" --labels $LABELS --name $EXPECTED_NAME --work _work --unattended"
 fi

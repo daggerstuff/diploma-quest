@@ -9,7 +9,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import zipfile
-from pathlib import Path
+from pathlib import Path, PosixPath
 from typing import NoReturn, assert_never
 
 import pytest
@@ -73,7 +73,7 @@ def test_public_origin_must_serve_candidate_before_latest_changes(
             )
 
     def public_bytes(command: list[str]) -> bytes:
-        name = Path(urllib.parse.urlparse(command[-1]).path).name
+        name = PosixPath(urllib.parse.urlparse(command[-1]).path).name
         if wrong_public_host:
             return before
         return (tmp_path / name).read_bytes()
@@ -81,7 +81,7 @@ def test_public_origin_must_serve_candidate_before_latest_changes(
     def publication_path(value: str) -> Path:
         if value == "/opt/dq/app/repo/diploma-quest-v3/public/apk":
             return tmp_path
-        return Path(value)
+        return PosixPath(value)
 
     workflow = Path(__file__).resolve().parents[2] / ".github/workflows/android-publish.yml"
     steps = yaml.safe_load(workflow.read_text())["jobs"]["publish"]["steps"]

@@ -91,7 +91,7 @@ def load_json(path, default):
     try:
         with open(path) as f:
             return json.load(f)
-    except (OSError, json.JSONDecodeError):
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
         return default
 
 
@@ -166,6 +166,12 @@ def do_recover():
     # Runner units are only started when inactive: restarting the unit that is
     # executing this operation would kill the job that asked for recovery.
     for unit in runner_units():
+        # A retired registration keeps its unit file; only an enabled unit may
+        # be revived, or recovery reconnects the old identity.
+        _, unit_state, _ = run(["/usr/bin/systemctl", "is-enabled", unit])
+        if unit_state.strip() != "enabled":
+            steps.append({"unit": unit, "skipped": f"is-enabled={unit_state.strip() or 'unknown'}"})
+            continue
         rc, _, err = run(["/usr/bin/systemctl", "start", unit], timeout=120)
         steps.append({"unit": unit, "rc": rc, "error": (err or "").strip()[-200:]})
     rc, o, err = compose("up", "-d", "--wait", "--wait-timeout", "180",

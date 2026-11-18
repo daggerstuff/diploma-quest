@@ -64,7 +64,7 @@ Storage and egress for the backup bucket are billed separately and are small
   secrets/               dq-runner-only: cf-api-token, gh-artifact-token,
                          dq-deploy.key, deploy_known_hosts, deployment.env
   state/                 deployed.json, deploy_history.json, backup_state.json
-/opt/dq/actions-runner/     deploy runner (diploma-quest-vps-01)
+/opt/dq/actions-runner/     deploy runner (dq-deploy-gcp)
 /opt/dq-android-runner/     android runner (dq-android-01)
 /opt/android-sdk/           cmdline-tools 23.0, platform 37, build-tools 37.0.0
 /opt/java/temurin-25/       JDK 25.0.5 LTS
@@ -131,7 +131,9 @@ host. The installer rejects a copied registration whose name differs from the
 expected `dq-<role>-gcp` identity; it does not replace another host's registration.
 The deploy runner was re-registered as `dq-deploy-gcp` on November 18 after the
 copied Azure identity caused session conflicts and sent publication jobs to
-`jerry`. The retired registration and its local service are disabled.
+`jerry`. The retired registration and its local service are disabled and the
+unit is masked (`sudo systemctl mask actions.runner.<owner>-<repo>.<old-name>.service`):
+a disabled unit still starts on request, and recovery only starts enabled units.
 
 To avoid putting a registration token in the outer command's arguments, the
 installer also accepts it on stdin:
