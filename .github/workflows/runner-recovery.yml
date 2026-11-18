@@ -18,7 +18,7 @@ jobs:
     runs-on: [self-hosted, linux, x64, diploma-quest-deploy]
     timeout-minutes: 10
     steps:
-      - name: Restart stack, tunnel and runners, then verify health
+      - name: Start missing services and verify the Quest stack
         shell: bash
         run: |
           set -euo pipefail
