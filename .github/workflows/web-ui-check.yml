@@ -11,9 +11,9 @@ permissions:
   contents: read
 jobs:
   web-check:
-    # A maintainer's manual dispatch authorizes the selected ref on GCP.
+    # Runs on the self-hosted GCP runner (GitHub-hosted runners are unavailable on this account).
     if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/master'
-    runs-on: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-24.04"]' || '["self-hosted","linux","x64","diploma-quest-android"]') }}
+    runs-on: [self-hosted, linux, x64, diploma-quest-android]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:

@@ -19,10 +19,8 @@ concurrency:
 
 jobs:
   swift-syntax:
-    runs-on: ubuntu-24.04
+    runs-on: [self-hosted, linux, x64, diploma-quest-android]
     timeout-minutes: 15
-    env:
-      SWIFT_DIR: /opt/swift-6.4.2
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -31,25 +29,27 @@ jobs:
         id: swift-cache
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
-          path: /opt/swift-6.4.2
-          key: swift-6.4.2-ubuntu24.04-x86_64
+          path: ${{ github.workspace }}/.swift-toolchain
+          key: swift-6.4.2-ubuntu24.04-x86_64-v1
       - name: Install Swift 6.4.2 (Ubuntu 24.04, checksum-verified)
         if: steps.swift-cache.outputs.cache-hit != 'true'
         run: |
-          curl -fsSL -o /tmp/swift.tar.gz https://download.swift.org/swift-6.4.2-release/ubuntu2404/swift-6.4.2-RELEASE/swift-6.4.2-RELEASE-ubuntu24.04.tar.gz
-          echo "2e9ebec040ad459dd89a6d093a02d8314939135104850fae4d5c0f174fb3ba8c  /tmp/swift.tar.gz" | sha256sum --check -
-          sudo mkdir -p "$SWIFT_DIR"
-          sudo tar -xzf /tmp/swift.tar.gz -C "$SWIFT_DIR" --strip-components=1
-          sudo chown -R "$(id -u):$(id -g)" "$SWIFT_DIR"
-      - name: Install Swift runtime dependencies
+          curl -fsSL -o "$RUNNER_TEMP/swift.tar.gz" https://download.swift.org/swift-6.4.2-release/ubuntu2404/swift-6.4.2-RELEASE/swift-6.4.2-RELEASE-ubuntu24.04.tar.gz
+          echo "2e9ebec040ad459dd89a6d093a02d8314939135104850fae4d5c0f174fb3ba8c  $RUNNER_TEMP/swift.tar.gz" | sha256sum --check -
+          mkdir -p "$GITHUB_WORKSPACE/.swift-toolchain"
+          tar -xzf "$RUNNER_TEMP/swift.tar.gz" -C "$GITHUB_WORKSPACE/.swift-toolchain" --strip-components=1
+      - name: Install Swift runtime dependencies (best effort)
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libcurl4-openssl-dev libxml2-dev libz3-dev libpython3-dev libncurses-dev
+          (sudo -n apt-get update && sudo -n apt-get install -y --no-install-recommends libcurl4-openssl-dev libxml2-dev libz3-dev libpython3-dev libncurses-dev) \
+            || echo '::warning::apt install skipped or failed; assuming Swift runtime deps already present'
+      - name: Verify toolchain
+        run: |
+          "$GITHUB_WORKSPACE/.swift-toolchain/usr/bin/swiftc" --version
       - name: Parse-check Swift sources and type-check the model layer
-        run: PATH="$SWIFT_DIR/usr/bin:$PATH" diploma-quest-ios/qa/swift_check.sh
+        run: PATH="$GITHUB_WORKSPACE/.swift-toolchain/usr/bin:$PATH" diploma-quest-ios/qa/swift_check.sh
 
   ktlint:
-    runs-on: ubuntu-24.04
+    runs-on: [self-hosted, linux, x64, diploma-quest-android]
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -65,7 +65,7 @@ jobs:
         run: /tmp/ktlint "app/src/**/*.kt"
 
   world-map:
-    runs-on: ubuntu-24.04
+    runs-on: [self-hosted, linux, x64, diploma-quest-android]
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -75,7 +75,7 @@ jobs:
         run: python3 scripts/check_world_map.py
 
   swiftlint:
-    runs-on: ubuntu-24.04
+    runs-on: [self-hosted, linux, x64, diploma-quest-android]
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7

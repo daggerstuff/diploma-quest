@@ -8,7 +8,7 @@ permissions:
   contents: read
 jobs:
   preserve:
-    runs-on: ubuntu-24.04
+    runs-on: [self-hosted, linux, x64, diploma-quest-android]
     steps:
       - name: Preserve independently verified signed version 5
         run: |
