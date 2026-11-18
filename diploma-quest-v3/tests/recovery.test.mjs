@@ -38,6 +38,14 @@ test('registration, progress and evidence survive server restart and isolated ba
   const {id}=await req('evidence','player',{course_id:'HS002',status:'completed',grade:'90%',source:'portal_screenshot',file:Buffer.from('89504e470d0a1a0a'+'00'.repeat(100),'hex').toString('base64')});
   await req('evidence/review','master',{id,decision:'accept'});
   const snapshot=await req('bootstrap');
+  const snapshotTime=performance.now();
+  function assertRestoredState(actual,message){
+    const {nextSpinInSec,...casino}=actual.casino;
+    const {nextSpinInSec:originalCountdown,...originalCasino}=snapshot.casino;
+    const elapsedSeconds=Math.ceil((performance.now()-snapshotTime)/1000);
+    assert.ok(Number.isInteger(nextSpinInSec)&&nextSpinInSec<=originalCountdown&&nextSpinInSec>=Math.max(0,originalCountdown-elapsedSeconds-1),'spin countdown advances only by elapsed time');
+    assert.deepEqual({...actual,casino},{...snapshot,casino:originalCasino},message);
+  }
   assert.equal(snapshot.player.xp,280);assert.equal(snapshot.player.coins,10);assert.equal(snapshot.player.credits,0.5);
   const proof=await fetch(base+`evidence/${id}/file`,{headers:{cookie:cookies.master}});assert.ok(proof.ok);
   const originalBytes=Buffer.from(await proof.arrayBuffer());
@@ -45,14 +53,14 @@ test('registration, progress and evidence survive server restart and isolated ba
   python('import sqlite3,sys\na=sqlite3.connect(sys.argv[1]);b=sqlite3.connect(sys.argv[2]);a.backup(b);assert b.execute("PRAGMA integrity_check").fetchone()[0]=="ok";b.close();a.close()', [join(live,'quest.sqlite'),join(restored,'quest.sqlite')]);
   cpSync(join(live,'evidence'),join(restored,'evidence'),{recursive:true});
   await stop();await start(live);
-  assert.deepEqual(await req('bootstrap'),snapshot,'session and complete account state survive a real process restart');
+  assertRestoredState(await req('bootstrap'),'session and complete account state survive a real process restart');
   await req('practice','player',{course_id:'HS002',index:0});
   assert.equal((await req('bootstrap')).player.xp,320,'live database changes independently after backup');
   await stop();await start(restored);
-  assert.deepEqual(await req('bootstrap'),snapshot,'restored database returns exactly to its snapshot');
+  assertRestoredState(await req('bootstrap'),'restored database returns exactly to its snapshot');
   const recovered=await fetch(base+`evidence/${id}/file`,{headers:{cookie:cookies.master}});assert.ok(recovered.ok);
   assert.deepEqual(Buffer.from(await recovered.arrayBuffer()),originalBytes,'restored evidence remains accessible with original bytes');
   await req('logout','player',{});
   await req('login','player',{username:'tailer',password:'recovery-test-password'});
-  assert.deepEqual(await req('bootstrap'),snapshot,'password login still works after restore');
+  assertRestoredState(await req('bootstrap'),'password login still works after restore');
 });
