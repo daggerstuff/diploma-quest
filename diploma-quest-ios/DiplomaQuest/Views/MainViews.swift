@@ -95,9 +95,14 @@ struct DashboardView: View {
                                     .accessibilityLabel("Player avatar")
                                 VStack(alignment: .leading, spacing: 8) {
                                     Text(player.name).font(.title2.bold())
-                                    Text("LEVEL \(player.xp / 300 + 1) · EXPLORER").font(.caption.bold()).foregroundStyle(QuestTheme.mint)
+                                    Text("LEVEL \(player.level ?? (player.xp / 300 + 1)) · \(player.rank ?? "APPRENTICE SCHOLAR")").font(.caption.bold()).foregroundStyle(QuestTheme.mint)
                                     ProgressView(value: Double(player.xp % 300), total: 300).tint(QuestTheme.violet)
                                     Text("\(player.xp % 300) / 300 XP to next level").font(.caption).foregroundStyle(.secondary)
+                                    if let nextRank = player.nextRank, let nextRankLevel = player.nextRankLevel {
+                                        Text("Next rank: \(nextRank) at level \(nextRankLevel)").font(.caption).foregroundStyle(.secondary)
+                                    } else {
+                                        Text("Highest rank reached").font(.caption).foregroundStyle(.secondary)
+                                    }
                                 }
                             }
                         }

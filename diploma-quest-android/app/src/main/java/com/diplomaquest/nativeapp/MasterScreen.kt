@@ -55,6 +55,9 @@ import org.json.JSONObject
             QuestCard {
                 Text("WEEKLY FUNDING", color = QuestColors.Gold, fontWeight = FontWeight.Black)
                 Text("$25 total: $15 regular, $7.50 milestones, $2.50 mystery.", color = QuestColors.Muted)
+                if (vm.state.optJSONObject("player")?.optBoolean("regularFunded", true) == false) {
+                    Text("This week is not funded yet - the player earns XP but no coins until you fund it.", color = QuestColors.Gold)
+                }
                 Button(onClick = { vm.execute("fund", message = "Weekly budget funded") }) { Text("Fund current week") }
             }
         }

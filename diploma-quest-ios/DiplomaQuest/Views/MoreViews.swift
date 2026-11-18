@@ -122,6 +122,12 @@ struct QuestsView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     PageHeader(eyebrow: "Earn your way forward", title: "Quest Board")
+                    if api.state.player?.regularFunded == false {
+                        QuestPanel {
+                            Text("THIS WEEK IS NOT FUNDED YET").font(.caption.bold()).foregroundStyle(QuestTheme.gold)
+                            Text("XP still counts, but coins will be zero until the Game Master funds the week.").font(.footnote).foregroundStyle(.secondary)
+                        }
+                    }
                     if api.state.user?.role == "player" {
                         QuestPanel {
                             Label("Ellie's Slots", systemImage: "die.face.5.fill").font(.title3.bold()).foregroundStyle(QuestTheme.gold)

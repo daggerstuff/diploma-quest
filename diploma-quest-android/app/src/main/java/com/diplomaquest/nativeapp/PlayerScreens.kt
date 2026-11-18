@@ -48,7 +48,7 @@ import org.json.JSONObject
             item { EllieClues(hints, hintIndex) { hintIndex = (hintIndex + 1) % hints.length() } }
         }
         item {
-            val characterState = CharacterProgression.computeState(xp.toLong())
+            val characterState = CharacterProgression.computeState(xp.toLong(), player.optString("rank").takeIf { it.isNotBlank() })
             val latestActivity =
                 vm.state
                     .optJSONArray("activities")
@@ -207,7 +207,8 @@ import org.json.JSONObject
     val activities = remember(vm.state) { vm.state.optJSONArray("activities").objects() }
     val latestActivity = activities.firstOrNull()
     val playerXp = vm.state.optJSONObject("player")?.optLong("xp") ?: 0L
-    val characterState = CharacterProgression.computeState(playerXp)
+    val playerRank = vm.state.optJSONObject("player")?.optString("rank")?.takeIf { it.isNotBlank() }
+    val characterState = CharacterProgression.computeState(playerXp, playerRank)
     val focusSessionsLogged = activities.count { it.string("kind") == "focus" }
     LazyColumn(
         Modifier.fillMaxSize(),
@@ -215,6 +216,14 @@ import org.json.JSONObject
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         item { Header("QUEST BOARD", "One meaningful study session at a time.") }
+        if (!vm.master && vm.state.optJSONObject("player")?.optBoolean("regularFunded", true) == false) {
+            item {
+                QuestCard {
+                    Text("THIS WEEK IS NOT FUNDED YET", color = QuestColors.Gold, fontWeight = FontWeight.Black)
+                    Text("XP still counts, but coins will be zero until the Game Master funds the week.", color = QuestColors.Muted)
+                }
+            }
+        }
         vm.birthday.optJSONArray("hints")?.takeIf { it.length() > 0 && vm.state.optBoolean("onboardingComplete") }?.let { hints ->
             item { EllieClues(hints, hintIndex) { hintIndex = (hintIndex + 1) % hints.length() } }
         }

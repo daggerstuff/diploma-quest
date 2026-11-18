@@ -32,6 +32,10 @@ struct Player: Codable {
     let mysteryReserveCents: Int
     let verified: [String]
     let credits: Double
+    let level: Int?
+    let rank: String?
+    let nextRank: String?
+    let nextRankLevel: Int?
 }
 
 struct QuestActivity: Codable, Identifiable {
