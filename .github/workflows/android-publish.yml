@@ -99,6 +99,10 @@ jobs:
                       os.unlink(temporary)
           validate_candidate()
           atomic_write('diploma-quest-signed-'+sha[:12]+'.apk',apk)
+          versioned_url='https://quest.pixelthis.app/apk/diploma-quest-signed-'+sha[:12]+'.apk'
+          public=subprocess.check_output(['curl','--fail','--silent','--show-error','--location','--max-time','60','--max-filesize','104857600',versioned_url])
+          if hashlib.sha256(public).hexdigest()!=digest:
+              raise SystemExit('Versioned APK is not served by this publisher; refusing to replace the public installer')
           atomic_write('diploma-quest-latest.apk',apk)
           public=subprocess.check_output(['curl','--fail','--silent','--show-error','--location','--max-time','60','--max-filesize','104857600','https://quest.pixelthis.app/apk/diploma-quest-latest.apk'])
           if hashlib.sha256(public).hexdigest()!=digest:

@@ -6,19 +6,50 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: upgrade-baseline
+  cancel-in-progress: false
 jobs:
   preserve:
     runs-on: [self-hosted, linux, x64, diploma-quest-android]
     steps:
-      - name: Preserve independently verified signed version 5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Preserve the pinned production-signed baseline
         run: |
           set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/upgrade-baseline"
-          curl --fail --silent --show-error --location --max-time 120 https://quest.pixelthis.app/apk/diploma-quest-latest.apk -o "$RUNNER_TEMP/upgrade-baseline/baseline.apk"
-          echo "f1973e37ea63ee22818ccabddf07fe2c3b2bfc987a95f4be2fe6d11131c7d3ba  $RUNNER_TEMP/upgrade-baseline/baseline.apk" | sha256sum -c -
+          python3 - <<'PY'
+          import hashlib,json,os,pathlib,re,shutil,subprocess
+          source=pathlib.Path('deployment/upgrade-baseline.json')
+          baseline=json.loads(source.read_text())
+          target=pathlib.Path(os.environ['RUNNER_TEMP'])/'upgrade-baseline'
+          target.mkdir(parents=True,exist_ok=True)
+          apk=target/'baseline.apk'
+          preserved=pathlib.Path('/opt/dq/state/upgrade-baselines')/(str(baseline['version_code'])+'.apk')
+          if not preserved.is_file():
+              raise SystemExit('Preserved baseline missing; restore '+baseline['storage_object']+' to '+str(preserved))
+          shutil.copyfile(preserved,apk)
+          if hashlib.sha256(apk.read_bytes()).hexdigest()!=baseline['apk_sha256']:
+              raise SystemExit('Baseline APK checksum mismatch')
+          tools=pathlib.Path(os.environ['ANDROID_HOME'])/'build-tools/37.0.0'
+          signature=subprocess.check_output([str(tools/'apksigner'),'verify','--print-certs',str(apk)],text=True)
+          actual={digest.lower() for digest in re.findall(r'certificate SHA-256 digest: ([0-9a-fA-F]{64})',signature)}
+          pin=json.loads(pathlib.Path('deployment/android-signing-identity.json').read_text())['certificate_sha256']
+          if actual!={pin}:
+              raise SystemExit('Baseline certificate does not match the production identity')
+          badging=subprocess.check_output([str(tools/'aapt'),'dump','badging',str(apk)],text=True)
+          package=re.search(r"package: name='([^']+)' versionCode='(\d+)'",badging)
+          if not package or package.group(1)!='com.diplomaquest.nativeapp' or int(package.group(2))!=baseline['version_code']:
+              raise SystemExit('Baseline package/version mismatch')
+          (target/'upgrade-baseline.json').write_bytes(source.read_bytes())
+          print('Pinned baseline hash, package, version and production certificate verified')
+          PY
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: production-signed-version-5
-          path: ${{ runner.temp }}/upgrade-baseline/baseline.apk
+          name: production-signed-upgrade-baseline
+          path: |
+            ${{ runner.temp }}/upgrade-baseline/baseline.apk
+            ${{ runner.temp }}/upgrade-baseline/upgrade-baseline.json
           if-no-files-found: error
           retention-days: 30

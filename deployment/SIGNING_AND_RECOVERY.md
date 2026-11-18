@@ -34,4 +34,52 @@ An actual archive check is still required. Passing synthetic tests or observing 
 
 All four repository secrets are configured. Signed release run [42969614664](https://github.com/daggerstuff/diploma-quest/actions/runs/42969614664) passed and uploaded Android 0.3.2 as a private artifact. The public identity fingerprint is recorded in `android-signing-identity.json`. Reuse this identity for subsequent releases; do not run fresh key generation as routine setup. An encrypted online keystore copy is preserved, but independent offline key/password recovery remains unconfirmed. The public latest endpoint now serves the production-signed APK. Signed build 43147345481 and publisher 43148509311 verified commit ad302c543bff63abc7988bbfb75d6b52d64437e6, pinned certificate 2954553998aac4ffcb4a97a4836bf3e1f70c2337cbd4a3504e68b3617a6e3685, and public APK SHA-256 3695858954aa57b1a1d696d93e5f6047ead1a405aaa161e192c4d80ba1246581. The root refresh_apk helper is legacy debug-only and must not be used; the maintenance workflow no longer exposes it. The signed publisher owns the public update. Physical installation and transition from debug signing remain acceptance work.
 
-The root-helper help capability probe exited with code 2 and did not advertise a restore-check command. An administrator-readable production archive or a narrow administrator-installed restore operation is still needed for the actual restore drill.
+## Verification on November 18, 2026
+
+The old restore-capability failure came from the retired Azure runner. The GCP
+operator helper advertises `restore_check`; the capability workflow passed in
+[run 44345595370](https://github.com/daggerstuff/diploma-quest/actions/runs/44345595370).
+The actual production archive `dq-data-20261118T031908Z.tar.gz` passed an isolated
+restore check on GCP: SQLite integrity and foreign keys were valid, and all
+attachment hashes matched (zero attachments in that archive). The live database
+was not opened or changed. This proves archive restoration/integrity, not a
+fresh-VM service recovery or independent offline signing-key recovery.
+
+The signed publisher and public installer acceptance subsequently passed in
+[44345972455](https://github.com/daggerstuff/diploma-quest/actions/runs/44345972455)
+and [44346021122](https://github.com/daggerstuff/diploma-quest/actions/runs/44346021122).
+The public installer is from `06a48e37673f0e3285e0b56add96c56476992a02`, with
+SHA-256 `83f1ae7b1eaf12d553b345d2bd8ae73f08b7bb007387b8be86ce13dda7ebd592`.
+
+## Cross-version baseline
+
+`upgrade-baseline.json` pins the independently downloaded and signature-verified
+production version 12 (0.3.9). The former version 5 Actions artifact is no longer
+available. The baseline SHA-256 is
+`6a00562008f682fd88027d6a16419b8af436e4096c04932dbe9ca0d0e747bdc0`;
+its certificate matches `android-signing-identity.json`.
+
+The durable local copy is `/opt/dq/state/upgrade-baselines/12.apk`, owned by
+`root:dq-android` with mode 0640 inside a 0750 directory. The off-host copy is
+`gs://diploma-quest-backups-one-moon/android-upgrade/baseline-v12.apk`; a download
+hash check matched the pin. An administrator can restore that object into the
+local baseline directory after host recovery. Keep it outside `public/apk`,
+whose old versioned APKs are pruned by publication.
+Preservation fails explicitly if that local copy is missing; it never falls back
+to a mutable installer or an old public URL that publication may have removed.
+
+The Preserve signed upgrade baseline workflow validates the hash, package,
+version and production certificate before archiving the APK and manifest.
+Upgrade acceptance selects its latest successful trusted master run and rejects
+an expired artifact or mismatching manifest. It still requires a strictly newer
+candidate version and verifies both APK certificates, the preserved application
+UID, saved synthetic server origin and launch after replacement.
+
+An actual isolated-emulator 12-to-13 upgrade passed those checks on November 18.
+Physical-device upgrade acceptance remains separate.
+
+Operations regression tests can be run without adding project dependencies:
+
+```bash
+uv run --no-project --with pytest==9.2.0 --with pyyaml==6.0.3 pytest deployment/tests -q
+```

@@ -9,7 +9,7 @@
 # kvm group access and no sudo at all. Idempotent; run as root.
 set -euo pipefail
 
-TOKEN=${1:-}
+TOKEN=${RUNNER_TOKEN:-${1:-}}
 ROLE=${2:-}
 REPO_URL=${REPO_URL:-https://github.com/daggerstuff/diploma-quest}
 RUNNER_VERSION=${RUNNER_VERSION:-2.338.2}
@@ -19,6 +19,9 @@ JAVA_HOME_DIR=/opt/java/temurin-25
 if [ "$(id -u)" -ne 0 ]; then
   echo "run as root" >&2
   exit 1
+fi
+if [ -z "$TOKEN" ] && [ ! -t 0 ]; then
+  IFS= read -r TOKEN || true
 fi
 if [ -z "$TOKEN" ] || [ -z "$ROLE" ]; then
   echo "usage: register-runner.sh <registration-token> <deploy|android>" >&2
@@ -42,6 +45,21 @@ case "$ROLE" in
     ;;
 esac
 
+EXPECTED_NAME="dq-$ROLE-gcp"
+REGISTRATION=""
+# A copied host can carry both files, and the listener prefers .runner_migrated
+# over .runner, so every registration present has to name this host.
+for candidate in "$RUNNER_HOME/.runner" "$RUNNER_HOME/.runner_migrated"; do
+  if [ -f "$candidate" ]; then
+    REGISTERED_NAME=$(python3 -c 'import json,sys; from pathlib import Path; print(json.loads(Path(sys.argv[1]).read_text(encoding="utf-8-sig"))["agentName"])' "$candidate")
+    if [ "$REGISTERED_NAME" != "$EXPECTED_NAME" ]; then
+      echo "Existing runner '$REGISTERED_NAME' in $candidate is not '$EXPECTED_NAME'; migrate the copied registration before installing services." >&2
+      exit 1
+    fi
+    [ -n "$REGISTRATION" ] || REGISTRATION="$candidate"
+  fi
+done
+
 mkdir -p "$RUNNER_HOME"
 chown "$RUNNER_USER:$RUNNER_USER" "$RUNNER_HOME"
 
@@ -50,9 +68,9 @@ if [ ! -x "$RUNNER_HOME/config.sh" ]; then
     "cd $RUNNER_HOME && curl -fsSLo runner.tar.gz https://github.com/actions/runner/releases/download/v$RUNNER_VERSION/actions-runner-linux-x64-$RUNNER_VERSION.tar.gz && tar xzf runner.tar.gz && rm -f runner.tar.gz"
 fi
 
-if [ ! -f "$RUNNER_HOME/.runner" ]; then
+if [ -z "$REGISTRATION" ]; then
   sudo -H -u "$RUNNER_USER" env RUNNER_TOKEN="$TOKEN" bash -c \
-    "cd $RUNNER_HOME && ./config.sh --url $REPO_URL --token \"\$RUNNER_TOKEN\" --labels $LABELS --name dq-$ROLE-gcp --work _work --unattended --replace"
+    "cd $RUNNER_HOME && ./config.sh --url $REPO_URL --token \"\$RUNNER_TOKEN\" --labels $LABELS --name $EXPECTED_NAME --work _work --unattended"
 fi
 
 printf '%s\n' "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:$SDK/cmdline-tools/latest/bin:$SDK/platform-tools:$SDK/emulator" \
@@ -60,7 +78,9 @@ printf '%s\n' "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:$SDK
 chown "$RUNNER_USER:$RUNNER_USER" "$RUNNER_HOME/.path"
 
 cd "$RUNNER_HOME"
-./svc.sh install "$RUNNER_USER" >/dev/null
+if [ ! -f "$RUNNER_HOME/.service" ]; then
+  ./svc.sh install "$RUNNER_USER" >/dev/null
+fi
 
 UNIT=$(systemctl list-unit-files 'actions.runner.*.service' --no-legend | awk '{print $1}' | grep -F "dq-$ROLE-gcp" | head -1)
 [ -n "$UNIT" ] || { echo "runner unit not found after install" >&2; exit 1; }
@@ -75,7 +95,6 @@ mkdir -p "/etc/systemd/system/${UNIT}.d"
 
 systemctl daemon-reload
 systemctl enable --now "$UNIT" >/dev/null 2>&1
-systemctl restart "$UNIT"
 sleep 3
 systemctl is-active "$UNIT"
 echo "runner=dq-$ROLE-gcp unit=$UNIT labels=$LABELS"

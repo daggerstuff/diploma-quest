@@ -37,7 +37,7 @@ jobs:
           print('Public production signature verified')
           print('APK SHA-256: '+hashlib.sha256((temp/'public-release.apk').read_bytes()).hexdigest())
           PY
-      - name: Download preserved production-signed version 5
+      - name: Download the preserved pinned production baseline
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -45,10 +45,15 @@ jobs:
           import hashlib,io,json,os,pathlib,urllib.request,urllib.error,urllib.parse,zipfile
           api='https://api.github.com/repos/daggerstuff/diploma-quest'
           headers={'Authorization':'Bearer '+os.environ['GH_TOKEN'],'Accept':'application/vnd.github+json','User-Agent':'DiplomaQuestUpgradeCheck'}
-          with urllib.request.urlopen(urllib.request.Request(api+'/actions/runs/43191128022/artifacts',headers=headers),timeout=30) as response:
-              artifacts=[a for a in json.load(response)['artifacts'] if a['name']=='production-signed-version-5' and not a['expired']]
+          baseline=json.loads(pathlib.Path('deployment/upgrade-baseline.json').read_text())
+          with urllib.request.urlopen(urllib.request.Request(api+'/actions/workflows/upgrade-baseline.yml/runs?branch=master&status=success&per_page=1',headers=headers),timeout=30) as response:
+              runs=json.load(response)['workflow_runs']
+          if not runs or runs[0]['head_branch']!='master' or runs[0]['event'] not in ('push','workflow_dispatch'):
+              raise SystemExit('No successful trusted baseline preservation run exists')
+          with urllib.request.urlopen(urllib.request.Request(api+'/actions/runs/'+str(runs[0]['id'])+'/artifacts',headers=headers),timeout=30) as response:
+              artifacts=[a for a in json.load(response)['artifacts'] if a['name']=='production-signed-upgrade-baseline' and not a['expired']]
           if len(artifacts)!=1:
-              raise SystemExit('The preserved version 5 artifact is unavailable')
+              raise SystemExit('The pinned baseline artifact is unavailable; rerun Preserve signed upgrade baseline')
           class NoRedirect(urllib.request.HTTPRedirectHandler):
               def redirect_request(self,req,fp,code,msg,hdrs,newurl):
                   return None
@@ -66,13 +71,15 @@ jobs:
           if len(data)>100*1024*1024:
               raise SystemExit('Baseline archive exceeds size limit')
           with zipfile.ZipFile(io.BytesIO(data)) as archive:
-              if archive.namelist()!=['baseline.apk'] or archive.infolist()[0].file_size>100*1024*1024:
+              if sorted(archive.namelist())!=['baseline.apk','upgrade-baseline.json'] or any(item.file_size>100*1024*1024 for item in archive.infolist()):
                   raise SystemExit('Unexpected baseline archive')
+              if json.loads(archive.read('upgrade-baseline.json'))!=baseline:
+                  raise SystemExit('Preserved baseline manifest does not match the pinned configuration')
               apk=archive.read('baseline.apk')
-          if hashlib.sha256(apk).hexdigest()!='f1973e37ea63ee22818ccabddf07fe2c3b2bfc987a95f4be2fe6d11131c7d3ba':
+          if hashlib.sha256(apk).hexdigest()!=baseline['apk_sha256']:
               raise SystemExit('Baseline hash mismatch')
           (pathlib.Path(os.environ['RUNNER_TEMP'])/'baseline.apk').write_bytes(apk)
-          print('Preserved production-signed version 5 hash verified')
+          print('Preserved production-signed baseline hash verified')
           PY
       - name: Boot isolated test emulator
         shell: bash
@@ -110,7 +117,8 @@ jobs:
           python3 - <<'PY'
           import hashlib,json,os,pathlib,subprocess
           result=json.loads((pathlib.Path(os.environ['RUNNER_TEMP'])/'upgrade-result.txt').read_text())
-          if result.get('baseline_version')!=5 or result.get('installed_version',0)<=5 or not all(result.get(k) is True for k in ('production_certificate_verified','application_uid_preserved','saved_origin_preserved','launch_after_upgrade')):
+          baseline=json.loads(pathlib.Path('deployment/upgrade-baseline.json').read_text())
+          if result.get('baseline_version')!=baseline['version_code'] or result.get('installed_version',0)<=baseline['version_code'] or not all(result.get(k) is True for k in ('production_certificate_verified','application_uid_preserved','saved_origin_preserved','launch_after_upgrade')):
               raise SystemExit('Upgrade acceptance did not produce complete success evidence')
           candidate=hashlib.sha256((pathlib.Path(os.environ['RUNNER_TEMP'])/'public-release.apk').read_bytes()).hexdigest()
           current=subprocess.check_output(['curl','--fail','--silent','--show-error','--location','--max-time','60','--max-filesize','104857600','https://quest.pixelthis.app/apk/diploma-quest-latest.apk'])

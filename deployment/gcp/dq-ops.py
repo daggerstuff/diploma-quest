@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """dq-ops: allowlisted maintenance/deploy operations for Diploma Quest.
 
 Executed via `sudo -n /usr/bin/python3 /opt/dq/bin/dq-ops.py <op> [args]`.
@@ -59,7 +58,7 @@ def run(cmd, cwd=None, timeout=180):
     e["GIT_CONFIG_VALUE_0"] = APP_DIR
     try:
         p = subprocess.run(cmd, cwd=cwd, env=e, capture_output=True,
-                           text=True, timeout=timeout)
+                           text=True, timeout=timeout, check=False)
         return p.returncode, p.stdout, p.stderr
     except subprocess.TimeoutExpired:
         return 124, "", f"timeout after {timeout}s"
@@ -92,7 +91,7 @@ def load_json(path, default):
     try:
         with open(path) as f:
             return json.load(f)
-    except Exception:
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
         return default
 
 
@@ -153,20 +152,26 @@ def do_deploy(sha):
 
 
 def do_recover():
-    """Restart the local service chain after a host or daemon interruption."""
+    """Start missing services and verify the Quest stack after an interruption."""
     steps = []
     targets = ["docker.service"]
     _, enabled, _ = run(["/usr/bin/systemctl", "is-enabled", TUNNEL_UNIT])
     if enabled.strip() == "enabled":
         targets.append(TUNNEL_UNIT)
     for unit in targets:
-        rc, _, err = run(["/usr/bin/systemctl", "restart", unit], timeout=120)
+        rc, _, err = run(["/usr/bin/systemctl", "start", unit], timeout=120)
         steps.append({"unit": unit, "rc": rc, "error": (err or "").strip()[-200:]})
         if rc != 0 and unit == "docker.service":
-            die(9, "docker restart failed", steps=steps)
+            die(9, "docker start failed", steps=steps)
     # Runner units are only started when inactive: restarting the unit that is
     # executing this operation would kill the job that asked for recovery.
     for unit in runner_units():
+        # A retired registration keeps its unit file; only an enabled unit may
+        # be revived, or recovery reconnects the old identity.
+        _, unit_state, _ = run(["/usr/bin/systemctl", "is-enabled", unit])
+        if unit_state.strip() != "enabled":
+            steps.append({"unit": unit, "skipped": f"is-enabled={unit_state.strip() or 'unknown'}"})
+            continue
         rc, _, err = run(["/usr/bin/systemctl", "start", unit], timeout=120)
         steps.append({"unit": unit, "rc": rc, "error": (err or "").strip()[-200:]})
     rc, o, err = compose("up", "-d", "--wait", "--wait-timeout", "180",
@@ -175,14 +180,14 @@ def do_recover():
                   "error": ((err or "") + (o or "")).strip()[-300:]})
     if rc != 0:
         die(9, "compose up failed during recovery", steps=steps)
-    h_rc, h_out, _ = run(["/usr/bin/docker", "exec", "deployment-api-1",
+    h_rc, _, _ = run(["/usr/bin/docker", "exec", "deployment-api-1",
                           "node", "-e",
-                          "fetch('http://127.0.0.1:3000/api/bootstrap')"
-                          ".then(r=>r.text()).then(t=>console.log(t))"
-                          ".catch(err=>{console.error(err.message);process.exit(1)})"],
+                          ("fetch('http://127.0.0.1:3000/api/bootstrap')"
+                          ".then(r=>{if(!r.ok)throw new Error('HTTP '+r.status);return r.text()}).then(t=>console.log(t))"
+                          ".catch(err=>{console.error(err.message);process.exit(1)})")],
                          timeout=60)
     out({"op": "recover", "steps": steps, "health_rc": h_rc,
-         "health_ok": h_rc == 0})
+         "health_ok": h_rc == 0}, code=h_rc)
 
 
 def do_restore_check(archive):
@@ -200,7 +205,7 @@ def do_restore_check(archive):
     payload = None
     try:
         payload = json.loads(o)
-    except Exception:
+    except json.JSONDecodeError:
         payload = {"raw": (o or "")[:400], "stderr": (err or "")[-400:]}
     if rc != 0:
         die(10, "isolated restore check failed", result=payload)
@@ -236,8 +241,8 @@ def main():
                         "state": j.get("State"), "health": j.get("Health"),
                         "status": j.get("Status"),
                     })
-                except Exception:
-                    pass
+                except json.JSONDecodeError as failure:
+                    containers.append({"error": f"Invalid compose JSON at column {failure.colno}"})
         _, df_out, _ = sh("df -h / | tail -1")
         _, mem_out, _ = sh("free -m | awk 'NR==2{print $3, $7}'")
         out({
@@ -256,16 +261,16 @@ def main():
     elif op == "health":
         rc, o, e = run(["/usr/bin/docker", "exec", "deployment-api-1",
                         "node", "-e",
-                        "fetch('http://127.0.0.1:3000/api/bootstrap')"
-                        ".then(r=>r.text()).then(t=>console.log(t))"
-                        ".catch(err=>{console.error(err.message);process.exit(1)})"],
+                        ("fetch('http://127.0.0.1:3000/api/bootstrap')"
+                        ".then(r=>{if(!r.ok)throw new Error('HTTP '+r.status);return r.text()}).then(t=>console.log(t))"
+                        ".catch(err=>{console.error(err.message);process.exit(1)})")],
                        timeout=60)
         body = None
         try:
             body = json.loads(o)
-        except Exception:
+        except json.JSONDecodeError:
             body = {"raw": (o or "")[:300], "err": (e or "")[:300]}
-        out({"op": op, "rc": rc, "api_bootstrap": body})
+        out({"op": op, "rc": rc, "api_bootstrap": body}, code=rc)
 
     elif op == "diagnostics":
         c_rc, c_out, _ = compose("ps", "-a", "--format", "json", timeout=60)
@@ -277,8 +282,8 @@ def main():
                     services.append({"service": j.get("Service"),
                                      "state": j.get("State"),
                                      "status": j.get("Status")})
-                except Exception:
-                    pass
+                except json.JSONDecodeError as failure:
+                    services.append({"error": f"Invalid compose JSON at column {failure.colno}"})
         d_rc, d_out, d_err = run(["/usr/bin/docker", "logs", "--tail", "80",
                                   "deployment-api-1"], timeout=30)
         redacted = []
