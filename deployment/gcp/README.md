@@ -80,7 +80,7 @@ The production data volume is the Docker named volume `deployment_quest-data`
 | --- | --- |
 | `docker.service` | container runtime |
 | `deployment-api-1` / `deployment-caddy-1` | compose stack from `deployment/compose.yaml` |
-| `actions.runner.daggerstuff-diploma-quest.diploma-quest-vps-01.service` | deploy runner, label `diploma-quest-deploy` |
+| `actions.runner.daggerstuff-diploma-quest.dq-deploy-gcp.service` | deploy runner, label `diploma-quest-deploy` |
 | `actions.runner.daggerstuff-diploma-quest.dq-android-01.service` | emulator runner, label `diploma-quest-android` |
 | `dq-backup.timer` | daily 03:15 UTC off-host backup |
 
@@ -125,10 +125,26 @@ sudo bash deployment/gcp/register-runner.sh "$REGISTRATION_TOKEN" deploy
 sudo bash deployment/gcp/register-runner.sh "$REGISTRATION_TOKEN" android
 ```
 
+Runner registrations belong to one host. Do not copy `.runner`,
+`.runner_migrated`, `.credentials` or `.credentials_rsaparams` from a retired
+host. The installer rejects a copied registration whose name differs from the
+expected `dq-<role>-gcp` identity; it does not replace another host's registration.
+The deploy runner was re-registered as `dq-deploy-gcp` on November 18 after the
+copied Azure identity caused session conflicts and sent publication jobs to
+`jerry`. The retired registration and its local service are disabled.
+
+To avoid putting a registration token in the outer command's arguments, the
+installer also accepts it on stdin:
+
+```bash
+gh api --method POST repos/daggerstuff/diploma-quest/actions/runners/registration-token --jq .token \
+  | sudo -n bash deployment/gcp/register-runner.sh '' deploy
+```
+
 ## Operations
 
 ```bash
-# service recovery after a host or daemon interruption
+# start missing services and verify the Quest stack after an interruption
 sudo -n /usr/bin/python3 /opt/dq/bin/dq-ops.py recover
 
 # start the VM when it is stopped (must run outside the guest)
