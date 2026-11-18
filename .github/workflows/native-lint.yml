@@ -89,4 +89,8 @@ jobs:
           chmod +x /tmp/swiftlint/swiftlint-static
       - name: SwiftLint
         working-directory: diploma-quest-ios
-        run: /tmp/swiftlint/swiftlint-static lint --config .swiftlint.yml --reporter github-actions-logging
+        env:
+          TMPDIR: ${{ runner.temp }}
+        run: |
+          mkdir -p "$TMPDIR"
+          /tmp/swiftlint/swiftlint-static lint --config .swiftlint.yml --reporter github-actions-logging

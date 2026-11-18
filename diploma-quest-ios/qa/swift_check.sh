@@ -9,10 +9,12 @@ if ! command -v swiftc >/dev/null 2>&1; then
   exit 2
 fi
 fail=0
+err_file="$(mktemp)"
+trap 'rm -f "$err_file"' EXIT
 while IFS= read -r file; do
-  if ! swiftc -parse "$file" >/dev/null 2>/tmp/dq-swift-parse-err; then
+  if ! swiftc -parse "$file" >/dev/null 2>"$err_file"; then
     echo "PARSE FAIL: $file"
-    cat /tmp/dq-swift-parse-err
+    cat "$err_file"
     fail=1
   fi
 done < <(find "$root" -name '*.swift' -not -path '*/.*' | sort)
