@@ -44,11 +44,17 @@ def expo_worlds(text):
 
 def kotlin_worlds(text):
     """Parse Worlds.kt: set definitions, indexOf when-branches, wildcard fallback."""
-    wildcard = int(re.search(r'const val WILDCARD\s*=\s*(\d+)', text).group(1))
+    wildcard_match = re.search(r'const val WILDCARD\s*=\s*(\d+)', text)
+    if wildcard_match is None:
+        raise SystemExit('Worlds.kt: cannot locate WILDCARD constant')
+    wildcard = int(wildcard_match.group(1))
     sets = {name: re.findall(r'"([^"]+)"', body)
             for name, body in re.findall(r'private val (\w+)\s*=\s*setOf\(([^)]*)\)', text)}
     # Each branch: conditions joined by ||, then -> index (or WILDCARD).
-    when_body = re.search(r'when\s*\{(.*?)\}', text, re.DOTALL).group(1)
+    when_match = re.search(r'when\s*\{(.*?)\}', text, re.DOTALL)
+    if when_match is None:
+        raise SystemExit('Worlds.kt: cannot locate world assignment branches')
+    when_body = when_match.group(1)
     rules = []  # (list of conditions, world_index)
     for line in when_body.splitlines():
         m = re.match(r'\s*(.*?)->\s*(\w+)', line)
@@ -76,9 +82,15 @@ def kotlin_worlds(text):
 def swift_worlds(text):
     """Parse World.all order and contains(_:) switch. Returns index-of-world per course."""
     ids = re.findall(r'\.init\(id:\s*"([^"]+)"', text)
-    contains = re.search(r'func contains\(_ course: Course\) -> Bool \{(.*?)\n    \}', text, re.DOTALL).group(1)
+    contains_match = re.search(r'func contains\(_ course: Course\) -> Bool \{(.*?)\n    \}', text, re.DOTALL)
+    if contains_match is None:
+        raise SystemExit('Models.swift: cannot locate contains(_:) implementation')
+    contains = contains_match.group(1)
     cases = re.findall(r'case "(\w+)": return (.+?)\n', contains)
-    default = re.search(r'default: return (.+)', contains).group(1)
+    default_match = re.search(r'default: return (.+)', contains)
+    if default_match is None:
+        raise SystemExit('Models.swift: cannot locate default world assignment')
+    default = default_match.group(1)
     rules = []
     for name, expr in cases:
         idx = ids.index(name)
