@@ -41,19 +41,20 @@ test('registration, progress and evidence survive server restart and isolated ba
   const snapshotTime=performance.now();
   const CASINO_REFILL_SECONDS=120;
   const CASINO_SPIN_CAP=50;
-  function assertRestoredState(actual,message){
+  function assertRestoredState(actual,message,requestedAt){
     const {nextSpinInSec,spins,...casino}=actual.casino;
     const {nextSpinInSec:originalCountdown,spins:originalSpins,...originalCasino}=snapshot.casino;
-    const elapsed=performance.now()-snapshotTime;
+    const earliest=Math.max(0,requestedAt-snapshotTime);
+    const latest=Math.max(earliest,performance.now()-snapshotTime);
     const untilRefill=CASINO_REFILL_SECONDS-originalCountdown;
     const refillBound=(elapsedMs)=>Math.max(0,Math.floor((elapsedMs/1000+untilRefill)/CASINO_REFILL_SECONDS));
-    const minRefills=refillBound(Math.floor(elapsed));
-    const maxRefills=refillBound(Math.ceil(elapsed)+1000);
+    const minRefills=refillBound(Math.floor(earliest));
+    const maxRefills=refillBound(Math.ceil(latest)+1000);
     const minSpins=Math.min(CASINO_SPIN_CAP,originalSpins+minRefills);
     const maxSpins=Math.min(CASINO_SPIN_CAP,originalSpins+maxRefills);
     assert.ok(spins>=minSpins&&spins<=maxSpins,`spin refills follow elapsed refill cycles (${minSpins}..${maxSpins}, got ${spins})`);
     if(maxRefills===0){
-      const elapsedSeconds=Math.ceil(elapsed/1000);
+      const elapsedSeconds=Math.ceil(latest/1000);
       assert.ok(Number.isInteger(nextSpinInSec)&&nextSpinInSec<=originalCountdown&&nextSpinInSec>=Math.max(0,originalCountdown-elapsedSeconds-1),'spin countdown advances only by elapsed time');
     }else{
       assert.ok(Number.isInteger(nextSpinInSec)&&nextSpinInSec>=0&&nextSpinInSec<=CASINO_REFILL_SECONDS,'a refill cycle resets the spin countdown');
@@ -67,14 +68,17 @@ test('registration, progress and evidence survive server restart and isolated ba
   python('import sqlite3,sys\na=sqlite3.connect(sys.argv[1]);b=sqlite3.connect(sys.argv[2]);a.backup(b);assert b.execute("PRAGMA integrity_check").fetchone()[0]=="ok";b.close();a.close()', [join(live,'quest.sqlite'),join(restored,'quest.sqlite')]);
   cpSync(join(live,'evidence'),join(restored,'evidence'),{recursive:true});
   await stop();await start(live);
-  assertRestoredState(await req('bootstrap'),'session and complete account state survive a real process restart');
+  const beforeRestart=performance.now();
+  assertRestoredState(await req('bootstrap'),'session and complete account state survive a real process restart',beforeRestart);
   await req('practice','player',{course_id:'HS002',index:0});
   assert.equal((await req('bootstrap')).player.xp,320,'live database changes independently after backup');
   await stop();await start(restored);
-  assertRestoredState(await req('bootstrap'),'restored database returns exactly to its snapshot');
+  const beforeRestore=performance.now();
+  assertRestoredState(await req('bootstrap'),'restored database returns exactly to its snapshot',beforeRestore);
   const recovered=await fetch(base+`evidence/${id}/file`,{headers:{cookie:cookies.master}});assert.ok(recovered.ok);
   assert.deepEqual(Buffer.from(await recovered.arrayBuffer()),originalBytes,'restored evidence remains accessible with original bytes');
   await req('logout','player',{});
   await req('login','player',{username:'tailer',password:'recovery-test-password'});
-  assertRestoredState(await req('bootstrap'),'password login still works after restore');
+  const beforeLogin=performance.now();
+  assertRestoredState(await req('bootstrap'),'password login still works after restore',beforeLogin);
 });
