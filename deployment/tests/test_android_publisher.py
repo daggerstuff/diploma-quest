@@ -1,0 +1,110 @@
+import base64
+import hashlib
+import io
+import json
+import pathlib
+import runpy
+import subprocess
+import urllib.error
+import urllib.parse
+import urllib.request
+import zipfile
+from pathlib import Path
+from typing import NoReturn, assert_never
+
+import pytest
+import yaml
+
+
+@pytest.mark.parametrize("wrong_public_host", [True, False])
+def test_public_origin_must_serve_candidate_before_latest_changes(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    wrong_public_host: bool,
+) -> None:
+    sha = "a" * 40
+    pin = "b" * 64
+    apk = b"fixture signed candidate"
+    digest = hashlib.sha256(apk).hexdigest()
+    before = b"previous installer"
+    (tmp_path / "diploma-quest-latest.apk").write_bytes(before)
+    manifest = {
+        "commit": sha,
+        "run_id": "7",
+        "apk_sha256": digest,
+        "certificate_sha256": pin,
+        "version_code": 14,
+        "version_name": "0.3.11",
+    }
+    archive = io.BytesIO()
+    with zipfile.ZipFile(archive, "w") as zipped:
+        zipped.writestr("diploma-quest-release.apk", apk)
+        zipped.writestr("release-manifest.json", json.dumps(manifest))
+    archive_bytes = archive.getvalue()
+    run = {"id": 7, "head_sha": sha, "head_branch": "master", "event": "push", "conclusion": "success"}
+    api = "https://api.github.com/repos/daggerstuff/diploma-quest"
+    fixtures = {
+        api + "/actions/workflows/signed-release.yml/runs?status=success&per_page=1": {"workflow_runs": [run]},
+        api + "/actions/workflows/android-emulator-selfhosted.yml/runs?head_sha=" + sha + "&per_page=20": {"workflow_runs": [run]},
+        api + "/actions/runs/7/artifacts": {
+            "artifacts": [{"name": "diploma-quest-production-signed", "expired": False, "archive_download_url": "https://api.github.com/artifact"}],
+        },
+        api + "/contents/deployment/android-signing-identity.json?ref=" + sha: {
+            "content": base64.b64encode(json.dumps({"certificate_sha256": pin}).encode()).decode(),
+        },
+    }
+
+    def response(request: urllib.request.Request | str, timeout: int) -> io.BytesIO:
+        match request:
+            case str():
+                url = request
+            case urllib.request.Request():
+                url = request.full_url
+            case unreachable:
+                assert_never(unreachable)
+        if url == "https://artifact.example/archive.zip":
+            return io.BytesIO(archive_bytes)
+        return io.BytesIO(json.dumps(fixtures[url]).encode())
+
+    class RedirectOpener:
+        def open(self, request: urllib.request.Request, timeout: int) -> NoReturn:
+            raise urllib.error.HTTPError(
+                request.full_url, 302, "redirect", {"Location": "https://artifact.example/archive.zip"}, None,
+            )
+
+    def public_bytes(command: list[str]) -> bytes:
+        name = Path(urllib.parse.urlparse(command[-1]).path).name
+        if wrong_public_host:
+            return before
+        return (tmp_path / name).read_bytes()
+
+    def publication_path(value: str) -> Path:
+        if value == "/opt/dq/app/repo/diploma-quest-v3/public/apk":
+            return tmp_path
+        return Path(value)
+
+    workflow = Path(__file__).resolve().parents[2] / ".github/workflows/android-publish.yml"
+    steps = yaml.safe_load(workflow.read_text())["jobs"]["publish"]["steps"]
+    script = next(step["run"] for step in steps if "run" in step)
+    code = script.split("python3 - <<'PY'\n", 1)[1].split("\nPY", 1)[0]
+    script_file = tmp_path / "publisher.py"
+    script_file.write_text(code)
+    monkeypatch.setenv("GH_TOKEN", "test")
+    monkeypatch.setenv("EXPECTED_SHA", sha)
+    monkeypatch.setenv("EXPECTED_RUN", "7")
+    with monkeypatch.context() as runtime:
+        runtime.setattr(urllib.request, "urlopen", response)
+        runtime.setattr(urllib.request, "build_opener", lambda _handler: RedirectOpener())
+        runtime.setattr(subprocess, "check_output", public_bytes)
+        runtime.setattr(pathlib, "Path", publication_path)
+        if wrong_public_host:
+            with pytest.raises(SystemExit):
+                runpy.run_path(str(script_file), run_name="__main__")
+        else:
+            runpy.run_path(str(script_file), run_name="__main__")
+
+    assert (tmp_path / "diploma-quest-latest.apk").read_bytes() == (before if wrong_public_host else apk)
+    if wrong_public_host:
+        assert not (tmp_path / "release.json").exists()
+    else:
+        assert json.loads((tmp_path / "release.json").read_text())["sha256"] == digest
