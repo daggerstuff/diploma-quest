@@ -69,10 +69,26 @@ export function registerPlayer(app: Hono<Env>, options: PlayerOptions): void {
       <input id="${action}-password" name="password" type="password" autocomplete="${action === "login" ? "current-password" : "new-password"}" minlength="12" maxlength="128" required>`;
     return c.html(page("Begin your journey", html`<div class="reading"><h1>Your adventure journal</h1>
       <p>For adults 18+. This private local preview stores your account and progress on this installation. Use synthetic details while testing.</p>
+      ${c.req.query("recovered") === "1" ? html`<p class="notice" role="status">Password updated. Sign in with the new password.</p>` : ""}
       <h2>Welcome back</h2>${apiForm("/api/auth/login", "/journal", "Sign in", fields("login"))}
+      <p><a href="/recover">Use a local recovery token</a></p>
       ${options.allowRegistration ? html`<h2>Start a journal</h2>
       <p>Creating an account confirms you are 18 or older.</p>${apiForm("/api/auth/register", "/journal", "Create adult account", fields("register"))}`
       : html`<p>Registration is closed on this installation.</p>`}</div>`));
+  });
+  app.get("/recover", c => {
+    if (optionalUser(c)) return c.redirect("/journal");
+    return c.html(page("Recover access", html`<div class="reading"><h1>Recover access</h1>
+      <p>This local preview has no email provider. The operator can issue a single-use
+      recovery token that expires after 30 minutes. Recovery signs out every existing session.</p>
+      ${apiForm("/api/auth/recover", "/signin?recovered=1", "Set new password", html`
+        <label for="recovery-token">Recovery token</label>
+        <input id="recovery-token" name="token" type="password" autocomplete="one-time-code" minlength="64" maxlength="64" required>
+        <label for="recovery-password">New password (12–128 characters)</label>
+        <input id="recovery-password" name="newPassword" type="password" autocomplete="new-password" minlength="12" maxlength="128" required>
+        <label for="recovery-confirm">Confirm new password</label>
+        <input id="recovery-confirm" name="confirmPassword" type="password" autocomplete="new-password" minlength="12" maxlength="128" required>`)}
+      <p><a href="/signin">Return to sign in</a></p></div>`));
   });
   app.get("/journal", c => {
     const user = optionalUser(c);

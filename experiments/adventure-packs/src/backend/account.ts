@@ -64,6 +64,7 @@ export async function deleteLearnerAccount(store: Store, user: User, input: Read
     const current = store.row(userRow, "SELECT * FROM users WHERE id=?", [user.id]);
     if (!current) throw new ApiError(401, "authentication_required");
     if (current.role !== "learner") throw new ApiError(403, "publisher_account_requires_operator");
+    store.run("DELETE FROM password_recovery_tokens WHERE user_id=?", [user.id]);
     store.run("DELETE FROM entitlements WHERE learner_id=?", [user.id]);
     store.run("DELETE FROM orders WHERE learner_id=?", [user.id]);
     store.run("DELETE FROM attempts WHERE enrollment_id IN (SELECT id FROM enrollments WHERE learner_id=?)", [user.id]);

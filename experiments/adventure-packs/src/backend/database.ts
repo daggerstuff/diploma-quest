@@ -2,7 +2,8 @@ import { DatabaseSync } from "node:sqlite";
 import type { SQLInputValue } from "node:sqlite";
 import { z } from "zod";
 
-const applicationId = 0x41504b53;
+export const applicationId = 0x41504b53;
+export const currentRevision = 4;
 export class StorageError extends Error {}
 
 export class Store {
@@ -17,7 +18,7 @@ export class Store {
         throw new StorageError("Not an Adventure Packs database");
       }
       const revision = this.row(z.object({ user_version: z.number() }), "PRAGMA user_version")?.user_version;
-      if (revision !== 0 && revision !== 1 && revision !== 2 && revision !== 3) {
+      if (revision !== 0 && revision !== 1 && revision !== 2 && revision !== 3 && revision !== 4) {
         throw new StorageError("Unsupported database revision");
       }
       this.db.exec("PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL;");
@@ -31,6 +32,12 @@ export class Store {
             token_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id), expires_at INTEGER NOT NULL
           ) STRICT;
           CREATE INDEX IF NOT EXISTS sessions_expiry ON sessions(expires_at);
+          CREATE TABLE IF NOT EXISTS password_recovery_tokens (
+            token_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id),
+            expires_at INTEGER NOT NULL, used_at INTEGER, created_at INTEGER NOT NULL
+          ) STRICT;
+          CREATE INDEX IF NOT EXISTS password_recovery_user
+            ON password_recovery_tokens(user_id,expires_at);
           CREATE TABLE IF NOT EXISTS packs (
             id TEXT NOT NULL, version TEXT NOT NULL, publisher_id TEXT NOT NULL REFERENCES users(id),
             content TEXT NOT NULL CHECK(json_valid(content)), published_at INTEGER NOT NULL,
@@ -102,7 +109,7 @@ export class Store {
             UNIQUE(enrollment_id,attempt_key)
           ) STRICT;
           CREATE INDEX IF NOT EXISTS attempts_enrollment ON attempts(enrollment_id,recorded_at,id);
-          PRAGMA application_id=${applicationId}; PRAGMA user_version=3;
+          PRAGMA application_id=${applicationId}; PRAGMA user_version=${currentRevision};
         `);
       });
     } catch (error) {

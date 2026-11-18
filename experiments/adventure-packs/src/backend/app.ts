@@ -7,7 +7,7 @@ import { getCookie, setCookie, deleteCookie } from "hono/cookie";
 import { secureHeaders } from "hono/secure-headers";
 import { z } from "zod";
 import { accountExport, deleteLearnerAccount } from "./account.js";
-import { authenticate, AuthLimiter, changePassword, createUser, digest, issueSession, login } from "./auth.js";
+import { authenticate, AuthLimiter, changePassword, createUser, digest, issueSession, login, resetPassword } from "./auth.js";
 import { applyTestBillingEvent, parseTestBillingEvent, verifyTestBillingSignature } from "./billing.js";
 import { createOrder, listOffers, listOrders, order, orderInput } from "./commerce.js";
 import type { Store } from "./database.js";
@@ -15,7 +15,7 @@ import { hasPackAccess } from "./entitlements.js";
 import { ApiError } from "./errors.js";
 import { enroll, listEnrollments, readProgress, recordAttempt, requireEnrollmentAccess } from "./enrollments.js";
 import { catalog, checkedPack, learnerPack, loadPack, packPreview, packSummary, publishPack } from "./packs.js";
-import { accountDeletionInput, attemptKey, credentials, enrollmentInput, passwordChangeInput, slug, submissionInput, version } from "./schemas.js";
+import { accountDeletionInput, attemptKey, credentials, enrollmentInput, passwordChangeInput, passwordRecoveryInput, slug, submissionInput, version } from "./schemas.js";
 import { registerPlayer } from "./ui/routes.js";
 
 type Env = { Bindings: HttpBindings };
@@ -115,6 +115,13 @@ export function createApp(options: AppOptions) {
       return c.json({ user }, action === "register" ? 201 : 200);
     }));
   }
+  app.post("/api/auth/recover", c => runAuth(c, async () => {
+    const input = passwordRecoveryInput.parse(await json(c));
+    if (input.newPassword !== input.confirmPassword) throw new ApiError(400, "password_confirmation_mismatch");
+    const user = await resetPassword(store, input.token, input.newPassword);
+    setCookie(c, cookieName, issueSession(store, user), { ...cookieOptions, maxAge: 7 * 24 * 60 * 60 });
+    return c.json({ recovered: true, user });
+  }));
   app.post("/api/auth/logout", c => {
     const token = getCookie(c, cookieName);
     if (token) store.run("DELETE FROM sessions WHERE token_hash=?", [digest(token)]);

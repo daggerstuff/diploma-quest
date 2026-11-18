@@ -32,6 +32,11 @@ export const passwordChangeInput = z.strictObject({
   newPassword: z.string().min(12).max(128),
   confirmPassword: z.string().min(12).max(128),
 });
+export const passwordRecoveryInput = z.strictObject({
+  token: z.string().regex(/^[a-f0-9]{64}$/),
+  newPassword: z.string().min(12).max(128),
+  confirmPassword: z.string().min(12).max(128),
+});
 export const accountDeletionInput = z.strictObject({
   password: z.string().min(12).max(128),
   confirmation: z.literal("DELETE"),

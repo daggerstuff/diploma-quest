@@ -12,6 +12,7 @@
     "publisher": "node dist/src/backend/provision.js",
     "entitlement": "node dist/src/backend/entitlement.js",
     "commerce": "node dist/src/backend/commerce-cli.js",
+    "recovery": "node dist/src/backend/recovery.js",
     "seed": "pnpm build && node dist/src/backend/seed.js",
     "test:browser": "pnpm build && node --test tests/player.browser.mjs",
     "lint": "oxlint --type-aware src tests public"

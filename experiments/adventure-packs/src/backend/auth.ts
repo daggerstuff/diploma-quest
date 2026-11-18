@@ -14,7 +14,12 @@ function derive(password: string, salt: string): Promise<Buffer> {
   });
 }
 const passwordRow = userRow.extend({ password_hash: z.string() });
+const recoveryRow = z.object({
+  token_hash: z.string(), user_id: z.string(), expires_at: z.number(),
+  used_at: z.number().nullable(), created_at: z.number(),
+});
 const sessionDuration = 7 * 24 * 60 * 60 * 1000;
+const recoveryDuration = 30 * 60 * 1000;
 const dummyHash = `${"00".repeat(16)}:${"00".repeat(64)}`;
 export const digest = (value: string): string => createHash("sha256").update(value).digest("hex");
 
@@ -65,6 +70,39 @@ export async function changePassword(store: Store, user: User, input: Readonly<{
     if (!latest || latest.password_hash !== current.password_hash) throw new ApiError(409, "password_changed");
     store.run("UPDATE users SET password_hash=? WHERE id=?", [encoded, user.id]);
     store.run("DELETE FROM sessions WHERE user_id=?", [user.id]);
+  });
+}
+export function issueRecoveryToken(store: Store, userId: string): string {
+  const user = store.row(userRow, "SELECT * FROM users WHERE id=?", [userId]);
+  if (!user || user.role !== "learner") throw new ApiError(404, "learner_not_found");
+  const token = randomBytes(32).toString("hex");
+  const now = Date.now();
+  store.transaction(() => {
+    store.run("DELETE FROM password_recovery_tokens WHERE expires_at<=? OR user_id=?", [now, userId]);
+    store.run("INSERT INTO password_recovery_tokens VALUES (?,?,?,?,?)",
+      [digest(token), userId, now + recoveryDuration, null, now]);
+  });
+  return token;
+}
+export async function resetPassword(store: Store, token: string, newPassword: string): Promise<User> {
+  if (!/^[a-f0-9]{64}$/.test(token)) throw new ApiError(400, "invalid_recovery_token");
+  const tokenHash = digest(token);
+  const current = store.row(recoveryRow, `SELECT * FROM password_recovery_tokens
+    WHERE token_hash=? AND used_at IS NULL AND expires_at>?`, [tokenHash, Date.now()]);
+  if (!current) throw new ApiError(400, "invalid_recovery_token");
+  const user = store.row(userRow, "SELECT * FROM users WHERE id=?", [current.user_id]);
+  if (!user || user.role !== "learner") throw new ApiError(400, "invalid_recovery_token");
+  const encoded = await hashPassword(newPassword);
+  return store.transaction(() => {
+    const latest = store.row(recoveryRow, `SELECT * FROM password_recovery_tokens
+      WHERE token_hash=? AND used_at IS NULL AND expires_at>?`, [tokenHash, Date.now()]);
+    if (!latest) throw new ApiError(400, "invalid_recovery_token");
+    const currentUser = store.row(userRow, "SELECT * FROM users WHERE id=?", [latest.user_id]);
+    if (!currentUser || currentUser.role !== "learner") throw new ApiError(400, "invalid_recovery_token");
+    store.run("UPDATE users SET password_hash=? WHERE id=?", [encoded, currentUser.id]);
+    store.run("UPDATE password_recovery_tokens SET used_at=? WHERE token_hash=?", [Date.now(), tokenHash]);
+    store.run("DELETE FROM sessions WHERE user_id=?", [currentUser.id]);
+    return currentUser;
   });
 }
 export function issueSession(store: Store, user: User): string {

@@ -3,6 +3,7 @@ const messages = {
   registration_closed: "Registration is closed on this installation.",
   account_unavailable: "This account cannot be created. Try signing in.",
   invalid_input: "Check the fields and try again.",
+  invalid_recovery_token: "That recovery token is invalid, expired or already used.",
   authentication_rate_limited: "Too many attempts. Wait before trying again.",
   authentication_busy: "Sign-in is busy. Try again shortly.",
   authentication_required: "Your session expired. Sign in again before continuing.",
