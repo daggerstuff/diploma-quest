@@ -26,6 +26,7 @@ class QuestViewModel(
         private set
     var toast by androidx.compose.runtime.mutableStateOf("")
         private set
+    private var sessionGeneration = 0L
 
     // Elapsed realtime cannot be advanced by adjusting the device wall clock.
     // This is UX-level validation only: server-side attestations will be required for anti-abuse.
@@ -297,11 +298,14 @@ class QuestViewModel(
 
     fun checkBirthday() {
         if (!authenticated || working || birthdaySaving) return
+        val requestSession = sessionGeneration
         viewModelScope.launch {
             try {
                 val event = api.call("birthday")
+                if (requestSession != sessionGeneration || !authenticated) return@launch
                 state = JSONObject(state.toString()).put("birthday", event)
             } catch (_: Exception) {
+                if (requestSession != sessionGeneration || !authenticated) return@launch
                 val notes = birthday.optJSONArray("hints")
                 state =
                     JSONObject(state.toString()).put(
@@ -581,6 +585,7 @@ class QuestViewModel(
     fun changeServer(url: String) {
         runOperation({
             api.configure(url)
+            sessionGeneration++
             api.call("bootstrap")
         }, "Server connected")
     }
@@ -594,6 +599,7 @@ class QuestViewModel(
         trackLevelUp: Boolean = false
     ) {
         runOperation({
+            if (path in setOf("setup", "register", "login", "logout")) sessionGeneration++
             val result = api.action(path, payload)
             toast = if (path == "weekly") result.optString("prize", message) else message
             api.call("bootstrap")
