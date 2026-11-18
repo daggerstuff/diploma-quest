@@ -1,4 +1,5 @@
 import base64
+import email.message
 import hashlib
 import io
 import json
@@ -17,10 +18,12 @@ import yaml
 
 
 @pytest.mark.parametrize("wrong_public_host", [True, False])
+@pytest.mark.parametrize("automatic_selection", [True, False])
 def test_public_origin_must_serve_candidate_before_latest_changes(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     wrong_public_host: bool,
+    automatic_selection: bool,
 ) -> None:
     sha = "a" * 40
     pin = "b" * 64
@@ -42,9 +45,11 @@ def test_public_origin_must_serve_candidate_before_latest_changes(
         zipped.writestr("release-manifest.json", json.dumps(manifest))
     archive_bytes = archive.getvalue()
     run = {"id": 7, "head_sha": sha, "head_branch": "master", "event": "push", "conclusion": "success"}
+    recovery_run = {**run, "id": 8, "head_sha": "c" * 40, "head_branch": "ops/recovery", "event": "workflow_dispatch"}
     api = "https://api.github.com/repos/daggerstuff/diploma-quest"
     fixtures = {
-        api + "/actions/workflows/signed-release.yml/runs?status=success&per_page=1": {"workflow_runs": [run]},
+        api + "/actions/workflows/signed-release.yml/runs?status=success&per_page=1": {"workflow_runs": [recovery_run]},
+        api + "/actions/workflows/signed-release.yml/runs?branch=master&status=success&per_page=1": {"workflow_runs": [run]},
         api + "/actions/workflows/android-emulator-selfhosted.yml/runs?head_sha=" + sha + "&per_page=20": {"workflow_runs": [run]},
         api + "/actions/runs/7/artifacts": {
             "artifacts": [{"name": "diploma-quest-production-signed", "expired": False, "archive_download_url": "https://api.github.com/artifact"}],
@@ -68,8 +73,10 @@ def test_public_origin_must_serve_candidate_before_latest_changes(
 
     class RedirectOpener:
         def open(self, request: urllib.request.Request, timeout: int) -> NoReturn:
+            headers = email.message.Message()
+            headers['Location'] = 'https://artifact.example/archive.zip'
             raise urllib.error.HTTPError(
-                request.full_url, 302, "redirect", {"Location": "https://artifact.example/archive.zip"}, None,
+                request.full_url, 302, "redirect", headers, None,
             )
 
     def public_bytes(command: list[str]) -> bytes:
@@ -90,8 +97,8 @@ def test_public_origin_must_serve_candidate_before_latest_changes(
     script_file = tmp_path / "publisher.py"
     script_file.write_text(code)
     monkeypatch.setenv("GH_TOKEN", "test")
-    monkeypatch.setenv("EXPECTED_SHA", sha)
-    monkeypatch.setenv("EXPECTED_RUN", "7")
+    monkeypatch.setenv("EXPECTED_SHA", "" if automatic_selection else sha)
+    monkeypatch.setenv("EXPECTED_RUN", "" if automatic_selection else "7")
     with monkeypatch.context() as runtime:
         runtime.setattr(urllib.request, "urlopen", response)
         runtime.setattr(urllib.request, "build_opener", lambda _handler: RedirectOpener())
