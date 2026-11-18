@@ -1,7 +1,7 @@
 name: Restore CLI capability check
 on:
   workflow_dispatch:
-  # Weekly read-only probe: fails loudly if the restore-check capability disappears.
+  # Weekly read-only probe: fails loudly if the restore-check capability is missing.
   schedule:
     - cron: '17 13 * * 1'
   push:
@@ -14,11 +14,18 @@ jobs:
     runs-on: [self-hosted, linux, x64, diploma-quest-deploy]
     timeout-minutes: 3
     steps:
-      - name: Report only help availability and restore-command advertisement
+      - name: Verify restore-check is advertised and runnable
         run: |
           python3 - <<'PY'
-          import subprocess,re,json
-          result=subprocess.run(['sudo','-n','/usr/bin/python3','/opt/dq/bin/dq-ops.py','--help'],capture_output=True,text=True,timeout=20)
-          advertised=bool(re.search(r'\b(?:restore[_-](?:check|verify)|verify[_-]backup)\b',result.stdout))
-          print(json.dumps({'help_exit_code':result.returncode,'restore_help_advertised':advertised,'raw_output_disclosed':False}))
+          import re, sys
+          import subprocess
+          result = subprocess.run(['sudo', '-n', '/usr/bin/python3', '/opt/dq/bin/dq-ops.py', '--help'],
+                                  capture_output=True, text=True, timeout=20)
+          advertised = bool(re.search(r'\b(?:restore[_-](?:check|verify)|verify[_-]backup)\b', result.stdout))
+          print(f'help_exit_code={result.returncode} restore_help_advertised={advertised}')
+          if result.returncode != 0:
+              sys.exit('restore drill probe cannot run: dq-ops.py --help failed')
+          if not advertised:
+              sys.exit('restore drill NOT AVAILABLE: dq-ops.py does not advertise a restore-check; '
+                       'backups are unverified. Install the restore-check operation or read-only proof per SIGNING_AND_RECOVERY.md')
           PY

@@ -8,7 +8,7 @@ permissions:
   contents: read
   actions: read
 concurrency:
-  group: signed-release
+  group: signed-release-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:

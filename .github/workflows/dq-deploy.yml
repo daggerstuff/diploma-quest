@@ -16,6 +16,10 @@ on:
         required: false
         default: ""
 
+# One pending dispatch at a time; a newer dispatch replaces a still-pending one
+# (GitHub has no FIFO queue). The in-progress run is never cancelled, so deploy,
+# restart and rollback are serialized against each other. Use one dispatch at a
+# time when operations must both land.
 concurrency:
   group: dq-deploy
   cancel-in-progress: false

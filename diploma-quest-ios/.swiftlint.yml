@@ -17,7 +17,7 @@ identifier_name:
     warning: 2
     error: 1
   # Server-owned snake_case field names carried verbatim through Decodable models.
-  allowed_symbols:
+  excluded:
     - course_id
     - reviewed_at
     - reward_id

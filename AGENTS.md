@@ -15,7 +15,7 @@ diploma-quest/
 ├── diploma-quest-ios/     # SwiftUI test client against the same API
 ├── diploma-quest-expo/    # experimental Expo client; not in CI or any release path
 ├── deployment/            # Caddy + compose template, signing/backup ops scripts
-├── .github/workflows/     # 27 workflows: CI, VPS deploy, release, health, signing
+├── .github/workflows/     # 28 workflows: CI, VPS deploy, release, health, signing
 ├── docs/                  # HANDOFF status ledger, birthday/Ellie/release notes
 └── scripts/               # one-time repo publish bootstrap
 ```
@@ -85,7 +85,7 @@ cd diploma-quest-v3 && CHROME_PATH=... node tests/birthday.browser.mjs
 
 # android (no wrapper committed; use Android Studio Gradle or CI 9.9.1)
 python3 diploma-quest-android/qa/check_android_sources.py
-python3 scripts/check_world_map.py   # world assignments match across web/expo/android/ios
+python3 scripts/check_world_map.py   # from the repo root; checks web/expo/android/ios world assignment
 gradle --no-daemon :app:testDebugUnitTest :app:assembleDebug
 gradle :app:connectedDebugAndroidTest     # emulator/device
 

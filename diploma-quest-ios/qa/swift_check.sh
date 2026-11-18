@@ -11,13 +11,14 @@ fi
 fail=0
 err_file="$(mktemp)"
 trap 'rm -f "$err_file"' EXIT
-while IFS= read -r file; do
+while IFS= read -r rel; do
+  file="$root/$rel"
   if ! swiftc -parse "$file" >/dev/null 2>"$err_file"; then
     echo "PARSE FAIL: $file"
     cat "$err_file"
     fail=1
   fi
-done < <(find "$root" -name '*.swift' -not -path '*/.*' | sort)
+done < <(cd "$root" && find . -name '*.swift' -not -path './.*' -not -path '*/.build/*' | sed 's|^\./||' | sort)
 if [ "$fail" -ne 0 ]; then exit 1; fi
 echo "syntax OK: all Swift files parse"
 swiftc -typecheck "$root/DiplomaQuest/Models/Models.swift" && echo "typecheck OK: Models.swift"

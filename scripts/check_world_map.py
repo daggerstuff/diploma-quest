@@ -20,9 +20,6 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 failures = []
 
-def curriculum_ids():
-    data = json.loads((ROOT / 'diploma-quest-v3/curriculum.json').read_text())
-    return [c['id'] for c in data]
 
 def web_worlds(text):
     """Parse `const groups=[...]` explicit code lists, preserving order."""
@@ -119,26 +116,29 @@ def swift_worlds(text):
         return ids.index('wildcard') if cid in default_ids else None
     return world_of
 
-def codes_worlds(groups):
-    mapping = {}
-    for idx, codes in enumerate(groups):
-        for code in codes:
-            mapping[code] = idx
-    return mapping
+def literal_hits(groups, cid, code):
+    """Return the indices of every group matching this course's id or code."""
+    return [i for i, codes in enumerate(groups) if cid in codes or (code and code in codes)]
 
 def main():
-    ids = curriculum_ids()
-    web = codes_worlds(web_worlds((ROOT / 'diploma-quest-v3/public/app.js').read_text()))
-    expo = codes_worlds(expo_worlds((ROOT / 'diploma-quest-expo/src/constants/game.ts').read_text()))
+    curriculum = json.loads((ROOT / 'diploma-quest-v3/curriculum.json').read_text())
+    courses = [(c['id'], c.get('code')) for c in curriculum]
+    web_groups = web_worlds((ROOT / 'diploma-quest-v3/public/app.js').read_text())
+    expo_groups = expo_worlds((ROOT / 'diploma-quest-expo/src/constants/game.ts').read_text())
     android = kotlin_worlds((ROOT / 'diploma-quest-android/app/src/main/java/com/diplomaquest/nativeapp/Worlds.kt').read_text())
     ios = swift_worlds((ROOT / 'diploma-quest-ios/DiplomaQuest/Models/Models.swift').read_text())
 
-    def ios_world(cid):
-        idx = ios(cid)
-        return idx
-
-    for cid in ids:
-        assignments = {'web': web.get(cid), 'expo': expo.get(cid), 'android': android(cid), 'ios': ios_world(cid)}
+    for cid, code in courses:
+        web_hits = literal_hits(web_groups, cid, code)
+        expo_hits = literal_hits(expo_groups, cid, code)
+        if len(web_hits) != 1:
+            failures.append(f'web: {cid} matches {len(web_hits)} worlds {web_hits}')
+        if len(expo_hits) != 1:
+            failures.append(f'expo: {cid} matches {len(expo_hits)} worlds {expo_hits}')
+        assignments = {'web': web_hits[0] if len(web_hits) == 1 else None,
+                       'expo': expo_hits[0] if len(expo_hits) == 1 else None,
+                       'android': android(cid),
+                       'ios': ios(cid)}
         present = {k: v for k, v in assignments.items() if v is not None}
         if len(present) != 4:
             missing = [k for k, v in assignments.items() if v is None]
@@ -151,7 +151,7 @@ def main():
         for f in failures:
             print(' -', f)
         return 1
-    print(f'World map parity OK across web, expo, Android and iOS for {len(ids)} courses')
+    print(f'World map parity OK across web, expo, Android and iOS for {len(courses)} courses')
     return 0
 
 if __name__ == '__main__':

@@ -42,18 +42,22 @@ The **Android debug APK** workflow remains a diagnostic build. **Signed release 
 
 The birthday event is gated by server time in America/New_York, never the device clock. The original reveal is limited to November 16, 2026; later birthdays use annual copy. Views and dismissals persist across web and Android. Game Master preview does not change player state.
 
-## Launch checklist
+## Launch status
 
-1. Use a test player account, never real student records.
-2. Complete a green backend integration build **and** an Android Gradle build.
-3. Test sign-in, course map, focus timer, session limits, quest rewards, mystery vault, claims, logout/login, and evidence staging on an emulator.
-4. Deploy the API to a real HTTPS host, initialize a Master account privately, and configure the app's endpoint.
-5. Make a private invitation and test the **entire** player signup path on a clean device/emulator.
-6. Verify persisted account and coins by restarting the app and server.
-7. Test airplane-mode failure, network interruption, token expiry, slow network, small screens, and screen reader labels.
-8. Validate USCI import with redacted **test** evidence; do not imply official API sync.
-9. Make a clean Android release build, verify signing and installation, test upgrades, and use internal distribution.
-10. Preserve the concealed easter egg interaction without putting its trigger in user-facing onboarding.
+Done:
+
+- Backend integration tests pass; Android debug build and emulator smoke tests pass in CI.
+- Signed Android release pipeline is live; the public installer at `/apk/diploma-quest-latest.apk` is signature-verified on publish.
+- HTTPS API on the GCP host (Caddy), public health endpoint, and PR checks on this repo's own runners.
+
+Remaining before calling this done:
+
+1. Validate the player signup path end-to-end on a clean physical device.
+2. Verify persisted account and coins across app/server restarts.
+3. Test airplane mode, network interruption, token expiry, slow network, small screens and screen reader labels.
+4. Validate USCI import with redacted **test** evidence; do not imply official API sync.
+5. Cross-version upgrade acceptance on a physical device (current release: fresh install and same-version replacement only).
+6. Preserve the concealed easter egg interaction without putting its trigger in user-facing onboarding.
 
 ### Important limitations
 

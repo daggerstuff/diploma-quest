@@ -24,7 +24,7 @@ test('re-staging the same CSV does not duplicate pending evidence rows', async t
   const port = await freePort();
   const child = spawn(process.execPath, ['server.mjs'], {
     cwd: ROOT,
-    env: {...process.env, PORT: String(port), DQ_DATA_DIR: tmp},
+    env: {...process.env, PORT: String(port), DQ_DATA_DIR: tmp},  // spawned child listens; DQ_TEST stays unset by design
     stdio: 'pipe',
   });
   t.after(() => {

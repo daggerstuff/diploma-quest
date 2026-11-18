@@ -5,11 +5,19 @@ on:
     paths:
       - 'diploma-quest-android/**'
       - 'diploma-quest-ios/**'
+      - 'diploma-quest-v3/public/app.js'
+      - 'diploma-quest-v3/curriculum.json'
+      - 'diploma-quest-expo/src/constants/game.ts'
+      - 'scripts/check_world_map.py'
       - '.github/workflows/native-lint.yml'
   pull_request:
     paths:
       - 'diploma-quest-android/**'
       - 'diploma-quest-ios/**'
+      - 'diploma-quest-v3/public/app.js'
+      - 'diploma-quest-v3/curriculum.json'
+      - 'diploma-quest-expo/src/constants/game.ts'
+      - 'scripts/check_world_map.py'
       - '.github/workflows/native-lint.yml'
 permissions:
   contents: read

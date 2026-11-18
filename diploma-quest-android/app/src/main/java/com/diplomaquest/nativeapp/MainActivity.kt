@@ -98,7 +98,7 @@ class MainActivity : ComponentActivity() {
     val birthdayVisible =
         vm.authenticated && !vm.master && vm.state.optBoolean("onboardingComplete") &&
             event.optBoolean("eligible") && (event.optBoolean("shouldShow") || birthdayReentry)
-    LaunchedEffect(vm, pollingLifecycle) {
+    LaunchedEffect(vm, pollingLifecycle, vm.authenticated) {
         pollingLifecycle.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (vm.authenticated) {
                 vm.checkBirthday()
