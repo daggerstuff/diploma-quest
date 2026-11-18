@@ -23,16 +23,13 @@ jobs:
           import hashlib,json,os,pathlib,re,shutil,subprocess
           source=pathlib.Path('deployment/upgrade-baseline.json')
           baseline=json.loads(source.read_text())
-          if not re.fullmatch(r'/apk/diploma-quest-signed-[0-9a-f]{12}\.apk',baseline['download_path']):
-              raise SystemExit('Baseline must use an immutable versioned APK URL')
           target=pathlib.Path(os.environ['RUNNER_TEMP'])/'upgrade-baseline'
           target.mkdir(parents=True,exist_ok=True)
           apk=target/'baseline.apk'
           preserved=pathlib.Path('/opt/dq/state/upgrade-baselines')/(str(baseline['version_code'])+'.apk')
-          if preserved.is_file():
-              shutil.copyfile(preserved,apk)
-          else:
-              subprocess.run(['curl','--fail','--silent','--show-error','--location','--max-time','120','https://quest.pixelthis.app'+baseline['download_path'],'-o',str(apk)],check=True)
+          if not preserved.is_file():
+              raise SystemExit('Preserved baseline missing; restore '+baseline['storage_object']+' to '+str(preserved))
+          shutil.copyfile(preserved,apk)
           if hashlib.sha256(apk.read_bytes()).hexdigest()!=baseline['apk_sha256']:
               raise SystemExit('Baseline APK checksum mismatch')
           tools=pathlib.Path(os.environ['ANDROID_HOME'])/'build-tools/37.0.0'

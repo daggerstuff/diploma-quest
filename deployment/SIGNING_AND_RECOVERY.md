@@ -65,6 +65,8 @@ The durable local copy is `/opt/dq/state/upgrade-baselines/12.apk`, owned by
 hash check matched the pin. An administrator can restore that object into the
 local baseline directory after host recovery. Keep it outside `public/apk`,
 whose old versioned APKs are pruned by publication.
+Preservation fails explicitly if that local copy is missing; it never falls back
+to a mutable installer or an old public URL that publication may have removed.
 
 The Preserve signed upgrade baseline workflow validates the hash, package,
 version and production certificate before archiving the APK and manifest.
