@@ -37,13 +37,13 @@ jobs:
           run_id=int(os.environ['EXPECTED_RUN'] or 0)
           sha=os.environ['EXPECTED_SHA']
           if not run_id:
-              latest=get('/actions/workflows/signed-release.yml/runs?status=success&per_page=1')['workflow_runs']
+              latest=get('/actions/workflows/signed-release.yml/runs?branch=master&status=success&per_page=1')['workflow_runs']
               if not latest:
                   raise SystemExit('No successful signed release exists')
               run_id=latest[0]['id']
               sha=latest[0]['head_sha']
           def validate_candidate():
-              runs=get('/actions/workflows/signed-release.yml/runs?status=success&per_page=1')['workflow_runs']
+              runs=get('/actions/workflows/signed-release.yml/runs?branch=master&status=success&per_page=1')['workflow_runs']
               if not runs or runs[0]['id']!=run_id or runs[0]['head_sha']!=sha or runs[0]['head_branch']!='master' or runs[0]['event'] not in ('push','workflow_dispatch'):
                   raise SystemExit('Signed release is not the latest successful trusted candidate')
           validate_candidate()
