@@ -107,7 +107,18 @@ struct RecordsView: View {
                 .alert("Import error", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) { Button("OK") { error = nil } } message: { Text(error ?? "") }
         }
     }
-    /// QuickLook temp files hold school evidence; never leave them behind.
+    private func inspect(_ item: Evidence) async {
+        do {
+            let data = try await api.evidenceData(item.id)
+            let ext = (item.filename as NSString?)?.pathExtension ?? "pdf"
+            let url = FileManager.default.temporaryDirectory.appendingPathComponent("dq-evidence-\(item.id).\(ext)")
+            try data.write(to: url, options: .atomic)
+            previewURL = url
+        } catch let failure { error = failure.localizedDescription }
+    }
+}
+
+/// QuickLook temp files hold school evidence; never leave them behind.
 private func removeEvidenceCopy(_ url: URL?) {
     guard let url else { return }
     try? FileManager.default.removeItem(at: url)
@@ -121,17 +132,6 @@ private func purgeStaleEvidenceCopies() {
     for url in items where url.lastPathComponent.hasPrefix("dq-evidence-") || url.lastPathComponent.hasPrefix("dq-review-") {
         let modified = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantPast
         if modified < cutoff { try? FileManager.default.removeItem(at: url) }
-    }
-}
-
-private func inspect(_ item: Evidence) async {
-        do {
-            let data = try await api.evidenceData(item.id)
-            let ext = (item.filename as NSString?)?.pathExtension ?? "pdf"
-            let url = FileManager.default.temporaryDirectory.appendingPathComponent("dq-evidence-\(item.id).\(ext)")
-            try data.write(to: url, options: .atomic)
-            previewURL = url
-        } catch let failure { error = failure.localizedDescription }
     }
 }
 
