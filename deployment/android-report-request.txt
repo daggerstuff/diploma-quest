@@ -1,1 +1,2 @@
 13973357499 | Inspect API 37 synchronized maximum-font journey failure from run 43280969603.
+latest | Inspect the latest successful trusted master emulator report without pinning an expiring artifact ID.

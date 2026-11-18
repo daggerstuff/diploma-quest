@@ -4,6 +4,11 @@ on:
     branches: [master]
     paths: ['deployment/android-report-request.txt', '.github/workflows/test-report-diagnostics.yml']
   workflow_dispatch:
+    inputs:
+      artifact:
+        description: 'Artifact ID, or latest for the newest trusted dedicated emulator report'
+        default: latest
+        type: string
 permissions:
   contents: read
   actions: read
@@ -19,13 +24,23 @@ jobs:
       - name: Read fixture failures from the requested repository artifact
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REQUESTED_ARTIFACT: ${{ inputs.artifact }}
         shell: bash
         run: |
           set -euo pipefail
           python3 - <<'PY'
-          import io,json,pathlib,re,subprocess,xml.etree.ElementTree as ET,zipfile
+          import io,json,os,pathlib,re,subprocess,xml.etree.ElementTree as ET,zipfile
           request=pathlib.Path('deployment/android-report-request.txt').read_text().strip().splitlines()[-1]
-          artifact=request.split('|',1)[0].strip()
+          artifact=os.environ.get('REQUESTED_ARTIFACT') or request.split('|',1)[0].strip()
+          if artifact=='latest':
+              runs=json.loads(subprocess.check_output(['gh','api','repos/daggerstuff/diploma-quest/actions/workflows/android-emulator-selfhosted.yml/runs?branch=master&status=success&per_page=1']))['workflow_runs']
+              if not runs or runs[0]['head_branch']!='master' or runs[0]['event'] not in ('push','workflow_dispatch'):
+                  raise SystemExit('No successful trusted master emulator run exists')
+              artifacts=json.loads(subprocess.check_output(['gh','api','repos/daggerstuff/diploma-quest/actions/runs/'+str(runs[0]['id'])+'/artifacts']))['artifacts']
+              reports=[item for item in artifacts if item['name']=='android-emulator-selfhosted-reports' and not item['expired']]
+              if len(reports)!=1:
+                  raise SystemExit('No unique unexpired emulator report is available')
+              artifact=str(reports[0]['id'])
           if not re.fullmatch(r'[0-9]+',artifact):
               raise SystemExit('Artifact ID must be numeric')
           base='repos/daggerstuff/diploma-quest/actions/artifacts/'+artifact
