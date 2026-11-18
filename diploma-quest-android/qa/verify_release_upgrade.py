@@ -5,19 +5,19 @@ The saved origin is synthetic. This never signs in or touches production records
 import hashlib
 import json
 import os
-from pathlib import Path
 import re
 import subprocess
 import sys
 import time
 import xml.etree.ElementTree as ET
+from pathlib import Path
 
 PACKAGE = "com.diplomaquest.nativeapp"
 ORIGIN = "https://upgrade-test.invalid"
-BASELINE_SHA = "f1973e37ea63ee22818ccabddf07fe2c3b2bfc987a95f4be2fe6d11131c7d3ba"
 SERIAL = os.environ["ANDROID_SERIAL"]
 ROOT = Path(__file__).resolve().parents[2]
 PIN = json.loads((ROOT / "deployment/android-signing-identity.json").read_text())["certificate_sha256"]
+BASELINE = json.loads((ROOT / "deployment/upgrade-baseline.json").read_text())
 
 def command(*args, timeout=90):
     return subprocess.check_output(args, text=True, stderr=subprocess.STDOUT, timeout=timeout)
@@ -103,12 +103,12 @@ def verify_apk(apk, tools):
 def main():
     require(len(sys.argv) == 3, "Expected baseline and candidate APK paths")
     baseline, candidate = map(Path, sys.argv[1:])
-    require(hashlib.sha256(baseline.read_bytes()).hexdigest() == BASELINE_SHA, "Baseline hash mismatch")
+    require(hashlib.sha256(baseline.read_bytes()).hexdigest() == BASELINE["apk_sha256"], "Baseline hash mismatch")
     sdk = Path(os.environ["ANDROID_HOME"])
     tools = max((p for p in (sdk / "build-tools").iterdir() if re.fullmatch(r"\d+\.\d+\.\d+", p.name)), key=lambda p: tuple(map(int, p.name.split("."))))
     old_version, new_version = verify_apk(baseline, tools), verify_apk(candidate, tools)
-    require(old_version == 5 and new_version > old_version, "This check requires a genuine version 5 to newer-version upgrade")
-    subprocess.run(["adb", "-s", SERIAL, "uninstall", PACKAGE], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=90)
+    require(old_version == BASELINE["version_code"] and new_version > old_version, "This check requires a genuine pinned-baseline to newer-version upgrade")
+    subprocess.run(["adb", "-s", SERIAL, "uninstall", PACKAGE], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=90, check=False)
     require("Success" in adb("install", str(baseline), timeout=180), "Baseline install failed")
     require(installed_version() == old_version, "Baseline version not installed")
     uid = installed_uid()
