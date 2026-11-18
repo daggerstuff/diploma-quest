@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Cross-client world-map parity check.
 
 Each client renders the curriculum map with its own hardcoded grouping logic:
@@ -23,7 +22,7 @@ failures = []
 
 def web_worlds(text):
     """Parse `const groups=[...]` explicit code lists, preserving order."""
-    m = re.search(r'const groups\s*=\s*\[(.*?)\];', text, re.S)
+    m = re.search(r'const groups\s*=\s*\[(.*?)\];', text, re.DOTALL)
     if not m:
         failures.append('web: cannot locate groups array')
         return []
@@ -34,7 +33,7 @@ def web_worlds(text):
     return groups
 
 def expo_worlds(text):
-    m = re.search(r'WORLD_GROUPS[^=]*=\s*\[(.*?)\];', text, re.S)
+    m = re.search(r'WORLD_GROUPS[^=]*=\s*\[(.*?)\];', text, re.DOTALL)
     if not m:
         failures.append('expo: cannot locate WORLD_GROUPS')
         return []
@@ -49,8 +48,7 @@ def kotlin_worlds(text):
     sets = {name: re.findall(r'"([^"]+)"', body)
             for name, body in re.findall(r'private val (\w+)\s*=\s*setOf\(([^)]*)\)', text)}
     # Each branch: conditions joined by ||, then -> index (or WILDCARD).
-    body = re.search(r'fun indexOf\(.*?=\s*$|\bindexOf\b', text, re.S)  # not needed; parse when-block
-    when_body = re.search(r'when\s*\{(.*?)\}', text, re.S).group(1)
+    when_body = re.search(r'when\s*\{(.*?)\}', text, re.DOTALL).group(1)
     rules = []  # (list of conditions, world_index)
     for line in when_body.splitlines():
         m = re.match(r'\s*(.*?)->\s*(\w+)', line)
@@ -78,7 +76,7 @@ def kotlin_worlds(text):
 def swift_worlds(text):
     """Parse World.all order and contains(_:) switch. Returns index-of-world per course."""
     ids = re.findall(r'\.init\(id:\s*"([^"]+)"', text)
-    contains = re.search(r'func contains\(_ course: Course\) -> Bool \{(.*?)\n    \}', text, re.S).group(1)
+    contains = re.search(r'func contains\(_ course: Course\) -> Bool \{(.*?)\n    \}', text, re.DOTALL).group(1)
     cases = re.findall(r'case "(\w+)": return (.+?)\n', contains)
     default = re.search(r'default: return (.+)', contains).group(1)
     rules = []

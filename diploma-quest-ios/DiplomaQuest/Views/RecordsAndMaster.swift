@@ -23,7 +23,10 @@ struct RecordsView: View {
                     PageHeader(eyebrow: "Verified versus practiced", title: "USCI Records")
                     QuestPanel {
                         Label("No direct school connection", systemImage: "lock.shield").font(.headline)
-                        Text("Imported records are claims until inspected by the Game Master. We don't request USCI credentials, and manual review isn't independent verification.")
+                        Text("""
+                        Imported records are claims until inspected by the Game Master. \
+                        We don't request USCI credentials, and manual review isn't independent verification.
+                        """)
                             .font(.footnote).foregroundStyle(.secondary)
                     }
                     if api.state.player != nil {
@@ -64,7 +67,8 @@ struct RecordsView: View {
                                         Text("\(item.status) · \(item.grade ?? "No grade")").font(.caption).foregroundStyle(.secondary)
                                     }
                                     Spacer()
-                                    Text(item.state.uppercased()).font(.caption.bold()).foregroundStyle(item.state == "accepted" ? QuestTheme.mint : QuestTheme.gold)
+                                    Text(item.state.uppercased()).font(.caption.bold())
+                                        .foregroundStyle(item.state == "accepted" ? QuestTheme.mint : QuestTheme.gold)
                                 }
                                 if item.filename != nil && api.state.user?.isMaster == true {
                                     Button("Download evidence for inspection") {
@@ -103,8 +107,14 @@ struct RecordsView: View {
                         } catch let failure { error = failure.localizedDescription }
                     }
                 }
-                .alert("Record update", isPresented: Binding(get: { notice != nil }, set: { if !$0 { notice = nil } })) { Button("OK") { notice = nil } } message: { Text(notice ?? "") }
-                .alert("Import error", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) { Button("OK") { error = nil } } message: { Text(error ?? "") }
+                .alert(
+                    "Record update",
+                    isPresented: Binding(get: { notice != nil }, set: { if !$0 { notice = nil } })
+                ) { Button("OK") { notice = nil } } message: { Text(notice ?? "") }
+                .alert(
+                    "Import error",
+                    isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })
+                ) { Button("OK") { error = nil } } message: { Text(error ?? "") }
         }
     }
     private func inspect(_ item: Evidence) async {
@@ -163,7 +173,11 @@ struct MasterView: View {
                     Text("WEEKLY FUNDING").font(.caption.bold()).foregroundStyle(QuestTheme.gold)
                     Text("$25: $15 regular · $7.50 milestones · $2.50 mystery")
                     let funded = api.state.player?.regularFunded == true
-                    ActionButton(title: funded ? "Current week funded" : "Record weekly funding", symbol: "wallet.pass", disabled: api.state.player == nil || funded) {
+                    ActionButton(
+                        title: funded ? "Current week funded" : "Record weekly funding",
+                        symbol: "wallet.pass",
+                        disabled: api.state.player == nil || funded
+                    ) {
                         Task { do { try await api.submit("fund"); success = "Funding recorded" } catch let failure { error = failure.localizedDescription } }
                     }
                 }
@@ -188,10 +202,17 @@ struct MasterView: View {
                             }.font(.footnote)
                         }
                         if record.status == "completed", record.filename != nil {
-                            ActionButton(title: "Approve after inspecting evidence", symbol: "checkmark.shield", disabled: !inspectedIDs.contains(record.id)) { pendingReview = record }
+                            ActionButton(
+                                title: "Approve after inspecting evidence",
+                                symbol: "checkmark.shield",
+                                disabled: !inspectedIDs.contains(record.id)
+                            ) { pendingReview = record }
                         }
                         Button("Reject record", role: .destructive) {
-                            Task { do { try await api.submit("evidence/review", ["id": record.id, "decision": "reject"]) } catch let failure { error = failure.localizedDescription } }
+                            Task {
+                                do { try await api.submit("evidence/review", ["id": record.id, "decision": "reject"]) }
+                                catch let failure { error = failure.localizedDescription }
+                            }
                         }
                     }
                 }
@@ -244,10 +265,16 @@ struct MasterView: View {
             .quickLookPreview($previewURL)
             .onChange(of: previewURL) { oldValue, newValue in if newValue == nil { removeEvidenceCopy(oldValue) } }
             .onAppear { purgeStaleEvidenceCopies() }
-            .confirmationDialog("Have you inspected the original school record and confirmed completion?", isPresented: Binding(get: { pendingReview != nil }, set: { if !$0 { pendingReview = nil } })) {
+            .confirmationDialog(
+                "Have you inspected the original school record and confirmed completion?",
+                isPresented: Binding(get: { pendingReview != nil }, set: { if !$0 { pendingReview = nil } })
+            ) {
                 Button("Approve reviewed evidence") {
                     guard let record = pendingReview else { return }; pendingReview = nil
-                    Task { do { try await api.submit("evidence/review", ["id": record.id, "decision": "accept"]) } catch let failure { error = failure.localizedDescription } }
+                    Task {
+                        do { try await api.submit("evidence/review", ["id": record.id, "decision": "accept"]) }
+                        catch let failure { error = failure.localizedDescription }
+                    }
                 }
             }
             .confirmationDialog(
@@ -274,8 +301,14 @@ struct MasterView: View {
                     }
                 }
             }
-            .alert("Error", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) { Button("OK") { error = nil } } message: { Text(error ?? "") }
-            .alert("Update", isPresented: Binding(get: { success != nil }, set: { if !$0 { success = nil } })) { Button("OK") { success = nil } } message: { Text(success ?? "") }
+            .alert(
+                "Error",
+                isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })
+            ) { Button("OK") { error = nil } } message: { Text(error ?? "") }
+            .alert(
+                "Update",
+                isPresented: Binding(get: { success != nil }, set: { if !$0 { success = nil } })
+            ) { Button("OK") { success = nil } } message: { Text(success ?? "") }
     }
     private func isEligible(_ milestone: Milestone, player: Player?) -> Bool {
         guard let player else { return false }
@@ -297,7 +330,11 @@ struct PlayerStatusPanel: View {
             Text("PLAYER ACCOUNT STATUS").font(.caption.bold()).foregroundStyle(QuestTheme.mint)
             if let status, let player = status.player {
                 Text("\(player.name) (@\(player.username))").font(.headline)
-                Text("Registered \(String(player.registeredAt.prefix(10))) · intro \(player.onboardingComplete == true ? "completed" : "not completed") · \(player.activityCount ?? 0) activities · \(player.evidenceCount ?? 0) records")
+                Text("""
+                Registered \(String(player.registeredAt.prefix(10))) · \
+                intro \(player.onboardingComplete == true ? "completed" : "not completed") · \
+                \(player.activityCount ?? 0) activities · \(player.evidenceCount ?? 0) records
+                """)
                     .font(.footnote).foregroundStyle(.secondary)
             } else if loaded {
                 Text("No player account has been registered yet.").font(.footnote).foregroundStyle(.secondary)
@@ -329,7 +366,10 @@ struct RegisteredUsersPanel: View {
                         Text(user.avatar ?? "")
                         VStack(alignment: .leading, spacing: 2) {
                             Text(user.username).font(.subheadline.bold())
-                            Text("\(user.role == "master" ? "Game Master" : "Player")\(user.playerName.map { " · \($0)" } ?? "") · \(String(user.registeredAt.prefix(10)))")
+                            Text("""
+                            \(user.role == "master" ? "Game Master" : "Player")\
+                            \(user.playerName.map { " · \($0)" } ?? "") · \(String(user.registeredAt.prefix(10)))
+                            """)
                                 .font(.caption).foregroundStyle(.secondary)
                         }
                     }
