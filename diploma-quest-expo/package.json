@@ -42,7 +42,6 @@
     "start": "expo start",
     "dev": "APP_VARIANT=development expo start",
     "dev:preview": "APP_VARIANT=preview expo start",
-    "reset-project": "node ./scripts/reset-project.js",
     "android": "expo start --android",
     "ios": "expo start --ios",
     "web": "expo start --web",
