@@ -128,6 +128,33 @@ struct QuestsView: View {
                             Text("XP still counts, but coins will be zero until the Game Master funds the week.").font(.footnote).foregroundStyle(.secondary)
                         }
                     }
+                    if let due = api.state.reviewQueue, !due.isEmpty {
+                        QuestPanel {
+                            Text("SPACED REVIEW").font(.caption.bold()).tracking(1.5).foregroundStyle(QuestTheme.gold)
+                            Text("\(due.count) module\(due.count == 1 ? "" : "s") due. A short review after seven days keeps it in memory.")
+                                .font(.subheadline).foregroundStyle(.secondary)
+                            ForEach(due.prefix(3)) { item in
+                                HStack {
+                                    VStack(alignment: .leading) {
+                                        Text(item.name).font(.subheadline.bold())
+                                        Text("\(item.course_id) · \(item.days_since) days").font(.caption).foregroundStyle(.secondary)
+                                    }
+                                    Spacer()
+                                    Button("Review") {
+                                        Task {
+                                            do {
+                                                let result = try await api.practice(course: item.course_id, module: item.index)
+                                                showResult = "Review: +\(result.xp) XP · +\(result.coins) coins"
+                                            } catch let failure {
+                                                error = failure.localizedDescription
+                                            }
+                                        }
+                                    }
+                                    .font(.caption.bold())
+                                }
+                            }
+                        }
+                    }
                     if api.state.user?.role == "player" {
                         QuestPanel {
                             Label("Ellie's Slots", systemImage: "die.face.5.fill").font(.title3.bold()).foregroundStyle(QuestTheme.gold)

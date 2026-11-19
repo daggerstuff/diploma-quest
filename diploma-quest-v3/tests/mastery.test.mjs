@@ -1,0 +1,156 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {spawn} from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import net from 'node:net';
+import {DatabaseSync} from 'node:sqlite';
+
+const ROOT = path.resolve(import.meta.dirname, '..');
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+function freePort() {
+  return new Promise(resolve => {
+    const s = net.createServer();
+    s.listen(0, '127.0.0.1', () => {
+      const port = s.address().port;
+      s.close(() => resolve(port));
+    });
+  });
+}
+
+async function start(t) {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'dq-mastery-'));
+  const port = await freePort();
+  const child = spawn(process.execPath, ['server.mjs'], {
+    cwd: ROOT,
+    env: {...process.env, PORT: String(port), DQ_DATA_DIR: tmp},
+    stdio: 'pipe',
+  });
+  t.after(() => {
+    child.kill();
+    fs.rmSync(tmp, {recursive: true, force: true});
+  });
+  const base = `http://127.0.0.1:${port}`;
+  const cookies = {master: '', player: ''};
+  async function req(method, route, payload, who = 'master') {
+    const r = await fetch(base + '/api/' + route, {
+      method,
+      headers: {
+        ...(payload === undefined ? {} : {'Content-Type': 'application/json'}),
+        ...(cookies[who] ? {Cookie: cookies[who]} : {}),
+      },
+      body: payload === undefined ? undefined : JSON.stringify(payload),
+    });
+    const set = r.headers.get('set-cookie');
+    if (set) cookies[who] = set.split(';')[0];
+    return {status: r.status, body: await r.json()};
+  }
+  let started = false;
+  for (let i = 0; i < 100; i++) {
+    try {
+      const r = await fetch(base + '/api/bootstrap');
+      if (r.ok) { started = true; break; }
+    } catch {}
+    await sleep(35);
+  }
+  assert.ok(started, 'server started');
+  assert.equal((await req('POST', 'setup', {username: 'gmster', password: 'master-password-1234'})).status, 201);
+  const invite = (await req('POST', 'invite', {})).body.invite;
+  assert.equal((await req('POST', 'register', {
+    invite, name: 'Tailer', username: 'tailer', password: 'player-password-1234'
+  }, 'player')).status, 201);
+  const boot = (await req('GET', 'bootstrap', undefined, 'player')).body;
+  assert.ok(boot.player, 'player committed');
+  assert.equal((await req('POST', 'fund', {})).status, 201);
+  const db = new DatabaseSync(path.join(tmp, 'quest.sqlite'));
+  db.exec('PRAGMA busy_timeout=5000');
+  t.after(() => db.close());
+  const player = db.prepare('SELECT id FROM players LIMIT 1').get();
+  const user = db.prepare("SELECT id FROM users WHERE role='player' LIMIT 1").get();
+  const backdate = (course, index) => {
+    const created = new Date(Date.now() - 8 * 86400000).toISOString();
+    db.prepare("UPDATE activity SET created=? WHERE player_id=? AND kind='module' AND ref=?").run(created, player.id, `${course}::${index}`);
+  };
+  return {req, db, player, user, backdate};
+}
+
+test('module mastery: first pass, seven-day review gate, daily cap, and quiz mastery', async t => {
+  const {req, db, player, user, backdate} = await start(t);
+
+  const first = await req('POST', 'practice', {course_id: 'HS002', index: 0}, 'player');
+  assert.equal(first.status, 201);
+  assert.equal(first.body.xp, 40);
+  assert.equal(first.body.coins, 8);
+  assert.equal(first.body.review, false);
+  assert.equal(first.body.spins, 5);
+
+  const tooSoon = await req('POST', 'practice', {course_id: 'HS002', index: 0}, 'player');
+  assert.equal(tooSoon.status, 409);
+  assert.match(tooSoon.body.error, /7 days/);
+
+  let boot = (await req('GET', 'bootstrap', undefined, 'player')).body;
+  assert.equal(boot.modules['HS002::0'].state, 'practiced');
+  assert.ok(boot.moduleSummary.practiced >= 1);
+  assert.equal(boot.reviewQueue.length, 0, 'a fresh practice is not due');
+
+  backdate('HS002', 0);
+  boot = (await req('GET', 'bootstrap', undefined, 'player')).body;
+  const due = boot.reviewQueue.find(item => item.course_id === 'HS002' && item.index === 0);
+  assert.ok(due, 'the stale module is due');
+  assert.ok(due.days_since >= 7);
+
+  const review = await req('POST', 'practice', {course_id: 'HS002', index: 0}, 'player');
+  assert.equal(review.status, 201);
+  assert.equal(review.body.review, true);
+  assert.equal(review.body.xp, 15);
+  assert.equal(review.body.coins, 3);
+  assert.equal(review.body.spins, 2);
+
+  boot = (await req('GET', 'bootstrap', undefined, 'player')).body;
+  assert.equal(boot.modules['HS002::0'].state, 'reviewed');
+  assert.equal(boot.reviewQueue.some(item => item.course_id === 'HS002' && item.index === 0), false);
+  assert.equal((await req('POST', 'practice', {course_id: 'HS002', index: 0}, 'player')).status, 409, 'a review resets the seven-day clock');
+
+  // Three reviews per day, across modules.
+  for (const index of [1, 2, 3]) {
+    assert.equal((await req('POST', 'practice', {course_id: 'HS002', index}, 'player')).status, 201);
+    backdate('HS002', index);
+  }
+  assert.equal((await req('POST', 'practice', {course_id: 'HS002', index: 1}, 'player')).status, 201);
+  assert.equal((await req('POST', 'practice', {course_id: 'HS002', index: 2}, 'player')).status, 201);
+  const capped = await req('POST', 'practice', {course_id: 'HS002', index: 3}, 'player');
+  assert.equal(capped.status, 409);
+  assert.match(capped.body.error, /three module reviews/);
+
+  // A perfect quiz masters the module and removes it from the review queue.
+  assert.equal((await req('POST', 'practice', {course_id: 'HS002', index: 5}, 'player')).status, 201);
+  backdate('HS002', 5);
+  const payload = JSON.stringify({questions: [
+    {question: 'Q1', options: ['a', 'b'], correctIndex: 1, explanation: 'e1'},
+    {question: 'Q2', options: ['a', 'b'], correctIndex: 0, explanation: 'e2'},
+    {question: 'Q3', options: ['a', 'b'], correctIndex: 1, explanation: 'e3'},
+  ]});
+  db.prepare('INSERT INTO study_quizzes(id,user_id,course_id,module_index,payload,claimed,created) VALUES(?,?,?,?,?,0,?)')
+    .run('mastery-quiz', user.id, 'HS002', 5, payload, new Date().toISOString());
+  const scored = await req('POST', 'study/quiz/score', {quiz_id: 'mastery-quiz', answers: [1, 0, 1]}, 'player');
+  assert.equal(scored.status, 201);
+  assert.equal(scored.body.score, 3);
+  assert.equal(scored.body.mastered, true);
+  // The server writes the response inside the transaction and commits right after,
+  // so a second connection can briefly read the pre-commit row. Wait for the commit.
+  let stored;
+  for (let i = 0; i < 200; i++) {
+    stored = db.prepare('SELECT score FROM study_quizzes WHERE id=?').get('mastery-quiz');
+    if (stored.score === 3) break;
+    await sleep(10);
+  }
+  assert.equal(stored.score, 3, 'the score is stored for later mastery derivation');
+
+  boot = (await req('GET', 'bootstrap', undefined, 'player')).body;
+  assert.equal(boot.modules['HS002::5'].state, 'mastered');
+  assert.equal(boot.reviewQueue.some(item => item.course_id === 'HS002' && item.index === 5), false);
+  assert.ok(boot.moduleSummary.mastered >= 1);
+  assert.ok(boot.moduleSummary.reviewed >= 1);
+});
