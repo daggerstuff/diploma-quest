@@ -16,13 +16,16 @@ Node 24 server + SQLite ledger + dependency-free vanilla-JS/CSS web client; the 
 | Intro walkthrough | `public/intro.js` | slides + `renderIntro` |
 | Styles | `public/style.css` | hand-rolled, 1338 lines |
 | Tests | `tests/*.test.mjs` | spawn a real server on a free port |
-| Ellie's Slots | `server.mjs` casino helpers + `/api/casino/*` | free play: self-refilling spins (2 min each, cap 50) and study as the fast lane (focus +10, practice +5, weekly vault +10, accepted course +15); pays from its own 60-coin weekly jackpot allowance, independent of funding |
+| Ellie's Slots | `server.mjs` casino helpers + `/api/casino/{spin,dig,gamble,buy}` | free play: self-refilling spins (2 min each, cap 50 +1 per full camp cycle, max 60) and study as the fast lane (focus +10, practice +5, weekly vault +10, accepted course +15); pays from its own 60-coin weekly jackpot allowance; one hidden trap per raid; final dig banks or risks double; `casino` ledger rows are the arcade wallet |
+| Daily quest | `server.mjs` `dailyQuestFor`/`dailyQuestView` + `/api/daily/claim` | deterministic from player id + New York day, rotates every day; progress from existing activity rows; 20 XP, 0 coins |
+| Focus sessions | `server.mjs` `focus_sessions` + `/api/focus/{start,complete}` | server-owned clock, 30s tolerance, one active session, two-session daily cap shared with the offline `/api/focus` path |
 | Browser tests | `tests/*.browser.mjs` | need `CHROME_PATH`; not in `npm test` |
 | Curriculum | `curriculum.json` | 28 entries / 170 modules / 24 credits |
 
 ## CONVENTIONS
 - `server.mjs` is deliberately one compact file: helpers at top, then an `if (method && pathname === ...)` chain inside `route()`.
 - Every reward mutation runs inside `tx()` (`BEGIN IMMEDIATE`); ledger and activity rows are written together, never separately.
+- `account()` returns `studyCoins` (earn/mystery/birthday_gift minus redeem), `arcadeCoins` (casino) and `coins` (their total). Only `studyCoins` may redeem; arcade coins only buy spins/shields and absorb rival counter-raids.
 - Auth: scrypt password hashes, SHA-256 session hashes, `dq_session` cookie; `forbidCrossSite` checks Origin against Host; auth endpoints are throttled.
 - Static serving is an explicit allowlist: exact filenames plus `/fonts/`, `/apk/`, `/art/` URL prefixes, each regex-validated. A new asset type needs a new branch.
 - HTML documents and static assets carry the same CSP (`script-src 'self'`, `style-src 'self' 'unsafe-inline'` for dynamic progress widths, `img-src 'self' data:`); JSON/evidence responses use `default-src 'none'`.
@@ -51,7 +54,7 @@ CHROME_PATH=/path/to/chrome node tests/command-center.browser.mjs
 ```
 
 ## NOTES
-- Env: `PORT` (3000), `HOST` (127.0.0.1), `DQ_DATA_DIR`, `DQ_SECURE_COOKIE=1`, `DQ_TEST=1` (skip listen), `DQ_CASINO_TEST=1` (lets integration tests force slot reels/counters via request body; never set in production).
+- Env: `PORT` (3000), `HOST` (127.0.0.1), `DQ_DATA_DIR`, `DQ_SECURE_COOKIE=1`, `DQ_TEST=1` (skip listen), `DQ_CASINO_TEST=1` (lets integration tests force reels, counters, trap index (`forceTrap`, `-1` for none) and gamble outcome (`forceRiskWin`); never set in production).
 - Study answers run on Cloudflare Workers AI with `@cf/deepseek-ai/deepseek-v4.1-flash-1017` (`STUDY_MODEL` in `/opt/dq/secrets/deployment.env`). Llama models are not permitted for this project; the Gemini key on this host is out of prepayment credits.
 - Runtime data lives in `data/quest.sqlite` and `data/evidence/` (created at runtime); both are gitignored.
 - The landing page loads `public/landing.js`; any new top-level browser script needs a static-allowlist entry in `server.mjs`.

@@ -164,7 +164,7 @@ class MainActivity : ComponentActivity() {
         } else if (!vm.authenticated) {
             Login(vm)
         } else {
-            val tabs = if (vm.master) listOf("Home", "Worlds", "Rewards", "Records", "Master") else listOf("Home", "Worlds", "Quests", "Rewards", "Records")
+            val tabs = if (vm.master) listOf("Home", "Worlds", "Rewards", "Records", "Master") else listOf("Home", "Worlds", "Quests", "Arcade", "Rewards", "Records")
             // Phones keep the bottom bar; wide screens (tablet, foldable, landscape) get a rail so the
             // content column is not squeezed under a full-width bar.
             BoxWithConstraints(Modifier.weight(1f)) {
@@ -180,11 +180,11 @@ class MainActivity : ComponentActivity() {
                                 )
                             }
                         }
-                        Box(Modifier.weight(1f)) { TabContent(tab, vm) { if (!vm.master) eggOpen = true } }
+                        Box(Modifier.weight(1f)) { TabContent(tab, vm, { tab = "Arcade" }) { if (!vm.master) eggOpen = true } }
                     }
                 } else {
                     Column(Modifier.fillMaxSize()) {
-                        Box(Modifier.weight(1f)) { TabContent(tab, vm) { if (!vm.master) eggOpen = true } }
+                        Box(Modifier.weight(1f)) { TabContent(tab, vm, { tab = "Arcade" }) { if (!vm.master) eggOpen = true } }
                         NavigationBar(containerColor = panel) {
                             tabs.forEach { item ->
                                 NavigationBarItem(
@@ -338,6 +338,7 @@ private fun tabIcon(item: String) =
         "Home" -> Icons.Default.Home
         "Worlds" -> Icons.Default.Map
         "Quests" -> Icons.Default.Bolt
+        "Arcade" -> Icons.Default.Star
         "Rewards" -> Icons.Default.CardGiftcard
         "Records" -> Icons.Default.Verified
         else -> Icons.Default.AdminPanelSettings
@@ -346,12 +347,14 @@ private fun tabIcon(item: String) =
 @Composable private fun TabContent(
     tab: String,
     vm: QuestViewModel,
+    openArcade: () -> Unit,
     treasure: () -> Unit
 ) {
     when (tab) {
         "Home" -> HomeScreen(vm)
         "Worlds" -> WorldsScreen(vm, treasure)
-        "Quests" -> QuestsScreen(vm)
+        "Quests" -> QuestsScreen(vm, openArcade)
+        "Arcade" -> ArcadeScreen(vm)
         "Rewards" -> RewardsScreen(vm)
         "Records" -> RecordsScreen(vm)
         "Master" -> MasterScreen(vm)

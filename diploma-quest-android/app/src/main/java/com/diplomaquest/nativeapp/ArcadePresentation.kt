@@ -28,7 +28,7 @@ internal class ArcadePresentation(
         private set
     var stopped by mutableIntStateOf(3)
         private set
-    var coins by mutableIntStateOf(vm.state.optJSONObject("player")?.optInt("coins") ?: 0)
+    var coins by mutableIntStateOf(vm.state.optJSONObject("player")?.optInt("arcadeCoins") ?: 0)
         private set
     var readError by mutableStateOf("")
         private set
@@ -53,6 +53,15 @@ internal class ArcadePresentation(
         phase = ArcadePhase.ROLLING
         feedback.play(ArcadeCue.SPIN)
         vm.spinSlots()
+    }
+
+    fun gamble(risk: Boolean) {
+        if (busy || vm.working) return
+        raid = null
+        digReceipt = null
+        phase = ArcadePhase.READY
+        feedback.play(if (risk) ArcadeCue.DIG else ArcadeCue.COINS)
+        vm.gambleRaid(risk)
     }
 
     fun dig(index: Int) {
@@ -145,7 +154,7 @@ internal class ArcadePresentation(
         stopped = 3
         pendingSpin = false
         phase = ArcadePhase.READY
-        coins = vm.state.optJSONObject("player")?.optInt("coins") ?: coins
+        coins = vm.state.optJSONObject("player")?.optInt("arcadeCoins") ?: coins
     }
 
     suspend fun revealDig(
@@ -178,17 +187,17 @@ internal class ArcadePresentation(
         celebration.snapTo(1f)
         pendingDig = null
         phase = ArcadePhase.READY
-        coins = vm.state.optJSONObject("player")?.optInt("coins") ?: coins
+        coins = vm.state.optJSONObject("player")?.optInt("arcadeCoins") ?: coins
     }
 
     fun syncSettledState() {
-        if (busy) return
+        if (busy || vm.working) return
         camp = ArcadeCamp.from(vm.casino)
-        coins = vm.state.optJSONObject("player")?.optInt("coins") ?: coins
+        coins = vm.state.optJSONObject("player")?.optInt("arcadeCoins") ?: coins
         val freshRaid = ArcadeRaid.from(vm.casino.optJSONObject("raid"))
         if (freshRaid != null && (raid == null || raid?.digs != freshRaid.digs)) {
             raid = freshRaid
-        } else if (freshRaid == null && raid?.complete != true) {
+        } else if (freshRaid == null) {
             raid = null
         }
     }

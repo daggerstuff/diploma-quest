@@ -49,16 +49,19 @@ internal data class ArcadeDig(
 internal data class ArcadeRaid(
     val spots: List<ArcadeDig>,
     val digs: Int,
-    val complete: Boolean = false
+    val complete: Boolean = false,
+    val bank: Int = 0
 ) {
     fun reveal(receipt: JSONObject): ArcadeRaid {
         val hole = receipt.optInt("hole", -1)
         if (hole !in spots.indices) return this
-        val done = receipt.optBoolean("done")
+        val trap = receipt.optBoolean("trap")
+        val done = receipt.optBoolean("done") || trap
         return copy(
-            spots = spots.mapIndexed { index, spot -> if (index == hole) ArcadeDig(true, receipt.optInt("loot")) else spot },
+            spots = spots.mapIndexed { index, spot -> if (index == hole) ArcadeDig(true, if (trap) null else receipt.optInt("loot")) else spot },
             digs = if (done) 3 else receipt.optJSONObject("casino")?.optJSONObject("raid")?.optInt("digs") ?: digs,
-            complete = done
+            complete = done,
+            bank = if (trap) 0 else receipt.optInt("bank", bank)
         )
     }
 
@@ -66,7 +69,13 @@ internal data class ArcadeRaid(
         fun from(server: JSONObject?): ArcadeRaid? {
             val board = server ?: return null
             val holes = board.optJSONArray("holes") ?: return null
-            return ArcadeRaid((0 until holes.length()).map { ArcadeDig(holes.optJSONObject(it)?.optBoolean("dug") == true) }, board.optInt("digs"))
+            val digs = board.optInt("digs")
+            return ArcadeRaid(
+                (0 until holes.length()).map { ArcadeDig(holes.optJSONObject(it)?.optBoolean("dug") == true) },
+                digs,
+                complete = board.optBoolean("gambleAvailable") || digs >= 3,
+                bank = board.optInt("bank")
+            )
         }
     }
 }

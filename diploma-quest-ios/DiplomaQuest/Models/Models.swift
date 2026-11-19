@@ -26,6 +26,8 @@ struct Player: Codable {
     let avatar: String
     let xp: Int
     let coins: Int
+    let studyCoins: Int?
+    let arcadeCoins: Int?
     let fundedCents: Int
     let regularFunded: Bool
     let milestoneReserveCents: Int
@@ -134,6 +136,7 @@ struct AppState: Codable {
     var birthday: BirthdayEvent?
     var onboardingComplete: Bool?
     var casino: CasinoState?
+    var dailyQuest: DailyQuest?
     var modules: [String: ModuleMasteryState]?
     var moduleSummary: ModuleSummary?
     var reviewQueue: [ReviewItem]?
@@ -153,7 +156,23 @@ struct BirthdayEvent: Codable {
 }
 
 struct CasinoHole: Codable { let dug: Bool; let loot: Int? }
-struct CasinoRaid: Codable { let holes: [CasinoHole]; let digs: Int }
+struct CasinoRaid: Codable {
+    let holes: [CasinoHole]
+    let digs: Int
+    let bank: Int?
+    let gambleAvailable: Bool?
+}
+struct CasinoCollectionTier: Codable { let tier: Int; let cleared: Int; let total: Int }
+struct CasinoCollection: Codable { let cycles: Int; let cleared: Int; let perTier: [CasinoCollectionTier] }
+struct DailyQuest: Codable {
+    let id: String
+    let label: String
+    let progress: Int
+    let target: Int
+    let claimed: Bool
+    let day: String
+}
+struct FocusSessionReceipt: Codable { let sessionId: String; let preset: String; let minutes: Int; let startedAt: String; let endsAt: String }
 struct CasinoState: Codable {
     let spins: Int
     let spinsCap: Int
@@ -173,6 +192,7 @@ struct CasinoState: Codable {
     let room: Int
     let roomCap: Int
     let raid: CasinoRaid?
+    let collection: CasinoCollection?
 }
 
 struct SpinAttack: Codable { let damage: Int; let steal: Int; let destroyed: Bool }
@@ -187,7 +207,20 @@ struct SpinResultInfo: Codable {
     let counter: SpinCounter?
 }
 struct SpinReceipt: Codable { let reels: [String]; let jackpot: Bool; let result: SpinResultInfo; let casino: CasinoState }
-struct DigReceipt: Codable { let hole: Int; let loot: Int; let raw: Int; let done: Bool; let casino: CasinoState }
+struct DigReceipt: Codable {
+    let hole: Int
+    let loot: Int
+    let raw: Int
+    let done: Bool
+    let trap: Bool?
+    let cost: Int?
+    let paid: String?
+    let bank: Int?
+    let gambleAvailable: Bool?
+    let casino: CasinoState
+}
+struct GambleReceipt: Codable { let risk: Bool; let won: Bool?; let bank: Int; let payout: Int; let casino: CasinoState }
+struct BuyReceipt: Codable { let item: String; let cost: Int; let casino: CasinoState }
 struct StudyReply: Codable { let answer: String; let remaining: Int }
 struct AppRelease: Codable {
     let available: Bool

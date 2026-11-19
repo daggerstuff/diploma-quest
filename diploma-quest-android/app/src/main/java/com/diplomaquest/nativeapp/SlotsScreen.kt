@@ -4,6 +4,7 @@ import android.os.SystemClock
 import android.provider.Settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
@@ -15,6 +16,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
@@ -36,29 +38,7 @@ import kotlin.math.roundToInt
 
 private val pixelShape = RoundedCornerShape(4.dp)
 
-@Composable fun CasinoPortal(
-    vm: QuestViewModel,
-    open: () -> Unit
-) {
-    Surface(color = ArcadePalette.panel, contentColor = ArcadePalette.parchment, shape = pixelShape, modifier = Modifier.fillMaxWidth().border(3.dp, ArcadePalette.gold, pixelShape)) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                EllieMascot("guide", Modifier.size(72.dp))
-                Column(Modifier.weight(1f)) {
-                    Text("ELLIE'S ARCADE", color = ArcadePalette.gold, fontWeight = FontWeight.Black, fontSize = 21.sp)
-                    Text("A little magic, just for you, Tay.")
-                }
-            }
-            Text("${vm.casino.optInt("spins")} spins ready · refills every 2 minutes", color = ArcadePalette.mint)
-            Button(onClick = open, shape = pixelShape, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text("Enter the arcade") }
-        }
-    }
-}
-
-@Composable fun SlotsSection(
-    vm: QuestViewModel,
-    close: () -> Unit
-) {
+@Composable fun ArcadeScreen(vm: QuestViewModel) {
     val context = LocalContext.current
     val view = LocalView.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -124,16 +104,27 @@ private val pixelShape = RoundedCornerShape(4.dp)
     val allowance = "Jackpot allowance: ${casino.optInt("room")} / ${casino.optInt("roomCap", 60)} coins this week. Study rewards are separate."
     val refill = "${casino.optInt("spins")}/${casino.optInt("spinsCap", 50)} SPINS · ${if (nextIn > 0) "+1 in %d:%02d".format(nextIn / 60, nextIn % 60) else "Ready"}"
     Surface(color = ArcadePalette.ink, contentColor = ArcadePalette.parchment) {
-        Column(Modifier.fillMaxSize().safeDrawingPadding()) {
+        Column(Modifier.fillMaxSize()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = close, modifier = Modifier.weight(1f)) { Text("Back to quests", modifier = Modifier.fillMaxWidth()) }
+                Text("ELLIE'S ARCADE", color = ArcadePalette.gold, fontWeight = FontWeight.Black, fontSize = 16.sp, modifier = Modifier.weight(1f))
                 TextButton(onClick = { help = true }) { Text("Help") }
                 IconButton(onClick = { settings = true }, modifier = Modifier.semantics { contentDescription = "Arcade settings" }) {
                     Icon(Icons.Default.Settings, contentDescription = null, tint = ArcadePalette.gold)
                 }
             }
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("${game.coins} COINS  ·  ${casino.optInt("shields")}/3 SHIELDS", color = ArcadePalette.mint, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                val wallet = vm.state.optJSONObject("player")
+                Text(
+                    "${wallet?.optInt("arcadeCoins") ?: 0} ARCADE · ${wallet?.optInt("studyCoins") ?: 0} STUDY · ${casino.optInt("shields")}/3 SHIELDS",
+                    color = ArcadePalette.mint,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                val arcadeCoins = vm.state.optJSONObject("player")?.optInt("arcadeCoins") ?: 0
+                OutlinedButton(enabled = !vm.working && !game.busy && arcadeCoins >= 20, onClick = { vm.buyArcade("spins") }, shape = pixelShape) { Text("+5 spins · 20 arcade") }
+                OutlinedButton(enabled = !vm.working && !game.busy && arcadeCoins >= 30, onClick = { vm.buyArcade("shield") }, shape = pixelShape) { Text("+1 shield · 30 arcade") }
             }
             BoxWithConstraints(
                 Modifier.weight(1f).fillMaxWidth().onGloballyPositioned {
@@ -187,6 +178,29 @@ private val pixelShape = RoundedCornerShape(4.dp)
                             )
                         }
                     }
+                    val collection = vm.casino.optJSONObject("collection")
+                    val tiers = collection?.optJSONArray("perTier")
+                    if (tiers != null) {
+                        Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            for (i in 0 until tiers.length()) {
+                                val tier = tiers.optJSONObject(i) ?: continue
+                                val cleared = tier.optInt("cleared")
+                                val total = tier.optInt("total", 8).coerceAtLeast(1)
+                                Surface(
+                                    color = if (cleared >= total) ArcadePalette.gold else ArcadePalette.panel,
+                                    shape = pixelShape,
+                                    modifier = Modifier.semantics { contentDescription = "Camp tier ${tier.optInt("tier")}: $cleared of $total cleared" }
+                                ) {
+                                    Text(
+                                        "T${tier.optInt("tier")} $cleared/$total",
+                                        color = if (cleared >= total) ArcadePalette.ink else ArcadePalette.parchment,
+                                        fontSize = 10.sp,
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
                     if (game.raid == null) {
                         CampCaption(game.camp)
                     } else {
@@ -202,11 +216,22 @@ private val pixelShape = RoundedCornerShape(4.dp)
                     ) {
                         Text("THE FORTUNE MACHINE", color = ArcadePalette.gold, fontWeight = FontWeight.Black, fontSize = 16.sp)
                         Row(
-                            Modifier.fillMaxWidth().onGloballyPositioned {
-                                reelTop = it.positionInWindow().y
-                                reelBottom = reelTop + it.size.height
-                            },
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            Modifier
+                                .fillMaxWidth()
+                                .onGloballyPositioned {
+                                    reelTop = it.positionInWindow().y
+                                    reelBottom = reelTop + it.size.height
+                                }
+                                .pointerInput(game, reduceMotion) {
+                                    var total = 0f
+                                    detectVerticalDragGestures(
+                                        onDragStart = { total = 0f },
+                                        onDragEnd = { if (total < -40f) game.spin() },
+                                        onDragCancel = { total = 0f }
+                                    ) { _, dy -> total += dy }
+                                },
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
                             repeat(3) { index ->
                                 ArcadeReel(
@@ -217,6 +242,7 @@ private val pixelShape = RoundedCornerShape(4.dp)
                                     Modifier.weight(1f)
                                 )
                             }
+                            ArcadeLever(game)
                         }
                         Text(
                             if (game.pendingSpin) {
@@ -323,8 +349,9 @@ private val pixelShape = RoundedCornerShape(4.dp)
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     EllieMascot("guide", Modifier.size(90.dp), motionEnabled = !reduceMotion)
-                    Text("Tay, I saved the best seat for you. Match three reels for a jackpot. Hammers break down rival camps, flags open a three-dig treasure raid, and shields protect your wallet.")
-                    Text("One spin refills every 2 minutes, up to 50. A finished focus session adds 10 spins; module practice adds 5. Sound, haptics and calm motion are yours to choose in Settings.")
+                    Text("Tay, I saved the best seat for you. Match three reels for a jackpot. Hammers break down rival camps, flags open a three-dig treasure raid, and shields protect your play wallet.")
+                    Text("One raid hides a trap: digging it costs 3 arcade coins, or a spin when your arcade wallet is empty, and ends the raid. After the third dig you can bank the loot or risk it for double.")
+                    Text("One spin refills every 2 minutes. Clearing a full camp cycle raises your spin cap by one, up to ten. Study coins never play here: buy spins or shields with arcade coins, or earn them by studying. Sound, haptics and calm motion are yours to choose in Settings.")
                 }
             },
             confirmButton = {
@@ -380,6 +407,31 @@ private val pixelShape = RoundedCornerShape(4.dp)
     }
 }
 
+@Composable private fun ArcadeLever(game: ArcadePresentation) {
+    var pulled by remember { mutableFloatStateOf(0f) }
+    Column(
+        Modifier
+            .width(38.dp)
+            .height(100.dp)
+            .pointerInput(game.busy) {
+                var total = 0f
+                detectVerticalDragGestures(
+                    onDragStart = { total = 0f },
+                    onDragEnd = { if (total > 24f) game.spin(); pulled = 0f },
+                    onDragCancel = { pulled = 0f }
+                ) { _, dy ->
+                    total += dy
+                    pulled = total.coerceIn(0f, 48f)
+                }
+            },
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text("PULL", color = ArcadePalette.gold, fontSize = 8.sp, fontWeight = FontWeight.Black)
+        Box(Modifier.width(6.dp).height((34 + pulled * .6f).dp).background(ArcadePalette.gold))
+        Box(Modifier.size(18.dp).background(ArcadePalette.plum, pixelShape))
+    }
+}
+
 @Composable private fun RaidBoard(
     game: ArcadePresentation,
     enabled: Boolean,
@@ -407,6 +459,13 @@ private val pixelShape = RoundedCornerShape(4.dp)
                         Spacer(Modifier.weight(1f))
                     }
                 }
+            }
+        }
+        if (board.complete) {
+            Text("Final loot: ${board.bank} arcade coins. Bank it or risk it for double.", color = ArcadePalette.parchment)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(enabled = enabled && !game.busy, onClick = { game.gamble(false) }, shape = pixelShape) { Text("Bank ${board.bank}") }
+                Button(enabled = enabled && !game.busy, onClick = { game.gamble(true) }, shape = pixelShape) { Text("Risk it for double") }
             }
         }
     }

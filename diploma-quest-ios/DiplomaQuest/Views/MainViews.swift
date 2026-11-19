@@ -22,8 +22,9 @@ struct RootView: View {
                         DashboardView().tabItem { Label("Home", systemImage: "house.fill") }.tag(0)
                         WorldsView().tabItem { Label("Worlds", systemImage: "map.fill") }.tag(1)
                         QuestsView().tabItem { Label("Quests", systemImage: "bolt.fill") }.tag(2)
-                        RewardsView().tabItem { Label("Rewards", systemImage: "gift.fill") }.tag(3)
-                        RecordsView().tabItem { Label("Records", systemImage: "checkmark.shield.fill") }.tag(4)
+                        ArcadeView().tabItem { Label("Arcade", systemImage: "sparkles") }.tag(3)
+                        RewardsView().tabItem { Label("Rewards", systemImage: "gift.fill") }.tag(4)
+                        RecordsView().tabItem { Label("Records", systemImage: "checkmark.shield.fill") }.tag(5)
                     }
                     .tint(QuestTheme.violet)
                     .fullScreenCover(isPresented: $showBirthday, onDismiss: { birthdayDismissed = true }, content: { BirthdayView() })

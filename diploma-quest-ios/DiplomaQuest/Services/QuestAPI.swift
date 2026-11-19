@@ -106,6 +106,18 @@ final class QuestAPI: ObservableObject {
     func focus() async throws -> ProgressResponse {
         let result: ProgressResponse = try await request("focus", method: "POST", payload: [:]); await refresh(); return result
     }
+    func focusStart(preset: String, courseId: String?) async throws -> FocusSessionReceipt {
+        var payload: [String: Any] = ["preset": preset]
+        if let courseId, !courseId.isEmpty { payload["course_id"] = courseId }
+        return try await request("focus/start", method: "POST", payload: payload)
+    }
+    func focusComplete(sessionId: String) async throws -> ProgressResponse {
+        let result: ProgressResponse = try await request("focus/complete", method: "POST", payload: ["sessionId": sessionId]); await refresh(); return result
+    }
+    @discardableResult
+    func dailyClaim() async throws -> ProgressResponse {
+        let result: ProgressResponse = try await request("daily/claim", method: "POST", payload: [:]); await refresh(); return result
+    }
     func practice(course: String, module: Int) async throws -> ProgressResponse {
         let result: ProgressResponse = try await request("practice", method: "POST", payload: ["course_id": course, "index": module]); await refresh(); return result
     }
@@ -138,6 +150,16 @@ final class QuestAPI: ObservableObject {
     @discardableResult
     func casinoDig(hole: Int) async throws -> DigReceipt {
         let result: DigReceipt = try await request("casino/dig", method: "POST", payload: ["hole": hole])
+        await refresh(); return result
+    }
+    @discardableResult
+    func casinoGamble(risk: Bool) async throws -> GambleReceipt {
+        let result: GambleReceipt = try await request("casino/gamble", method: "POST", payload: ["risk": risk])
+        await refresh(); return result
+    }
+    @discardableResult
+    func casinoBuy(item: String) async throws -> BuyReceipt {
+        let result: BuyReceipt = try await request("casino/buy", method: "POST", payload: ["item": item])
         await refresh(); return result
     }
     func studyAsk(question: String, course: String, module: String, learn: String, mastery: String) async throws -> StudyReply {
