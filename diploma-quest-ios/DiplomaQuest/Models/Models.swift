@@ -32,6 +32,35 @@ struct Player: Codable {
     let mysteryReserveCents: Int
     let verified: [String]
     let credits: Double
+    let level: Int?
+    let rank: String?
+    let nextRank: String?
+    let nextRankLevel: Int?
+}
+
+struct ModuleMasteryState: Codable {
+    let state: String
+    let lastPracticed: String?
+    let daysSince: Int?
+}
+
+struct ModuleSummary: Codable {
+    let practiced: Int
+    let reviewed: Int
+    let mastered: Int
+    let total: Int
+}
+
+struct ReviewItem: Codable, Identifiable {
+    let course_id: String
+    let index: Int
+    let name: String
+    let course_name: String
+    let learn: String
+    let mastery: String
+    let last_practiced: String
+    let days_since: Int
+    var id: String { "\(course_id)::\(index)" }
 }
 
 struct QuestActivity: Codable, Identifiable {
@@ -105,6 +134,9 @@ struct AppState: Codable {
     var birthday: BirthdayEvent?
     var onboardingComplete: Bool?
     var casino: CasinoState?
+    var modules: [String: ModuleMasteryState]?
+    var moduleSummary: ModuleSummary?
+    var reviewQueue: [ReviewItem]?
 }
 
 struct BirthdayEvent: Codable {

@@ -48,7 +48,7 @@ import org.json.JSONObject
             item { EllieClues(hints, hintIndex) { hintIndex = (hintIndex + 1) % hints.length() } }
         }
         item {
-            val characterState = CharacterProgression.computeState(xp.toLong())
+            val characterState = CharacterProgression.computeState(xp.toLong(), player.optString("rank").takeIf { it.isNotBlank() })
             val latestActivity =
                 vm.state
                     .optJSONArray("activities")
@@ -191,8 +191,19 @@ import org.json.JSONObject
                 Text(module.string("learn"), color = QuestColors.Muted, fontSize = 13.sp)
                 Text("Target: ${module.string("mastery")}", color = QuestColors.Gold, fontSize = 12.sp)
                 val done = "$id::$index" in practiced
+                val mastery = vm.state.optJSONObject("modules")?.optJSONObject("$id::$index")
+                val mastered = mastery?.optString("state") == "mastered"
+                val days = mastery?.optInt("daysSince", 0) ?: 0
+                val due = mastery != null && !mastered && days >= 7
+                val label =
+                    when {
+                        mastered -> "★ Mastered"
+                        due -> "Review (+15 XP)"
+                        done -> "Practiced ${days}d ago"
+                        else -> "Mark practice (+40 XP)"
+                    }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Button(enabled = !done && !vm.master && !vm.working, onClick = { vm.execute("practice", payload("course_id" to id, "index" to index), "Practice recorded", trackLevelUp = true) }) { Text(if (done) "✓ Practiced" else "Mark practice (+40 XP)") }
+                    Button(enabled = !mastered && !vm.master && !vm.working && (!done || due), onClick = { vm.execute("practice", payload("course_id" to id, "index" to index), if (due) "Review recorded" else "Practice recorded", trackLevelUp = true) }) { Text(label) }
                     TextButton(enabled = !vm.master, onClick = { vm.openStudy(course, module, index) }) { Text("Ask Ellie") }
                 }
             }
@@ -207,7 +218,9 @@ import org.json.JSONObject
     val activities = remember(vm.state) { vm.state.optJSONArray("activities").objects() }
     val latestActivity = activities.firstOrNull()
     val playerXp = vm.state.optJSONObject("player")?.optLong("xp") ?: 0L
-    val characterState = CharacterProgression.computeState(playerXp)
+    val playerRank = vm.state.optJSONObject("player")?.optString("rank")?.takeIf { it.isNotBlank() }
+    val characterState = CharacterProgression.computeState(playerXp, playerRank)
+    val reviewQueue = remember(vm.state) { vm.state.optJSONArray("reviewQueue").objects() }
     val focusSessionsLogged = activities.count { it.string("kind") == "focus" }
     LazyColumn(
         Modifier.fillMaxSize(),
@@ -215,6 +228,14 @@ import org.json.JSONObject
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         item { Header("QUEST BOARD", "One meaningful study session at a time.") }
+        if (!vm.master && vm.state.optJSONObject("player")?.optBoolean("regularFunded", true) == false) {
+            item {
+                QuestCard {
+                    Text("THIS WEEK IS NOT FUNDED YET", color = QuestColors.Gold, fontWeight = FontWeight.Black)
+                    Text("XP still counts, but coins will be zero until the Game Master funds the week.", color = QuestColors.Muted)
+                }
+            }
+        }
         vm.birthday.optJSONArray("hints")?.takeIf { it.length() > 0 && vm.state.optBoolean("onboardingComplete") }?.let { hints ->
             item { EllieClues(hints, hintIndex) { hintIndex = (hintIndex + 1) % hints.length() } }
         }
@@ -243,6 +264,23 @@ import org.json.JSONObject
                 onReset = vm::cancelFocus,
                 onSkipBreak = vm::skipBreak
             )
+        }
+        if (reviewQueue.isNotEmpty()) {
+            item {
+                QuestCard {
+                    Text("SPACED REVIEW", color = QuestColors.Gold, fontSize = 13.sp, fontWeight = FontWeight.Black)
+                    Text("${reviewQueue.size} module${if (reviewQueue.size == 1) "" else "s"} due. A short review after seven days keeps it in memory.", color = QuestColors.Muted)
+                    reviewQueue.take(3).forEach { due ->
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(due.string("name"), fontWeight = FontWeight.SemiBold)
+                                Text("${due.string("course_id")} · ${due.optInt("days_since")} days", color = QuestColors.Muted, fontSize = 12.sp)
+                            }
+                            TextButton(enabled = !vm.master && !vm.working, onClick = { vm.execute("practice", payload("course_id" to due.string("course_id"), "index" to due.optInt("index")), "Review recorded", trackLevelUp = true) }) { Text("Review") }
+                        }
+                    }
+                }
+            }
         }
         item {
             QuestCard {

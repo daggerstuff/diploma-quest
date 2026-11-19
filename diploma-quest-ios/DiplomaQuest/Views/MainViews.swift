@@ -95,9 +95,14 @@ struct DashboardView: View {
                                     .accessibilityLabel("Player avatar")
                                 VStack(alignment: .leading, spacing: 8) {
                                     Text(player.name).font(.title2.bold())
-                                    Text("LEVEL \(player.xp / 300 + 1) · EXPLORER").font(.caption.bold()).foregroundStyle(QuestTheme.mint)
+                                    Text("LEVEL \(player.level ?? (player.xp / 300 + 1)) · \(player.rank ?? "APPRENTICE SCHOLAR")").font(.caption.bold()).foregroundStyle(QuestTheme.mint)
                                     ProgressView(value: Double(player.xp % 300), total: 300).tint(QuestTheme.violet)
                                     Text("\(player.xp % 300) / 300 XP to next level").font(.caption).foregroundStyle(.secondary)
+                                    if let nextRank = player.nextRank, let nextRankLevel = player.nextRankLevel {
+                                        Text("Next rank: \(nextRank) at level \(nextRankLevel)").font(.caption).foregroundStyle(.secondary)
+                                    } else {
+                                        Text("Highest rank reached").font(.caption).foregroundStyle(.secondary)
+                                    }
                                 }
                             }
                         }
@@ -231,6 +236,23 @@ struct CourseDetailView: View {
     private func completed(_ index: Int) -> Bool {
         api.state.activities?.contains(where: { $0.kind == "module" && $0.ref == "\(course.id)::\(index)" }) ?? false
     }
+    private func mastery(_ index: Int) -> ModuleMasteryState? {
+        api.state.modules?["\(course.id)::\(index)"]
+    }
+    private func reviewDue(_ index: Int) -> Bool {
+        guard let state = mastery(index), state.state != "mastered", let days = state.daysSince else { return false }
+        return days >= 7
+    }
+    private func moduleButtonTitle(_ index: Int) -> String {
+        guard let state = mastery(index) else { return completed(index) ? "Already practiced" : "Mark independent practice done" }
+        if state.state == "mastered" { return "★ Mastered" }
+        if reviewDue(index) { return "Review (+15 XP)" }
+        return "Practiced \(state.daysSince ?? 0) days ago"
+    }
+    private func moduleButtonDisabled(_ index: Int) -> Bool {
+        guard let state = mastery(index) else { return completed(index) }
+        return state.state == "mastered" || !reviewDue(index)
+    }
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
@@ -249,7 +271,7 @@ struct CourseDetailView: View {
                         Text(module.mastery).font(.subheadline)
                         if isPlayer {
                             HStack(spacing: 10) {
-                                ActionButton(title: completed(index) ? "Already practiced" : "Mark independent practice done", symbol: "checkmark.circle", disabled: completed(index)) {
+                                ActionButton(title: moduleButtonTitle(index), symbol: mastery(index)?.state == "mastered" ? "star.fill" : "checkmark.circle", disabled: moduleButtonDisabled(index)) {
                                     selectedModule = index
                                 }
                                 Button {

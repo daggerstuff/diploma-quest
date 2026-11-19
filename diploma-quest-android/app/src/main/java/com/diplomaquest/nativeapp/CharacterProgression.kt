@@ -32,7 +32,7 @@ object CharacterProgression {
     const val MAX_XP: Long = 1_000_000L
     const val MAX_LEVEL: Long = 1_000L
 
-    fun computeState(totalXp: Long): CharacterLevelState {
+    fun computeState(totalXp: Long, rank: String? = null): CharacterLevelState {
         val clampedXp = totalXp.coerceIn(0L, MAX_XP)
         val rawLevel = clampedXp / XP_PER_LEVEL + 1L
         val level = rawLevel.coerceIn(1L, MAX_LEVEL)
@@ -46,7 +46,7 @@ object CharacterProgression {
             xpRequiredForNextLevel = XP_PER_LEVEL,
             xpRemainingToNextLevel = xpRemaining,
             progressFraction = progressFraction,
-            rankTitle = rankForLevel(level)
+            rankTitle = rank?.takeIf { it.isNotBlank() } ?: rankForLevel(level)
         )
     }
 
@@ -54,12 +54,13 @@ object CharacterProgression {
         currentXp: Long,
         xpDelta: Long,
         sessionKind: String = "focus",
-        coinsDelta: Long = 0L
+        coinsDelta: Long = 0L,
+        rank: String? = null
     ): StudySessionOutcome {
         val safeDelta = xpDelta.coerceIn(0L, 1_000L)
-        val previousState = computeState(currentXp)
+        val previousState = computeState(currentXp, rank)
         val nextXp = (previousState.totalXp + safeDelta).coerceIn(0L, MAX_XP)
-        val updatedState = computeState(nextXp)
+        val updatedState = computeState(nextXp, rank)
         return StudySessionOutcome(
             sessionKind = sessionKind,
             xpGained = safeDelta,
