@@ -38,7 +38,10 @@ import kotlin.math.roundToInt
 
 private val pixelShape = RoundedCornerShape(4.dp)
 
-@Composable fun ArcadeScreen(vm: QuestViewModel) {
+@Composable fun ArcadeScreen(
+    vm: QuestViewModel,
+    onBack: () -> Unit
+) {
     val context = LocalContext.current
     val view = LocalView.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -106,16 +109,24 @@ private val pixelShape = RoundedCornerShape(4.dp)
     Surface(color = ArcadePalette.ink, contentColor = ArcadePalette.parchment) {
         Column(Modifier.fillMaxSize()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text("ELLIE'S ARCADE", color = ArcadePalette.gold, fontWeight = FontWeight.Black, fontSize = 16.sp, modifier = Modifier.weight(1f))
+                TextButton(onClick = onBack, modifier = Modifier.weight(1f)) { Text("Back to quests", modifier = Modifier.fillMaxWidth()) }
                 TextButton(onClick = { help = true }) { Text("Help") }
                 IconButton(onClick = { settings = true }, modifier = Modifier.semantics { contentDescription = "Arcade settings" }) {
                     Icon(Icons.Default.Settings, contentDescription = null, tint = ArcadePalette.gold)
                 }
             }
+            val wallet = vm.state.optJSONObject("player")
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                val wallet = vm.state.optJSONObject("player")
                 Text(
-                    "${wallet?.optInt("arcadeCoins") ?: 0} ARCADE · ${wallet?.optInt("studyCoins") ?: 0} STUDY · ${casino.optInt("shields")}/3 SHIELDS",
+                    "${game.coins} COINS  ·  ${casino.optInt("shields")}/3 SHIELDS",
+                    color = ArcadePalette.mint,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "${wallet?.optInt("arcadeCoins") ?: 0} ARCADE · ${wallet?.optInt("studyCoins") ?: 0} STUDY — study coins are funded; arcade coins are play money.",
                     color = ArcadePalette.mint,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.weight(1f)

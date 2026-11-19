@@ -326,7 +326,7 @@ import org.json.JSONObject
             QuestCard {
                 Text("ELLIE'S ARCADE", color = QuestColors.Gold, fontSize = 13.sp, fontWeight = FontWeight.Black)
                 Text("A dedicated casino floor with spins, risky digs and camp badges. Arcade coins are play money; study coins stay in the Reward Vault.", color = QuestColors.Muted)
-                Button(enabled = !vm.master, onClick = openArcade) { Text("Open the arcade") }
+                Button(enabled = !vm.master, onClick = openArcade) { Text("Enter the arcade") }
             }
         }
         item {

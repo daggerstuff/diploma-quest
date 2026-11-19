@@ -180,11 +180,11 @@ class MainActivity : ComponentActivity() {
                                 )
                             }
                         }
-                        Box(Modifier.weight(1f)) { TabContent(tab, vm, { tab = "Arcade" }) { if (!vm.master) eggOpen = true } }
+                        Box(Modifier.weight(1f)) { TabContent(tab, vm, { tab = "Arcade" }, { tab = "Quests" }) { if (!vm.master) eggOpen = true } }
                     }
                 } else {
                     Column(Modifier.fillMaxSize()) {
-                        Box(Modifier.weight(1f)) { TabContent(tab, vm, { tab = "Arcade" }) { if (!vm.master) eggOpen = true } }
+                        Box(Modifier.weight(1f)) { TabContent(tab, vm, { tab = "Arcade" }, { tab = "Quests" }) { if (!vm.master) eggOpen = true } }
                         NavigationBar(containerColor = panel) {
                             tabs.forEach { item ->
                                 NavigationBarItem(
@@ -348,13 +348,14 @@ private fun tabIcon(item: String) =
     tab: String,
     vm: QuestViewModel,
     openArcade: () -> Unit,
+    closeArcade: () -> Unit,
     treasure: () -> Unit
 ) {
     when (tab) {
         "Home" -> HomeScreen(vm)
         "Worlds" -> WorldsScreen(vm, treasure)
         "Quests" -> QuestsScreen(vm, openArcade)
-        "Arcade" -> ArcadeScreen(vm)
+        "Arcade" -> ArcadeScreen(vm, closeArcade)
         "Rewards" -> RewardsScreen(vm)
         "Records" -> RecordsScreen(vm)
         "Master" -> MasterScreen(vm)
