@@ -232,8 +232,7 @@ private val pixelShape = RoundedCornerShape(4.dp)
                                 .onGloballyPositioned {
                                     reelTop = it.positionInWindow().y
                                     reelBottom = reelTop + it.size.height
-                                }
-                                .pointerInput(game, reduceMotion) {
+                                }.pointerInput(game, reduceMotion) {
                                     var total = 0f
                                     detectVerticalDragGestures(
                                         onDragStart = { total = 0f },
@@ -428,7 +427,10 @@ private val pixelShape = RoundedCornerShape(4.dp)
                 var total = 0f
                 detectVerticalDragGestures(
                     onDragStart = { total = 0f },
-                    onDragEnd = { if (total > 24f) game.spin(); pulled = 0f },
+                    onDragEnd = {
+                        if (total > 24f) game.spin()
+                        pulled = 0f
+                    },
                     onDragCancel = { pulled = 0f }
                 ) { _, dy ->
                     total += dy

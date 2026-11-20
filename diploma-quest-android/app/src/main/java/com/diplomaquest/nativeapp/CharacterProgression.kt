@@ -32,7 +32,10 @@ object CharacterProgression {
     const val MAX_XP: Long = 1_000_000L
     const val MAX_LEVEL: Long = 1_000L
 
-    fun computeState(totalXp: Long, rank: String? = null): CharacterLevelState {
+    fun computeState(
+        totalXp: Long,
+        rank: String? = null
+    ): CharacterLevelState {
         val clampedXp = totalXp.coerceIn(0L, MAX_XP)
         val rawLevel = clampedXp / XP_PER_LEVEL + 1L
         val level = rawLevel.coerceIn(1L, MAX_LEVEL)

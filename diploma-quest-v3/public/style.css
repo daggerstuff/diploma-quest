@@ -1139,6 +1139,12 @@ body{background:#131127;image-rendering:auto}
   .dq-activity-entry span{font-size:13px}
 }
 
+/* At 320px the wrapped tabs have no room for a 17px icon beside the label, and
+   the unbreakable words pushed the page 3px wide. Labels carry the meaning. */
+@media(max-width:360px){
+  .dq-adventure .nav svg{display:none}
+}
+
 
 /* Standalone illustrated Ellie poses, sharing the approved character identity. */
 :is(.dq-ellie-guide,.tour-scene,.dq-celebration-ellie,.dq-ellie-gallery,.dq-birthday-ellie)[data-ellie-state="welcome"]{

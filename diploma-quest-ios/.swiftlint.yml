@@ -19,6 +19,9 @@ identifier_name:
   # Server-owned snake_case field names carried verbatim through Decodable models.
   excluded:
     - course_id
+    - course_name
+    - last_practiced
+    - days_since
     - reviewed_at
     - reward_id
     - amount_cents

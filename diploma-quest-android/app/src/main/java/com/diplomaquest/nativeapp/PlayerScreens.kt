@@ -220,7 +220,11 @@ import org.json.JSONObject
     val activities = remember(vm.state) { vm.state.optJSONArray("activities").objects() }
     val latestActivity = activities.firstOrNull()
     val playerXp = vm.state.optJSONObject("player")?.optLong("xp") ?: 0L
-    val playerRank = vm.state.optJSONObject("player")?.optString("rank")?.takeIf { it.isNotBlank() }
+    val playerRank =
+        vm.state
+            .optJSONObject("player")
+            ?.optString("rank")
+            ?.takeIf { it.isNotBlank() }
     val characterState = CharacterProgression.computeState(playerXp, playerRank)
     val reviewQueue = remember(vm.state) { vm.state.optJSONArray("reviewQueue").objects() }
     val focusSessionsLogged = activities.count { it.string("kind") == "focus" }
