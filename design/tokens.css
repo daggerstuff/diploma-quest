@@ -1,0 +1,106 @@
+:root {
+  --bg: #11162c;
+  --surface: #242044;
+  --surface-warm: #35275b;
+  --fg: #fff3d8;
+  --fg-2: #e4d6bc;
+  --muted: #baafd0;
+  --meta: var(--muted);
+  --border: #a66b28;
+  --border-soft: #0b1025;
+
+  --accent: #ffd46c;
+  --accent-on: #11162c;
+  --accent-hover: #ffe08f;
+  --accent-active: #a66b28;
+
+  --success: #65d9b1;
+  --warn: #ffd46c;
+  --danger: #ff9cc2;
+
+  --font-display: "Press Start 2P", monospace;
+  --font-body: "Pixelify Sans", sans-serif;
+  --font-mono: "Pixelify Sans", ui-monospace, "SF Mono", Menlo, monospace;
+
+  --text-xs: 7px;
+  --text-sm: 13px;
+  --text-base: 16px;
+  --text-lg: 18px;
+  --text-xl: 20px;
+  --text-2xl: 22px;
+  --text-3xl: 26px;
+  --text-4xl: 32px;
+
+  --leading-body: 1.6;
+  --leading-tight: 1.4;
+  --tracking-display: 1px;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-12: 48px;
+
+  --section-y-desktop: 32px;
+  --section-y-tablet: 24px;
+  --section-y-phone: 16px;
+
+  --radius-sm: 0;
+  --radius-md: 0;
+  --radius-lg: 4px;
+  --radius-pill: 0;
+
+  --elev-flat: none;
+  --elev-ring: 0 0 0 2px var(--ink-4);
+  --elev-raised: 5px 5px 0 #080b1b;
+  --focus-ring: 3px solid var(--sky);
+
+  --motion-fast: 150ms;
+  --motion-base: 260ms;
+  --ease-standard: cubic-bezier(0.2, 0.7, 0.3, 1);
+
+  --container-max: 1240px;
+  --container-gutter-desktop: 38px;
+  --container-gutter-tablet: 24px;
+  --container-gutter-phone: 16px;
+
+  --u: 4px;
+  --ink: #11162c;
+  --ink-2: #242044;
+  --ink-3: #35275b;
+  --ink-4: #0b1025;
+  --ink-5: #19172f;
+  --panel: #272043;
+  --hero-panel: #33224d;
+  --cream: #fff3d8;
+  --cream-dim: #e4d6bc;
+  --cream-title: #fff0ce;
+  --slate: #baafd0;
+  --gold: #ffd46c;
+  --gold-deep: #a66b28;
+  --gold-border: #d9a256;
+  --grass: #65d9b1;
+  --grass-deep: #267a66;
+  --mint: #65d7af;
+  --sky: #5fe0db;
+  --sky-deep: #167f90;
+  --rose: #ff9cc2;
+  --error-rose: #ff9999;
+  --plum: #cf6aa6;
+  --peach: #ffd9aa;
+  --bright-purple: #a984d8;
+  --arcade-plum: #8363ab;
+  --arcade-soil: #59404b;
+  --arcade-ink: #17122c;
+  --arcade-warning: #ffb199;
+  --dq-night: #16152f;
+  --dq-violet: #45245e;
+  --dq-gold: #ffd577;
+  --dq-parchment: #fff0d0;
+  --dq-ink: #2a1944;
+  --dq-teal: #36b9b0;
+  --dq-border: #ad783f;
+}

@@ -16,7 +16,8 @@ diploma-quest/
 ├── diploma-quest-expo/    # experimental Expo client; not in CI or any release path
 ├── deployment/            # Caddy + compose template, signing/backup ops scripts
 ├── .github/workflows/     # 28 workflows: CI, VPS deploy, release, health, signing
-├── docs/                  # HANDOFF status ledger, birthday/Ellie/release notes
+├── design/                # brand contract (DESIGN.md) + token bindings for design work
+├── docs/                  # HANDOFF status ledger, birthday/Ellie/release notes, OpenDesign ops
 └── scripts/               # one-time repo publish bootstrap
 ```
 
@@ -32,6 +33,8 @@ diploma-quest/
 | Deploy / release / health triggers | `deployment/*-request.txt` | editing the file IS the trigger |
 | Live status + evidence ledger | `docs/HANDOFF.md` | checked/unchecked claims with run IDs |
 | Production topology | `deployment/README.md` | quest.pixelthis.app, VPS, Caddy |
+| Design-agent workspace (OpenDesign) | `docs/OPEN_DESIGN.md` | local daemon on 127.0.0.1:7456, `opendesign` CLI, MCP wiring |
+| Brand contract for design/prototype work | `design/DESIGN.md` + `design/tokens.css` | derived from the shipped clients; imported into OpenDesign as `user:diploma-quest` |
 
 ## CODE MAP
 Refs = files containing the symbol (no LSP configured for this repo).
