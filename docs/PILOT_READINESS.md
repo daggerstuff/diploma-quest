@@ -158,6 +158,12 @@ Then `rm` the collected evidence files and confirm the remaining archive is
 consistent: `PRAGMA integrity_check`, `PRAGMA foreign_key_check`, and a count of
 zero in every table above for that id.
 
+Backups taken before the deletion still hold the learner's rows and evidence
+files, so a later restore would reinstate them. Finish with a purge: expire the
+14 retained remote archives in `gs://diploma-quest-backups-one-moon` (and the 7
+local tars), or add the learner to the deletion list and re-apply it after every
+restore as described in the backup section below.
+
 Verified 2026-11-20: a seeded database with one row in each of the 22 affected
 tables went to zero rows in all of them after this sequence, with foreign keys
 enforced. The procedure is not automated or tested in CI.
@@ -176,6 +182,9 @@ enforced. The procedure is not automated or tested in CI.
   evidence metadata, claims, funds and notes, and survived a restart. The fresh
   VM had no network, ports or production credentials. See `docs/HANDOFF.md`.
   Original-password login and a full RTO measurement were not part of the drill.
+- After any restore, re-apply the deletion list before the service takes traffic
+  again: run the per-learner deletion procedure above for every learner on it, or
+  a pre-deletion archive silently reinstates deleted learner data.
 - Recovery point objective is therefore up to 24 hours; recovery time objective
   is unmeasured.
 - Signing recovery is separate and already drilled: a disposable QEMU VM signed
@@ -249,10 +258,11 @@ gate.
 
 Not legal advice; confirm with counsel before an institutional pilot.
 
-- **FERPA**: relevant only if a school deploys this and the operator acts as a
-  school official with legitimate educational interest. That needs an
-  institutional agreement, not just the app. Today the project is personal and
-  makes no institutional claim.
+- **FERPA**: relevant if a school deploys this and the operator acts as a school
+  official with legitimate educational interest, or if a parent or eligible
+  student gives signed written consent to disclose education records. The
+  school-official case needs an institutional agreement, not just the app. Today
+  the project is personal and makes no institutional claim.
 - **COPPA**: do not invite US learners under 13 without verifiable parental
   consent. The target learner is an adult diploma student; state that in the
   pilot terms.
@@ -337,7 +347,9 @@ npm test                                   # 18/18, includes tests/rate-limit.te
 Manual rate-limit probe (expects 429 with `Retry-After` after the window):
 
 ```bash
+trap 'kill "$srv" 2>/dev/null; wait "$srv" 2>/dev/null' EXIT
 DQ_TRUST_PROXY=1 DQ_ANON_RATE_PER_MIN=4 PORT=3212 node server.mjs &
+srv=$!
 for i in 1 2 3 4 5; do
   curl -s -o /dev/null -w '%{http_code}\n' -H 'X-Forwarded-For: 203.0.113.7' \
     http://127.0.0.1:3212/api/state

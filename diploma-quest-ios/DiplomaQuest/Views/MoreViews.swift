@@ -203,6 +203,9 @@ struct QuestsView: View {
                                             self.session = nil
                                             showResult = "+\(result.xp) XP · +\(result.coins) study coins"
                                         } catch let failure {
+                                            if failure.localizedDescription.localizedCaseInsensitiveContains("not active") {
+                                                self.session = nil
+                                            }
                                             error = failure.localizedDescription
                                         }
                                     }

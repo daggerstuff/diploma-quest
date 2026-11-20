@@ -40,7 +40,7 @@ class QuestViewModel(
     private var activeSegmentStartMs: Long? = null
 
     fun selectFocusPreset(preset: FocusPreset) {
-        if (focusState.phase != FocusPhase.IDLE) return
+        if (working || focusState.phase != FocusPhase.IDLE) return
         focusState =
             focusState.copy(
                 preset = preset,
@@ -51,7 +51,7 @@ class QuestViewModel(
     }
 
     fun selectFocusCourse(courseId: String) {
-        if (focusState.phase != FocusPhase.IDLE) return
+        if (working || focusState.phase != FocusPhase.IDLE) return
         focusState = focusState.copy(selectedCourseId = courseId.trim().take(24))
     }
 
@@ -135,6 +135,7 @@ class QuestViewModel(
     }
 
     fun cancelFocus() {
+        val session = focusSessionId
         focusSessionId = null
         focusTickerJob?.cancel()
         accumulatedPhaseMs = 0L
@@ -147,6 +148,14 @@ class QuestViewModel(
                 elapsedStudyMs = 0L,
                 completedPomodoros = 0
             )
+        // Reset releases the server-owned timer so the next block can start immediately.
+        if (session != null) {
+            working = true
+            viewModelScope.launch {
+                runCatching { api.action("focus/cancel", payload("sessionId" to session)) }
+                working = false
+            }
+        }
     }
 
     fun skipBreak() {

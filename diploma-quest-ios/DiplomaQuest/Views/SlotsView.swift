@@ -125,7 +125,7 @@ struct ArcadeView: View {
         let stopped = !spinning || stoppedReels > index
         let symbol = (lastSpin?.reels.count ?? 0) > index && stopped ? lastSpin?.reels[index] : nil
         return VStack(spacing: 4) {
-            if spinning && !stopped {
+            if spinning && !stopped && !reduceMotion {
                 TimelineView(.animation(minimumInterval: 0.08)) { context in
                     let tick = Int(context.date.timeIntervalSinceReferenceDate * 12) % arcadeSymbols.count
                     Image(systemName: symbolIcon(arcadeSymbols[tick]))

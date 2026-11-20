@@ -34,7 +34,7 @@ opendesign design-systems list --json
 opendesign mcp install <agent>            # claude | codex | opencode | copilot | cline
 ```
 
-Updating the install: `git -C /home/chad/open-design pull`, then
+Updating the install: `cd /home/chad/open-design && git pull` (`git -C` alone never changes the shell's directory, and the `pnpm` commands below must run in the OpenDesign checkout), then
 `/home/chad/.local/share/open-design/bin/pnpm install`,
 `... pnpm --filter @open-design/daemon build`,
 `... pnpm --filter @open-design/web build`, then restart the service.

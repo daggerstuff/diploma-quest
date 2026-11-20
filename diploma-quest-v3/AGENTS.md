@@ -26,7 +26,7 @@ Node 24 server + SQLite ledger + dependency-free vanilla-JS/CSS web client; the 
 - `server.mjs` is deliberately one compact file: helpers at top, then an `if (method && pathname === ...)` chain inside `route()`.
 - Every reward mutation runs inside `tx()` (`BEGIN IMMEDIATE`); ledger and activity rows are written together, never separately.
 - `account()` returns `studyCoins` (earn/mystery/birthday_gift minus redeem), `arcadeCoins` (casino) and `coins` (their total). Only `studyCoins` may redeem; arcade coins only buy spins/shields and absorb rival counter-raids.
-- Auth: scrypt password hashes, SHA-256 session hashes, `dq_session` cookie; `forbidCrossSite` checks Origin against Host; auth endpoints are throttled 30/15 min per address and every `/api/*` request is rate limited (240/min per user, 60/min per address before sign-in, `429` + `Retry-After`).
+- Auth: scrypt password hashes, SHA-256 session hashes, `dq_session` cookie; `forbidCrossSite` checks Origin against Host; auth endpoints are throttled 30/15 min per address and every `/api/*` request is rate limited (240/min per user, 60/min per address before sign-in, `429` + `Retry-After`), except `GET /api/bootstrap` and `GET /api/app-release`, which `route()` serves before `throttleApi` runs.
 - Static serving is an explicit allowlist: exact filenames plus `/fonts/`, `/apk/`, `/art/` URL prefixes, each regex-validated. A new asset type needs a new branch.
 - HTML documents and static assets carry the same CSP (`script-src 'self'`, `style-src 'self' 'unsafe-inline'` for dynamic progress widths, `img-src 'self' data:`); JSON/evidence responses use `default-src 'none'`.
 - Web client renders with `innerHTML` and `esc()`, keeps one `model` from `/api/bootstrap`, and re-renders after each `action()`.

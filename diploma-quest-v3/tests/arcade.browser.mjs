@@ -20,6 +20,16 @@ async function request(path,who,payload) {
 }
 async function authenticate(page,who){const [name,value]=cookies[who].split('=');await page.context().addCookies([{name,value,url:base}]);}
 const symbols=['bag','stack','attack','raid','shield','energy'];
+async function settleRaid(){
+  let active=(await request('state','player')).casino.raid;
+  while(active&&!active.gambleAvailable){
+    const open=active.holes.map((hole,index)=>({hole,index})).filter(item=>!item.hole.dug).map(item=>item.index);
+    if(!open.length)break;
+    const dig=await request('casino/dig','player',{hole:open[0]});
+    active=dig.casino.raid;
+  }
+  if(active)await request('casino/gamble','player',{risk:false});
+}
 try {
   mock.timers.enable({apis:['Date'],now:new Date('2026-11-19T17:00:00Z')});
   await request('setup','master',{username:'master',password:'test-password-1234'});
@@ -45,6 +55,7 @@ try {
     assert.match(await page.locator('.dq-arcade-stat').first().textContent(),/spins/);
     assert.match(await page.locator('.dq-arcade-stat').nth(2).textContent(),/weekly room/);
     assert.equal(await page.locator('.nav').count(),7,'the player sees the dedicated Arcade destination');
+    await settleRaid();
     await page.locator('[data-spin]').click();
     await page.locator('[data-arcade-result]').filter({hasNotText:'Pull the lever when you are ready.'}).waitFor();
     const reels=await page.locator('[data-reel]').evaluateAll(nodes=>nodes.map(n=>n.querySelector('[data-symbol]')?.getAttribute('data-symbol')));
@@ -54,14 +65,6 @@ try {
     await page.screenshot({path:join(tmpdir(),`dq-arcade-${process.pid}-${viewport.width}.png`)});
     await context.close();
     assert.deepEqual(errors,[]);
-  }
-  async function settleRaid(){
-    const state=await request('state','player');
-    const active=state.casino.raid;
-    if(!active)return;
-    const open=active.holes.map((hole,index)=>({hole,index})).filter(item=>!item.hole.dug).map(item=>item.index);
-    for(const hole of open.slice(0,3-active.digs))await request('casino/dig','player',{hole});
-    await request('casino/gamble','player',{risk:false});
   }
   await settleRaid();
   const raid=await request('casino/spin','player',{forceReels:['raid','shield','shield'],forceTrap:0});

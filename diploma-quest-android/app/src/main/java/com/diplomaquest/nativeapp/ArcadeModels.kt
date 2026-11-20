@@ -50,7 +50,8 @@ internal data class ArcadeRaid(
     val spots: List<ArcadeDig>,
     val digs: Int,
     val complete: Boolean = false,
-    val bank: Int = 0
+    val bank: Int = 0,
+    val settled: Boolean = false
 ) {
     fun reveal(receipt: JSONObject): ArcadeRaid {
         val hole = receipt.optInt("hole", -1)
@@ -61,7 +62,8 @@ internal data class ArcadeRaid(
             spots = spots.mapIndexed { index, spot -> if (index == hole) ArcadeDig(true, if (trap) null else receipt.optInt("loot")) else spot },
             digs = if (done) 3 else receipt.optJSONObject("casino")?.optJSONObject("raid")?.optInt("digs") ?: digs,
             complete = done,
-            bank = if (trap) 0 else receipt.optInt("bank", bank)
+            bank = if (trap) 0 else receipt.optInt("bank", bank),
+            settled = trap
         )
     }
 
@@ -70,10 +72,11 @@ internal data class ArcadeRaid(
             val board = server ?: return null
             val holes = board.optJSONArray("holes") ?: return null
             val digs = board.optInt("digs")
+            // The server only sends a raid board while its loot is unsettled.
             return ArcadeRaid(
                 (0 until holes.length()).map { ArcadeDig(holes.optJSONObject(it)?.optBoolean("dug") == true) },
                 digs,
-                complete = board.optBoolean("gambleAvailable") || digs >= 3,
+                complete = board.optBoolean("gambleAvailable"),
                 bank = board.optInt("bank")
             )
         }

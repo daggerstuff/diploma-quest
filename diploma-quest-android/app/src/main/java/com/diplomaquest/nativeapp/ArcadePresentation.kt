@@ -39,7 +39,7 @@ internal class ArcadePresentation(
     private var started = 0L
     private var beforeCamp = camp
     val busy get() = pendingSpin || pendingDig != null
-    val activeRaid get() = raid?.complete == false
+    val activeRaid get() = raid?.settled == false
 
     fun spin() {
         if (busy || vm.working || activeRaid || vm.error.isNotEmpty() || readError.isNotEmpty()) return
@@ -242,6 +242,6 @@ internal class ArcadePresentation(
     LaunchedEffect(vm.lastSpin, game.pendingSpin, calm, foreground) { game.revealSpin(vm.lastSpin, calm, foreground) }
     LaunchedEffect(vm.lastDig, game.pendingDig, calm, foreground) { game.revealDig(vm.lastDig, calm, foreground) }
     LaunchedEffect(vm.error, vm.working) { game.failPending() }
-    LaunchedEffect(vm.state, game.busy) { game.syncSettledState() }
+    LaunchedEffect(vm.state, vm.working, game.busy) { game.syncSettledState() }
     return game
 }
