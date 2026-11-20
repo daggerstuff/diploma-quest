@@ -17,7 +17,7 @@ diploma-quest/
 ├── deployment/            # Caddy + compose template, signing/backup ops scripts
 ├── .github/workflows/     # 28 workflows: CI, VPS deploy, release, health, signing
 ├── design/                # brand contract (DESIGN.md) + token bindings for design work
-├── docs/                  # HANDOFF status ledger, birthday/Ellie/release notes, OpenDesign ops
+├── docs/                  # HANDOFF status ledger, pilot-readiness review, birthday/Ellie/release notes, OpenDesign ops
 └── scripts/               # one-time repo publish bootstrap
 ```
 

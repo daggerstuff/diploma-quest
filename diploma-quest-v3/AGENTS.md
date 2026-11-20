@@ -26,7 +26,7 @@ Node 24 server + SQLite ledger + dependency-free vanilla-JS/CSS web client; the 
 - `server.mjs` is deliberately one compact file: helpers at top, then an `if (method && pathname === ...)` chain inside `route()`.
 - Every reward mutation runs inside `tx()` (`BEGIN IMMEDIATE`); ledger and activity rows are written together, never separately.
 - `account()` returns `studyCoins` (earn/mystery/birthday_gift minus redeem), `arcadeCoins` (casino) and `coins` (their total). Only `studyCoins` may redeem; arcade coins only buy spins/shields and absorb rival counter-raids.
-- Auth: scrypt password hashes, SHA-256 session hashes, `dq_session` cookie; `forbidCrossSite` checks Origin against Host; auth endpoints are throttled.
+- Auth: scrypt password hashes, SHA-256 session hashes, `dq_session` cookie; `forbidCrossSite` checks Origin against Host; auth endpoints are throttled 30/15 min per address and every `/api/*` request is rate limited (240/min per user, 60/min per address before sign-in, `429` + `Retry-After`).
 - Static serving is an explicit allowlist: exact filenames plus `/fonts/`, `/apk/`, `/art/` URL prefixes, each regex-validated. A new asset type needs a new branch.
 - HTML documents and static assets carry the same CSP (`script-src 'self'`, `style-src 'self' 'unsafe-inline'` for dynamic progress widths, `img-src 'self' data:`); JSON/evidence responses use `default-src 'none'`.
 - Web client renders with `innerHTML` and `esc()`, keeps one `model` from `/api/bootstrap`, and re-renders after each `action()`.
@@ -36,7 +36,7 @@ Node 24 server + SQLite ledger + dependency-free vanilla-JS/CSS web client; the 
 - Evidence files are SHA-256 verified on review and download; tampering returns 409.
 
 ## ANTI-PATTERNS
-- Never expose this server as-is; the README's hardening list (TLS, rate limiting, backups, migrations, managed DB) is a precondition for public use.
+- Never expose this server as-is; `docs/PILOT_READINESS.md` (repo root) lists the open pilot blockers. TLS, backups and rate limiting exist; account export/deletion, upload scanning, alerting and multi-tenant isolation do not.
 - Never compute XP/coins client-side or trust client-submitted amounts; the server recomputes.
 - Never grant authoritative credit from CSV imports. Staged rows are pending until the Game Master reviews evidence.
 - Never import v2.1 browser localStorage; v3 starts a fresh database and keeps v2.1 backups separate.
@@ -54,7 +54,7 @@ CHROME_PATH=/path/to/chrome node tests/command-center.browser.mjs
 ```
 
 ## NOTES
-- Env: `PORT` (3000), `HOST` (127.0.0.1), `DQ_DATA_DIR`, `DQ_SECURE_COOKIE=1`, `DQ_TEST=1` (skip listen), `DQ_CASINO_TEST=1` (lets integration tests force reels, counters, trap index (`forceTrap`, `-1` for none) and gamble outcome (`forceRiskWin`); never set in production).
+- Env: `PORT` (3000), `HOST` (127.0.0.1), `DQ_DATA_DIR`, `DQ_SECURE_COOKIE=1`, `DQ_TRUST_PROXY=1` (honor Caddy's `X-Forwarded-For`; only when the API is loopback-only), `DQ_API_RATE_PER_MIN` (240), `DQ_ANON_RATE_PER_MIN` (60), `DQ_TEST=1` (skip listen), `DQ_CASINO_TEST=1` (lets integration tests force reels, counters, trap index (`forceTrap`, `-1` for none) and gamble outcome (`forceRiskWin`); never set in production).
 - Study answers run on Cloudflare Workers AI with `@cf/deepseek-ai/deepseek-v4.1-flash-1017` (`STUDY_MODEL` in `/opt/dq/secrets/deployment.env`). Llama models are not permitted for this project; the Gemini key on this host is out of prepayment credits.
 - Runtime data lives in `data/quest.sqlite` and `data/evidence/` (created at runtime); both are gitignored.
 - The landing page loads `public/landing.js`; any new top-level browser script needs a static-allowlist entry in `server.mjs`.

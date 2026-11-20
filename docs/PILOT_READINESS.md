@@ -1,0 +1,345 @@
+# Pilot readiness: security, privacy, deployment and operations
+
+Linear: DIP-24. Reviewed 2026-11-20 against master `7fad364` (deployed
+`0770958`, 2026-11-17T09:59:46Z).
+
+Verdict: the personal deployment is defensible for the one player it serves.
+The pilot gate for **outside learners is not passed**. The blockers are listed
+in [Remaining blockers](#remaining-blockers); everything else below is the
+evidence that the control exists today.
+
+This review changed two things: the API gained per-user and per-address rate
+limiting (`diploma-quest-v3/server.mjs`, `tests/rate-limit.test.mjs`), and
+`deployment/compose.yaml` now sets `DQ_TRUST_PROXY=1` so those limits key on the
+real client address behind Caddy. No deployment was performed and no spending
+was approved by this review.
+
+## Readiness checklist
+
+| Area | State | Evidence |
+| --- | --- | --- |
+| Transport and headers | PASS | Caddy TLS + HSTS/nosniff/DENY/referrer; `deployment/Caddyfile` |
+| Session and password handling | PASS | scrypt hashes, hashed sessions, `HttpOnly; SameSite=Strict; Secure`; `server.mjs` `auth`/`setCookie` |
+| CSRF / cross-site writes | PASS | Origin-vs-Host and `Sec-Fetch-Site` check on every non-GET API call |
+| Auth brute-force throttle | PASS | 30 attempts per endpoint per address per 15 minutes |
+| General API rate limiting | PASS (new) | 240 requests/min per signed-in user, 60/min per address before sign-in; `tests/rate-limit.test.mjs` |
+| Role separation | PASS | master-only evidence/admin routes, player-only mutations; `tests/integration.test.mjs` |
+| Single-player invariant | PASS | second registration returns 409; master resolves the sole player; integration test |
+| Evidence file handling | PASS with gaps | magic-byte check, 5 MB cap, SHA-256 on review and download, `0600`, outside the web root, master-only download |
+| Upload content scanning | GAP | no antivirus or PDF/JS inspection |
+| Per-learner storage quota | GAP | no cap on evidence row or byte count per player |
+| Secrets in repository | PASS | tracked-file scan for private keys/API tokens found only the scanner's own pattern |
+| Off-host backup | PASS | nightly 03:15 UTC, GCS, 7 local / 14 remote; last success 2026-11-20T03:17:35Z |
+| Restore drill | PASS | isolated container and fresh-VM restores 2026-11-18, `docs/HANDOFF.md` |
+| Signing-key recovery | PASS | encrypted export + passphrase in Secret Manager; recovery drill 2026-11-18 |
+| Account export / deletion | GAP | runbook only, master-run; no self-service |
+| Privacy notice / consent | GAP | none |
+| Alerting and error tracking | GAP | logs and health checks only |
+| Multi-learner support | GAP | schema and registration are single-player by design |
+| Penetration test | GAP | none |
+
+## Threat model
+
+Assets:
+
+- Learner personal data: username, nickname, avatar, free-text birthday wish,
+  study notes, quiz questions and scores, activity and ledger history.
+- School evidence: PDF/PNG/JPEG portal exports or screenshots that may contain a
+  student identifier, course names and grades.
+- The Game Master account, which can inspect evidence and move money.
+- Session cookies and the model provider key (`STUDY_API_KEY`).
+- Android signing identity and its recovery material.
+
+Actors and top risks:
+
+| Risk | Control today | Residual |
+| --- | --- | --- |
+| Credential stuffing / brute force | scrypt, 30 attempts per address per 15 min per auth endpoint | no MFA; no self-service recovery, so a locked-out learner needs the operator |
+| Session theft | hashed server-side sessions, 7-day expiry, `HttpOnly`, `SameSite=Strict`, `Secure` in production | no device binding or rotation on privilege change; one role per account |
+| CSRF | Origin/Host comparison and `Sec-Fetch-Site` on writes, strict cookie | non-browser clients that omit `Origin` pass the header check but still need the session cookie |
+| Economy abuse (XP/coins/rewards) | server recomputes every reward, daily caps, one player, funded-week ceiling, arcade wallet separated from redeemable coins | client can still automate legitimate actions up to the caps |
+| Evidence exfiltration | evidence lives outside the web root, random filenames, master-only download with `default-src 'none'; sandbox` | a compromised master session exposes everything; no per-file access log |
+| Malicious upload | magic-byte allowlist, 5 MB cap, 8 MiB proxy cap, integrity hash | no antivirus, no PDF parser hardening; a crafted PDF is only ever downloaded, never rendered by the app |
+| Denial of service | per-user and per-address rate limits, Caddy body cap, container CPU/memory limits | single VM, SQLite single-writer, no WAF, counters are in-memory and per-process |
+| Model data leakage | key stays server-side, one provider endpoint, 20 questions/learner/day | module context and the learner's question are sent to Cloudflare Workers AI; no DPA recorded here; the learner can type personal data into the prompt |
+| Supply chain | pinned image digests, no npm dependencies, Dependabot for the compose pins | GitHub Actions are not digest-pinned in every workflow |
+| Operator error | backup before deploy, deploy-history rollback, protected master | no staged environment; the production VM also hosts both CI runners |
+
+## Secrets review
+
+- No secrets are tracked. A scan of every tracked file for private-key blocks,
+  `sk-` tokens, AWS access keys and Slack tokens returned only the pattern
+  literal inside `scripts/git/smart-commit-push.sh`, which is the pre-commit
+  scanner itself.
+- Production secrets live in `/opt/dq/secrets/` (runner-only) and reach the API
+  as compose environment variables: `STUDY_API_URL`, `STUDY_API_KEY`,
+  `STUDY_MODEL`. `DQ_SECURE_COOKIE=1` and `DQ_TRUST_PROXY=1` are non-secret.
+- Signing material never sits in the repository. GitHub Actions secrets hold the
+  Android key and passwords; the encrypted recovery export and the
+  passphrase-protected recovery key are in
+  `gs://diploma-quest-backups-one-moon/signing-recovery/20261118/`, and the
+  passphrase is in Secret Manager (the production service account gets 403).
+- Rotation is manual. A leaked key is replaced by editing
+  `/opt/dq/secrets/deployment.env` and restarting the stack; there is no
+  scheduled rotation.
+
+## Data inventory and retention
+
+| Table | Contents | Sensitivity | Retention today |
+| --- | --- | --- | --- |
+| `users` | username, scrypt hash, role, created | personal | indefinite |
+| `players` | nickname, avatar | personal | indefinite |
+| `sessions` | hashed token, expiry | credential | 7 days, swept hourly |
+| `invites` | hashed invite, expiry | credential | 72 hours, swept hourly |
+| `activity`, `ledger` | XP/coin history, refs | behavioural | indefinite |
+| `weekly_funds`, `claims`, `milestone_claims`, `mystery_claims`, `course_xp` | economy and credit state | financial/behavioural | indefinite |
+| `evidence` + `data/evidence/` | course rows and attached portal files | school record, potentially PII | indefinite |
+| `official` | accepted course credits | school record | indefinite |
+| `study_quizzes` | generated questions, score | behavioural | indefinite |
+| `study_questions` | daily model-question counter (`player_id` holds a **user** id) | behavioural | indefinite |
+| `study_notes` | learner-authored prompt and answer text | personal, learner-typed | indefinite |
+| `study_streaks`, `casino`, `focus_sessions` | game state; focus sessions are transient | behavioural | streak/casino indefinite, focus session replaced or deleted |
+| `birthday_wishes` | free-text wish | personal, potentially sensitive | indefinite |
+| `onboarding`, `birthday_events` | completion and event state | behavioural | indefinite |
+| Backup archives | full database and evidence | as above | 7 local, 14 in GCS |
+
+There is no automatic expiry for learner content. That is acceptable for one
+consenting adult and is a blocker for outside learners.
+
+## Export and deletion runbook
+
+Both procedures are operator-run today; there is no endpoint and no audit trail.
+Run them against a stopped API or inside a maintenance window so no write races
+the copy.
+
+Export (per learner):
+
+1. `docker exec deployment-api-1 node -e "..."` or `sqlite3` against a copy of
+   `quest.sqlite` after `PRAGMA wal_checkpoint(TRUNCATE)`.
+2. Select every row keyed by the player id from the tables above, plus
+   `study_quizzes`/`study_questions`/`onboarding`/`birthday_events`/`sessions`
+   keyed by the user id, and the `evidence` rows.
+3. Copy the referenced files from `data/evidence/`, publish a manifest of
+   filename + SHA-256, and hand the archive to the learner over an authenticated
+   channel. Do not email a raw database.
+
+Deletion (per learner). The schema has almost no `ON DELETE CASCADE`, so order
+matters; collect evidence filenames before deleting rows:
+
+```sql
+BEGIN IMMEDIATE;
+DELETE FROM birthday_wishes
+  WHERE claim_id IN (SELECT id FROM claims WHERE player_id=:pid);
+DELETE FROM birthday_gift_claims WHERE player_id=:pid;
+DELETE FROM official              WHERE player_id=:pid;
+DELETE FROM evidence              WHERE player_id=:pid;  -- collect filenames first
+DELETE FROM claims                WHERE player_id=:pid;
+DELETE FROM milestone_claims      WHERE player_id=:pid;
+DELETE FROM mystery_claims        WHERE player_id=:pid;
+DELETE FROM course_xp             WHERE player_id=:pid;
+DELETE FROM activity              WHERE player_id=:pid;
+DELETE FROM ledger                WHERE player_id=:pid;
+DELETE FROM weekly_funds          WHERE player_id=:pid;
+DELETE FROM casino                WHERE player_id=:pid;
+DELETE FROM study_streaks         WHERE player_id=:pid;
+DELETE FROM study_notes           WHERE player_id=:pid;
+DELETE FROM focus_sessions        WHERE player_id=:pid;
+DELETE FROM study_quizzes         WHERE user_id=:uid;
+DELETE FROM study_questions       WHERE player_id=:uid;  -- holds a user id
+DELETE FROM onboarding            WHERE user_id=:uid;
+DELETE FROM birthday_events       WHERE user_id=:uid;
+DELETE FROM sessions              WHERE user_id=:uid;
+DELETE FROM players               WHERE id=:pid;
+DELETE FROM users                 WHERE id=:uid;
+COMMIT;
+```
+
+Then `rm` the collected evidence files and confirm the remaining archive is
+consistent: `PRAGMA integrity_check`, `PRAGMA foreign_key_check`, and a count of
+zero in every table above for that id.
+
+Verified 2026-11-20: a seeded database with one row in each of the 22 affected
+tables went to zero rows in all of them after this sequence, with foreign keys
+enforced. The procedure is not automated or tested in CI.
+
+## Backup, restore and incident recovery
+
+- `deployment/gcp/dq-backup.sh` checkpoints WAL inside the API container, stages
+  the `deployment_quest-data` volume, writes a `0600` tar, records size and
+  SHA-256, uploads to `gs://diploma-quest-backups-one-moon`, and prunes to 7
+  local / 14 remote archives. `dq-backup.timer` runs daily at 03:15 UTC.
+- Last success: `2026-11-20T03:17:35Z`, 6,431 bytes, SHA-256
+  `839aa616406cf7f16121b036fdafb3f9c993306821ff26ea34e84db57b472ae9`
+  (`/opt/dq/state/backup_state.json`).
+- Restore was exercised twice on 2026-11-18: an isolated container boot and a
+  fresh VM with no service account. Both restored the same account, ledger,
+  evidence metadata, claims, funds and notes, and survived a restart. The fresh
+  VM had no network, ports or production credentials. See `docs/HANDOFF.md`.
+  Original-password login and a full RTO measurement were not part of the drill.
+- Recovery point objective is therefore up to 24 hours; recovery time objective
+  is unmeasured.
+- Signing recovery is separate and already drilled: a disposable QEMU VM signed
+  with the real key and verified the production certificate without the
+  temporary transport key.
+- Incident path today: `dq-ops.py` exposes `restart`, `rollback`,
+  `backup_check`, `restore_check` and `recover` through
+  `.github/workflows/dq-deploy.yml` / `dq-maintenance.yml`. There is no paging
+  or alert; a failed backup only sets `last_status` in the state file.
+
+## Rate limiting and abuse controls
+
+| Control | Limit | Key |
+| --- | --- | --- |
+| Auth attempts | 30 per 15 minutes per endpoint | client address |
+| API requests, signed in | 240 per minute | user id |
+| API requests, signed out | 60 per minute | client address |
+| Ellie questions (ask/explain/chat/quiz) | 20 per local day (`STUDY_DAILY_CAP`) | user |
+| Rewarded focus sessions | 2 per local day, shared by both paths | player |
+| Module reviews | 3 per local day; first review 7 days after practice | player |
+| Quiz scoring | 1 per module per local day | player |
+| Funded study coins | 60 per funded week | player |
+
+The limiter is a fixed 60-second window held in process memory. A restart clears
+it, and it is per instance. `429` responses carry `Retry-After`.
+`/api/bootstrap` is deliberately unlimited: it is the container health check
+and a read-only state probe.
+
+Client addresses: the API publishes on `127.0.0.1:3000` and Caddy is its only
+peer. Caddy replaces any client-supplied `X-Forwarded-For` with the observed
+connection address, so with `DQ_TRUST_PROXY=1` the last hop is the real client.
+Without that flag the server uses the socket address, which behind the proxy
+would be the proxy itself.
+
+## Upload safety
+
+`POST /api/evidence` and CSV staging accept attachments as base64 in JSON.
+
+- Body limit: 7 MB in the app, 8 MB at Caddy, 5 MB decoded file, minimum 8 bytes.
+- Type check: leading bytes must be `%PDF-`, PNG magic or JPEG `FF D8 FF`.
+- Integrity: SHA-256 stored with the row and re-checked on review and on
+  download; a mismatch returns 409.
+- Storage: `data/evidence/<uuid>.<ext>` with `0600`, directory `0700`, outside
+  the served web root; filenames are random, never learner-supplied.
+- Serving: master only, `Content-Disposition: attachment`,
+  `X-Content-Type-Options: nosniff`, `Content-Security-Policy: default-src
+  'none'; sandbox`.
+- CSV import is metadata-only and capped at 120 KB, 300 rows, 25,000-character
+  fields; accepted credit still requires the original attachment and a manual
+  review.
+
+Gaps: no antivirus, no PDF structure parsing, no per-learner byte or row quota,
+and no scan log.
+
+## Auth and isolation evidence
+
+`tests/integration.test.mjs` proves: a second setup is refused, a second
+registration returns 409 with the one-player message, a fresh invitation cannot
+register a second player, a rejected registration leaves no user, an invite is
+single-use, a player gets 403 on master routes, the master gets 403 on
+player-only onboarding, and the master resolves the original player rather than
+a second identity. `tests/rate-limit.test.mjs` proves the new per-user and
+per-address windows, their separation, and `Retry-After`.
+
+There is no tenant model. "Isolation" here means the single-player invariant and
+the master/player split, not multi-tenant separation. Supporting cohorts would
+need a player-ownership column on every table and a rewrite of the registration
+gate.
+
+## Policy and regulatory applicability
+
+Not legal advice; confirm with counsel before an institutional pilot.
+
+- **FERPA**: relevant only if a school deploys this and the operator acts as a
+  school official with legitimate educational interest. That needs an
+  institutional agreement, not just the app. Today the project is personal and
+  makes no institutional claim.
+- **COPPA**: do not invite US learners under 13 without verifiable parental
+  consent. The target learner is an adult diploma student; state that in the
+  pilot terms.
+- **GDPR / UK GDPR / CCPA**: if any learner is in the EU, UK or California, the
+  operator needs a lawful basis, a privacy notice, access/export/erasure
+  handling (the runbook above), retention limits, and processor terms with
+  Google Cloud (hosting, backups) and Cloudflare (Workers AI). None of those
+  documents exist yet.
+- **Accessibility**: WCAG 2.2 AA is tracked separately in DIP-21. It is a quality
+  and procurement gate, not a US legal prerequisite for a private pilot.
+- **Claims**: the affiliation disclaimer ("Not affiliated with USCI") is
+  required on every surface, and no certification or accreditation language may
+  be added.
+
+## Commercial deployment, cost, observability and rollback
+
+Current production is the personal deployment at `quest.pixelthis.app` on
+`diploma-quest-vm` (`n2-standard-4`, 100 GiB `pd-balanced`, `us-central1-a`):
+about $152/month at list price, measured in `deployment/gcp/README.md`. The same
+VM also runs the deploy runner and the Android emulator runner.
+
+A commercial pilot should not reuse that host:
+
+- Separate GCP project and VM, separate data volume and backup bucket, no CI
+  runners on the serving host. A smaller `e2` instance is sufficient for one
+  learner; pricing was not quoted here.
+- Same shape otherwise: pinned Node 24 image, read-only app mount, loopback API,
+  Caddy TLS, `DQ_SECURE_COOKIE=1`, `DQ_TRUST_PROXY=1`.
+- Model usage is billed to the operator's Cloudflare account; the only
+  application-level bound is 20 questions per learner per day. No spend cap is
+  configured in this repository.
+- Static assets and fonts are self-hosted; the only recurring third-party costs
+  are compute, disk, backup storage, egress, the model provider, and Codemagic
+  for iOS builds.
+
+Observability today: Docker `json-file` logs rotated at 10 MB × 3 per container,
+Caddy's request log, the container health check every 30 s, `dq-public-health`
+(manual or request-file triggered, not scheduled), `backup_state.json`, and
+`deploy_history.json`. There are no metrics, no error tracker, no uptime alert
+and no log shipping.
+
+Rollback: `dq-ops.py rollback` redeploys a previous SHA from
+`deploy_history.json` (10 entries), and deploy is backup-guarded. Schema changes
+are additive and guarded (`PRAGMA table_info` + `ALTER TABLE`), so older code
+tolerates a newer schema; a rollback that removes a column would not be
+reversible without a backup. Take a backup immediately before any deploy that
+touches the schema.
+
+Change control: master is protected with required checks `integration`,
+`web-check`, `ui-smoke`, and review threads must be resolved before merge.
+Production deploy requires the `production` environment approval.
+
+## Remaining blockers
+
+1. **No self-service export or deletion.** The runbook is manual and unaudited.
+2. **No privacy notice, terms or consent capture** for an outside learner.
+3. **No antivirus or content scan** for uploaded evidence, and no per-learner
+   storage quota.
+4. **No WAF, bot management or distributed rate limit.** The limiter is
+   in-memory, per process, and resets on restart.
+5. **No alerting.** A failed backup or a 5xx burst is only visible to someone
+   reading logs or state files.
+6. **Single-player schema.** A multi-learner pilot needs a tenancy change, not a
+   configuration change.
+7. **Production is behind master.** Deployed `0770958` (2026-11-17) predates the
+   core-loop batch, the design contract and this rate limiter.
+8. **No data-processing terms** with Google Cloud or Cloudflare Workers AI.
+9. **No MFA and no account recovery.** A lost password is an operator task.
+10. **No external penetration test.**
+
+Items 1-4 and 8 must close before any non-owner account is created; 5-7 before
+the pilot is called production; 9-10 before institutional use.
+
+## Verification commands
+
+```bash
+cd diploma-quest-v3
+node --check server.mjs
+npm test                                   # 18/18, includes tests/rate-limit.test.mjs
+```
+
+Manual rate-limit probe (expects 429 with `Retry-After` after the window):
+
+```bash
+DQ_TRUST_PROXY=1 DQ_ANON_RATE_PER_MIN=4 PORT=3212 node server.mjs &
+for i in 1 2 3 4 5; do
+  curl -s -o /dev/null -w '%{http_code}\n' -H 'X-Forwarded-For: 203.0.113.7' \
+    http://127.0.0.1:3212/api/state
+done
+```

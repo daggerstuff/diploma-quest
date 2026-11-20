@@ -55,9 +55,9 @@ The browser UI was rendered in headless Chromium with mocked API responses. Chec
 
 ## Security and deployment boundaries
 
-This is a **local development milestone**, not a public production deployment. Server-side session cookies use HttpOnly + SameSite=Strict; passwords are hashed with scrypt, sessions stored by hash, reward mutations are transactional, and school evidence is stored outside the public directory. Only the Game Master can inspect evidence or approve completions.
+This is a **single-player deployment**, not a multi-tenant service. Server-side session cookies use HttpOnly + SameSite=Strict; passwords are hashed with scrypt, sessions stored by hash, reward mutations are transactional, and school evidence is stored outside the public directory. Only the Game Master can inspect evidence or approve completions. API requests are rate limited per signed-in user (240/min) and per client address before sign-in (60/min); the auth endpoints keep their own 30-per-15-minute window. Behind Caddy, set `DQ_TRUST_PROXY=1` so the limits key on the real client address.
 
-**Before Internet deployment:** implement HTTPS, secure cookies (`DQ_SECURE_COOKIE=1`), request rate limiting and abuse protection, managed backups, encrypted file storage, account recovery, access logging, migrations, automated security tests, and deployment-specific CSRF/origin configuration. A proper Postgres-backed implementation is recommended for multi-user production. Do **not** expose this local Node server to the public Internet as-is; do not enter USCI credentials.
+**Before inviting outside learners:** complete the checklist in [`../docs/PILOT_READINESS.md`](../docs/PILOT_READINESS.md). Its open blockers are self-service account export and deletion, a privacy notice, upload content scanning and a storage quota, an external abuse/WAF layer, alerting, data-processing terms with the model provider, and a tenancy change before more than one player is supported. Do **not** expose this server as-is; do not enter USCI credentials.
 
 ## v2.1 migration
 

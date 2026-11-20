@@ -106,15 +106,46 @@ function setCookie(res,token,clear=false){res.setHeader('Set-Cookie',`dq_session
 function startSession(res,user){const token=secret();run('INSERT INTO sessions VALUES(?,?,?)',hash(token),user.id,Date.now()+7*86400000);setCookie(res,token)}
 function json(res,status,data){res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; frame-ancestors 'none'"});res.end(JSON.stringify(data))}
 function body(req,limit=7000000){return new Promise((resolve,reject)=>{let size=0,parts=[];req.on('data',b=>{size+=b.length;if(size>limit){reject(err(413,'Request too large'));req.destroy()}else parts.push(b)});req.on('end',()=>{try{resolve(JSON.parse(Buffer.concat(parts).toString('utf8')||'{}'))}catch{reject(err(400,'Invalid JSON'))}});req.on('error',reject)})}
+// Behind the Caddy container every request shares one socket address, so the
+// client address comes from X-Forwarded-For - but only when DQ_TRUST_PROXY=1
+// and the API is reachable only through that proxy (compose publishes it on
+// loopback). Caddy discards a client-supplied header by default and sets it to
+// the observed peer, so the last hop is the real client.
+function clientIp(req){
+  const forwarded=req.headers['x-forwarded-for'];
+  if(process.env.DQ_TRUST_PROXY==='1'&&typeof forwarded==='string'){
+    const hops=forwarded.split(',').map(v=>v.trim()).filter(Boolean);
+    if(hops.length)return hops[hops.length-1];
+  }
+  return req.socket.remoteAddress||'unknown';
+}
 const authAttempts=new Map();
 function throttleAuth(req,pathname){
   if(!['/api/setup','/api/login','/api/register'].includes(pathname))return;
-  const ip=req.socket.remoteAddress||'unknown';const key=pathname+':'+ip;const t=Date.now();
+  const ip=clientIp(req);const key=pathname+':'+ip;const t=Date.now();
   const entry=authAttempts.get(key)||{count:0,start:t};
   if(t-entry.start>15*60*1000){entry.count=0;entry.start=t}
   entry.count++;authAttempts.set(key,entry);
   if(entry.count>30)throw err(429,'Too many authentication attempts. Retry later');
   if(authAttempts.size>5000)for(const [k,v] of authAttempts)if(t-v.start>15*60*1000)authAttempts.delete(k);
+}
+const apiBuckets=new Map();
+const API_RATE_PER_MIN=Number(process.env.DQ_API_RATE_PER_MIN||240);
+const ANON_RATE_PER_MIN=Number(process.env.DQ_ANON_RATE_PER_MIN||60);
+// Fixed-window counters per signed-in user (or per address before sign-in), so
+// one client cannot drain the study budget or hammer the API. Reads and writes
+// share a bucket; the auth endpoints keep their own stricter long window.
+function throttleApi(req,user){
+  const key=user?`user:${user.id}`:`ip:${clientIp(req)}`;
+  const limit=user?API_RATE_PER_MIN:ANON_RATE_PER_MIN;
+  const t=Date.now(),entry=apiBuckets.get(key);
+  const bucket=entry&&t-entry.start<60000?entry:{start:t,count:0};
+  bucket.count++;apiBuckets.set(key,bucket);
+  if(bucket.count>limit){
+    const retry=Math.max(1,Math.ceil((bucket.start+60000-t)/1000));
+    throw Object.assign(err(429,'Too many requests. Retry later'),{retryAfter:retry});
+  }
+  if(apiBuckets.size>5000)for(const [k,v] of apiBuckets)if(t-v.start>=60000)apiBuckets.delete(k);
 }
 function forbidCrossSite(req){const origin=req.headers.origin;if(origin){const host=req.headers.host;const expected=`${process.env.DQ_SECURE_COOKIE==='1'?'https':'http'}://${host}`;if(origin!==expected)throw err(403,'Invalid request origin')}else if(req.headers['sec-fetch-site']==='cross-site')throw err(403,'Cross-site request blocked')}
 function ledger(pid,kind,coins,amount_cents,detail){run('INSERT INTO ledger VALUES(?,?,?,?,?,?,?)',uid(),pid,kind,coins,amount_cents,detail,now())}
@@ -391,7 +422,7 @@ async function chatEllie(u,res,b){const question=String(b.question||'').trim().s
 function noteInput(b){const mode=['explain','quiz','chat'].includes(b.mode)?b.mode:'chat';const courseId=String(b.course_id||'GENERAL').trim().slice(0,24)||'GENERAL';const moduleName=String(b.module_name||'Study note').trim().slice(0,120)||'Study note';const prompt=String(b.prompt||'').trim().slice(0,600);const response=String(b.response||'').trim().slice(0,12000);if(!prompt||!response)throw err(400,'Note needs a prompt and response');return {mode,courseId,moduleName,prompt,response}}
 function saveNote(u,res,b){const p=requirePlayer(u),n=noteInput(b);run('INSERT INTO study_notes VALUES(?,?,?,?,?,?,?,?)',uid(),p.id,n.courseId,n.moduleName,n.prompt,n.response,n.mode,now());run('DELETE FROM study_notes WHERE player_id=? AND id NOT IN (SELECT id FROM study_notes WHERE player_id=? ORDER BY created DESC LIMIT 100)',p.id,p.id);return json(res,201,{ok:true})}
 function deleteNote(u,res,b){const p=requirePlayer(u);run('DELETE FROM study_notes WHERE id=? AND player_id=?',String(b.id||''),p.id);return json(res,200,{ok:true})}
-function requireUser(req){const u=auth(req);if(!u)throw err(401,'Sign in required');return u}
+function requireUser(req,user){const u=user||auth(req);if(!u)throw err(401,'Sign in required');return u}
 function requireMaster(u){if(u.role!=='master')throw err(403,'Game Master access required')}
 function requirePlayer(u){const p=getPlayer(u);if(!p)throw err(409,'No player account yet');return p}
 function parseCSV(data){if(typeof data!=='string'||data.length>120000)throw err(400,'CSV must be under 120KB');const rows=[];let row=[],cell='',quoted=false;for(let i=0;i<data.length;i++){const c=data[i];if(c==='"'){if(quoted&&data[i+1]==='"'){cell+='"';i++}else quoted=!quoted}else if(c===','&&!quoted){row.push(cell);cell=''}else if((c==='\n'||c==='\r')&&!quoted){if(c==='\r'&&data[i+1]==='\n')i++;row.push(cell);if(row.some(x=>x.trim()))rows.push(row);row=[];cell=''}else cell+=c;if(cell.length>25000)throw err(400,'CSV field too long')}if(quoted)throw err(400,'Unterminated CSV quote');row.push(cell);if(row.some(x=>x.trim()))rows.push(row);if(rows.length>300)throw err(400,'Too many CSV rows');const headers=rows.shift()?.map(v=>v.trim().toLowerCase().replace(/^\ufeff/,''))||[];const ix=headers.indexOf('course_code'),is=headers.indexOf('status'),ig=headers.indexOf('grade');if(ix<0||is<0)throw err(400,'CSV needs course_code,status columns');const seen=new Set(),matched=[],unknown=[];for(const row of rows){const code=(row[ix]||'').trim().toUpperCase(),course=curriculum.find(c=>c.code.toUpperCase()===code||c.id.toUpperCase()===code);if(!course){unknown.push(code);continue}if(seen.has(course.id))continue;seen.add(course.id);matched.push({course_id:course.id,status:(row[is]||'').trim().slice(0,60),grade:(row[ig]||'').trim().slice(0,60)})}return {matched,unknown}}
@@ -404,12 +435,14 @@ function route(req,res){return (async()=>{const url=new URL(req.url,'http://loca
 if(req.method==='GET'&&pathname==='/api/bootstrap')return json(res,200,{initialized:!!one('SELECT 1 FROM users LIMIT 1'),authenticated:!!auth(req),...(auth(req)?summarize(auth(req)):{})});
 if(req.method==='GET'&&pathname==='/api/app-release')return json(res,200,publishedRelease(path.join(ROOT,'public','apk')));
 if(pathname.startsWith('/api/')){
+const current=auth(req);
 if(req.method!=='GET'){forbidCrossSite(req);throttleAuth(req,pathname);}
+throttleApi(req,current);
 if(req.method==='POST'&&pathname==='/api/setup'){if(one('SELECT 1 FROM users LIMIT 1'))throw err(409,'Already initialized');const b=await body(req);if(!validUser(b.username)||!validPass(b.password))throw err(400,'Username 3–30 characters, password at least 12 characters');const id=uid();return tx(()=>{if(one('SELECT 1 FROM users LIMIT 1'))throw err(409,'Already initialized');run('INSERT INTO users VALUES(?,?,?,?,?)',id,b.username,passhash(b.password),'master',now());startSession(res,{id});json(res,201,{ok:true})})}
 if(req.method==='POST'&&pathname==='/api/login'){const b=await body(req);const u=one('SELECT * FROM users WHERE username=?',String(b.username||''));if(!u||typeof b.password!=='string'||!passcheck(b.password,u.hash))throw err(401,'Invalid login');startSession(res,u);return json(res,200,{ok:true})}
 if(req.method==='POST'&&pathname==='/api/logout'){const token=/\bdq_session=([^;]+)/.exec(req.headers.cookie||'')?.[1];if(token)run('DELETE FROM sessions WHERE id_hash=?',hash(token));setCookie(res,'',true);return json(res,200,{ok:true})}
 if(req.method==='POST'&&pathname==='/api/register'){const b=await body(req);if(!validUser(b.username)||!validPass(b.password)||typeof b.invite!=='string')throw err(400,'Invalid registration');return tx(()=>{const invite=one('SELECT * FROM invites WHERE hash=? AND used=0 AND expires>?',hash(b.invite),Date.now());if(!invite)throw err(403,'Invitation expired or invalid');if(one('SELECT 1 FROM players LIMIT 1'))throw err(409,'This release supports one player account');const id=uid();run('INSERT INTO users VALUES(?,?,?,?,?)',id,b.username,passhash(b.password),'player',now());run('INSERT INTO players VALUES(?,?,?,?)',uid(),id,String(b.name||'Player One').slice(0,30),'🦊');run('UPDATE invites SET used=1 WHERE hash=?',invite.hash);startSession(res,{id});json(res,201,{ok:true})})}
-const u=requireUser(req);if(req.method==='GET'&&pathname==='/api/state')return json(res,200,summarize(u));
+const u=requireUser(req,current);if(req.method==='GET'&&pathname==='/api/state')return json(res,200,summarize(u));
 if(req.method==='POST'&&pathname==='/api/birthday/present'){
 if(u.role!=='player')throw err(403,'Player only');
 if(!birthdayFor(u).hints?.length||!one('SELECT 1 FROM onboarding WHERE user_id=?',u.id))throw err(409,'This present is not available yet');
@@ -508,7 +541,7 @@ if(req.method==='POST'&&pathname==='/api/study/notes/delete')return deleteNote(u
 throw err(404,'Endpoint not found')}
 if(req.method==='GET'&&pathname==='/'){const wantsWeb=new URL(req.url,'http://x').searchParams.has('web')||(req.headers.cookie||'').includes('dq_web=1');if(wantsWeb){res.setHeader('Set-Cookie','dq_web=1; Path=/; Max-Age=31536000; SameSite=Lax');const file=path.join(ROOT,'public','index.html');res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','Content-Security-Policy':CSP});return fs.createReadStream(file).pipe(res)}const file=path.join(ROOT,'public','landing.html');res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','Content-Security-Policy':CSP});return fs.createReadStream(file).pipe(res)}
 if(req.method==='GET'&&(pathname==='/app.js'||pathname==='/landing.js'||pathname==='/intro.js'||pathname==='/icons.js'||pathname==='/birthday.js'||pathname==='/style.css'||pathname==='/favicon.png'||pathname==='/apple-touch-icon.png'||pathname.startsWith('/fonts/')||pathname.startsWith('/apk/')||pathname.startsWith('/art/'))){const safe=pathname.slice(1);if(safe.startsWith('fonts/')&&!/^fonts\/[\w.-]+\.woff2$/.test(safe)||safe.startsWith('apk/')&&!/^apk\/[\w.-]+\.apk$/.test(safe)||safe.startsWith('art/')&&!/^art\/[a-z0-9-]+\.(?:svg|webp)$/.test(safe)){res.writeHead(404,{'Content-Type':'text/plain'});return res.end('not found')}const file=path.join(ROOT,'public',safe);if(!fs.existsSync(file)||!fs.statSync(file).isFile())throw err(404,'Not found');const mime=file.endsWith('.html')?'text/html; charset=utf-8':file.endsWith('.js')?'text/javascript; charset=utf-8':file.endsWith('.svg')?'image/svg+xml; charset=utf-8':file.endsWith('.webp')?'image/webp':file.endsWith('.png')?'image/png':file.endsWith('.woff2')?'font/woff2':file.endsWith('.apk')?'application/vnd.android.package-archive':'text/css; charset=utf-8';res.writeHead(200,{'Content-Type':mime,'X-Content-Type-Options':'nosniff','Cache-Control':'no-store','Referrer-Policy':'no-referrer','Content-Security-Policy':CSP});return fs.createReadStream(file).pipe(res)}
-throw err(404,'Not found')})().catch(e=>{const status=e.status||(e.code==='ERR_SQLITE_ERROR'&&[2067,1555].includes(e.errcode)?409:500);if(status>=500)console.error(e);if(!res.headersSent)json(res,status,{error:status>=500?'Internal server error':e.message})})}
+throw err(404,'Not found')})().catch(e=>{const status=e.status||(e.code==='ERR_SQLITE_ERROR'&&[2067,1555].includes(e.errcode)?409:500);if(status>=500)console.error(e);if(!res.headersSent){if(e.retryAfter)res.setHeader('Retry-After',String(e.retryAfter));json(res,status,{error:status>=500?'Internal server error':e.message})}})}
 if(process.env.DQ_TEST!=='1')http.createServer(route).listen(PORT,HOST,()=>console.log(`Diploma Quest v3 http://${HOST}:${PORT}`));
 export {route,db,parseCSV,weekId,account,regularEarn,dailyQuestFor,ROOT};
 
