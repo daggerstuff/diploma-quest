@@ -230,8 +230,11 @@ function moduleSummary(states){const counts={practiced:0,reviewed:0,mastered:0};
 // The ledger carries one kind per row, so the funded study wallet and the arcade play wallet are
 // two sums over the same table. `coins` stays the display total for older clients.
 function account(pid){const xp=one('SELECT COALESCE(SUM(xp),0) x FROM activity WHERE player_id=?',pid).x;
-const studyCoins=one("SELECT COALESCE(SUM(coins),0) coins FROM ledger WHERE player_id=? AND kind IN ('earn','mystery','birthday_gift','redeem')",pid).coins;
-const arcadeCoins=one("SELECT COALESCE(SUM(coins),0) coins FROM ledger WHERE player_id=? AND kind='casino'",pid).coins;
+const studyEarned=one("SELECT COALESCE(SUM(coins),0) coins FROM ledger WHERE player_id=? AND kind IN ('earn','mystery','birthday_gift')",pid).coins;
+const redeemed=one("SELECT COALESCE(SUM(coins),0) coins FROM ledger WHERE player_id=? AND kind='redeem'",pid).coins;
+let studyCoins=studyEarned+redeemed;
+let arcadeCoins=one("SELECT COALESCE(SUM(coins),0) coins FROM ledger WHERE player_id=? AND kind='casino'",pid).coins;
+if(studyCoins<0){arcadeCoins+=studyCoins;studyCoins=0}
 const balance=studyCoins+arcadeCoins;const funded=one('SELECT COALESCE(SUM(amount_cents),0) cents FROM weekly_funds WHERE player_id=?',pid).cents;const bonusIssued=one("SELECT COALESCE(SUM(amount_cents),0) cents FROM ledger WHERE player_id=? AND kind='mystery'",pid).cents;
 const milestoneSpent=one("SELECT COALESCE(SUM(amount_cents),0) cents FROM ledger WHERE player_id=? AND kind='milestone'",pid).cents;
 const accepted=all('SELECT course_id FROM official WHERE player_id=?',pid).map(r=>r.course_id);const credits=accepted.reduce((s,id)=>s+(courseMap.get(id)?.credits||0),0);
@@ -355,7 +358,8 @@ return {hole,trap:false,loot,raw,done:false,casino:casinoView(p.id)}})}
 function casinoGamble(p,b){
 return tx(()=>{
 const row=casinoRow(p.id);
-if(!row||row.raid_loots==='[]'||!row.raid_id)throw err(409,'No raid to settle');
+if(!row||row.raid_loots==='[]')throw err(409,'No raid to settle');
+const raidId=row.raid_id||'pre-split';
 const digs=(row.raid_mask.toString(2).match(/1/g)||[]).length;
 if(digs<3)throw err(409,'Finish the three digs first');
 const risk=b.risk===true,w=weekId(),room0=Math.max(0,CASINO_WEEKLY_BONUS-(row.week===w?row.week_coins:0)),bank=row.raid_bank??0;let weekCoins=row.week===w?row.week_coins:0,room=room0;
@@ -363,7 +367,7 @@ let won=null,payout=Math.min(bank,room);
 if(risk){won=CASINO_TEST&&typeof b.forceRiskWin==='boolean'?b.forceRiskWin:crypto.randomInt(2)===0;payout=won?Math.min(bank*2,room):0}
 if(payout>0){weekCoins+=payout;ledger(p.id,'casino',payout,0,'Ellie Slots: '+(risk?(won?'double-or-nothing win':'double-or-nothing loss'):'banked raid loot')+' +'+payout+' coins')}
 run('UPDATE casino SET week=?,week_coins=?,raid_loots=?,raid_mask=?,raid_trap=-1,raid_id=\'\',raid_bank=0 WHERE player_id=?',w,weekCoins,'[]',0,p.id);
-activity(p.id,'raid',`raid:${localDate()}:${row.raid_id}`,0,0,weekId());
+activity(p.id,'raid',`raid:${localDate()}:${raidId}`,0,0,weekId());
 return {risk,won,bank,payout,casino:casinoView(p.id)}})}
 // The split wallet needs sinks: arcade coins buy spins and shields, never study coins.
 function casinoBuy(p,b){
