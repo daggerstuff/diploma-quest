@@ -45,6 +45,18 @@ jobs:
         with:
           gradle-version: '9.9.1'
 
+      - name: Require emulator disk headroom
+        shell: bash
+        run: |
+          set -euo pipefail
+          avail_kb=$(df -Pk /home/dq-android | awk 'NR==2 {print $4}')
+          need_kb=$((8 * 1024 * 1024))
+          echo "Emulator disk: ${avail_kb} KiB free, ${need_kb} KiB required"
+          if [ "$avail_kb" -lt "$need_kb" ]; then
+            echo "::error::The API 35 AVD needs about 7.4 GiB free (6 GiB data partition plus 1.2x headroom); only ${avail_kb} KiB is free. Free caches or grow the runner disk."
+            exit 1
+          fi
+
       - name: Boot an isolated emulator
         shell: bash
         run: |
@@ -62,7 +74,7 @@ jobs:
           } >> "$GITHUB_ENV"
           if ! avdmanager list avd -c | grep -qx "$AVD"; then
             echo no | avdmanager create avd -n "$AVD" -k 'system-images;android-35;google_apis;x86_64' -d pixel_6 --force
-            sed -i 's/disk.dataPartition.size=.*/disk.dataPartition.size=2048M/' "$HOME/.android/avd/$AVD.avd/config.ini" || true
+            sed -i 's/disk.dataPartition.size=.*/disk.dataPartition.size=4096M/' "$HOME/.android/avd/$AVD.avd/config.ini" || true
             sed -i 's/hw.ramSize=.*/hw.ramSize=3072M/' "$HOME/.android/avd/$AVD.avd/config.ini" || true
             sed -i 's/vm.heapSize=.*/vm.heapSize=512M/' "$HOME/.android/avd/$AVD.avd/config.ini" || true
           fi
