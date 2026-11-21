@@ -77,7 +77,7 @@ test('a wrong length resynchronises at the closing keyword',()=>{
 });
 
 test('a long comment and two incremental updates are accepted',()=>{
-  assert.deepEqual(pdfVerdict(pdf([catalog,pages,page,'%'+'x'.repeat(2000)])),{ok:true});
+  assert.deepEqual(pdfVerdict(pdf([catalog+'\n%'+'x'.repeat(2000),pages,page])),{ok:true});
   let out='%PDF-1.4\n';const offsets=[];
   for(const object of [catalog,pages,page]){offsets.push(out.length);out+=object+'\n'}
   const firstXref=out.length;
@@ -107,6 +107,27 @@ test('PNG-predicted and ICCBased images are accepted',()=>{
   assert.deepEqual(pdfVerdict(pdf([catalog,pages,page,icc,profile])),{ok:true});
   const escaped=streamObject(4,`/Subtype /Image /Width 1 /Height 70000 /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /FlateDecode /DecodeParms << /Pred#69ctor % rows\n+15 /Columns 1 /Colors 1 >>`,flate(Buffer.alloc(70000*2)).toString('latin1'));
   assert.deepEqual(pdfVerdict(pdf([catalog,pages,page,escaped])),{ok:true});
+});
+
+test('array decoys and indirect filters do not hide an object stream',()=>{
+  const hex=Buffer.from('/JavaScript','latin1').toString('hex');
+  const decoy=streamObject(4,'/Type /ObjStm /Unused [/Filter /Unknown /Type /NotObjStm] /Filter /ASCIIHexDecode',hex);
+  assert.equal(pdfVerdict(pdf([catalog,pages,page,decoy])).reason,'active-content');
+  const indirect=streamObject(4,'/Type /ObjStm /Filter 5 0 R',hex);
+  const filter='5 0 obj\n/ASCIIHexDecode\nendobj';
+  assert.equal(pdfVerdict(pdf([catalog,pages,page,indirect,filter])).reason,'too-complex');
+});
+
+test('a truncated Flate image is damaged',()=>{
+  const packed=flate('BT (hello) Tj ET');
+  const truncated=packed.subarray(0,packed.length-3).toString('latin1');
+  const object=streamObject(4,'/Subtype /Image /Width 1 /Height 1 /Filter /FlateDecode',truncated);
+  assert.equal(pdfVerdict(pdf([catalog,pages,page,object])).reason,'damaged');
+});
+
+test('an ASCII85 object stream with a wrong length resynchronises',()=>{
+  const object='4 0 obj\n<< /Type /ObjStm /Filter /ASCII85Decode /Length 3 >>\nstream\nzzzz~>\nendstream\nendobj';
+  assert.deepEqual(pdfVerdict(pdf([catalog,pages,page,object])),{ok:true});
 });
 
 test('escaped filter names and unfiltered object streams are scanned',()=>{

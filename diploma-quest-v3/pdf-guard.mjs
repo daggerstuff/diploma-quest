@@ -27,15 +27,17 @@ function skipGap(text,i,end=text.length){for(;;){i=skipSpace(text,i,end);if(text
 function decodeName(raw){return raw.replace(/#([0-9A-Fa-f]{2})/g,(_,hex)=>String.fromCharCode(parseInt(hex,16))).toLowerCase()}
 function readName(text,i,end=text.length){let j=i+1,raw='';while(j<end&&!isDelim(text[j])){raw+=text[j];j++}return {name:decodeName(raw),next:j}}
 function findName(dict,key){
-  let i=0,depth=0;
+  let i=0,depth=0,inArray=0;
   while(i<dict.length){
     const ch=dict[i];
     if(ch==='%'){i=skipComment(dict,i+1);continue}
+    if(ch==='['){inArray++;i++;continue}
+    if(ch===']'){inArray=Math.max(0,inArray-1);i++;continue}
     if(ch==='('){let nested=1;i++;while(i<dict.length&&nested>0){if(dict[i]==='\\'){i+=2;continue}if(dict[i]==='(')nested++;else if(dict[i]===')')nested--;i++}continue}
     if(ch==='<'&&dict[i+1]==='<'){depth++;i+=2;continue}
     if(ch==='>'&&dict[i+1]==='>'){depth=Math.max(0,depth-1);i+=2;continue}
     if(ch==='<'){i++;while(i<dict.length&&dict[i]!=='>')i++;i++;continue}
-    if(ch==='/'&&depth<=1){
+    if(ch==='/'&&depth<=1&&inArray===0){
       const {name,next}=readName(dict,i);
       if(name===key)return next;
       i=next;continue;
@@ -45,14 +47,16 @@ function findName(dict,key){
   return -1;
 }
 function findNameAny(dict,key){
-  let i=0;
+  let i=0,inArray=0;
   while(i<dict.length){
     const ch=dict[i];
     if(ch==='%'){i=skipComment(dict,i+1);continue}
+    if(ch==='['){inArray++;i++;continue}
+    if(ch===']'){inArray=Math.max(0,inArray-1);i++;continue}
     if(ch==='('){let nested=1;i++;while(i<dict.length&&nested>0){if(dict[i]==='\\'){i+=2;continue}if(dict[i]==='(')nested++;else if(dict[i]===')')nested--;i++}continue}
     if(ch==='<'&&dict[i+1]==='<'){i+=2;continue}
     if(ch==='<'){i++;while(i<dict.length&&dict[i]!=='>')i++;i++;continue}
-    if(ch==='/'){
+    if(ch==='/'&&inArray===0){
       const {name,next}=readName(dict,i);
       if(name===key)return next;
       i=next;continue;
@@ -67,11 +71,13 @@ function filterNames(dict){
   const at=findName(dict,'filter');if(at<0)return [];
   let i=skipGap(dict,at);
   if(dict[i]==='['){
-    const names=[];i++;
+    const names=[];const start=i;i++;
     while(i<dict.length&&dict[i]!==']'){const j=skipGap(dict,i);if(dict[j]==='/'){const next=readName(dict,j);names.push(next.name);i=next.next}else i=j+1}
+    if(!names.length&&/\d+\s+\d+\s+R/.test(dict.slice(start,i)))return ['indirect'];
     return names;
   }
-  return dict[i]==='/'?[readName(dict,i).name]:[];
+  if(dict[i]==='/')return [readName(dict,i).name];
+  return /^\d+\s+\d+\s+R\b/.test(dict.slice(i))?['indirect']:[];
 }
 
 // An action dictionary is fatal; a plain page destination is not.
@@ -143,7 +149,7 @@ function decodeStream(raw,dict,budget){
     return {decoded:out.toString('latin1'),undecodable:false};
   }
   if(filter==='ascii85decode'){
-    const body=raw.replace(/^<~|~>$/g,'').replace(/\s+/g,'');
+    const body=raw.replace(/\s+/g,'').replace(/^<~|~>$/g,'');
     if(body.length>PDF_MAX_BYTES)throw tooComplex('inflate');
     if(!/^[!-uz]*$/.test(body))return {decoded:null,undecodable:true};
     const allowance=Math.min(PDF_MAX_STREAM_INFLATE,budget.left);
@@ -163,7 +169,7 @@ function decodeStream(raw,dict,budget){
   const allowance=Math.min(imageLimit??PDF_MAX_STREAM_INFLATE,budget.left);
   if(allowance<=0)throw tooComplex('inflate');
   try{const out=zlib.inflateSync(input,{maxOutputLength:allowance});budget.left-=out.length;return {decoded:out.toString('latin1'),undecodable:false}}
-  catch(error){budget.left-=allowance;if(error&&(error.code==='ERR_BUFFER_TOO_LARGE'||/larger than/.test(error.message||'')))throw tooComplex('inflate');return {decoded:null,undecodable:true}}
+  catch(error){budget.left-=allowance;if(error&&(error.code==='ERR_BUFFER_TOO_LARGE'||/larger than/.test(error.message||'')))throw tooComplex('inflate');throw Object.assign(new Error('truncated stream'),{code:'PDF_DAMAGED'})}
 }
 
 function resolveObjectNumber(text,number,offsets,hops){
