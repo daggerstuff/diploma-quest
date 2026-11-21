@@ -23,17 +23,18 @@ const tooComplex=detail=>Object.assign(new Error('PDF is too complex to verify')
 
 function skipSpace(text,i,end=text.length){while(i<end&&isSpace(text[i]))i++;return i}
 function skipComment(text,i,end=text.length){while(i<end&&text[i]!=='\n'&&text[i]!=='\r')i++;return i}
+function skipGap(text,i,end=text.length){for(;;){i=skipSpace(text,i,end);if(text[i]!=='%')return i;i=skipComment(text,i+1,end)}}
 function decodeName(raw){return raw.replace(/#([0-9A-Fa-f]{2})/g,(_,hex)=>String.fromCharCode(parseInt(hex,16))).toLowerCase()}
 function readName(text,i,end=text.length){let j=i+1,raw='';while(j<end&&!isDelim(text[j])){raw+=text[j];j++}return {name:decodeName(raw),next:j}}
 
 // An action dictionary is fatal; a plain page destination is not.
 function activeName(name,text,after,end){
   if(name==='openaction'){
-    let i=skipSpace(text,after,end);
+    let i=skipGap(text,after,end);
     if(text.startsWith('<<',i))return true;
     if(text[i]==='[')return false;
     if(/^\d+\s+\d+\s+R/.test(text.slice(i,i+24)))return false;
-    if(text[i]==='/'){const next=readName(text,i,end);if(next.name==='d'){const at=skipSpace(text,next.next,end);if(text[at]==='[')return false}}
+    if(text[i]==='/'){const next=readName(text,i,end);if(next.name==='d'){const at=skipGap(text,next.next,end);if(text[at]==='[')return false}}
     return true;
   }
   return DENY.has(name);
@@ -76,6 +77,7 @@ function decodeStream(raw,dict,budget){
   }
   if(filter==='ASCII85Decode'){
     const body=raw.replace(/^<~|~>$/g,'').replace(/\s+/g,'');
+    if(body.length>PDF_MAX_BYTES)throw tooComplex('inflate');
     if(!/^[!-uz]*$/.test(body))return {decoded:null,undecodable:true};
     const out=[];let tuple=[];
     for(const ch of body){
@@ -141,7 +143,7 @@ function parseXrefTable(text,offset,offsets,started){
   return false;
 }
 
-function parseXrefStream(text,offset,offsets,started){
+function parseXrefStream(text,offset,offsets,started,budget){
   const header=/(?<!\d)(\d+)\s+(\d+)\s+obj\b/.exec(text.slice(offset,offset+64));
   if(!header)return false;
   const dictStart=offset+header.index+header[0].length;
@@ -159,15 +161,16 @@ function parseXrefStream(text,offset,offsets,started){
   let start=streamAt+6;if(text[start]==='\r')start++;if(text[start]==='\n')start++;
   const raw=text.slice(start,start+length);
   if(raw.length<length)return false;
-  const budget={left:PDF_MAX_TOTAL_INFLATE};
   const decoded=decodeStream(raw,dict,budget).decoded;
   if(decoded==null)return false;
   const bytes=Buffer.from(decoded,'latin1');
   const [w1,w2,w3]=widths.slice(1).map(Number);
-  let cursor=0;
+  let cursor=0,total=0;
   for(let pair=0;pair<index.length;pair+=2){
     const first=index[pair],count=Math.min(index[pair+1]||0,PDF_MAX_OBJECTS);
     for(let entry=0;entry<count;entry++){
+      if(++total>PDF_MAX_OBJECTS)throw tooComplex('objects');
+      if((total&0x3ff)===0&&Date.now()-started>PDF_MAX_WALL_MS)throw tooComplex('wall');
       const read=width=>{let value=0;for(let byte=0;byte<width;byte++){value=value*256+(bytes[cursor++]||0)}return value};
       const type=w1===0?1:read(w1);
       const field2=read(w2);
@@ -210,6 +213,7 @@ function findKeyword(text,keyword,from,limit){
 
 function buildOffsets(text,started){
   const offsets=new Map();
+  const budget={left:PDF_MAX_TOTAL_INFLATE};
   const startxref=text.lastIndexOf('startxref');
   if(startxref>=0){
     const match=/startxref\s+(\d+)/.exec(text.slice(startxref,startxref+40));
@@ -219,7 +223,7 @@ function buildOffsets(text,started){
       while(offset>=0&&offset<text.length&&!seen.has(offset)){
         if(revisions++>=PDF_MAX_REVISIONS)throw tooComplex('revisions');
         seen.add(offset);
-        if(!parseXrefTable(text,offset,offsets,started)&&!parseXrefStream(text,offset,offsets,started))break;
+        if(!parseXrefTable(text,offset,offsets,started)&&!parseXrefStream(text,offset,offsets,started,budget))break;
         const dict=text.slice(offset,Math.min(text.length,offset+4096));
         const prev=/\/Prev\s+(\d+)/.exec(dict);
         if(!prev)break;
@@ -262,9 +266,12 @@ function scanDocument(text,offsets,started,budget){
         if(text.startsWith('endstream',at))end=start+length;
       }
       if(end<0)end=findEndstream(text,start);
-      if(end<0)end=text.length;
+      if(end<0)throw new Error('missing endstream');
+      const image=/\/Subtype\s*\/Image\b/.test(dict)&&!/\/Type\s*\/ObjStm\b/.test(dict);
+      if(image){i=Math.min(text.length,end+9);continue}
       const raw=text.slice(start,end);
       const {decoded,undecodable}=decodeStream(raw,dict,budget);
+      if(undecodable&&/\/Type\s*\/ObjStm\b/.test(dict))throw tooComplex('undecodable-object-stream');
       const payload=decoded??(undecodable?raw:null);
       if(payload!=null){
         const found=scanNames(payload,started);

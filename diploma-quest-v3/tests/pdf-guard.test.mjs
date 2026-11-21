@@ -96,6 +96,26 @@ test('object floods, revision loops and length cycles are rejected as too comple
   assert.equal(pdfVerdict(pdf(cycle)).reason,'too-complex');
 });
 
+test('a truncated stream and an undecodable object stream are rejected',()=>{
+  const truncated='4 0 obj\n<< /Length 99 >>\nstream\nBT (hello';
+  assert.equal(pdfVerdict(pdf([catalog,pages,page,truncated])).reason,'damaged');
+  const packed=streamObject(4,'/Type /ObjStm /Filter /LZWDecode','1 0 << /OpenAction /JS >>');
+  assert.equal(pdfVerdict(pdf([catalog,pages,page,packed])).reason,'too-complex');
+});
+
+test('image samples are not parsed as PDF names',()=>{
+  const pixels=Buffer.from([47,65,65,10]);
+  const object=streamObject(4,'/Subtype /Image /Width 1 /Height 1 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /FlateDecode',flate(pixels.toString('latin1')).toString('latin1'));
+  assert.deepEqual(pdfVerdict(pdf([catalog,pages,page,object])),{ok:true});
+});
+
+test('a commented page destination is not an action',()=>{
+  const commented='1 0 obj\n<< /Type /Catalog /OpenAction % Initial view\n[3 0 R /Fit] >>\nendobj';
+  assert.deepEqual(pdfVerdict(pdf([commented,pages,page])),{ok:true});
+  const action='1 0 obj\n<< /Type /Catalog /OpenAction << /S /JavaScript >> >>\nendobj';
+  assert.equal(pdfVerdict(pdf([action,pages,page])).reason,'active-content');
+});
+
 test('damaged structure is rejected',()=>{
   assert.equal(pdfVerdict(Buffer.from('%PD-1.4\n%%EOF')).reason,'damaged');
   assert.equal(pdfVerdict(Buffer.from('%PDF-1.4\ntrailer\n<< /Size 0 >>\n%%EOF')).reason,'damaged');
