@@ -23,7 +23,10 @@ CREATE TABLE IF NOT EXISTS players(id TEXT PRIMARY KEY,user_id TEXT UNIQUE NOT N
 CREATE TABLE IF NOT EXISTS weekly_funds(player_id TEXT NOT NULL REFERENCES players(id),week TEXT NOT NULL,amount_cents INTEGER NOT NULL,PRIMARY KEY(player_id,week));
 CREATE TABLE IF NOT EXISTS activity(id TEXT PRIMARY KEY,player_id TEXT NOT NULL REFERENCES players(id),kind TEXT NOT NULL,ref TEXT NOT NULL,xp INTEGER NOT NULL,coins INTEGER NOT NULL,week TEXT NOT NULL,created TEXT NOT NULL,UNIQUE(player_id,kind,ref));
 CREATE TABLE IF NOT EXISTS ledger(id TEXT PRIMARY KEY,player_id TEXT NOT NULL REFERENCES players(id),kind TEXT NOT NULL,coins INTEGER NOT NULL,amount_cents INTEGER NOT NULL DEFAULT 0,detail TEXT NOT NULL,created TEXT NOT NULL);
-CREATE TABLE IF NOT EXISTS evidence(id TEXT PRIMARY KEY,player_id TEXT NOT NULL REFERENCES players(id),course_id TEXT NOT NULL,status TEXT NOT NULL,grade TEXT,source TEXT NOT NULL,filename TEXT,sha256 TEXT,state TEXT NOT NULL CHECK(state IN ('pending','accepted','rejected')),reviewer TEXT,reviewed_at TEXT,created TEXT NOT NULL,bytes INTEGER);
+CREATE TABLE IF NOT EXISTS evidence(id TEXT PRIMARY KEY,player_id TEXT NOT NULL REFERENCES players(id),course_id TEXT NOT NULL,status TEXT NOT NULL,grade TEXT,source TEXT NOT NULL,filename TEXT,sha256 TEXT,state TEXT NOT NULL CHECK(state IN ('pending','accepted','rejected')),reviewer TEXT,reviewed_at TEXT,created TEXT NOT NULL);
+-- Sizes live in their own table so a code-only rollback still sees the original 12-column
+-- evidence table and its column-less INSERT keeps working against the upgraded database.
+CREATE TABLE IF NOT EXISTS evidence_bytes(evidence_id TEXT PRIMARY KEY REFERENCES evidence(id),player_id TEXT NOT NULL REFERENCES players(id),bytes INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS official(player_id TEXT NOT NULL REFERENCES players(id),course_id TEXT NOT NULL,evidence_id TEXT NOT NULL REFERENCES evidence(id),reviewed_at TEXT NOT NULL,PRIMARY KEY(player_id,course_id));
 CREATE TABLE IF NOT EXISTS claims(id TEXT PRIMARY KEY,player_id TEXT NOT NULL REFERENCES players(id),reward_id TEXT NOT NULL,coins INTEGER NOT NULL,amount_cents INTEGER NOT NULL,fulfilled INTEGER NOT NULL DEFAULT 0,created TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS milestone_claims(player_id TEXT NOT NULL REFERENCES players(id),milestone_id TEXT NOT NULL,PRIMARY KEY(player_id,milestone_id));
@@ -76,12 +79,10 @@ db.exec(`UPDATE players SET legacy_deficit=COALESCE((SELECT MAX(0,-COALESCE(SUM(
 // The arcade long arc (trap digs, raid gambling, camp cycles) adds columns to live databases too.
 const casinoColumns=db.prepare('PRAGMA table_info(casino)').all().map(column=>column.name);
 for(const [name,ddl] of [['raid_trap','INTEGER NOT NULL DEFAULT -1'],['raid_id',"TEXT NOT NULL DEFAULT ''"],['raid_bank','INTEGER NOT NULL DEFAULT 0'],['cycles','INTEGER NOT NULL DEFAULT 0']])if(!casinoColumns.includes(name))db.exec(`ALTER TABLE casino ADD COLUMN ${name} ${ddl}`);
-// The per-learner evidence quota needs a byte count; existing files are sized once from disk.
-const evidenceColumns=db.prepare('PRAGMA table_info(evidence)').all().map(column=>column.name);
-if(!evidenceColumns.includes('bytes'))db.exec('ALTER TABLE evidence ADD COLUMN bytes INTEGER');
-for(const row of db.prepare('SELECT id,filename FROM evidence WHERE bytes IS NULL AND filename IS NOT NULL').all()){
+// The per-learner evidence quota needs a byte count; rows without one are sized from disk once.
+for(const row of db.prepare('SELECT e.id,e.player_id,e.filename FROM evidence e LEFT JOIN evidence_bytes b ON b.evidence_id=e.id WHERE b.evidence_id IS NULL AND e.filename IS NOT NULL').all()){
   let size=null;try{size=fs.statSync(path.join(DIR,'evidence',path.basename(row.filename))).size}catch{}
-  if(size!=null)db.prepare('UPDATE evidence SET bytes=? WHERE id=?').run(size,row.id);
+  if(size!=null)db.prepare('INSERT OR IGNORE INTO evidence_bytes VALUES(?,?,?)').run(row.id,row.player_id,size);
 }
 function birthdayFor(user) {
   if (user.role !== 'player') return {eligible:false};
@@ -454,10 +455,25 @@ function checkEvidence(input){const course=courseMap.get(input.course_id);if(!co
 const EVIDENCE_QUOTA_BYTES=(()=>{const n=Number(process.env.DQ_EVIDENCE_QUOTA_BYTES);return Number.isInteger(n)&&n>0?n:100*1024*1024})();
 const evidenceSize=n=>n>=1048576?(n/1048576).toFixed(0)+' MB':Math.ceil(n/1024)+' KB';
 // PDFs are never rendered by the app, but an active action would still run in a desktop reader.
-const PDF_ACTIVE_CONTENT=/\/JavaScript|\/JS\b|\/Launch\b|\/EmbeddedFile\b|\/RichMedia\b|\/AA\b/;
+// PDF names encode bytes as #XX, so decode each name before comparing it with the active set.
+const PDF_ACTIVE_NAMES=new Set(['javascript','js','launch','embeddedfile','richmedia','aa']);
+function pdfActiveContent(text){
+  for(const match of text.matchAll(/\/([^\s\/<>\[\](){}%]+)/g)){
+    const name=match[1].replace(/#([0-9A-Fa-f]{2})/g,(_,hex)=>String.fromCharCode(parseInt(hex,16))).toLowerCase();
+    if(PDF_ACTIVE_NAMES.has(name))return true;
+  }
+  return false;
+}
 function saveEvidence(pid,input){const {course,grade,source}=checkEvidence(input);let filename=null,sha=null,bytes=null,ext=null;
-if(input.file){if(typeof input.file!=='string'||input.file.length>7000000)throw err(413,'Evidence too large');bytes=Buffer.from(input.file,'base64');if(bytes.length>5*1024*1024||bytes.length<8)throw err(400,'Evidence must be 8 bytes to 5MB');const pdf=bytes.subarray(0,5).toString()==='%PDF-',png=bytes.subarray(0,8).equals(Buffer.from('89504e470d0a1a0a','hex')),jpg=bytes[0]===255&&bytes[1]===216&&bytes[2]===255;if(!pdf&&!png&&!jpg)throw err(400,'Only PDF, PNG, or JPEG evidence accepted');if(pdf&&PDF_ACTIVE_CONTENT.test(bytes.toString('latin1')))throw err(400,'PDF contains active content; export it without JavaScript, launch actions, embedded files or additional actions');const used=one('SELECT COALESCE(SUM(bytes),0) b FROM evidence WHERE player_id=?',pid).b;if(used+bytes.length>EVIDENCE_QUOTA_BYTES)throw err(409,`Evidence storage is full (${evidenceSize(used)} of ${evidenceSize(EVIDENCE_QUOTA_BYTES)} used)`);ext=pdf?'.pdf':png?'.png':'.jpg';sha=hash(bytes);filename=uid()+ext}
-const id=uid();if(bytes)fs.writeFileSync(path.join(DIR,'evidence',filename),bytes,{flag:'wx',mode:0o600});run('INSERT INTO evidence VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)',id,pid,course.id,input.status,grade,source,filename,sha,'pending',null,null,now(),bytes?bytes.length:null);return {id,course:course.name,state:'pending',attached:!!bytes}}
+if(input.file){if(typeof input.file!=='string'||input.file.length>7000000)throw err(413,'Evidence too large');bytes=Buffer.from(input.file,'base64');if(bytes.length>5*1024*1024||bytes.length<8)throw err(400,'Evidence must be 8 bytes to 5MB');const pdf=bytes.subarray(0,5).toString()==='%PDF-',png=bytes.subarray(0,8).equals(Buffer.from('89504e470d0a1a0a','hex')),jpg=bytes[0]===255&&bytes[1]===216&&bytes[2]===255;if(!pdf&&!png&&!jpg)throw err(400,'Only PDF, PNG, or JPEG evidence accepted');if(pdf&&pdfActiveContent(bytes.toString('latin1')))throw err(400,'PDF contains active content; export it without JavaScript, launch actions, embedded files or additional actions');const used=one('SELECT COALESCE(SUM(bytes),0) b FROM evidence_bytes WHERE player_id=?',pid).b;if(used+bytes.length>EVIDENCE_QUOTA_BYTES)throw err(409,`Evidence storage is full (${evidenceSize(used)} of ${evidenceSize(EVIDENCE_QUOTA_BYTES)} used)`);ext=pdf?'.pdf':png?'.png':'.jpg';sha=hash(bytes);filename=uid()+ext}
+const id=uid(),target=bytes?path.join(DIR,'evidence',filename):null;
+if(target)fs.writeFileSync(target,bytes,{flag:'wx',mode:0o600});
+try{
+  // Explicit columns keep this insert working against a table an older release still owns.
+  run('INSERT INTO evidence(id,player_id,course_id,status,grade,source,filename,sha256,state,reviewer,reviewed_at,created) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',id,pid,course.id,input.status,grade,source,filename,sha,'pending',null,null,now());
+  if(bytes)run('INSERT INTO evidence_bytes VALUES(?,?,?)',id,pid,bytes.length);
+}catch(e){if(target)try{fs.unlinkSync(target)}catch{};throw e}
+return {id,course:course.name,state:'pending',attached:!!bytes}}
 function verifyEvidence(e){if(!e?.filename||!e.sha256)throw err(409,'Evidence file missing');let bytes;try{bytes=fs.readFileSync(path.join(DIR,'evidence',path.basename(e.filename)))}catch{throw err(409,'Evidence file missing')}if(hash(bytes)!==e.sha256)throw err(409,'Evidence file failed integrity check');return bytes}
 function route(req,res){return (async()=>{const url=new URL(req.url,'http://localhost');const pathname=url.pathname;
 if(req.method==='GET'&&pathname==='/api/bootstrap')return json(res,200,{initialized:!!one('SELECT 1 FROM users LIMIT 1'),authenticated:!!auth(req),...(auth(req)?summarize(auth(req)):{})});

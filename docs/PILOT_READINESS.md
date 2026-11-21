@@ -27,7 +27,7 @@ was approved by this review.
 | Single-player invariant | PASS | second registration returns 409; master resolves the sole player; integration test |
 | Evidence file handling | PASS with gaps | magic-byte check, 5 MB cap, PDF active-content rejection, per-learner quota, SHA-256 on review and download, `0600`, outside the web root, master-only download |
 | Upload content scanning | PASS with gaps | PDFs with JavaScript, launch, embedded-file, rich-media or additional actions are refused (`tests/evidence-hardening.test.mjs`); no antivirus engine |
-| Per-learner storage quota | PASS | `DQ_EVIDENCE_QUOTA_BYTES` (default 100 MB) checked before every write; `evidence.bytes` |
+| Per-learner storage quota | PASS | `DQ_EVIDENCE_QUOTA_BYTES` (default 100 MB) checked before every write; sizes in `evidence_bytes` (a separate table, so a code-only rollback still inserts) |
 | Secrets in repository | PASS | tracked-file scan for private keys/API tokens found only the scanner's own pattern |
 | Off-host backup | PASS | nightly 03:15 UTC, GCS, 7 local / 14 remote; last success 2026-11-20T03:17:35Z |
 | Restore drill | PASS | isolated container and fresh-VM restores 2026-11-18, `docs/HANDOFF.md` |
@@ -152,6 +152,7 @@ DELETE FROM birthday_wishes
   WHERE claim_id IN (SELECT id FROM claims WHERE player_id=:pid);
 DELETE FROM birthday_gift_claims WHERE player_id=:pid;
 DELETE FROM official              WHERE player_id=:pid;
+DELETE FROM evidence_bytes        WHERE player_id=:pid;
 DELETE FROM evidence              WHERE player_id=:pid;  -- collect filenames first
 DELETE FROM claims                WHERE player_id=:pid;
 DELETE FROM milestone_claims      WHERE player_id=:pid;
@@ -271,8 +272,10 @@ would be the proxy itself.
   fields; accepted credit still requires the original attachment and a manual
   review.
 
-Gaps: no antivirus, no PDF structure parsing, no per-learner byte or row quota,
-and no scan log.
+Controls: PDF names are decoded (including `#XX` escapes) before the
+active-content check, and each learner has a 100 MB byte quota
+(`DQ_EVIDENCE_QUOTA_BYTES`). Gaps: no antivirus, no full PDF structure parsing,
+no cap on the number of evidence rows, and no scan log.
 
 ## Auth and isolation evidence
 

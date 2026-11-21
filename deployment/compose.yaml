@@ -18,6 +18,8 @@ services:
       # X-Forwarded-For (set from the observed connection, not the client) is
       # the only way to rate limit per real client.
       DQ_TRUST_PROXY: "1"
+      # Per-learner evidence byte cap (100 MB); override in deployment.env if needed.
+      DQ_EVIDENCE_QUOTA_BYTES: ${DQ_EVIDENCE_QUOTA_BYTES:-104857600}
       STUDY_API_URL: ${STUDY_API_URL:-}
       STUDY_API_KEY: ${STUDY_API_KEY:-}
       STUDY_MODEL: ${STUDY_MODEL:-gemini-2.5-flash}
