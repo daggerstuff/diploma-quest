@@ -198,6 +198,7 @@ class CasinoJourneyTest {
                                         JSONObject()
                                             .put("name", "Test Player")
                                             .put("coins", coins)
+                                            .put("arcadeCoins", coins)
                                             .put("xp", 0)
                                             .put("credits", 0)
                                     ).put("curriculum", JSONArray())
