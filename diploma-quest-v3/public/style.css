@@ -1351,12 +1351,12 @@ img.guide-elephant{width:84px;height:100px}
 .dq-hr-reel{flex:1;min-width:0;overflow:hidden;position:relative}
 .dq-hr-strip{display:flex;flex-direction:column;gap:6px;will-change:transform}
 .dq-hr-strip.is-rolling{animation:dq-hr-roll .42s linear infinite;filter:blur(1.2px)}
-.dq-hr-strip.is-settled{animation:dq-hr-settle .2s steps(3)}
+.dq-hr-strip.is-settling{animation:dq-hr-settle .2s steps(3)}
 .dq-hr-cell{flex:0 0 110px;display:grid;place-items:center;border:3px solid #4a2f6b;background:#241a46}
 .dq-hr-cell.is-win{border-color:var(--gold);box-shadow:0 0 0 3px var(--gold),0 0 12px var(--gold);animation:dq-hr-win .6s steps(2) infinite alternate}
 .dq-hr-symbol svg{width:72px;height:72px;image-rendering:pixelated}
 .dq-hr-letter{font-family:var(--font-pixel);font-size:28px;color:var(--gold)}
-.dq-hr-wild{font-size:9px;color:var(--rose)}
+.dq-hr-letter.dq-hr-wild{font-size:9px;color:var(--rose);letter-spacing:0;white-space:nowrap}
 .dq-hr-lines{position:absolute;inset:8px;width:calc(100% - 16px);height:calc(100% - 16px);pointer-events:none;z-index:3}
 .dq-hr-lines polyline{fill:none;stroke:var(--gold);stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 0 3px #ffd75e)}
 .dq-hr-controls{display:flex;flex-direction:column;gap:10px}
@@ -1379,10 +1379,11 @@ img.guide-elephant{width:84px;height:100px}
 @keyframes dq-reel-win{from{filter:brightness(1)}to{filter:brightness(1.6)}}
 @keyframes dq-hr-win{from{filter:brightness(1)}to{filter:brightness(1.5)}}
 @keyframes dq-hr-roll{from{transform:translateY(0)}to{transform:translateY(-50%)}}
+@media(prefers-reduced-motion:reduce){.dq-crt::after{animation:none!important}.dq-hr-strip.is-rolling{animation:none!important;filter:none}}
 @keyframes dq-hr-settle{from{transform:translateY(-12px)}to{transform:translateY(0)}}
 @keyframes dq-hr-breathe{from{filter:brightness(1)}to{filter:brightness(1.25)}}
 @keyframes dq-hr-pop{0%{transform:scale(.7);opacity:0}60%{transform:scale(1.08);opacity:1}100%{transform:scale(1);opacity:1}}
-@media(max-width:600px){.dq-hr{padding:12px}.dq-hr-board{height:270px}.dq-hr-cell{flex-basis:80px}.dq-hr-symbol svg{width:44px;height:44px}.dq-hr-letter{font-size:20px}}
+@media(max-width:600px){.dq-hr{padding:12px}.dq-hr-board{height:270px}.dq-hr-cell{flex-basis:80px}.dq-hr-symbol svg{width:44px;height:44px}.dq-hr-letter{font-size:20px}.dq-hr-letter.dq-hr-wild{font-size:8px}}
 
 /* ── CRT layer: grain, scanlines, lamp flicker (ported) ────────── */
 .dq-crt{position:absolute;inset:0;z-index:4;pointer-events:none;overflow:hidden}

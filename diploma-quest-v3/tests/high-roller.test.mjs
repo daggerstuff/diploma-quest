@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import net from 'node:net';
 import {DatabaseSync} from 'node:sqlite';
+import {evaluateLine} from '../high-roller.mjs';
 import {spinRound,HR_BASE_REELS,HR_PAYLINES,HR_PAYTABLE,HR_SYMBOLS,HR_FREE_SPINS} from '../high-roller.mjs';
 
 const ROOT=path.resolve(import.meta.dirname,'..');
@@ -94,5 +95,12 @@ test('high-roller API owns the wallet and refuses an unfunded bet',async t=>{
   const free=await req('POST','high-roller/spin',{betPerLine:10,lines:20},'player');
   assert.equal(free.status,201,'a free spin does not need coins');
   assert.equal(free.body.freeSpins,0);
+  assert.equal(free.body.highRoller.betPerLine,1,'free spins keep the wager that awarded them');
+  assert.equal(free.body.totalBet,20,'the free-spin request cannot raise the wager');
   assert.equal(free.body.highRoller.wallet.arcadeCoins,balanceAfterPaid+free.body.payout,'a free spin never charges the wallet');
+});
+
+test('a wild-only run interrupted by a scatter pays as diamond',()=>{
+  assert.deepEqual(evaluateLine(['wild','wild','wild','star','a']),{symbol:'diamond',count:3,multiplier:HR_PAYTABLE.diamond[3]});
+  assert.equal(evaluateLine(['star','diamond','diamond','diamond','a']),null,'a leading scatter breaks the line');
 });

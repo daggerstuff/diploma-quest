@@ -427,11 +427,13 @@ function highRollerSpin(p,b){
   return tx(()=>{
     let row=highRollerRow(p.id);
     if(!row){run('INSERT INTO high_roller(player_id,updated) VALUES(?,?)',p.id,now());row=highRollerRow(p.id)}
-    const betPerLine=Number(b.betPerLine??row.bet_per_line??1);
-    const lines=Number(b.lines??row.lines??HR_LINES);
+    const free=row.free_spins>0;
+    // A free spin pays at the wager that awarded it; the client cannot raise the wager
+    // while the spins are free. Paid spins keep the requested, validated wager.
+    const betPerLine=free?Number(row.bet_per_line??1):Number(b.betPerLine??row.bet_per_line??1);
+    const lines=free?Number(row.lines??HR_LINES):Number(b.lines??row.lines??HR_LINES);
     if(!HR_BET_OPTIONS.includes(betPerLine))throw err(400,'Bet per line must be 1, 2, 5 or 10');
     if(!Number.isInteger(lines)||lines<1||lines>HR_LINES)throw err(400,'Choose between 1 and 20 paylines');
-    const free=row.free_spins>0;
     const totalBet=betPerLine*lines;
     if(!free&&account(p.id).arcadeCoins<totalBet)throw err(409,'Not enough arcade coins for that bet');
     if(!free)ledger(p.id,'casino',-totalBet,0,`High Roller: ${lines} line${lines===1?'':'s'} at ${betPerLine} — bet`);
@@ -439,7 +441,10 @@ function highRollerSpin(p,b){
     const clientSeed=typeof b.clientSeed==='string'&&/^[0-9a-f]{8,64}$/i.test(b.clientSeed)?b.clientSeed:crypto.randomBytes(8).toString('hex');
     const nonce=crypto.randomInt(1,1e9);
     const round=spinRound({serverSeed,clientSeed,nonce,betPerLine,lines,free});
-    if(round.payout>0)ledger(p.id,'casino',round.payout,0,`High Roller: ${round.wins.length} winning line${round.wins.length===1?'':'s'}`);
+    if(round.payout>0){
+      ledger(p.id,'casino',round.payout,0,`High Roller: ${round.wins.length} winning line${round.wins.length===1?'':'s'}`);
+      activity(p.id,'casino',`high-roller:${nonce}`,0,0,weekId());
+    }
     const freeSpins=free?Math.max(0,row.free_spins-1):round.freeSpinsAwarded;
     const last={reels:round.reels,wins:round.wins,payout:round.payout,scatters:round.scatters,free,freeSpinsAwarded:round.freeSpinsAwarded,serverSeedHash:crypto.createHash('sha256').update(serverSeed).digest('hex'),nonce,at:now()};
     run('UPDATE high_roller SET free_spins=?,bet_per_line=?,lines=?,last_round=?,updated=? WHERE player_id=?',freeSpins,betPerLine,lines,JSON.stringify(last),now(),p.id);

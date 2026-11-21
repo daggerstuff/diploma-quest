@@ -58,7 +58,7 @@ function stop(serverSeed,clientSeed,nonce,reel){
   return hash(serverSeed,clientSeed,nonce,reel)%HR_STRIP_LENGTH;
 }
 
-function evaluateLine(symbols){
+export function evaluateLine(symbols){
   // A payline starts at reel 1. A leading scatter or blank breaks it; a leading wild
   // takes its identity from the first real symbol, and a wild-only run pays as diamond.
   const first=symbols[0];

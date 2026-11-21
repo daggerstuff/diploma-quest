@@ -24,6 +24,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -136,6 +138,7 @@ fun HighRollerScreen(
                                 listOf("diamond", "seven", "bell", "cherry", "lemon", "orange", "a", "k", "q", "j", "ten", "wild", "star")
                                     .let { names -> List(3) { names[(reel * 3 + it) % names.size] } }
                             val symbols = if (settled) resultSymbols else previewBase + previewBase
+                            val stripHeight = if (settled) boardHeight else cell * 6 + gap * 5
                             Column(
                                 Modifier
                                     .weight(1f)
@@ -143,9 +146,12 @@ fun HighRollerScreen(
                                     .clip(hrCellShape)
                             ) {
                                 Column(
-                                    Modifier.graphicsLayer {
-                                        translationY = if (settled) 0f else -roll * size.height / 2f
-                                    },
+                                    Modifier
+                                        .height(stripHeight)
+                                        .then(if (settled) Modifier else Modifier.clearAndSetSemantics { })
+                                        .graphicsLayer {
+                                            translationY = if (settled) 0f else -roll * size.height / 2f
+                                        },
                                     verticalArrangement = Arrangement.spacedBy(gap)
                                 ) {
                                     symbols.forEachIndexed { row, symbol ->
@@ -155,7 +161,8 @@ fun HighRollerScreen(
                                                 .fillMaxWidth()
                                                 .aspectRatio(1f)
                                                 .border(3.dp, if (win) hrGold else hrPlum, hrCellShape)
-                                                .background(Color(0xFF241A46)),
+                                                .background(hrInk)
+                                                .clearAndSetSemantics { contentDescription = "$symbol, reel ${reel + 1}, row ${row + 1}" },
                                             contentAlignment = Alignment.Center
                                         ) {
                                             HighRollerSymbol(symbol)
