@@ -459,6 +459,18 @@ const evidenceSize=n=>n>=1048576?(n/1048576).toFixed(0)+' MB':Math.ceil(n/1024)+
 const PDF_ACTIVE_NAMES=new Set(['javascript','js','launch','embeddedfile','richmedia','aa']);
 // PDF whitespace includes NUL, which JavaScript's \s does not; delimiters end a name token.
 const PDF_DELIMITER=new Set(['\x00','\t','\n','\f','\r',' ','/','<','>','[',']','(',')','{','}','%']);
+// Read a nonnegative integer after the current token, skipping PDF whitespace and comments.
+function pdfNumberAfter(text,from){
+  let i=from;
+  while(i<text.length){
+    const ch=text[i];
+    if(ch===' '||ch==='\t'||ch==='\n'||ch==='\f'||ch==='\r'||ch==='\x00'){i++;continue}
+    if(ch==='%'){while(i<text.length&&text[i]!=='\n'&&text[i]!=='\r')i++;continue}
+    break;
+  }
+  const value=/^\+?(\d+)/.exec(text.slice(i,i+20));
+  return value?Number(value[1]):null;
+}
 // Walk the file outside literal strings, hex strings and comments: a slash inside a URL is text,
 // not a name. Compressed streams stay opaque, which the readiness doc names as a residual gap.
 function pdfActiveContent(text){
@@ -467,8 +479,9 @@ function pdfActiveContent(text){
   // The lookbehind stops a long digit run (image bytes) from being retried at every offset.
   for(const obj of text.matchAll(/(?<!\d)(\d+)\s+\d+\s+obj\b/g)){
     // Read the value after the header without capturing a tail, which would consume later objects.
-    const after=text.slice(obj.index+obj[0].length,obj.index+obj[0].length+40);
-    const value=/^\s*(\d+)/.exec(after);if(value){const n=Number(obj[1]),v=Number(value[1]);lengths.set(n,lengths.has(n)&&lengths.get(n)!==v?null:v)}
+    // A later definition wins, so a PDF saved with incremental revisions still resolves.
+    const value=pdfNumberAfter(text,obj.index+obj[0].length);
+    if(value!=null)lengths.set(Number(obj[1]),value);
   }
   let i=0,depth=0,inHex=false,pendingLength=null;
   while(i<text.length){
@@ -504,7 +517,7 @@ function pdfActiveContent(text){
         // A reference must win over its own leading digits: /Length 5 0 R is not length 5.
         const ref=/^(\d+)\s+\d+\s+R\b/.exec(text.slice(k,k+20));
         if(ref){const resolved=lengths.get(Number(ref[1]));if(resolved==null)return true;pendingLength=resolved}
-        else{const value=/^\d+/.exec(text.slice(k,k+12));if(value)pendingLength=Number(value[0])}
+        else{const value=pdfNumberAfter(text,k);if(value!=null)pendingLength=value}
       }
       i=j;continue;
     }
