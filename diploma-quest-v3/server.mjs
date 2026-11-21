@@ -457,10 +457,26 @@ const evidenceSize=n=>n>=1048576?(n/1048576).toFixed(0)+' MB':Math.ceil(n/1024)+
 // PDFs are never rendered by the app, but an active action would still run in a desktop reader.
 // PDF names encode bytes as #XX, so decode each name before comparing it with the active set.
 const PDF_ACTIVE_NAMES=new Set(['javascript','js','launch','embeddedfile','richmedia','aa']);
+// Walk the file outside literal strings, hex strings and comments: a slash inside a URL is text,
+// not a name. Compressed streams stay opaque, which the readiness doc names as a residual gap.
 function pdfActiveContent(text){
-  for(const match of text.matchAll(/\/([^\s\/<>\[\](){}%]+)/g)){
-    const name=match[1].replace(/#([0-9A-Fa-f]{2})/g,(_,hex)=>String.fromCharCode(parseInt(hex,16))).toLowerCase();
-    if(PDF_ACTIVE_NAMES.has(name))return true;
+  let i=0,depth=0,inHex=false;
+  while(i<text.length){
+    const ch=text[i];
+    if(inHex){if(ch==='>')inHex=false;i++;continue}
+    if(depth>0){if(ch==='\\'){i+=2;continue}if(ch==='('){depth++}else if(ch===')'){depth--}i++;continue}
+    if(ch==='%'){const nl=text.indexOf('\n',i);i=nl<0?text.length:nl+1;continue}
+    if(ch==='('){depth=1;i++;continue}
+    if(ch==='<'&&text[i+1]==='<'){i+=2;continue}
+    if(ch==='<'){inHex=true;i++;continue}
+    if(ch==='>'){i++;continue}
+    if(ch==='/'){
+      let j=i+1,name='';while(j<text.length&&!/[\s\/<>\[\](){}%]/.test(text[j])){name+=text[j];j++}
+      const decoded=name.replace(/#([0-9A-Fa-f]{2})/g,(_,hex)=>String.fromCharCode(parseInt(hex,16))).toLowerCase();
+      if(PDF_ACTIVE_NAMES.has(decoded))return true;
+      i=j;continue;
+    }
+    i++;
   }
   return false;
 }
@@ -469,9 +485,13 @@ if(input.file){if(typeof input.file!=='string'||input.file.length>7000000)throw 
 const id=uid(),target=bytes?path.join(DIR,'evidence',filename):null;
 if(target)fs.writeFileSync(target,bytes,{flag:'wx',mode:0o600});
 try{
-  // Explicit columns keep this insert working against a table an older release still owns.
-  run('INSERT INTO evidence(id,player_id,course_id,status,grade,source,filename,sha256,state,reviewer,reviewed_at,created) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',id,pid,course.id,input.status,grade,source,filename,sha,'pending',null,null,now());
-  if(bytes)run('INSERT INTO evidence_bytes VALUES(?,?,?)',id,pid,bytes.length);
+  // One transaction: a failed size row must not leave a committed record with no attachment.
+  // Callers must not already be inside tx(). Explicit columns keep this insert working against a
+  // table an older release still owns.
+  tx(()=>{
+    run('INSERT INTO evidence(id,player_id,course_id,status,grade,source,filename,sha256,state,reviewer,reviewed_at,created) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',id,pid,course.id,input.status,grade,source,filename,sha,'pending',null,null,now());
+    if(bytes)run('INSERT INTO evidence_bytes VALUES(?,?,?)',id,pid,bytes.length);
+  });
 }catch(e){if(target)try{fs.unlinkSync(target)}catch{};throw e}
 return {id,course:course.name,state:'pending',attached:!!bytes}}
 function verifyEvidence(e){if(!e?.filename||!e.sha256)throw err(409,'Evidence file missing');let bytes;try{bytes=fs.readFileSync(path.join(DIR,'evidence',path.basename(e.filename)))}catch{throw err(409,'Evidence file missing')}if(hash(bytes)!==e.sha256)throw err(409,'Evidence file failed integrity check');return bytes}
