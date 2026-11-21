@@ -113,11 +113,12 @@ test('evidence uploads reject PDF active content and enforce the per-learner quo
     addObject(1,'<</Type/Page/Parent 3 0 R/MediaBox[0 0 200 200]/Contents 2 0 R>>');
     addObject(2,`<</Length 5 0 R>>\nstream\n${cleanStream}\nendstream`);
     addObject(3,'<</Type/Pages/Kids[1 0 R]/Count 1>>');
-    addObject(4,'<</Type/Catalog/Pages 3 0 R>>');
+    addObject(4,'<</Type/Catalog/Pages 3 0 R/Length (one page)>>');
     const packed=zlib.deflateSync(Buffer.from(`5 0 ${cleanStream.length}`,'latin1'));
     addObject(6,String(packed.length));
     offsets[10]=offset;
-    push('10 0 obj\n<</Type/ObjStm/N 1/First 4/Length 6 0 R/Filter/FlateDecode>>\n% stream\nstream\n');
+    const longComment='% stream '+ 'note '.repeat(820) + '\n';
+    push(`10 0 obj\n<</Type/ObjStm/N 1/First 4/Length 6 0 R/Filter/FlateDecode>>\n${longComment}stream\n`);
     parts.push(packed);offset+=packed.length;
     push('\nendstream\nendobj\n');
     const size=12,rows=Array.from({length:size},()=>[0,0,0]);

@@ -517,17 +517,20 @@ function pdfHasActiveName(text){
 }
 // A length object can be packed inside a compressed object stream. Resolve those with a bounded
 // inflate; this is not a full xref walk, but it covers the common generator layout.
-const PDF_OBJSTM_LIMIT=32,PDF_OBJSTM_MAX_OUTPUT=8*1024*1024;
+const PDF_OBJSTM_LIMIT=32,PDF_OBJSTM_MAX_OUTPUT=2*1024*1024;
 function pdfPackedLengths(text,standalone){
   const packed=new Map(),seenStreams=new Set();let budget=16*1024*1024,attempts=0,active=false;
   for(const obj of text.matchAll(/(?<!\d)(\d+)\s+\d+\s+obj\b/g)){
     const dictStart=obj.index+obj[0].length;
-    // A dictionary is small; bounding the keyword search keeps many object headers linear.
-    const streamAt=pdfFindKeyword(text,'stream',dictStart,dictStart+4096);
-    if(streamAt<0||seenStreams.has(streamAt))continue;
-    seenStreams.add(streamAt);
+    // The dictionary belongs to this object only; a preceding catalog must not claim the
+    // following object stream's keyword. The window still admits long legal comments.
+    const endobj=text.indexOf('endobj',dictStart);
+    const searchEnd=Math.min(dictStart+16*1024,endobj<0?Infinity:endobj);
+    const streamAt=pdfFindKeyword(text,'stream',dictStart,searchEnd);
+    if(streamAt<0)continue;
     const dict=text.slice(dictStart,streamAt);
-    if(!/\/Type\s*\/ObjStm\b/.test(dict))continue;
+    if(!/\/Type\s*\/ObjStm\b/.test(dict)||seenStreams.has(streamAt))continue;
+    seenStreams.add(streamAt);
     if(++attempts>PDF_OBJSTM_LIMIT||budget<=0)break;
     const lengthAt=/\/Length\s+/.exec(dict);if(!lengthAt)continue;
     const token=pdfIntToken(dict,lengthAt.index+lengthAt[0].length);if(!token)continue;
