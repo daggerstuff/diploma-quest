@@ -129,6 +129,17 @@ struct QuestsView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     PageHeader(eyebrow: "Earn your way forward", title: "Quest Board")
+                    if let streak = api.state.streak, (streak.current ?? 0) > 0 {
+                        QuestPanel {
+                            Text("STREAK").font(.caption.bold()).tracking(1.5).foregroundStyle(QuestTheme.gold)
+                            Text("\(streak.current ?? 0) day\(streak.current == 1 ? "" : "s") · best \(streak.best ?? 0)")
+                                .font(.headline)
+                            if streak.streakAtRisk == true {
+                                Text("At risk — study today to keep it alive.")
+                                    .font(.caption).foregroundStyle(QuestTheme.gold)
+                            }
+                        }
+                    }
                     if api.state.player?.regularFunded == false {
                         QuestPanel {
                             Text("THIS WEEK IS NOT FUNDED YET").font(.caption.bold()).foregroundStyle(QuestTheme.gold)

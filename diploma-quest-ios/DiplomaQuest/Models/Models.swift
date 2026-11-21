@@ -137,9 +137,18 @@ struct AppState: Codable {
     var onboardingComplete: Bool?
     var casino: CasinoState?
     var dailyQuest: DailyQuest?
+    var streak: Streak?
     var modules: [String: ModuleMasteryState]?
     var moduleSummary: ModuleSummary?
     var reviewQueue: [ReviewItem]?
+}
+
+struct Streak: Codable {
+    var current: Int?
+    var best: Int?
+    var lastStudyDate: String?
+    var studiedToday: Bool?
+    var streakAtRisk: Bool?
 }
 
 struct BirthdayEvent: Codable {
