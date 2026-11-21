@@ -1,6 +1,12 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
+private let dqISOFractional: ISO8601DateFormatter = {
+    let formatter = ISO8601DateFormatter()
+    formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+    return formatter
+}()
+
 struct SignInView: View {
     @EnvironmentObject private var api: QuestAPI
     @State private var username = ""
@@ -116,12 +122,24 @@ struct QuestsView: View {
     @State private var confirmFocus = false
     @State private var showResult: String?
     @State private var error: String?
-    @State private var showSlots = false
+    @State private var session: FocusSessionReceipt?
+    @State private var starting = false
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     PageHeader(eyebrow: "Earn your way forward", title: "Quest Board")
+                    if let streak = api.state.streak, (streak.current ?? 0) > 0 {
+                        QuestPanel {
+                            Text("STREAK").font(.caption.bold()).tracking(1.5).foregroundStyle(QuestTheme.gold)
+                            Text("\(streak.current ?? 0) day\(streak.current == 1 ? "" : "s") · best \(streak.best ?? 0)")
+                                .font(.headline)
+                            if streak.streakAtRisk == true {
+                                Text("At risk — study today to keep it alive.")
+                                    .font(.caption).foregroundStyle(QuestTheme.gold)
+                            }
+                        }
+                    }
                     if api.state.player?.regularFunded == false {
                         QuestPanel {
                             Text("THIS WEEK IS NOT FUNDED YET").font(.caption.bold()).foregroundStyle(QuestTheme.gold)
@@ -155,26 +173,73 @@ struct QuestsView: View {
                             }
                         }
                     }
-                    if api.state.user?.role == "player" {
+                    if let daily = api.state.dailyQuest {
                         QuestPanel {
-                            Label("Ellie's Slots", systemImage: "die.face.5.fill").font(.title3.bold()).foregroundStyle(QuestTheme.gold)
-                            Text("Spin the reels, hammer rival camps and dig up raid loot. The machine refills spins on its own — study sessions speed that up.").foregroundStyle(.secondary)
-                            if let casino = api.state.casino {
-                                HStack {
-                                    Text("\(casino.spins) spins ready").font(.caption.bold()).foregroundStyle(QuestTheme.mint)
-                                    Spacer()
-                                    Text("vs \(casino.rivalName)").font(.caption).foregroundStyle(.secondary)
+                            Text("DAILY QUEST").font(.caption.bold()).tracking(1.5).foregroundStyle(QuestTheme.gold)
+                            Text(daily.label).font(.headline)
+                            Text("\(daily.progress) / \(daily.target) · 20 XP, no coins").font(.caption).foregroundStyle(.secondary)
+                            if daily.claimed {
+                                Text("✓ Claimed today — a new quest arrives tomorrow").font(.caption).foregroundStyle(QuestTheme.mint)
+                            } else {
+                                ActionButton(title: "Claim +20 XP", symbol: "star.fill", disabled: daily.progress < daily.target) {
+                                    Task {
+                                        do {
+                                            let result = try await api.dailyClaim()
+                                            showResult = "Daily quest: +\(result.xp) XP"
+                                        } catch let failure {
+                                            error = failure.localizedDescription
+                                        }
+                                    }
                                 }
                             }
-                            ActionButton(title: "Open the arcade", symbol: "gamecontroller.fill") { showSlots = true }
                         }
                     }
                     QuestPanel {
                         Label("Focus session", systemImage: "timer").font(.title3.bold())
-                        Text("Complete 25 focused minutes of study. Up to two rewarded sessions per day.").foregroundStyle(.secondary)
-                        HStack { Text("+30 XP"); Spacer(); Text("Up to 10 coins").foregroundStyle(QuestTheme.gold) }.font(.subheadline.bold())
+                        Text("The server issues the timer and checks the elapsed time, so pausing cannot earn faster. Up to two rewarded sessions per day.")
+                            .foregroundStyle(.secondary)
+                        HStack { Text("+30 XP"); Spacer(); Text("Up to 10 study coins").foregroundStyle(QuestTheme.gold) }.font(.subheadline.bold())
                         if api.state.user?.role == "player" {
-                            ActionButton(title: "Record completed focus session", symbol: "bolt.fill") { confirmFocus = true }
+                            if let session {
+                                TimelineView(.periodic(from: .now, by: 1)) { context in
+                                    let end = dqISOFractional.date(from: session.endsAt) ?? Date()
+                                    let left = max(0, Int(end.timeIntervalSince(context.date)))
+                                    Text(left > 0 ? "\(left / 60):\(String(format: "%02d", left % 60)) left" : "Ready to finish")
+                                        .font(.title3.bold()).monospacedDigit()
+                                }
+                                ActionButton(title: "Finish timed session", symbol: "checkmark.circle.fill") {
+                                    // Only clear the receipt this request completed; a duplicate
+                                    // response must not wipe a newer timer.
+                                    let completedId = session.sessionId
+                                    Task {
+                                        do {
+                                            let result = try await api.focusComplete(sessionId: completedId)
+                                            if self.session?.sessionId == completedId { self.session = nil }
+                                            showResult = "+\(result.xp) XP · +\(result.coins) study coins"
+                                        } catch let failure {
+                                            if failure.localizedDescription.localizedCaseInsensitiveContains("not active"),
+                                               self.session?.sessionId == completedId {
+                                                self.session = nil
+                                            }
+                                            error = failure.localizedDescription
+                                        }
+                                    }
+                                }
+                            } else {
+                                ActionButton(title: "Start 25-minute timer", symbol: "play.fill", disabled: starting) {
+                                    Task {
+                                        starting = true
+                                        do {
+                                            session = try await api.focusStart(preset: "classic", courseId: nil)
+                                        } catch let failure {
+                                            error = failure.localizedDescription
+                                        }
+                                        starting = false
+                                    }
+                                }
+                                Button("Record an offline session") { confirmFocus = true }
+                                    .font(.subheadline.bold())
+                            }
                         }
                     }
                     QuestPanel {
@@ -204,8 +269,8 @@ struct QuestsView: View {
                     }
                 }.padding(18)
             }.questCanvas()
-                .confirmationDialog("Did you complete 25 focused minutes of studying?", isPresented: $confirmFocus) {
-                    Button("Yes, record session") {
+                .confirmationDialog("Did you study away from this device?", isPresented: $confirmFocus) {
+                    Button("Yes, record the offline session") {
                         Task { do { let result = try await api.focus(); showResult = "+\(result.xp) XP · +\(result.coins) coins" } catch let failure { error = failure.localizedDescription } }
                     }
                 }
@@ -213,7 +278,6 @@ struct QuestsView: View {
                     Button("Continue") { showResult = nil }
                 } message: { Text(showResult ?? "") }
                 .alert("Quest unavailable", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) { Button("OK") { error = nil } } message: { Text(error ?? "") }
-                .sheet(isPresented: $showSlots) { SlotsView() }
         }
     }
 }
@@ -228,7 +292,9 @@ struct RewardsView: View {
                 VStack(alignment: .leading, spacing: 16) {
                     PageHeader(eyebrow: "Your rewards", title: "Treasure Shop")
                     if let player = api.state.player {
-                        MetricView(caption: "Available coins · 4 = $1", number: "\(player.coins)", icon: "circle.hexagongrid.fill")
+                        MetricView(caption: "Study coins · 4 = $1", number: "\(player.studyCoins ?? 0)", icon: "circle.hexagongrid.fill")
+                        Text("\(player.arcadeCoins ?? 0) arcade coins are play money from Ellie's Arcade and never redeem here. Study coins are funded weekly.")
+                            .font(.caption).foregroundStyle(.secondary)
                     }
                     BirthdayWishPanel()
                     ForEach(api.state.rewards ?? []) { reward in
@@ -242,7 +308,7 @@ struct RewardsView: View {
                                 Text("\(reward.coins) ◈").font(.title3.bold()).foregroundStyle(QuestTheme.gold)
                             }
                             if api.state.user?.role == "player" {
-                                ActionButton(title: "Redeem", symbol: "gift", disabled: (api.state.player?.coins ?? 0) < reward.coins) { selectedReward = reward }
+                                ActionButton(title: "Redeem", symbol: "gift", disabled: (api.state.player?.studyCoins ?? 0) < reward.coins) { selectedReward = reward }
                             }
                         }
                     }

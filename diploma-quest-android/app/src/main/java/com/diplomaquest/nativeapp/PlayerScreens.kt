@@ -211,14 +211,20 @@ import org.json.JSONObject
     }
 }
 
-@Composable internal fun QuestsScreen(vm: QuestViewModel) {
-    var arcadeOpen by rememberSaveable { mutableStateOf(false) }
+@Composable internal fun QuestsScreen(
+    vm: QuestViewModel,
+    openArcade: () -> Unit
+) {
     var hintIndex by rememberSaveable { mutableIntStateOf(0) }
     val courses = remember(vm.state) { vm.state.optJSONArray("curriculum").objects() }
     val activities = remember(vm.state) { vm.state.optJSONArray("activities").objects() }
     val latestActivity = activities.firstOrNull()
     val playerXp = vm.state.optJSONObject("player")?.optLong("xp") ?: 0L
-    val playerRank = vm.state.optJSONObject("player")?.optString("rank")?.takeIf { it.isNotBlank() }
+    val playerRank =
+        vm.state
+            .optJSONObject("player")
+            ?.optString("rank")
+            ?.takeIf { it.isNotBlank() }
     val characterState = CharacterProgression.computeState(playerXp, playerRank)
     val reviewQueue = remember(vm.state) { vm.state.optJSONArray("reviewQueue").objects() }
     val focusSessionsLogged = activities.count { it.string("kind") == "focus" }
@@ -249,6 +255,21 @@ import org.json.JSONObject
                 )
             }
         }
+        item {
+            val daily = vm.state.optJSONObject("dailyQuest")
+            QuestCard {
+                Text("DAILY QUEST", color = QuestColors.Gold, fontSize = 13.sp, fontWeight = FontWeight.Black)
+                Text(daily?.string("label") ?: "A new objective each day", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                val progress = daily?.optInt("progress") ?: 0
+                val target = (daily?.optInt("target") ?: 1).coerceAtLeast(1)
+                Text("$progress / $target · 20 XP, no coins", color = QuestColors.Muted)
+                if (daily?.optBoolean("claimed") == true) {
+                    Text("✓ Claimed today — a new quest arrives tomorrow", color = QuestColors.Mint)
+                } else {
+                    Button(enabled = !vm.working && progress >= target, onClick = vm::claimDailyQuest) { Text("Claim +20 XP") }
+                }
+            }
+        }
         item { StudyStreakCard(vm.state.optJSONObject("streak") ?: JSONObject()) }
         item {
             FocusTimerCard(
@@ -264,6 +285,14 @@ import org.json.JSONObject
                 onReset = vm::cancelFocus,
                 onSkipBreak = vm::skipBreak
             )
+            Text(
+                "The timer is issued by the server, so pausing cannot earn faster. Studied away from your phone? Record an offline session.",
+                color = QuestColors.Muted,
+                fontSize = 12.sp
+            )
+            OutlinedButton(enabled = !vm.working && vm.focusState.phase == FocusPhase.IDLE, onClick = vm::recordOfflineFocus) {
+                Text("Record an offline session")
+            }
         }
         if (reviewQueue.isNotEmpty()) {
             item {
@@ -298,9 +327,10 @@ import org.json.JSONObject
             }
         }
         item {
-            CasinoPortal(vm) {
-                arcadeOpen = true
-                vm.refresh()
+            QuestCard {
+                Text("ELLIE'S ARCADE", color = QuestColors.Gold, fontSize = 13.sp, fontWeight = FontWeight.Black)
+                Text("A dedicated casino floor with spins, risky digs and camp badges. Arcade coins are play money; study coins stay in the Reward Vault.", color = QuestColors.Muted)
+                Button(enabled = !vm.master, onClick = openArcade) { Text("Enter the arcade") }
             }
         }
         item {
@@ -316,14 +346,6 @@ import org.json.JSONObject
             Text("Your chapter map, rewards and records are available in the tabs below.", color = QuestColors.Muted, fontSize = 13.sp)
         }
     }
-    if (arcadeOpen) {
-        androidx.compose.ui.window.Dialog(
-            onDismissRequest = { arcadeOpen = false },
-            properties =
-                androidx.compose.ui.window
-                    .DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
-        ) { SlotsSection(vm) { arcadeOpen = false } }
-    }
 }
 
 @Composable internal fun RewardsScreen(vm: QuestViewModel) {
@@ -332,7 +354,13 @@ import org.json.JSONObject
     val claims = vm.state.optJSONArray("claims").objects()
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { Header("REWARD SHOP", "Spend coins or save for bigger prizes.") }
-        item { Text("${p.int("coins")} coins available", color = QuestColors.Gold, fontSize = 20.sp, fontWeight = FontWeight.Bold) }
+        item { Text("${p?.optInt("studyCoins") ?: 0} study coins", color = QuestColors.Gold, fontSize = 20.sp, fontWeight = FontWeight.Bold) }
+        item {
+            Text(
+                "${p?.optInt("arcadeCoins") ?: 0} arcade coins are play money from Ellie's Arcade and never redeem here. 4 study coins = $1, funded weekly.",
+                color = QuestColors.Muted
+            )
+        }
         claims.firstOrNull { it.string("reward_id") == "birthday-wish-2026" }?.let { claim ->
             item { BirthdayWishCard(vm, claim) }
         }
@@ -343,7 +371,7 @@ import org.json.JSONObject
                         Text(reward.string("name"), fontWeight = FontWeight.Bold)
                         Text("${reward.int("coins")} coins", color = QuestColors.Muted)
                     }
-                    Button(enabled = !vm.master && p.int("coins") >= reward.int("coins") && !vm.working, onClick = { vm.execute("redeem", payload("id" to reward.string("id")), "Reward requested") }) { Text("Redeem") }
+                    Button(enabled = !vm.master && (p?.optInt("studyCoins") ?: 0) >= reward.int("coins") && !vm.working, onClick = { vm.execute("redeem", payload("id" to reward.string("id")), "Reward requested") }) { Text("Redeem") }
                 }
             }
         }

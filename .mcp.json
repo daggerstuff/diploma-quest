@@ -1,0 +1,15 @@
+{
+  "mcpServers": {
+    "open-design": {
+      "type": "stdio",
+      "command": "/usr/bin/node",
+      "args": [
+        "/home/chad/open-design/apps/daemon/dist/cli.js",
+        "mcp",
+        "--daemon-url",
+        "http://127.0.0.1:7456"
+      ],
+      "env": {}
+    }
+  }
+}

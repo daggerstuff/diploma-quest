@@ -35,11 +35,12 @@ class QuestViewModel(
     var lastLevelUp by androidx.compose.runtime.mutableStateOf<StudySessionOutcome?>(null)
         private set
     private var focusTickerJob: Job? = null
+    private var focusSessionId: String? = null
     private var accumulatedPhaseMs = 0L
     private var activeSegmentStartMs: Long? = null
 
     fun selectFocusPreset(preset: FocusPreset) {
-        if (focusState.phase != FocusPhase.IDLE) return
+        if (working || focusState.phase != FocusPhase.IDLE) return
         focusState =
             focusState.copy(
                 preset = preset,
@@ -50,23 +51,68 @@ class QuestViewModel(
     }
 
     fun selectFocusCourse(courseId: String) {
-        if (focusState.phase != FocusPhase.IDLE) return
+        if (working || focusState.phase != FocusPhase.IDLE) return
         focusState = focusState.copy(selectedCourseId = courseId.trim().take(24))
     }
 
     fun startFocus() {
         if (working || focusState.phase != FocusPhase.IDLE) return
-        accumulatedPhaseMs = 0L
-        activeSegmentStartMs = SystemClock.elapsedRealtime()
-        focusState =
-            focusState.copy(
-                phase = FocusPhase.FOCUS_RUNNING,
-                remainingMs = focusState.preset.durationMs,
-                totalPhaseMs = focusState.preset.durationMs,
-                elapsedStudyMs = 0L,
-                completedPomodoros = 0
-            )
-        startFocusTicker()
+        // The server issues the session and owns the clock; the local timer only shows it.
+        viewModelScope.launch {
+            working = true
+            error = ""
+            try {
+                // A failed reset keeps its token; release that session before opening a new one.
+                focusSessionId?.let { stale ->
+                    if (runCatching { api.action("focus/cancel", payload("sessionId" to stale)) }.isSuccess) {
+                        focusSessionId = null
+                    }
+                }
+                val payload = JSONObject().put("preset", focusState.preset.serverPreset)
+                if (focusState.selectedCourseId.isNotBlank()) payload.put("course_id", focusState.selectedCourseId)
+                val session = api.action("focus/start", payload)
+                val id = session.optString("sessionId")
+                if (id.isBlank()) throw IllegalStateException("The server did not start the timer")
+                focusSessionId = id
+                accumulatedPhaseMs = 0L
+                activeSegmentStartMs = SystemClock.elapsedRealtime()
+                focusState =
+                    focusState.copy(
+                        phase = FocusPhase.FOCUS_RUNNING,
+                        remainingMs = focusState.preset.durationMs,
+                        totalPhaseMs = focusState.preset.durationMs,
+                        elapsedStudyMs = 0L,
+                        completedPomodoros = 0
+                    )
+                startFocusTicker()
+            } catch (e: Exception) {
+                error = e.message ?: "Could not start focus session"
+            } finally {
+                working = false
+            }
+        }
+    }
+
+    /** The labelled fallback for studying away from the phone. */
+    fun recordOfflineFocus() {
+        if (working) return
+        viewModelScope.launch {
+            working = true
+            error = ""
+            val beforeXp = playerXp()
+            try {
+                val payload = JSONObject().put("preset", focusState.preset.serverPreset)
+                if (focusState.selectedCourseId.isNotBlank()) payload.put("course_id", focusState.selectedCourseId)
+                val receipt = api.action("focus", payload)
+                state = api.call("bootstrap")
+                toast = "Offline session recorded"
+                maybeLevelUp(beforeXp, "focus", receipt.optInt("coins").toLong())
+            } catch (e: Exception) {
+                error = e.message ?: "Could not record focus session"
+            } finally {
+                working = false
+            }
+        }
     }
 
     fun pauseFocus() {
@@ -95,6 +141,8 @@ class QuestViewModel(
     }
 
     fun cancelFocus() {
+        val session = focusSessionId
+        focusSessionId = null
         focusTickerJob?.cancel()
         accumulatedPhaseMs = 0L
         activeSegmentStartMs = null
@@ -106,6 +154,22 @@ class QuestViewModel(
                 elapsedStudyMs = 0L,
                 completedPomodoros = 0
             )
+        // Reset releases the server-owned timer so the next block can start immediately.
+        if (session != null) {
+            working = true
+            viewModelScope.launch {
+                val cancelled =
+                    runCatching { api.action("focus/cancel", payload("sessionId" to session)) }.isSuccess
+                if (!cancelled && focusSessionId == null) {
+                    // Only a failed cancel needs the token back; a spent token would make the next
+                    // Start send a redundant request. A failed refresh must not restore it.
+                    focusSessionId = session
+                } else if (cancelled) {
+                    runCatching { state = api.call("bootstrap") }
+                }
+                working = false
+            }
+        }
     }
 
     fun skipBreak() {
@@ -160,9 +224,18 @@ class QuestViewModel(
             error = ""
             val beforeXp = playerXp()
             try {
-                val payload = JSONObject().put("preset", completedState.preset.serverPreset)
-                if (completedState.selectedCourseId.isNotBlank()) payload.put("course_id", completedState.selectedCourseId)
-                val receipt = api.action("focus", payload)
+                val payload = JSONObject()
+                val session = focusSessionId
+                val receipt =
+                    if (session != null) {
+                        payload.put("sessionId", session)
+                        api.action("focus/complete", payload)
+                    } else {
+                        payload.put("preset", completedState.preset.serverPreset)
+                        if (completedState.selectedCourseId.isNotBlank()) payload.put("course_id", completedState.selectedCourseId)
+                        api.action("focus", payload)
+                    }
+                focusSessionId = null
                 state = api.call("bootstrap")
                 toast = "Focus session recorded"
                 maybeLevelUp(beforeXp, "focus", receipt.optInt("coins").toLong())
@@ -369,6 +442,44 @@ class QuestViewModel(
                 state = api.call("bootstrap")
             } catch (e: Exception) {
                 error = if (recorded) "Turn saved. Sync arcade to refresh your wallet." else e.message ?: "Spin failed"
+            } finally {
+                working = false
+            }
+        }
+    }
+
+    fun claimDailyQuest() = execute("daily/claim", message = "Daily quest claimed · +20 XP", trackLevelUp = true)
+
+    fun gambleRaid(risk: Boolean) {
+        viewModelScope.launch {
+            if (working) return@launch
+            working = true
+            error = ""
+            try {
+                val receipt = api.action("casino/gamble", payload("risk" to risk))
+                lastDig = receipt
+                applyCasinoReceipt(receipt)
+                state = api.call("bootstrap")
+            } catch (e: Exception) {
+                error = e.message ?: "Could not settle the raid"
+            } finally {
+                working = false
+            }
+        }
+    }
+
+    fun buyArcade(item: String) {
+        viewModelScope.launch {
+            if (working) return@launch
+            working = true
+            error = ""
+            try {
+                val receipt = api.action("casino/buy", payload("item" to item))
+                applyCasinoReceipt(receipt)
+                state = api.call("bootstrap")
+                toast = if (item == "spins") "Five spins loaded" else "A shield is ready"
+            } catch (e: Exception) {
+                error = e.message ?: "Purchase failed"
             } finally {
                 working = false
             }

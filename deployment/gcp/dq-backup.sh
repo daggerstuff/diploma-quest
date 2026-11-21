@@ -35,6 +35,24 @@ exit 1
 
 mkdir -p "$BACKUP_DIR" "$STATE_DIR"
 
+# A deletion holds this lock from its COMMIT until the evidence files are gone, so a copy can
+# never capture half-deleted state. Skipping is success: the next timer run picks it up.
+command -v flock >/dev/null || fail "flock missing" "\"flock missing\""
+exec 9>"$STATE_DIR/backup.lock" || fail "cannot open backup lock" "\"cannot open backup lock\""
+# The timer may skip while a deletion owns the lock. The manual and pre-deploy paths
+# (do_deploy runs this script with a 300 s timeout) must never report a backup that did
+# not happen: they wait for the deletion, then fail closed so the deploy aborts.
+if [ "${DQ_BACKUP_SKIP_IF_LOCKED:-0}" = "1" ]; then
+  flock -n 9; lock_rc=$?
+  if [ "$lock_rc" -eq 1 ]; then
+    log "SKIP: a deletion holds the backup lock"
+    exit 0
+  fi
+else
+  flock -w "${DQ_BACKUP_LOCK_WAIT:-120}" 9; lock_rc=$?
+fi
+[ "$lock_rc" -eq 0 ] || fail "backup lock busy or unavailable (flock rc $lock_rc)" "\"backup lock busy or unavailable (flock rc $lock_rc)\""
+
 CP=$(docker exec deployment-api-1 node -e "
 const {DatabaseSync}=require('node:sqlite');
 const db=new DatabaseSync('/data/quest.sqlite');

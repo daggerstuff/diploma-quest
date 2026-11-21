@@ -14,6 +14,10 @@ services:
       PORT: "3000"
       DQ_DATA_DIR: /data
       DQ_SECURE_COOKIE: "1"
+      # The API is published on loopback only, so Caddy is the sole peer and its
+      # X-Forwarded-For (set from the observed connection, not the client) is
+      # the only way to rate limit per real client.
+      DQ_TRUST_PROXY: "1"
       STUDY_API_URL: ${STUDY_API_URL:-}
       STUDY_API_KEY: ${STUDY_API_KEY:-}
       STUDY_MODEL: ${STUDY_MODEL:-gemini-2.5-flash}

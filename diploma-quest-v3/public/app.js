@@ -5,9 +5,16 @@ const EMOJI_TO_KEY={'🦊':'fox','🐉':'dragon','🐈':'cat','🦄':'unicorn','
 const avatarSvg=em=>icon(AVATARS[EMOJI_TO_KEY[em]]||'fox');
 const app=document.querySelector('#app'),overlay=document.querySelector('#overlay');
 let model=null,screen='dashboard',worldIndex=0,selectedCourse=null,authMode='login',introPage=0,introReplay=false,pickAvatar=false,pickedAvatar='🦊',focusPreset='classic';
+// The timed focus session lives in sessionStorage so a reload can still finish it; the server
+// still owns the clock and the payout.
+let focusSession=loadFocusSession(),focusTicker=null,arcadeBusy=false,arcadeLastLabel='Pull the lever when you are ready.',arcadeSound=loadArcadeSound(),arcadeDrag=null,arcadeAudio=null;
+let arcadeLastReels=['bag','bag','bag'];
+function loadArcadeSound(){try{return localStorage.getItem('dq_arcade_sound')!=='off'}catch{return true}}
+function loadFocusSession(){try{const raw=sessionStorage.getItem('dq_focus');return raw?JSON.parse(raw):null}catch{return null}}
+function saveFocusSession(session){focusSession=session;try{if(session)sessionStorage.setItem('dq_focus',JSON.stringify(session));else sessionStorage.removeItem('dq_focus')}catch{}}
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const groups=[{name:'The Wordsmith Citadel',subtitle:'English',tint:'#3d2969',codes:['EL001','EL002','EL003','EL004']},{name:'The Number Forge',subtitle:'Mathematics',tint:'#574125',codes:['MT001','MT002','MT003','MT004']},{name:'The Discovery Wilds',subtitle:'Science',tint:'#17584e',codes:['SN001','SN002','SN003','SN006']},{name:'The History Archives',subtitle:'Social Science',tint:'#584029',codes:['SS005','SS004','SS006','SS001','SS003']},{name:'The Skill Trials',subtitle:'Required electives',tint:'#593744',codes:['HS002','CT001','FTXXX','FTXXX-19','FTXXX-20']},{name:'The Horizon Isles',subtitle:'General Education',tint:'#244764',codes:['EL008','HU001','AH001','PS001','SP001','CO001']},{name:'The Wildcard Realm',subtitle:'Additional electives',tint:'#4b345e',codes:['ELEC']}];
-const icons={dashboard:'dashboard',quests:'quests',map:'map',shop:'shop',import:'import',profile:'users',master:'master',users:'users'};
+const icons={dashboard:'dashboard',quests:'quests',arcade:'sparkle',map:'map',shop:'shop',import:'import',profile:'users',master:'master',users:'users'};
 function notify(message){document.querySelector('.toast')?.remove();const n=document.createElement('div');n.className='toast';n.setAttribute('role','status');n.setAttribute('aria-live','polite');n.textContent=message;document.body.append(n);setTimeout(()=>n.remove(),4000)}
 let popupFocus=null;
 function popupButtons(dialog){return [...dialog.querySelectorAll('button:not([disabled]),[href],input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])')].filter(el=>el.getClientRects().length&&el.tabIndex>=0)}
@@ -56,6 +63,7 @@ const FOCUS_PRESETS={sprint:{label:'15m Sprint',minutes:15},classic:{label:'25m 
 const PAGE_SCENES={
  dashboard:{title:'Command Center',eyebrow:'YOUR ADVENTURE',hint:'Welcome back! Your next study session is waiting.',visual:'library'},
  quests:{title:'Quest Board',eyebrow:'TODAY\'S ADVENTURE',hint:'One focused session is plenty. Begin when you are ready.',visual:'focus'},
+ arcade:{title:'Ellie\'s Arcade',eyebrow:'THE LIT VALLEY',hint:'Play money only. The machine pays arcade coins; study coins stay in the vault.',visual:'treasure'},
  map:{title:'Chapter Map',eyebrow:'EXPLORE YOUR WORLDS',hint:'Choose a world and find your next chapter.',visual:'world'},
  shop:{title:'Reward Vault',eyebrow:'TREASURE & CELEBRATIONS',hint:'Celebrate the progress you have actually earned.',visual:'treasure'},
  import:{title:'Records & Evidence',eyebrow:'USCI EVIDENCE LAB',hint:'Track your school evidence here. Official records stay with USCI.',visual:'records'},
@@ -69,7 +77,8 @@ function top(){
     <div class="dq-player">${p?`<span class="dq-avatar" aria-label="Your hero portrait">${avatarSvg(p.avatar)}</span><span>${esc(p.name)}</span>`:'<span>Awaiting an adventurer</span>'}</div>
     <span class="dq-level">✦ ${p?`Level ${p.level} · ${esc(p.rank)}`:'The Next Chapter'} ✦</span>
     <div class="dq-hud-actions">
-      <span class="tag">${icon('coin')} ${p?.coins??0} coins</span>
+      <span class="tag" title="Study coins redeem in the Reward Vault">${icon('coin')} ${p?.studyCoins??0} study</span>
+      <span class="tag" title="Arcade coins are play money">${icon('sparkle')} ${p?.arcadeCoins??0} arcade</span>
       <button class="dq-hud-settings" type="button" data-nav="profile" aria-label="Profile and settings" title="Profile and settings">${icon('master')}</button>
     </div>
   </div>`;
@@ -106,6 +115,7 @@ function commandCenterScene(p) {
 function sceneHeader(){
  const current=PAGE_SCENES[screen]||PAGE_SCENES.dashboard;
  if(screen==='dashboard'&&model.player)return commandCenterScene(model.player);
+ if(screen==='arcade')return '';
  const hints=availableEllieHints();
  const mood=({quests:'guide',map:'thinking',shop:'encourage',import:'thinking',profile:'welcome',master:'guide',users:'thinking'})[screen]||'welcome';
  return `<section class="dq-scene dq-scene-${current.visual}" aria-label="${esc(current.title)}">
@@ -118,8 +128,8 @@ function sceneHeader(){
  </section>`;
 }
 function shell(content){
- const tabs=[['dashboard','Command Center'],['quests','Quest Board'],['map','Chapter Map'],['shop','Reward Vault'],['import','Records & Evidence'],['profile','Profile & Settings'],['master','Game Master'],['users','Registered Users']];
- const allowed=t=>model.user?.role==='master'||!['master','users'].includes(t[0]);
+ const tabs=[['dashboard','Command Center'],['quests','Quest Board'],['arcade','Arcade'],['map','Chapter Map'],['shop','Reward Vault'],['import','Records & Evidence'],['profile','Profile & Settings'],['master','Game Master'],['users','Registered Users']];
+ const allowed=t=>t[0]==='arcade'?model.user?.role==='player':model.user?.role==='master'||!['master','users'].includes(t[0]);
  app.innerHTML=`<div class="shell dq-adventure">
    <aside class="sidebar">
      <div class="dq-brand-crest">${icon('scroll')}<span class="dq-brand-title">DIPLOMA<br>QUEST</span><small>THE NEXT CHAPTER</small></div>
@@ -157,7 +167,7 @@ function dashboard(){
  <div class="dq-progress-measure"><strong>${step} / 300 XP</strong><small>Next level</small></div>
  <div class="dq-progress-total">${icon('quests')} <strong>${xp.toLocaleString('en-US')}</strong> total XP</div>`;
  const recentContent=recent.length?recent.map(a=>`<div class="dq-activity-entry"><div class="dq-activity-mark">${icon(a.kind==='focus'?'quests':a.kind==='module'?'scroll':a.kind==='weekly'?'shop':'star')}</div><div><strong>${esc(a.kind==='focus'?'Study session':a.kind==='module'?'Companion module':a.kind==='weekly'?'Mystery vault':'Study progress')}</strong><span>${esc(a.ref||'Recorded activity')}</span></div><span class="dq-activity-check" aria-label="Recorded">✓</span></div>`).join(''):'<p class="dq-empty-history">Your completed study sessions and chapters will appear here.</p>';
- const rewardContent=`<div class="dq-treasure-summary"><div class="dq-coin-total">${icon('coin')}<strong>${p.coins}</strong> <span>coins</span></div><div class="dq-treasure-picture" aria-hidden="true"></div></div>
+ const rewardContent=`<div class="dq-treasure-summary"><div class="dq-coin-total">${icon('coin')}<strong>${p.studyCoins}</strong> <span>study coins</span></div><div class="dq-coin-total">${icon('sparkle')}<strong>${p.arcadeCoins}</strong> <span>arcade coins</span></div><div class="dq-treasure-picture" aria-hidden="true"></div></div>
  <div class="dq-fund-status">Current week: <span class="dq-status ${p.regularFunded?'is-funded':'is-unfunded'}">${p.regularFunded?'Funded':'Not funded'}</span></div>`;
  return `<div class="dq-command-panels">
  ${rpgPanel({title:'Your Progress',iconName:'trophy',variant:'dq-progress-panel',content:progressContent,footer:'<button class="dq-text-action" data-nav="profile">View your profile →</button>'})}
@@ -210,13 +220,14 @@ function quests(){
   return `<div class="quest-quiet">
     <div class="quest-welcome"><div><span class="eyebrow">YOUR NEXT STEP</span><h2>A little progress today is enough.</h2><p>Choose a real lesson from your school portal. When you've finished studying, record your session here.</p></div><div class="quest-sigil">${icon('elliehero')}</div></div>
     ${!p.regularFunded?'<div class="notice warnNotice"><b>This week is not funded yet.</b> XP still counts, but coins will be zero until the Game Master funds the week.</div>':''}
+    ${dailyQuestCard()}
     <section class="quest-main panel">
       <span class="eyebrow">TODAY'S QUEST</span>
       <h2>One focused study session</h2>
       <p>Recall what you know, learn something new, practice, then correct what you missed.</p>
       <div class="row" style="justify-content:center">${Object.entries(FOCUS_PRESETS).map(([key,p])=>`<button class="btn small ${focusPreset===key?'primary':''}" data-focus-preset="${key}">${p.label}</button>`).join('')}</div>
-      <div class="quest-main-foot"><button class="btn primary" data-action="focus" ${studied>=2?'disabled':''}>I've completed my ${preset.minutes}-minute study session</button><span class="pill">${studied}/2 rewarded sessions today</span><span class="pill">${streak.current||0}-day streak${streak.best?` · best ${streak.best}`:''}</span></div>
-      <p class="quest-assurance">Only mark this after you actually study. Study time is self-reported.</p>
+      <div class="quest-main-foot">${focusSession?`<span class="pill" data-focus-countdown>${focusRemainingLabel()}</span><button class="btn primary" data-focus-finish ${focusRemaining()>0?'disabled':''}>Finish ${esc(FOCUS_PRESETS[focusSession.preset]?.label||'timed')} session</button>`:`<button class="btn primary" data-focus-start ${studied>=2?'disabled':''}>Start ${preset.minutes}-minute timer</button>`}<button class="btn small" data-action="focus" ${studied>=2?'disabled':''}>Record an offline session</button><span class="pill">${studied}/2 rewarded sessions today</span><span class="pill${streak.streakAtRisk?' warn':''}">${streak.current||0}-day streak${streak.best?` · best ${streak.best}`:''}${streak.streakAtRisk?' · at risk':''}</span></div>
+      <p class="quest-assurance">The timer is checked against the server clock. Record an offline session only when you studied away from this device.</p>
     </section>
     ${(model.reviewQueue||[]).length?`<section class="panel quest-review"><span class="eyebrow">SPACED REVIEW</span><h3>${model.reviewQueue.length} module${model.reviewQueue.length===1?'':'s'} due</h3><p class="muted small">A short review after seven days keeps it in memory. Reviews pay +15 XP.</p>${model.reviewQueue.slice(0,3).map(q=>`<div class="row between"><span>${esc(q.course_id)} · ${esc(q.name)} <span class="muted small">${q.days_since}d</span></span><button class="btn small" data-module="${q.course_id}:${q.index}">Review</button></div>`).join('')}</section>`:''}
     <section class="quest-next" aria-label="Other things to explore">
@@ -225,6 +236,13 @@ function quests(){
     </section>
   </div>`;
 }
+function dailyQuestCard(){
+  const q=model.dailyQuest;if(!q)return '';
+  const pct=Math.round(Math.min(1,q.progress/q.target)*100);
+  return `<section class="panel quest-daily" aria-labelledby="dq-daily-title"><div class="row between"><div><span class="eyebrow">DAILY QUEST</span><h3 id="dq-daily-title">${esc(q.label)}</h3><p class="muted small">A fresh objective every day. 20 XP and no coins, so it never touches the weekly budget.</p></div><span class="pill ${q.claimed?'good':''}">${q.claimed?'✓ Claimed':'+20 XP'}</span></div><div class="progress" role="progressbar" aria-label="Daily quest progress" aria-valuemin="0" aria-valuemax="${q.target}" aria-valuenow="${q.progress}"><i style="width:${pct}%"></i></div><div class="row between"><span class="pill">${q.progress}/${q.target}</span>${q.claimed?'<span class="muted small">Come back tomorrow for a new one.</span>':`<button class="btn primary small" data-daily-claim ${q.progress<q.target?'disabled':''}>Claim +20 XP</button>`}</div></section>`;
+}
+function focusRemaining(){return focusSession?Math.max(0,Math.ceil((Date.parse(focusSession.endsAt)-Date.now())/1000)):0}
+function focusRemainingLabel(){const left=focusRemaining();if(!left)return 'Ready to finish';const m=Math.floor(left/60),s=left%60;return `${m}:${String(s).padStart(2,'0')} left`}
 function moduleState(courseId,index){return model.modules?.[`${courseId}::${index}`]||null}
 function moduleUi(courseId,index){const state=moduleState(courseId,index);if(!state)return {badge:'Available',badgeClass:'',button:'Mark practiced · +40 XP',disabled:false};if(state.state==='mastered')return {badge:'★ Mastered',badgeClass:'good',button:'Mastered',disabled:true};const due=(state.daysSince??0)>=7;return {badge:due?'Review due':state.state==='reviewed'?'✓ Reviewed':'✓ Practiced',badgeClass:due?'warn':'good',button:due?'Review · +15 XP':`Practiced ${state.daysSince??0}d ago`,disabled:!due}}
 function chapterMap(){if(!model.player)return '<div class="notice">A player must register first.</div>';if(selectedCourse){const c=model.curriculum.find(c=>c.id===selectedCourse);if(!c){selectedCourse=null;return chapterMap()}return `<button class="btn small" data-world="${worldIndex}">← Return to World</button><div class="panel hero" style="margin:17px 0"><div class="eyebrow">${esc(c.code)} / ${c.credits} CREDITS</div><h2>${esc(c.name)}</h2><p class="muted">${model.player.verified.includes(c.id)?'✓ Course completion evidence manually reviewed':'Official completion not yet reviewed'}</p><div class="pill">${c.modules.filter((_,i)=>moduleState(c.id,i)).length} / ${c.modules.length} companion modules practiced</div></div>${c.modules.length?c.modules.map((m,i)=>{const ui=moduleUi(c.id,i);return `<section class="module"><div class="row between"><h4>${i+1}. ${esc(m.name)}</h4><span class="pill ${ui.badgeClass}">${ui.badge}</span></div><p class="muted small">${esc(m.learn)}</p><p><b>Mastery goal:</b> ${esc(m.mastery)}</p><button class="btn small ${ui.disabled?'':'mint'}" data-module="${c.id}:${i}" ${ui.disabled?'disabled':''}>${ui.button}</button></section>`}).join(''):'<div class="notice">Placeholder elective allocation. Actual selected elective course(s) will be mapped from her portal records.</div>'}`}
@@ -245,7 +263,7 @@ return `<div class="dq-overworld" aria-label="Choose one of seven adventure worl
  </div>
  <div class="notice dq-world-note">Some elective allocations remain placeholders until actual USCI school records are available. Reviewed entries here are manually inspected evidence, not independently authenticated grades.</div>`}
 
-function shop(){const p=model.player;if(!p)return '<div class="notice">Create a player first.</div>';return `<div class="panel hero dq-vault-hero"><div class="dq-vault-illustration" role="img" aria-label="An ornate purple-and-gold treasure chest"></div><div class="row between"><div><div class="eyebrow">REWARD TREASURY</div><h2>${icon('coin')} ${p.coins} coins available</h2><p>4 coins = $1. Coins carry forward; they can only be awarded from funded allocations.</p></div><div><p class="muted small">Milestone reserve</p><h3>${fmt(p.milestoneReserveCents)}</h3></div></div></div>${birthdayWishPanel()}<div class="section">Reward Shop</div><div class="loot">${model.rewards.map(r=>`<section class="panel dq-loot-card"><div class="dq-loot-icon">${icon({treat:'coin',shopping:'shop',food:'shop',special:'star',saving:'coin'}[r.id]||'coin')}</div><h3>${r.name}</h3><p class="muted">Worth ${fmt(r.coins*25)} in treats, shopping or experiences.</p><div class="row between"><span class="coin">${r.coins} coins</span><button class="btn primary small" data-reward="${r.id}" ${p.coins<r.coins?'disabled':''}>Redeem</button></div></section>`).join('')}</div><div class="section">Milestone Celebrations</div><div class="panel">${model.milestones.map(m=>{const eligible=m.credits?p.credits>=m.credits:p.verified.length>=m.courses;return `<div class="record row between"><div><b>${icon('trophy')} ${esc(m.name)}</b><br><span class="muted small">${fmt(m.cents)} · ${eligible?'Unlocked':'Locked'} · pool ${fmt(p.milestoneReserveCents)}</span></div>${model.user.role==='master'?`<button class="btn small" data-milestone="${m.id}" ${!eligible||p.milestoneReserveCents<m.cents?'disabled':''}>Award</button>`:''}</div>`}).join('')}</div><div class="section">Recent Redemptions</div><div class="panel">${model.claims?.length?model.claims.map(c=>`<div class="record row between"><span>${esc(c.reward_id==='birthday-wish-2026'?'Birthday wish voucher':c.reward_id)} · ${c.reward_id==='birthday-wish-2026'?'Your choice':fmt(c.amount_cents)}<br><span class="muted small">${esc(c.created.slice(0,10))}</span></span><span class="pill ${c.fulfilled?'good':'warn'}">${c.fulfilled?'Delivered':'Owed'}</span>${model.user.role==='master'&&!c.fulfilled?`<button class="btn small" data-fulfill="${c.id}">Mark delivered</button>`:''}</div>`).join(''):'<p class="muted">No reward redemptions yet.</p>'}</div>`}
+function shop(){const p=model.player;if(!p)return '<div class="notice">Create a player first.</div>';return `<div class="panel hero dq-vault-hero"><div class="dq-vault-illustration" role="img" aria-label="An ornate purple-and-gold treasure chest"></div><div class="row between"><div><div class="eyebrow">REWARD TREASURY</div><h2>${icon('coin')} ${p.studyCoins} study coins</h2><p>4 study coins = $1. Study coins come from funded weekly allocations and carry forward. <b>${p.arcadeCoins} arcade coins</b> are play money from Ellie's Arcade and never redeem here.</p></div><div><p class="muted small">Milestone reserve</p><h3>${fmt(p.milestoneReserveCents)}</h3></div></div></div>${birthdayWishPanel()}<div class="section">Reward Shop</div><div class="loot">${model.rewards.map(r=>`<section class="panel dq-loot-card"><div class="dq-loot-icon">${icon({treat:'coin',shopping:'shop',food:'shop',special:'star',saving:'coin'}[r.id]||'coin')}</div><h3>${r.name}</h3><p class="muted">Worth ${fmt(r.coins*25)} in treats, shopping or experiences.</p><div class="row between"><span class="coin">${r.coins} coins</span><button class="btn primary small" data-reward="${r.id}" ${p.studyCoins<r.coins?'disabled':''}>Redeem</button></div></section>`).join('')}</div><div class="section">Milestone Celebrations</div><div class="panel">${model.milestones.map(m=>{const eligible=m.credits?p.credits>=m.credits:p.verified.length>=m.courses;return `<div class="record row between"><div><b>${icon('trophy')} ${esc(m.name)}</b><br><span class="muted small">${fmt(m.cents)} · ${eligible?'Unlocked':'Locked'} · pool ${fmt(p.milestoneReserveCents)}</span></div>${model.user.role==='master'?`<button class="btn small" data-milestone="${m.id}" ${!eligible||p.milestoneReserveCents<m.cents?'disabled':''}>Award</button>`:''}</div>`}).join('')}</div><div class="section">Recent Redemptions</div><div class="panel">${model.claims?.length?model.claims.map(c=>`<div class="record row between"><span>${esc(c.reward_id==='birthday-wish-2026'?'Birthday wish voucher':c.reward_id)} · ${c.reward_id==='birthday-wish-2026'?'Your choice':fmt(c.amount_cents)}<br><span class="muted small">${esc(c.created.slice(0,10))}</span></span><span class="pill ${c.fulfilled?'good':'warn'}">${c.fulfilled?'Delivered':'Owed'}</span>${model.user.role==='master'&&!c.fulfilled?`<button class="btn small" data-fulfill="${c.id}">Mark delivered</button>`:''}</div>`).join(''):'<p class="muted">No reward redemptions yet.</p>'}</div>`}
 function imports(){const p=model.player;if(!p)return '<div class="notice">Create a player first.</div>';return `<div class="notice warnNotice"><b>No live USCI connection yet.</b> Portal exports are staged as claims until school evidence is attached and inspected by the Game Master. Even accepted records mean manual review, not independent school authentication. Do not enter USCI passwords here.</div><div class="grid"><section class="panel span6"><h2>Import from CSV</h2><p class="muted small">Expected columns: <code>course_code,status,grade</code>. Unknown courses remain unmatched. No CSV record alone unlocks credits.</p><form data-form="csv"><label class="field">Paste a USCI-format CSV<textarea name="csv" placeholder="course_code,status,grade&#10;HS002,completed,91%"></textarea></label><button class="btn primary" type="submit">Preview and stage metadata</button></form><div id="csv-result"></div></section><section class="panel span6"><h2>Attach school evidence</h2><form data-form="evidence"><label class="field">Course<select name="course_id">${model.curriculum.map(c=>`<option value="${c.id}">${esc(c.code)} · ${esc(c.name)}</option>`).join('')}</select></label><div class="formgrid"><label class="field">Status<select name="status"><option value="completed">Completed</option><option value="in_progress">In progress</option></select></label><label class="field">Grade (optional)<input name="grade" maxlength="60"></label></div><label class="field">Original portal screenshot/export (PNG, JPG, PDF, max 5MB)<input type="file" name="file" accept=".png,.jpg,.jpeg,.pdf"></label><button class="btn primary" type="submit">Submit for review</button></form></section><section class="panel span12"><h2>Verification inbox</h2>${model.evidence.length?model.evidence.map(e=>`<div class="record row between"><div><b>${esc(e.course_id)}</b> <span class="pill ${e.state==='accepted'?'good':e.state==='rejected'?'bad':'warn'}">${esc(e.state)}</span><br><span class="muted small">${esc(e.status)} · ${esc(e.grade||'grade not provided')} · ${esc(e.source)} ${e.filename?'· Original file attached':'· Metadata only'}</span></div>${model.user.role==='master'&&e.state==='pending'?`<div class="row">${e.filename?`<a class="btn small" href="/api/evidence/${e.id}/file">Inspect proof</a>`:''}<button class="btn mint small" data-review="${e.id}:accept" ${e.status!=='completed'||!e.filename?'disabled':''}>Accept after inspection</button><button class="btn danger small" data-review="${e.id}:reject">Reject</button></div>`:''}</div>`).join(''):'<p class="muted">No imported progress yet. Her first portal evidence can go here.</p>'}</section></div>`}
 function master(){if(model.user.role!=='master')return '<div class="notice">Game Master only.</div>';const p=model.player;return `<div class="grid">${p&&!p.regularFunded?'<div class="notice warnNotice span12"><b>This week is not funded yet.</b> The player earns XP but no coins until you record the weekly funding.</div>':''}<section class="panel span6"><h2>Player account status</h2><button class="btn small" data-event-preview>Preview birthday event</button><p class="muted">Check whether the invitation was used and whether the first-time introduction is complete. Only Game Masters can read this.</p><button class="btn" data-account-status>Check player status</button><div id="account-status" role="status" aria-live="polite"></div></section><section class="panel span6"><h2>Invite the player</h2><p class="muted">Create a 72-hour single-use registration code. Only someone you share it with can register the player account.</p><button class="btn primary" data-action="invite">Generate invitation</button><div id="invite-result"></div></section><section class="panel span6"><h2>Weekly funding</h2><p>$25 / week: $15 regular, $7.50 milestones, $2.50 surprises.</p><p class="muted">Funding is bookkeeping. No payment is processed.</p><button class="btn mint" data-action="fund" ${!p||p.regularFunded?'disabled':''}>${p?.regularFunded?'✓ Current week funded':'Record $25 funding'}</button></section><section class="panel span6"><h2>Character profile</h2>${p?`<form data-form="profile"><label class="field">Display name<input name="name" maxlength="30" value="${esc(p.name)}"></label><label class="field">Avatar<select name="avatar">${['🦊','🐉','🐈','🦄','🦉','🐼','🐺','🦋','🐘'].map(a=>`<option value="${a}" ${p.avatar===a?'selected':''}>${esc(AVATARS[EMOJI_TO_KEY[a]])} ${a}</option>`).join('')}</select></label><button class="btn" type="submit">Save avatar</button></form>`:'<p class="muted">Invite the player first.</p>'}</section><section class="panel span6"><h2>Verification boundaries</h2><p>Only Game Master can accept school evidence, award milestones, and mark rewards delivered.</p><p class="muted small">Academic records are stored locally on this server with password-based login and private file access. For public hosting, add HTTPS, managed backups, rate limits, and database migration before inviting outside users.</p></section><section class="panel span12"><h2>Auditable ledger</h2><div class="tablewrap"><table><thead><tr><th>Date</th><th>Kind</th><th>Coins</th><th>Amount</th><th>Detail</th></tr></thead><tbody>${model.ledger?.length?model.ledger.map(e=>`<tr><td>${esc(e.created.slice(0,10))}</td><td>${esc(e.kind)}</td><td>${e.coins}</td><td>${fmt(e.amount_cents)}</td><td>${esc(e.detail)}</td></tr>`).join(''):'<tr><td colspan="5">No ledger entries yet</td></tr>'}</tbody></table></div></section></div>`}
 let usersCache=null;
@@ -267,9 +285,139 @@ function renderAvatarPicker(){
   </main>`;
 }
 
+const ARCADE_SYMBOLS={bag:{icon:'shop',label:'Pouch'},stack:{icon:'coin',label:'Coins'},attack:{icon:'hammer',label:'Hammer'},raid:{icon:'scroll2',label:'Raid'},shield:{icon:'shield',label:'Shield'},energy:{icon:'sparkle',label:'Energy'}};
+function arcadeSymbol(name){const s=ARCADE_SYMBOLS[name]||{icon:'star',label:name};return `<span class="dq-reel-symbol" data-symbol="${esc(name)}">${icon(s.icon)}<span class="dq-sr">${esc(s.label)}</span></span>`}
+function sleep(ms){return new Promise(r=>setTimeout(r,ms))}
+function arcadeCue(kind){
+  if(navigator.vibrate)navigator.vibrate(kind==='jackpot'?[18,30,18,30,60]:kind==='stop'?10:16);
+  if(!arcadeSound)return;
+  try{arcadeAudio=arcadeAudio||new (window.AudioContext||window.webkitAudioContext)();const ctx=arcadeAudio,osc=ctx.createOscillator(),gain=ctx.createGain();osc.type='square';osc.frequency.value={lever:180,stop:420,payout:660,jackpot:880,hit:110,blocked:520,raided:90,energy:760,shield:600}[kind]||300;osc.connect(gain).connect(ctx.destination);const t=ctx.currentTime;gain.gain.setValueAtTime(.04,t);gain.gain.exponentialRampToValueAtTime(.0001,t+.13);osc.start(t);osc.stop(t+.14)}catch{}
+}
+async function animateReels(reels,symbols){
+  const names=Object.keys(ARCADE_SYMBOLS),near=symbols[0]===symbols[1],stops=[1600,1900,2200],start=performance.now();
+  for(let i=0;i<reels.length;i++){
+    const el=reels[i];el.classList.remove('is-stopped');el.classList.add('is-spinning');
+    const timer=setInterval(()=>{el.innerHTML=arcadeSymbol(names[Math.floor(Math.random()*names.length)])},70);
+    const target=stops[i]+(i===2&&near?450:0);
+    await sleep(Math.max(0,target-(performance.now()-start)));
+    clearInterval(timer);el.innerHTML=arcadeSymbol(symbols[i]);el.classList.remove('is-spinning');el.classList.add('is-stopped');
+    arcadeCue('stop');
+  }
+  await sleep(300);
+}
+function coinBurst(amount){
+  const stage=document.querySelector('[data-arcade]');if(!stage)return;
+  const burst=document.createElement('div');burst.className='dq-coin-burst';burst.setAttribute('aria-hidden','true');
+  for(let i=0;i<8;i++){const c=document.createElement('span');c.textContent='✦';c.style.setProperty('--i',i);burst.append(c)}
+  const label=document.createElement('strong');label.textContent='+'+amount;burst.append(label);
+  stage.append(burst);setTimeout(()=>burst.remove(),1200);
+}
+function presentSpin(r){
+  const stage=document.querySelector('[data-arcade]');if(!stage)return;
+  const flags=[];if(r.jackpot)flags.push('is-jackpot');if(r.result.attack)flags.push('is-hit');if(r.result.counter?.blocked)flags.push('is-blocked');else if(r.result.counter)flags.push('is-raided');
+  if(r.result.coins>0)coinBurst(r.result.coins);
+  arcadeCue(r.jackpot?'jackpot':r.result.kind==='energy'?'energy':r.result.kind==='shield'?'shield':r.result.coins>0?'payout':r.result.kind);
+  if(!flags.length)return;stage.classList.add(...flags);setTimeout(()=>stage.classList.remove(...flags),1400);
+}
+// Casino receipts carry the wallet, so a failed bootstrap can still show the paid-out balance.
+function adoptCasino(receipt){
+  if(!receipt?.casino)return;
+  model.casino=receipt.casino;
+  const wallet=receipt.casino.wallet;
+  if(wallet&&model.player){model.player.studyCoins=wallet.studyCoins;model.player.arcadeCoins=wallet.arcadeCoins;model.player.coins=wallet.coins}
+}
+async function arcadeSpin(){
+  if(arcadeBusy)return;arcadeBusy=true;
+  const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches,stage=document.querySelector('[data-arcade]'),reels=[...document.querySelectorAll('[data-reel]')];
+  if(!reduce&&stage){stage.classList.add('is-spinning');reels.forEach(r=>r.classList.add('is-spinning'))}
+  arcadeCue('lever');
+  let result;
+  try{result=await api('casino/spin',{})}catch(e){arcadeBusy=false;if(stage)stage.classList.remove('is-spinning');reels.forEach(r=>r.classList.remove('is-spinning'));notify(e.message);return}
+  if(!reduce&&reels.length)await animateReels(reels,result.reels);
+  arcadeLastReels=result.reels.slice();adoptCasino(result);arcadeLastLabel=result.result.label;
+  // The server already paid for this spin; if bootstrap fails, render the receipt we hold.
+  try{await refresh()}catch(e){notify(e.message);if(stage)stage.classList.remove('is-spinning');reels.forEach(r=>r.classList.remove('is-spinning'));render()}
+  finally{arcadeBusy=false}
+  if(stage)requestAnimationFrame(()=>presentSpin(result));
+}
+async function arcadeDig(hole){
+  if(arcadeBusy)return;arcadeBusy=true;
+  try{const r=await api('casino/dig',{hole});adoptCasino(r);arcadeLastLabel=r.trap?'A trap sprung — the raid is over.':r.done?`Final dig +${r.loot}. Bank it or risk it.`:`Dug up ${r.loot} arcade coins.`;try{await refresh()}catch(e){notify(e.message);render()}arcadeCue(r.trap?'hit':r.loot?'payout':'stop')}
+  catch(e){notify(e.message)}finally{arcadeBusy=false}
+}
+async function arcadeGamble(risk){
+  if(arcadeBusy)return;arcadeBusy=true;
+  try{const r=await api('casino/gamble',{risk});adoptCasino(r);arcadeLastLabel=risk?(r.won?`Doubled it! +${r.payout} arcade coins.`:'The rival took the whole pile.'):`Banked +${r.payout} arcade coins.`;try{await refresh()}catch(e){notify(e.message);render()}arcadeCue(risk?(r.won?'jackpot':'raided'):'payout')}
+  catch(e){notify(e.message)}finally{arcadeBusy=false}
+}
+async function arcadeBuy(item){
+  if(arcadeBusy)return;arcadeBusy=true;
+  try{const r=await api('casino/buy',{item});adoptCasino(r);arcadeLastLabel=item==='spins'?'Five spins loaded.':'A shield is ready.';try{await refresh();notify(arcadeLastLabel)}catch(e){notify(arcadeLastLabel+' Sync failed: '+e.message);render()}}
+  catch(e){notify(e.message)}finally{arcadeBusy=false}
+}
+async function startFocus(){
+  try{const r=await api('focus/start',{preset:focusPreset});saveFocusSession(r);render();notify(`Timer started — ${r.minutes} minutes on the server clock.`)}
+  catch(e){notify(e.message)}
+}
+async function completeFocus(){
+  if(!focusSession)return;
+  try{const r=await api('focus/complete',{sessionId:focusSession.sessionId});saveFocusSession(null);await refresh();popup('Timed session complete!',`<p>+${r.xp} XP · +${r.coins} study coins</p>`,'quests')}
+  catch(e){notify(e.message)}
+}
+function startFocusTicker(){
+  clearInterval(focusTicker);focusTicker=null;
+  if(screen!=='quests'||!focusSession)return;
+  focusTicker=setInterval(()=>{
+    const el=document.querySelector('[data-focus-countdown]');if(!el)return;
+    el.textContent=focusRemainingLabel();
+    const finish=document.querySelector('[data-focus-finish]');if(finish)finish.disabled=focusRemaining()>0;
+  },1000);
+}
+function arcade(){
+  const p=model.player;if(!p)return '<div class="notice">Create a player first.</div>';
+  const c=model.casino||{spins:0,spinsCap:50,shields:0,room:0,roomCap:60,rivalName:'The valley',rivalHp:0,rivalMaxHp:1,rivalTier:0,rivalVault:0,raid:null,collection:{cycles:0,cleared:0,perTier:[]}};
+  const raid=c.raid;
+  const badges=(c.collection?.perTier||[]).map(t=>`<span class="dq-camp-badge ${t.cleared>=t.total?'is-cleared':''}" title="Tier ${t.tier}: ${t.cleared} of ${t.total} camps cleared">${icon('trophy')}<small>${t.cleared}/${t.total}</small></span>`).join('');
+  const emptySpots='<div class="dq-dig-spots" aria-hidden="true">'+[0,1,2,3].map(()=>'<span class="dq-dig-spot">?</span>').join('')+'</div>';
+  const dugSpots=raid?'<div class="dq-dig-spots">'+raid.holes.map((h,i)=>`<button class="dq-dig-spot ${h.dug?'is-dug':''}" data-dig="${i}" ${h.dug||raid.digs>=3?'disabled':''} aria-label="Dig spot ${i+1}${h.dug?' already dug':''}">${h.dug?(h.loot==null?'Dug':'+'+h.loot):'?'}</button>`).join('')+'</div>':'';
+  const gamblePanel=raid&&raid.gambleAvailable?`<div class="dq-gamble"><span>Final loot: <b>${raid.bank}</b></span><button class="btn small" data-gamble="bank">Bank ${raid.bank}</button><button class="btn gold small" data-gamble="risk">Risk it for double</button></div>`:'';
+  const raidMarkup=raid?`<p class="muted small">Three digs. One spot is trapped — dig carefully.</p>${dugSpots}${gamblePanel}`:`<p class="muted small">Spin a raid symbol to open the dig map.</p>${emptySpots}`;
+  return `<div class="dq-arcade ${arcadeSound?'sound-on':'sound-off'}" data-arcade>
+    <div class="dq-arcade-world" aria-hidden="true"><div class="dq-arcade-sky"></div><div class="dq-arcade-far"></div><div class="dq-arcade-near"></div><div class="dq-arcade-fog"></div>${Array.from({length:10},(_,i)=>`<span class="dq-firefly" style="--i:${i}"></span>`).join('')}</div>
+    <div class="dq-arcade-hud" role="group" aria-label="Arcade status">
+      <div class="dq-arcade-stat">${icon('quests')}<strong>${c.spins}</strong><span>spins${c.nextSpinInSec?` · next in ${Math.floor(c.nextSpinInSec/60)}:${String(c.nextSpinInSec%60).padStart(2,'0')}`:''}</span></div>
+      <div class="dq-arcade-stat">${icon('shield')}<strong>${c.shields}</strong><span>shields</span></div>
+      <div class="dq-arcade-stat">${icon('coin')}<strong>${c.room}</strong><span>weekly room of ${c.roomCap}</span></div>
+      <div class="dq-arcade-stat dq-arcade-rival">${icon('hammer')}<strong>${esc(c.rivalName)}</strong><span>${c.rivalHp}/${c.rivalMaxHp} HP · tier ${c.rivalTier+1} · vault ${c.rivalVault}</span></div>
+      <div class="dq-arcade-tools"><button class="btn small" data-buy="spins" ${p.arcadeCoins<20?'disabled':''}>+5 spins · 20 arcade</button><button class="btn small" data-buy="shield" ${p.arcadeCoins<30?'disabled':''}>+1 shield · 30 arcade</button><button class="btn small" data-arcade-sound aria-pressed="${arcadeSound}">${arcadeSound?'Sound on':'Sound off'}</button></div>
+    </div>
+    <div class="dq-arcade-floor">
+      <section class="dq-machine" aria-label="Ellie's slot machine">
+        <div class="dq-machine-marquee">ELLIE'S SLOTS</div>
+        <div class="dq-machine-body">
+          <div class="dq-reels" data-reels role="group" aria-label="Three reels — swipe up to spin">${[0,1,2].map(i=>`<div class="dq-reel" data-reel="${i}">${arcadeSymbol(arcadeLastReels[i]||'bag')}</div>`).join('')}</div>
+          <div class="dq-lever" data-lever role="button" tabindex="0" aria-label="Pull the lever to spin"><span></span></div>
+        </div>
+        <button class="btn primary dq-spin" data-spin ${c.spins<1?'disabled':''}>Spin</button>
+        <p class="dq-arcade-result" data-arcade-result aria-live="polite">${esc(arcadeLastLabel)}</p>
+      </section>
+      <div class="dq-arcade-side">
+      <section class="dq-raid" aria-label="Raid dig map">
+        <span class="eyebrow">RAID AT ${esc(c.rivalName.toUpperCase())}</span>
+        ${raidMarkup}
+      </section>
+      <section class="dq-camp-collection" aria-label="Camp collection">
+        <span class="eyebrow">CAMP COLLECTION</span>
+        <div class="dq-camp-badges">${badges}</div>
+        <p class="muted small">${c.collection?.cycles||0} full cycle${(c.collection?.cycles||0)===1?'':'s'} cleared · spin cap ${c.spinsCap} (+${Math.min(10,c.collection?.cycles||0)} permanent)</p>
+      </section>
+      </div>
+    </div>
+  </div>`;
+}
 function renderContent(){if(!model){app.innerHTML=`<div class="boot">${icon('elliehero')}<br>Loading...</div>`;return}if(!model.authenticated){authScreen();return}if(model.user?.role==='player'&&pickAvatar){renderAvatarPicker();return}
-if(model.user?.role==='player'&&(!model.onboardingComplete||introReplay)){screen='quests';shell(quests());renderIntro(app,esc,introPage);return}shell(({dashboard,quests,map:chapterMap,shop,import:imports,profile:profileScreen,master,users:usersScreen})[screen]())}
-function render(){renderContent();syncBirthday()}
+if(model.user?.role==='player'&&(!model.onboardingComplete||introReplay)){screen='quests';shell(quests());renderIntro(app,esc,introPage);return}shell(({dashboard,quests,arcade,map:chapterMap,shop,import:imports,profile:profileScreen,master,users:usersScreen})[screen]())}
+function render(){renderContent();syncBirthday();startFocusTicker()}
 app.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.eventPreview!==undefined){try{await birthday.preview()}catch(ex){notify(ex.message)}return}if(b.dataset.authMode){authMode=b.dataset.authMode;authScreen();return}if(b.dataset.showPassword!==undefined){const input=b.parentElement.querySelector('input');input.type=input.type==='password'?'text':'password';b.textContent=input.type==='password'?'Show':'Hide';return}if(b.dataset.elliePreview!==undefined){
   const moods={welcome:'Welcome to your adventure!',guide:'One lesson at a time. I can help!',thinking:'What would you like to explore next?',celebrate:'You did it! I knew you could!',encourage:'Keep going. You have got this!'};
   const mood=b.dataset.elliePreview;
@@ -297,7 +445,7 @@ if(b.dataset.ellieTip!==undefined){
 if(b.dataset.introReplay!==undefined){introReplay=true;introPage=0;render();return}if(b.dataset.introBack!==undefined){introPage=Math.max(0,introPage-1);render();return}if(b.dataset.introNext!==undefined){if(introPage<introSlides.length-1){introPage++;render()}else await finishIntro(true);return}if(b.dataset.introSkip!==undefined){await finishIntro(false);return}
 if(b.dataset.pickAvatar!==undefined){pickedAvatar=b.dataset.pickAvatar;render();return}
 if(b.dataset.avatarConfirm!==undefined){try{await api('profile',{name:model.player?.name||'Player',avatar:pickedAvatar});pickAvatar=false;model=await api('bootstrap');introPage=0;render()}catch(ex){notify(ex.message)}return}
-if(b.dataset.refreshUsers!==undefined){usersCache=null;loadUsers();return}if(b.dataset.accountStatus!==undefined){try{const result=await api('admin/status');const container=document.querySelector('#account-status');container.textContent=result.playerRegistered?'Registered: '+result.player.name+' ('+result.player.username+'). Intro: '+(result.player.onboardingComplete?'completed':'not completed')+'. Study activities: '+result.player.activityCount+'.':'No player account has been registered yet.'}catch(ex){notify(ex.message)}return}if(b.dataset.nav)return nav(b.dataset.nav);if(b.dataset.focusPreset!==undefined){focusPreset=b.dataset.focusPreset;render();return}if(b.dataset.world!==undefined){worldIndex=Number(b.dataset.world);selectedCourse=null;location.hash=worldIndex===-1?'':'world'+worldIndex;return render()}if(b.dataset.course){selectedCourse=b.dataset.course;return render()}if(b.dataset.module){const [course_id,index]=b.dataset.module.split(':');if(!confirm('Record independent practice for this module? Reviews unlock seven days after the last practice.'))return;return action('practice',{course_id,index:Number(index)},r=>popup(r.review?'Review complete!':'Module practiced!',`<p>+${r.xp} XP · +${r.coins} coins</p>`,r.review?'star':'scroll'))}
+if(b.dataset.refreshUsers!==undefined){usersCache=null;loadUsers();return}if(b.dataset.accountStatus!==undefined){try{const result=await api('admin/status');const container=document.querySelector('#account-status');container.textContent=result.playerRegistered?'Registered: '+result.player.name+' ('+result.player.username+'). Intro: '+(result.player.onboardingComplete?'completed':'not completed')+'. Study activities: '+result.player.activityCount+'.':'No player account has been registered yet.'}catch(ex){notify(ex.message)}return}if(b.dataset.nav)return nav(b.dataset.nav);if(b.dataset.spin!==undefined)return arcadeSpin();if(b.dataset.dig!==undefined)return arcadeDig(Number(b.dataset.dig));if(b.dataset.gamble)return arcadeGamble(b.dataset.gamble==='risk');if(b.dataset.buy)return arcadeBuy(b.dataset.buy);if(b.dataset.arcadeSound!==undefined){arcadeSound=!arcadeSound;try{localStorage.setItem('dq_arcade_sound',arcadeSound?'on':'off')}catch{};render();return}if(b.dataset.focusStart!==undefined)return startFocus();if(b.dataset.focusFinish!==undefined)return completeFocus();if(b.dataset.dailyClaim!==undefined)return action('daily/claim',{},r=>popup('Daily quest complete!',`<p>+${r.xp} XP</p>`,'star'));if(b.dataset.focusPreset!==undefined){focusPreset=b.dataset.focusPreset;render();return}if(b.dataset.world!==undefined){worldIndex=Number(b.dataset.world);selectedCourse=null;location.hash=worldIndex===-1?'':'world'+worldIndex;return render()}if(b.dataset.course){selectedCourse=b.dataset.course;return render()}if(b.dataset.module){const [course_id,index]=b.dataset.module.split(':');if(!confirm('Record independent practice for this module? Reviews unlock seven days after the last practice.'))return;return action('practice',{course_id,index:Number(index)},r=>popup(r.review?'Review complete!':'Module practiced!',`<p>+${r.xp} XP · +${r.coins} coins</p>`,r.review?'star':'scroll'))}
 if(b.dataset.reward){if(confirm('Redeem this reward? The Game Master will mark it delivered later.'))return action('redeem',{id:b.dataset.reward})}if(b.dataset.milestone){if(confirm('Award this verified milestone from the funded reserve?'))return action('milestone',{id:b.dataset.milestone})}if(b.dataset.fulfill)return action('fulfill',{id:b.dataset.fulfill});if(b.dataset.review){const [id,decision]=b.dataset.review.split(':');if(!confirm(decision==='accept'?'Confirm you personally inspected the original USCI portal evidence and it shows completed?':'Reject this record?'))return;return action('evidence/review',{id,decision})}
 if(b.dataset.action==='focus'){const preset=FOCUS_PRESETS[focusPreset]||FOCUS_PRESETS.classic;if(confirm(`Confirm a completed ${preset.minutes}-minute study session?`))return action('focus',{preset:focusPreset},r=>popup('Quest complete!',`<p>+${r.xp} XP · +${r.coins} coins earned.</p>`,'quests'))}if(b.dataset.action==='weekly')return action('weekly',{},r=>popup('Mystery vault opened!',`<p>${esc(r.prize)} · +${r.xp} XP</p>`,'star'));if(b.dataset.action==='fund'){if(confirm('Record this week’s $25 budget allocation?'))return action('fund',{})}if(b.dataset.action==='invite'){try{const r=await api('invite',{});document.querySelector('#invite-result').innerHTML=`<div class="notice"><div class="tiny">Share this single-use code privately (expires in 72 hours):</div><p class="code">${esc(r.invite)}</p><button class="btn small" data-copy="${esc(r.invite)}">Copy invitation</button></div>`}catch(e){notify(e.message)}}if(b.dataset.copy){navigator.clipboard?.writeText(b.dataset.copy).then(()=>notify('Copied')).catch(()=>notify('Copy manually'))}if(b.dataset.action==='logout'){await action('logout',{});screen='dashboard';model=await api('bootstrap');render()}});
 let treasureHold;
@@ -312,7 +460,11 @@ function revealTreasure(){
 }
 app.addEventListener('pointerdown',e=>{if(e.target.closest('[data-treasure]'))treasureHold=setTimeout(revealTreasure,700)});
 for(const name of ['pointerup','pointercancel','pointerleave'])app.addEventListener(name,()=>clearTimeout(treasureHold));
-app.addEventListener('keydown',e=>{if(e.target.closest('[data-treasure]')&&['Enter',' '].includes(e.key)){e.preventDefault();revealTreasure()}});
+app.addEventListener('keydown',e=>{if(e.target.closest('[data-treasure]')&&['Enter',' '].includes(e.key)){e.preventDefault();revealTreasure()}if(e.target.closest('[data-lever]')&&['Enter',' '].includes(e.key)){e.preventDefault();arcadeSpin()}});
+app.addEventListener('pointerdown',e=>{const lever=e.target.closest('[data-lever]'),reels=e.target.closest('[data-reels]');if(!lever&&!reels)return;arcadeDrag={startY:e.clientY,type:lever?'lever':'reels',moved:0};if(lever)lever.setPointerCapture?.(e.pointerId)});
+app.addEventListener('pointermove',e=>{if(!arcadeDrag)return;arcadeDrag.moved=e.clientY-arcadeDrag.startY;if(arcadeDrag.type==='lever'){const lever=document.querySelector('[data-lever]');if(lever)lever.style.transform=`translateY(${Math.max(0,Math.min(56,arcadeDrag.moved))}px)`}});
+for(const name of ['pointerup','pointercancel'])app.addEventListener(name,()=>{if(!arcadeDrag)return;const d=arcadeDrag;arcadeDrag=null;const lever=document.querySelector('[data-lever]');if(lever)lever.style.transform='';const pulled=d.type==='lever'?d.moved>24:d.moved<-28;if(pulled)arcadeSpin()});
+document.addEventListener('visibilitychange',()=>{document.querySelectorAll('[data-arcade]').forEach(el=>el.toggleAttribute('data-paused',document.hidden));if(document.hidden&&arcadeAudio?.suspend)arcadeAudio.suspend().catch(()=>{})});
 overlay.addEventListener('click',async e=>{
   if(e.target.dataset.close!==undefined)closePopup();
   if(e.target.closest('[data-birthday-present]')){

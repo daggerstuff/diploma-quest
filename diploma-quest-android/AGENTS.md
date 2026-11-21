@@ -11,7 +11,7 @@ Primary native client: single-activity Jetpack Compose, no WebView, speaking to 
 | Game Master screen | `app/src/main/java/com/diplomaquest/nativeapp/MasterScreen.kt` | funding, invitations, evidence queue, milestones, claims |
 | Configure/login | `app/src/main/java/com/diplomaquest/nativeapp/AuthAndConfigScreens.kt` | server origin and sign-in |
 | Theme, fonts, shared UI | `app/src/main/java/com/diplomaquest/nativeapp/ui/theme/Theme.kt` | `QuestColors` tokens, Press Start 2P / Pixelify Sans, `EllieMascot`, `Header`, `QuestCard`, `StatCard`, `EllieClues` |
-| Slot mini game | `app/src/main/java/com/diplomaquest/nativeapp/SlotsScreen.kt` | Coin Master-style reels/raids embedded in the Quests tab; server owns all outcomes |
+| Arcade | `app/src/main/java/com/diplomaquest/nativeapp/SlotsScreen.kt` + `ArcadeScene.kt`/`ArcadePresentation.kt` | dedicated `Arcade` tab: one animated stage, lever pull/swipe, reels, trap digs, bank-or-risk, camp badges; server owns all outcomes |
 | Ellie study suite | `app/src/main/java/com/diplomaquest/nativeapp/EllieStudy.kt` | Chat/explain/quiz modes plus saved notes from a course module; all model calls and quiz scoring stay on `/api/study/*`, never a client SDK |
 | State and actions | `app/src/main/java/com/diplomaquest/nativeapp/QuestViewModel.kt` | Compose `mutableStateOf`, `viewModelScope`, `working` guard |
 | HTTP, cookies, upload | `app/src/main/java/com/diplomaquest/nativeapp/QuestApi.kt` | `HttpURLConnection`, manual `Set-Cookie` parsing |
@@ -33,7 +33,7 @@ Primary native client: single-activity Jetpack Compose, no WebView, speaking to 
 - JSON via `org.json` (`JSONObject`/`JSONArray`), not kotlinx.serialization/Retrofit/Moshi.
 - No DI: `QuestApi` is constructed inside the ViewModel; `JSONObject` is used as Compose state.
 - Mutations: `api.action(...)` then `api.call("bootstrap")` to replace the whole state.
-- Slot spins and raid digs follow the same rule: `vm.spinSlots()`/`vm.digSpot(n)` post to `/api/casino/*`, keep the result in `vm.lastSpin`/`vm.lastDig` for the UI, then re-fetch bootstrap. Never compute reel or coin results client-side.
+- Slot spins, digs, gambles and purchases follow the same rule: `vm.spinSlots()`/`vm.digSpot(n)`/`vm.gambleRaid(risk)`/`vm.buyArcade(item)` post to `/api/casino/*`, keep the result in `vm.lastSpin`/`vm.lastDig` for the UI, then re-fetch bootstrap. Never compute reel or coin results client-side.
 - Server URL must be an HTTPS origin only (no path/query/userinfo/fragment); default `https://quest.pixelthis.app/`.
 - Shared UI primitives live in `ui/theme/Theme.kt` (`QuestCard`, `StatCard`, `Header`, `EllieMascot`, `EllieClues`) alongside the `QuestColors` tokens and the bundled pixel fonts; screens reference tokens rather than new literals.
 - Navigation is one activity with a `tab` string: a bottom bar under 720dp and a `NavigationRail` at or above it, both driven by `tabIcon`/`TabContent`.
@@ -48,7 +48,7 @@ Primary native client: single-activity Jetpack Compose, no WebView, speaking to 
 - Never replace `SystemClock.elapsedRealtime()` focus timing.
 - Never enable cleartext or Android backup; QA enforces `usesCleartextTraffic="false"` and `allowBackup="false"`.
 - Never reference retired `R.drawable.ellie_hero`; use `EllieMascot` with `drawable-nodpi/ellie_*.webp`.
-- Never treat the client focus timer as anti-abuse proof; the server does not verify elapsed time.
+- Never treat the client focus timer as anti-abuse proof on its own: the timer now starts and completes a server session (`/api/focus/start|complete`) and the server checks elapsed wall time, but the offline path remains self-reported and labelled.
 - World-to-course-ID mapping lives in `Worlds.indexOf()`; both screens call it.
 
 ## COMMANDS
