@@ -72,10 +72,15 @@ function imageInflateLimit(dict){
   const width=Number((/\/Width\s+(\d+)/.exec(dict)||[])[1]);
   const height=Number((/\/Height\s+(\d+)/.exec(dict)||[])[1]);
   const bits=Number((/\/BitsPerComponent\s+(\d+)/.exec(dict)||[])[1])||8;
-  const color=(/\/ColorSpace\s*\/([A-Za-z0-9]+)/.exec(dict)||[])[1]||'DeviceGray';
-  const components=color==='DeviceRGB'?3:color==='DeviceCMYK'?4:1;
+  const color=/\/ColorSpace\s*(\[[^\]]*\]|\/[A-Za-z0-9]+)/.exec(dict)?.[1]||'';
+  // ICCBased is usually RGB; Indexed/Separation are one sample per pixel. Unknown spaces
+  // get the RGB width so a legitimate image is not rejected for under-declaring color.
+  const components=/DeviceRGB/.test(color)?3:/DeviceCMYK/.test(color)?4:/DeviceGray/.test(color)?1:3;
   if(!width||!height)return null;
-  return Math.ceil(width*height*components*bits/8)+1024;
+  const rowBytes=Math.ceil(width*components*bits/8);
+  const predictor=Number((/\/Predictor\s+(\d+)/.exec(dict)||[])[1]);
+  const expected=predictor>=10?height*(rowBytes+1):height*rowBytes;
+  return expected+65536;
 }
 
 function decodeStream(raw,dict,budget){

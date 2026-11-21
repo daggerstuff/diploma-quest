@@ -98,6 +98,15 @@ test('a 300 dpi grayscale page image is accepted',()=>{
   assert.deepEqual(pdfVerdict(pdf([catalog,pages,page,object])),{ok:true});
 });
 
+test('PNG-predicted and ICCBased images are accepted',()=>{
+  const width=100,height=50;
+  const predicted=streamObject(4,`/Subtype /Image /Width ${width} /Height ${height} /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /FlateDecode /DecodeParms << /Predictor 15 /Columns ${width} /Colors 1 /BitsPerComponent 8 >>`,flate(Buffer.alloc(height*(width+1))).toString('latin1'));
+  assert.deepEqual(pdfVerdict(pdf([catalog,pages,page,predicted])),{ok:true});
+  const icc=streamObject(4,`/Subtype /Image /Width ${width} /Height ${height} /ColorSpace [/ICCBased 5 0 R] /BitsPerComponent 8 /Filter /FlateDecode`,flate(Buffer.alloc(width*height*3)).toString('latin1'));
+  const profile='5 0 obj\n<< /N 3 /Length 0 >>\nstream\n\nendstream\nendobj';
+  assert.deepEqual(pdfVerdict(pdf([catalog,pages,page,icc,profile])),{ok:true});
+});
+
 test('a decompression bomb is rejected as too complex',()=>{
   const bomb=flate(Buffer.alloc(8*1024*1024,0)).toString('latin1');
   const object=streamObject(4,'/Filter /FlateDecode',bomb);
