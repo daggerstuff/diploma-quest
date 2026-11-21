@@ -6,6 +6,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import {fileURLToPath} from 'node:url';
 import {DatabaseSync} from 'node:sqlite';
+import zlib from 'node:zlib';
 
 const ROOT=path.dirname(fileURLToPath(import.meta.url));
 const DIR=process.env.DQ_DATA_DIR||path.join(ROOT,'data');
@@ -476,6 +477,84 @@ function pdfIntToken(text,from){
   return value?{value:Number(value[1]),next:i+value[0].length}:null;
 }
 function pdfNumberAfter(text,from){const token=pdfIntToken(text,from);return token?token.value:null}
+// Find a keyword outside strings, hex strings and comments, so `% stream` is not a payload.
+function pdfFindKeyword(text,keyword,from,limit=Infinity){
+  const end=Math.min(text.length,limit);
+  let i=from;
+  while(i<end){
+    const ch=text[i];
+    if(ch==='%'){while(i<end&&text[i]!=='\n'&&text[i]!=='\r')i++;continue}
+    if(ch==='('){let depth=1;i++;while(i<end&&depth>0){if(text[i]==='\\'){i+=2;continue}if(text[i]==='(')depth++;else if(text[i]===')')depth--;i++}continue}
+    if(ch==='<'&&text[i+1]==='<'){i+=2;continue}
+    if(ch==='<'){i++;while(i<end&&text[i]!=='>')i++;i++;continue}
+    if(text.startsWith(keyword,i)&&!/[A-Za-z0-9]/.test(text[i-1]||''))return i;
+    i++;
+  }
+  return -1;
+}
+// Decoded object streams are document objects too: an active dictionary packed there must be
+// rejected even though the outer scan skips the compressed payload.
+function pdfHasActiveName(text){
+  let i=0,depth=0,inHex=false;
+  while(i<text.length){
+    const ch=text[i];
+    if(inHex){if(ch==='>')inHex=false;i++;continue}
+    if(depth>0){if(ch==='\\'){i+=2;continue}if(ch==='(')depth++;else if(ch===')')depth--;i++;continue}
+    if(ch==='%'){while(i<text.length&&text[i]!=='\n'&&text[i]!=='\r')i++;continue}
+    if(ch==='('){depth=1;i++;continue}
+    if(ch==='<'&&text[i+1]==='<'){i+=2;continue}
+    if(ch==='<'){inHex=true;i++;continue}
+    if(ch==='>'){i++;continue}
+    if(ch==='/'){
+      let j=i+1,name='';while(j<text.length&&!PDF_DELIMITER.has(text[j])){name+=text[j];j++}
+      const decoded=name.replace(/#([0-9A-Fa-f]{2})/g,(_,hex)=>String.fromCharCode(parseInt(hex,16))).toLowerCase();
+      if(PDF_ACTIVE_NAMES.has(decoded))return true;
+      i=j;continue;
+    }
+    i++;
+  }
+  return false;
+}
+// Inspect object streams with a direct or standalone indirect length. Packed lengths stay
+// unresolved and fail closed; a real parser is DIP-41.
+function pdfObjStmActive(text,standalone){
+  let attempts=0,budget=16*1024*1024;
+  for(const obj of text.matchAll(/(?<!\d)(\d+)\s+\d+\s+obj\b/g)){
+    const dictStart=obj.index+obj[0].length;
+    const endobj=text.indexOf('endobj',dictStart);
+    const searchEnd=Math.min(dictStart+16*1024,endobj<0?Infinity:endobj);
+    const streamAt=pdfFindKeyword(text,'stream',dictStart,searchEnd);
+    if(streamAt<0)continue;
+    const dict=text.slice(dictStart,streamAt);
+    if(!/\/Type\s*\/ObjStm\b/.test(dict))continue;
+    if(++attempts>32||budget<=0)break;
+    const lengthAt=/\/Length\s+/.exec(dict);if(!lengthAt)continue;
+    const token=pdfIntToken(dict,lengthAt.index+lengthAt[0].length);if(!token)continue;
+    const generation=pdfIntToken(dict,token.next);
+    const afterR=generation?pdfSkipSpace(dict,generation.next):-1;
+    let candidates=[token.value];
+    if(generation&&afterR>=0&&dict[afterR]==='R'){
+      const set=standalone.get(token.value);if(!set||!set.size)continue;
+      candidates=[...set];
+    }
+    let start=streamAt+6;if(text[start]==='\r')start++;if(text[start]==='\n')start++;
+    const flate=/\/Filter\s*(?:\[\s*)?\/FlateDecode\b/.test(dict);
+    let body=null;
+    for(const length of candidates){
+      if(!Number.isInteger(length)||length<0)continue;
+      const raw=text.slice(start,start+length);if(raw.length<length)continue;
+      if(flate){
+        const allowance=Math.min(2*1024*1024,budget);if(allowance<=0)break;
+        try{body=zlib.inflateSync(Buffer.from(raw,'latin1'),{maxOutputLength:allowance});break}
+        catch{budget-=allowance}
+      }else{body=Buffer.from(raw,'latin1');break}
+    }
+    if(!body)continue;
+    budget-=body.length;
+    if(pdfHasActiveName(body.toString('latin1')))return true;
+  }
+  return false;
+}
 // Walk the file outside literal strings, hex strings and comments: a slash inside a URL is text,
 // not a name. Compressed streams stay opaque, which the readiness doc names as a residual gap.
 function pdfActiveContent(text){
@@ -488,6 +567,7 @@ function pdfActiveContent(text){
     const value=pdfNumberAfter(text,obj.index+obj[0].length);
     if(value!=null){const n=Number(obj[1]);if(!lengths.has(n))lengths.set(n,new Set());lengths.get(n).add(value)}
   }
+  if(pdfObjStmActive(text,lengths))return true;
   // One reverse pass makes every candidate check O(1); payload text can add candidates without
   // turning the scan quadratic. The array is bounded by the 5 MB upload cap.
   const isSpace=ch=>ch===' '||ch==='\t'||ch==='\n'||ch==='\f'||ch==='\r'||ch==='\x00';

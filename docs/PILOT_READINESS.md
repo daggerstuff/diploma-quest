@@ -26,7 +26,7 @@ was approved by this review.
 | Role separation | PASS | master-only evidence/admin routes, player-only mutations; `tests/integration.test.mjs` |
 | Single-player invariant | PASS | second registration returns 409; master resolves the sole player; integration test |
 | Evidence file handling | PASS with gaps | magic-byte check, 5 MB cap, PDF active-content rejection, per-learner quota, SHA-256 on review and download, `0600`, outside the web root, master-only download |
-| Upload content scanning | PASS with gaps | PDFs with JavaScript, launch, embedded-file, rich-media or additional actions are refused (`tests/evidence-hardening.test.mjs`); no antivirus engine |
+| Upload content scanning | PASS with gaps | PDFs with JavaScript, launch, embedded-file, rich-media or additional actions are refused, including inside decoded object streams (`tests/evidence-objstm.test.mjs`); packed lengths fail closed; no antivirus engine |
 | Per-learner storage quota | PASS | `DQ_EVIDENCE_QUOTA_BYTES` (default 100 MB) checked before every write; sizes in `evidence_bytes` (a separate table, so a code-only rollback still inserts) |
 | Secrets in repository | PASS | tracked-file scan for private keys/API tokens found only the scanner's own pattern |
 | Off-host backup | PASS | nightly 03:15 UTC, GCS, 7 local / 14 remote; last success 2026-11-20T03:17:35Z |
