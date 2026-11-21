@@ -70,13 +70,11 @@ test('a long comment and two incremental updates are accepted',()=>{
   out+=`xref\n0 4\n0000000000 65535 f \n`;
   for(const offset of offsets)out+=String(offset).padStart(10,'0')+' 00000 n \n';
   out+=`trailer\n<< /Size 4 /Root 1 0 R >>\n`;
-  const updateAt=out.length;
   const extra=out.length;
   out+='4 0 obj\n<< /Title (revision) >>\nendobj\n';
   const secondXref=out.length;
   out+=`xref\n0 1\n0000000000 65535 f \n4 1\n${String(extra).padStart(10,'0')} 00000 n \n`;
   out+=`trailer\n<< /Size 5 /Root 1 0 R /Prev ${firstXref} >>\nstartxref\n${secondXref}\n%%EOF\n`;
-  assert.ok(updateAt>firstXref);
   assert.deepEqual(pdfVerdict(Buffer.from(out,'latin1')),{ok:true});
 });
 
