@@ -9,6 +9,7 @@ let model=null,screen='dashboard',worldIndex=0,selectedCourse=null,authMode='log
 // still owns the clock and the payout.
 let focusSession=loadFocusSession(),focusTicker=null,arcadeBusy=false,arcadeLastLabel='Pull the lever when you are ready.',arcadeSound=loadArcadeSound(),arcadeDrag=null,arcadeAudio=null;
 let arcadeLastReels=['bag','bag','bag'];
+let arcadeMode='slots',hrBet=null,hrLines=null,hrBusy=false,hrSpinning=false,hrPreview=null,hrPending=null,hrReveal=5,hrLastLabel='Match 3+ from the left on any of 20 lines.';
 function loadArcadeSound(){try{return localStorage.getItem('dq_arcade_sound')!=='off'}catch{return true}}
 function loadFocusSession(){try{const raw=sessionStorage.getItem('dq_focus');return raw?JSON.parse(raw):null}catch{return null}}
 function saveFocusSession(session){focusSession=session;try{if(session)sessionStorage.setItem('dq_focus',JSON.stringify(session));else sessionStorage.removeItem('dq_focus')}catch{}}
@@ -327,7 +328,7 @@ function adoptCasino(receipt){
   if(wallet&&model.player){model.player.studyCoins=wallet.studyCoins;model.player.arcadeCoins=wallet.arcadeCoins;model.player.coins=wallet.coins}
 }
 async function arcadeSpin(){
-  if(arcadeBusy)return;arcadeBusy=true;
+  if(arcadeBusy||hrBusy)return;arcadeBusy=true;
   const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches,stage=document.querySelector('[data-arcade]'),reels=[...document.querySelectorAll('[data-reel]')];
   if(!reduce&&stage){stage.classList.add('is-spinning');reels.forEach(r=>r.classList.add('is-spinning'))}
   arcadeCue('lever');
@@ -335,25 +336,26 @@ async function arcadeSpin(){
   try{result=await api('casino/spin',{})}catch(e){arcadeBusy=false;if(stage)stage.classList.remove('is-spinning');reels.forEach(r=>r.classList.remove('is-spinning'));notify(e.message);return}
   if(!reduce&&reels.length)await animateReels(reels,result.reels);
   arcadeLastReels=result.reels.slice();adoptCasino(result);arcadeLastLabel=result.result.label;
+  reels.forEach(r=>r.classList.toggle('is-win',result.jackpot||(result.result.coins||0)>0));
   // The server already paid for this spin; if bootstrap fails, render the receipt we hold.
   try{await refresh()}catch(e){notify(e.message);if(stage)stage.classList.remove('is-spinning');reels.forEach(r=>r.classList.remove('is-spinning'));render()}
-  finally{arcadeBusy=false}
+  finally{arcadeBusy=false;render()}
   if(stage)requestAnimationFrame(()=>presentSpin(result));
 }
 async function arcadeDig(hole){
-  if(arcadeBusy)return;arcadeBusy=true;
+  if(arcadeBusy||hrBusy)return;arcadeBusy=true;
   try{const r=await api('casino/dig',{hole});adoptCasino(r);arcadeLastLabel=r.trap?'A trap sprung — the raid is over.':r.done?`Final dig +${r.loot}. Bank it or risk it.`:`Dug up ${r.loot} arcade coins.`;try{await refresh()}catch(e){notify(e.message);render()}arcadeCue(r.trap?'hit':r.loot?'payout':'stop')}
-  catch(e){notify(e.message)}finally{arcadeBusy=false}
+  catch(e){notify(e.message)}finally{arcadeBusy=false;render()}
 }
 async function arcadeGamble(risk){
-  if(arcadeBusy)return;arcadeBusy=true;
+  if(arcadeBusy||hrBusy)return;arcadeBusy=true;
   try{const r=await api('casino/gamble',{risk});adoptCasino(r);arcadeLastLabel=risk?(r.won?`Doubled it! +${r.payout} arcade coins.`:'The rival took the whole pile.'):`Banked +${r.payout} arcade coins.`;try{await refresh()}catch(e){notify(e.message);render()}arcadeCue(risk?(r.won?'jackpot':'raided'):'payout')}
-  catch(e){notify(e.message)}finally{arcadeBusy=false}
+  catch(e){notify(e.message)}finally{arcadeBusy=false;render()}
 }
 async function arcadeBuy(item){
-  if(arcadeBusy)return;arcadeBusy=true;
+  if(arcadeBusy||hrBusy)return;arcadeBusy=true;
   try{const r=await api('casino/buy',{item});adoptCasino(r);arcadeLastLabel=item==='spins'?'Five spins loaded.':'A shield is ready.';try{await refresh();notify(arcadeLastLabel)}catch(e){notify(arcadeLastLabel+' Sync failed: '+e.message);render()}}
-  catch(e){notify(e.message)}finally{arcadeBusy=false}
+  catch(e){notify(e.message)}finally{arcadeBusy=false;render()}
 }
 async function startFocus(){
   try{const r=await api('focus/start',{preset:focusPreset});saveFocusSession(r);render();notify(`Timer started — ${r.minutes} minutes on the server clock.`)}
@@ -373,6 +375,82 @@ function startFocusTicker(){
     const finish=document.querySelector('[data-focus-finish]');if(finish)finish.disabled=focusRemaining()>0;
   },1000);
 }
+const HR_ART={
+  diamond:'<svg viewBox="0 0 16 16" shape-rendering="crispEdges"><path d="M8 1l6 6-6 8-6-8z" fill="#5dc9fa"/><path d="M8 1l2 6H6z" fill="#c8f4ff"/></svg>',
+  seven:'<b class="dq-hr-letter">7</b>',
+  bell:'<svg viewBox="0 0 16 16" shape-rendering="crispEdges"><path d="M4 11h8l-1-3V6a3 3 0 0 0-6 0v2z" fill="#ffd75e"/><rect x="7" y="12" width="2" height="2" fill="#b8862e"/></svg>',
+  cherry:'<svg viewBox="0 0 16 16" shape-rendering="crispEdges"><circle cx="5" cy="11" r="3" fill="#ff4d6d"/><circle cx="11" cy="11" r="3" fill="#ff77a8"/><path d="M8 8l2-5M8 8L5 3" stroke="#63c74d" stroke-width="1.5"/></svg>',
+  lemon:'<svg viewBox="0 0 16 16" shape-rendering="crispEdges"><circle cx="8" cy="9" r="5" fill="#ffd75e"/><path d="M10 3l3-2-1 3z" fill="#63c74d"/></svg>',
+  orange:'<svg viewBox="0 0 16 16" shape-rendering="crispEdges"><circle cx="8" cy="9" r="5" fill="#ffa300"/><path d="M8 4l2-3 1 3z" fill="#63c74d"/></svg>',
+  wild:'<b class="dq-hr-letter dq-hr-wild">WILD</b>',
+  star:'<svg viewBox="0 0 16 16" shape-rendering="crispEdges"><path d="M8 1l2 5 5 2-5 2-2 5-2-5-5-2 5-2z" fill="#ffd75e"/></svg>',
+  a:'<b class="dq-hr-letter">A</b>',k:'<b class="dq-hr-letter">K</b>',q:'<b class="dq-hr-letter">Q</b>',j:'<b class="dq-hr-letter">J</b>',ten:'<b class="dq-hr-letter">10</b>'
+};
+function hrSymbol(name){if(!name)return '<span class="dq-hr-blank" aria-hidden="true"></span>';return `<span class="dq-hr-symbol" data-symbol="${esc(name)}">${HR_ART[name]||'?'}</span>`}
+function hrCell(sym,reel,row,win=false,hidden=false){return `<div class="dq-hr-cell ${win?'is-win':''}" role="gridcell" aria-label="${esc(sym||'blank')}" data-hr-cell="${reel}-${row}"${hidden?' aria-hidden="true"':''}>${hrSymbol(sym)}</div>`}
+function highRollerMarkup(p){
+  const hr=model.highRoller||{freeSpins:0,betPerLine:1,lines:20,betOptions:[1,2,5,10],maxLines:20,lastRound:null,wallet:{arcadeCoins:p.arcadeCoins}};
+  const free=hr.freeSpins>0;
+  const bet=free?hr.betPerLine??1:hrBet??hr.betPerLine??1,lines=free?hr.lines??20:hrLines??hr.lines??20,last=hr.lastRound;
+  const fallback=Array.from({length:5},()=>['diamond','seven','bell']);
+  const winCells=hrBusy?new Set():(new Set((last?.wins||[]).flatMap(win=>win.cells.map(([reel,row])=>`${reel}-${row}`))));
+  const settledReel=reel=>!hrBusy||(hrPending&&reel<hrReveal);
+  const reels=[0,1,2,3,4].map(reel=>{
+    const settled=settledReel(reel);
+    const col=settled?((hrPending?.reels||last?.reels||fallback)[reel]||fallback[reel]):((hrPreview&&hrPreview[reel])||fallback[reel]);
+    const strip=settled?col:[...col,...col];
+    return `<div class="dq-hr-reel" data-hr-reel="${reel}" style="--reel:${reel}"><div class="dq-hr-strip ${settled?'is-settled':'is-rolling'}"${settled?'':' aria-hidden="true"'}>${strip.map((sym,row)=>hrCell(sym,reel,row,row<3&&winCells.has(`${reel}-${row}`),row>=3)).join('')}</div></div>`;
+  }).join('');
+  const overlay=hrBusy?'':(last?.wins||[]).map(win=>`<polyline points="${win.cells.map(([reel,row])=>`${(reel+.5)*20},${(row+.5)*33.333}`).join(' ')}"/>`).join('');
+  return `<section class="dq-hr ${hrSpinning?'is-spinning':''}" aria-label="High Roller slot">
+    <div class="dq-hr-marquee">HIGH ROLLER · 20 LINES</div>
+    <div class="dq-hr-hud">
+      <span class="dq-arcade-stat">${icon('sparkle')}<strong>${free?hr.freeSpins:0}</strong><span>free spins${free?' · 2×':''}</span></span>
+      <span class="dq-arcade-stat">${icon('coin')}<strong>${p.arcadeCoins}</strong><span>arcade coins</span></span>
+      <span class="dq-arcade-stat">${icon('quests')}<strong>${bet*lines}</strong><span>total bet</span></span>
+    </div>
+    <div class="dq-hr-board" role="grid" aria-label="Five reels, three rows" aria-rowcount="3" aria-colcount="5" aria-busy="${hrBusy}">
+      <svg class="dq-hr-lines" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${overlay}</svg>
+      ${reels}
+    </div>
+    ${free?`<div class="dq-hr-free">${icon('sparkle')} <b>${hr.freeSpins}</b> free spins · every line pays 2×</div>`:''}
+    ${last?.freeSpinsAwarded?`<div class="dq-hr-toast">10 FREE SPINS!</div>`:''}
+    <div class="dq-hr-controls">
+      <div class="dq-hr-row"><span class="eyebrow">BET PER LINE</span><div class="dq-hr-chips">${(hr.betOptions||[1,2,5,10]).map(value=>`<button class="dq-hr-chip ${bet===value?'is-active':''}" data-hr-bet="${value}" ${hrBusy||arcadeBusy||free?'disabled':''}>${value}</button>`).join('')}</div></div>
+      <div class="dq-hr-row"><span class="eyebrow">LINES</span><div class="dq-hr-chips">${[1,5,10,20].map(value=>`<button class="dq-hr-chip ${lines===value?'is-active':''}" data-hr-lines="${value}" ${hrBusy||arcadeBusy||free?'disabled':''}>${value}</button>`).join('')}</div></div>
+      <button class="btn primary dq-hr-spin" data-hr-spin ${hrBusy||arcadeBusy||(!free&&p.arcadeCoins<bet*lines)?'disabled':''}>${hrBusy?'SPINNING…':free?'FREE SPIN':'SPIN'}</button>
+      <p class="dq-arcade-result dq-slot-banner ${last?.payout>0?'is-win':''}" data-hr-result aria-live="polite">${esc(hrLastLabel)}</p>
+    </div>
+  </section>`;
+}
+async function hrSpin(){
+  if(hrBusy||arcadeBusy)return;
+  const free=model.highRoller?.freeSpins>0;
+  const bet=free?model.highRoller?.betPerLine??1:hrBet??model.highRoller?.betPerLine??1,lines=free?model.highRoller?.lines??20:hrLines??model.highRoller?.lines??20;
+  hrBusy=true;hrSpinning=true;hrReveal=0;hrPending=null;hrLastLabel='Spinning…';
+  const symbols=['diamond','seven','bell','cherry','lemon','orange','a','k','q','j','ten','wild','star'];
+  hrPreview=Array.from({length:5},()=>Array.from({length:3},()=>symbols[Math.floor(Math.random()*symbols.length)]));
+  render();
+  await new Promise(resolve=>setTimeout(resolve,900));
+  try{
+    const result=await api('high-roller/spin',{betPerLine:bet,lines});
+    hrPending=result.highRoller?.lastRound||null;
+    // Swap one reel at a time so the other strips keep rolling instead of restarting.
+    for(let i=0;i<5;i++){
+      const col=hrPending?.reels?.[i]||[],reelEl=document.querySelector(`[data-hr-reel="${i}"]`);
+      if(reelEl)reelEl.innerHTML=`<div class="dq-hr-strip is-settling">${col.map((sym,row)=>hrCell(sym,i,row)).join('')}</div>`;
+      hrReveal=i+1;
+      await new Promise(resolve=>setTimeout(resolve,110));
+    }
+    model.highRoller=result.highRoller;
+    const wallet=result.highRoller?.wallet;
+    if(wallet&&model.player){model.player.studyCoins=wallet.studyCoins;model.player.arcadeCoins=wallet.arcadeCoins;model.player.coins=wallet.coins}
+    hrBet=result.highRoller?.betPerLine??bet;hrLines=result.highRoller?.lines??lines;
+    hrLastLabel=result.payout>0?`WIN ${result.payout} arcade coins · ${result.wins.length} line${result.wins.length===1?'':'s'}`:result.freeSpinsAwarded?'10 free spins!':result.free?'Free spin — no win this time.':'No win this time.';
+    try{await refresh()}catch{}
+  }catch(e){notify(e.message);hrLastLabel='The machine jammed.'}
+  finally{hrPreview=null;hrPending=null;hrReveal=5;hrBusy=false;hrSpinning=false;render()}
+}
 function arcade(){
   const p=model.player;if(!p)return '<div class="notice">Create a player first.</div>';
   const c=model.casino||{spins:0,spinsCap:50,shields:0,room:0,roomCap:60,rivalName:'The valley',rivalHp:0,rivalMaxHp:1,rivalTier:0,rivalVault:0,raid:null,collection:{cycles:0,cleared:0,perTier:[]}};
@@ -382,8 +460,11 @@ function arcade(){
   const dugSpots=raid?'<div class="dq-dig-spots">'+raid.holes.map((h,i)=>`<button class="dq-dig-spot ${h.dug?'is-dug':''}" data-dig="${i}" ${h.dug||raid.digs>=3?'disabled':''} aria-label="Dig spot ${i+1}${h.dug?' already dug':''}">${h.dug?(h.loot==null?'Dug':'+'+h.loot):'?'}</button>`).join('')+'</div>':'';
   const gamblePanel=raid&&raid.gambleAvailable?`<div class="dq-gamble"><span>Final loot: <b>${raid.bank}</b></span><button class="btn small" data-gamble="bank">Bank ${raid.bank}</button><button class="btn gold small" data-gamble="risk">Risk it for double</button></div>`:'';
   const raidMarkup=raid?`<p class="muted small">Three digs. One spot is trapped — dig carefully.</p>${dugSpots}${gamblePanel}`:`<p class="muted small">Spin a raid symbol to open the dig map.</p>${emptySpots}`;
-  return `<div class="dq-arcade ${arcadeSound?'sound-on':'sound-off'}" data-arcade>
-    <div class="dq-arcade-world" aria-hidden="true"><div class="dq-arcade-sky"></div><div class="dq-arcade-far"></div><div class="dq-arcade-near"></div><div class="dq-arcade-fog"></div>${Array.from({length:10},(_,i)=>`<span class="dq-firefly" style="--i:${i}"></span>`).join('')}</div>
+  const world=`<div class="dq-arcade-world" aria-hidden="true"><div class="dq-arcade-sky"></div><div class="dq-arcade-far"></div><div class="dq-arcade-near"></div><div class="dq-arcade-fog"></div>${Array.from({length:10},(_,i)=>`<span class="dq-firefly" style="--i:${i}"></span>`).join('')}</div>`;
+  const crt='<div class="dq-crt" aria-hidden="true"></div>';
+  const tabs=`<div class="dq-arcade-tabs" role="tablist" aria-label="Arcade mode"><button class="${arcadeMode==='slots'?'is-active':''}" data-arcade-mode="slots" role="tab" aria-selected="${arcadeMode==='slots'}" ${arcadeBusy||hrBusy?'disabled':''}>Ellie's Slots</button><button class="${arcadeMode==='high-roller'?'is-active':''}" data-arcade-mode="high-roller" role="tab" aria-selected="${arcadeMode==='high-roller'}" ${arcadeBusy||hrBusy?'disabled':''}>High Roller</button></div>`;
+  if(arcadeMode==='high-roller')return `<div class="dq-arcade ${arcadeSound?'sound-on':'sound-off'}" data-arcade>${world}${tabs}${highRollerMarkup(p)}</div>`;
+  return `<div class="dq-arcade ${arcadeSound?'sound-on':'sound-off'}" data-arcade>${world}${tabs}
     <div class="dq-arcade-hud" role="group" aria-label="Arcade status">
       <div class="dq-arcade-stat">${icon('quests')}<strong>${c.spins}</strong><span>spins${c.nextSpinInSec?` · next in ${Math.floor(c.nextSpinInSec/60)}:${String(c.nextSpinInSec%60).padStart(2,'0')}`:''}</span></div>
       <div class="dq-arcade-stat">${icon('shield')}<strong>${c.shields}</strong><span>shields</span></div>
@@ -398,8 +479,8 @@ function arcade(){
           <div class="dq-reels" data-reels role="group" aria-label="Three reels — swipe up to spin">${[0,1,2].map(i=>`<div class="dq-reel" data-reel="${i}">${arcadeSymbol(arcadeLastReels[i]||'bag')}</div>`).join('')}</div>
           <div class="dq-lever" data-lever role="button" tabindex="0" aria-label="Pull the lever to spin"><span></span></div>
         </div>
-        <button class="btn primary dq-spin" data-spin ${c.spins<1?'disabled':''}>Spin</button>
-        <p class="dq-arcade-result" data-arcade-result aria-live="polite">${esc(arcadeLastLabel)}</p>
+        <button class="btn primary dq-spin" data-spin ${c.spins<1||arcadeBusy||hrBusy?'disabled':''}>Spin</button>
+        <p class="dq-arcade-result dq-slot-banner" data-arcade-result aria-live="polite">${esc(arcadeLastLabel)}</p>
       </section>
       <div class="dq-arcade-side">
       <section class="dq-raid" aria-label="Raid dig map">
@@ -413,6 +494,7 @@ function arcade(){
       </section>
       </div>
     </div>
+    ${crt}
   </div>`;
 }
 function renderContent(){if(!model){app.innerHTML=`<div class="boot">${icon('elliehero')}<br>Loading...</div>`;return}if(!model.authenticated){authScreen();return}if(model.user?.role==='player'&&pickAvatar){renderAvatarPicker();return}
@@ -445,7 +527,7 @@ if(b.dataset.ellieTip!==undefined){
 if(b.dataset.introReplay!==undefined){introReplay=true;introPage=0;render();return}if(b.dataset.introBack!==undefined){introPage=Math.max(0,introPage-1);render();return}if(b.dataset.introNext!==undefined){if(introPage<introSlides.length-1){introPage++;render()}else await finishIntro(true);return}if(b.dataset.introSkip!==undefined){await finishIntro(false);return}
 if(b.dataset.pickAvatar!==undefined){pickedAvatar=b.dataset.pickAvatar;render();return}
 if(b.dataset.avatarConfirm!==undefined){try{await api('profile',{name:model.player?.name||'Player',avatar:pickedAvatar});pickAvatar=false;model=await api('bootstrap');introPage=0;render()}catch(ex){notify(ex.message)}return}
-if(b.dataset.refreshUsers!==undefined){usersCache=null;loadUsers();return}if(b.dataset.accountStatus!==undefined){try{const result=await api('admin/status');const container=document.querySelector('#account-status');container.textContent=result.playerRegistered?'Registered: '+result.player.name+' ('+result.player.username+'). Intro: '+(result.player.onboardingComplete?'completed':'not completed')+'. Study activities: '+result.player.activityCount+'.':'No player account has been registered yet.'}catch(ex){notify(ex.message)}return}if(b.dataset.nav)return nav(b.dataset.nav);if(b.dataset.spin!==undefined)return arcadeSpin();if(b.dataset.dig!==undefined)return arcadeDig(Number(b.dataset.dig));if(b.dataset.gamble)return arcadeGamble(b.dataset.gamble==='risk');if(b.dataset.buy)return arcadeBuy(b.dataset.buy);if(b.dataset.arcadeSound!==undefined){arcadeSound=!arcadeSound;try{localStorage.setItem('dq_arcade_sound',arcadeSound?'on':'off')}catch{};render();return}if(b.dataset.focusStart!==undefined)return startFocus();if(b.dataset.focusFinish!==undefined)return completeFocus();if(b.dataset.dailyClaim!==undefined)return action('daily/claim',{},r=>popup('Daily quest complete!',`<p>+${r.xp} XP</p>`,'star'));if(b.dataset.focusPreset!==undefined){focusPreset=b.dataset.focusPreset;render();return}if(b.dataset.world!==undefined){worldIndex=Number(b.dataset.world);selectedCourse=null;location.hash=worldIndex===-1?'':'world'+worldIndex;return render()}if(b.dataset.course){selectedCourse=b.dataset.course;return render()}if(b.dataset.module){const [course_id,index]=b.dataset.module.split(':');if(!confirm('Record independent practice for this module? Reviews unlock seven days after the last practice.'))return;return action('practice',{course_id,index:Number(index)},r=>popup(r.review?'Review complete!':'Module practiced!',`<p>+${r.xp} XP · +${r.coins} coins</p>`,r.review?'star':'scroll'))}
+if(b.dataset.refreshUsers!==undefined){usersCache=null;loadUsers();return}if(b.dataset.accountStatus!==undefined){try{const result=await api('admin/status');const container=document.querySelector('#account-status');container.textContent=result.playerRegistered?'Registered: '+result.player.name+' ('+result.player.username+'). Intro: '+(result.player.onboardingComplete?'completed':'not completed')+'. Study activities: '+result.player.activityCount+'.':'No player account has been registered yet.'}catch(ex){notify(ex.message)}return}if(b.dataset.nav)return nav(b.dataset.nav);if(b.dataset.arcadeMode){arcadeMode=b.dataset.arcadeMode;render();return}if(b.dataset.hrSpin!==undefined)return hrSpin();if(b.dataset.hrBet!==undefined){hrBet=Number(b.dataset.hrBet);render();return}if(b.dataset.hrLines!==undefined){hrLines=Number(b.dataset.hrLines);render();return}if(b.dataset.spin!==undefined)return arcadeSpin();if(b.dataset.dig!==undefined)return arcadeDig(Number(b.dataset.dig));if(b.dataset.gamble)return arcadeGamble(b.dataset.gamble==='risk');if(b.dataset.buy)return arcadeBuy(b.dataset.buy);if(b.dataset.arcadeSound!==undefined){arcadeSound=!arcadeSound;try{localStorage.setItem('dq_arcade_sound',arcadeSound?'on':'off')}catch{};render();return}if(b.dataset.focusStart!==undefined)return startFocus();if(b.dataset.focusFinish!==undefined)return completeFocus();if(b.dataset.dailyClaim!==undefined)return action('daily/claim',{},r=>popup('Daily quest complete!',`<p>+${r.xp} XP</p>`,'star'));if(b.dataset.focusPreset!==undefined){focusPreset=b.dataset.focusPreset;render();return}if(b.dataset.world!==undefined){worldIndex=Number(b.dataset.world);selectedCourse=null;location.hash=worldIndex===-1?'':'world'+worldIndex;return render()}if(b.dataset.course){selectedCourse=b.dataset.course;return render()}if(b.dataset.module){const [course_id,index]=b.dataset.module.split(':');if(!confirm('Record independent practice for this module? Reviews unlock seven days after the last practice.'))return;return action('practice',{course_id,index:Number(index)},r=>popup(r.review?'Review complete!':'Module practiced!',`<p>+${r.xp} XP · +${r.coins} coins</p>`,r.review?'star':'scroll'))}
 if(b.dataset.reward){if(confirm('Redeem this reward? The Game Master will mark it delivered later.'))return action('redeem',{id:b.dataset.reward})}if(b.dataset.milestone){if(confirm('Award this verified milestone from the funded reserve?'))return action('milestone',{id:b.dataset.milestone})}if(b.dataset.fulfill)return action('fulfill',{id:b.dataset.fulfill});if(b.dataset.review){const [id,decision]=b.dataset.review.split(':');if(!confirm(decision==='accept'?'Confirm you personally inspected the original USCI portal evidence and it shows completed?':'Reject this record?'))return;return action('evidence/review',{id,decision})}
 if(b.dataset.action==='focus'){const preset=FOCUS_PRESETS[focusPreset]||FOCUS_PRESETS.classic;if(confirm(`Confirm a completed ${preset.minutes}-minute study session?`))return action('focus',{preset:focusPreset},r=>popup('Quest complete!',`<p>+${r.xp} XP · +${r.coins} coins earned.</p>`,'quests'))}if(b.dataset.action==='weekly')return action('weekly',{},r=>popup('Mystery vault opened!',`<p>${esc(r.prize)} · +${r.xp} XP</p>`,'star'));if(b.dataset.action==='fund'){if(confirm('Record this week’s $25 budget allocation?'))return action('fund',{})}if(b.dataset.action==='invite'){try{const r=await api('invite',{});document.querySelector('#invite-result').innerHTML=`<div class="notice"><div class="tiny">Share this single-use code privately (expires in 72 hours):</div><p class="code">${esc(r.invite)}</p><button class="btn small" data-copy="${esc(r.invite)}">Copy invitation</button></div>`}catch(e){notify(e.message)}}if(b.dataset.copy){navigator.clipboard?.writeText(b.dataset.copy).then(()=>notify('Copied')).catch(()=>notify('Copy manually'))}if(b.dataset.action==='logout'){await action('logout',{});screen='dashboard';model=await api('bootstrap');render()}});
 let treasureHold;
