@@ -137,6 +137,9 @@ class ArcadeSceneJourneyTest {
             }
             waitText("Dig saved. Sync arcade to refresh your wallet.")
             ui.onNodeWithText("RAID COMPLETE · +2 coins on the final dig").assertExists()
+            ui.waitUntil(10_000) {
+                ui.onAllNodesWithContentDescription("Dug spot 3").fetchSemanticsNodes().isNotEmpty()
+            }
             scene("Dug spot 3")
                 .performScrollTo()
                 .assertIsDisplayed()
@@ -388,7 +391,7 @@ class ArcadeSceneJourneyTest {
                                     val count = digs.incrementAndGet()
                                     coins += 2
                                     if (count == 3) {
-                                        raid = false
+                                        // Keep the completed raid so the post-sync board still shows the dug holes.
                                         failBootstrap = true
                                     }
                                     JSONObject()
@@ -418,6 +421,7 @@ class ArcadeSceneJourneyTest {
                                             JSONObject()
                                                 .put("name", "Test Player")
                                                 .put("coins", coins)
+                                                .put("arcadeCoins", coins)
                                                 .put("xp", 0)
                                                 .put("credits", 0)
                                         ).put("curriculum", JSONArray())

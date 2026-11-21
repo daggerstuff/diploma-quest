@@ -109,6 +109,9 @@ class PlayerJourneyTest {
                     val birthday = JSONObject().put("eligible", false)
                     if (onboarded) birthday.put("hints", JSONArray().put("First clue from Ellie").put("Second clue from Ellie"))
                     if (path == "/api/birthday") return response.setBody(birthday.toString())
+                    if (path == "/api/focus/start") {
+                        return response.setBody(JSONObject().put("sessionId", "ui-focus-session").toString())
+                    }
                     if (path == "/api/app-release") {
                         return response.setBody(
                             JSONObject()
@@ -314,6 +317,14 @@ class PlayerJourneyTest {
             ui.onNodeWithText("Quests", useUnmergedTree = true).performClick()
             scrollToText("Start 25m focus")
             ui.onNodeWithText("Start 25m focus").assertIsDisplayed().performClick()
+            ui.waitUntil(15_000) {
+                ui
+                    .onAllNodesWithTag("focus_preset_25")
+                    .fetchSemanticsNodes()
+                    .singleOrNull()
+                    ?.config
+                    ?.contains(androidx.compose.ui.semantics.SemanticsProperties.Disabled) == true
+            }
             ui.onNodeWithTag("focus_preset_25").assertIsNotEnabled()
             scrollToText("Pause")
             ui.onNodeWithText("Pause").assertIsDisplayed().performClick()
