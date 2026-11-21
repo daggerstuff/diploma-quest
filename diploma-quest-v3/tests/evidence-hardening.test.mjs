@@ -78,6 +78,25 @@ test('evidence uploads reject PDF active content and enforce the per-learner quo
   const decoys=Array.from({length:20},(_,index)=>`5 0 obj ${index+1}`).join(' ');
   const decoyText=`BT (${decoys}) Tj ET`;
   const manyDecoyPdf=Buffer.from(`%PDF-1.4\n5 0 obj\n${decoyText.length}\nendobj\n1 0 obj<</Length 5 0 R>>\nstream\n${decoyText}\nendstream\nendobj\n%%EOF`).toString('base64');
+  const directPacked=zlib.deflateSync(Buffer.from(`5 0 ${cleanStream.length}`,'latin1'));
+  const directPackedPdf=Buffer.concat([
+    Buffer.from(`%PDF-1.5\n1 0 obj<</Length 5 0 R>>\nstream\n${cleanStream}\nendstream\nendobj\n10 0 obj<</Type/ObjStm/N 1/First 4/Length ${directPacked.length}/Filter/FlateDecode>>\nstream\n`,'latin1'),
+    directPacked,
+    Buffer.from('\nendstream\nendobj\n%%EOF','latin1')
+  ]).toString('base64');
+  const revisedPacked=zlib.deflateSync(Buffer.from(`5 0 ${cleanStream.length}`,'latin1'));
+  const revisedObjStmLengthPdf=Buffer.concat([
+    Buffer.from(`%PDF-1.5\n1 0 obj<</Length 5 0 R>>\nstream\n${cleanStream}\nendstream\nendobj\n6 0 obj\n${revisedPacked.length-3}\nendobj\n6 0 obj\n${revisedPacked.length}\nendobj\n10 0 obj<</Type/ObjStm/N 1/First 4/Length 6 0 R/Filter/FlateDecode>>\nstream\n`,'latin1'),
+    revisedPacked,
+    Buffer.from('\nendstream\nendobj\n%%EOF','latin1')
+  ]).toString('base64');
+  const benignObjStmBody='5 0 6 2 16<</S /URI (x)>>';
+  const benignObjStmPacked=zlib.deflateSync(Buffer.from(benignObjStmBody,'latin1'));
+  const benignObjStmPdf=Buffer.concat([
+    Buffer.from(`%PDF-1.5\n1 0 obj<</Length 5 0 R>>\nstream\n${cleanStream}\nendstream\nendobj\n4 0 obj<</Type/Catalog/OpenAction 6 0 R>>\nendobj\n10 0 obj<</Type/ObjStm/N 2/First 8/Length ${benignObjStmPacked.length}/Filter/FlateDecode>>\nstream\n`,'latin1'),
+    benignObjStmPacked,
+    Buffer.from('\nendstream\nendobj\n%%EOF','latin1')
+  ]).toString('base64');
   const activeObjStmBody='5 0 6 2 16<</S /JavaScript (x)>>';
   const activeObjStmPacked=zlib.deflateSync(Buffer.from(activeObjStmBody,'latin1'));
   const activeObjStmPdf=Buffer.concat([
@@ -146,32 +165,35 @@ test('evidence uploads reject PDF active content and enforce the per-learner quo
   assert.equal((await upload(manyDecoyPdf)).status,201,'payload text adds candidates without blocking the real length');
   assert.equal((await upload(packedLengthPdf)).status,201,'a length packed in a compressed object stream is resolved');
   assert.equal((await upload(activeObjStmPdf)).status,400,'an active dictionary packed in an object stream is refused');
+  assert.equal((await upload(directPackedPdf)).status,201,'a direct ObjStm length is accepted');
+  assert.equal((await upload(benignObjStmPdf)).status,201,'the same packed layout without an action is accepted');
+  assert.equal((await upload(revisedObjStmLengthPdf)).status,201,'a revised indirect ObjStm length is tried until it inflates');
   assert.equal((await upload(metadataLengthPdf)).status,201,'a /Length metadata field is not a stream length');
 
   assert.equal((await upload(linkPdf)).status,201,'a literal URL containing /launch/ is not an action');
-  assert.equal((await evidence()).length,13,'the refused PDFs write no row');
-  assert.equal(files(),13,'the refused PDFs write no file');
+  assert.equal((await evidence()).length,16,'the refused PDFs write no row');
+  assert.equal(files(),16,'the refused PDFs write no file');
 
   assert.equal((await upload(png(1500))).status,201,'the first large file fits the 8 KB quota');
   assert.equal((await upload(png(1500))).status,201,'the second large file still fits');
   const over=await upload(png(13000));
   assert.equal(over.status,409,'the next file would exceed the quota');
   assert.match(over.body.error,/Evidence storage is full/);
-  assert.equal((await evidence()).length,15,'the over-quota upload writes no row');
-  assert.equal(files(),15,'the over-quota upload writes no file');
+  assert.equal((await evidence()).length,18,'the over-quota upload writes no row');
+  assert.equal(files(),18,'the over-quota upload writes no file');
 
   const db=new DatabaseSync(path.join(tmp,'quest.sqlite'));
   const pid=db.prepare('SELECT id FROM players LIMIT 1').get().id;
-  assert.equal(db.prepare('SELECT COUNT(*) n FROM evidence_bytes').get().n,15,'every accepted file is sized');
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM evidence_bytes').get().n,18,'every accepted file is sized');
   // A rollback release writes the old 12-value row and its own file, with no size row.
   fs.writeFileSync(path.join(tmp,'evidence','rollback.png'),Buffer.alloc(4000,0));
   db.prepare('INSERT INTO evidence VALUES(?,?,?,?,?,?,?,?,?,?,?,?)').run('rollback-row',pid,'HS002','completed','','manual','rollback.png','deadbeef','pending',null,null,new Date().toISOString());
-  assert.equal(db.prepare('SELECT COUNT(*) n FROM evidence_bytes').get().n,15,'the rollback row has no size yet');
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM evidence_bytes').get().n,18,'the rollback row has no size yet');
   db.close();
 
   await stop();await start();
   const db2=new DatabaseSync(path.join(tmp,'quest.sqlite'));
-  assert.equal(db2.prepare('SELECT COUNT(*) n FROM evidence_bytes').get().n,16,'the restart backfills the rollback attachment size');
+  assert.equal(db2.prepare('SELECT COUNT(*) n FROM evidence_bytes').get().n,19,'the restart backfills the rollback attachment size');
   db2.close();
   assert.equal((await upload(png(10000))).status,409,'a rolled-back attachment counts toward the quota after redeploy');
 
@@ -180,8 +202,8 @@ test('evidence uploads reject PDF active content and enforce the per-learner quo
   db3.close();
   const failed=await upload(png(500));
   assert.ok(failed.status>=500,'a failed size write aborts the upload');
-  assert.equal((await evidence()).length,16,'the evidence row rolls back with the size row');
-  assert.equal(files(),16,'the attachment is removed when the transaction fails');
+  assert.equal((await evidence()).length,19,'the evidence row rolls back with the size row');
+  assert.equal(files(),19,'the attachment is removed when the transaction fails');
   const db4=new DatabaseSync(path.join(tmp,'quest.sqlite'));
   db4.exec('DROP TRIGGER fail_sizes');
   db4.close();

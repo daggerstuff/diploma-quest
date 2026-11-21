@@ -478,13 +478,15 @@ function pdfIntToken(text,from){
 }
 function pdfNumberAfter(text,from){const token=pdfIntToken(text,from);return token?token.value:null}
 // Find a keyword outside strings, hex strings and comments, so `% stream` is not a payload.
-function pdfFindKeyword(text,keyword,from){
+function pdfFindKeyword(text,keyword,from,limit=Infinity){
+  const end=Math.min(text.length,limit);
   let i=from;
-  while(i<text.length){
+  while(i<end){
     const ch=text[i];
-    if(ch==='%'){while(i<text.length&&text[i]!=='\n'&&text[i]!=='\r')i++;continue}
-    if(ch==='('){let depth=1;i++;while(i<text.length&&depth>0){if(text[i]==='\\'){i+=2;continue}if(text[i]==='(')depth++;else if(text[i]===')')depth--;i++}continue}
-    if(ch==='<'&&text[i+1]!=='<'){i++;while(i<text.length&&text[i]!=='>')i++;i++;continue}
+    if(ch==='%'){while(i<end&&text[i]!=='\n'&&text[i]!=='\r')i++;continue}
+    if(ch==='('){let depth=1;i++;while(i<end&&depth>0){if(text[i]==='\\'){i+=2;continue}if(text[i]==='(')depth++;else if(text[i]===')')depth--;i++}continue}
+    if(ch==='<'&&text[i+1]==='<'){i+=2;continue}
+    if(ch==='<'){i++;while(i<end&&text[i]!=='>')i++;i++;continue}
     if(text.startsWith(keyword,i)&&!/[A-Za-z0-9]/.test(text[i-1]||''))return i;
     i++;
   }
@@ -517,10 +519,13 @@ function pdfHasActiveName(text){
 // inflate; this is not a full xref walk, but it covers the common generator layout.
 const PDF_OBJSTM_LIMIT=32,PDF_OBJSTM_MAX_OUTPUT=8*1024*1024;
 function pdfPackedLengths(text,standalone){
-  const packed=new Map();let budget=16*1024*1024,attempts=0,active=false;
+  const packed=new Map(),seenStreams=new Set();let budget=16*1024*1024,attempts=0,active=false;
   for(const obj of text.matchAll(/(?<!\d)(\d+)\s+\d+\s+obj\b/g)){
-    const dictStart=obj.index+obj[0].length,streamAt=pdfFindKeyword(text,'stream',dictStart);
-    if(streamAt<0)continue;
+    const dictStart=obj.index+obj[0].length;
+    // A dictionary is small; bounding the keyword search keeps many object headers linear.
+    const streamAt=pdfFindKeyword(text,'stream',dictStart,dictStart+4096);
+    if(streamAt<0||seenStreams.has(streamAt))continue;
+    seenStreams.add(streamAt);
     const dict=text.slice(dictStart,streamAt);
     if(!/\/Type\s*\/ObjStm\b/.test(dict))continue;
     if(++attempts>PDF_OBJSTM_LIMIT||budget<=0)break;
@@ -528,19 +533,25 @@ function pdfPackedLengths(text,standalone){
     const token=pdfIntToken(dict,lengthAt.index+lengthAt[0].length);if(!token)continue;
     const generation=pdfIntToken(dict,token.next);
     const afterR=generation?pdfSkipSpace(dict,generation.next):-1;
-    let length=token.value;
+    let candidates=[token.value];
     if(generation&&afterR>=0&&dict[afterR]==='R'){
       const set=standalone.get(token.value);if(!set||!set.size)continue;
-      length=[...set][0];
+      candidates=[...set];
     }
     let start=streamAt+6;if(text[start]==='\r')start++;if(text[start]==='\n')start++;
-    const raw=text.slice(start,start+length);if(raw.length<length)continue;
-    let body;
-    if(/\/Filter\s*(?:\[\s*)?\/FlateDecode\b/.test(dict)){
-      const allowance=Math.min(PDF_OBJSTM_MAX_OUTPUT,budget);
-      try{body=zlib.inflateSync(Buffer.from(raw,'latin1'),{maxOutputLength:allowance})}
-      catch{budget-=allowance;continue}
-    }else body=Buffer.from(raw,'latin1');
+    const flate=/\/Filter\s*(?:\[\s*)?\/FlateDecode\b/.test(dict);
+    let body=null;
+    for(const length of candidates){
+      if(!Number.isInteger(length)||length<0)continue;
+      const raw=text.slice(start,start+length);if(raw.length<length)continue;
+      if(flate){
+        const allowance=Math.min(PDF_OBJSTM_MAX_OUTPUT,budget);
+        if(allowance<=0)break;
+        try{body=zlib.inflateSync(Buffer.from(raw,'latin1'),{maxOutputLength:allowance});break}
+        catch{budget-=allowance}
+      }else{body=Buffer.from(raw,'latin1');break}
+    }
+    if(!body)continue;
     budget-=body.length;
     const decoded=body.toString('latin1');
     if(pdfHasActiveName(decoded))active=true;
