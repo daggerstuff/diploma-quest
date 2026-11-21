@@ -500,18 +500,18 @@ function pdfActiveContent(text){
       // hiding active names in later objects. A direct /Length skips exactly the payload; an
       // indirect or missing length falls back to the closing keyword.
       let start=i+6;if(text[start]==='\r')start++;if(text[start]==='\n')start++;
-      if(pendingLengths){
-        // Accept the candidate that lands on the closing keyword; none means a malformed stream.
-        let matched=false;
-        for(const candidate of pendingLengths){
-          const stop=start+candidate;if(stop>text.length)continue;
-          let k=stop;while(k<text.length&&/[\x00\t\n\f\r ]/.test(text[k]))k++;
-          if(text.startsWith('endstream',k)){i=k+9;pendingLengths=null;matched=true;break}
-        }
-        if(!matched)return true;
-        continue;
+      // Fail closed: a stream with no resolvable length could let a planted endstream misalign
+      // the scan, so it is rejected rather than trusted. A handful of candidates is enough for
+      // revisions and payload text; more is treated as abusive.
+      if(!pendingLengths||pendingLengths.length>8)return true;
+      let matched=false;
+      for(const candidate of pendingLengths){
+        const stop=start+candidate;if(stop>text.length)continue;
+        let k=stop;while(k<text.length&&/[\x00\t\n\f\r ]/.test(text[k]))k++;
+        if(text.startsWith('endstream',k)){i=k+9;pendingLengths=null;matched=true;break}
       }
-      const end=text.indexOf('endstream',start);if(end<0)return true;i=end+9;continue;
+      if(!matched)return true;
+      continue;
     }
     if(ch==='<'&&text[i+1]==='<'){i+=2;continue}
     if(ch==='<'){inHex=true;i++;continue}
@@ -529,7 +529,7 @@ function pdfActiveContent(text){
           const generation=pdfIntToken(text,first.next);
           const afterR=generation?pdfSkipSpace(text,generation.next):-1;
           const isReference=generation&&afterR>=0&&text[afterR]==='R'&&(afterR+1>=text.length||PDF_DELIMITER.has(text[afterR+1]));
-          if(isReference){const set=lengths.get(first.value);pendingLengths=set&&set.size?[...set]:null}
+          if(isReference){const set=lengths.get(first.value);if(!set||!set.size)return true;pendingLengths=[...set]}
           else pendingLengths=[first.value];
         }
       }

@@ -70,7 +70,10 @@ test('evidence uploads reject PDF active content and enforce the per-learner quo
   const commentLengthPdf=Buffer.from(`%PDF-1.4\n1 0 obj<</Length 5 0 R>>\nstream\n${cleanStream}\nendstream\nendobj\n5 0 obj\n% length follows\n${cleanStream.length}\nendobj\n%%EOF`).toString('base64');
   const commentedRefPdf=Buffer.from(`%PDF-1.4\n1 0 obj<</Length % note\n5 0 R>>\nstream\n${cleanStream}\nendstream\nendobj\n5 0 obj\n${cleanStream.length}\nendobj\n%%EOF`).toString('base64');
   const payloadText='BT (5 0 obj 17) Tj ET';
-  const payloadObjTextPdf=Buffer.from(`%PDF-1.4\n1 0 obj<</Length 5 0 R>>\nstream\n${payloadText}\nendstream\nendobj\n5 0 obj\n${payloadText.length}\nendobj\n%%EOF`).toString('base64');
+  const payloadObjTextPdf=Buffer.from(`%PDF-1.4\n5 0 obj\n${payloadText.length}\nendobj\n1 0 obj<</Length 5 0 R>>\nstream\n${payloadText}\nendstream\nendobj\n%%EOF`).toString('base64');
+  const unresolvedLengthPdf=Buffer.from(`%PDF-1.4\n1 0 obj<</Length 9 0 R>>\nstream\n${cleanStream}\nendstream\nendobj\n%%EOF`).toString('base64');
+  const missingLengthPdf=Buffer.from(`%PDF-1.4\n1 0 obj<<>>\nstream\n${cleanStream}\nendstream\nendobj\n%%EOF`).toString('base64');
+  const manyCandidatesPdf=Buffer.from(`%PDF-1.4\n1 0 obj<</Length 5 0 R>>\nstream\n${cleanStream}\nendstream\nendobj\n${[16,1,2,3,4,5,6,7,8].map(value=>`5 0 obj\n${value}\nendobj`).join('\n')}\n%%EOF`).toString('base64');
   const metadataLengthPdf=Buffer.from('%PDF-1.4\n1 0 obj<</Type/Catalog>>\nendobj\n2 0 obj<</Length (one page)>>\nendobj\ntrailer<</Root 1 0 R>>\n%%EOF').toString('base64');
 
   const payload='BT (PDF glossary: endstream and /JS) Tj ET';
@@ -94,7 +97,10 @@ test('evidence uploads reject PDF active content and enforce the per-learner quo
   assert.equal((await upload(plusLengthPdf)).status,201,'a plus-signed length is accepted');
   assert.equal((await upload(commentLengthPdf)).status,201,'a commented length object is accepted');
   assert.equal((await upload(commentedRefPdf)).status,201,'a comment before an indirect reference is accepted');
-  assert.equal((await upload(payloadObjTextPdf)).status,201,'object-like text inside a stream does not change its length');
+  assert.equal((await upload(payloadObjTextPdf)).status,201,'object-like text inside a stream does not shadow the real length');
+  assert.equal((await upload(unresolvedLengthPdf)).status,400,'an unresolved indirect length is refused');
+  assert.equal((await upload(missingLengthPdf)).status,400,'a stream without a length is refused');
+  assert.equal((await upload(manyCandidatesPdf)).status,400,'too many candidate lengths are refused');
   assert.equal((await upload(metadataLengthPdf)).status,201,'a /Length metadata field is not a stream length');
 
   assert.equal((await upload(linkPdf)).status,201,'a literal URL containing /launch/ is not an action');
