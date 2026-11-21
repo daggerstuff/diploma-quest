@@ -47,16 +47,19 @@ function findName(dict,key){
   return -1;
 }
 function findNameAny(dict,key){
-  let i=0,inArray=0;
+  let i=0,inDict=0,inArray=0;
   while(i<dict.length){
     const ch=dict[i];
     if(ch==='%'){i=skipComment(dict,i+1);continue}
     if(ch==='['){inArray++;i++;continue}
     if(ch===']'){inArray=Math.max(0,inArray-1);i++;continue}
     if(ch==='('){let nested=1;i++;while(i<dict.length&&nested>0){if(dict[i]==='\\'){i+=2;continue}if(dict[i]==='(')nested++;else if(dict[i]===')')nested--;i++}continue}
-    if(ch==='<'&&dict[i+1]==='<'){i+=2;continue}
+    if(ch==='<'&&dict[i+1]==='<'){inDict++;i+=2;continue}
+    if(ch==='>'&&dict[i+1]==='>'){inDict=Math.max(0,inDict-1);i+=2;continue}
     if(ch==='<'){i++;while(i<dict.length&&dict[i]!=='>')i++;i++;continue}
-    if(ch==='/'&&inArray===0){
+    // A name is a key only inside a dictionary, not as a bare array member;
+    // a dictionary nested in an array (DecodeParms) still counts.
+    if(ch==='/'&&inDict>inArray){
       const {name,next}=readName(dict,i);
       if(name===key)return next;
       i=next;continue;

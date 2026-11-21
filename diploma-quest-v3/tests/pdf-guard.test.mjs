@@ -4,6 +4,7 @@ import zlib from 'node:zlib';
 import {pdfVerdict,PDF_MAX_OBJECTS,PDF_MAX_REVISIONS} from '../pdf-guard.mjs';
 
 const flate=text=>zlib.deflateSync(Buffer.from(text,'latin1'));
+const ascii85=text=>{const bytes=Buffer.from(text,'latin1');let out='';for(let i=0;i<bytes.length;i+=4){const chunk=Buffer.alloc(4);bytes.copy(chunk,0,i,Math.min(i+4,bytes.length));let value=chunk.readUInt32BE(0);if(value===0&&i+4<=bytes.length){out+='z';continue}const chars=[];for(let n=0;n<5;n++){chars.unshift(String.fromCharCode(value%85+33));value=Math.floor(value/85)}out+=chars.slice(0,Math.min(5,bytes.length-i+1)).join('')}return out+'~>'};
 const streamObject=(number,dict,payload)=>`${number} 0 obj\n<< ${dict} /Length ${Buffer.byteLength(payload,'latin1')} >>\nstream\n${payload}\nendstream\nendobj`;
 const catalog='1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj';
 const pages='2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj';
@@ -107,6 +108,8 @@ test('PNG-predicted and ICCBased images are accepted',()=>{
   assert.deepEqual(pdfVerdict(pdf([catalog,pages,page,icc,profile])),{ok:true});
   const escaped=streamObject(4,`/Subtype /Image /Width 1 /Height 70000 /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /FlateDecode /DecodeParms << /Pred#69ctor % rows\n+15 /Columns 1 /Colors 1 >>`,flate(Buffer.alloc(70000*2)).toString('latin1'));
   assert.deepEqual(pdfVerdict(pdf([catalog,pages,page,escaped])),{ok:true});
+  const arrayForm=streamObject(4,'/Subtype /Image /Width 96 /Height 70000 /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter [/FlateDecode] /DecodeParms [<< /Predictor 15 /Columns 96 /Colors 1 >>]',flate(Buffer.alloc(70000*97)).toString('latin1'));
+  assert.deepEqual(pdfVerdict(pdf([catalog,pages,page,arrayForm])),{ok:true});
 });
 
 test('array decoys and indirect filters do not hide an object stream',()=>{
@@ -133,7 +136,8 @@ test('a truncated Flate image is damaged',()=>{
 });
 
 test('an ASCII85 object stream with a wrong length resynchronises',()=>{
-  const object='4 0 obj\n<< /Type /ObjStm /Filter /ASCII85Decode /Length 3 >>\nstream\nzzzz~>\nendstream\nendobj';
+  const encoded=ascii85('1 0 << /Title (x) >>');
+  const object=`4 0 obj\n<< /Type /ObjStm /N 1 /First 0 /Filter /ASCII85Decode /Length ${encoded.length-1} >>\nstream\n${encoded}\nendstream\nendobj`;
   assert.deepEqual(pdfVerdict(pdf([catalog,pages,page,object])),{ok:true});
 });
 
