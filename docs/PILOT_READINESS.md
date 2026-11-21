@@ -124,7 +124,22 @@ Export (per learner):
    channel. Do not email a raw database.
 
 Deletion (per learner). The schema has almost no `ON DELETE CASCADE`, so order
-matters; collect evidence filenames before deleting rows:
+matters; collect evidence filenames before deleting rows. Hold the backup lock
+for the whole commit-to-removal window, or a scheduled copy can capture the
+database after the `COMMIT` (no learner rows) and the evidence files before the
+`rm` (still present), leaving files that the restore replay cannot find:
+
+```bash
+systemctl stop dq-backup.timer          # no new run can start
+# The lock blocks until an in-flight copy finishes; the deletion then owns it.
+flock /opt/dq/state/backup.lock -c '
+  # run the SQL below, rm the collected files, append the deletion record
+'
+systemctl start dq-backup.timer
+```
+
+`dq-backup.sh` takes the same lock with `flock -n`, so a backup that starts
+during a deletion logs `SKIP` and copies nothing.
 
 ```sql
 BEGIN IMMEDIATE;
@@ -168,12 +183,13 @@ Keep that deletion list outside both the repository and the backup bucket, or a
 restore will bring the record back with the data it protects. The operator's
 record of deletions is `/opt/dq/state/deletions.txt` on the VM (mode `0600`,
 owned by root like the rest of `/opt/dq/state`, holding one
-`date<TAB>learner id<TAB>username` line per deletion) plus a copy in the
-operator's password manager; neither is
+`date<TAB>learner id<TAB>username<TAB>comma-separated evidence filenames` line
+per deletion) plus a copy in the operator's password manager; neither is
 uploaded by `dq-backup.sh`. After any restore, read the list, re-run the
-deletion sequence for every entry, and only then resume traffic. If the VM is
-rebuilt, the password-manager copy recreates the file before the first restore
-is accepted as complete.
+deletion sequence for every entry, and `rm` the recorded evidence filenames
+even when the restored database no longer has the rows that referenced them;
+only then resume traffic. If the VM is rebuilt, the password-manager copy
+recreates the file before the first restore is accepted as complete.
 
 Verified 2026-11-20: a seeded database with one row in each of the 22 affected
 tables went to zero rows in all of them after this sequence, with foreign keys
@@ -181,7 +197,9 @@ enforced. The procedure is not automated or tested in CI.
 
 ## Backup, restore and incident recovery
 
-- `deployment/gcp/dq-backup.sh` checkpoints WAL inside the API container, stages
+- `deployment/gcp/dq-backup.sh` holds `/opt/dq/state/backup.lock` for the whole
+  run (`flock -n`), so a copy cannot overlap a deletion, then checkpoints WAL
+  inside the API container, stages
   the `deployment_quest-data` volume, writes a `0600` tar, records size and
   SHA-256, uploads to `gs://diploma-quest-backups-one-moon`, and prunes to 7
   local / 14 remote archives. `dq-backup.timer` runs daily at 03:15 UTC.
@@ -362,12 +380,18 @@ Manual rate-limit probe (expects 429 with `Retry-After` after the window):
   trap 'kill "$srv" 2>/dev/null; wait "$srv" 2>/dev/null' EXIT
   DQ_TRUST_PROXY=1 DQ_ANON_RATE_PER_MIN=4 PORT=3212 node server.mjs &
   srv=$!
+  for i in $(seq 1 50); do
+    curl -fsS -o /dev/null http://127.0.0.1:3212/api/bootstrap && break
+    sleep 0.2
+  done
   for i in 1 2 3 4 5; do
-    curl -s -o /dev/null -w '%{http_code}\n' -H 'X-Forwarded-For: 203.0.113.7' \
-      http://127.0.0.1:3212/api/state
+    curl -s -o /dev/null -w '%{http_code} retry-after=%header{retry-after}\n' \
+      -H 'X-Forwarded-For: 203.0.113.7' http://127.0.0.1:3212/api/state
   done
 )
 ```
 
 The subshell makes the `EXIT` trap run when the probe ends, so a second run
-cannot talk to the first probe's server.
+cannot talk to the first probe's server. The readiness loop waits up to ten
+seconds for the exempt `/api/bootstrap` probe, and the last line of each result
+shows the `Retry-After` header the 429 carries.

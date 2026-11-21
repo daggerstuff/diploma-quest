@@ -158,15 +158,16 @@ class QuestViewModel(
         if (session != null) {
             working = true
             viewModelScope.launch {
-                try {
-                    api.action("focus/cancel", payload("sessionId" to session))
-                    state = api.call("bootstrap")
-                } catch (_: Exception) {
-                    // Keep the token so the next Start can release this session instead of waiting it out.
-                    if (focusSessionId == null) focusSessionId = session
-                } finally {
-                    working = false
+                val cancelled =
+                    runCatching { api.action("focus/cancel", payload("sessionId" to session)) }.isSuccess
+                if (!cancelled && focusSessionId == null) {
+                    // Only a failed cancel needs the token back; a spent token would make the next
+                    // Start send a redundant request. A failed refresh must not restore it.
+                    focusSessionId = session
+                } else if (cancelled) {
+                    runCatching { state = api.call("bootstrap") }
                 }
+                working = false
             }
         }
     }

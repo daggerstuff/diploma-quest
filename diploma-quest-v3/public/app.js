@@ -319,6 +319,13 @@ function presentSpin(r){
   arcadeCue(r.jackpot?'jackpot':r.result.kind==='energy'?'energy':r.result.kind==='shield'?'shield':r.result.coins>0?'payout':r.result.kind);
   if(!flags.length)return;stage.classList.add(...flags);setTimeout(()=>stage.classList.remove(...flags),1400);
 }
+// Casino receipts carry the wallet, so a failed bootstrap can still show the paid-out balance.
+function adoptCasino(receipt){
+  if(!receipt?.casino)return;
+  model.casino=receipt.casino;
+  const wallet=receipt.casino.wallet;
+  if(wallet&&model.player){model.player.studyCoins=wallet.studyCoins;model.player.arcadeCoins=wallet.arcadeCoins;model.player.coins=wallet.coins}
+}
 async function arcadeSpin(){
   if(arcadeBusy)return;arcadeBusy=true;
   const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches,stage=document.querySelector('[data-arcade]'),reels=[...document.querySelectorAll('[data-reel]')];
@@ -327,7 +334,7 @@ async function arcadeSpin(){
   let result;
   try{result=await api('casino/spin',{})}catch(e){arcadeBusy=false;if(stage)stage.classList.remove('is-spinning');reels.forEach(r=>r.classList.remove('is-spinning'));notify(e.message);return}
   if(!reduce&&reels.length)await animateReels(reels,result.reels);
-  arcadeLastReels=result.reels.slice();model.casino=result.casino;arcadeLastLabel=result.result.label;
+  arcadeLastReels=result.reels.slice();adoptCasino(result);arcadeLastLabel=result.result.label;
   // The server already paid for this spin; if bootstrap fails, render the receipt we hold.
   try{await refresh()}catch(e){notify(e.message);if(stage)stage.classList.remove('is-spinning');reels.forEach(r=>r.classList.remove('is-spinning'));render()}
   finally{arcadeBusy=false}
@@ -335,17 +342,17 @@ async function arcadeSpin(){
 }
 async function arcadeDig(hole){
   if(arcadeBusy)return;arcadeBusy=true;
-  try{const r=await api('casino/dig',{hole});model.casino=r.casino;arcadeLastLabel=r.trap?'A trap sprung — the raid is over.':r.done?`Final dig +${r.loot}. Bank it or risk it.`:`Dug up ${r.loot} arcade coins.`;try{await refresh()}catch(e){notify(e.message);render()}arcadeCue(r.trap?'hit':r.loot?'payout':'stop')}
+  try{const r=await api('casino/dig',{hole});adoptCasino(r);arcadeLastLabel=r.trap?'A trap sprung — the raid is over.':r.done?`Final dig +${r.loot}. Bank it or risk it.`:`Dug up ${r.loot} arcade coins.`;try{await refresh()}catch(e){notify(e.message);render()}arcadeCue(r.trap?'hit':r.loot?'payout':'stop')}
   catch(e){notify(e.message)}finally{arcadeBusy=false}
 }
 async function arcadeGamble(risk){
   if(arcadeBusy)return;arcadeBusy=true;
-  try{const r=await api('casino/gamble',{risk});model.casino=r.casino;arcadeLastLabel=risk?(r.won?`Doubled it! +${r.payout} arcade coins.`:'The rival took the whole pile.'):`Banked +${r.payout} arcade coins.`;try{await refresh()}catch(e){notify(e.message);render()}arcadeCue(risk?(r.won?'jackpot':'raided'):'payout')}
+  try{const r=await api('casino/gamble',{risk});adoptCasino(r);arcadeLastLabel=risk?(r.won?`Doubled it! +${r.payout} arcade coins.`:'The rival took the whole pile.'):`Banked +${r.payout} arcade coins.`;try{await refresh()}catch(e){notify(e.message);render()}arcadeCue(risk?(r.won?'jackpot':'raided'):'payout')}
   catch(e){notify(e.message)}finally{arcadeBusy=false}
 }
 async function arcadeBuy(item){
   if(arcadeBusy)return;arcadeBusy=true;
-  try{const r=await api('casino/buy',{item});model.casino=r.casino;arcadeLastLabel=item==='spins'?'Five spins loaded.':'A shield is ready.';try{await refresh();notify(arcadeLastLabel)}catch(e){notify(arcadeLastLabel+' Sync failed: '+e.message);render()}}
+  try{const r=await api('casino/buy',{item});adoptCasino(r);arcadeLastLabel=item==='spins'?'Five spins loaded.':'A shield is ready.';try{await refresh();notify(arcadeLastLabel)}catch(e){notify(arcadeLastLabel+' Sync failed: '+e.message);render()}}
   catch(e){notify(e.message)}finally{arcadeBusy=false}
 }
 async function startFocus(){

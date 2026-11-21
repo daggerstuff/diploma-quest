@@ -151,10 +151,14 @@ test('Ellie Slots: spins, reels, rival camps, raids and the weekly jackpot allow
   await req('POST','casino/spin',{forceReels:['raid','bag','stack'],forceTrap:-1},'player');
   await req('POST','casino/dig',{hole:0},'player');
   await req('POST','casino/dig',{hole:1},'player');
-  dbEdit(d=>d.prepare('UPDATE casino SET week=?, week_coins=? WHERE player_id=?').run('2026-11-10',55,playerId));
+  // 59 leaves a one-coin room under the stale allowance, so any real loot (>=2) would be clipped.
+  dbEdit(d=>d.prepare('UPDATE casino SET week=?, week_coins=? WHERE player_id=?').run('2026-11-10',59,playerId));
   const rolloverDig=await req('POST','casino/dig',{hole:2},'player');
+  assert.equal(rolloverDig.body.casino.weekCoins,0,"the new week starts with no spending");
+  assert.ok(rolloverDig.body.bank>=2,'the loot is larger than the stale allowance room');
   const rolloverBank=await req('POST','casino/gamble',{risk:false},'player');
   assert.equal(rolloverBank.body.payout,rolloverDig.body.bank,"last week's winnings do not shrink the banked loot");
+  assert.equal(rolloverBank.body.casino.wallet.arcadeCoins,(await wallet()).arcadeCoins,'the receipt carries the wallet for a failed-refresh fallback');
 
   // DIP-37: one trap per raid, hidden until the dig, paid from the arcade wallet.
   setCasino(playerId,{spins:5,weekCoins:0});
