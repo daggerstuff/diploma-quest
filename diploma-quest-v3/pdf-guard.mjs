@@ -241,7 +241,17 @@ function buildOffsets(text,started){
   return offsets;
 }
 
-function scanDocument(text,offsets,started,budget){
+// A stream labelled /Subtype /Image is pixel data, not PDF syntax. The label is not
+// authoritative if the same object is referenced from /Contents, so those stay scanned.
+function contentObjects(text){
+  const set=new Set();
+  for(const match of text.matchAll(/\/Contents\s+(\[[^\]]*\]|\d+\s+\d+\s+R)/g)){
+    for(const ref of match[1].matchAll(/(\d+)\s+\d+\s+R/g))set.add(Number(ref[1]));
+  }
+  return set;
+}
+
+function scanDocument(text,offsets,started,budget,contents){
   let i=0,depth=0,inHex=false,streams=0;
   while(i<text.length){
     if((i&0x3fff)===0&&Date.now()-started>PDF_MAX_WALL_MS)throw tooComplex('wall');
@@ -267,7 +277,9 @@ function scanDocument(text,offsets,started,budget){
       }
       if(end<0)end=findEndstream(text,start);
       if(end<0)throw new Error('missing endstream');
-      const image=/\/Subtype\s*\/Image\b/.test(dict)&&!/\/Type\s*\/ObjStm\b/.test(dict);
+      const objectMatch=/(\d+)\s+\d+\s+obj\s*$/.exec(text.slice(Math.max(0,objAt-24),objAt+4));
+      const objectNumber=objectMatch?Number(objectMatch[1]):null;
+      const image=/\/Subtype\s*\/Image\b/.test(dict)&&!/\/Type\s*\/ObjStm\b/.test(dict)&&!contents.has(objectNumber);
       if(image){i=Math.min(text.length,end+9);continue}
       const raw=text.slice(start,end);
       const {decoded,undecodable}=decodeStream(raw,dict,budget);
@@ -309,7 +321,7 @@ export function pdfVerdict(bytes){
     }
     const offsets=buildOffsets(text,started);
     const budget={left:PDF_MAX_TOTAL_INFLATE};
-    const found=scanDocument(text,offsets,started,budget);
+    const found=scanDocument(text,offsets,started,budget,contentObjects(text));
     if(found)return {ok:false,reason:'active-content',detail:found};
     return {ok:true};
   }catch(error){

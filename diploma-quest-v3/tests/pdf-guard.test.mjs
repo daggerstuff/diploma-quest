@@ -103,10 +103,13 @@ test('a truncated stream and an undecodable object stream are rejected',()=>{
   assert.equal(pdfVerdict(pdf([catalog,pages,page,packed])).reason,'too-complex');
 });
 
-test('image samples are not parsed as PDF names',()=>{
+test('image samples are not parsed as PDF names unless the stream is page content',()=>{
   const pixels=Buffer.from([47,65,65,10]);
-  const object=streamObject(4,'/Subtype /Image /Width 1 /Height 1 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /FlateDecode',flate(pixels.toString('latin1')).toString('latin1'));
+  const payload=flate(pixels.toString('latin1')).toString('latin1');
+  const object=streamObject(4,'/Subtype /Image /Width 1 /Height 1 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /FlateDecode',payload);
   assert.deepEqual(pdfVerdict(pdf([catalog,pages,page,object])),{ok:true});
+  const contentPage='3 0 obj\n<< /Type /Page /Parent 2 0 R /Contents 4 0 R >>\nendobj';
+  assert.equal(pdfVerdict(pdf([catalog,pages,contentPage,object])).reason,'active-content');
 });
 
 test('a commented page destination is not an action',()=>{
