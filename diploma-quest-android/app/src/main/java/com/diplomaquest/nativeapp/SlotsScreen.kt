@@ -279,7 +279,11 @@ private val pixelShape = RoundedCornerShape(4.dp)
                         game.turn?.let { turn ->
                             Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Text(if (turn.jackpot) "MEGA JACKPOT!" else "SPIN RESULT", color = ArcadePalette.gold, fontWeight = FontWeight.Black)
-                                Text(turn.label, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                                SlotBanner(
+                                    turn.label,
+                                    turn.jackpot || turn.awards.coins > 0,
+                                    Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+                                )
                                 val prizes =
                                     buildList {
                                         if (turn.awards.coins > 0) add("+${turn.awards.coins} coins")

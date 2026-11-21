@@ -1340,37 +1340,43 @@ img.guide-elephant{width:84px;height:100px}
 .dq-arcade.is-jackpot{animation:dq-shake .5s steps(2) 2}
 
 /* ── High Roller: 5x3, 20 paylines ─────────────────────────────── */
-.dq-arcade-tabs{position:relative;z-index:2;display:flex;gap:8px}
-.dq-arcade-tabs button{font-family:system-ui,-apple-system,'Segoe UI',sans-serif;font-weight:800;font-size:13px;padding:10px 16px;border:0;border-radius:999px;background:#1a0526;color:#e9d9ff;cursor:pointer;min-height:42px;box-shadow:inset 0 0 0 1px #ba28c3}
-.dq-arcade-tabs button.is-active{background:linear-gradient(180deg,#ffc600,#eb9b00);color:#1a0526;box-shadow:0 0 16px #ffc60066}
-.dq-hr{position:relative;z-index:2;display:flex;flex-direction:column;gap:14px;width:100%;max-width:700px;margin:0 auto;padding:16px;border:4px solid #ffc600;border-radius:24px;background:radial-gradient(circle at 50% 0%,#a11bd6 0%,#7b00b9 42%,#470369 100%);box-shadow:0 18px 40px #00000080,inset 0 0 0 2px #ba28c3;font-family:system-ui,-apple-system,'Segoe UI',sans-serif}
-.dq-hr-marquee{font-weight:900;font-size:20px;color:#fff;text-align:center;letter-spacing:.08em;text-shadow:0 2px 0 #470369,0 0 18px #ffc600}
+.dq-arcade-tabs{position:relative;z-index:2;display:flex;gap:6px}
+.dq-arcade-tabs button{font-family:var(--font-pixel);font-size:9px;padding:8px 10px;border:3px solid var(--gold-deep);background:var(--ink-4);color:var(--cream-dim);cursor:pointer;min-height:40px}
+.dq-arcade-tabs button.is-active{background:var(--gold);color:var(--ink-4);border-color:var(--gold)}
+.dq-hr{position:relative;z-index:2;display:flex;flex-direction:column;gap:12px;width:100%;max-width:700px;margin:0 auto;padding:16px;border:4px solid var(--gold-deep);background:var(--ink-4)}
+.dq-hr-marquee{font-family:var(--font-pixel);font-size:12px;color:var(--gold);text-align:center;letter-spacing:.04em}
 .dq-hr-hud{display:flex;flex-wrap:wrap;gap:8px}
-.dq-hr-hud .dq-arcade-stat{border:1px solid #ba28c3;border-radius:14px;background:#1a0526cc;padding:8px 12px;color:#fff;font-weight:700}
-.dq-hr-board{position:relative;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;padding:10px;border:3px solid #ffc600;border-radius:18px;background:linear-gradient(180deg,#2a0a3d,#1a0526);box-shadow:inset 0 0 30px #000,0 0 0 4px #8c29e0}
-.dq-hr-cell{aspect-ratio:1;display:grid;place-items:center;border:1px solid #ba28c3;border-radius:14px;background:linear-gradient(180deg,#3b0f57,#240533);box-shadow:inset 0 2px 0 #ffffff22,0 4px 0 #120218;min-height:56px}
-.dq-hr-symbol svg{width:56px;height:56px;filter:drop-shadow(0 3px 0 #00000066)}
-.dq-hr-letter{font-family:system-ui,-apple-system,'Segoe UI',sans-serif;font-size:32px;font-weight:900;color:#fff;text-shadow:0 2px 0 #470369,0 0 10px #ffc600}
-.dq-hr-wild{font-size:12px;color:#baff00;text-shadow:0 0 10px #baff00}
-.dq-hr-lines{position:absolute;inset:12px;width:calc(100% - 24px);height:calc(100% - 24px);pointer-events:none;z-index:3}
-.dq-hr-lines polyline{fill:none;stroke:#baff00;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 0 6px #baff00)}
+.dq-hr-hud .dq-arcade-stat{border:3px solid var(--gold-deep);background:var(--ink-4);padding:8px 10px;color:var(--cream)}
+.dq-hr-board{position:relative;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;padding:8px;border:3px solid var(--gold-deep);background:var(--dq-night)}
+.dq-hr-cell{aspect-ratio:1;display:grid;place-items:center;border:3px solid #4a2f6b;background:#241a46;min-height:56px}
+.dq-hr-cell.is-win{border-color:var(--gold);box-shadow:0 0 0 3px var(--gold),0 0 12px var(--gold);animation:dq-hr-win .6s steps(2) infinite alternate}
+.dq-hr-symbol svg{width:72px;height:72px;image-rendering:pixelated}
+.dq-hr-letter{font-family:var(--font-pixel);font-size:28px;color:var(--gold)}
+.dq-hr-wild{font-size:9px;color:var(--rose)}
+.dq-hr-lines{position:absolute;inset:8px;width:calc(100% - 16px);height:calc(100% - 16px);pointer-events:none;z-index:3}
+.dq-hr-lines polyline{fill:none;stroke:var(--gold);stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 0 3px #ffd75e)}
 .dq-hr-controls{display:flex;flex-direction:column;gap:10px}
 .dq-hr-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.dq-hr-row .eyebrow{color:#e9d9ff;font-weight:800}
-.dq-hr-chips{display:flex;gap:8px;flex-wrap:wrap}
-.dq-hr-chip{font-family:system-ui,-apple-system,'Segoe UI',sans-serif;font-weight:800;font-size:13px;min-width:44px;min-height:42px;border:2px solid #ffc600;border-radius:999px;background:#2a0a3d;color:#fff;cursor:pointer}
-.dq-hr-chip.is-active{background:#ffc600;color:#1a0526;box-shadow:0 0 12px #ffc600}
-.dq-hr .dq-hr-spin.btn.primary{min-height:56px;border:0!important;border-radius:999px;background:linear-gradient(180deg,#00ff8a,#00b85f)!important;color:#04220f!important;font-family:system-ui,-apple-system,'Segoe UI',sans-serif;font-weight:900;font-size:16px;letter-spacing:.06em;text-transform:uppercase;box-shadow:0 6px 0 #007a3d,0 0 20px #00ff8a66;cursor:pointer}
-.dq-hr-blank{width:18px;height:18px;border-radius:50%;background:#4a2f6b;opacity:.55}
-.dq-hr .dq-hr-spin:disabled{opacity:.55;box-shadow:none}
-.dq-hr-free{display:flex;align-items:center;gap:6px;padding:9px 14px;border:2px solid #baff00;border-radius:999px;background:#1a0526;color:#baff00;font-weight:800;font-size:14px}
+.dq-hr-chips{display:flex;gap:6px;flex-wrap:wrap}
+.dq-hr-chip{font-family:var(--font-pixel);font-size:10px;min-width:40px;min-height:40px;border:3px solid var(--gold-deep);background:var(--ink-4);color:var(--cream-dim);cursor:pointer}
+.dq-hr-chip.is-active{background:var(--gold);color:var(--ink-4);border-color:var(--gold)}
+.dq-hr-chip:disabled{opacity:.5;cursor:not-allowed}
+.dq-hr .dq-hr-spin{min-height:56px;font-family:var(--font-pixel);font-size:12px}
+.dq-hr-blank{width:16px;height:16px;background:#4a2f6b;opacity:.55}
+.dq-hr-free{display:flex;align-items:center;gap:6px;padding:8px 10px;border:3px solid var(--gold);background:rgba(255,215,94,.12);color:var(--gold);font-family:var(--font-pixel);font-size:10px}
 .dq-hr-free svg{width:18px;height:18px}
-.dq-hr-toast{font-family:system-ui,-apple-system,'Segoe UI',sans-serif;font-weight:900;font-size:20px;color:#baff00;text-align:center;text-shadow:0 0 16px #baff00;animation:dq-hr-pop .6s steps(3)}
-.dq-hr .dq-arcade-result{font-family:system-ui,-apple-system,'Segoe UI',sans-serif;font-weight:800;color:#ffc600;font-size:15px}
-.dq-hr.is-spinning .dq-hr-cell{animation:dq-hr-jitter .18s steps(2) infinite}
+.dq-hr-toast{font-family:var(--font-pixel);font-size:14px;color:var(--gold);text-align:center;animation:dq-hr-pop .6s steps(3)}
+.dq-hr .dq-arcade-result{font-family:var(--font-pixel);color:var(--gold);font-size:11px}
+.dq-hr.is-spinning .dq-hr-cell{animation:dq-hr-jitter .18s steps(2) infinite;animation-delay:calc(var(--reel) * 80ms)}
+.dq-slot-banner{border:3px solid var(--gold-deep);background:var(--ink-4);padding:8px;font-family:var(--font-pixel);font-size:10px;color:var(--gold);text-align:center}
+.dq-slot-banner.is-win{border-color:var(--gold);animation:dq-slot-pulse .6s steps(2) infinite alternate}
+@keyframes dq-slot-pulse{from{box-shadow:0 0 0 0 #ffd75e00}to{box-shadow:0 0 12px #ffd75e}}
+.dq-reel.is-win{border-color:var(--gold);box-shadow:0 0 0 3px var(--gold);animation:dq-reel-win .5s steps(2) infinite alternate}
+@keyframes dq-reel-win{from{filter:brightness(1)}to{filter:brightness(1.6)}}
+@keyframes dq-hr-win{from{filter:brightness(1)}to{filter:brightness(1.5)}}
 @keyframes dq-hr-jitter{0%{transform:translateY(0)}50%{transform:translateY(3px)}100%{transform:translateY(0)}}
 @keyframes dq-hr-pop{0%{transform:scale(.7);opacity:0}60%{transform:scale(1.08);opacity:1}100%{transform:scale(1);opacity:1}}
-@media(max-width:600px){.dq-hr{padding:12px;border-radius:18px}.dq-hr-symbol svg{width:38px;height:38px}.dq-hr-letter{font-size:22px}.dq-hr-marquee{font-size:16px}}
+@media(max-width:600px){.dq-hr{padding:12px}.dq-hr-symbol svg{width:44px;height:44px}.dq-hr-letter{font-size:20px}}
 
 /* ── CRT layer: grain, scanlines, lamp flicker (ported) ────────── */
 .dq-crt{position:absolute;inset:0;z-index:4;pointer-events:none;overflow:hidden}

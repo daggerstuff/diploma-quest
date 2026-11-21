@@ -13,31 +13,27 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.diplomaquest.nativeapp.ui.theme.PixelFontFamily
 import org.json.JSONArray
 import org.json.JSONObject
 
-private val hrCellShape = RoundedCornerShape(14.dp)
-private val hrPill = RoundedCornerShape(50)
-private val hrGold = Color(0xFFFFC600)
-private val hrGoldDeep = Color(0xFFEB9B00)
-private val hrPurple = Color(0xFF7B00B9)
-private val hrPurpleDeep = Color(0xFF470369)
-private val hrMagenta = Color(0xFFBA28C3)
-private val hrLime = Color(0xFFBAFF00)
-private val hrGreen = Color(0xFF00D97E)
-private val hrInk = Color(0xFF1A0526)
-private val hrWhite = Color(0xFFFFFFFF)
-private val hrMuted = Color(0xFFE9D9FF)
+private val hrShape = RoundedCornerShape(4.dp)
+private val hrCellShape = RoundedCornerShape(4.dp)
+private val hrGold = ArcadePalette.gold
+private val hrPlum = ArcadePalette.plum
+private val hrInk = ArcadePalette.ink
+private val hrPanel = ArcadePalette.panel
+private val hrMint = ArcadePalette.mint
+private val hrParchment = ArcadePalette.parchment
 
-@Composable fun HighRollerScreen(
+@Composable
+fun HighRollerScreen(
     vm: QuestViewModel,
     onClose: () -> Unit
 ) {
@@ -60,52 +56,57 @@ private val hrMuted = Color(0xFFE9D9FF)
             last != null -> "NO WIN THIS TIME"
             else -> "MATCH 3+ FROM THE LEFT ON ANY OF 20 LINES"
         }
-    Box(
-        Modifier.fillMaxSize().background(
-            Brush.verticalGradient(listOf(Color(0xFFA11BD6), hrPurple, hrPurpleDeep))
-        )
-    ) {
+    Box(Modifier.fillMaxSize().background(hrInk)) {
         Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     "HIGH ROLLER",
-                    color = hrWhite,
-                    fontFamily = FontFamily.SansSerif,
-                    fontWeight = FontWeight.Black,
-                    fontSize = 22.sp,
+                    color = hrGold,
+                    fontFamily = PixelFontFamily,
+                    fontSize = 12.sp,
                     modifier = Modifier.weight(1f)
                 )
-                TextButton(onClick = onClose) { Text("Close", color = hrLime, fontWeight = FontWeight.Bold) }
+                TextButton(onClick = onClose) { Text("Close", fontFamily = PixelFontFamily, fontSize = 9.sp) }
             }
-            Text("5 reels · 3 rows · 20 lines · 2× during free spins", color = hrMuted, fontFamily = FontFamily.SansSerif)
+            Text(
+                "5 REELS · 3 ROWS · 20 LINES · 2X FREE SPINS",
+                color = hrMint,
+                fontFamily = PixelFontFamily,
+                fontSize = 8.sp
+            )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                 Stat("$freeSpins", "FREE SPINS", Modifier.weight(1f))
                 Stat("$arcadeCoins", "ARCADE", Modifier.weight(1f))
                 Stat("$totalBet", "TOTAL BET", Modifier.weight(1f))
             }
-            Box(Modifier.fillMaxWidth()) {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .border(4.dp, ArcadePalette.brass, hrShape)
+                    .background(hrPanel)
+                    .padding(8.dp)
+            ) {
                 Column(
-                    Modifier
-                        .fillMaxWidth()
-                        .background(Brush.verticalGradient(listOf(Color(0xFF2A0A3D), hrInk)), RoundedCornerShape(18.dp))
-                        .border(3.dp, hrGold, RoundedCornerShape(18.dp))
-                        .padding(10.dp),
+                    Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     for (row in 0 until 3) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             for (reel in 0 until 5) {
                                 val column = reels.optJSONArray(reel)
-                                val symbol = column?.optString(row).orEmpty().ifEmpty { "diamond" }
+                                val symbol =
+                                    column?.optString(row)?.takeIf { it.isNotEmpty() && it != "null" }
+                                        ?: "diamond"
+                                val win = cellIsWin(wins, reel, row)
                                 Box(
                                     Modifier
                                         .weight(1f)
                                         .aspectRatio(1f)
-                                        .background(Brush.verticalGradient(listOf(Color(0xFF3B0F57), Color(0xFF240533))), hrCellShape)
-                                        .border(1.dp, hrMagenta, hrCellShape),
+                                        .border(3.dp, if (win) hrGold else hrPlum, hrCellShape)
+                                        .background(Color(0xFF241A46)),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     HighRollerSymbol(symbol)
@@ -118,86 +119,123 @@ private val hrMuted = Color(0xFFE9D9FF)
             }
             if (freeSpins > 0) {
                 Text(
-                    "$freeSpins free spins left · every line pays 2×",
-                    color = hrLime,
-                    fontFamily = FontFamily.SansSerif,
-                    fontWeight = FontWeight.Bold
+                    "$freeSpins FREE SPINS LEFT · EVERY LINE PAYS 2X",
+                    color = hrGold,
+                    fontFamily = PixelFontFamily,
+                    fontSize = 9.sp
                 )
             }
-            Text("BET PER LINE", color = hrMuted, fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("BET PER LINE", color = hrParchment, fontFamily = PixelFontFamily, fontSize = 9.sp)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf(1, 2, 5, 10).forEach { value -> Chip("$value", bet == value) { bet = value } }
             }
-            Text("LINES", color = hrMuted, fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("LINES", color = hrParchment, fontFamily = PixelFontFamily, fontSize = 9.sp)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf(1, 5, 10, 20).forEach { value -> Chip("$value", lines == value) { lines = value } }
             }
             Button(
                 onClick = { vm.spinHighRoller(bet, lines) },
                 enabled = !vm.working && (freeSpins > 0 || arcadeCoins >= totalBet),
-                shape = hrPill,
-                colors = ButtonDefaults.buttonColors(containerColor = hrGreen, contentColor = Color(0xFF04220F)),
-                modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)
+                shape = hrShape,
+                colors = ButtonDefaults.buttonColors(containerColor = hrPlum, contentColor = hrParchment),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).border(3.dp, hrGold, hrShape)
             ) {
                 Text(
                     if (freeSpins > 0) "FREE SPIN" else "SPIN",
-                    fontFamily = FontFamily.SansSerif,
-                    fontWeight = FontWeight.Black,
-                    fontSize = 17.sp
+                    fontFamily = PixelFontFamily,
+                    fontSize = 12.sp
                 )
             }
+            SlotBanner(result, payout > 0)
+            if (vm.error.isNotEmpty()) {
+                Text(vm.error, color = ArcadePalette.warning, fontFamily = PixelFontFamily, fontSize = 9.sp)
+            }
             Text(
-                result,
-                color = if (payout > 0) hrGold else hrMuted,
-                fontFamily = FontFamily.SansSerif,
-                fontWeight = FontWeight.Black,
-                fontSize = 16.sp
-            )
-            if (vm.error.isNotEmpty()) Text(vm.error, color = Color(0xFFFF7A7A), fontFamily = FontFamily.SansSerif)
-            Text(
-                "The server owns the reels, paylines and wallet. Three or more stars anywhere on the board award 10 free spins; free spins never charge the arcade wallet.",
-                color = hrMuted,
-                fontFamily = FontFamily.SansSerif,
-                fontSize = 12.sp
+                "THE SERVER OWNS THE REELS, PAYLINES AND WALLET. THREE OR MORE STARS ANYWHERE AWARD 10 FREE SPINS; FREE SPINS NEVER CHARGE THE ARCADE WALLET.",
+                color = hrParchment,
+                fontFamily = PixelFontFamily,
+                fontSize = 8.sp
             )
         }
     }
 }
 
-@Composable private fun Stat(
+@Composable
+internal fun SlotBanner(
+    text: String,
+    win: Boolean,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier
+            .fillMaxWidth()
+            .border(3.dp, if (win) ArcadePalette.gold else ArcadePalette.brass, hrShape)
+            .background(ArcadePalette.panel)
+            .padding(8.dp)
+    ) {
+        Text(
+            text,
+            color = if (win) ArcadePalette.gold else ArcadePalette.parchment,
+            fontFamily = PixelFontFamily,
+            fontSize = 10.sp
+        )
+    }
+}
+
+@Composable
+private fun Stat(
     value: String,
     label: String,
     modifier: Modifier = Modifier
 ) {
     Column(
         modifier
-            .background(Color(0xCC1A0526), RoundedCornerShape(14.dp))
-            .border(1.dp, hrMagenta, RoundedCornerShape(14.dp))
+            .border(3.dp, ArcadePalette.brass, hrShape)
+            .background(hrInk)
             .padding(8.dp)
     ) {
-        Text(value, color = hrGold, fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Black, fontSize = 18.sp)
-        Text(label, color = hrMuted, fontFamily = FontFamily.SansSerif, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+        Text(value, color = hrGold, fontFamily = PixelFontFamily, fontSize = 12.sp)
+        Text(label, color = hrMint, fontFamily = PixelFontFamily, fontSize = 7.sp)
     }
 }
 
-@Composable private fun Chip(
+@Composable
+private fun Chip(
     label: String,
     active: Boolean,
     onClick: () -> Unit
 ) {
     Button(
         onClick = onClick,
-        shape = hrPill,
+        shape = hrShape,
         colors =
             ButtonDefaults.buttonColors(
-                containerColor = if (active) hrGold else Color(0xFF2A0A3D),
-                contentColor = if (active) hrInk else hrWhite
+                containerColor = if (active) hrGold else hrInk,
+                contentColor = if (active) hrInk else hrParchment
             ),
-        modifier = Modifier.heightIn(min = 42.dp).border(2.dp, hrGold, hrPill)
-    ) { Text(label, fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Bold) }
+        modifier = Modifier.heightIn(min = 40.dp).border(3.dp, ArcadePalette.brass, hrShape)
+    ) {
+        Text(label, fontFamily = PixelFontFamily, fontSize = 10.sp)
+    }
 }
 
-@Composable private fun PaylineOverlay(
+private fun cellIsWin(
+    wins: JSONArray,
+    reel: Int,
+    row: Int
+): Boolean {
+    for (index in 0 until wins.length()) {
+        val cells = wins.optJSONObject(index)?.optJSONArray("cells") ?: continue
+        for (cellIndex in 0 until cells.length()) {
+            val cell = cells.optJSONArray(cellIndex) ?: continue
+            if (cell.optInt(0) == reel && cell.optInt(1) == row) return true
+        }
+    }
+    return false
+}
+
+@Composable
+private fun PaylineOverlay(
     wins: JSONArray,
     modifier: Modifier
 ) {
@@ -213,13 +251,14 @@ private val hrMuted = Color(0xFFE9D9FF)
                     Offset((reel + 0.5f) * size.width / 5f, (row + 0.5f) * size.height / 3f)
                 }
             for (point in 0 until points.size - 1) {
-                drawLine(hrLime, points[point], points[point + 1], strokeWidth = 5f)
+                drawLine(hrGold, points[point], points[point + 1], strokeWidth = 4f)
             }
         }
     }
 }
 
-@Composable private fun HighRollerSymbol(name: String) {
+@Composable
+private fun HighRollerSymbol(name: String) {
     val blue = Color(0xFF5DC9FA)
     val red = Color(0xFFFF4D6D)
     val pink = Color(0xFFFF77A8)
@@ -227,7 +266,7 @@ private val hrMuted = Color(0xFFE9D9FF)
     val orange = Color(0xFFFFA300)
     when (name) {
         "diamond" -> {
-            Canvas(Modifier.size(38.dp)) {
+            Canvas(Modifier.size(30.dp)) {
                 val path =
                     Path().apply {
                         moveTo(size.width / 2, 0f)
@@ -236,13 +275,13 @@ private val hrMuted = Color(0xFFE9D9FF)
                         lineTo(0f, size.height / 2)
                         close()
                     }
-                drawPath(path, Brush.linearGradient(listOf(Color(0xFFC8F4FF), blue)))
-                drawPath(path, Color.White.copy(alpha = 0.75f), style = Stroke(width = 3f))
+                drawPath(path, blue)
+                drawPath(path, Color(0xFFC8F4FF), style = Stroke(width = 2f))
             }
         }
 
         "star" -> {
-            Canvas(Modifier.size(38.dp)) {
+            Canvas(Modifier.size(30.dp)) {
                 val path =
                     Path().apply {
                         for (point in 0 until 10) {
@@ -254,19 +293,23 @@ private val hrMuted = Color(0xFFE9D9FF)
                         }
                         close()
                     }
-                drawPath(path, Brush.linearGradient(listOf(Color(0xFFFFF3A0), hrGold, hrGoldDeep)))
+                drawPath(path, hrGold)
             }
         }
 
         "bell" -> {
-            Canvas(Modifier.size(38.dp)) {
-                drawCircle(Brush.radialGradient(listOf(Color(0xFFFFF3A0), hrGold, hrGoldDeep)), radius = size.minDimension * 0.38f, center = Offset(size.width / 2, size.height * 0.55f))
-                drawRect(hrGoldDeep, topLeft = Offset(size.width * 0.45f, size.height * 0.82f), size = Size(size.width * 0.1f, size.height * 0.14f))
+            Canvas(Modifier.size(30.dp)) {
+                drawCircle(hrGold, radius = size.minDimension * 0.38f, center = Offset(size.width / 2, size.height * 0.55f))
+                drawRect(
+                    ArcadePalette.brass,
+                    topLeft = Offset(size.width * 0.45f, size.height * 0.82f),
+                    size = Size(size.width * 0.1f, size.height * 0.14f)
+                )
             }
         }
 
         "cherry" -> {
-            Canvas(Modifier.size(38.dp)) {
+            Canvas(Modifier.size(30.dp)) {
                 drawCircle(red, radius = size.minDimension * 0.24f, center = Offset(size.width * 0.32f, size.height * 0.66f))
                 drawCircle(pink, radius = size.minDimension * 0.24f, center = Offset(size.width * 0.68f, size.height * 0.66f))
                 drawLine(green, Offset(size.width * 0.5f, size.height * 0.42f), Offset(size.width * 0.7f, 0f), strokeWidth = 3f)
@@ -274,15 +317,15 @@ private val hrMuted = Color(0xFFE9D9FF)
         }
 
         "lemon" -> {
-            Canvas(Modifier.size(38.dp)) {
-                drawCircle(Brush.radialGradient(listOf(Color(0xFFFFFFB0), hrGold)), radius = size.minDimension * 0.32f, center = Offset(size.width / 2, size.height * 0.58f))
+            Canvas(Modifier.size(30.dp)) {
+                drawCircle(hrGold, radius = size.minDimension * 0.32f, center = Offset(size.width / 2, size.height * 0.58f))
                 drawRect(green, topLeft = Offset(size.width * 0.58f, size.height * 0.1f), size = Size(size.width * 0.2f, size.height * 0.12f))
             }
         }
 
         "orange" -> {
-            Canvas(Modifier.size(38.dp)) {
-                drawCircle(Brush.radialGradient(listOf(Color(0xFFFFD08A), orange)), radius = size.minDimension * 0.32f, center = Offset(size.width / 2, size.height * 0.58f))
+            Canvas(Modifier.size(30.dp)) {
+                drawCircle(orange, radius = size.minDimension * 0.32f, center = Offset(size.width / 2, size.height * 0.58f))
                 drawRect(green, topLeft = Offset(size.width * 0.55f, size.height * 0.08f), size = Size(size.width * 0.24f, size.height * 0.12f))
             }
         }
@@ -294,10 +337,10 @@ private val hrMuted = Color(0xFFE9D9FF)
                     "wild" -> "WILD"
                     else -> name.uppercase()
                 },
-                color = if (name == "wild") hrLime else hrWhite,
-                fontFamily = FontFamily.SansSerif,
-                fontWeight = FontWeight.Black,
-                fontSize = if (name == "wild") 11.sp else 24.sp
+                color = if (name == "wild") ArcadePalette.plum else hrGold,
+                fontFamily = PixelFontFamily,
+                fontWeight = FontWeight.Bold,
+                fontSize = if (name == "wild") 9.sp else 18.sp
             )
         }
     }

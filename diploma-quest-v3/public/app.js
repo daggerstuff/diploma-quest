@@ -336,6 +336,7 @@ async function arcadeSpin(){
   try{result=await api('casino/spin',{})}catch(e){arcadeBusy=false;if(stage)stage.classList.remove('is-spinning');reels.forEach(r=>r.classList.remove('is-spinning'));notify(e.message);return}
   if(!reduce&&reels.length)await animateReels(reels,result.reels);
   arcadeLastReels=result.reels.slice();adoptCasino(result);arcadeLastLabel=result.result.label;
+  reels.forEach(r=>r.classList.toggle('is-win',result.jackpot||(result.result.coins||0)>0));
   // The server already paid for this spin; if bootstrap fails, render the receipt we hold.
   try{await refresh()}catch(e){notify(e.message);if(stage)stage.classList.remove('is-spinning');reels.forEach(r=>r.classList.remove('is-spinning'));render()}
   finally{arcadeBusy=false}
@@ -391,7 +392,8 @@ function highRollerMarkup(p){
   const bet=hrBet??hr.betPerLine??1,lines=hrLines??hr.lines??20,last=hr.lastRound;
   const fallback=Array.from({length:5},()=>['diamond','seven','bell']);
   const reels=last?.reels||fallback;
-  const cells=[0,1,2].map(row=>reels.map((col,reel)=>`<div class="dq-hr-cell" data-hr-cell="${reel}-${row}">${hrSymbol(col[row])}</div>`).join('')).join('');
+  const winCells=new Set((last?.wins||[]).flatMap(win=>win.cells.map(([reel,row])=>`${reel}-${row}`)));
+  const cells=[0,1,2].map(row=>reels.map((col,reel)=>`<div class="dq-hr-cell ${winCells.has(`${reel}-${row}`)?'is-win':''}" role="gridcell" aria-label="${esc(col[row]||'blank')}" data-hr-cell="${reel}-${row}" style="--reel:${reel}">${hrSymbol(col[row])}</div>`).join('')).join('');
   const overlay=(last?.wins||[]).map(win=>`<polyline points="${win.cells.map(([reel,row])=>`${(reel+.5)*20},${(row+.5)*33.333}`).join(' ')}"/>`).join('');
   const free=hr.freeSpins>0;
   return `<section class="dq-hr ${hrSpinning?'is-spinning':''}" aria-label="High Roller slot">
@@ -401,31 +403,33 @@ function highRollerMarkup(p){
       <span class="dq-arcade-stat">${icon('coin')}<strong>${p.arcadeCoins}</strong><span>arcade coins</span></span>
       <span class="dq-arcade-stat">${icon('quests')}<strong>${bet*lines}</strong><span>total bet</span></span>
     </div>
-    <div class="dq-hr-board" role="img" aria-label="Five reels, three rows">
+    <div class="dq-hr-board" role="grid" aria-label="Five reels, three rows" aria-rowcount="3" aria-colcount="5">
       <svg class="dq-hr-lines" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${overlay}</svg>
       ${cells}
     </div>
     ${free?`<div class="dq-hr-free">${icon('sparkle')} <b>${hr.freeSpins}</b> free spins · every line pays 2×</div>`:''}
     ${last?.freeSpinsAwarded?`<div class="dq-hr-toast">10 FREE SPINS!</div>`:''}
     <div class="dq-hr-controls">
-      <div class="dq-hr-row"><span class="eyebrow">BET PER LINE</span><div class="dq-hr-chips">${(hr.betOptions||[1,2,5,10]).map(value=>`<button class="dq-hr-chip ${bet===value?'is-active':''}" data-hr-bet="${value}">${value}</button>`).join('')}</div></div>
-      <div class="dq-hr-row"><span class="eyebrow">LINES</span><div class="dq-hr-chips">${[1,5,10,20].map(value=>`<button class="dq-hr-chip ${lines===value?'is-active':''}" data-hr-lines="${value}">${value}</button>`).join('')}</div></div>
+      <div class="dq-hr-row"><span class="eyebrow">BET PER LINE</span><div class="dq-hr-chips">${(hr.betOptions||[1,2,5,10]).map(value=>`<button class="dq-hr-chip ${bet===value?'is-active':''}" data-hr-bet="${value}" ${hrBusy?'disabled':''}>${value}</button>`).join('')}</div></div>
+      <div class="dq-hr-row"><span class="eyebrow">LINES</span><div class="dq-hr-chips">${[1,5,10,20].map(value=>`<button class="dq-hr-chip ${lines===value?'is-active':''}" data-hr-lines="${value}" ${hrBusy?'disabled':''}>${value}</button>`).join('')}</div></div>
       <button class="btn primary dq-hr-spin" data-hr-spin ${hrBusy||(!free&&p.arcadeCoins<bet*lines)?'disabled':''}>${hrBusy?'SPINNING…':free?'FREE SPIN':'SPIN'}</button>
-      <p class="dq-arcade-result" data-hr-result aria-live="polite">${esc(hrLastLabel)}</p>
+      <p class="dq-arcade-result dq-slot-banner ${last?.payout>0?'is-win':''}" data-hr-result aria-live="polite">${esc(hrLastLabel)}</p>
     </div>
   </section>`;
 }
 async function hrSpin(){
-  if(hrBusy)return;hrBusy=true;hrSpinning=true;hrLastLabel='Spinning…';render();
+  if(hrBusy)return;
+  const bet=hrBet??model.highRoller?.betPerLine??1,lines=hrLines??model.highRoller?.lines??20;
+  hrBusy=true;hrSpinning=true;hrLastLabel='Spinning…';render();
   await new Promise(resolve=>setTimeout(resolve,450));
   try{
-    const bet=hrBet??model.highRoller?.betPerLine??1,lines=hrLines??model.highRoller?.lines??20;
     const result=await api('high-roller/spin',{betPerLine:bet,lines});
     model.highRoller=result.highRoller;
     const wallet=result.highRoller?.wallet;
     if(wallet&&model.player){model.player.studyCoins=wallet.studyCoins;model.player.arcadeCoins=wallet.arcadeCoins;model.player.coins=wallet.coins}
     hrBet=result.highRoller?.betPerLine??bet;hrLines=result.highRoller?.lines??lines;
     hrLastLabel=result.payout>0?`WIN ${result.payout} arcade coins · ${result.wins.length} line${result.wins.length===1?'':'s'}`:result.freeSpinsAwarded?'10 free spins!':result.free?'Free spin — no win this time.':'No win this time.';
+    try{await refresh()}catch{}
   }catch(e){notify(e.message);hrLastLabel='The machine jammed.'}
   finally{hrBusy=false;hrSpinning=false;render()}
 }
@@ -458,7 +462,7 @@ function arcade(){
           <div class="dq-lever" data-lever role="button" tabindex="0" aria-label="Pull the lever to spin"><span></span></div>
         </div>
         <button class="btn primary dq-spin" data-spin ${c.spins<1?'disabled':''}>Spin</button>
-        <p class="dq-arcade-result" data-arcade-result aria-live="polite">${esc(arcadeLastLabel)}</p>
+        <p class="dq-arcade-result dq-slot-banner" data-arcade-result aria-live="polite">${esc(arcadeLastLabel)}</p>
       </section>
       <div class="dq-arcade-side">
       <section class="dq-raid" aria-label="Raid dig map">

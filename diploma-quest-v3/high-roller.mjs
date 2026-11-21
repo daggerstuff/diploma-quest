@@ -59,11 +59,19 @@ function stop(serverSeed,clientSeed,nonce,reel){
 }
 
 function evaluateLine(symbols){
-  let effective=null;
-  for(const symbol of symbols){
-    if(symbol!=='wild'&&symbol!=='star'&&symbol!==null){effective=symbol;break}
-  }
-  if(!effective)effective='diamond';
+  // A payline starts at reel 1. A leading scatter or blank breaks it; a leading wild
+  // takes its identity from the first real symbol, and a wild-only run pays as diamond.
+  const first=symbols[0];
+  if(first==='star'||first===null)return null;
+  let wilds=0;
+  while(wilds<symbols.length&&symbols[wilds]==='wild')wilds++;
+  let effective;
+  if(wilds>=symbols.length)effective='diamond';
+  else if(first==='wild'){
+    const next=symbols[wilds];
+    if(next==='star'||next===null)effective='diamond';
+    else effective=next;
+  }else effective=first;
   let count=0;
   for(const symbol of symbols){
     if(symbol===effective||symbol==='wild')count++;
@@ -91,7 +99,7 @@ export function spinRound({serverSeed,clientSeed,nonce,betPerLine,lines,free=fal
     if(!win)continue;
     const multiplier=win.multiplier*(free?HR_FREE_MULTIPLIER:1);
     const coins=multiplier*totalBet;
-    wins.push({line:index,symbol:win.symbol,count:win.count,multiplier,payout:coins,cells:pattern.map((row,reel)=>[reel,row])});
+    wins.push({line:index,symbol:win.symbol,count:win.count,multiplier,payout:coins,cells:pattern.slice(0,win.count).map((row,reel)=>[reel,row])});
     payout+=coins;
   }
   let scatters=0;

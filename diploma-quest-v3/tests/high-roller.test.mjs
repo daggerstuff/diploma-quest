@@ -86,6 +86,7 @@ test('high-roller API owns the wallet and refuses an unfunded bet',async t=>{
   assert.ok(Number.isInteger(spin.body.payout)&&spin.body.payout>=0);
   assert.equal(spin.body.highRoller.wallet.arcadeCoins,100-20+spin.body.payout);
   assert.equal(spin.body.highRoller.lines,20);
+  const balanceAfterPaid=spin.body.highRoller.wallet.arcadeCoins;
 
   const db2=new DatabaseSync(path.join(tmp,'quest.sqlite'));
   db2.prepare('UPDATE high_roller SET free_spins=? WHERE player_id=?').run(1,player.id);
@@ -93,4 +94,5 @@ test('high-roller API owns the wallet and refuses an unfunded bet',async t=>{
   const free=await req('POST','high-roller/spin',{betPerLine:10,lines:20},'player');
   assert.equal(free.status,201,'a free spin does not need coins');
   assert.equal(free.body.freeSpins,0);
+  assert.equal(free.body.highRoller.wallet.arcadeCoins,balanceAfterPaid+free.body.payout,'a free spin never charges the wallet');
 });
