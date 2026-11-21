@@ -319,7 +319,7 @@ class CasinoJourneyTest {
             waitText("THE FORTUNE MACHINE")
             spin(1)
             ui.onNodeWithContentDescription("Reel 1: coin pouch").assertExists()
-            ui.onNodeWithText("26 COINS  ·  1/3 SHIELDS").assertExists()
+            waitText("26 COINS  ·  1/3 SHIELDS")
             ui.onNodeWithText("9/50 SPINS · +1 in", substring = true).assertExists()
             spin(2)
             ui.onNodeWithText("Shield blocked the rival").assertExists()

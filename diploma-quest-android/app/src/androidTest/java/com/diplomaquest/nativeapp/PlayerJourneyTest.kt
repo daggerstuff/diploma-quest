@@ -314,6 +314,10 @@ class PlayerJourneyTest {
             ui.onNodeWithText("Quests", useUnmergedTree = true).performClick()
             scrollToText("Start 25m focus")
             ui.onNodeWithText("Start 25m focus").assertIsDisplayed().performClick()
+            ui.waitUntil(15_000) {
+                ui.onAllNodesWithTag("focus_preset_25").fetchSemanticsNodes().singleOrNull()
+                    ?.config?.contains(androidx.compose.ui.semantics.SemanticsProperties.Disabled) == true
+            }
             ui.onNodeWithTag("focus_preset_25").assertIsNotEnabled()
             scrollToText("Pause")
             ui.onNodeWithText("Pause").assertIsDisplayed().performClick()

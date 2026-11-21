@@ -137,6 +137,9 @@ class ArcadeSceneJourneyTest {
             }
             waitText("Dig saved. Sync arcade to refresh your wallet.")
             ui.onNodeWithText("RAID COMPLETE · +2 coins on the final dig").assertExists()
+            ui.waitUntil(10_000) {
+                ui.onAllNodesWithContentDescription("Dug spot 3").fetchSemanticsNodes().isNotEmpty()
+            }
             scene("Dug spot 3")
                 .performScrollTo()
                 .assertIsDisplayed()
