@@ -468,7 +468,7 @@ function pdfActiveContent(text){
   for(const obj of text.matchAll(/(?<!\d)(\d+)\s+\d+\s+obj\b/g)){
     // Read the value after the header without capturing a tail, which would consume later objects.
     const after=text.slice(obj.index+obj[0].length,obj.index+obj[0].length+40);
-    const value=/^\s*(\d+)/.exec(after);if(value)lengths.set(Number(obj[1]),Number(value[1]));
+    const value=/^\s*(\d+)/.exec(after);if(value){const n=Number(obj[1]),v=Number(value[1]);lengths.set(n,lengths.has(n)&&lengths.get(n)!==v?null:v)}
   }
   let i=0,depth=0,inHex=false,pendingLength=null;
   while(i<text.length){
@@ -503,7 +503,7 @@ function pdfActiveContent(text){
         let k=j;while(k<text.length&&/[\x00\t\n\f\r ]/.test(text[k]))k++;
         // A reference must win over its own leading digits: /Length 5 0 R is not length 5.
         const ref=/^(\d+)\s+\d+\s+R\b/.exec(text.slice(k,k+20));
-        if(ref)pendingLength=lengths.get(Number(ref[1]))??null;
+        if(ref){const resolved=lengths.get(Number(ref[1]));if(resolved==null)return true;pendingLength=resolved}
         else{const value=/^\d+/.exec(text.slice(k,k+12));if(value)pendingLength=Number(value[0])}
       }
       i=j;continue;

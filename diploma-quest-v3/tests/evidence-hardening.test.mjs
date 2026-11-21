@@ -64,6 +64,7 @@ test('evidence uploads reject PDF active content and enforce the per-learner quo
   const indirectBypass=Buffer.from(`%PDF-1.4\n1 0 obj<</Length 3 0 R>>\nstream\n${trap}\nendstream\nendobj\n2 0 obj<</JavaScript (x)>>\nendobj\n3 0 obj\n${trap.length}\nendobj\n%%EOF`).toString('base64');
   const lyingLength=Buffer.from('%PDF-1.4\n1 0 obj<</Length 3>>\nstream\n(((((\nendstream\nendobj\n%%EOF').toString('base64');
   const cleanStream='BT (hello) Tj ET';
+  const ambiguousLength=Buffer.from(`%PDF-1.4\n1 0 obj<</Length 5 0 R>>\nstream\n${cleanStream}\nendstream\nendobj\n5 0 obj\n16\nendobj\n5 0 obj\n17\nendobj\n%%EOF`).toString('base64');
   const indirectCleanPdf=Buffer.from(`%PDF-1.4\n1 0 obj<</Length 5 0 R>>\nstream\n${cleanStream}\nendstream\nendobj\n5 0 obj\n${cleanStream.length}\nendobj\n%%EOF`).toString('base64');
   const payload='BT (PDF glossary: endstream and /JS) Tj ET';
   const benignStreamPdf=Buffer.from(`%PDF-1.4\n1 0 obj<</Length ${payload.length}>>\nstream\n${payload}\nendstream\nendobj\n%%EOF`).toString('base64');
@@ -82,6 +83,7 @@ test('evidence uploads reject PDF active content and enforce the per-learner quo
   assert.equal((await upload(directBypass)).status,400,'a payload endstream does not end a declared stream');
   assert.equal((await upload(indirectBypass)).status,400,'an indirect /Length still bounds the stream');
   assert.equal((await upload(lyingLength)).status,400,'a length that misses the closing keyword is rejected');
+  assert.equal((await upload(ambiguousLength)).status,400,'duplicate length objects with different values are refused');
   assert.equal((await upload(linkPdf)).status,201,'a literal URL containing /launch/ is not an action');
   assert.equal((await evidence()).length,4,'the refused PDFs write no row');
   assert.equal(files(),4,'the refused PDFs write no file');
@@ -140,8 +142,10 @@ test('a large benign image stream scans without stalling',async t=>{
   // A flat image region can read as one long digit run; the object index must not retry it per byte.
   const digits='9'.repeat(256*1024);
   const file=Buffer.from(`%PDF-1.4\n1 0 obj<</Length ${digits.length}>>\nstream\n${digits}\nendstream\nendobj\n%%EOF`).toString('base64');
-  const began=Date.now();
-  const upload=await req('POST','evidence',{course_id:'HS002',status:'completed',source:'portal_screenshot',file},'player');
+  let timer;
+  const upload=await Promise.race([
+    req('POST','evidence',{course_id:'HS002',status:'completed',source:'portal_screenshot',file},'player'),
+    new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error('the PDF scan exceeded 5 s')),5000)})
+  ]).finally(()=>clearTimeout(timer));
   assert.equal(upload.status,201,'a large digit-heavy image stream is accepted');
-  assert.ok(Date.now()-began<5000,'the scan stays linear on image bytes');
 });
