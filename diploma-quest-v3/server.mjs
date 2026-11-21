@@ -465,8 +465,13 @@ function pdfActiveContent(text){
     const ch=text[i];
     if(inHex){if(ch==='>')inHex=false;i++;continue}
     if(depth>0){if(ch==='\\'){i+=2;continue}if(ch==='('){depth++}else if(ch===')'){depth--}i++;continue}
-    if(ch==='%'){const nl=text.indexOf('\n',i);i=nl<0?text.length:nl+1;continue}
+    if(ch==='%'){let j=i+1;while(j<text.length&&text[j]!=='\n'&&text[j]!=='\r')j++;i=j+1;continue}
     if(ch==='('){depth=1;i++;continue}
+    if(text.startsWith('stream',i)&&!/[A-Za-z0-9]/.test(text[i-1]||'')){
+      // Stream payload is not document syntax; skipping it prevents an unbalanced byte from
+      // hiding active names in later objects. Without a closing keyword the file is malformed.
+      const end=text.indexOf('endstream',i+6);if(end<0)return true;i=end+9;continue;
+    }
     if(ch==='<'&&text[i+1]==='<'){i+=2;continue}
     if(ch==='<'){inHex=true;i++;continue}
     if(ch==='>'){i++;continue}

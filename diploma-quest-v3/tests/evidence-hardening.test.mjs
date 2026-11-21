@@ -19,7 +19,11 @@ test('evidence uploads reject PDF active content and enforce the per-learner quo
     let started=false;for(let i=0;i<100;i++){try{const r=await fetch(base+'/api/bootstrap');if(r.ok){started=true;break}}catch{}await sleep(35)}
     assert.ok(started,'server started');
   }
-  async function stop(){if(child){child.kill();child=null;await sleep(200)}}
+  async function stop(){
+    if(!child)return;
+    const proc=child;child=null;
+    await new Promise(resolve=>{proc.once('exit',resolve);proc.kill();setTimeout(resolve,2000).unref()});
+  }
   t.after(async()=>{await stop();fs.rmSync(tmp,{recursive:true,force:true})});
   async function req(method,reqPath,payload,who='master'){
     const r=await fetch(base+'/api/'+reqPath,{method,headers:{...(payload===undefined?{}:{'Content-Type':'application/json'}),...(cookies[who]?{Cookie:cookies[who]}:{})},body:payload===undefined?undefined:JSON.stringify(payload)});
@@ -37,6 +41,8 @@ test('evidence uploads reject PDF active content and enforce the per-learner quo
   const hexJsPdf=Buffer.from('%PDF-1.4\n1 0 obj<</S /Java#53cript /J#53 (app.alert(1))>>\nendobj\n%%EOF').toString('base64');
   const launchPdf=Buffer.from('%PDF-1.4\n1 0 obj<</S /Launch /F (payload)>>\nendobj\n%%EOF').toString('base64');
   const linkPdf=Buffer.from('%PDF-1.4\n1 0 obj<</A<</S/URI/URI(https://school.example/launch/course)>>>>\nendobj\n%%EOF').toString('base64');
+  const streamPdf=Buffer.from('%PDF-1.4\n1 0 obj<</Length 6>>\nstream\n(((((\nendstream\nendobj\n2 0 obj<</JavaScript (x)>>\nendobj\n%%EOF').toString('base64');
+  const crCommentPdf=Buffer.from('%PDF-1.4\r% comment\r1 0 obj<</JavaScript (x)>>\r%%EOF').toString('base64');
 
   assert.equal((await upload(cleanPdf)).status,201,'a plain PDF is accepted');
   const active=await upload(jsPdf);
@@ -44,6 +50,8 @@ test('evidence uploads reject PDF active content and enforce the per-learner quo
   assert.match(active.body.error,/active content/);
   assert.equal((await upload(hexJsPdf)).status,400,'a PDF with hex-escaped action names is refused');
   assert.equal((await upload(launchPdf)).status,400,'a PDF with a launch action is refused');
+  assert.equal((await upload(streamPdf)).status,400,'an unbalanced stream cannot hide a later action');
+  assert.equal((await upload(crCommentPdf)).status,400,'a carriage-return comment does not hide an action');
   assert.equal((await upload(linkPdf)).status,201,'a literal URL containing /launch/ is not an action');
   assert.equal((await evidence()).length,2,'the refused PDFs write no row');
   assert.equal(files(),2,'the refused PDFs write no file');
