@@ -461,7 +461,7 @@ const PDF_ACTIVE_NAMES=new Set(['javascript','js','launch','embeddedfile','richm
 const PDF_DELIMITER=new Set(['\x00','\t','\n','\f','\r',' ','/','<','>','[',']','(',')','{','}','%']);
 // Skip PDF whitespace and comments with a small budget, so repeated lookups stay linear.
 function pdfSkipSpace(text,from){
-  let i=from,budget=4096;
+  let i=from,budget=16384;
   while(i<text.length&&budget>0){
     const ch=text[i];
     if(ch===' '||ch==='\t'||ch==='\n'||ch==='\f'||ch==='\r'||ch==='\x00'){i++;budget--;continue}
@@ -479,18 +479,16 @@ function pdfNumberAfter(text,from){const token=pdfIntToken(text,from);return tok
 // Walk the file outside literal strings, hex strings and comments: a slash inside a URL is text,
 // not a name. Compressed streams stay opaque, which the readiness doc names as a residual gap.
 function pdfActiveContent(text){
-  // Indirect /Length values point at a separate object holding a number; index those first.
+  // Indirect /Length values point at a separate object holding a number. Keep every candidate:
+  // the same number can be redefined by a revision or appear as text inside a stream, and only
+  // the candidate that lands on the closing keyword is the real length.
   const lengths=new Map();
   // The lookbehind stops a long digit run (image bytes) from being retried at every offset.
-  let headers=0;
   for(const obj of text.matchAll(/(?<!\d)(\d+)\s+\d+\s+obj\b/g)){
-    if(++headers>2048)return true;
-    // Read the value after the header without capturing a tail, which would consume later objects.
-    // A later definition wins, so a PDF saved with incremental revisions still resolves.
     const value=pdfNumberAfter(text,obj.index+obj[0].length);
-    if(value!=null)lengths.set(Number(obj[1]),value);
+    if(value!=null){const n=Number(obj[1]);if(!lengths.has(n))lengths.set(n,new Set());lengths.get(n).add(value)}
   }
-  let i=0,depth=0,inHex=false,pendingLength=null;
+  let i=0,depth=0,inHex=false,pendingLengths=null;
   while(i<text.length){
     const ch=text[i];
     if(inHex){if(ch==='>')inHex=false;i++;continue}
@@ -502,13 +500,16 @@ function pdfActiveContent(text){
       // hiding active names in later objects. A direct /Length skips exactly the payload; an
       // indirect or missing length falls back to the closing keyword.
       let start=i+6;if(text[start]==='\r')start++;if(text[start]==='\n')start++;
-      if(pendingLength!=null){
-        // The declared extent wins over any endstream-looking bytes inside the payload, and a
-        // length that does not land on the closing keyword is a malformed stream.
-        const stop=start+pendingLength;if(stop>text.length)return true;
-        let k=stop;while(k<text.length&&/[\x00\t\n\f\r ]/.test(text[k]))k++;
-        if(!text.startsWith('endstream',k))return true;
-        i=k+9;pendingLength=null;continue;
+      if(pendingLengths){
+        // Accept the candidate that lands on the closing keyword; none means a malformed stream.
+        let matched=false;
+        for(const candidate of pendingLengths){
+          const stop=start+candidate;if(stop>text.length)continue;
+          let k=stop;while(k<text.length&&/[\x00\t\n\f\r ]/.test(text[k]))k++;
+          if(text.startsWith('endstream',k)){i=k+9;pendingLengths=null;matched=true;break}
+        }
+        if(!matched)return true;
+        continue;
       }
       const end=text.indexOf('endstream',start);if(end<0)return true;i=end+9;continue;
     }
@@ -521,12 +522,16 @@ function pdfActiveContent(text){
       if(PDF_ACTIVE_NAMES.has(decoded))return true;
       if(decoded==='length'){
         // Tokenize once, skipping comments, then resolve a complete reference before a direct value.
-        const first=pdfIntToken(text,j);if(!first)return true;
-        const generation=pdfIntToken(text,first.next);
-        const afterR=generation?pdfSkipSpace(text,generation.next):-1;
-        const isReference=generation&&afterR>=0&&text[afterR]==='R'&&(afterR+1>=text.length||PDF_DELIMITER.has(text[afterR+1]));
-        if(isReference){const resolved=lengths.get(first.value);if(resolved==null)return true;pendingLength=resolved}
-        else pendingLength=first.value;
+        // A non-numeric value is metadata (for example /Length (one page)), not a stream length.
+        const first=pdfIntToken(text,j);
+        if(!first)pendingLengths=null;
+        else{
+          const generation=pdfIntToken(text,first.next);
+          const afterR=generation?pdfSkipSpace(text,generation.next):-1;
+          const isReference=generation&&afterR>=0&&text[afterR]==='R'&&(afterR+1>=text.length||PDF_DELIMITER.has(text[afterR+1]));
+          if(isReference){const set=lengths.get(first.value);pendingLengths=set&&set.size?[...set]:null}
+          else pendingLengths=[first.value];
+        }
       }
       i=j;continue;
     }
