@@ -26,6 +26,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -148,7 +150,7 @@ fun HighRollerScreen(
                             ) {
                                 Column(
                                     Modifier
-                                        .wrapContentHeight(unbounded = true)
+                                        .wrapContentHeight(unbounded = true, align = Alignment.Top)
                                         .then(if (settled) Modifier else Modifier.clearAndSetSemantics { })
                                         .graphicsLayer {
                                             translationY = if (settled) 0f else -roll * ((cell + gap) * 3).toPx()
@@ -272,9 +274,11 @@ private fun Chip(
         colors =
             ButtonDefaults.buttonColors(
                 containerColor = if (active) hrGold else hrInk,
-                contentColor = if (active) hrInk else hrParchment
+                contentColor = if (active) hrInk else hrParchment,
+                disabledContainerColor = if (active) hrGold.copy(alpha = 0.75f) else hrInk.copy(alpha = 0.5f),
+                disabledContentColor = if (active) hrInk.copy(alpha = 0.85f) else hrParchment.copy(alpha = 0.5f)
             ),
-        modifier = Modifier.heightIn(min = 40.dp).border(3.dp, ArcadePalette.brass, hrShape)
+        modifier = Modifier.heightIn(min = 40.dp).border(3.dp, ArcadePalette.brass, hrShape).semantics { selected = active }
     ) {
         Text(label, fontFamily = PixelFontFamily, fontSize = 10.sp)
     }
