@@ -24,6 +24,9 @@ CREATE TABLE IF NOT EXISTS weekly_funds(player_id TEXT NOT NULL REFERENCES playe
 CREATE TABLE IF NOT EXISTS activity(id TEXT PRIMARY KEY,player_id TEXT NOT NULL REFERENCES players(id),kind TEXT NOT NULL,ref TEXT NOT NULL,xp INTEGER NOT NULL,coins INTEGER NOT NULL,week TEXT NOT NULL,created TEXT NOT NULL,UNIQUE(player_id,kind,ref));
 CREATE TABLE IF NOT EXISTS ledger(id TEXT PRIMARY KEY,player_id TEXT NOT NULL REFERENCES players(id),kind TEXT NOT NULL,coins INTEGER NOT NULL,amount_cents INTEGER NOT NULL DEFAULT 0,detail TEXT NOT NULL,created TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS evidence(id TEXT PRIMARY KEY,player_id TEXT NOT NULL REFERENCES players(id),course_id TEXT NOT NULL,status TEXT NOT NULL,grade TEXT,source TEXT NOT NULL,filename TEXT,sha256 TEXT,state TEXT NOT NULL CHECK(state IN ('pending','accepted','rejected')),reviewer TEXT,reviewed_at TEXT,created TEXT NOT NULL);
+-- Sizes live in their own table so a code-only rollback still sees the original 12-column
+-- evidence table and its column-less INSERT keeps working against the upgraded database.
+CREATE TABLE IF NOT EXISTS evidence_bytes(evidence_id TEXT PRIMARY KEY REFERENCES evidence(id),player_id TEXT NOT NULL REFERENCES players(id),bytes INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS official(player_id TEXT NOT NULL REFERENCES players(id),course_id TEXT NOT NULL,evidence_id TEXT NOT NULL REFERENCES evidence(id),reviewed_at TEXT NOT NULL,PRIMARY KEY(player_id,course_id));
 CREATE TABLE IF NOT EXISTS claims(id TEXT PRIMARY KEY,player_id TEXT NOT NULL REFERENCES players(id),reward_id TEXT NOT NULL,coins INTEGER NOT NULL,amount_cents INTEGER NOT NULL,fulfilled INTEGER NOT NULL DEFAULT 0,created TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS milestone_claims(player_id TEXT NOT NULL REFERENCES players(id),milestone_id TEXT NOT NULL,PRIMARY KEY(player_id,milestone_id));
@@ -76,6 +79,11 @@ db.exec(`UPDATE players SET legacy_deficit=COALESCE((SELECT MAX(0,-COALESCE(SUM(
 // The arcade long arc (trap digs, raid gambling, camp cycles) adds columns to live databases too.
 const casinoColumns=db.prepare('PRAGMA table_info(casino)').all().map(column=>column.name);
 for(const [name,ddl] of [['raid_trap','INTEGER NOT NULL DEFAULT -1'],['raid_id',"TEXT NOT NULL DEFAULT ''"],['raid_bank','INTEGER NOT NULL DEFAULT 0'],['cycles','INTEGER NOT NULL DEFAULT 0']])if(!casinoColumns.includes(name))db.exec(`ALTER TABLE casino ADD COLUMN ${name} ${ddl}`);
+// The per-learner evidence quota needs a byte count; rows without one are sized from disk once.
+for(const row of db.prepare('SELECT e.id,e.player_id,e.filename FROM evidence e LEFT JOIN evidence_bytes b ON b.evidence_id=e.id WHERE b.evidence_id IS NULL AND e.filename IS NOT NULL').all()){
+  let size=null;try{size=fs.statSync(path.join(DIR,'evidence',path.basename(row.filename))).size}catch{}
+  if(size!=null)db.prepare('INSERT OR IGNORE INTO evidence_bytes VALUES(?,?,?)').run(row.id,row.player_id,size);
+}
 function birthdayFor(user) {
   if (user.role !== 'player') return {eligible:false};
   const event = birthdayStatus();
@@ -444,9 +452,113 @@ function requireMaster(u){if(u.role!=='master')throw err(403,'Game Master access
 function requirePlayer(u){const p=getPlayer(u);if(!p)throw err(409,'No player account yet');return p}
 function parseCSV(data){if(typeof data!=='string'||data.length>120000)throw err(400,'CSV must be under 120KB');const rows=[];let row=[],cell='',quoted=false;for(let i=0;i<data.length;i++){const c=data[i];if(c==='"'){if(quoted&&data[i+1]==='"'){cell+='"';i++}else quoted=!quoted}else if(c===','&&!quoted){row.push(cell);cell=''}else if((c==='\n'||c==='\r')&&!quoted){if(c==='\r'&&data[i+1]==='\n')i++;row.push(cell);if(row.some(x=>x.trim()))rows.push(row);row=[];cell=''}else cell+=c;if(cell.length>25000)throw err(400,'CSV field too long')}if(quoted)throw err(400,'Unterminated CSV quote');row.push(cell);if(row.some(x=>x.trim()))rows.push(row);if(rows.length>300)throw err(400,'Too many CSV rows');const headers=rows.shift()?.map(v=>v.trim().toLowerCase().replace(/^\ufeff/,''))||[];const ix=headers.indexOf('course_code'),is=headers.indexOf('status'),ig=headers.indexOf('grade');if(ix<0||is<0)throw err(400,'CSV needs course_code,status columns');const seen=new Set(),matched=[],unknown=[];for(const row of rows){const code=(row[ix]||'').trim().toUpperCase(),course=curriculum.find(c=>c.code.toUpperCase()===code||c.id.toUpperCase()===code);if(!course){unknown.push(code);continue}if(seen.has(course.id))continue;seen.add(course.id);matched.push({course_id:course.id,status:(row[is]||'').trim().slice(0,60),grade:(row[ig]||'').trim().slice(0,60)})}return {matched,unknown}}
 function checkEvidence(input){const course=courseMap.get(input.course_id);if(!course)throw err(400,'Unknown course');if(!['completed','in_progress'].includes(input.status))throw err(400,'Invalid status');const grade=typeof input.grade==='string'?input.grade.slice(0,60):'';const source=['portal_export','portal_screenshot','manual'].includes(input.source)?input.source:'manual';return {course,grade,source}}
+const EVIDENCE_QUOTA_BYTES=(()=>{const n=Number(process.env.DQ_EVIDENCE_QUOTA_BYTES);return Number.isInteger(n)&&n>0?n:100*1024*1024})();
+const evidenceSize=n=>n>=1048576?(n/1048576).toFixed(0)+' MB':Math.ceil(n/1024)+' KB';
+// PDFs are never rendered by the app, but an active action would still run in a desktop reader.
+// PDF names encode bytes as #XX, so decode each name before comparing it with the active set.
+const PDF_ACTIVE_NAMES=new Set(['javascript','js','launch','embeddedfile','richmedia','aa']);
+// PDF whitespace includes NUL, which JavaScript's \s does not; delimiters end a name token.
+const PDF_DELIMITER=new Set(['\x00','\t','\n','\f','\r',' ','/','<','>','[',']','(',')','{','}','%']);
+// Skip PDF whitespace and comments with a small budget, so repeated lookups stay linear.
+function pdfSkipSpace(text,from){
+  let i=from,budget=16384;
+  while(i<text.length&&budget>0){
+    const ch=text[i];
+    if(ch===' '||ch==='\t'||ch==='\n'||ch==='\f'||ch==='\r'||ch==='\x00'){i++;budget--;continue}
+    if(ch==='%'){while(i<text.length&&text[i]!=='\n'&&text[i]!=='\r'&&budget>0){i++;budget--}continue}
+    break;
+  }
+  return budget>0?i:-1;
+}
+function pdfIntToken(text,from){
+  const i=pdfSkipSpace(text,from);if(i<0)return null;
+  const value=/^\+?(\d+)/.exec(text.slice(i,i+20));
+  return value?{value:Number(value[1]),next:i+value[0].length}:null;
+}
+function pdfNumberAfter(text,from){const token=pdfIntToken(text,from);return token?token.value:null}
+// Walk the file outside literal strings, hex strings and comments: a slash inside a URL is text,
+// not a name. Compressed streams stay opaque, which the readiness doc names as a residual gap.
+function pdfActiveContent(text){
+  // Indirect /Length values point at a separate object holding a number. Keep every candidate:
+  // the same number can be redefined by a revision or appear as text inside a stream, and only
+  // the candidate that lands on the closing keyword is the real length.
+  const lengths=new Map();
+  // The lookbehind stops a long digit run (image bytes) from being retried at every offset.
+  for(const obj of text.matchAll(/(?<!\d)(\d+)\s+\d+\s+obj\b/g)){
+    const value=pdfNumberAfter(text,obj.index+obj[0].length);
+    if(value!=null){const n=Number(obj[1]);if(!lengths.has(n))lengths.set(n,new Set());lengths.get(n).add(value)}
+  }
+  // One reverse pass makes every candidate check O(1); payload text can add candidates without
+  // turning the scan quadratic. The array is bounded by the 5 MB upload cap.
+  const isSpace=ch=>ch===' '||ch==='\t'||ch==='\n'||ch==='\f'||ch==='\r'||ch==='\x00';
+  const nextNonSpace=new Int32Array(text.length+1);
+  nextNonSpace[text.length]=text.length;
+  for(let n=text.length-1;n>=0;n--)nextNonSpace[n]=isSpace(text[n])?nextNonSpace[n+1]:n;
+  let i=0,depth=0,inHex=false,pendingLengths=null;
+  while(i<text.length){
+    const ch=text[i];
+    if(inHex){if(ch==='>')inHex=false;i++;continue}
+    if(depth>0){if(ch==='\\'){i+=2;continue}if(ch==='('){depth++}else if(ch===')'){depth--}i++;continue}
+    if(ch==='%'){let j=i+1;while(j<text.length&&text[j]!=='\n'&&text[j]!=='\r')j++;i=j+1;continue}
+    if(ch==='('){depth=1;i++;continue}
+    if(text.startsWith('stream',i)&&!/[A-Za-z0-9]/.test(text[i-1]||'')){
+      // Stream payload is not document syntax; skipping it prevents an unbalanced byte from
+      // hiding active names in later objects. A direct /Length skips exactly the payload; an
+      // indirect or missing length falls back to the closing keyword.
+      let start=i+6;if(text[start]==='\r')start++;if(text[start]==='\n')start++;
+      // Fail closed: a stream with no resolvable length could let a planted endstream misalign
+      // the scan, so it is rejected rather than trusted. A handful of candidates is enough for
+      // revisions and payload text; more is treated as abusive.
+      if(!pendingLengths)return true;
+      let matched=false;
+      for(const candidate of pendingLengths){
+        const stop=start+candidate;if(stop>text.length)continue;
+        const k=nextNonSpace[stop];
+        if(text.startsWith('endstream',k)){i=k+9;pendingLengths=null;matched=true;break}
+      }
+      if(!matched)return true;
+      continue;
+    }
+    if(ch==='<'&&text[i+1]==='<'){i+=2;continue}
+    if(ch==='<'){inHex=true;i++;continue}
+    if(ch==='>'){i++;continue}
+    if(ch==='/'){
+      let j=i+1,name='';while(j<text.length&&!PDF_DELIMITER.has(text[j])){name+=text[j];j++}
+      const decoded=name.replace(/#([0-9A-Fa-f]{2})/g,(_,hex)=>String.fromCharCode(parseInt(hex,16))).toLowerCase();
+      if(PDF_ACTIVE_NAMES.has(decoded))return true;
+      if(decoded==='length'){
+        // Tokenize once, skipping comments, then resolve a complete reference before a direct value.
+        // A non-numeric value is metadata (for example /Length (one page)), not a stream length.
+        const first=pdfIntToken(text,j);
+        if(!first)pendingLengths=null;
+        else{
+          const generation=pdfIntToken(text,first.next);
+          const afterR=generation?pdfSkipSpace(text,generation.next):-1;
+          const isReference=generation&&afterR>=0&&text[afterR]==='R'&&(afterR+1>=text.length||PDF_DELIMITER.has(text[afterR+1]));
+          if(isReference){const set=lengths.get(first.value);if(!set||!set.size)return true;pendingLengths=[...set]}
+          else pendingLengths=[first.value];
+        }
+      }
+      i=j;continue;
+    }
+    i++;
+  }
+  return false;
+}
 function saveEvidence(pid,input){const {course,grade,source}=checkEvidence(input);let filename=null,sha=null,bytes=null,ext=null;
-if(input.file){if(typeof input.file!=='string'||input.file.length>7000000)throw err(413,'Evidence too large');bytes=Buffer.from(input.file,'base64');if(bytes.length>5*1024*1024||bytes.length<8)throw err(400,'Evidence must be 8 bytes to 5MB');const pdf=bytes.subarray(0,5).toString()==='%PDF-',png=bytes.subarray(0,8).equals(Buffer.from('89504e470d0a1a0a','hex')),jpg=bytes[0]===255&&bytes[1]===216&&bytes[2]===255;if(!pdf&&!png&&!jpg)throw err(400,'Only PDF, PNG, or JPEG evidence accepted');ext=pdf?'.pdf':png?'.png':'.jpg';sha=hash(bytes);filename=uid()+ext}
-const id=uid();if(bytes)fs.writeFileSync(path.join(DIR,'evidence',filename),bytes,{flag:'wx',mode:0o600});run('INSERT INTO evidence VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',id,pid,course.id,input.status,grade,source,filename,sha,'pending',null,null,now());return {id,course:course.name,state:'pending',attached:!!bytes}}
+if(input.file){if(typeof input.file!=='string'||input.file.length>7000000)throw err(413,'Evidence too large');bytes=Buffer.from(input.file,'base64');if(bytes.length>5*1024*1024||bytes.length<8)throw err(400,'Evidence must be 8 bytes to 5MB');const pdf=bytes.subarray(0,5).toString()==='%PDF-',png=bytes.subarray(0,8).equals(Buffer.from('89504e470d0a1a0a','hex')),jpg=bytes[0]===255&&bytes[1]===216&&bytes[2]===255;if(!pdf&&!png&&!jpg)throw err(400,'Only PDF, PNG, or JPEG evidence accepted');if(pdf&&pdfActiveContent(bytes.toString('latin1')))throw err(400,'PDF contains active content; export it without JavaScript, launch actions, embedded files or additional actions');const used=one('SELECT COALESCE(SUM(bytes),0) b FROM evidence_bytes WHERE player_id=?',pid).b;if(used+bytes.length>EVIDENCE_QUOTA_BYTES)throw err(409,`Evidence storage is full (${evidenceSize(used)} of ${evidenceSize(EVIDENCE_QUOTA_BYTES)} used)`);ext=pdf?'.pdf':png?'.png':'.jpg';sha=hash(bytes);filename=uid()+ext}
+const id=uid(),target=bytes?path.join(DIR,'evidence',filename):null;
+if(target)fs.writeFileSync(target,bytes,{flag:'wx',mode:0o600});
+try{
+  // One transaction: a failed size row must not leave a committed record with no attachment.
+  // Callers must not already be inside tx(). Explicit columns keep this insert working against a
+  // table an older release still owns.
+  tx(()=>{
+    run('INSERT INTO evidence(id,player_id,course_id,status,grade,source,filename,sha256,state,reviewer,reviewed_at,created) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',id,pid,course.id,input.status,grade,source,filename,sha,'pending',null,null,now());
+    if(bytes)run('INSERT INTO evidence_bytes VALUES(?,?,?)',id,pid,bytes.length);
+  });
+}catch(e){if(target)try{fs.unlinkSync(target)}catch{};throw e}
+return {id,course:course.name,state:'pending',attached:!!bytes}}
 function verifyEvidence(e){if(!e?.filename||!e.sha256)throw err(409,'Evidence file missing');let bytes;try{bytes=fs.readFileSync(path.join(DIR,'evidence',path.basename(e.filename)))}catch{throw err(409,'Evidence file missing')}if(hash(bytes)!==e.sha256)throw err(409,'Evidence file failed integrity check');return bytes}
 function route(req,res){return (async()=>{const url=new URL(req.url,'http://localhost');const pathname=url.pathname;
 if(req.method==='GET'&&pathname==='/api/bootstrap')return json(res,200,{initialized:!!one('SELECT 1 FROM users LIMIT 1'),authenticated:!!auth(req),...(auth(req)?summarize(auth(req)):{})});

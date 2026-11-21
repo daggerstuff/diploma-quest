@@ -25,9 +25,9 @@ was approved by this review.
 | General API rate limiting | PASS (new) | 240 requests/min per signed-in user, 60/min per address before sign-in; `tests/rate-limit.test.mjs` |
 | Role separation | PASS | master-only evidence/admin routes, player-only mutations; `tests/integration.test.mjs` |
 | Single-player invariant | PASS | second registration returns 409; master resolves the sole player; integration test |
-| Evidence file handling | PASS with gaps | magic-byte check, 5 MB cap, SHA-256 on review and download, `0600`, outside the web root, master-only download |
-| Upload content scanning | GAP | no antivirus or PDF/JS inspection |
-| Per-learner storage quota | GAP | no cap on evidence row or byte count per player |
+| Evidence file handling | PASS with gaps | magic-byte check, 5 MB cap, PDF active-content rejection, per-learner quota, SHA-256 on review and download, `0600`, outside the web root, master-only download |
+| Upload content scanning | PASS with gaps | PDFs with JavaScript, launch, embedded-file, rich-media or additional actions are refused (`tests/evidence-hardening.test.mjs`); no antivirus engine |
+| Per-learner storage quota | PASS | `DQ_EVIDENCE_QUOTA_BYTES` (default 100 MB) checked before every write; sizes in `evidence_bytes` (a separate table, so a code-only rollback still inserts) |
 | Secrets in repository | PASS | tracked-file scan for private keys/API tokens found only the scanner's own pattern |
 | Off-host backup | PASS | nightly 03:15 UTC, GCS, 7 local / 14 remote; last success 2026-11-20T03:17:35Z |
 | Restore drill | PASS | isolated container and fresh-VM restores 2026-11-18, `docs/HANDOFF.md` |
@@ -152,6 +152,7 @@ DELETE FROM birthday_wishes
   WHERE claim_id IN (SELECT id FROM claims WHERE player_id=:pid);
 DELETE FROM birthday_gift_claims WHERE player_id=:pid;
 DELETE FROM official              WHERE player_id=:pid;
+DELETE FROM evidence_bytes        WHERE player_id=:pid;
 DELETE FROM evidence              WHERE player_id=:pid;  -- collect filenames first
 DELETE FROM claims                WHERE player_id=:pid;
 DELETE FROM milestone_claims      WHERE player_id=:pid;
@@ -271,8 +272,10 @@ would be the proxy itself.
   fields; accepted credit still requires the original attachment and a manual
   review.
 
-Gaps: no antivirus, no PDF structure parsing, no per-learner byte or row quota,
-and no scan log.
+Controls: PDF names are decoded (including `#XX` escapes) before the
+active-content check, and each learner has a 100 MB byte quota
+(`DQ_EVIDENCE_QUOTA_BYTES`). Gaps: no antivirus, no full PDF structure parsing,
+no cap on the number of evidence rows, and no scan log.
 
 ## Auth and isolation evidence
 
@@ -354,8 +357,9 @@ Production deploy requires the `production` environment approval.
 
 1. **No self-service export or deletion.** The runbook is manual and unaudited.
 2. **No privacy notice, terms or consent capture** for an outside learner.
-3. **No antivirus or content scan** for uploaded evidence, and no per-learner
-   storage quota.
+3. **No antivirus engine** for uploaded evidence. Active PDF content is
+   rejected and the per-learner quota is enforced, but a crafted file is not
+   scanned by an engine.
 4. **No WAF, bot management or distributed rate limit.** The limiter is
    in-memory, per process, and resets on restart.
 5. **No alerting.** A failed backup or a 5xx burst is only visible to someone
