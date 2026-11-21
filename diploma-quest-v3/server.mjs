@@ -1,5 +1,6 @@
 import http from 'node:http';
 import {birthdayStatus} from './birthday.mjs';
+import {pdfVerdict} from './pdf-guard.mjs';
 import {publishedRelease} from './app-release.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -454,99 +455,8 @@ function parseCSV(data){if(typeof data!=='string'||data.length>120000)throw err(
 function checkEvidence(input){const course=courseMap.get(input.course_id);if(!course)throw err(400,'Unknown course');if(!['completed','in_progress'].includes(input.status))throw err(400,'Invalid status');const grade=typeof input.grade==='string'?input.grade.slice(0,60):'';const source=['portal_export','portal_screenshot','manual'].includes(input.source)?input.source:'manual';return {course,grade,source}}
 const EVIDENCE_QUOTA_BYTES=(()=>{const n=Number(process.env.DQ_EVIDENCE_QUOTA_BYTES);return Number.isInteger(n)&&n>0?n:100*1024*1024})();
 const evidenceSize=n=>n>=1048576?(n/1048576).toFixed(0)+' MB':Math.ceil(n/1024)+' KB';
-// PDFs are never rendered by the app, but an active action would still run in a desktop reader.
-// PDF names encode bytes as #XX, so decode each name before comparing it with the active set.
-const PDF_ACTIVE_NAMES=new Set(['javascript','js','launch','embeddedfile','richmedia','aa']);
-// PDF whitespace includes NUL, which JavaScript's \s does not; delimiters end a name token.
-const PDF_DELIMITER=new Set(['\x00','\t','\n','\f','\r',' ','/','<','>','[',']','(',')','{','}','%']);
-// Skip PDF whitespace and comments with a small budget, so repeated lookups stay linear.
-function pdfSkipSpace(text,from){
-  let i=from,budget=16384;
-  while(i<text.length&&budget>0){
-    const ch=text[i];
-    if(ch===' '||ch==='\t'||ch==='\n'||ch==='\f'||ch==='\r'||ch==='\x00'){i++;budget--;continue}
-    if(ch==='%'){while(i<text.length&&text[i]!=='\n'&&text[i]!=='\r'&&budget>0){i++;budget--}continue}
-    break;
-  }
-  return budget>0?i:-1;
-}
-function pdfIntToken(text,from){
-  const i=pdfSkipSpace(text,from);if(i<0)return null;
-  const value=/^\+?(\d+)/.exec(text.slice(i,i+20));
-  return value?{value:Number(value[1]),next:i+value[0].length}:null;
-}
-function pdfNumberAfter(text,from){const token=pdfIntToken(text,from);return token?token.value:null}
-// Walk the file outside literal strings, hex strings and comments: a slash inside a URL is text,
-// not a name. Compressed streams stay opaque, which the readiness doc names as a residual gap.
-function pdfActiveContent(text){
-  // Indirect /Length values point at a separate object holding a number. Keep every candidate:
-  // the same number can be redefined by a revision or appear as text inside a stream, and only
-  // the candidate that lands on the closing keyword is the real length.
-  const lengths=new Map();
-  // The lookbehind stops a long digit run (image bytes) from being retried at every offset.
-  for(const obj of text.matchAll(/(?<!\d)(\d+)\s+\d+\s+obj\b/g)){
-    const value=pdfNumberAfter(text,obj.index+obj[0].length);
-    if(value!=null){const n=Number(obj[1]);if(!lengths.has(n))lengths.set(n,new Set());lengths.get(n).add(value)}
-  }
-  // One reverse pass makes every candidate check O(1); payload text can add candidates without
-  // turning the scan quadratic. The array is bounded by the 5 MB upload cap.
-  const isSpace=ch=>ch===' '||ch==='\t'||ch==='\n'||ch==='\f'||ch==='\r'||ch==='\x00';
-  const nextNonSpace=new Int32Array(text.length+1);
-  nextNonSpace[text.length]=text.length;
-  for(let n=text.length-1;n>=0;n--)nextNonSpace[n]=isSpace(text[n])?nextNonSpace[n+1]:n;
-  let i=0,depth=0,inHex=false,pendingLengths=null;
-  while(i<text.length){
-    const ch=text[i];
-    if(inHex){if(ch==='>')inHex=false;i++;continue}
-    if(depth>0){if(ch==='\\'){i+=2;continue}if(ch==='('){depth++}else if(ch===')'){depth--}i++;continue}
-    if(ch==='%'){let j=i+1;while(j<text.length&&text[j]!=='\n'&&text[j]!=='\r')j++;i=j+1;continue}
-    if(ch==='('){depth=1;i++;continue}
-    if(text.startsWith('stream',i)&&!/[A-Za-z0-9]/.test(text[i-1]||'')){
-      // Stream payload is not document syntax; skipping it prevents an unbalanced byte from
-      // hiding active names in later objects. A direct /Length skips exactly the payload; an
-      // indirect or missing length falls back to the closing keyword.
-      let start=i+6;if(text[start]==='\r')start++;if(text[start]==='\n')start++;
-      // Fail closed: a stream with no resolvable length could let a planted endstream misalign
-      // the scan, so it is rejected rather than trusted. A handful of candidates is enough for
-      // revisions and payload text; more is treated as abusive.
-      if(!pendingLengths)return true;
-      let matched=false;
-      for(const candidate of pendingLengths){
-        const stop=start+candidate;if(stop>text.length)continue;
-        const k=nextNonSpace[stop];
-        if(text.startsWith('endstream',k)){i=k+9;pendingLengths=null;matched=true;break}
-      }
-      if(!matched)return true;
-      continue;
-    }
-    if(ch==='<'&&text[i+1]==='<'){i+=2;continue}
-    if(ch==='<'){inHex=true;i++;continue}
-    if(ch==='>'){i++;continue}
-    if(ch==='/'){
-      let j=i+1,name='';while(j<text.length&&!PDF_DELIMITER.has(text[j])){name+=text[j];j++}
-      const decoded=name.replace(/#([0-9A-Fa-f]{2})/g,(_,hex)=>String.fromCharCode(parseInt(hex,16))).toLowerCase();
-      if(PDF_ACTIVE_NAMES.has(decoded))return true;
-      if(decoded==='length'){
-        // Tokenize once, skipping comments, then resolve a complete reference before a direct value.
-        // A non-numeric value is metadata (for example /Length (one page)), not a stream length.
-        const first=pdfIntToken(text,j);
-        if(!first)pendingLengths=null;
-        else{
-          const generation=pdfIntToken(text,first.next);
-          const afterR=generation?pdfSkipSpace(text,generation.next):-1;
-          const isReference=generation&&afterR>=0&&text[afterR]==='R'&&(afterR+1>=text.length||PDF_DELIMITER.has(text[afterR+1]));
-          if(isReference){const set=lengths.get(first.value);if(!set||!set.size)return true;pendingLengths=[...set]}
-          else pendingLengths=[first.value];
-        }
-      }
-      i=j;continue;
-    }
-    i++;
-  }
-  return false;
-}
 function saveEvidence(pid,input){const {course,grade,source}=checkEvidence(input);let filename=null,sha=null,bytes=null,ext=null;
-if(input.file){if(typeof input.file!=='string'||input.file.length>7000000)throw err(413,'Evidence too large');bytes=Buffer.from(input.file,'base64');if(bytes.length>5*1024*1024||bytes.length<8)throw err(400,'Evidence must be 8 bytes to 5MB');const pdf=bytes.subarray(0,5).toString()==='%PDF-',png=bytes.subarray(0,8).equals(Buffer.from('89504e470d0a1a0a','hex')),jpg=bytes[0]===255&&bytes[1]===216&&bytes[2]===255;if(!pdf&&!png&&!jpg)throw err(400,'Only PDF, PNG, or JPEG evidence accepted');if(pdf&&pdfActiveContent(bytes.toString('latin1')))throw err(400,'PDF contains active content; export it without JavaScript, launch actions, embedded files or additional actions');const used=one('SELECT COALESCE(SUM(bytes),0) b FROM evidence_bytes WHERE player_id=?',pid).b;if(used+bytes.length>EVIDENCE_QUOTA_BYTES)throw err(409,`Evidence storage is full (${evidenceSize(used)} of ${evidenceSize(EVIDENCE_QUOTA_BYTES)} used)`);ext=pdf?'.pdf':png?'.png':'.jpg';sha=hash(bytes);filename=uid()+ext}
+if(input.file){if(typeof input.file!=='string'||input.file.length>7000000)throw err(413,'Evidence too large');bytes=Buffer.from(input.file,'base64');if(bytes.length>5*1024*1024||bytes.length<8)throw err(400,'Evidence must be 8 bytes to 5MB');const pdf=bytes.subarray(0,5).toString()==='%PDF-',png=bytes.subarray(0,8).equals(Buffer.from('89504e470d0a1a0a','hex')),jpg=bytes[0]===255&&bytes[1]===216&&bytes[2]===255;if(!pdf&&!png&&!jpg)throw err(400,'Only PDF, PNG, or JPEG evidence accepted');if(pdf){const verdict=pdfVerdict(bytes);if(!verdict.ok){console.log(JSON.stringify({event:'evidence_pdf_rejected',reason:verdict.reason,detail:verdict.detail,bytes:bytes.length}));if(verdict.reason==='damaged')throw err(400,'PDF is damaged');if(verdict.reason==='too-complex')throw err(400,'PDF is too complex to verify');throw err(400,'PDF contains active content; export it without JavaScript, launch actions, embedded files or additional actions')}}const used=one('SELECT COALESCE(SUM(bytes),0) b FROM evidence_bytes WHERE player_id=?',pid).b;if(used+bytes.length>EVIDENCE_QUOTA_BYTES)throw err(409,`Evidence storage is full (${evidenceSize(used)} of ${evidenceSize(EVIDENCE_QUOTA_BYTES)} used)`);ext=pdf?'.pdf':png?'.png':'.jpg';sha=hash(bytes);filename=uid()+ext}
 const id=uid(),target=bytes?path.join(DIR,'evidence',filename):null;
 if(target)fs.writeFileSync(target,bytes,{flag:'wx',mode:0o600});
 try{
@@ -655,8 +565,8 @@ if(req.method==='POST'&&pathname==='/api/import/preview'){const b=await body(req
 if(req.method==='POST'&&pathname==='/api/import/stage'){const p=requirePlayer(u),b=await body(req,160000),parsed=parseCSV(b.csv),records=[];const seen=new Set(all("SELECT course_id||'|'||status||'|'||COALESCE(grade,'') AS k FROM evidence WHERE player_id=? AND source='portal_export' AND state='pending'",p.id).map(r=>r.k));let duplicates=0;for(const r of parsed.matched){const status=r.status.toLowerCase().replaceAll(' ','_');if(!['completed','in_progress'].includes(status))continue;const key=r.course_id+'|'+status+'|'+r.grade;if(seen.has(key)){duplicates++;continue}seen.add(key);records.push(saveEvidence(p.id,{course_id:r.course_id,status,grade:r.grade,source:'portal_export'}))}return json(res,201,{records,duplicates,unknown:parsed.unknown,note:'Metadata-only CSV. Completed rows require separate original evidence attachment before manual acceptance.'})}
 if(req.method==='POST'&&pathname==='/api/evidence'){const p=requirePlayer(u),b=await body(req);return json(res,201,saveEvidence(p.id,b))}
 const evidenceFile=/^\/api\/evidence\/([\w-]+)\/file$/.exec(pathname);
-if(req.method==='GET'&&evidenceFile){requireMaster(u);const e=one('SELECT * FROM evidence WHERE id=?',evidenceFile[1]);if(!e?.filename)throw err(404,'No attached file');const filename=path.basename(e.filename);const mime=filename.endsWith('.pdf')?'application/pdf':filename.endsWith('.png')?'image/png':'image/jpeg';const bytes=verifyEvidence(e);res.writeHead(200,{'Content-Type':mime,'Content-Disposition':'attachment; filename="evidence'+path.extname(filename)+'"','X-Content-Type-Options':'nosniff','Cache-Control':'no-store','Content-Security-Policy':"default-src 'none'; sandbox"});return res.end(bytes)}
-if(req.method==='POST'&&pathname==='/api/evidence/review'){requireMaster(u);const b=await body(req),p=requirePlayer(u);return tx(()=>{const e=one('SELECT * FROM evidence WHERE id=? AND player_id=?',b.id,p.id);if(!e||e.state!=='pending')throw err(409,'Evidence not pending');if(!['accept','reject'].includes(b.decision))throw err(400,'Invalid decision');if(b.decision==='accept'&&(!e.filename||e.status!=='completed'))throw err(409,'Completion requires original attached evidence and completed status');if(b.decision==='accept'&&(e.course_id==='ELEC'||e.course_id.startsWith('FTXXX-')))throw err(409,'Generic elective allocations must be mapped to actual selected courses before awarding credit');if(b.decision==='accept')verifyEvidence(e);run('UPDATE evidence SET state=?,reviewer=?,reviewed_at=? WHERE id=?',b.decision==='accept'?'accepted':'rejected',u.username,now(),e.id);let xp=0;if(b.decision==='accept'){
+if(req.method==='GET'&&evidenceFile){requireMaster(u);const e=one('SELECT * FROM evidence WHERE id=?',evidenceFile[1]);if(!e?.filename)throw err(404,'No attached file');const filename=path.basename(e.filename);const mime=filename.endsWith('.pdf')?'application/pdf':filename.endsWith('.png')?'image/png':'image/jpeg';const bytes=verifyEvidence(e);if(filename.endsWith('.pdf')){const verdict=pdfVerdict(bytes);if(!verdict.ok){console.log(JSON.stringify({event:'evidence_pdf_rejected',reason:verdict.reason,detail:verdict.detail,bytes:bytes.length}));throw err(409,'Stored evidence failed verification')}}res.writeHead(200,{'Content-Type':mime,'Content-Disposition':'attachment; filename="evidence'+path.extname(filename)+'"','X-Content-Type-Options':'nosniff','Cache-Control':'no-store','Content-Security-Policy':"default-src 'none'; sandbox"});return res.end(bytes)}
+if(req.method==='POST'&&pathname==='/api/evidence/review'){requireMaster(u);const b=await body(req),p=requirePlayer(u);return tx(()=>{const e=one('SELECT * FROM evidence WHERE id=? AND player_id=?',b.id,p.id);if(!e||e.state!=='pending')throw err(409,'Evidence not pending');if(!['accept','reject'].includes(b.decision))throw err(400,'Invalid decision');if(b.decision==='accept'&&(!e.filename||e.status!=='completed'))throw err(409,'Completion requires original attached evidence and completed status');if(b.decision==='accept'&&(e.course_id==='ELEC'||e.course_id.startsWith('FTXXX-')))throw err(409,'Generic elective allocations must be mapped to actual selected courses before awarding credit');if(b.decision==='accept'){const bytes=verifyEvidence(e);if(e.filename.endsWith('.pdf')){const verdict=pdfVerdict(bytes);if(!verdict.ok)throw err(409,'Stored evidence failed verification')}}run('UPDATE evidence SET state=?,reviewer=?,reviewed_at=? WHERE id=?',b.decision==='accept'?'accepted':'rejected',u.username,now(),e.id);let xp=0;if(b.decision==='accept'){
 run('INSERT INTO official VALUES(?,?,?,?) ON CONFLICT(player_id,course_id) DO UPDATE SET evidence_id=excluded.evidence_id,reviewed_at=excluded.reviewed_at',p.id,e.course_id,e.id,now());const prior=one('SELECT 1 FROM course_xp WHERE player_id=? AND course_id=?',p.id,e.course_id);if(!prior){run('INSERT INTO course_xp VALUES(?,?)',p.id,e.course_id);activity(p.id,'course',e.course_id,250,0,weekId());xp=250}}
 let spins=0;if(b.decision==='accept')spins=casinoGrantSpins(p.id,15);return json(res,200,{ok:true,xp,spins,method:'manual review; not independently USCI authenticated'})})}
 if(req.method==='POST'&&pathname==='/api/milestone'){requireMaster(u);const p=requirePlayer(u),b=await body(req),m=milestones.find(m=>m.id===b.id);if(!m)throw err(400,'Unknown milestone');return tx(()=>{const a=account(p.id);if(m.courses&&a.verified.length<m.courses||m.credits&&a.credits<m.credits)throw err(409,'Milestone not eligible');if(a.milestoneReserveCents<m.cents)throw err(409,'Milestone pool not yet funded');if(one('SELECT 1 FROM milestone_claims WHERE player_id=? AND milestone_id=?',p.id,m.id))throw err(409,'Milestone already claimed');run('INSERT INTO milestone_claims VALUES(?,?)',p.id,m.id);run('INSERT INTO claims VALUES(?,?,?,?,?,?,?)',uid(),p.id,'milestone:'+m.id,0,m.cents,0,now());ledger(p.id,'milestone',0,m.cents,m.name);json(res,201,{ok:true})})}
