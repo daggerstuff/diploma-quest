@@ -76,8 +76,7 @@ test('a wrong length resynchronises at the closing keyword',()=>{
 });
 
 test('a long comment and two incremental updates are accepted',()=>{
-  const commented='%PDF-1.4\n%'+'x'.repeat(2000)+'\n'+[catalog,pages,page].join('\n');
-  assert.deepEqual(pdfVerdict(Buffer.from(commented,'latin1')),{ok:true});
+  assert.deepEqual(pdfVerdict(pdf([catalog,pages,page,'%'+'x'.repeat(2000)])),{ok:true});
   let out='%PDF-1.4\n';const offsets=[];
   for(const object of [catalog,pages,page]){offsets.push(out.length);out+=object+'\n'}
   const firstXref=out.length;
@@ -99,12 +98,25 @@ test('a 300 dpi grayscale page image is accepted',()=>{
 });
 
 test('PNG-predicted and ICCBased images are accepted',()=>{
-  const width=100,height=50;
+  const width=1,height=70000;
   const predicted=streamObject(4,`/Subtype /Image /Width ${width} /Height ${height} /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /FlateDecode /DecodeParms << /Predictor 15 /Columns ${width} /Colors 1 /BitsPerComponent 8 >>`,flate(Buffer.alloc(height*(width+1))).toString('latin1'));
   assert.deepEqual(pdfVerdict(pdf([catalog,pages,page,predicted])),{ok:true});
   const icc=streamObject(4,`/Subtype /Image /Width ${width} /Height ${height} /ColorSpace [/ICCBased 5 0 R] /BitsPerComponent 8 /Filter /FlateDecode`,flate(Buffer.alloc(width*height*3)).toString('latin1'));
   const profile='5 0 obj\n<< /N 3 /Length 0 >>\nstream\n\nendstream\nendobj';
   assert.deepEqual(pdfVerdict(pdf([catalog,pages,page,icc,profile])),{ok:true});
+});
+
+test('escaped filter names and unfiltered object streams are scanned',()=>{
+  const packed='1 0 << /OpenAction /JS >>';
+  const escaped=streamObject(4,'/Type /ObjStm /Fil#74er /FlateDecode',flate(packed).toString('latin1'));
+  assert.equal(pdfVerdict(pdf([catalog,pages,page,escaped])).reason,'active-content');
+  const unfiltered=streamObject(4,'/Type /ObjStm','1 0 << /JavaScript (x) >>');
+  assert.equal(pdfVerdict(pdf([catalog,pages,page,unfiltered])).reason,'active-content');
+});
+
+test('an ASCII85 stream over the per-stream cap is too complex',()=>{
+  const object=streamObject(4,'/Filter /ASCII85Decode','z'.repeat(1100000));
+  assert.equal(pdfVerdict(pdf([catalog,pages,page,object])).reason,'too-complex');
 });
 
 test('a decompression bomb is rejected as too complex',()=>{
@@ -115,7 +127,7 @@ test('a decompression bomb is rejected as too complex',()=>{
 });
 
 test('object floods, revision loops and length cycles are rejected as too complex',()=>{
-  const flood='%PDF-1.4\n'+Array.from({length:PDF_MAX_OBJECTS+1},(_,index)=>`${index+1} 0 obj\n1\nendobj`).join('\n');
+  const flood='%PDF-1.4\n'+Array.from({length:PDF_MAX_OBJECTS+1},(_,index)=>`${index+1} 0 obj\n1\nendobj`).join('\n')+'\ntrailer\n<< /Size 0 >>\nstartxref\n0\n%%EOF';
   assert.equal(pdfVerdict(Buffer.from(flood,'latin1')).reason,'too-complex');
   let chain='%PDF-1.4\n';const offsets=[];
   for(let index=0;index<PDF_MAX_REVISIONS+2;index++){offsets.push(chain.length);chain+=`xref\n0 0\ntrailer\n<< /Size 0 /Prev ${index?offsets[index-1]:0} >>\n`}
@@ -153,6 +165,7 @@ test('a commented page destination is not an action',()=>{
 
 test('damaged structure is rejected',()=>{
   assert.equal(pdfVerdict(Buffer.from('%PD-1.4\n%%EOF')).reason,'damaged');
+  assert.equal(pdfVerdict(Buffer.from('%PDF-1.4\n')).reason,'damaged');
   assert.equal(pdfVerdict(Buffer.from('%PDF-1.4\ntrailer\n<< /Size 0 >>\n%%EOF')).reason,'damaged');
   assert.equal(pdfVerdict(Buffer.from('%PDF-1.4\nstartxref\n999999\n%%EOF')).reason,'damaged');
 });

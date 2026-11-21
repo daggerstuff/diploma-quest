@@ -26,6 +26,28 @@ function skipComment(text,i,end=text.length){while(i<end&&text[i]!=='\n'&&text[i
 function skipGap(text,i,end=text.length){for(;;){i=skipSpace(text,i,end);if(text[i]!=='%')return i;i=skipComment(text,i+1,end)}}
 function decodeName(raw){return raw.replace(/#([0-9A-Fa-f]{2})/g,(_,hex)=>String.fromCharCode(parseInt(hex,16))).toLowerCase()}
 function readName(text,i,end=text.length){let j=i+1,raw='';while(j<end&&!isDelim(text[j])){raw+=text[j];j++}return {name:decodeName(raw),next:j}}
+function findName(dict,key){
+  let i=0;
+  while(i<dict.length){
+    const at=dict.indexOf('/',i);if(at<0)return -1;
+    const {name,next}=readName(dict,at);
+    if(name===key)return next;
+    i=next;
+  }
+  return -1;
+}
+function dictNumber(dict,key){const at=findName(dict,key);if(at<0)return null;const match=/^\+?(\d+)/.exec(dict.slice(skipGap(dict,at)));return match?Number(match[1]):null}
+function dictName(dict,key){const at=findName(dict,key);if(at<0)return null;const i=skipGap(dict,at);return dict[i]==='/'?readName(dict,i).name:null}
+function filterNames(dict){
+  const at=findName(dict,'filter');if(at<0)return [];
+  let i=skipGap(dict,at);
+  if(dict[i]==='['){
+    const names=[];i++;
+    while(i<dict.length&&dict[i]!==']'){const j=skipGap(dict,i);if(dict[j]==='/'){const next=readName(dict,j);names.push(next.name);i=next.next}else i=j+1}
+    return names;
+  }
+  return dict[i]==='/'?[readName(dict,i).name]:[];
+}
 
 // An action dictionary is fatal; a plain page destination is not.
 function activeName(name,text,after,end,image=false){
@@ -68,39 +90,40 @@ function scanNames(text,started,image=false){
 // page is ~8.4 MB). Its declared dimensions bound the expected output; the total
 // inflate budget still caps memory across the document.
 function imageInflateLimit(dict){
-  if(!/\/Subtype\s*\/Image\b/.test(dict))return null;
-  const width=Number((/\/Width\s+(\d+)/.exec(dict)||[])[1]);
-  const height=Number((/\/Height\s+(\d+)/.exec(dict)||[])[1]);
-  const bits=Number((/\/BitsPerComponent\s+(\d+)/.exec(dict)||[])[1])||8;
+  if(dictName(dict,'subtype')!=='image')return null;
+  const width=dictNumber(dict,'width');
+  const height=dictNumber(dict,'height');
+  const bits=dictNumber(dict,'bitspercomponent')||8;
   const color=/\/ColorSpace\s*(\[[^\]]*\]|\/[A-Za-z0-9]+)/.exec(dict)?.[1]||'';
   // ICCBased is usually RGB; Indexed/Separation are one sample per pixel. Unknown spaces
   // get the RGB width so a legitimate image is not rejected for under-declaring color.
   const components=/DeviceRGB/.test(color)?3:/DeviceCMYK/.test(color)?4:/DeviceGray/.test(color)?1:3;
   if(!width||!height)return null;
   const rowBytes=Math.ceil(width*components*bits/8);
-  const predictor=Number((/\/Predictor\s+(\d+)/.exec(dict)||[])[1]);
+  const predictor=dictNumber(dict,'predictor')||0;
   const expected=predictor>=10?height*(rowBytes+1):height*rowBytes;
   return expected+65536;
 }
 
 function decodeStream(raw,dict,budget){
-  const filters=/\/Filter\s*(\[[^\]]*\]|\/[A-Za-z0-9]+)/.exec(dict)?.[1]||'';
-  const names=[...filters.matchAll(/\/([A-Za-z0-9]+)/g)].map(match=>match[1]);
-  if(!names.length)return {decoded:null,undecodable:false};
+  const names=filterNames(dict);
+  if(!names.length)return {decoded:raw,undecodable:false};
   if(names.length!==1)return {decoded:null,undecodable:true};
   const filter=names[0];
   const input=Buffer.from(raw,'latin1');
-  if(filter==='ASCIIHexDecode'){
+  if(filter==='asciihexdecode'){
     const hex=raw.replace(/[^0-9A-Fa-f]/g,'');const padded=hex.length%2?hex+'0':hex;
     const out=Buffer.from(padded,'hex');budget.left-=out.length;if(budget.left<0)throw tooComplex('inflate');
     return {decoded:out.toString('latin1'),undecodable:false};
   }
-  if(filter==='ASCII85Decode'){
+  if(filter==='ascii85decode'){
     const body=raw.replace(/^<~|~>$/g,'').replace(/\s+/g,'');
     if(body.length>PDF_MAX_BYTES)throw tooComplex('inflate');
     if(!/^[!-uz]*$/.test(body))return {decoded:null,undecodable:true};
+    const allowance=Math.min(PDF_MAX_STREAM_INFLATE,budget.left);
     const out=[];let tuple=[];
     for(const ch of body){
+      if(out.length>allowance)throw tooComplex('inflate');
       if(ch==='z'&&!tuple.length){out.push(0,0,0,0);continue}
       tuple.push(ch.charCodeAt(0)-33);
       if(tuple.length===5){let value=0;for(const part of tuple)value=value*85+part;out.push((value>>>24)&255,(value>>>16)&255,(value>>>8)&255,value&255);tuple=[]}
@@ -109,7 +132,7 @@ function decodeStream(raw,dict,budget){
     const buffer=Buffer.from(out);budget.left-=buffer.length;if(budget.left<0)throw tooComplex('inflate');
     return {decoded:buffer.toString('latin1'),undecodable:false};
   }
-  if(filter!=='FlateDecode')return {decoded:null,undecodable:true};
+  if(filter!=='flatedecode')return {decoded:null,undecodable:true};
   const imageLimit=imageInflateLimit(dict);
   if(imageLimit!=null&&imageLimit>budget.left)throw tooComplex('inflate');
   const allowance=Math.min(imageLimit??PDF_MAX_STREAM_INFLATE,budget.left);
@@ -172,10 +195,12 @@ function parseXrefStream(text,offset,offsets,started,budget){
   const streamAt=findKeyword(text,'stream',dictStart,dictStart+4096);
   if(streamAt<0)return false;
   const dict=text.slice(dictStart,streamAt);
-  if(!/\/Type\s*\/XRef\b/.test(dict))return false;
+  if(dictName(dict,'type')!=='xref')return false;
   const widths=/\/W\s*\[\s*(\d+)\s+(\d+)\s+(\d+)\s*\]/.exec(dict);
   if(!widths)return false;
-  const size=Number((/\/Size\s+(\d+)/.exec(dict)||[])[1]||0);
+  const widthValues=widths.slice(1).map(Number);
+  if(!widthValues.every(width=>Number.isInteger(width)&&width>=0&&width<=8))return false;
+  const size=dictNumber(dict,'size')||0;
   const indexMatch=/\/Index\s*\[([^\]]*)\]/.exec(dict);
   const index=indexMatch?indexMatch[1].trim().split(/\s+/).map(Number):[0,size];
   const length=resolveLength(text,dictStart,streamAt,offsets);
@@ -186,14 +211,14 @@ function parseXrefStream(text,offset,offsets,started,budget){
   const decoded=decodeStream(raw,dict,budget).decoded;
   if(decoded==null)return false;
   const bytes=Buffer.from(decoded,'latin1');
-  const [w1,w2,w3]=widths.slice(1).map(Number);
+  const [w1,w2,w3]=widthValues;
   let cursor=0,total=0;
   for(let pair=0;pair<index.length;pair+=2){
     const first=index[pair],count=Math.min(index[pair+1]||0,PDF_MAX_OBJECTS);
     for(let entry=0;entry<count;entry++){
       if(++total>PDF_MAX_OBJECTS)throw tooComplex('objects');
       if((total&0x3ff)===0&&Date.now()-started>PDF_MAX_WALL_MS)throw tooComplex('wall');
-      const read=width=>{let value=0;for(let byte=0;byte<width;byte++){value=value*256+(bytes[cursor++]||0)}return value};
+      const read=width=>{if(cursor+width>bytes.length)throw new Error('truncated xref');let value=0;for(let byte=0;byte<width;byte++){value=value*256+bytes[cursor++]}return value};
       const type=w1===0?1:read(w1);
       const field2=read(w2);
       const field3=read(w3);
@@ -289,10 +314,10 @@ function scanDocument(text,offsets,started,budget){
       }
       if(end<0)end=findEndstream(text,start);
       if(end<0)throw new Error('missing endstream');
-      const image=/\/Subtype\s*\/Image\b/.test(dict)&&!/\/Type\s*\/ObjStm\b/.test(dict);
+      const image=dictName(dict,'subtype')==='image'&&dictName(dict,'type')!=='objstm';
       const raw=text.slice(start,end);
       const {decoded,undecodable}=decodeStream(raw,dict,budget);
-      if(undecodable&&/\/Type\s*\/ObjStm\b/.test(dict))throw tooComplex('undecodable-object-stream');
+      if(undecodable&&dictName(dict,'type')==='objstm')throw tooComplex('undecodable-object-stream');
       const payload=decoded??(undecodable?raw:null);
       if(payload!=null){
         const found=scanNames(payload,started,image);
@@ -320,14 +345,12 @@ export function pdfVerdict(bytes){
     if(!text.startsWith('%PDF-'))return {ok:false,reason:'damaged',detail:'header'};
     const hasTrailer=text.includes('trailer')||/\/Type\s*\/XRef\b/.test(text);
     const startxref=text.lastIndexOf('startxref');
-    if(startxref>=0){
-      const match=/startxref\s+(\d+)/.exec(text.slice(startxref,startxref+40));
-      if(!match)return {ok:false,reason:'damaged',detail:'startxref'};
-      const offset=Number(match[1]);
-      if(!(offset>=0&&offset<text.length))return {ok:false,reason:'damaged',detail:'startxref range'};
-    }else if(hasTrailer){
-      return {ok:false,reason:'damaged',detail:'missing startxref'};
-    }
+    if(startxref<0)return {ok:false,reason:'damaged',detail:'missing startxref'};
+    if(!hasTrailer)return {ok:false,reason:'damaged',detail:'missing trailer'};
+    const match=/startxref\s+(\d+)/.exec(text.slice(startxref,startxref+40));
+    if(!match)return {ok:false,reason:'damaged',detail:'startxref'};
+    const offset=Number(match[1]);
+    if(!(offset>=0&&offset<text.length))return {ok:false,reason:'damaged',detail:'startxref range'};
     const offsets=buildOffsets(text,started);
     const budget={left:PDF_MAX_TOTAL_INFLATE};
     const found=scanDocument(text,offsets,started,budget);

@@ -41,7 +41,26 @@ test('evidence uploads reject PDF active content and enforce the per-learner quo
   assert.equal((await req('POST','register',{invite:invitation,name:'Tailer',username:'tailer',password:'player-strong-password'},'player')).status,201);
   const evidence=async()=>(await req('GET','state',undefined,'player')).body.evidence;
   const files=()=>fs.readdirSync(path.join(tmp,'evidence')).length;
-  const upload=file=>req('POST','evidence',{course_id:'HS002',status:'completed',grade:'90%',source:'portal_screenshot',file},'player');
+  // The guard requires a real trailer/startxref; older fixtures in this file were bare object
+  // bodies, so give them a classic xref before the upload instead of rewriting each fixture.
+  const withXref=raw=>{
+    let out=raw.replace(/%%EOF\s*$/,'');
+    if(!out.endsWith('\n'))out+='\n';
+    const objects=[...out.matchAll(/(?<!\d)(\d+)\s+\d+\s+obj\b/g)];
+    const xrefAt=out.length;
+    out+=`xref\n0 ${objects.length+1}\n0000000000 65535 f \n`;
+    for(const object of objects)out+=String(object.index).padStart(10,'0')+' 00000 n \n';
+    out+=`trailer\n<< /Size ${objects.length+1} /Root 1 0 R >>\nstartxref\n${xrefAt}\n%%EOF\n`;
+    return out;
+  };
+  const upload=file=>{
+    const bytes=Buffer.from(file,'base64');
+    if(bytes.subarray(0,5).toString()==='%PDF-'){
+      const text=bytes.toString('latin1');
+      if(!text.includes('startxref'))file=Buffer.from(withXref(text),'latin1').toString('base64');
+    }
+    return req('POST','evidence',{course_id:'HS002',status:'completed',grade:'90%',source:'portal_screenshot',file},'player');
+  };
   // A complete, readable PDF with a page tree and xref, not just a magic-byte fixture.
   const validPdf=(()=>{
     const objects=['1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj','2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj','3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 200]>>endobj'];
@@ -78,8 +97,8 @@ test('evidence uploads reject PDF active content and enforce the per-learner quo
   const decoys=Array.from({length:20},(_,index)=>`5 0 obj ${index+1}`).join(' ');
   const decoyText=`BT (${decoys}) Tj ET`;
   const manyDecoyPdf=Buffer.from(`%PDF-1.4\n5 0 obj\n${decoyText.length}\nendobj\n1 0 obj<</Length 5 0 R>>\nstream\n${decoyText}\nendstream\nendobj\n%%EOF`).toString('base64');
-  const withXref=objects=>{let out='%PDF-1.4\n';const offsets=[];for(const object of objects){offsets.push(out.length);out+=object+'\n'}const xref=out.length;out+=`xref\n0 ${objects.length+1}\n0000000000 65535 f \n`;for(const offset of offsets)out+=`${String(offset).padStart(10,'0')} 00000 n \n`;out+=`trailer\n<< /Size ${objects.length+1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;return Buffer.from(out)};
-  const metadataLengthPdf=withXref(['1 0 obj<</Type/Catalog/Pages 2 0 R>>','2 0 obj<</Type/Pages/Kids[]/Count 0/Length (one page)>>']).toString('base64');
+  const objectPdf=objects=>{let out='%PDF-1.4\n';const offsets=[];for(const object of objects){offsets.push(out.length);out+=object+'\n'}const xref=out.length;out+=`xref\n0 ${objects.length+1}\n0000000000 65535 f \n`;for(const offset of offsets)out+=`${String(offset).padStart(10,'0')} 00000 n \n`;out+=`trailer\n<< /Size ${objects.length+1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;return Buffer.from(out)};
+  const metadataLengthPdf=objectPdf(['1 0 obj<</Type/Catalog/Pages 2 0 R>>','2 0 obj<</Type/Pages/Kids[]/Count 0/Length (one page)>>']).toString('base64');
 
   const payload='BT (PDF glossary: endstream and /JS) Tj ET';
   const benignStreamPdf=Buffer.from(`%PDF-1.4\n1 0 obj<</Length ${payload.length}>>\nstream\n${payload}\nendstream\nendobj\n%%EOF`).toString('base64');
@@ -174,9 +193,10 @@ test('a large benign image stream scans without stalling',async t=>{
   assert.equal((await req('POST','setup',{username:'master',password:'strong-password-1234'})).status,201);
   const invitation=(await req('POST','invite',{})).body.invite;
   assert.equal((await req('POST','register',{invite:invitation,name:'Tailer',username:'tailer',password:'player-strong-password'},'player')).status,201);
+  const addXref=raw=>{let out=raw.replace(/%%EOF\s*$/,'');if(!out.endsWith('\n'))out+='\n';const objects=[...out.matchAll(/(?<!\d)(\d+)\s+\d+\s+obj\b/g)];const xrefAt=out.length;out+=`xref\n0 ${objects.length+1}\n0000000000 65535 f \n`;for(const object of objects)out+=String(object.index).padStart(10,'0')+' 00000 n \n';out+=`trailer\n<< /Size ${objects.length+1} /Root 1 0 R >>\nstartxref\n${xrefAt}\n%%EOF\n`;return out};
   // A flat image region can read as one long digit run; the object index must not retry it per byte.
   const digits='9'.repeat(256*1024);
-  const file=Buffer.from(`%PDF-1.4\n1 0 obj<</Length ${digits.length}>>\nstream\n${digits}\nendstream\nendobj\n%%EOF`).toString('base64');
+  const file=Buffer.from(addXref(`%PDF-1.4\n1 0 obj<</Length ${digits.length}>>\nstream\n${digits}\nendstream\nendobj\n%%EOF`)).toString('base64');
   let timer;
   const upload=await Promise.race([
     req('POST','evidence',{course_id:'HS002',status:'completed',source:'portal_screenshot',file},'player'),
@@ -185,7 +205,7 @@ test('a large benign image stream scans without stalling',async t=>{
   assert.equal(upload.status,201,'a large digit-heavy image stream is accepted');
   const comment='% '+'note '.repeat(2000)+'\n';
   const clean='BT (hi) Tj ET';
-  const commented=Buffer.from(`%PDF-1.4\n1 0 obj<</Length 5 0 R>>\nstream\n${clean}\nendstream\nendobj\n5 0 obj\n${comment}${clean.length}\nendobj\n%%EOF`).toString('base64');
+  const commented=Buffer.from(addXref(`%PDF-1.4\n1 0 obj<</Length 5 0 R>>\nstream\n${clean}\nendstream\nendobj\n5 0 obj\n${comment}${clean.length}\nendobj\n%%EOF`)).toString('base64');
   const withComment=await req('POST','evidence',{course_id:'HS002',status:'completed',source:'portal_screenshot',file:commented},'player');
   assert.equal(withComment.status,201,'a 10 KB legal comment before the length is accepted');
 });
