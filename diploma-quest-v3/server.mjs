@@ -6,6 +6,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import {fileURLToPath} from 'node:url';
 import {DatabaseSync} from 'node:sqlite';
+import zlib from 'node:zlib';
 
 const ROOT=path.dirname(fileURLToPath(import.meta.url));
 const DIR=process.env.DQ_DATA_DIR||path.join(ROOT,'data');
@@ -476,6 +477,43 @@ function pdfIntToken(text,from){
   return value?{value:Number(value[1]),next:i+value[0].length}:null;
 }
 function pdfNumberAfter(text,from){const token=pdfIntToken(text,from);return token?token.value:null}
+// A length object can be packed inside a compressed object stream. Resolve those with a bounded
+// inflate; this is not a full xref walk, but it covers the common generator layout.
+const PDF_OBJSTM_LIMIT=32,PDF_OBJSTM_MAX_OUTPUT=8*1024*1024;
+function pdfPackedLengths(text){
+  const packed=new Map();let budget=16*1024*1024,seen=0;
+  for(const obj of text.matchAll(/(?<!\d)(\d+)\s+\d+\s+obj\b/g)){
+    if(++seen>PDF_OBJSTM_LIMIT||budget<=0)break;
+    const dictStart=obj.index+obj[0].length,streamAt=text.indexOf('stream',dictStart);
+    if(streamAt<0)continue;
+    const dict=text.slice(dictStart,streamAt);
+    if(!/\/Type\s*\/ObjStm\b/.test(dict))continue;
+    const lengthMatch=/\/Length\s+(\d+)/.exec(dict);if(!lengthMatch)continue;
+    const length=Number(lengthMatch[1]);
+    let start=streamAt+6;if(text[start]==='\r')start++;if(text[start]==='\n')start++;
+    const raw=text.slice(start,start+length);if(raw.length<length)continue;
+    let body;
+    try{
+      body=/\/Filter\s*(?:\[\s*)?\/FlateDecode\b/.test(dict)
+        ?zlib.inflateSync(Buffer.from(raw,'latin1'),{maxOutputLength:Math.min(PDF_OBJSTM_MAX_OUTPUT,budget)})
+        :Buffer.from(raw,'latin1');
+    }catch{continue}
+    budget-=body.length;
+    const decoded=body.toString('latin1');
+    const firstMatch=/\/First\s+(\d+)/.exec(dict),countMatch=/\/N\s+(\d+)/.exec(dict);
+    if(!firstMatch||!countMatch)continue;
+    const first=Number(firstMatch[1]),count=Math.min(Number(countMatch[1]),4096);
+    let pos=0;
+    for(let i=0;i<count;i++){
+      const number=pdfIntToken(decoded,pos);if(!number)break;
+      const offset=pdfIntToken(decoded,number.next);if(!offset)break;
+      pos=offset.next;
+      const value=pdfNumberAfter(decoded,first+offset.value);
+      if(value!=null)packed.set(number.value,value);
+    }
+  }
+  return packed;
+}
 // Walk the file outside literal strings, hex strings and comments: a slash inside a URL is text,
 // not a name. Compressed streams stay opaque, which the readiness doc names as a residual gap.
 function pdfActiveContent(text){
@@ -494,6 +532,7 @@ function pdfActiveContent(text){
   const nextNonSpace=new Int32Array(text.length+1);
   nextNonSpace[text.length]=text.length;
   for(let n=text.length-1;n>=0;n--)nextNonSpace[n]=isSpace(text[n])?nextNonSpace[n+1]:n;
+  const packed=pdfPackedLengths(text);
   let i=0,depth=0,inHex=false,pendingLengths=null;
   while(i<text.length){
     const ch=text[i];
@@ -535,7 +574,12 @@ function pdfActiveContent(text){
           const generation=pdfIntToken(text,first.next);
           const afterR=generation?pdfSkipSpace(text,generation.next):-1;
           const isReference=generation&&afterR>=0&&text[afterR]==='R'&&(afterR+1>=text.length||PDF_DELIMITER.has(text[afterR+1]));
-          if(isReference){const set=lengths.get(first.value);if(!set||!set.size)return true;pendingLengths=[...set]}
+          if(isReference){
+            const set=lengths.get(first.value);
+            if(set&&set.size)pendingLengths=[...set];
+            else if(packed.has(first.value))pendingLengths=[packed.get(first.value)];
+            else return true;
+          }
           else pendingLengths=[first.value];
         }
       }
