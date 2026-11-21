@@ -477,19 +477,39 @@ function pdfIntToken(text,from){
   return value?{value:Number(value[1]),next:i+value[0].length}:null;
 }
 function pdfNumberAfter(text,from){const token=pdfIntToken(text,from);return token?token.value:null}
+// Find a keyword outside strings, hex strings and comments, so `% stream` is not a payload.
+function pdfFindKeyword(text,keyword,from){
+  let i=from;
+  while(i<text.length){
+    const ch=text[i];
+    if(ch==='%'){while(i<text.length&&text[i]!=='\n'&&text[i]!=='\r')i++;continue}
+    if(ch==='('){let depth=1;i++;while(i<text.length&&depth>0){if(text[i]==='\\'){i+=2;continue}if(text[i]==='(')depth++;else if(text[i]===')')depth--;i++}continue}
+    if(ch==='<'&&text[i+1]!=='<'){i++;while(i<text.length&&text[i]!=='>')i++;i++;continue}
+    if(text.startsWith(keyword,i)&&!/[A-Za-z0-9]/.test(text[i-1]||''))return i;
+    i++;
+  }
+  return -1;
+}
 // A length object can be packed inside a compressed object stream. Resolve those with a bounded
 // inflate; this is not a full xref walk, but it covers the common generator layout.
 const PDF_OBJSTM_LIMIT=32,PDF_OBJSTM_MAX_OUTPUT=8*1024*1024;
-function pdfPackedLengths(text){
-  const packed=new Map();let budget=16*1024*1024,seen=0;
+function pdfPackedLengths(text,standalone){
+  const packed=new Map();let budget=16*1024*1024,attempts=0;
   for(const obj of text.matchAll(/(?<!\d)(\d+)\s+\d+\s+obj\b/g)){
-    if(++seen>PDF_OBJSTM_LIMIT||budget<=0)break;
-    const dictStart=obj.index+obj[0].length,streamAt=text.indexOf('stream',dictStart);
+    const dictStart=obj.index+obj[0].length,streamAt=pdfFindKeyword(text,'stream',dictStart);
     if(streamAt<0)continue;
     const dict=text.slice(dictStart,streamAt);
     if(!/\/Type\s*\/ObjStm\b/.test(dict))continue;
-    const lengthMatch=/\/Length\s+(\d+)/.exec(dict);if(!lengthMatch)continue;
-    const length=Number(lengthMatch[1]);
+    if(++attempts>PDF_OBJSTM_LIMIT||budget<=0)break;
+    const lengthAt=/\/Length\s+/.exec(dict);if(!lengthAt)continue;
+    const token=pdfIntToken(dict,lengthAt.index+lengthAt[0].length);if(!token)continue;
+    const generation=pdfIntToken(dict,token.next);
+    const afterR=generation?pdfSkipSpace(dict,generation.next):-1;
+    let length=token.value;
+    if(generation&&afterR>=0&&dict[afterR]==='R'){
+      const set=standalone.get(token.value);if(!set||!set.size)continue;
+      length=[...set][0];
+    }
     let start=streamAt+6;if(text[start]==='\r')start++;if(text[start]==='\n')start++;
     const raw=text.slice(start,start+length);if(raw.length<length)continue;
     let body;
@@ -509,7 +529,7 @@ function pdfPackedLengths(text){
       const offset=pdfIntToken(decoded,number.next);if(!offset)break;
       pos=offset.next;
       const value=pdfNumberAfter(decoded,first+offset.value);
-      if(value!=null)packed.set(number.value,value);
+      if(value!=null){if(!packed.has(number.value))packed.set(number.value,new Set());packed.get(number.value).add(value)}
     }
   }
   return packed;
@@ -532,7 +552,7 @@ function pdfActiveContent(text){
   const nextNonSpace=new Int32Array(text.length+1);
   nextNonSpace[text.length]=text.length;
   for(let n=text.length-1;n>=0;n--)nextNonSpace[n]=isSpace(text[n])?nextNonSpace[n+1]:n;
-  const packed=pdfPackedLengths(text);
+  const packed=pdfPackedLengths(text,lengths);
   let i=0,depth=0,inHex=false,pendingLengths=null;
   while(i<text.length){
     const ch=text[i];
@@ -575,10 +595,11 @@ function pdfActiveContent(text){
           const afterR=generation?pdfSkipSpace(text,generation.next):-1;
           const isReference=generation&&afterR>=0&&text[afterR]==='R'&&(afterR+1>=text.length||PDF_DELIMITER.has(text[afterR+1]));
           if(isReference){
-            const set=lengths.get(first.value);
-            if(set&&set.size)pendingLengths=[...set];
-            else if(packed.has(first.value))pendingLengths=[packed.get(first.value)];
-            else return true;
+            // A revision can move the value between a standalone object and a packed one; every
+            // candidate from both sources is tried and the one that lands on endstream wins.
+            const candidates=[...(lengths.get(first.value)||[]),...(packed.get(first.value)||[])];
+            if(!candidates.length)return true;
+            pendingLengths=[...new Set(candidates)];
           }
           else pendingLengths=[first.value];
         }

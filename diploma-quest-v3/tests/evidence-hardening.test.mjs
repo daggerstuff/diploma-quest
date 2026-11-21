@@ -78,13 +78,37 @@ test('evidence uploads reject PDF active content and enforce the per-learner quo
   const decoys=Array.from({length:20},(_,index)=>`5 0 obj ${index+1}`).join(' ');
   const decoyText=`BT (${decoys}) Tj ET`;
   const manyDecoyPdf=Buffer.from(`%PDF-1.4\n5 0 obj\n${decoyText.length}\nendobj\n1 0 obj<</Length 5 0 R>>\nstream\n${decoyText}\nendstream\nendobj\n%%EOF`).toString('base64');
-  // Object 5 lives inside a Flate-compressed object stream (header "5 0 ", First=4, value 16).
-  const compressed=zlib.deflateSync(Buffer.from('5 0 16','latin1'));
-  const packedLengthPdf=Buffer.concat([
-    Buffer.from(`%PDF-1.4\n1 0 obj<</Length 5 0 R>>\nstream\n${cleanStream}\nendstream\nendobj\n10 0 obj<</Type/ObjStm/N 1/First 4/Length ${compressed.length}/Filter/FlateDecode>>\nstream\n`,'latin1'),
-    compressed,
-    Buffer.from('\nendstream\nendobj\n%%EOF','latin1')
-  ]).toString('base64');
+  // A readable PDF 1.5: page tree, catalog, an ObjStm holding object 5 = 16, and an xref stream.
+  const packedLengthPdf=(()=>{
+    const parts=[];let offset=0;const offsets={};
+    const push=value=>{parts.push(Buffer.from(value,'latin1'));offset+=Buffer.byteLength(value,'latin1')};
+    const addObject=(number,body)=>{offsets[number]=offset;push(`${number} 0 obj\n${body}\nendobj\n`)};
+    push('%PDF-1.5\n');
+    addObject(1,'<</Type/Page/Parent 3 0 R/MediaBox[0 0 200 200]/Contents 2 0 R>>');
+    addObject(2,`<</Length 5 0 R>>\nstream\n${cleanStream}\nendstream`);
+    addObject(3,'<</Type/Pages/Kids[1 0 R]/Count 1>>');
+    addObject(4,'<</Type/Catalog/Pages 3 0 R>>');
+    const packed=zlib.deflateSync(Buffer.from(`5 0 ${cleanStream.length}`,'latin1'));
+    addObject(6,String(packed.length));
+    offsets[10]=offset;
+    push('10 0 obj\n<</Type/ObjStm/N 1/First 4/Length 6 0 R/Filter/FlateDecode>>\n% stream\nstream\n');
+    parts.push(packed);offset+=packed.length;
+    push('\nendstream\nendobj\n');
+    const size=12,rows=Array.from({length:size},()=>[0,0,0]);
+    rows[0]=[0,0,65535];
+    for(const number of [1,2,3,4,6,10])rows[number]=[1,offsets[number],0];
+    rows[5]=[2,10,0];
+    offsets[11]=offset;
+    rows[11]=[1,offsets[11],0];
+    const raw=Buffer.alloc(size*7);let cursor=0;
+    for(const [type,field2,field3] of rows){raw[cursor++]=type;raw.writeUInt32BE(field2,cursor);cursor+=4;raw.writeUInt16BE(field3,cursor);cursor+=2}
+    const xref=zlib.deflateSync(raw);
+    push(`11 0 obj\n<</Type/XRef/Size ${size}/W[1 4 2]/Index[0 ${size}]/Length ${xref.length}/Filter/FlateDecode/Root 4 0 R>>\nstream\n`);
+    parts.push(xref);offset+=xref.length;
+    push('\nendstream\nendobj\n');
+    push(`startxref\n${offsets[11]}\n%%EOF`);
+    return Buffer.concat(parts).toString('base64');
+  })();
   const metadataLengthPdf=Buffer.from('%PDF-1.4\n1 0 obj<</Type/Catalog>>\nendobj\n2 0 obj<</Length (one page)>>\nendobj\ntrailer<</Root 1 0 R>>\n%%EOF').toString('base64');
 
   const payload='BT (PDF glossary: endstream and /JS) Tj ET';
