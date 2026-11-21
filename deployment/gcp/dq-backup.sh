@@ -49,7 +49,7 @@ if [ "${DQ_BACKUP_SKIP_IF_LOCKED:-0}" = "1" ]; then
     exit 0
   fi
 else
-  flock -w "${DQ_BACKUP_LOCK_WAIT:-240}" 9; lock_rc=$?
+  flock -w "${DQ_BACKUP_LOCK_WAIT:-120}" 9; lock_rc=$?
 fi
 [ "$lock_rc" -eq 0 ] || fail "backup lock busy or unavailable (flock rc $lock_rc)" "\"backup lock busy or unavailable (flock rc $lock_rc)\""
 

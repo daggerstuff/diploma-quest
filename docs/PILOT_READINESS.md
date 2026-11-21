@@ -140,8 +140,9 @@ systemctl start dq-backup.timer
 
 `dq-backup.timer` runs the script with `DQ_BACKUP_SKIP_IF_LOCKED=1`, so a
 scheduled run that finds the lock held logs `SKIP` and copies nothing. The
-manual and pre-deploy paths wait up to 240 s and then fail, so a deploy cannot
-proceed on a backup that never ran. The lock lives in the installed script: run
+manual and pre-deploy paths wait up to 120 s and then fail, so a deploy cannot
+proceed on a backup that never ran and keeps most of its 300 s backup window
+for the copy itself. The lock lives in the installed script: run
 `deployment/gcp/install-ops.sh` on the host after this change, or the timer and
 the deploy keep the previous `/opt/dq/bin/dq-backup.sh`.
 
