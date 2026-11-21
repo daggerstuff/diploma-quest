@@ -1347,8 +1347,12 @@ img.guide-elephant{width:84px;height:100px}
 .dq-hr-marquee{font-family:var(--font-pixel);font-size:12px;color:var(--gold);text-align:center;letter-spacing:.04em}
 .dq-hr-hud{display:flex;flex-wrap:wrap;gap:8px}
 .dq-hr-hud .dq-arcade-stat{border:3px solid var(--gold-deep);background:var(--ink-4);padding:8px 10px;color:var(--cream)}
-.dq-hr-board{position:relative;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;padding:8px;border:3px solid var(--gold-deep);background:var(--dq-night)}
-.dq-hr-cell{aspect-ratio:1;display:grid;place-items:center;border:3px solid #4a2f6b;background:#241a46;min-height:56px}
+.dq-hr-board{position:relative;display:flex;gap:6px;height:358px;padding:8px;border:3px solid var(--gold-deep);background:var(--dq-night)}
+.dq-hr-reel{flex:1;min-width:0;overflow:hidden;position:relative}
+.dq-hr-strip{display:flex;flex-direction:column;gap:6px;will-change:transform}
+.dq-hr-strip.is-rolling{animation:dq-hr-roll .42s linear infinite;filter:blur(1.2px)}
+.dq-hr-strip.is-settled{animation:dq-hr-settle .2s steps(3)}
+.dq-hr-cell{flex:0 0 110px;display:grid;place-items:center;border:3px solid #4a2f6b;background:#241a46}
 .dq-hr-cell.is-win{border-color:var(--gold);box-shadow:0 0 0 3px var(--gold),0 0 12px var(--gold);animation:dq-hr-win .6s steps(2) infinite alternate}
 .dq-hr-symbol svg{width:72px;height:72px;image-rendering:pixelated}
 .dq-hr-letter{font-family:var(--font-pixel);font-size:28px;color:var(--gold)}
@@ -1367,16 +1371,18 @@ img.guide-elephant{width:84px;height:100px}
 .dq-hr-free svg{width:18px;height:18px}
 .dq-hr-toast{font-family:var(--font-pixel);font-size:14px;color:var(--gold);text-align:center;animation:dq-hr-pop .6s steps(3)}
 .dq-hr .dq-arcade-result{font-family:var(--font-pixel);color:var(--gold);font-size:11px}
-.dq-hr.is-spinning .dq-hr-cell{animation:dq-hr-jitter .18s steps(2) infinite;animation-delay:calc(var(--reel) * 80ms)}
+.dq-hr.is-spinning .dq-hr-spin{animation:dq-hr-breathe .6s steps(2) infinite alternate}
 .dq-slot-banner{border:3px solid var(--gold-deep);background:var(--ink-4);padding:8px;font-family:var(--font-pixel);font-size:10px;color:var(--gold);text-align:center}
 .dq-slot-banner.is-win{border-color:var(--gold);animation:dq-slot-pulse .6s steps(2) infinite alternate}
 @keyframes dq-slot-pulse{from{box-shadow:0 0 0 0 #ffd75e00}to{box-shadow:0 0 12px #ffd75e}}
 .dq-reel.is-win{border-color:var(--gold);box-shadow:0 0 0 3px var(--gold);animation:dq-reel-win .5s steps(2) infinite alternate}
 @keyframes dq-reel-win{from{filter:brightness(1)}to{filter:brightness(1.6)}}
 @keyframes dq-hr-win{from{filter:brightness(1)}to{filter:brightness(1.5)}}
-@keyframes dq-hr-jitter{0%{transform:translateY(0)}50%{transform:translateY(3px)}100%{transform:translateY(0)}}
+@keyframes dq-hr-roll{from{transform:translateY(0)}to{transform:translateY(-50%)}}
+@keyframes dq-hr-settle{from{transform:translateY(-12px)}to{transform:translateY(0)}}
+@keyframes dq-hr-breathe{from{filter:brightness(1)}to{filter:brightness(1.25)}}
 @keyframes dq-hr-pop{0%{transform:scale(.7);opacity:0}60%{transform:scale(1.08);opacity:1}100%{transform:scale(1);opacity:1}}
-@media(max-width:600px){.dq-hr{padding:12px}.dq-hr-symbol svg{width:44px;height:44px}.dq-hr-letter{font-size:20px}}
+@media(max-width:600px){.dq-hr{padding:12px}.dq-hr-board{height:270px}.dq-hr-cell{flex-basis:80px}.dq-hr-symbol svg{width:44px;height:44px}.dq-hr-letter{font-size:20px}}
 
 /* ── CRT layer: grain, scanlines, lamp flicker (ported) ────────── */
 .dq-crt{position:absolute;inset:0;z-index:4;pointer-events:none;overflow:hidden}

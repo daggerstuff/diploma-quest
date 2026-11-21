@@ -1,5 +1,11 @@
 package com.diplomaquest.nativeapp
 
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -11,15 +17,18 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.diplomaquest.nativeapp.ui.theme.PixelFontFamily
+import kotlinx.coroutines.delay
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -48,6 +57,27 @@ fun HighRollerScreen(
     val reels = last?.optJSONArray("reels") ?: JSONArray()
     val wins = last?.optJSONArray("wins") ?: JSONArray()
     val payout = last?.optInt("payout") ?: 0
+    val roll by rememberInfiniteTransition(label = "hr-reels")
+        .animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(tween(420, easing = LinearEasing), RepeatMode.Restart),
+            label = "hr-roll"
+        )
+    var reveal by remember { mutableIntStateOf(5) }
+    var wasWorking by remember { mutableStateOf(false) }
+    LaunchedEffect(vm.working) {
+        if (vm.working) {
+            wasWorking = true
+            reveal = 0
+        } else if (wasWorking) {
+            wasWorking = false
+            for (index in 1..5) {
+                reveal = index
+                delay(90)
+            }
+        }
+    }
     val result =
         when {
             vm.working -> "SPINNING…"
@@ -89,33 +119,54 @@ fun HighRollerScreen(
                     .background(hrPanel)
                     .padding(8.dp)
             ) {
-                Column(
-                    Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    for (row in 0 until 3) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            for (reel in 0 until 5) {
-                                val column = reels.optJSONArray(reel)
-                                val symbol =
-                                    column?.optString(row)?.takeIf { it.isNotEmpty() && it != "null" }
+                BoxWithConstraints(Modifier.fillMaxWidth()) {
+                    val gap = 6.dp
+                    val cell = (maxWidth - gap * 4) / 5
+                    val boardHeight = cell * 3 + gap * 2
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
+                        for (reel in 0 until 5) {
+                            val settled = !vm.working && reel < reveal
+                            val column = reels.optJSONArray(reel)
+                            val resultSymbols =
+                                (0 until 3).map {
+                                    column?.optString(it)?.takeIf { name -> name.isNotEmpty() && name != "null" }
                                         ?: "diamond"
-                                val win = cellIsWin(wins, reel, row)
-                                Box(
-                                    Modifier
-                                        .weight(1f)
-                                        .aspectRatio(1f)
-                                        .border(3.dp, if (win) hrGold else hrPlum, hrCellShape)
-                                        .background(Color(0xFF241A46)),
-                                    contentAlignment = Alignment.Center
+                                }
+                            val previewBase =
+                                listOf("diamond", "seven", "bell", "cherry", "lemon", "orange", "a", "k", "q", "j", "ten", "wild", "star")
+                                    .let { names -> List(3) { names[(reel * 3 + it) % names.size] } }
+                            val symbols = if (settled) resultSymbols else previewBase + previewBase
+                            Column(
+                                Modifier
+                                    .weight(1f)
+                                    .height(boardHeight)
+                                    .clip(hrCellShape)
+                            ) {
+                                Column(
+                                    Modifier.graphicsLayer {
+                                        translationY = if (settled) 0f else -roll * size.height / 2f
+                                    },
+                                    verticalArrangement = Arrangement.spacedBy(gap)
                                 ) {
-                                    HighRollerSymbol(symbol)
+                                    symbols.forEachIndexed { row, symbol ->
+                                        val win = settled && reveal >= 5 && cellIsWin(wins, reel, row)
+                                        Box(
+                                            Modifier
+                                                .fillMaxWidth()
+                                                .aspectRatio(1f)
+                                                .border(3.dp, if (win) hrGold else hrPlum, hrCellShape)
+                                                .background(Color(0xFF241A46)),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            HighRollerSymbol(symbol)
+                                        }
+                                    }
                                 }
                             }
                         }
                     }
+                    if (!vm.working && reveal >= 5) PaylineOverlay(wins, Modifier.matchParentSize())
                 }
-                PaylineOverlay(wins, Modifier.matchParentSize())
             }
             if (freeSpins > 0) {
                 Text(
