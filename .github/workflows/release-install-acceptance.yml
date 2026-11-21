@@ -49,13 +49,16 @@ jobs:
           } >> "$GITHUB_ENV"
           if ! avdmanager list avd -c | grep -qx "$AVD"; then
             echo no | avdmanager create avd -n "$AVD" -k 'system-images;android-35;google_apis;x86_64' -d pixel_6 --force
-            sed -i 's/disk.dataPartition.size=.*/disk.dataPartition.size=4096M/' "$HOME/.android/avd/$AVD.avd/config.ini" || true
+            sed -i 's/disk.dataPartition.size=.*/disk.dataPartition.size=2048M/' "$HOME/.android/avd/$AVD.avd/config.ini" || true
             sed -i 's/hw.ramSize=.*/hw.ramSize=3072M/' "$HOME/.android/avd/$AVD.avd/config.ini" || true
             sed -i 's/vm.heapSize=.*/vm.heapSize=512M/' "$HOME/.android/avd/$AVD.avd/config.ini" || true
           fi
           nohup emulator -avd "$AVD" -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -no-metrics -cores 2 -port "$PORT" > "$RUNNER_TEMP/release-emulator.log" 2>&1 &
           echo $! > "$RUNNER_TEMP/release-emulator.pid"
-          timeout 180 adb -s "emulator-$PORT" wait-for-device
+          timeout 300 adb -s "emulator-$PORT" wait-for-device || {
+            tail -80 "$RUNNER_TEMP/release-emulator.log" || true
+            exit 1
+          }
           timeout 900 bash -c "until [ \"\$(adb -s emulator-$PORT shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')\" = \"1\" ]; do sleep 5; done"
           # boot_completed fires before the package service is usable; installing
           # immediately fails with a broken pipe or DELETE_FAILED_INTERNAL_ERROR.
