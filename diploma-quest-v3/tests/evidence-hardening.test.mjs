@@ -68,6 +68,7 @@ test('evidence uploads reject PDF active content and enforce the per-learner quo
   const revisedLengthPdf=Buffer.from(`%PDF-1.4\n1 0 obj<</Length 5 0 R>>\nstream\n${cleanStream}\nendstream\nendobj\n5 0 obj\n10\nendobj\n5 0 obj\n${cleanStream.length}\nendobj\n%%EOF`).toString('base64');
   const plusLengthPdf=Buffer.from(`%PDF-1.4\n1 0 obj<</Length 5 0 R>>\nstream\n${cleanStream}\nendstream\nendobj\n5 0 obj\n+${cleanStream.length}\nendobj\n%%EOF`).toString('base64');
   const commentLengthPdf=Buffer.from(`%PDF-1.4\n1 0 obj<</Length 5 0 R>>\nstream\n${cleanStream}\nendstream\nendobj\n5 0 obj\n% length follows\n${cleanStream.length}\nendobj\n%%EOF`).toString('base64');
+  const commentedRefPdf=Buffer.from(`%PDF-1.4\n1 0 obj<</Length % note\n5 0 R>>\nstream\n${cleanStream}\nendstream\nendobj\n5 0 obj\n${cleanStream.length}\nendobj\n%%EOF`).toString('base64');
   const payload='BT (PDF glossary: endstream and /JS) Tj ET';
   const benignStreamPdf=Buffer.from(`%PDF-1.4\n1 0 obj<</Length ${payload.length}>>\nstream\n${payload}\nendstream\nendobj\n%%EOF`).toString('base64');
 
@@ -88,30 +89,31 @@ test('evidence uploads reject PDF active content and enforce the per-learner quo
   assert.equal((await upload(revisedLengthPdf)).status,201,'a revised length object uses its latest definition');
   assert.equal((await upload(plusLengthPdf)).status,201,'a plus-signed length is accepted');
   assert.equal((await upload(commentLengthPdf)).status,201,'a commented length object is accepted');
+  assert.equal((await upload(commentedRefPdf)).status,201,'a comment before an indirect reference is accepted');
   assert.equal((await upload(linkPdf)).status,201,'a literal URL containing /launch/ is not an action');
-  assert.equal((await evidence()).length,7,'the refused PDFs write no row');
-  assert.equal(files(),7,'the refused PDFs write no file');
+  assert.equal((await evidence()).length,8,'the refused PDFs write no row');
+  assert.equal(files(),8,'the refused PDFs write no file');
 
   assert.equal((await upload(png(1500))).status,201,'the first large file fits the 8 KB quota');
   assert.equal((await upload(png(1500))).status,201,'the second large file still fits');
   const over=await upload(png(13000));
   assert.equal(over.status,409,'the next file would exceed the quota');
   assert.match(over.body.error,/Evidence storage is full/);
-  assert.equal((await evidence()).length,9,'the over-quota upload writes no row');
-  assert.equal(files(),9,'the over-quota upload writes no file');
+  assert.equal((await evidence()).length,10,'the over-quota upload writes no row');
+  assert.equal(files(),10,'the over-quota upload writes no file');
 
   const db=new DatabaseSync(path.join(tmp,'quest.sqlite'));
   const pid=db.prepare('SELECT id FROM players LIMIT 1').get().id;
-  assert.equal(db.prepare('SELECT COUNT(*) n FROM evidence_bytes').get().n,9,'every accepted file is sized');
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM evidence_bytes').get().n,10,'every accepted file is sized');
   // A rollback release writes the old 12-value row and its own file, with no size row.
   fs.writeFileSync(path.join(tmp,'evidence','rollback.png'),Buffer.alloc(4000,0));
   db.prepare('INSERT INTO evidence VALUES(?,?,?,?,?,?,?,?,?,?,?,?)').run('rollback-row',pid,'HS002','completed','','manual','rollback.png','deadbeef','pending',null,null,new Date().toISOString());
-  assert.equal(db.prepare('SELECT COUNT(*) n FROM evidence_bytes').get().n,9,'the rollback row has no size yet');
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM evidence_bytes').get().n,10,'the rollback row has no size yet');
   db.close();
 
   await stop();await start();
   const db2=new DatabaseSync(path.join(tmp,'quest.sqlite'));
-  assert.equal(db2.prepare('SELECT COUNT(*) n FROM evidence_bytes').get().n,10,'the restart backfills the rollback attachment size');
+  assert.equal(db2.prepare('SELECT COUNT(*) n FROM evidence_bytes').get().n,11,'the restart backfills the rollback attachment size');
   db2.close();
   assert.equal((await upload(png(10000))).status,409,'a rolled-back attachment counts toward the quota after redeploy');
 
@@ -120,8 +122,8 @@ test('evidence uploads reject PDF active content and enforce the per-learner quo
   db3.close();
   const failed=await upload(png(500));
   assert.ok(failed.status>=500,'a failed size write aborts the upload');
-  assert.equal((await evidence()).length,10,'the evidence row rolls back with the size row');
-  assert.equal(files(),10,'the attachment is removed when the transaction fails');
+  assert.equal((await evidence()).length,11,'the evidence row rolls back with the size row');
+  assert.equal(files(),11,'the attachment is removed when the transaction fails');
   const db4=new DatabaseSync(path.join(tmp,'quest.sqlite'));
   db4.exec('DROP TRIGGER fail_sizes');
   db4.close();

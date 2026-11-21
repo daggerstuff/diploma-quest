@@ -459,25 +459,32 @@ const evidenceSize=n=>n>=1048576?(n/1048576).toFixed(0)+' MB':Math.ceil(n/1024)+
 const PDF_ACTIVE_NAMES=new Set(['javascript','js','launch','embeddedfile','richmedia','aa']);
 // PDF whitespace includes NUL, which JavaScript's \s does not; delimiters end a name token.
 const PDF_DELIMITER=new Set(['\x00','\t','\n','\f','\r',' ','/','<','>','[',']','(',')','{','}','%']);
-// Read a nonnegative integer after the current token, skipping PDF whitespace and comments.
-function pdfNumberAfter(text,from){
-  let i=from;
-  while(i<text.length){
+// Skip PDF whitespace and comments with a small budget, so repeated lookups stay linear.
+function pdfSkipSpace(text,from){
+  let i=from,budget=4096;
+  while(i<text.length&&budget>0){
     const ch=text[i];
-    if(ch===' '||ch==='\t'||ch==='\n'||ch==='\f'||ch==='\r'||ch==='\x00'){i++;continue}
-    if(ch==='%'){while(i<text.length&&text[i]!=='\n'&&text[i]!=='\r')i++;continue}
+    if(ch===' '||ch==='\t'||ch==='\n'||ch==='\f'||ch==='\r'||ch==='\x00'){i++;budget--;continue}
+    if(ch==='%'){while(i<text.length&&text[i]!=='\n'&&text[i]!=='\r'&&budget>0){i++;budget--}continue}
     break;
   }
-  const value=/^\+?(\d+)/.exec(text.slice(i,i+20));
-  return value?Number(value[1]):null;
+  return budget>0?i:-1;
 }
+function pdfIntToken(text,from){
+  const i=pdfSkipSpace(text,from);if(i<0)return null;
+  const value=/^\+?(\d+)/.exec(text.slice(i,i+20));
+  return value?{value:Number(value[1]),next:i+value[0].length}:null;
+}
+function pdfNumberAfter(text,from){const token=pdfIntToken(text,from);return token?token.value:null}
 // Walk the file outside literal strings, hex strings and comments: a slash inside a URL is text,
 // not a name. Compressed streams stay opaque, which the readiness doc names as a residual gap.
 function pdfActiveContent(text){
   // Indirect /Length values point at a separate object holding a number; index those first.
   const lengths=new Map();
   // The lookbehind stops a long digit run (image bytes) from being retried at every offset.
+  let headers=0;
   for(const obj of text.matchAll(/(?<!\d)(\d+)\s+\d+\s+obj\b/g)){
+    if(++headers>2048)return true;
     // Read the value after the header without capturing a tail, which would consume later objects.
     // A later definition wins, so a PDF saved with incremental revisions still resolves.
     const value=pdfNumberAfter(text,obj.index+obj[0].length);
@@ -513,11 +520,13 @@ function pdfActiveContent(text){
       const decoded=name.replace(/#([0-9A-Fa-f]{2})/g,(_,hex)=>String.fromCharCode(parseInt(hex,16))).toLowerCase();
       if(PDF_ACTIVE_NAMES.has(decoded))return true;
       if(decoded==='length'){
-        let k=j;while(k<text.length&&/[\x00\t\n\f\r ]/.test(text[k]))k++;
-        // A reference must win over its own leading digits: /Length 5 0 R is not length 5.
-        const ref=/^(\d+)\s+\d+\s+R\b/.exec(text.slice(k,k+20));
-        if(ref){const resolved=lengths.get(Number(ref[1]));if(resolved==null)return true;pendingLength=resolved}
-        else{const value=pdfNumberAfter(text,k);if(value!=null)pendingLength=value}
+        // Tokenize once, skipping comments, then resolve a complete reference before a direct value.
+        const first=pdfIntToken(text,j);if(!first)return true;
+        const generation=pdfIntToken(text,first.next);
+        const afterR=generation?pdfSkipSpace(text,generation.next):-1;
+        const isReference=generation&&afterR>=0&&text[afterR]==='R'&&(afterR+1>=text.length||PDF_DELIMITER.has(text[afterR+1]));
+        if(isReference){const resolved=lengths.get(first.value);if(resolved==null)return true;pendingLength=resolved}
+        else pendingLength=first.value;
       }
       i=j;continue;
     }
