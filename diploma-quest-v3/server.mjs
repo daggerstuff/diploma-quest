@@ -457,10 +457,12 @@ const evidenceSize=n=>n>=1048576?(n/1048576).toFixed(0)+' MB':Math.ceil(n/1024)+
 // PDFs are never rendered by the app, but an active action would still run in a desktop reader.
 // PDF names encode bytes as #XX, so decode each name before comparing it with the active set.
 const PDF_ACTIVE_NAMES=new Set(['javascript','js','launch','embeddedfile','richmedia','aa']);
+// PDF whitespace includes NUL, which JavaScript's \s does not; delimiters end a name token.
+const PDF_DELIMITER=new Set(['\x00','\t','\n','\f','\r',' ','/','<','>','[',']','(',')','{','}','%']);
 // Walk the file outside literal strings, hex strings and comments: a slash inside a URL is text,
 // not a name. Compressed streams stay opaque, which the readiness doc names as a residual gap.
 function pdfActiveContent(text){
-  let i=0,depth=0,inHex=false;
+  let i=0,depth=0,inHex=false,pendingLength=null;
   while(i<text.length){
     const ch=text[i];
     if(inHex){if(ch==='>')inHex=false;i++;continue}
@@ -469,16 +471,20 @@ function pdfActiveContent(text){
     if(ch==='('){depth=1;i++;continue}
     if(text.startsWith('stream',i)&&!/[A-Za-z0-9]/.test(text[i-1]||'')){
       // Stream payload is not document syntax; skipping it prevents an unbalanced byte from
-      // hiding active names in later objects. Without a closing keyword the file is malformed.
-      const end=text.indexOf('endstream',i+6);if(end<0)return true;i=end+9;continue;
+      // hiding active names in later objects. A direct /Length skips exactly the payload; an
+      // indirect or missing length falls back to the closing keyword.
+      let start=i+6;if(text[start]==='\r')start++;if(text[start]==='\n')start++;
+      if(pendingLength!=null&&start+pendingLength<=text.length){i=start+pendingLength;pendingLength=null;continue}
+      const end=text.indexOf('endstream',start);if(end<0)return true;i=end+9;continue;
     }
     if(ch==='<'&&text[i+1]==='<'){i+=2;continue}
     if(ch==='<'){inHex=true;i++;continue}
     if(ch==='>'){i++;continue}
     if(ch==='/'){
-      let j=i+1,name='';while(j<text.length&&!/[\s\/<>\[\](){}%]/.test(text[j])){name+=text[j];j++}
+      let j=i+1,name='';while(j<text.length&&!PDF_DELIMITER.has(text[j])){name+=text[j];j++}
       const decoded=name.replace(/#([0-9A-Fa-f]{2})/g,(_,hex)=>String.fromCharCode(parseInt(hex,16))).toLowerCase();
       if(PDF_ACTIVE_NAMES.has(decoded))return true;
+      if(decoded==='length'){let k=j;while(k<text.length&&/[\x00\t\n\f\r ]/.test(text[k]))k++;const value=/^\d+/.exec(text.slice(k,k+12));if(value)pendingLength=Number(value[0])}
       i=j;continue;
     }
     i++;
