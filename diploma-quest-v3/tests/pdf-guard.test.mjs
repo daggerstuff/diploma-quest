@@ -20,7 +20,7 @@ function pdf(objects){
 }
 
 function xrefStreamPdf(objects,typeName='XRef'){
-  let out='%PDF-1.4\n';const offsets=[];
+  let out='%PDF-1.5\n';const offsets=[];
   for(const object of objects){offsets.push(out.length);out+=object+'\n'}
   const xrefAt=out.length;
   const entries=[[0,0],[1,offsets[0]],[1,offsets[1]],[1,offsets[2]],[1,xrefAt]];
@@ -105,6 +105,8 @@ test('PNG-predicted and ICCBased images are accepted',()=>{
   const icc=streamObject(4,`/Subtype /Image /Width ${width} /Height ${height} /ColorSpace [/ICCBased 5 0 R] /BitsPerComponent 8 /Filter /FlateDecode`,flate(Buffer.alloc(width*height*3)).toString('latin1'));
   const profile='5 0 obj\n<< /N 3 /Length 0 >>\nstream\n\nendstream\nendobj';
   assert.deepEqual(pdfVerdict(pdf([catalog,pages,page,icc,profile])),{ok:true});
+  const escaped=streamObject(4,`/Subtype /Image /Width 1 /Height 70000 /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /FlateDecode /DecodeParms << /Pred#69ctor % rows\n+15 /Columns 1 /Colors 1 >>`,flate(Buffer.alloc(70000*2)).toString('latin1'));
+  assert.deepEqual(pdfVerdict(pdf([catalog,pages,page,escaped])),{ok:true});
 });
 
 test('escaped filter names and unfiltered object streams are scanned',()=>{
@@ -167,6 +169,8 @@ test('a commented page destination is not an action',()=>{
 test('damaged structure is rejected',()=>{
   assert.equal(pdfVerdict(Buffer.from('%PD-1.4\n%%EOF')).reason,'damaged');
   assert.equal(pdfVerdict(Buffer.from('%PDF-1.4\n')).reason,'damaged');
+  const emptyXref='%PDF-1.4\n1 0 obj\n<< /Type /XRef /Size 1 /W [1 2 1] /Length 4 >>\nstream\n'+Buffer.from([0,0,0,0]).toString('latin1')+'\nendstream\nendobj\nstartxref\n9\n%%EOF';
+  assert.equal(pdfVerdict(Buffer.from(emptyXref,'latin1')).reason,'damaged');
   assert.equal(pdfVerdict(Buffer.from('%PDF-1.4\ntrailer\n<< /Size 0 >>\n%%EOF')).reason,'damaged');
   assert.equal(pdfVerdict(Buffer.from('%PDF-1.4\nstartxref\n999999\n%%EOF')).reason,'damaged');
 });

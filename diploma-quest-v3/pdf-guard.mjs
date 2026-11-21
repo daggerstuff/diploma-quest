@@ -44,6 +44,23 @@ function findName(dict,key){
   }
   return -1;
 }
+function findNameAny(dict,key){
+  let i=0;
+  while(i<dict.length){
+    const ch=dict[i];
+    if(ch==='%'){i=skipComment(dict,i+1);continue}
+    if(ch==='('){let nested=1;i++;while(i<dict.length&&nested>0){if(dict[i]==='\\'){i+=2;continue}if(dict[i]==='(')nested++;else if(dict[i]===')')nested--;i++}continue}
+    if(ch==='<'&&dict[i+1]==='<'){i+=2;continue}
+    if(ch==='<'){i++;while(i<dict.length&&dict[i]!=='>')i++;i++;continue}
+    if(ch==='/'){
+      const {name,next}=readName(dict,i);
+      if(name===key)return next;
+      i=next;continue;
+    }
+    i++;
+  }
+  return -1;
+}
 function dictNumber(dict,key){const at=findName(dict,key);if(at<0)return null;const match=/^\+?(\d+)/.exec(dict.slice(skipGap(dict,at)));return match?Number(match[1]):null}
 function dictName(dict,key){const at=findName(dict,key);if(at<0)return null;const i=skipGap(dict,at);return dict[i]==='/'?readName(dict,i).name:null}
 function filterNames(dict){
@@ -105,10 +122,11 @@ function imageInflateLimit(dict){
   const color=/\/ColorSpace\s*(\[[^\]]*\]|\/[A-Za-z0-9]+)/.exec(dict)?.[1]||'';
   // ICCBased is usually RGB; Indexed/Separation are one sample per pixel. Unknown spaces
   // get the RGB width so a legitimate image is not rejected for under-declaring color.
-  const components=/DeviceRGB/.test(color)?3:/DeviceCMYK/.test(color)?4:/DeviceGray/.test(color)?1:3;
+  const components=/DeviceRGB/.test(color)?3:/DeviceCMYK/.test(color)?4:/DeviceGray/.test(color)?1:4;
   if(!width||!height)return null;
   const rowBytes=Math.ceil(width*components*bits/8);
-  const predictor=Number((/\/Predictor\s+(\d+)/.exec(dict)||[])[1])||0;
+  const predictorAt=findNameAny(dict,'predictor');
+  const predictor=predictorAt<0?0:Number((/^\+?(\d+)/.exec(dict.slice(skipGap(dict,predictorAt)))||[])[1])||0;
   const expected=predictor>=10?height*(rowBytes+1):height*rowBytes;
   return expected+65536;
 }
@@ -170,6 +188,25 @@ function resolveLength(text,dictStart,streamAt,offsets){
   const ref=/^(\d+)\s+\d+\s+R\b/.exec(dict.slice(i));
   if(!ref){const direct=/^\+?(\d+)/.exec(dict.slice(i));return direct?Number(direct[1]):null}
   return resolveObjectNumber(text,Number(ref[1]),offsets,1);
+}
+
+function hasCatalog(text){
+  let i=0;
+  while(i<text.length){
+    const ch=text[i];
+    if(ch==='%'){i=skipComment(text,i+1);continue}
+    if(text.startsWith('stream',i)&&!/[A-Za-z0-9]/.test(text[i-1]||'')){const end=findEndstream(text,i);i=end<0?text.length:end+9;continue}
+    if(ch==='('){let nested=1;i++;while(i<text.length&&nested>0){if(text[i]==='\\'){i+=2;continue}if(text[i]==='(')nested++;else if(text[i]===')')nested--;i++}continue}
+    if(ch==='<'&&text[i+1]==='<'){i+=2;continue}
+    if(ch==='<'){i++;while(i<text.length&&text[i]!=='>')i++;i++;continue}
+    if(ch==='/'){
+      const {name,next}=readName(text,i);
+      if(name==='type'){const at=skipGap(text,next);if(text[at]==='/'){const value=readName(text,at);if(value.name==='catalog')return true}}
+      i=next;continue;
+    }
+    i++;
+  }
+  return false;
 }
 
 function parseXrefTable(text,offset,offsets,started){
@@ -361,6 +398,7 @@ export function pdfVerdict(bytes){
     if(!(offset>=0&&offset<text.length))return {ok:false,reason:'damaged',detail:'startxref range'};
     const {offsets,parsed}=buildOffsets(text,started);
     if(!parsed&&!hasTrailer)return {ok:false,reason:'damaged',detail:'unreadable xref'};
+    if(offsets.size===0||!hasCatalog(text))return {ok:false,reason:'damaged',detail:'empty document'};
     const budget={left:PDF_MAX_TOTAL_INFLATE};
     const found=scanDocument(text,offsets,started,budget);
     if(found)return {ok:false,reason:'active-content',detail:found};
