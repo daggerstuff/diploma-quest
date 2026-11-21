@@ -10,6 +10,7 @@ Node 24 server + SQLite ledger + dependency-free vanilla-JS/CSS web client; the 
 | SQLite schema (22 tables) | `server.mjs` schema block | `node:sqlite` `DatabaseSync`, no migrations |
 | Birthday policy | `birthday.mjs` | pure `birthdayStatus()`; injected instant |
 | PDF verdict | `pdf-guard.mjs` | bounded xref/stream reader; rejects active content (including compressed object streams), damaged and too-complex files |
+| High Roller | `high-roller.mjs` + `/api/high-roller/spin` | 5x3, 20 paylines, wilds/scatters, 10 free spins at 2x; server owns the arcade wallet |
 | Ellie study suite | `server.mjs` `ellieComplete()` + `/api/study/{ask,explain,quiz,quiz/score,chat,notes,notes/delete}` | server-side chat-completions proxy, daily cap, server-scored quizzes, saved notes, no key in any client |
 | Web screens | `public/app.js` | `render()` switch on `screen`; `esc()` for HTML |
 | Landing page | `public/landing.html` + `public/landing.js` | external module; CSP blocks inline scripts |

@@ -1,6 +1,7 @@
 import http from 'node:http';
 import {birthdayStatus} from './birthday.mjs';
 import {pdfVerdict} from './pdf-guard.mjs';
+import {spinRound,HR_BET_OPTIONS,HR_LINES} from './high-roller.mjs';
 import {publishedRelease} from './app-release.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -55,6 +56,13 @@ raid_trap INTEGER NOT NULL DEFAULT -1,
 raid_id TEXT NOT NULL DEFAULT '',
 raid_bank INTEGER NOT NULL DEFAULT 0,
 cycles INTEGER NOT NULL DEFAULT 0);`);
+db.exec(`CREATE TABLE IF NOT EXISTS high_roller(
+player_id TEXT PRIMARY KEY REFERENCES players(id),
+free_spins INTEGER NOT NULL DEFAULT 0,
+bet_per_line INTEGER NOT NULL DEFAULT 1,
+lines INTEGER NOT NULL DEFAULT 20,
+last_round TEXT NOT NULL DEFAULT '',
+updated TEXT NOT NULL);`);
 db.exec(`CREATE TABLE IF NOT EXISTS focus_sessions(
 player_id TEXT PRIMARY KEY REFERENCES players(id),
 token_hash TEXT NOT NULL,
@@ -409,9 +417,44 @@ ledger(p.id,'casino',-price,0,item==='spins'?'Ellie Slots: bought '+CASINO_BUY_S
 run('UPDATE casino SET spins=?,synced_at=?,shields=? WHERE player_id=?',spins,new Date(synced).toISOString(),item==='shield'?row.shields+1:row.shields,p.id);
 return {item,cost:price,spins:item==='spins'?CASINO_BUY_SPINS:0,shields:item==='shield'?1:0,casino:casinoView(p.id)}})}
 // Study loads the machine: focus, practice, the weekly vault and accepted courses grant bonus spins.
+function highRollerRow(pid){return one('SELECT * FROM high_roller WHERE player_id=?',pid)}
+function highRollerView(pid){
+  const row=highRollerRow(pid);
+  let last=null;try{last=row?.last_round?JSON.parse(row.last_round):null}catch{}
+  return {freeSpins:row?.free_spins??0,betPerLine:row?.bet_per_line??1,lines:row?.lines??HR_LINES,betOptions:HR_BET_OPTIONS,maxLines:HR_LINES,lastRound:last,wallet:account(pid)};
+}
+function highRollerSpin(p,b){
+  return tx(()=>{
+    let row=highRollerRow(p.id);
+    if(!row){run('INSERT INTO high_roller(player_id,updated) VALUES(?,?)',p.id,now());row=highRollerRow(p.id)}
+    const free=row.free_spins>0;
+    // A free spin pays at the wager that awarded it; the client cannot raise the wager
+    // while the spins are free. Paid spins keep the requested, validated wager.
+    const betPerLine=free?Number(row.bet_per_line??1):Number(b.betPerLine??row.bet_per_line??1);
+    const lines=free?Number(row.lines??HR_LINES):Number(b.lines??row.lines??HR_LINES);
+    if(!HR_BET_OPTIONS.includes(betPerLine))throw err(400,'Bet per line must be 1, 2, 5 or 10');
+    if(!Number.isInteger(lines)||lines<1||lines>HR_LINES)throw err(400,'Choose between 1 and 20 paylines');
+    const totalBet=betPerLine*lines;
+    if(!free&&account(p.id).arcadeCoins<totalBet)throw err(409,'Not enough arcade coins for that bet');
+    if(!free)ledger(p.id,'casino',-totalBet,0,`High Roller: ${lines} line${lines===1?'':'s'} at ${betPerLine} — bet`);
+    const serverSeed=crypto.randomBytes(16).toString('hex');
+    const serverSeedHash=crypto.createHash('sha256').update(serverSeed).digest('hex');
+    const clientSeed=typeof b.clientSeed==='string'&&/^[0-9a-f]{8,64}$/i.test(b.clientSeed)?b.clientSeed:crypto.randomBytes(8).toString('hex');
+    const nonce=crypto.randomInt(1,1e9);
+    const round=spinRound({serverSeed,clientSeed,nonce,betPerLine,lines,free});
+    if(round.payout>0){
+      ledger(p.id,'casino',round.payout,0,`High Roller: ${round.wins.length} winning line${round.wins.length===1?'':'s'}`);
+      activity(p.id,'casino',`high-roller:${serverSeedHash}`,0,0,weekId());
+    }
+    const freeSpins=free?Math.max(0,row.free_spins-1):round.freeSpinsAwarded;
+    const last={reels:round.reels,wins:round.wins,payout:round.payout,scatters:round.scatters,free,freeSpinsAwarded:round.freeSpinsAwarded,serverSeedHash,nonce,at:now()};
+    run('UPDATE high_roller SET free_spins=?,bet_per_line=?,lines=?,last_round=?,updated=? WHERE player_id=?',freeSpins,betPerLine,lines,JSON.stringify(last),now(),p.id);
+    return {...round,freeSpins,totalBet,highRoller:highRollerView(p.id)};
+  });
+}
 function casinoGrantSpins(pid,n){let row=casinoRow(pid);if(!row){run('INSERT INTO casino(player_id,spins,synced_at) VALUES(?,?,?)',pid,CASINO_START,now());row=casinoRow(pid)}run('UPDATE casino SET spins=? WHERE player_id=?',row.spins+n,pid);return n}
 function summarize(user){return {...summarizeBase(user),week:weekId(),today:localDate()}}
-function summarizeBase(user){const p=getPlayer(user);if(!p)return {user:{role:user.role,username:user.username},birthday:birthdayFor(user),onboardingComplete:!!one('SELECT 1 FROM onboarding WHERE user_id=?',user.id),player:null,curriculum,rewards,milestones,modules:{},moduleSummary:{practiced:0,reviewed:0,mastered:0,total:0},reviewQueue:[],studyNotes:[],dailyQuest:null};const a=account(p.id),modules=moduleStates(p.id);return {user:{role:user.role,username:user.username},birthday:birthdayFor(user),onboardingComplete:!!one('SELECT 1 FROM onboarding WHERE user_id=?',user.id),player:{id:p.id,name:p.name,avatar:p.avatar,...a},streak:streakView(p.id),curriculum,rewards,milestones,activities:all('SELECT kind,ref,xp,coins,week,created FROM activity WHERE player_id=? ORDER BY created DESC LIMIT 300',p.id),evidence:all('SELECT id,course_id,status,grade,source,filename,state,reviewer,reviewed_at,created FROM evidence WHERE player_id=? ORDER BY created DESC LIMIT 100',p.id),claims:all('SELECT claims.*,birthday_wishes.wish AS birthday_wish FROM claims LEFT JOIN birthday_wishes ON birthday_wishes.claim_id=claims.id WHERE claims.player_id=? ORDER BY claims.created DESC LIMIT 100',p.id),funds:all('SELECT week,amount_cents FROM weekly_funds WHERE player_id=? ORDER BY week DESC LIMIT 52',p.id),ledger:all('SELECT kind,coins,amount_cents,detail,created FROM ledger WHERE player_id=? ORDER BY created DESC LIMIT 100',p.id),casino:casinoView(p.id),dailyQuest:dailyQuestView(p.id),modules,moduleSummary:moduleSummary(modules),reviewQueue:reviewQueue(p.id,modules).slice(0,20),studyNotes:all('SELECT id,course_id,module_name,prompt,response,mode,created FROM study_notes WHERE player_id=? ORDER BY created DESC LIMIT 50',p.id)} }
+function summarizeBase(user){const p=getPlayer(user);if(!p)return {user:{role:user.role,username:user.username},birthday:birthdayFor(user),onboardingComplete:!!one('SELECT 1 FROM onboarding WHERE user_id=?',user.id),player:null,curriculum,rewards,milestones,modules:{},moduleSummary:{practiced:0,reviewed:0,mastered:0,total:0},reviewQueue:[],studyNotes:[],dailyQuest:null};const a=account(p.id),modules=moduleStates(p.id);return {user:{role:user.role,username:user.username},birthday:birthdayFor(user),onboardingComplete:!!one('SELECT 1 FROM onboarding WHERE user_id=?',user.id),player:{id:p.id,name:p.name,avatar:p.avatar,...a},streak:streakView(p.id),curriculum,rewards,milestones,activities:all("SELECT kind,ref,xp,coins,week,created FROM activity WHERE player_id=? AND kind!='casino' ORDER BY created DESC LIMIT 300",p.id),evidence:all('SELECT id,course_id,status,grade,source,filename,state,reviewer,reviewed_at,created FROM evidence WHERE player_id=? ORDER BY created DESC LIMIT 100',p.id),claims:all('SELECT claims.*,birthday_wishes.wish AS birthday_wish FROM claims LEFT JOIN birthday_wishes ON birthday_wishes.claim_id=claims.id WHERE claims.player_id=? ORDER BY claims.created DESC LIMIT 100',p.id),funds:all('SELECT week,amount_cents FROM weekly_funds WHERE player_id=? ORDER BY week DESC LIMIT 52',p.id),ledger:all('SELECT kind,coins,amount_cents,detail,created FROM ledger WHERE player_id=? ORDER BY created DESC LIMIT 100',p.id),casino:casinoView(p.id),highRoller:highRollerView(p.id),dailyQuest:dailyQuestView(p.id),modules,moduleSummary:moduleSummary(modules),reviewQueue:reviewQueue(p.id,modules).slice(0,20),studyNotes:all('SELECT id,course_id,module_name,prompt,response,mode,created FROM study_notes WHERE player_id=? ORDER BY created DESC LIMIT 50',p.id)} }
 const STUDY_KEY=process.env.STUDY_API_KEY||process.env.CLOUDFLARE_AI_API_KEY||process.env.GEMINI_API_KEY||process.env.GOOGLE_API_KEY||'';
 const STUDY_URL=process.env.STUDY_API_URL||'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions';
 const STUDY_MODEL=process.env.STUDY_MODEL||'gemini-2.5-flash';
@@ -560,6 +603,7 @@ if(req.method==='POST'&&pathname==='/api/casino/spin'){if(u.role!=='player')thro
 if(req.method==='POST'&&pathname==='/api/casino/dig'){if(u.role!=='player')throw err(403,'Player only');const p=requirePlayer(u),b=await body(req,2048);return json(res,201,casinoDig(p,b))}
 if(req.method==='POST'&&pathname==='/api/casino/gamble'){if(u.role!=='player')throw err(403,'Player only');const p=requirePlayer(u),b=await body(req,2048);return json(res,201,casinoGamble(p,b))}
 if(req.method==='POST'&&pathname==='/api/casino/buy'){if(u.role!=='player')throw err(403,'Player only');const p=requirePlayer(u),b=await body(req,2048);return json(res,201,casinoBuy(p,b))}
+if(req.method==='POST'&&pathname==='/api/high-roller/spin'){if(u.role!=='player')throw err(403,'Player only');const p=requirePlayer(u),b=await body(req,2048);return json(res,201,highRollerSpin(p,b))}
 if(req.method==='POST'&&pathname==='/api/redeem'){if(u.role!=='player')throw err(403,'Player only');const p=requirePlayer(u),b=await body(req),r=rewards.find(r=>r.id===b.id);if(!r)throw err(400,'Unknown reward');return tx(()=>{if(account(p.id).studyCoins<r.coins)throw err(409,'Insufficient study coins — arcade coins are play money');run('INSERT INTO claims VALUES(?,?,?,?,?,?,?)',uid(),p.id,r.id,r.coins,r.coins*25,0,now());ledger(p.id,'redeem',-r.coins,0,r.name);json(res,201,{ok:true})})}
 if(req.method==='POST'&&pathname==='/api/import/preview'){const b=await body(req,160000);return json(res,200,parseCSV(b.csv))}
 if(req.method==='POST'&&pathname==='/api/import/stage'){const p=requirePlayer(u),b=await body(req,160000),parsed=parseCSV(b.csv),records=[];const seen=new Set(all("SELECT course_id||'|'||status||'|'||COALESCE(grade,'') AS k FROM evidence WHERE player_id=? AND source='portal_export' AND state='pending'",p.id).map(r=>r.k));let duplicates=0;for(const r of parsed.matched){const status=r.status.toLowerCase().replaceAll(' ','_');if(!['completed','in_progress'].includes(status))continue;const key=r.course_id+'|'+status+'|'+r.grade;if(seen.has(key)){duplicates++;continue}seen.add(key);records.push(saveEvidence(p.id,{course_id:r.course_id,status,grade:r.grade,source:'portal_export'}))}return json(res,201,{records,duplicates,unknown:parsed.unknown,note:'Metadata-only CSV. Completed rows require separate original evidence attachment before manual acceptance.'})}

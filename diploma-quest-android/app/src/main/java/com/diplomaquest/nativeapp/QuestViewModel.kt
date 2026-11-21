@@ -426,6 +426,30 @@ class QuestViewModel(
     var lastDig by androidx.compose.runtime.mutableStateOf<JSONObject?>(null)
         private set
     val casino get() = state.optJSONObject("casino") ?: JSONObject()
+    var lastHighRoller by androidx.compose.runtime.mutableStateOf<JSONObject?>(null)
+        private set
+    val highRoller get() = state.optJSONObject("highRoller") ?: JSONObject()
+
+    fun spinHighRoller(
+        betPerLine: Int,
+        lines: Int
+    ) {
+        viewModelScope.launch {
+            if (working) return@launch
+            working = true
+            error = ""
+            try {
+                val receipt = api.action("high-roller/spin", payload("betPerLine" to betPerLine, "lines" to lines))
+                lastHighRoller = receipt
+                applyHighRollerReceipt(receipt)
+                state = api.call("bootstrap")
+            } catch (e: Exception) {
+                error = e.message ?: "High Roller spin failed"
+            } finally {
+                working = false
+            }
+        }
+    }
 
     fun spinSlots() {
         viewModelScope.launch {
@@ -508,6 +532,21 @@ class QuestViewModel(
 
     private fun applyCasinoReceipt(receipt: JSONObject) {
         receipt.optJSONObject("casino")?.let { state = JSONObject(state.toString()).put("casino", it) }
+    }
+
+    // A successful spin's receipt is authoritative even if the following bootstrap fails.
+    private fun applyHighRollerReceipt(receipt: JSONObject) {
+        val highRoller = receipt.optJSONObject("highRoller") ?: return
+        val next = JSONObject(state.toString())
+        next.optJSONObject("player")?.let { player ->
+            highRoller.optJSONObject("wallet")?.let { wallet ->
+                player.put("studyCoins", wallet.optInt("studyCoins", player.optInt("studyCoins")))
+                player.put("arcadeCoins", wallet.optInt("arcadeCoins", player.optInt("arcadeCoins")))
+                player.put("coins", wallet.optInt("coins", player.optInt("coins")))
+            }
+        }
+        next.put("highRoller", highRoller)
+        state = next
     }
 
     // Ellie's how-to plays once per app session when the Quest Board opens the machine.

@@ -12,6 +12,7 @@ Primary native client: single-activity Jetpack Compose, no WebView, speaking to 
 | Configure/login | `app/src/main/java/com/diplomaquest/nativeapp/AuthAndConfigScreens.kt` | server origin and sign-in |
 | Theme, fonts, shared UI | `app/src/main/java/com/diplomaquest/nativeapp/ui/theme/Theme.kt` | `QuestColors` tokens, Press Start 2P / Pixelify Sans, `EllieMascot`, `Header`, `QuestCard`, `StatCard`, `EllieClues` |
 | Arcade | `app/src/main/java/com/diplomaquest/nativeapp/SlotsScreen.kt` + `ArcadeScene.kt`/`ArcadePresentation.kt` | dedicated `Arcade` tab: one animated stage, lever pull/swipe, reels, trap digs, bank-or-risk, camp badges; server owns all outcomes |
+| High Roller | `app/src/main/java/com/diplomaquest/nativeapp/HighRollerScreen.kt` + `QuestViewModel.spinHighRoller` | 5x3, 20-payline mode opened from the arcade; Crown-style purple/gold/neon skin |
 | Ellie study suite | `app/src/main/java/com/diplomaquest/nativeapp/EllieStudy.kt` | Chat/explain/quiz modes plus saved notes from a course module; all model calls and quiz scoring stay on `/api/study/*`, never a client SDK |
 | State and actions | `app/src/main/java/com/diplomaquest/nativeapp/QuestViewModel.kt` | Compose `mutableStateOf`, `viewModelScope`, `working` guard |
 | HTTP, cookies, upload | `app/src/main/java/com/diplomaquest/nativeapp/QuestApi.kt` | `HttpURLConnection`, manual `Set-Cookie` parsing |

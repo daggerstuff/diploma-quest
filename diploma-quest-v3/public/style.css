@@ -1338,6 +1338,58 @@ img.guide-elephant{width:84px;height:100px}
 .dq-camp-badge small{font-size:11px;color:var(--cream-dim)}
 .dq-camp-badge.is-cleared{border-color:var(--gold);opacity:1}
 .dq-arcade.is-jackpot{animation:dq-shake .5s steps(2) 2}
+
+/* ── High Roller: 5x3, 20 paylines ─────────────────────────────── */
+.dq-arcade-tabs{position:relative;z-index:2;display:flex;gap:6px}
+.dq-arcade-tabs button{font-family:var(--font-pixel);font-size:9px;padding:8px 10px;border:3px solid var(--gold-deep);background:var(--ink-4);color:var(--cream-dim);cursor:pointer;min-height:40px}
+.dq-arcade-tabs button.is-active{background:var(--gold);color:var(--ink-4);border-color:var(--gold)}
+.dq-hr{position:relative;z-index:2;display:flex;flex-direction:column;gap:12px;width:100%;max-width:700px;margin:0 auto;padding:16px;border:4px solid var(--gold-deep);background:var(--ink-4)}
+.dq-hr-marquee{font-family:var(--font-pixel);font-size:12px;color:var(--gold);text-align:center;letter-spacing:.04em}
+.dq-hr-hud{display:flex;flex-wrap:wrap;gap:8px}
+.dq-hr-hud .dq-arcade-stat{border:3px solid var(--gold-deep);background:var(--ink-4);padding:8px 10px;color:var(--cream)}
+.dq-hr-board{position:relative;display:flex;gap:6px;height:358px;padding:8px;border:3px solid var(--gold-deep);background:var(--dq-night)}
+.dq-hr-reel{flex:1;min-width:0;overflow:hidden;position:relative}
+.dq-hr-strip{display:flex;flex-direction:column;gap:6px;will-change:transform}
+.dq-hr-strip.is-rolling{animation:dq-hr-roll .42s linear infinite;filter:blur(1.2px)}
+.dq-hr-strip.is-settling{animation:dq-hr-settle .2s steps(3)}
+.dq-hr-cell{flex:0 0 110px;display:grid;place-items:center;border:3px solid #4a2f6b;background:#241a46}
+.dq-hr-cell.is-win{border-color:var(--gold);box-shadow:0 0 0 3px var(--gold),0 0 12px var(--gold);animation:dq-hr-win .6s steps(2) infinite alternate}
+.dq-hr-symbol svg{width:72px;height:72px;image-rendering:pixelated}
+.dq-hr-letter{font-family:var(--font-pixel);font-size:28px;color:var(--gold)}
+.dq-hr-letter.dq-hr-wild{font-size:9px;color:var(--rose);letter-spacing:0;white-space:nowrap}
+.dq-hr-lines{position:absolute;inset:8px;width:calc(100% - 16px);height:calc(100% - 16px);pointer-events:none;z-index:3}
+.dq-hr-lines polyline{fill:none;stroke:var(--gold);stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 0 3px #ffd75e)}
+.dq-hr-controls{display:flex;flex-direction:column;gap:10px}
+.dq-hr-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.dq-hr-chips{display:flex;gap:6px;flex-wrap:wrap}
+.dq-hr-chip{font-family:var(--font-pixel);font-size:10px;min-width:40px;min-height:40px;border:3px solid var(--gold-deep);background:var(--ink-4);color:var(--cream-dim);cursor:pointer}
+.dq-hr-chip.is-active{background:var(--gold);color:var(--ink-4);border-color:var(--gold)}
+.dq-hr-chip:disabled{opacity:.5;cursor:not-allowed}
+.dq-hr .dq-hr-spin{min-height:56px;font-family:var(--font-pixel);font-size:12px}
+.dq-hr-blank{width:16px;height:16px;background:#4a2f6b;opacity:.55}
+.dq-hr-free{display:flex;align-items:center;gap:6px;padding:8px 10px;border:3px solid var(--gold);background:rgba(255,215,94,.12);color:var(--gold);font-family:var(--font-pixel);font-size:10px}
+.dq-hr-free svg{width:18px;height:18px}
+.dq-hr-toast{font-family:var(--font-pixel);font-size:14px;color:var(--gold);text-align:center;animation:dq-hr-pop .6s steps(3)}
+.dq-hr .dq-arcade-result{font-family:var(--font-pixel);color:var(--gold);font-size:11px}
+.dq-hr.is-spinning .dq-hr-spin{animation:dq-hr-breathe .6s steps(2) infinite alternate}
+.dq-slot-banner{border:3px solid var(--gold-deep);background:var(--ink-4);padding:8px;font-family:var(--font-pixel);font-size:10px;color:var(--gold);text-align:center}
+.dq-slot-banner.is-win{border-color:var(--gold);animation:dq-slot-pulse .6s steps(2) infinite alternate}
+@keyframes dq-slot-pulse{from{box-shadow:0 0 0 0 #ffd75e00}to{box-shadow:0 0 12px #ffd75e}}
+.dq-reel.is-win{border-color:var(--gold);box-shadow:0 0 0 3px var(--gold);animation:dq-reel-win .5s steps(2) infinite alternate}
+@keyframes dq-reel-win{from{filter:brightness(1)}to{filter:brightness(1.6)}}
+@keyframes dq-hr-win{from{filter:brightness(1)}to{filter:brightness(1.5)}}
+@keyframes dq-hr-roll{from{transform:translateY(0)}to{transform:translateY(-50%)}}
+@media(prefers-reduced-motion:reduce){.dq-crt::after{animation:none!important}.dq-hr-strip.is-rolling{animation:none!important;filter:none}}
+@keyframes dq-hr-settle{from{transform:translateY(-12px)}to{transform:translateY(0)}}
+@keyframes dq-hr-breathe{from{filter:brightness(1)}to{filter:brightness(1.25)}}
+@keyframes dq-hr-pop{0%{transform:scale(.7);opacity:0}60%{transform:scale(1.08);opacity:1}100%{transform:scale(1);opacity:1}}
+@media(max-width:600px){.dq-hr{padding:12px}.dq-hr-board{height:270px}.dq-hr-cell{flex-basis:80px}.dq-hr-symbol svg{width:44px;height:44px}.dq-hr-letter{font-size:20px}.dq-hr-letter.dq-hr-wild{font-size:8px}}
+
+/* ── CRT layer: grain, scanlines, lamp flicker (ported) ────────── */
+.dq-crt{position:absolute;inset:0;z-index:4;pointer-events:none;overflow:hidden}
+.dq-crt::before{content:'';position:absolute;inset:0;background:repeating-linear-gradient(to bottom,transparent 0 2px,rgba(255,215,94,.045) 2px 3px)}
+.dq-crt::after{content:'';position:absolute;inset:-20%;background-image:url("data:image/svg+xml,%3Csvg viewBox='0 0 400 400' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");background-repeat:repeat;opacity:.045;mix-blend-mode:overlay;animation:dq-grain .5s steps(4) infinite}
+@keyframes dq-grain{0%,100%{transform:translate(0,0)}25%{transform:translate(-2%,1%)}50%{transform:translate(1%,-2%)}75%{transform:translate(-1%,-1%)}}
 .dq-arcade.is-hit .dq-arcade-rival{animation:dq-hit .35s steps(2) 1}
 .dq-arcade.is-raided:after{content:'';position:absolute;inset:0;pointer-events:none;box-shadow:inset 0 0 0 8px #ff5a5a99;animation:dq-raided .9s ease-out 1}
 .dq-arcade.is-blocked:after{content:'';position:absolute;inset:0;pointer-events:none;box-shadow:inset 0 0 0 8px #5fe0db88;animation:dq-raided .9s ease-out 1}
