@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import net from 'node:net';
 import {DatabaseSync} from 'node:sqlite';
+import {createHash} from 'node:crypto';
 const ROOT=path.resolve(import.meta.dirname,'..');
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 function freePort(){return new Promise(resolve=>{const s=net.createServer();s.listen(0,'127.0.0.1',()=>{const port=s.address().port;s.close(()=>resolve(port))})})}
@@ -111,6 +112,16 @@ test('evidence uploads reject PDF active content and enforce the per-learner quo
   assert.equal((await upload(linkPdf)).status,201,'a literal URL containing /launch/ is not an action');
   assert.equal((await evidence()).length,15,'the refused PDFs write no row');
   assert.equal(files(),15,'the refused PDFs write no file');
+
+  const tamperDb=new DatabaseSync(path.join(tmp,'quest.sqlite'));
+  const stored=tamperDb.prepare("SELECT * FROM evidence WHERE filename LIKE '%.pdf' LIMIT 1").get();
+  const malicious=Buffer.from('%PDF-1.4\n1 0 obj<</OpenAction << /S /JavaScript /JS (x) >> >>\nendobj\n%%EOF');
+  fs.writeFileSync(path.join(tmp,'evidence',stored.filename),malicious);
+  tamperDb.prepare('UPDATE evidence SET sha256=? WHERE id=?').run(createHash('sha256').update(malicious).digest('hex'),stored.id);
+  tamperDb.close();
+  const refusedReview=await req('POST','evidence/review',{id:stored.id,decision:'accept'},'master');
+  assert.equal(refusedReview.status,409,'a stored PDF that fails the guard cannot be accepted');
+  assert.match(refusedReview.body.error,/failed verification/);
 
   assert.equal((await upload(png(1500))).status,201,'the first large file fits the 8 KB quota');
   assert.equal((await upload(png(1500))).status,201,'the second large file still fits');

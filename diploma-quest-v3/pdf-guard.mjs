@@ -28,7 +28,8 @@ function decodeName(raw){return raw.replace(/#([0-9A-Fa-f]{2})/g,(_,hex)=>String
 function readName(text,i,end=text.length){let j=i+1,raw='';while(j<end&&!isDelim(text[j])){raw+=text[j];j++}return {name:decodeName(raw),next:j}}
 
 // An action dictionary is fatal; a plain page destination is not.
-function activeName(name,text,after,end){
+function activeName(name,text,after,end,image=false){
+  if(image&&name==='aa'){const i=skipGap(text,after,end);return text.startsWith('<<',i)}
   if(name==='openaction'){
     let i=skipGap(text,after,end);
     if(text.startsWith('<<',i))return true;
@@ -41,7 +42,7 @@ function activeName(name,text,after,end){
 }
 
 // Walk document syntax outside strings, comments and hex strings.
-function scanNames(text,started){
+function scanNames(text,started,image=false){
   let i=0,depth=0,inHex=false;
   while(i<text.length){
     if((i&0x3fff)===0&&Date.now()-started>PDF_MAX_WALL_MS)throw tooComplex('wall');
@@ -55,7 +56,7 @@ function scanNames(text,started){
     if(ch==='>'){i++;continue}
     if(ch==='/'){
       const {name,next}=readName(text,i);
-      if(activeName(name,text,next))return name;
+      if(activeName(name,text,next,text.length,image))return name;
       i=next;continue;
     }
     i++;
@@ -241,17 +242,7 @@ function buildOffsets(text,started){
   return offsets;
 }
 
-// A stream labelled /Subtype /Image is pixel data, not PDF syntax. The label is not
-// authoritative if the same object is referenced from /Contents, so those stay scanned.
-function contentObjects(text){
-  const set=new Set();
-  for(const match of text.matchAll(/\/Contents\s+(\[[^\]]*\]|\d+\s+\d+\s+R)/g)){
-    for(const ref of match[1].matchAll(/(\d+)\s+\d+\s+R/g))set.add(Number(ref[1]));
-  }
-  return set;
-}
-
-function scanDocument(text,offsets,started,budget,contents){
+function scanDocument(text,offsets,started,budget){
   let i=0,depth=0,inHex=false,streams=0;
   while(i<text.length){
     if((i&0x3fff)===0&&Date.now()-started>PDF_MAX_WALL_MS)throw tooComplex('wall');
@@ -277,16 +268,13 @@ function scanDocument(text,offsets,started,budget,contents){
       }
       if(end<0)end=findEndstream(text,start);
       if(end<0)throw new Error('missing endstream');
-      const objectMatch=/(\d+)\s+\d+\s+obj\s*$/.exec(text.slice(Math.max(0,objAt-24),objAt+4));
-      const objectNumber=objectMatch?Number(objectMatch[1]):null;
-      const image=/\/Subtype\s*\/Image\b/.test(dict)&&!/\/Type\s*\/ObjStm\b/.test(dict)&&!contents.has(objectNumber);
-      if(image){i=Math.min(text.length,end+9);continue}
+      const image=/\/Subtype\s*\/Image\b/.test(dict)&&!/\/Type\s*\/ObjStm\b/.test(dict);
       const raw=text.slice(start,end);
       const {decoded,undecodable}=decodeStream(raw,dict,budget);
       if(undecodable&&/\/Type\s*\/ObjStm\b/.test(dict))throw tooComplex('undecodable-object-stream');
       const payload=decoded??(undecodable?raw:null);
       if(payload!=null){
-        const found=scanNames(payload,started);
+        const found=scanNames(payload,started,image);
         if(found)return found;
       }
       i=Math.min(text.length,end+9);
@@ -321,7 +309,7 @@ export function pdfVerdict(bytes){
     }
     const offsets=buildOffsets(text,started);
     const budget={left:PDF_MAX_TOTAL_INFLATE};
-    const found=scanDocument(text,offsets,started,budget,contentObjects(text));
+    const found=scanDocument(text,offsets,started,budget);
     if(found)return {ok:false,reason:'active-content',detail:found};
     return {ok:true};
   }catch(error){

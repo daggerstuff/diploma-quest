@@ -19,8 +19,22 @@ function pdf(objects){
   return Buffer.from(out,'latin1');
 }
 
+function xrefStreamPdf(objects){
+  let out='%PDF-1.4\n';const offsets=[];
+  for(const object of objects){offsets.push(out.length);out+=object+'\n'}
+  const xrefAt=out.length;
+  const entries=[[0,0],[1,offsets[0]],[1,offsets[1]],[1,offsets[2]],[1,xrefAt]];
+  const table=Buffer.alloc(entries.length*4);
+  entries.forEach(([type,field],index)=>{table[index*4]=type;table.writeUInt16BE(field,index*4+1)});
+  const packed=flate(table.toString('latin1')).toString('latin1');
+  out+=`4 0 obj\n<< /Type /XRef /Size ${entries.length} /Root 1 0 R /W [1 2 1] /Filter /FlateDecode /Length ${packed.length} >>\nstream\n${packed}\nendstream\nendobj\n`;
+  out+=`startxref\n${xrefAt}\n%%EOF\n`;
+  return Buffer.from(out,'latin1');
+}
+
 test('a complete readable PDF is accepted',()=>{
   assert.deepEqual(pdfVerdict(pdf([catalog,pages,page])),{ok:true});
+  assert.deepEqual(pdfVerdict(xrefStreamPdf([catalog,pages,page])),{ok:true});
 });
 
 test('active content inside a compressed object stream is rejected',()=>{
@@ -103,13 +117,16 @@ test('a truncated stream and an undecodable object stream are rejected',()=>{
   assert.equal(pdfVerdict(pdf([catalog,pages,page,packed])).reason,'too-complex');
 });
 
-test('image samples are not parsed as PDF names unless the stream is page content',()=>{
+test('image samples do not trip the bare AA name, but actions still do',()=>{
   const pixels=Buffer.from([47,65,65,10]);
   const payload=flate(pixels.toString('latin1')).toString('latin1');
-  const object=streamObject(4,'/Subtype /Image /Width 1 /Height 1 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /FlateDecode',payload);
-  assert.deepEqual(pdfVerdict(pdf([catalog,pages,page,object])),{ok:true});
+  const image=streamObject(4,'/Subtype /Image /Width 1 /Height 1 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /FlateDecode',payload);
+  assert.deepEqual(pdfVerdict(pdf([catalog,pages,page,image])),{ok:true});
   const contentPage='3 0 obj\n<< /Type /Page /Parent 2 0 R /Contents 4 0 R >>\nendobj';
-  assert.equal(pdfVerdict(pdf([catalog,pages,contentPage,object])).reason,'active-content');
+  const disguised=streamObject(4,'/Subtype /Image /Width 1 /Height 1 /Filter /FlateDecode',flate('BT /Launch /F (x) Tj ET').toString('latin1'));
+  assert.equal(pdfVerdict(pdf([catalog,pages,contentPage,disguised])).reason,'active-content');
+  const actions=streamObject(4,'/Subtype /Image /Filter /FlateDecode',flate('/AA << /O 1 0 R >>').toString('latin1'));
+  assert.equal(pdfVerdict(pdf([catalog,pages,page,actions])).reason,'active-content');
 });
 
 test('a commented page destination is not an action',()=>{
