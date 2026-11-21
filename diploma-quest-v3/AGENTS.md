@@ -54,7 +54,7 @@ CHROME_PATH=/path/to/chrome node tests/command-center.browser.mjs
 ```
 
 ## NOTES
-- Env: `PORT` (3000), `HOST` (127.0.0.1), `DQ_DATA_DIR`, `DQ_SECURE_COOKIE=1`, `DQ_TRUST_PROXY=1` (honor Caddy's `X-Forwarded-For`; only when the API is loopback-only), `DQ_API_RATE_PER_MIN` (240), `DQ_ANON_RATE_PER_MIN` (60), `DQ_TEST=1` (skip listen), `DQ_CASINO_TEST=1` (lets integration tests force reels, counters, trap index (`forceTrap`, `-1` for none) and gamble outcome (`forceRiskWin`); never set in production).
+- Env: `PORT` (3000), `HOST` (127.0.0.1), `DQ_DATA_DIR`, `DQ_SECURE_COOKIE=1`, `DQ_TRUST_PROXY=1` (honor Caddy's `X-Forwarded-For`; only when the API is loopback-only), `DQ_API_RATE_PER_MIN` (240), `DQ_ANON_RATE_PER_MIN` (60), `DQ_TEST=1` (skip listen), `DQ_CASINO_TEST=1` (lets integration tests force reels, counters, trap index (`forceTrap`, `-1` for none), raid loot (`forceLoot`, four hole values) and gamble outcome (`forceRiskWin`); never set in production).
 - Study answers run on Cloudflare Workers AI with `@cf/deepseek-ai/deepseek-v4.1-flash-1017` (`STUDY_MODEL` in `/opt/dq/secrets/deployment.env`). Llama models are not permitted for this project; the Gemini key on this host is out of prepayment credits.
 - Runtime data lives in `data/quest.sqlite` and `data/evidence/` (created at runtime); both are gitignored.
 - The landing page loads `public/landing.js`; any new top-level browser script needs a static-allowlist entry in `server.mjs`.

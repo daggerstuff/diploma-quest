@@ -138,8 +138,12 @@ flock /opt/dq/state/backup.lock -c '
 systemctl start dq-backup.timer
 ```
 
-`dq-backup.sh` takes the same lock with `flock -n`, so a backup that starts
-during a deletion logs `SKIP` and copies nothing.
+`dq-backup.timer` runs the script with `DQ_BACKUP_SKIP_IF_LOCKED=1`, so a
+scheduled run that finds the lock held logs `SKIP` and copies nothing. The
+manual and pre-deploy paths wait up to 240 s and then fail, so a deploy cannot
+proceed on a backup that never ran. The lock lives in the installed script: run
+`deployment/gcp/install-ops.sh` on the host after this change, or the timer and
+the deploy keep the previous `/opt/dq/bin/dq-backup.sh`.
 
 ```sql
 BEGIN IMMEDIATE;
@@ -198,7 +202,8 @@ enforced. The procedure is not automated or tested in CI.
 ## Backup, restore and incident recovery
 
 - `deployment/gcp/dq-backup.sh` holds `/opt/dq/state/backup.lock` for the whole
-  run (`flock -n`), so a copy cannot overlap a deletion, then checkpoints WAL
+  run, so a copy cannot overlap a deletion (the timer skips when it is held;
+  the manual and pre-deploy paths wait, then fail), then checkpoints WAL
   inside the API container, stages
   the `deployment_quest-data` volume, writes a `0600` tar, records size and
   SHA-256, uploads to `gs://diploma-quest-backups-one-moon`, and prunes to 7

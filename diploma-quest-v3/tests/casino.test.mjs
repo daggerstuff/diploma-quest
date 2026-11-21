@@ -148,14 +148,15 @@ test('Ellie Slots: spins, reels, rival camps, raids and the weekly jackpot allow
 
   // A final dig that crosses a week boundary starts the new week's allowance at zero.
   setCasino(playerId,{spins:5,weekCoins:0});
-  await req('POST','casino/spin',{forceReels:['raid','bag','stack'],forceTrap:-1},'player');
+  // Forced loot keeps the third hole worth 4; the shuffle leaves one hole empty otherwise.
+  await req('POST','casino/spin',{forceReels:['raid','bag','stack'],forceTrap:-1,forceLoot:[2,3,4,0]},'player');
   await req('POST','casino/dig',{hole:0},'player');
   await req('POST','casino/dig',{hole:1},'player');
-  // 59 leaves a one-coin room under the stale allowance, so any real loot (>=2) would be clipped.
+  // 59 leaves a one-coin room under the stale allowance, so the 4-coin loot would be clipped.
   dbEdit(d=>d.prepare('UPDATE casino SET week=?, week_coins=? WHERE player_id=?').run('2026-11-10',59,playerId));
   const rolloverDig=await req('POST','casino/dig',{hole:2},'player');
   assert.equal(rolloverDig.body.casino.weekCoins,0,"the new week starts with no spending");
-  assert.ok(rolloverDig.body.bank>=2,'the loot is larger than the stale allowance room');
+  assert.equal(rolloverDig.body.bank,4,'the forced loot is larger than the stale allowance room');
   const rolloverBank=await req('POST','casino/gamble',{risk:false},'player');
   assert.equal(rolloverBank.body.payout,rolloverDig.body.bank,"last week's winnings do not shrink the banked loot");
   assert.equal(rolloverBank.body.casino.wallet.arcadeCoins,(await wallet()).arcadeCoins,'the receipt carries the wallet for a failed-refresh fallback');
