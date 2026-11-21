@@ -69,6 +69,10 @@ if(!quizColumns.includes('scored'))db.exec('ALTER TABLE study_quizzes ADD COLUMN
 // The arcade wallet freezes a legacy redemption hole once, so later study earnings stay study coins.
 const playerColumns=db.prepare('PRAGMA table_info(players)').all().map(column=>column.name);
 if(!playerColumns.includes('legacy_deficit'))db.exec('ALTER TABLE players ADD COLUMN legacy_deficit INTEGER');
+// Snapshot the hole now, before the server accepts requests: once post-split earnings exist the
+// ledger can no longer tell them apart from the pre-split balance, and a late snapshot would
+// misclassify those earnings as arcade coins.
+db.exec(`UPDATE players SET legacy_deficit=COALESCE((SELECT MAX(0,-COALESCE(SUM(CASE WHEN kind IN ('earn','mystery','birthday_gift','redeem') THEN coins END),0)) FROM ledger WHERE ledger.player_id=players.id),0) WHERE legacy_deficit IS NULL`);
 // The arcade long arc (trap digs, raid gambling, camp cycles) adds columns to live databases too.
 const casinoColumns=db.prepare('PRAGMA table_info(casino)').all().map(column=>column.name);
 for(const [name,ddl] of [['raid_trap','INTEGER NOT NULL DEFAULT -1'],['raid_id',"TEXT NOT NULL DEFAULT ''"],['raid_bank','INTEGER NOT NULL DEFAULT 0'],['cycles','INTEGER NOT NULL DEFAULT 0']])if(!casinoColumns.includes(name))db.exec(`ALTER TABLE casino ADD COLUMN ${name} ${ddl}`);
@@ -233,15 +237,15 @@ return queue.sort((a,b)=>b.days_since-a.days_since)}
 function moduleSummary(states){const counts={practiced:0,reviewed:0,mastered:0};for(const state of Object.values(states))counts[state.state]=(counts[state.state]||0)+1;return {...counts,total:Object.keys(states).length}}
 // The ledger carries one kind per row, so the funded study wallet and the arcade play wallet are
 // two sums over the same table. `coins` stays the display total for older clients.
-// A legacy redemption could leave the study wallet negative; the old read-time clamp moved that
-// hole into the arcade wallet on every read. Freeze it once so later earnings stay study coins.
-function legacyDeficit(pid,studyCoins){const saved=one('SELECT legacy_deficit FROM players WHERE id=?',pid)?.legacy_deficit;if(saved!=null)return saved;const deficit=Math.max(0,-studyCoins);run('UPDATE players SET legacy_deficit=? WHERE id=?',deficit,pid);return deficit}
+// A legacy redemption could leave the study wallet negative; the migration above froze that hole
+// so later earnings stay study coins. Players registered after the split simply have no hole.
+function legacyDeficit(pid){return one('SELECT legacy_deficit FROM players WHERE id=?',pid)?.legacy_deficit??0}
 function account(pid){const xp=one('SELECT COALESCE(SUM(xp),0) x FROM activity WHERE player_id=?',pid).x;
 const studyEarned=one("SELECT COALESCE(SUM(coins),0) coins FROM ledger WHERE player_id=? AND kind IN ('earn','mystery','birthday_gift')",pid).coins;
 const redeemed=one("SELECT COALESCE(SUM(coins),0) coins FROM ledger WHERE player_id=? AND kind='redeem'",pid).coins;
 let studyCoins=studyEarned+redeemed;
 let arcadeCoins=one("SELECT COALESCE(SUM(coins),0) coins FROM ledger WHERE player_id=? AND kind='casino'",pid).coins;
-const deficit=legacyDeficit(pid,studyCoins);if(deficit>0){studyCoins=Math.max(0,studyCoins+deficit);arcadeCoins-=deficit}
+const deficit=legacyDeficit(pid);if(deficit>0){studyCoins=Math.max(0,studyCoins+deficit);arcadeCoins-=deficit}
 const balance=studyCoins+arcadeCoins;const funded=one('SELECT COALESCE(SUM(amount_cents),0) cents FROM weekly_funds WHERE player_id=?',pid).cents;const bonusIssued=one("SELECT COALESCE(SUM(amount_cents),0) cents FROM ledger WHERE player_id=? AND kind='mystery'",pid).cents;
 const milestoneSpent=one("SELECT COALESCE(SUM(amount_cents),0) cents FROM ledger WHERE player_id=? AND kind='milestone'",pid).cents;
 const accepted=all('SELECT course_id FROM official WHERE player_id=?',pid).map(r=>r.course_id);const credits=accepted.reduce((s,id)=>s+(courseMap.get(id)?.credits||0),0);

@@ -40,6 +40,12 @@ test('focus sessions: server clock, early completion, replay, double start, offl
   assert.equal(start.body.minutes,25);
   assert.equal(new Date(start.body.endsAt)-new Date(start.body.startedAt),25*60000,'the server sets the end time');
   assert.equal((await req('POST','focus/start',{preset:'sprint'},'player')).status,409,'a second start while one is active is refused');
+  assert.equal((await req('POST','focus/cancel',{},'player')).status,409,'cancelling needs the session token');
+  assert.equal((await req('POST','focus/cancel',{sessionId:start.body.sessionId},'player')).status,200,'the player can cancel a running session');
+  assert.equal((await req('POST','focus/cancel',{sessionId:start.body.sessionId},'player')).status,409,'a cancelled session cannot be cancelled twice');
+  const restarted=await req('POST','focus/start',{preset:'classic'},'player');
+  assert.equal(restarted.status,201,'a cancelled session frees the timer immediately');
+  start.body.sessionId=restarted.body.sessionId;
   assert.equal((await req('POST','focus/complete',{sessionId:'not-a-session'},'player')).status,409);
   assert.equal((await req('POST','focus/complete',{sessionId:start.body.sessionId},'player')).status,409,'completing early pays nothing');
   assert.equal((await req('GET','state',undefined,'player')).body.activities.filter(a=>a.kind==='focus').length,1,'the early tap wrote no activity row');
@@ -50,7 +56,11 @@ test('focus sessions: server clock, early completion, replay, double start, offl
   assert.equal(complete.body.offline,false);
   assert.equal(complete.body.xp,30);
   assert.equal(complete.body.coins,10);
+  assert.equal(complete.body.preset,'classic','the timed receipt names the preset');
   assert.equal(complete.body.elapsedSec>=25*60,true);
+  const focusRefs=(await req('GET','state',undefined,'player')).body.activities.filter(a=>a.kind==='focus').map(a=>a.ref);
+  assert.ok(focusRefs.every(ref=>!ref.endsWith(':undefined')),'timed focus refs name the preset');
+  assert.ok(focusRefs.some(ref=>ref.endsWith(':classic')));
   assert.equal((await req('POST','focus/complete',{sessionId:start.body.sessionId},'player')).status,409,'a consumed session cannot be replayed');
 
   // The offline session plus the timed one fill the daily cap; both paths share it.

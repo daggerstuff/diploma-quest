@@ -51,7 +51,7 @@ After changing either file, re-import, republish, and rebind:
 ```sh
 opendesign design-systems import-local /home/chad/diploma-quest/design --name "Diploma Quest"
 opendesign design-systems list --json        # the new id is user:diploma-quest-N
-cp design/DESIGN.md ~/.local/share/open-design/data/design-systems/<slug>/DESIGN.md
+cp /home/chad/diploma-quest/design/DESIGN.md ~/.local/share/open-design/data/design-systems/<slug>/DESIGN.md
 curl -X PATCH http://127.0.0.1:7456/api/design-systems/user:<id> \
   -H 'content-type: application/json' -d '{"status":"published"}'
 curl -X PATCH http://127.0.0.1:7456/api/projects/<project-id> \

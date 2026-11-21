@@ -197,13 +197,17 @@ struct QuestsView: View {
                                         .font(.title3.bold()).monospacedDigit()
                                 }
                                 ActionButton(title: "Finish timed session", symbol: "checkmark.circle.fill") {
+                                    // Only clear the receipt this request completed; a duplicate
+                                    // response must not wipe a newer timer.
+                                    let completedId = session.sessionId
                                     Task {
                                         do {
-                                            let result = try await api.focusComplete(sessionId: session.sessionId)
-                                            self.session = nil
+                                            let result = try await api.focusComplete(sessionId: completedId)
+                                            if self.session?.sessionId == completedId { self.session = nil }
                                             showResult = "+\(result.xp) XP · +\(result.coins) study coins"
                                         } catch let failure {
-                                            if failure.localizedDescription.localizedCaseInsensitiveContains("not active") {
+                                            if failure.localizedDescription.localizedCaseInsensitiveContains("not active"),
+                                               self.session?.sessionId == completedId {
                                                 self.session = nil
                                             }
                                             error = failure.localizedDescription

@@ -164,6 +164,17 @@ files, so a later restore would reinstate them. Finish with a purge: expire the
 local tars), or add the learner to the deletion list and re-apply it after every
 restore as described in the backup section below.
 
+Keep that deletion list outside both the repository and the backup bucket, or a
+restore will bring the record back with the data it protects. The operator's
+record of deletions is `/opt/dq/state/deletions.txt` on the VM (mode `0600`,
+owned by root like the rest of `/opt/dq/state`, holding one
+`date<TAB>learner id<TAB>username` line per deletion) plus a copy in the
+operator's password manager; neither is
+uploaded by `dq-backup.sh`. After any restore, read the list, re-run the
+deletion sequence for every entry, and only then resume traffic. If the VM is
+rebuilt, the password-manager copy recreates the file before the first restore
+is accepted as complete.
+
 Verified 2026-11-20: a seeded database with one row in each of the 22 affected
 tables went to zero rows in all of them after this sequence, with foreign keys
 enforced. The procedure is not automated or tested in CI.
@@ -347,11 +358,16 @@ npm test                                   # 18/18, includes tests/rate-limit.te
 Manual rate-limit probe (expects 429 with `Retry-After` after the window):
 
 ```bash
-trap 'kill "$srv" 2>/dev/null; wait "$srv" 2>/dev/null' EXIT
-DQ_TRUST_PROXY=1 DQ_ANON_RATE_PER_MIN=4 PORT=3212 node server.mjs &
-srv=$!
-for i in 1 2 3 4 5; do
-  curl -s -o /dev/null -w '%{http_code}\n' -H 'X-Forwarded-For: 203.0.113.7' \
-    http://127.0.0.1:3212/api/state
-done
+(
+  trap 'kill "$srv" 2>/dev/null; wait "$srv" 2>/dev/null' EXIT
+  DQ_TRUST_PROXY=1 DQ_ANON_RATE_PER_MIN=4 PORT=3212 node server.mjs &
+  srv=$!
+  for i in 1 2 3 4 5; do
+    curl -s -o /dev/null -w '%{http_code}\n' -H 'X-Forwarded-For: 203.0.113.7' \
+      http://127.0.0.1:3212/api/state
+  done
+)
 ```
+
+The subshell makes the `EXIT` trap run when the probe ends, so a second run
+cannot talk to the first probe's server.

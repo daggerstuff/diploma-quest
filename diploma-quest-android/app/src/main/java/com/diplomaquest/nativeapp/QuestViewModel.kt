@@ -62,6 +62,12 @@ class QuestViewModel(
             working = true
             error = ""
             try {
+                // A failed reset keeps its token; release that session before opening a new one.
+                focusSessionId?.let { stale ->
+                    if (runCatching { api.action("focus/cancel", payload("sessionId" to stale)) }.isSuccess) {
+                        focusSessionId = null
+                    }
+                }
                 val payload = JSONObject().put("preset", focusState.preset.serverPreset)
                 if (focusState.selectedCourseId.isNotBlank()) payload.put("course_id", focusState.selectedCourseId)
                 val session = api.action("focus/start", payload)
@@ -152,8 +158,15 @@ class QuestViewModel(
         if (session != null) {
             working = true
             viewModelScope.launch {
-                runCatching { api.action("focus/cancel", payload("sessionId" to session)) }
-                working = false
+                try {
+                    api.action("focus/cancel", payload("sessionId" to session))
+                    state = api.call("bootstrap")
+                } catch (_: Exception) {
+                    // Keep the token so the next Start can release this session instead of waiting it out.
+                    if (focusSessionId == null) focusSessionId = session
+                } finally {
+                    working = false
+                }
             }
         }
     }

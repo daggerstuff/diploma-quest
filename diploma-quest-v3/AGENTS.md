@@ -18,7 +18,7 @@ Node 24 server + SQLite ledger + dependency-free vanilla-JS/CSS web client; the 
 | Tests | `tests/*.test.mjs` | spawn a real server on a free port |
 | Ellie's Slots | `server.mjs` casino helpers + `/api/casino/{spin,dig,gamble,buy}` | free play: self-refilling spins (2 min each, cap 50 +1 per full camp cycle, max 60) and study as the fast lane (focus +10, practice +5, weekly vault +10, accepted course +15); pays from its own 60-coin weekly jackpot allowance; one hidden trap per raid; final dig banks or risks double; `casino` ledger rows are the arcade wallet |
 | Daily quest | `server.mjs` `dailyQuestFor`/`dailyQuestView` + `/api/daily/claim` | deterministic from player id + New York day, rotates every day; progress from existing activity rows; 20 XP, 0 coins |
-| Focus sessions | `server.mjs` `focus_sessions` + `/api/focus/{start,complete}` | server-owned clock, 30s tolerance, one active session, two-session daily cap shared with the offline `/api/focus` path |
+| Focus sessions | `server.mjs` `focus_sessions` + `/api/focus/{start,cancel,complete}` | server-owned clock, 30s tolerance, one active session (cancel releases it by token), two-session daily cap shared with the offline `/api/focus` path |
 | Browser tests | `tests/*.browser.mjs` | need `CHROME_PATH`; not in `npm test` |
 | Curriculum | `curriculum.json` | 28 entries / 170 modules / 24 credits |
 
@@ -26,7 +26,7 @@ Node 24 server + SQLite ledger + dependency-free vanilla-JS/CSS web client; the 
 - `server.mjs` is deliberately one compact file: helpers at top, then an `if (method && pathname === ...)` chain inside `route()`.
 - Every reward mutation runs inside `tx()` (`BEGIN IMMEDIATE`); ledger and activity rows are written together, never separately.
 - `account()` returns `studyCoins` (earn/mystery/birthday_gift minus redeem), `arcadeCoins` (casino) and `coins` (their total). Only `studyCoins` may redeem; arcade coins only buy spins/shields and absorb rival counter-raids.
-- Auth: scrypt password hashes, SHA-256 session hashes, `dq_session` cookie; `forbidCrossSite` checks Origin against Host; auth endpoints are throttled 30/15 min per address and every `/api/*` request is rate limited (240/min per user, 60/min per address before sign-in, `429` + `Retry-After`), except `GET /api/bootstrap` and `GET /api/app-release`, which `route()` serves before `throttleApi` runs.
+- Auth: scrypt password hashes, SHA-256 session hashes, `dq_session` cookie; `forbidCrossSite` checks Origin against Host; auth endpoints are throttled 30/15 min per address and every `/api/*` request is rate limited (240/min per user, 60/min per address before sign-in, `429` + `Retry-After`), except `GET /api/bootstrap`, which `route()` serves before `throttleApi` runs as the container health probe.
 - Static serving is an explicit allowlist: exact filenames plus `/fonts/`, `/apk/`, `/art/` URL prefixes, each regex-validated. A new asset type needs a new branch.
 - HTML documents and static assets carry the same CSP (`script-src 'self'`, `style-src 'self' 'unsafe-inline'` for dynamic progress widths, `img-src 'self' data:`); JSON/evidence responses use `default-src 'none'`.
 - Web client renders with `innerHTML` and `esc()`, keeps one `model` from `/api/bootstrap`, and re-renders after each `action()`.

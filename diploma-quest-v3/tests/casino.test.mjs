@@ -146,6 +146,16 @@ test('Ellie Slots: spins, reels, rival camps, raids and the weekly jackpot allow
   const afterRaid=await req('POST','casino/spin',{forceReels:['energy','bag','bag']},'player');
   assert.equal(afterRaid.status,201,'spins resume once the raid is settled');
 
+  // A final dig that crosses a week boundary starts the new week's allowance at zero.
+  setCasino(playerId,{spins:5,weekCoins:0});
+  await req('POST','casino/spin',{forceReels:['raid','bag','stack'],forceTrap:-1},'player');
+  await req('POST','casino/dig',{hole:0},'player');
+  await req('POST','casino/dig',{hole:1},'player');
+  dbEdit(d=>d.prepare('UPDATE casino SET week=?, week_coins=? WHERE player_id=?').run('2026-11-10',55,playerId));
+  const rolloverDig=await req('POST','casino/dig',{hole:2},'player');
+  const rolloverBank=await req('POST','casino/gamble',{risk:false},'player');
+  assert.equal(rolloverBank.body.payout,rolloverDig.body.bank,"last week's winnings do not shrink the banked loot");
+
   // DIP-37: one trap per raid, hidden until the dig, paid from the arcade wallet.
   setCasino(playerId,{spins:5,weekCoins:0});
   dbEdit(d=>d.prepare('UPDATE casino SET shields=0 WHERE player_id=?').run(playerId));
@@ -227,6 +237,12 @@ test('Ellie Slots: spins, reels, rival camps, raids and the weekly jackpot allow
   assert.equal((await req('POST','casino/buy',{item:'shield'},'player')).status,201);
   assert.equal((await wallet()).arcadeCoins,beforeBuy.arcadeCoins-50);
   assert.equal((await req('POST','casino/buy',{item:'teleport'},'player')).status,400);
+  // A bundle that cannot fit the meter is refused instead of silently clipped.
+  setCasino(playerId,{spins:49,weekCoins:0});
+  grantArcade(playerId,20);
+  const nearlyFull=await wallet();
+  assert.equal((await req('POST','casino/buy',{item:'spins'},'player')).status,409,'a nearly full meter refuses a five-spin bundle');
+  assert.equal((await wallet()).arcadeCoins,nearlyFull.arcadeCoins,'a refused bundle charges nothing');
   dbEdit(d=>d.prepare("DELETE FROM ledger WHERE player_id=? AND kind='casino'").run(playerId));
   assert.equal((await req('POST','casino/buy',{item:'spins'},'player')).status,409,'an empty arcade wallet cannot buy spins');
 
