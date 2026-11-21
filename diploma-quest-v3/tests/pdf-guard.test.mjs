@@ -118,6 +118,13 @@ test('array decoys and indirect filters do not hide an object stream',()=>{
   assert.equal(pdfVerdict(pdf([catalog,pages,page,indirect,filter])).reason,'too-complex');
 });
 
+test('a short length hiding a whitespace checksum byte retries at endstream',()=>{
+  let input='BT (hello) Tj ET',packed=flate(input);
+  while(![9,10,13,32].includes(packed.at(-1))){input+=' ';packed=flate(input)}
+  const object=`4 0 obj\n<< /Length ${packed.length-1} /Filter /FlateDecode >>\nstream\n${packed.toString('latin1')}\nendstream\nendobj`;
+  assert.deepEqual(pdfVerdict(pdf([catalog,pages,page,object])),{ok:true});
+});
+
 test('a truncated Flate image is damaged',()=>{
   const packed=flate('BT (hello) Tj ET');
   const truncated=packed.subarray(0,packed.length-3).toString('latin1');

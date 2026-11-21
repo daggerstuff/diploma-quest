@@ -169,7 +169,7 @@ function decodeStream(raw,dict,budget){
   const allowance=Math.min(imageLimit??PDF_MAX_STREAM_INFLATE,budget.left);
   if(allowance<=0)throw tooComplex('inflate');
   try{const out=zlib.inflateSync(input,{maxOutputLength:allowance});budget.left-=out.length;return {decoded:out.toString('latin1'),undecodable:false}}
-  catch(error){budget.left-=allowance;if(error&&(error.code==='ERR_BUFFER_TOO_LARGE'||/larger than/.test(error.message||'')))throw tooComplex('inflate');throw Object.assign(new Error('truncated stream'),{code:'PDF_DAMAGED'})}
+  catch(error){if(error&&(error.code==='ERR_BUFFER_TOO_LARGE'||/larger than/.test(error.message||'')))throw tooComplex('inflate');throw Object.assign(new Error('truncated stream'),{code:'PDF_DAMAGED'})}
 }
 
 function resolveObjectNumber(text,number,offsets,hops){
@@ -364,11 +364,21 @@ function scanDocument(text,offsets,started,budget){
         const at=skipSpace(text,start+length);
         if(text.startsWith('endstream',at))end=start+length;
       }
-      if(end<0)end=findEndstream(text,start);
+      const resync=findEndstream(text,start);
+      if(end<0)end=resync;
       if(end<0)throw new Error('missing endstream');
       const image=dictName(dict,'subtype')==='image'&&dictName(dict,'type')!=='objstm';
-      const raw=text.slice(start,end);
-      const {decoded,undecodable}=decodeStream(raw,dict,budget);
+      let raw=text.slice(start,end);
+      let decoded,undecodable;
+      try{({decoded,undecodable}=decodeStream(raw,dict,budget))}
+      catch(error){
+        // A short /Length can hide a final whitespace-valued compressed byte. Retry once
+        // with the bytes up to the verified endstream; a genuinely truncated stream has
+        // no extra bytes and still fails.
+        if(error.code!=='PDF_DAMAGED'||resync<=end)throw error;
+        raw=text.slice(start,resync);end=resync;
+        ({decoded,undecodable}=decodeStream(raw,dict,budget));
+      }
       if(undecodable&&dictName(dict,'type')==='objstm')throw tooComplex('undecodable-object-stream');
       const payload=decoded??(undecodable?raw:null);
       if(payload!=null){
