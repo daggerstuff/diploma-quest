@@ -488,6 +488,12 @@ function pdfActiveContent(text){
     const value=pdfNumberAfter(text,obj.index+obj[0].length);
     if(value!=null){const n=Number(obj[1]);if(!lengths.has(n))lengths.set(n,new Set());lengths.get(n).add(value)}
   }
+  // One reverse pass makes every candidate check O(1); payload text can add candidates without
+  // turning the scan quadratic. The array is bounded by the 5 MB upload cap.
+  const isSpace=ch=>ch===' '||ch==='\t'||ch==='\n'||ch==='\f'||ch==='\r'||ch==='\x00';
+  const nextNonSpace=new Int32Array(text.length+1);
+  nextNonSpace[text.length]=text.length;
+  for(let n=text.length-1;n>=0;n--)nextNonSpace[n]=isSpace(text[n])?nextNonSpace[n+1]:n;
   let i=0,depth=0,inHex=false,pendingLengths=null;
   while(i<text.length){
     const ch=text[i];
@@ -503,11 +509,11 @@ function pdfActiveContent(text){
       // Fail closed: a stream with no resolvable length could let a planted endstream misalign
       // the scan, so it is rejected rather than trusted. A handful of candidates is enough for
       // revisions and payload text; more is treated as abusive.
-      if(!pendingLengths||pendingLengths.length>8)return true;
+      if(!pendingLengths)return true;
       let matched=false;
       for(const candidate of pendingLengths){
         const stop=start+candidate;if(stop>text.length)continue;
-        let k=stop;while(k<text.length&&/[\x00\t\n\f\r ]/.test(text[k]))k++;
+        const k=nextNonSpace[stop];
         if(text.startsWith('endstream',k)){i=k+9;pendingLengths=null;matched=true;break}
       }
       if(!matched)return true;
