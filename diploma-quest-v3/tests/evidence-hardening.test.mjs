@@ -78,6 +78,13 @@ test('evidence uploads reject PDF active content and enforce the per-learner quo
   const decoys=Array.from({length:20},(_,index)=>`5 0 obj ${index+1}`).join(' ');
   const decoyText=`BT (${decoys}) Tj ET`;
   const manyDecoyPdf=Buffer.from(`%PDF-1.4\n5 0 obj\n${decoyText.length}\nendobj\n1 0 obj<</Length 5 0 R>>\nstream\n${decoyText}\nendstream\nendobj\n%%EOF`).toString('base64');
+  const activeObjStmBody='5 0 6 2 16<</S /JavaScript (x)>>';
+  const activeObjStmPacked=zlib.deflateSync(Buffer.from(activeObjStmBody,'latin1'));
+  const activeObjStmPdf=Buffer.concat([
+    Buffer.from(`%PDF-1.5\n1 0 obj<</Length 5 0 R>>\nstream\n${cleanStream}\nendstream\nendobj\n4 0 obj<</Type/Catalog/OpenAction 6 0 R>>\nendobj\n10 0 obj<</Type/ObjStm/N 2/First 8/Length ${activeObjStmPacked.length}/Filter/FlateDecode>>\nstream\n`,'latin1'),
+    activeObjStmPacked,
+    Buffer.from('\nendstream\nendobj\n%%EOF','latin1')
+  ]).toString('base64');
   // A readable PDF 1.5: page tree, catalog, an ObjStm holding object 5 = 16, and an xref stream.
   const packedLengthPdf=(()=>{
     const parts=[];let offset=0;const offsets={};
@@ -138,6 +145,7 @@ test('evidence uploads reject PDF active content and enforce the per-learner quo
   assert.equal((await upload(manyCandidatesPdf)).status,201,'several candidate lengths still resolve');
   assert.equal((await upload(manyDecoyPdf)).status,201,'payload text adds candidates without blocking the real length');
   assert.equal((await upload(packedLengthPdf)).status,201,'a length packed in a compressed object stream is resolved');
+  assert.equal((await upload(activeObjStmPdf)).status,400,'an active dictionary packed in an object stream is refused');
   assert.equal((await upload(metadataLengthPdf)).status,201,'a /Length metadata field is not a stream length');
 
   assert.equal((await upload(linkPdf)).status,201,'a literal URL containing /launch/ is not an action');

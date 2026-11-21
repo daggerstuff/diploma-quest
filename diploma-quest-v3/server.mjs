@@ -490,11 +490,34 @@ function pdfFindKeyword(text,keyword,from){
   }
   return -1;
 }
+// Decoded object streams are document objects too: an active dictionary packed there must be
+// rejected even though the outer scan skips the compressed payload.
+function pdfHasActiveName(text){
+  let i=0,depth=0,inHex=false;
+  while(i<text.length){
+    const ch=text[i];
+    if(inHex){if(ch==='>')inHex=false;i++;continue}
+    if(depth>0){if(ch==='\\'){i+=2;continue}if(ch==='(')depth++;else if(ch===')')depth--;i++;continue}
+    if(ch==='%'){while(i<text.length&&text[i]!=='\n'&&text[i]!=='\r')i++;continue}
+    if(ch==='('){depth=1;i++;continue}
+    if(ch==='<'&&text[i+1]==='<'){i+=2;continue}
+    if(ch==='<'){inHex=true;i++;continue}
+    if(ch==='>'){i++;continue}
+    if(ch==='/'){
+      let j=i+1,name='';while(j<text.length&&!PDF_DELIMITER.has(text[j])){name+=text[j];j++}
+      const decoded=name.replace(/#([0-9A-Fa-f]{2})/g,(_,hex)=>String.fromCharCode(parseInt(hex,16))).toLowerCase();
+      if(PDF_ACTIVE_NAMES.has(decoded))return true;
+      i=j;continue;
+    }
+    i++;
+  }
+  return false;
+}
 // A length object can be packed inside a compressed object stream. Resolve those with a bounded
 // inflate; this is not a full xref walk, but it covers the common generator layout.
 const PDF_OBJSTM_LIMIT=32,PDF_OBJSTM_MAX_OUTPUT=8*1024*1024;
 function pdfPackedLengths(text,standalone){
-  const packed=new Map();let budget=16*1024*1024,attempts=0;
+  const packed=new Map();let budget=16*1024*1024,attempts=0,active=false;
   for(const obj of text.matchAll(/(?<!\d)(\d+)\s+\d+\s+obj\b/g)){
     const dictStart=obj.index+obj[0].length,streamAt=pdfFindKeyword(text,'stream',dictStart);
     if(streamAt<0)continue;
@@ -513,13 +536,14 @@ function pdfPackedLengths(text,standalone){
     let start=streamAt+6;if(text[start]==='\r')start++;if(text[start]==='\n')start++;
     const raw=text.slice(start,start+length);if(raw.length<length)continue;
     let body;
-    try{
-      body=/\/Filter\s*(?:\[\s*)?\/FlateDecode\b/.test(dict)
-        ?zlib.inflateSync(Buffer.from(raw,'latin1'),{maxOutputLength:Math.min(PDF_OBJSTM_MAX_OUTPUT,budget)})
-        :Buffer.from(raw,'latin1');
-    }catch{continue}
+    if(/\/Filter\s*(?:\[\s*)?\/FlateDecode\b/.test(dict)){
+      const allowance=Math.min(PDF_OBJSTM_MAX_OUTPUT,budget);
+      try{body=zlib.inflateSync(Buffer.from(raw,'latin1'),{maxOutputLength:allowance})}
+      catch{budget-=allowance;continue}
+    }else body=Buffer.from(raw,'latin1');
     budget-=body.length;
     const decoded=body.toString('latin1');
+    if(pdfHasActiveName(decoded))active=true;
     const firstMatch=/\/First\s+(\d+)/.exec(dict),countMatch=/\/N\s+(\d+)/.exec(dict);
     if(!firstMatch||!countMatch)continue;
     const first=Number(firstMatch[1]),count=Math.min(Number(countMatch[1]),4096);
@@ -532,7 +556,7 @@ function pdfPackedLengths(text,standalone){
       if(value!=null){if(!packed.has(number.value))packed.set(number.value,new Set());packed.get(number.value).add(value)}
     }
   }
-  return packed;
+  return {packed,active};
 }
 // Walk the file outside literal strings, hex strings and comments: a slash inside a URL is text,
 // not a name. Compressed streams stay opaque, which the readiness doc names as a residual gap.
@@ -552,7 +576,8 @@ function pdfActiveContent(text){
   const nextNonSpace=new Int32Array(text.length+1);
   nextNonSpace[text.length]=text.length;
   for(let n=text.length-1;n>=0;n--)nextNonSpace[n]=isSpace(text[n])?nextNonSpace[n+1]:n;
-  const packed=pdfPackedLengths(text,lengths);
+  const {packed,active}=pdfPackedLengths(text,lengths);
+  if(active)return true;
   let i=0,depth=0,inHex=false,pendingLengths=null;
   while(i<text.length){
     const ch=text[i];
