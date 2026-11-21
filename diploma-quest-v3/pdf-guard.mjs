@@ -142,7 +142,6 @@ function decodeStream(raw,dict,budget){
   }
   if(filter!=='flatedecode')return {decoded:null,undecodable:true};
   const imageLimit=imageInflateLimit(dict);
-  if(imageLimit!=null&&imageLimit>budget.left)throw tooComplex('inflate');
   const allowance=Math.min(imageLimit??PDF_MAX_STREAM_INFLATE,budget.left);
   if(allowance<=0)throw tooComplex('inflate');
   try{const out=zlib.inflateSync(input,{maxOutputLength:allowance});budget.left-=out.length;return {decoded:out.toString('latin1'),undecodable:false}}
