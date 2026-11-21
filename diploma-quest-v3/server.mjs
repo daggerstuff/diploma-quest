@@ -464,8 +464,11 @@ const PDF_DELIMITER=new Set(['\x00','\t','\n','\f','\r',' ','/','<','>','[',']',
 function pdfActiveContent(text){
   // Indirect /Length values point at a separate object holding a number; index those first.
   const lengths=new Map();
-  for(const obj of text.matchAll(/(\d+)\s+\d+\s+obj\b([\s\S]{0,40})/g)){
-    const value=/^\s*(\d+)/.exec(obj[2]);if(value)lengths.set(Number(obj[1]),Number(value[1]));
+  // The lookbehind stops a long digit run (image bytes) from being retried at every offset.
+  for(const obj of text.matchAll(/(?<!\d)(\d+)\s+\d+\s+obj\b/g)){
+    // Read the value after the header without capturing a tail, which would consume later objects.
+    const after=text.slice(obj.index+obj[0].length,obj.index+obj[0].length+40);
+    const value=/^\s*(\d+)/.exec(after);if(value)lengths.set(Number(obj[1]),Number(value[1]));
   }
   let i=0,depth=0,inHex=false,pendingLength=null;
   while(i<text.length){
@@ -498,9 +501,10 @@ function pdfActiveContent(text){
       if(PDF_ACTIVE_NAMES.has(decoded))return true;
       if(decoded==='length'){
         let k=j;while(k<text.length&&/[\x00\t\n\f\r ]/.test(text[k]))k++;
-        const value=/^\d+/.exec(text.slice(k,k+12));
-        if(value)pendingLength=Number(value[0]);
-        else{const ref=/^(\d+)\s+\d+\s+R/.exec(text.slice(k,k+20));if(ref)pendingLength=lengths.get(Number(ref[1]))??null}
+        // A reference must win over its own leading digits: /Length 5 0 R is not length 5.
+        const ref=/^(\d+)\s+\d+\s+R\b/.exec(text.slice(k,k+20));
+        if(ref)pendingLength=lengths.get(Number(ref[1]))??null;
+        else{const value=/^\d+/.exec(text.slice(k,k+12));if(value)pendingLength=Number(value[0])}
       }
       i=j;continue;
     }

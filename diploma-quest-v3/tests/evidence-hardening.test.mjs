@@ -15,7 +15,7 @@ test('evidence uploads reject PDF active content and enforce the per-learner quo
   let child=null,base='';
   async function start(){
     const port=await freePort();base=`http://127.0.0.1:${port}`;
-    child=spawn(process.execPath,['server.mjs'],{cwd:ROOT,env:{...process.env,PORT:String(port),DQ_DATA_DIR:tmp,DQ_EVIDENCE_QUOTA_BYTES:'8192'},stdio:'pipe'});
+    child=spawn(process.execPath,['server.mjs'],{cwd:ROOT,env:{...process.env,PORT:String(port),DQ_DATA_DIR:tmp,DQ_EVIDENCE_QUOTA_BYTES:'16384'},stdio:'pipe'});
     let started=false;for(let i=0;i<100;i++){try{const r=await fetch(base+'/api/bootstrap');if(r.ok){started=true;break}}catch{}await sleep(35)}
     assert.ok(started,'server started');
   }
@@ -63,6 +63,8 @@ test('evidence uploads reject PDF active content and enforce the per-learner quo
   const directBypass=Buffer.from(`%PDF-1.4\n1 0 obj<</Length ${trap.length}>>\nstream\n${trap}\nendstream\nendobj\n2 0 obj<</JavaScript (x)>>\nendobj\n%%EOF`).toString('base64');
   const indirectBypass=Buffer.from(`%PDF-1.4\n1 0 obj<</Length 3 0 R>>\nstream\n${trap}\nendstream\nendobj\n2 0 obj<</JavaScript (x)>>\nendobj\n3 0 obj\n${trap.length}\nendobj\n%%EOF`).toString('base64');
   const lyingLength=Buffer.from('%PDF-1.4\n1 0 obj<</Length 3>>\nstream\n(((((\nendstream\nendobj\n%%EOF').toString('base64');
+  const cleanStream='BT (hello) Tj ET';
+  const indirectCleanPdf=Buffer.from(`%PDF-1.4\n1 0 obj<</Length 5 0 R>>\nstream\n${cleanStream}\nendstream\nendobj\n5 0 obj\n${cleanStream.length}\nendobj\n%%EOF`).toString('base64');
   const payload='BT (PDF glossary: endstream and /JS) Tj ET';
   const benignStreamPdf=Buffer.from(`%PDF-1.4\n1 0 obj<</Length ${payload.length}>>\nstream\n${payload}\nendstream\nendobj\n%%EOF`).toString('base64');
 
@@ -76,46 +78,70 @@ test('evidence uploads reject PDF active content and enforce the per-learner quo
   assert.equal((await upload(crCommentPdf)).status,400,'a carriage-return comment does not hide an action');
   assert.equal((await upload(nulPdf)).status,400,'NUL-terminated action names are still refused');
   assert.equal((await upload(benignStreamPdf)).status,201,'benign stream text containing endstream and /JS is accepted');
+  assert.equal((await upload(indirectCleanPdf)).status,201,'a clean stream with an indirect length is accepted');
   assert.equal((await upload(directBypass)).status,400,'a payload endstream does not end a declared stream');
   assert.equal((await upload(indirectBypass)).status,400,'an indirect /Length still bounds the stream');
   assert.equal((await upload(lyingLength)).status,400,'a length that misses the closing keyword is rejected');
   assert.equal((await upload(linkPdf)).status,201,'a literal URL containing /launch/ is not an action');
-  assert.equal((await evidence()).length,3,'the refused PDFs write no row');
-  assert.equal(files(),3,'the refused PDFs write no file');
+  assert.equal((await evidence()).length,4,'the refused PDFs write no row');
+  assert.equal(files(),4,'the refused PDFs write no file');
 
   assert.equal((await upload(png(1500))).status,201,'the first large file fits the 8 KB quota');
   assert.equal((await upload(png(1500))).status,201,'the second large file still fits');
-  const over=await upload(png(5000));
+  const over=await upload(png(13000));
   assert.equal(over.status,409,'the next file would exceed the quota');
   assert.match(over.body.error,/Evidence storage is full/);
-  assert.equal((await evidence()).length,5,'the over-quota upload writes no row');
-  assert.equal(files(),5,'the over-quota upload writes no file');
+  assert.equal((await evidence()).length,6,'the over-quota upload writes no row');
+  assert.equal(files(),6,'the over-quota upload writes no file');
 
   const db=new DatabaseSync(path.join(tmp,'quest.sqlite'));
   const pid=db.prepare('SELECT id FROM players LIMIT 1').get().id;
-  assert.equal(db.prepare('SELECT COUNT(*) n FROM evidence_bytes').get().n,5,'every accepted file is sized');
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM evidence_bytes').get().n,6,'every accepted file is sized');
   // A rollback release writes the old 12-value row and its own file, with no size row.
   fs.writeFileSync(path.join(tmp,'evidence','rollback.png'),Buffer.alloc(4000,0));
   db.prepare('INSERT INTO evidence VALUES(?,?,?,?,?,?,?,?,?,?,?,?)').run('rollback-row',pid,'HS002','completed','','manual','rollback.png','deadbeef','pending',null,null,new Date().toISOString());
-  assert.equal(db.prepare('SELECT COUNT(*) n FROM evidence_bytes').get().n,5,'the rollback row has no size yet');
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM evidence_bytes').get().n,6,'the rollback row has no size yet');
   db.close();
 
   await stop();await start();
   const db2=new DatabaseSync(path.join(tmp,'quest.sqlite'));
-  assert.equal(db2.prepare('SELECT COUNT(*) n FROM evidence_bytes').get().n,6,'the restart backfills the rollback attachment size');
+  assert.equal(db2.prepare('SELECT COUNT(*) n FROM evidence_bytes').get().n,7,'the restart backfills the rollback attachment size');
   db2.close();
-  assert.equal((await upload(png(1000))).status,409,'a rolled-back attachment counts toward the quota after redeploy');
+  assert.equal((await upload(png(10000))).status,409,'a rolled-back attachment counts toward the quota after redeploy');
 
   const db3=new DatabaseSync(path.join(tmp,'quest.sqlite'));
   db3.exec("CREATE TRIGGER fail_sizes BEFORE INSERT ON evidence_bytes BEGIN SELECT RAISE(ABORT,'disk full'); END");
   db3.close();
   const failed=await upload(png(500));
   assert.ok(failed.status>=500,'a failed size write aborts the upload');
-  assert.equal((await evidence()).length,6,'the evidence row rolls back with the size row');
-  assert.equal(files(),6,'the attachment is removed when the transaction fails');
+  assert.equal((await evidence()).length,7,'the evidence row rolls back with the size row');
+  assert.equal(files(),7,'the attachment is removed when the transaction fails');
   const db4=new DatabaseSync(path.join(tmp,'quest.sqlite'));
   db4.exec('DROP TRIGGER fail_sizes');
   db4.close();
 
   assert.equal((await req('POST','evidence',{course_id:'HS002',status:'completed',source:'manual',file:png(20)},'player-nope')).status,401,'an anonymous upload is refused');
+});
+
+
+test('a large benign image stream scans without stalling',async t=>{
+  const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'dq-evidence-perf-')),port=await freePort();
+  const child=spawn(process.execPath,['server.mjs'],{cwd:ROOT,env:{...process.env,PORT:String(port),DQ_DATA_DIR:tmp,DQ_EVIDENCE_QUOTA_BYTES:'1048576'},stdio:'pipe'});
+  t.after(()=>{child.kill();fs.rmSync(tmp,{recursive:true,force:true})});
+  const base=`http://127.0.0.1:${port}`,cookies={master:'',player:''};
+  async function req(method,reqPath,payload,who='master'){
+    const r=await fetch(base+'/api/'+reqPath,{method,headers:{...(payload===undefined?{}:{'Content-Type':'application/json'}),...(cookies[who]?{Cookie:cookies[who]}:{})},body:payload===undefined?undefined:JSON.stringify(payload)});
+    const set=r.headers.get('set-cookie');if(set)cookies[who]=set.split(';')[0];const j=await r.json();return {status:r.status,body:j};
+  }
+  let started=false;for(let i=0;i<100;i++){try{const r=await fetch(base+'/api/bootstrap');if(r.ok){started=true;break}}catch{}await sleep(35)}assert.ok(started,'server started');
+  assert.equal((await req('POST','setup',{username:'master',password:'strong-password-1234'})).status,201);
+  const invitation=(await req('POST','invite',{})).body.invite;
+  assert.equal((await req('POST','register',{invite:invitation,name:'Tailer',username:'tailer',password:'player-strong-password'},'player')).status,201);
+  // A flat image region can read as one long digit run; the object index must not retry it per byte.
+  const digits='9'.repeat(256*1024);
+  const file=Buffer.from(`%PDF-1.4\n1 0 obj<</Length ${digits.length}>>\nstream\n${digits}\nendstream\nendobj\n%%EOF`).toString('base64');
+  const began=Date.now();
+  const upload=await req('POST','evidence',{course_id:'HS002',status:'completed',source:'portal_screenshot',file},'player');
+  assert.equal(upload.status,201,'a large digit-heavy image stream is accepted');
+  assert.ok(Date.now()-began<5000,'the scan stays linear on image bytes');
 });
