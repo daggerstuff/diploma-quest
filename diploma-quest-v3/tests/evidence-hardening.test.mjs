@@ -15,7 +15,7 @@ test('evidence uploads reject PDF active content and enforce the per-learner quo
   let child=null,base='';
   async function start(){
     const port=await freePort();base=`http://127.0.0.1:${port}`;
-    child=spawn(process.execPath,['server.mjs'],{cwd:ROOT,env:{...process.env,PORT:String(port),DQ_DATA_DIR:tmp,DQ_EVIDENCE_QUOTA_BYTES:'4096'},stdio:'pipe'});
+    child=spawn(process.execPath,['server.mjs'],{cwd:ROOT,env:{...process.env,PORT:String(port),DQ_DATA_DIR:tmp,DQ_EVIDENCE_QUOTA_BYTES:'8192'},stdio:'pipe'});
     let started=false;for(let i=0;i<100;i++){try{const r=await fetch(base+'/api/bootstrap');if(r.ok){started=true;break}}catch{}await sleep(35)}
     assert.ok(started,'server started');
   }
@@ -41,7 +41,17 @@ test('evidence uploads reject PDF active content and enforce the per-learner quo
   const evidence=async()=>(await req('GET','state',undefined,'player')).body.evidence;
   const files=()=>fs.readdirSync(path.join(tmp,'evidence')).length;
   const upload=file=>req('POST','evidence',{course_id:'HS002',status:'completed',grade:'90%',source:'portal_screenshot',file},'player');
-  const cleanPdf=Buffer.from('%PDF-1.4\n1 0 obj<<>>endobj\n%%EOF').toString('base64');
+  // A complete, readable PDF with a page tree and xref, not just a magic-byte fixture.
+  const validPdf=(()=>{
+    const objects=['1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj','2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj','3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 200]>>endobj'];
+    let out='%PDF-1.4\n';const offsets=[];
+    for(const object of objects){offsets.push(out.length);out+=object+'\n'}
+    const xref=out.length;
+    out+='xref\n0 '+(objects.length+1)+'\n0000000000 65535 f \n';
+    for(const offset of offsets)out+=String(offset).padStart(10,'0')+' 00000 n \n';
+    out+='trailer<</Size '+(objects.length+1)+'/Root 1 0 R>>\nstartxref\n'+xref+'\n%%EOF';
+    return Buffer.from(out).toString('base64');
+  })();
   const jsPdf=Buffer.from('%PDF-1.4\n1 0 obj<</JavaScript (app.alert(1))>>\nendobj\n%%EOF').toString('base64');
   const hexJsPdf=Buffer.from('%PDF-1.4\n1 0 obj<</S /Java#53cript /J#53 (app.alert(1))>>\nendobj\n%%EOF').toString('base64');
   const launchPdf=Buffer.from('%PDF-1.4\n1 0 obj<</S /Launch /F (payload)>>\nendobj\n%%EOF').toString('base64');
@@ -49,10 +59,14 @@ test('evidence uploads reject PDF active content and enforce the per-learner quo
   const streamPdf=Buffer.from('%PDF-1.4\n1 0 obj<</Length 6>>\nstream\n(((((\nendstream\nendobj\n2 0 obj<</JavaScript (x)>>\nendobj\n%%EOF').toString('base64');
   const crCommentPdf=Buffer.from('%PDF-1.4\r% comment\r1 0 obj<</JavaScript (x)>>\r%%EOF').toString('base64');
   const nulPdf=Buffer.concat([Buffer.from('%PDF-1.4\n1 0 obj<</S /JavaScript'),Buffer.from([0]),Buffer.from('/JS'),Buffer.from([0]),Buffer.from('(x)>>\nendobj\n%%EOF')]).toString('base64');
+  const trap='endstream(';
+  const directBypass=Buffer.from(`%PDF-1.4\n1 0 obj<</Length ${trap.length}>>\nstream\n${trap}\nendstream\nendobj\n2 0 obj<</JavaScript (x)>>\nendobj\n%%EOF`).toString('base64');
+  const indirectBypass=Buffer.from(`%PDF-1.4\n1 0 obj<</Length 3 0 R>>\nstream\n${trap}\nendstream\nendobj\n2 0 obj<</JavaScript (x)>>\nendobj\n3 0 obj\n${trap.length}\nendobj\n%%EOF`).toString('base64');
+  const lyingLength=Buffer.from('%PDF-1.4\n1 0 obj<</Length 3>>\nstream\n(((((\nendstream\nendobj\n%%EOF').toString('base64');
   const payload='BT (PDF glossary: endstream and /JS) Tj ET';
   const benignStreamPdf=Buffer.from(`%PDF-1.4\n1 0 obj<</Length ${payload.length}>>\nstream\n${payload}\nendstream\nendobj\n%%EOF`).toString('base64');
 
-  assert.equal((await upload(cleanPdf)).status,201,'a plain PDF is accepted');
+  assert.equal((await upload(validPdf)).status,201,'a complete readable PDF is accepted');
   const active=await upload(jsPdf);
   assert.equal(active.status,400,'a PDF with a JavaScript action is refused');
   assert.match(active.body.error,/active content/);
@@ -62,13 +76,16 @@ test('evidence uploads reject PDF active content and enforce the per-learner quo
   assert.equal((await upload(crCommentPdf)).status,400,'a carriage-return comment does not hide an action');
   assert.equal((await upload(nulPdf)).status,400,'NUL-terminated action names are still refused');
   assert.equal((await upload(benignStreamPdf)).status,201,'benign stream text containing endstream and /JS is accepted');
+  assert.equal((await upload(directBypass)).status,400,'a payload endstream does not end a declared stream');
+  assert.equal((await upload(indirectBypass)).status,400,'an indirect /Length still bounds the stream');
+  assert.equal((await upload(lyingLength)).status,400,'a length that misses the closing keyword is rejected');
   assert.equal((await upload(linkPdf)).status,201,'a literal URL containing /launch/ is not an action');
   assert.equal((await evidence()).length,3,'the refused PDFs write no row');
   assert.equal(files(),3,'the refused PDFs write no file');
 
-  assert.equal((await upload(png(1500))).status,201,'the first large file fits the 4 KB quota');
+  assert.equal((await upload(png(1500))).status,201,'the first large file fits the 8 KB quota');
   assert.equal((await upload(png(1500))).status,201,'the second large file still fits');
-  const over=await upload(png(1500));
+  const over=await upload(png(5000));
   assert.equal(over.status,409,'the next file would exceed the quota');
   assert.match(over.body.error,/Evidence storage is full/);
   assert.equal((await evidence()).length,5,'the over-quota upload writes no row');
@@ -78,7 +95,7 @@ test('evidence uploads reject PDF active content and enforce the per-learner quo
   const pid=db.prepare('SELECT id FROM players LIMIT 1').get().id;
   assert.equal(db.prepare('SELECT COUNT(*) n FROM evidence_bytes').get().n,5,'every accepted file is sized');
   // A rollback release writes the old 12-value row and its own file, with no size row.
-  fs.writeFileSync(path.join(tmp,'evidence','rollback.png'),Buffer.alloc(400,0));
+  fs.writeFileSync(path.join(tmp,'evidence','rollback.png'),Buffer.alloc(4000,0));
   db.prepare('INSERT INTO evidence VALUES(?,?,?,?,?,?,?,?,?,?,?,?)').run('rollback-row',pid,'HS002','completed','','manual','rollback.png','deadbeef','pending',null,null,new Date().toISOString());
   assert.equal(db.prepare('SELECT COUNT(*) n FROM evidence_bytes').get().n,5,'the rollback row has no size yet');
   db.close();
@@ -87,12 +104,12 @@ test('evidence uploads reject PDF active content and enforce the per-learner quo
   const db2=new DatabaseSync(path.join(tmp,'quest.sqlite'));
   assert.equal(db2.prepare('SELECT COUNT(*) n FROM evidence_bytes').get().n,6,'the restart backfills the rollback attachment size');
   db2.close();
-  assert.equal((await upload(png(600))).status,409,'a rolled-back attachment counts toward the quota after redeploy');
+  assert.equal((await upload(png(1000))).status,409,'a rolled-back attachment counts toward the quota after redeploy');
 
   const db3=new DatabaseSync(path.join(tmp,'quest.sqlite'));
   db3.exec("CREATE TRIGGER fail_sizes BEFORE INSERT ON evidence_bytes BEGIN SELECT RAISE(ABORT,'disk full'); END");
   db3.close();
-  const failed=await upload(png(400));
+  const failed=await upload(png(500));
   assert.ok(failed.status>=500,'a failed size write aborts the upload');
   assert.equal((await evidence()).length,6,'the evidence row rolls back with the size row');
   assert.equal(files(),6,'the attachment is removed when the transaction fails');

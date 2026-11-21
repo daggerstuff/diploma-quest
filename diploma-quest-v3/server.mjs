@@ -462,6 +462,11 @@ const PDF_DELIMITER=new Set(['\x00','\t','\n','\f','\r',' ','/','<','>','[',']',
 // Walk the file outside literal strings, hex strings and comments: a slash inside a URL is text,
 // not a name. Compressed streams stay opaque, which the readiness doc names as a residual gap.
 function pdfActiveContent(text){
+  // Indirect /Length values point at a separate object holding a number; index those first.
+  const lengths=new Map();
+  for(const obj of text.matchAll(/(\d+)\s+\d+\s+obj\b([\s\S]{0,40})/g)){
+    const value=/^\s*(\d+)/.exec(obj[2]);if(value)lengths.set(Number(obj[1]),Number(value[1]));
+  }
   let i=0,depth=0,inHex=false,pendingLength=null;
   while(i<text.length){
     const ch=text[i];
@@ -474,7 +479,14 @@ function pdfActiveContent(text){
       // hiding active names in later objects. A direct /Length skips exactly the payload; an
       // indirect or missing length falls back to the closing keyword.
       let start=i+6;if(text[start]==='\r')start++;if(text[start]==='\n')start++;
-      if(pendingLength!=null&&start+pendingLength<=text.length){i=start+pendingLength;pendingLength=null;continue}
+      if(pendingLength!=null){
+        // The declared extent wins over any endstream-looking bytes inside the payload, and a
+        // length that does not land on the closing keyword is a malformed stream.
+        const stop=start+pendingLength;if(stop>text.length)return true;
+        let k=stop;while(k<text.length&&/[\x00\t\n\f\r ]/.test(text[k]))k++;
+        if(!text.startsWith('endstream',k))return true;
+        i=k+9;pendingLength=null;continue;
+      }
       const end=text.indexOf('endstream',start);if(end<0)return true;i=end+9;continue;
     }
     if(ch==='<'&&text[i+1]==='<'){i+=2;continue}
@@ -484,7 +496,12 @@ function pdfActiveContent(text){
       let j=i+1,name='';while(j<text.length&&!PDF_DELIMITER.has(text[j])){name+=text[j];j++}
       const decoded=name.replace(/#([0-9A-Fa-f]{2})/g,(_,hex)=>String.fromCharCode(parseInt(hex,16))).toLowerCase();
       if(PDF_ACTIVE_NAMES.has(decoded))return true;
-      if(decoded==='length'){let k=j;while(k<text.length&&/[\x00\t\n\f\r ]/.test(text[k]))k++;const value=/^\d+/.exec(text.slice(k,k+12));if(value)pendingLength=Number(value[0])}
+      if(decoded==='length'){
+        let k=j;while(k<text.length&&/[\x00\t\n\f\r ]/.test(text[k]))k++;
+        const value=/^\d+/.exec(text.slice(k,k+12));
+        if(value)pendingLength=Number(value[0]);
+        else{const ref=/^(\d+)\s+\d+\s+R/.exec(text.slice(k,k+20));if(ref)pendingLength=lengths.get(Number(ref[1]))??null}
+      }
       i=j;continue;
     }
     i++;
