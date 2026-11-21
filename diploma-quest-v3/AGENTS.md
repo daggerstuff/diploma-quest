@@ -9,6 +9,7 @@ Node 24 server + SQLite ledger + dependency-free vanilla-JS/CSS web client; the 
 | HTTP routing, auth, economy, static | `server.mjs` | `route()`; API chain, then static branches |
 | SQLite schema (22 tables) | `server.mjs` schema block | `node:sqlite` `DatabaseSync`, no migrations |
 | Birthday policy | `birthday.mjs` | pure `birthdayStatus()`; injected instant |
+| PDF verdict | `pdf-guard.mjs` | bounded xref/stream reader; rejects active content (including compressed object streams), damaged and too-complex files |
 | Ellie study suite | `server.mjs` `ellieComplete()` + `/api/study/{ask,explain,quiz,quiz/score,chat,notes,notes/delete}` | server-side chat-completions proxy, daily cap, server-scored quizzes, saved notes, no key in any client |
 | Web screens | `public/app.js` | `render()` switch on `screen`; `esc()` for HTML |
 | Landing page | `public/landing.html` + `public/landing.js` | external module; CSP blocks inline scripts |
@@ -54,7 +55,7 @@ CHROME_PATH=/path/to/chrome node tests/command-center.browser.mjs
 ```
 
 ## NOTES
-- Env: `PORT` (3000), `HOST` (127.0.0.1), `DQ_DATA_DIR`, `DQ_SECURE_COOKIE=1`, `DQ_TRUST_PROXY=1` (honor Caddy's `X-Forwarded-For`; only when the API is loopback-only), `DQ_API_RATE_PER_MIN` (240), `DQ_ANON_RATE_PER_MIN` (60), `DQ_EVIDENCE_QUOTA_BYTES` (100 MB per learner; PDFs with JavaScript, launch, embedded-file, rich-media or additional actions are refused), `DQ_TEST=1` (skip listen), `DQ_CASINO_TEST=1` (lets integration tests force reels, counters, trap index (`forceTrap`, `-1` for none), raid loot (`forceLoot`, four hole values) and gamble outcome (`forceRiskWin`); never set in production).
+- Env: `PORT` (3000), `HOST` (127.0.0.1), `DQ_DATA_DIR`, `DQ_SECURE_COOKIE=1`, `DQ_TRUST_PROXY=1` (honor Caddy's `X-Forwarded-For`; only when the API is loopback-only), `DQ_API_RATE_PER_MIN` (240), `DQ_ANON_RATE_PER_MIN` (60), `DQ_EVIDENCE_QUOTA_BYTES` (100 MB per learner; PDFs with JavaScript, launch, embedded-file, rich-media, additional actions or action URIs are refused, including inside compressed object streams; damaged or too-complex PDFs are refused), `DQ_TEST=1` (skip listen), `DQ_CASINO_TEST=1` (lets integration tests force reels, counters, trap index (`forceTrap`, `-1` for none), raid loot (`forceLoot`, four hole values) and gamble outcome (`forceRiskWin`); never set in production).
 - Study answers run on Cloudflare Workers AI with `@cf/deepseek-ai/deepseek-v4.1-flash-1017` (`STUDY_MODEL` in `/opt/dq/secrets/deployment.env`). Llama models are not permitted for this project; the Gemini key on this host is out of prepayment credits.
 - Runtime data lives in `data/quest.sqlite` and `data/evidence/` (created at runtime); both are gitignored.
 - The landing page loads `public/landing.js`; any new top-level browser script needs a static-allowlist entry in `server.mjs`.

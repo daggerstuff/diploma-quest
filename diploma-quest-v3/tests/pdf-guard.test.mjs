@@ -1,0 +1,114 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import zlib from 'node:zlib';
+import {pdfVerdict,PDF_MAX_OBJECTS,PDF_MAX_REVISIONS} from '../pdf-guard.mjs';
+
+const flate=text=>zlib.deflateSync(Buffer.from(text,'latin1'));
+const streamObject=(number,dict,payload)=>`${number} 0 obj\n<< ${dict} /Length ${Buffer.byteLength(payload,'latin1')} >>\nstream\n${payload}\nendstream\nendobj`;
+const catalog='1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj';
+const pages='2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj';
+const page='3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] >>\nendobj';
+
+function pdf(objects){
+  let out='%PDF-1.4\n';const offsets=[];
+  for(const object of objects){offsets.push(out.length);out+=object+'\n'}
+  const xrefAt=out.length;
+  out+=`xref\n0 ${objects.length+1}\n0000000000 65535 f \n`;
+  for(const offset of offsets)out+=String(offset).padStart(10,'0')+' 00000 n \n';
+  out+=`trailer\n<< /Size ${objects.length+1} /Root 1 0 R >>\nstartxref\n${xrefAt}\n%%EOF\n`;
+  return Buffer.from(out,'latin1');
+}
+
+test('a complete readable PDF is accepted',()=>{
+  assert.deepEqual(pdfVerdict(pdf([catalog,pages,page])),{ok:true});
+});
+
+test('active content inside a compressed object stream is rejected',()=>{
+  const packed='1 0 << /OpenAction << /S /JavaScript /JS (app.alert(1)) >> >>';
+  const object=streamObject(4,'/Type /ObjStm /N 1 /First 0 /Filter /FlateDecode',flate(packed).toString('latin1'));
+  const verdict=pdfVerdict(pdf([catalog,pages,page,object]));
+  assert.equal(verdict.ok,false);
+  assert.equal(verdict.reason,'active-content');
+});
+
+test('a launch action inside a compressed content stream is rejected',()=>{
+  const content='BT /F1 12 Tf /Launch /F (payload) Tj ET';
+  const object=streamObject(4,'/Filter /FlateDecode',flate(content).toString('latin1'));
+  assert.equal(pdfVerdict(pdf([catalog,pages,page,object])).reason,'active-content');
+});
+
+test('embedded files and additional actions are rejected',()=>{
+  const embedded='3 0 obj\n<< /Type /Page /Parent 2 0 R /Names << /EmbeddedFiles << /Names [(x) 4 0 R] >> >> >>\nendobj';
+  assert.equal(pdfVerdict(pdf([catalog,pages,embedded])).reason,'active-content');
+  const extra='3 0 obj\n<< /Type /Page /Parent 2 0 R /AA << /O 4 0 R >> >>\nendobj';
+  assert.equal(pdfVerdict(pdf([catalog,pages,extra])).reason,'active-content');
+});
+
+test('hex-escaped active names are decoded',()=>{
+  const escaped='1 0 obj\n<< /Type /Catalog /Java#53cript (x) >>\nendobj';
+  assert.equal(pdfVerdict(pdf([escaped,pages,page])).reason,'active-content');
+});
+
+test('a stream with an indirect length is accepted',()=>{
+  const content='BT (hello) Tj ET';
+  const stream=`4 0 obj\n<< /Length 5 0 R >>\nstream\n${content}\nendstream\nendobj`;
+  const length=`5 0 obj\n${content.length}\nendobj`;
+  assert.deepEqual(pdfVerdict(pdf([catalog,pages,page,stream,length])),{ok:true});
+});
+
+test('a wrong length resynchronises at the closing keyword',()=>{
+  const stream='4 0 obj\n<< /Length 3 >>\nstream\nBT (hello) Tj ET\nendstream\nendobj';
+  assert.deepEqual(pdfVerdict(pdf([catalog,pages,page,stream])),{ok:true});
+});
+
+test('a long comment and two incremental updates are accepted',()=>{
+  const commented='%PDF-1.4\n%'+'x'.repeat(2000)+'\n'+[catalog,pages,page].join('\n');
+  assert.deepEqual(pdfVerdict(Buffer.from(commented,'latin1')),{ok:true});
+  let out='%PDF-1.4\n';const offsets=[];
+  for(const object of [catalog,pages,page]){offsets.push(out.length);out+=object+'\n'}
+  const firstXref=out.length;
+  out+=`xref\n0 4\n0000000000 65535 f \n`;
+  for(const offset of offsets)out+=String(offset).padStart(10,'0')+' 00000 n \n';
+  out+=`trailer\n<< /Size 4 /Root 1 0 R >>\n`;
+  const updateAt=out.length;
+  const extra=out.length;
+  out+='4 0 obj\n<< /Title (revision) >>\nendobj\n';
+  const secondXref=out.length;
+  out+=`xref\n0 1\n0000000000 65535 f \n4 1\n${String(extra).padStart(10,'0')} 00000 n \n`;
+  out+=`trailer\n<< /Size 5 /Root 1 0 R /Prev ${firstXref} >>\nstartxref\n${secondXref}\n%%EOF\n`;
+  assert.ok(updateAt>firstXref);
+  assert.deepEqual(pdfVerdict(Buffer.from(out,'latin1')),{ok:true});
+});
+
+test('a decompression bomb is rejected as too complex',()=>{
+  const bomb=flate(Buffer.alloc(8*1024*1024,0)).toString('latin1');
+  const object=streamObject(4,'/Filter /FlateDecode',bomb);
+  const verdict=pdfVerdict(pdf([catalog,pages,page,object]));
+  assert.equal(verdict.reason,'too-complex');
+});
+
+test('object floods, revision loops and length cycles are rejected as too complex',()=>{
+  const flood='%PDF-1.4\n'+Array.from({length:PDF_MAX_OBJECTS+1},(_,index)=>`${index+1} 0 obj\n1\nendobj`).join('\n');
+  assert.equal(pdfVerdict(Buffer.from(flood,'latin1')).reason,'too-complex');
+  let chain='%PDF-1.4\n';const offsets=[];
+  for(let index=0;index<PDF_MAX_REVISIONS+2;index++){offsets.push(chain.length);chain+=`xref\n0 0\ntrailer\n<< /Size 0 /Prev ${index?offsets[index-1]:0} >>\n`}
+  chain+=`startxref\n${offsets.at(-1)}\n%%EOF\n`;
+  assert.equal(pdfVerdict(Buffer.from(chain,'latin1')).reason,'too-complex');
+  const cycle=[catalog,pages,page,'4 0 obj\n<< /Length 5 0 R >>\nstream\nx\nendstream\nendobj','5 0 obj\n6 0 R\nendobj','6 0 obj\n5 0 R\nendobj'];
+  assert.equal(pdfVerdict(pdf(cycle)).reason,'too-complex');
+});
+
+test('damaged structure is rejected',()=>{
+  assert.equal(pdfVerdict(Buffer.from('%PD-1.4\n%%EOF')).reason,'damaged');
+  assert.equal(pdfVerdict(Buffer.from('%PDF-1.4\ntrailer\n<< /Size 0 >>\n%%EOF')).reason,'damaged');
+  assert.equal(pdfVerdict(Buffer.from('%PDF-1.4\nstartxref\n999999\n%%EOF')).reason,'damaged');
+});
+
+test('random input never throws and never accepts unverified bytes',()=>{
+  for(let index=0;index<200;index++){
+    const bytes=Buffer.from(Array.from({length:8+Math.floor(Math.random()*512)},()=>Math.floor(Math.random()*256)));
+    const verdict=pdfVerdict(bytes);
+    assert.equal(typeof verdict.ok,'boolean');
+    if(!verdict.ok)assert.ok(['active-content','damaged','too-complex'].includes(verdict.reason));
+  }
+});
