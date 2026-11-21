@@ -28,6 +28,8 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.edit
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -51,6 +53,7 @@ private val pixelShape = RoundedCornerShape(4.dp)
     var haptics by remember { mutableStateOf(prefs.getBoolean("haptics", true)) }
     var settings by remember { mutableStateOf(false) }
     var help by remember { mutableStateOf(!vm.slotsHowToSeen) }
+    var highRollerOpen by remember { mutableStateOf(false) }
     var foreground by remember { mutableStateOf(lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) }
     var stageVisible by remember { mutableStateOf(true) }
     DisposableEffect(lifecycle) {
@@ -111,6 +114,7 @@ private val pixelShape = RoundedCornerShape(4.dp)
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 TextButton(onClick = onBack, modifier = Modifier.weight(1f)) { Text("Back to quests", modifier = Modifier.fillMaxWidth()) }
                 TextButton(onClick = { help = true }) { Text("Help") }
+                TextButton(onClick = { highRollerOpen = true }) { Text("High Roller") }
                 IconButton(onClick = { settings = true }, modifier = Modifier.semantics { contentDescription = "Arcade settings" }) {
                     Icon(Icons.Default.Settings, contentDescription = null, tint = ArcadePalette.gold)
                 }
@@ -371,6 +375,14 @@ private val pixelShape = RoundedCornerShape(4.dp)
                 }, shape = pixelShape) { Text("Let's play") }
             }
         )
+    }
+    if (highRollerOpen) {
+        Dialog(
+            onDismissRequest = { highRollerOpen = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            HighRollerScreen(vm, onClose = { highRollerOpen = false })
+        }
     }
 }
 
