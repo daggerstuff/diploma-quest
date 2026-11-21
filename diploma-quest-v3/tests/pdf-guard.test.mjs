@@ -92,6 +92,12 @@ test('a long comment and two incremental updates are accepted',()=>{
   assert.deepEqual(pdfVerdict(Buffer.from(out,'latin1')),{ok:true});
 });
 
+test('a 300 dpi grayscale page image is accepted',()=>{
+  const width=2550,height=3300;
+  const object=streamObject(4,`/Subtype /Image /Width ${width} /Height ${height} /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /FlateDecode`,flate(Buffer.alloc(width*height,0)).toString('latin1'));
+  assert.deepEqual(pdfVerdict(pdf([catalog,pages,page,object])),{ok:true});
+});
+
 test('a decompression bomb is rejected as too complex',()=>{
   const bomb=flate(Buffer.alloc(8*1024*1024,0)).toString('latin1');
   const object=streamObject(4,'/Filter /FlateDecode',bomb);

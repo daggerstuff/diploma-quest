@@ -64,6 +64,20 @@ function scanNames(text,started,image=false){
   return null;
 }
 
+// A raster image can legitimately expand past the per-stream cap (a 300 dpi grayscale
+// page is ~8.4 MB). Its declared dimensions bound the expected output; the total
+// inflate budget still caps memory across the document.
+function imageInflateLimit(dict){
+  if(!/\/Subtype\s*\/Image\b/.test(dict))return null;
+  const width=Number((/\/Width\s+(\d+)/.exec(dict)||[])[1]);
+  const height=Number((/\/Height\s+(\d+)/.exec(dict)||[])[1]);
+  const bits=Number((/\/BitsPerComponent\s+(\d+)/.exec(dict)||[])[1])||8;
+  const color=(/\/ColorSpace\s*\/([A-Za-z0-9]+)/.exec(dict)||[])[1]||'DeviceGray';
+  const components=color==='DeviceRGB'?3:color==='DeviceCMYK'?4:1;
+  if(!width||!height)return null;
+  return Math.ceil(width*height*components*bits/8)+1024;
+}
+
 function decodeStream(raw,dict,budget){
   const filters=/\/Filter\s*(\[[^\]]*\]|\/[A-Za-z0-9]+)/.exec(dict)?.[1]||'';
   const names=[...filters.matchAll(/\/([A-Za-z0-9]+)/g)].map(match=>match[1]);
@@ -91,7 +105,9 @@ function decodeStream(raw,dict,budget){
     return {decoded:buffer.toString('latin1'),undecodable:false};
   }
   if(filter!=='FlateDecode')return {decoded:null,undecodable:true};
-  const allowance=Math.min(PDF_MAX_STREAM_INFLATE,budget.left);
+  const imageLimit=imageInflateLimit(dict);
+  if(imageLimit!=null&&imageLimit>budget.left)throw tooComplex('inflate');
+  const allowance=Math.min(imageLimit??PDF_MAX_STREAM_INFLATE,budget.left);
   if(allowance<=0)throw tooComplex('inflate');
   try{const out=zlib.inflateSync(input,{maxOutputLength:allowance});budget.left-=out.length;return {decoded:out.toString('latin1'),undecodable:false}}
   catch(error){budget.left-=allowance;if(error&&(error.code==='ERR_BUFFER_TOO_LARGE'||/larger than/.test(error.message||'')))throw tooComplex('inflate');return {decoded:null,undecodable:true}}
