@@ -339,23 +339,23 @@ async function arcadeSpin(){
   reels.forEach(r=>r.classList.toggle('is-win',result.jackpot||(result.result.coins||0)>0));
   // The server already paid for this spin; if bootstrap fails, render the receipt we hold.
   try{await refresh()}catch(e){notify(e.message);if(stage)stage.classList.remove('is-spinning');reels.forEach(r=>r.classList.remove('is-spinning'));render()}
-  finally{arcadeBusy=false}
+  finally{arcadeBusy=false;render()}
   if(stage)requestAnimationFrame(()=>presentSpin(result));
 }
 async function arcadeDig(hole){
   if(arcadeBusy||hrBusy)return;arcadeBusy=true;
   try{const r=await api('casino/dig',{hole});adoptCasino(r);arcadeLastLabel=r.trap?'A trap sprung — the raid is over.':r.done?`Final dig +${r.loot}. Bank it or risk it.`:`Dug up ${r.loot} arcade coins.`;try{await refresh()}catch(e){notify(e.message);render()}arcadeCue(r.trap?'hit':r.loot?'payout':'stop')}
-  catch(e){notify(e.message)}finally{arcadeBusy=false}
+  catch(e){notify(e.message)}finally{arcadeBusy=false;render()}
 }
 async function arcadeGamble(risk){
   if(arcadeBusy||hrBusy)return;arcadeBusy=true;
   try{const r=await api('casino/gamble',{risk});adoptCasino(r);arcadeLastLabel=risk?(r.won?`Doubled it! +${r.payout} arcade coins.`:'The rival took the whole pile.'):`Banked +${r.payout} arcade coins.`;try{await refresh()}catch(e){notify(e.message);render()}arcadeCue(risk?(r.won?'jackpot':'raided'):'payout')}
-  catch(e){notify(e.message)}finally{arcadeBusy=false}
+  catch(e){notify(e.message)}finally{arcadeBusy=false;render()}
 }
 async function arcadeBuy(item){
   if(arcadeBusy||hrBusy)return;arcadeBusy=true;
   try{const r=await api('casino/buy',{item});adoptCasino(r);arcadeLastLabel=item==='spins'?'Five spins loaded.':'A shield is ready.';try{await refresh();notify(arcadeLastLabel)}catch(e){notify(arcadeLastLabel+' Sync failed: '+e.message);render()}}
-  catch(e){notify(e.message)}finally{arcadeBusy=false}
+  catch(e){notify(e.message)}finally{arcadeBusy=false;render()}
 }
 async function startFocus(){
   try{const r=await api('focus/start',{preset:focusPreset});saveFocusSession(r);render();notify(`Timer started — ${r.minutes} minutes on the server clock.`)}
@@ -390,7 +390,8 @@ function hrSymbol(name){if(!name)return '<span class="dq-hr-blank" aria-hidden="
 function hrCell(sym,reel,row,win=false,hidden=false){return `<div class="dq-hr-cell ${win?'is-win':''}" role="gridcell" aria-label="${esc(sym||'blank')}" data-hr-cell="${reel}-${row}"${hidden?' aria-hidden="true"':''}>${hrSymbol(sym)}</div>`}
 function highRollerMarkup(p){
   const hr=model.highRoller||{freeSpins:0,betPerLine:1,lines:20,betOptions:[1,2,5,10],maxLines:20,lastRound:null,wallet:{arcadeCoins:p.arcadeCoins}};
-  const bet=hrBet??hr.betPerLine??1,lines=hrLines??hr.lines??20,last=hr.lastRound;
+  const free=hr.freeSpins>0;
+  const bet=free?hr.betPerLine??1:hrBet??hr.betPerLine??1,lines=free?hr.lines??20:hrLines??hr.lines??20,last=hr.lastRound;
   const fallback=Array.from({length:5},()=>['diamond','seven','bell']);
   const winCells=hrBusy?new Set():(new Set((last?.wins||[]).flatMap(win=>win.cells.map(([reel,row])=>`${reel}-${row}`))));
   const settledReel=reel=>!hrBusy||(hrPending&&reel<hrReveal);
@@ -401,7 +402,6 @@ function highRollerMarkup(p){
     return `<div class="dq-hr-reel" data-hr-reel="${reel}" style="--reel:${reel}"><div class="dq-hr-strip ${settled?'is-settled':'is-rolling'}"${settled?'':' aria-hidden="true"'}>${strip.map((sym,row)=>hrCell(sym,reel,row,row<3&&winCells.has(`${reel}-${row}`),row>=3)).join('')}</div></div>`;
   }).join('');
   const overlay=hrBusy?'':(last?.wins||[]).map(win=>`<polyline points="${win.cells.map(([reel,row])=>`${(reel+.5)*20},${(row+.5)*33.333}`).join(' ')}"/>`).join('');
-  const free=hr.freeSpins>0;
   return `<section class="dq-hr ${hrSpinning?'is-spinning':''}" aria-label="High Roller slot">
     <div class="dq-hr-marquee">HIGH ROLLER · 20 LINES</div>
     <div class="dq-hr-hud">
@@ -416,8 +416,8 @@ function highRollerMarkup(p){
     ${free?`<div class="dq-hr-free">${icon('sparkle')} <b>${hr.freeSpins}</b> free spins · every line pays 2×</div>`:''}
     ${last?.freeSpinsAwarded?`<div class="dq-hr-toast">10 FREE SPINS!</div>`:''}
     <div class="dq-hr-controls">
-      <div class="dq-hr-row"><span class="eyebrow">BET PER LINE</span><div class="dq-hr-chips">${(hr.betOptions||[1,2,5,10]).map(value=>`<button class="dq-hr-chip ${bet===value?'is-active':''}" data-hr-bet="${value}" ${hrBusy?'disabled':''}>${value}</button>`).join('')}</div></div>
-      <div class="dq-hr-row"><span class="eyebrow">LINES</span><div class="dq-hr-chips">${[1,5,10,20].map(value=>`<button class="dq-hr-chip ${lines===value?'is-active':''}" data-hr-lines="${value}" ${hrBusy?'disabled':''}>${value}</button>`).join('')}</div></div>
+      <div class="dq-hr-row"><span class="eyebrow">BET PER LINE</span><div class="dq-hr-chips">${(hr.betOptions||[1,2,5,10]).map(value=>`<button class="dq-hr-chip ${bet===value?'is-active':''}" data-hr-bet="${value}" ${hrBusy||arcadeBusy||free?'disabled':''}>${value}</button>`).join('')}</div></div>
+      <div class="dq-hr-row"><span class="eyebrow">LINES</span><div class="dq-hr-chips">${[1,5,10,20].map(value=>`<button class="dq-hr-chip ${lines===value?'is-active':''}" data-hr-lines="${value}" ${hrBusy||arcadeBusy||free?'disabled':''}>${value}</button>`).join('')}</div></div>
       <button class="btn primary dq-hr-spin" data-hr-spin ${hrBusy||arcadeBusy||(!free&&p.arcadeCoins<bet*lines)?'disabled':''}>${hrBusy?'SPINNING…':free?'FREE SPIN':'SPIN'}</button>
       <p class="dq-arcade-result dq-slot-banner ${last?.payout>0?'is-win':''}" data-hr-result aria-live="polite">${esc(hrLastLabel)}</p>
     </div>
@@ -425,7 +425,8 @@ function highRollerMarkup(p){
 }
 async function hrSpin(){
   if(hrBusy||arcadeBusy)return;
-  const bet=hrBet??model.highRoller?.betPerLine??1,lines=hrLines??model.highRoller?.lines??20;
+  const free=model.highRoller?.freeSpins>0;
+  const bet=free?model.highRoller?.betPerLine??1:hrBet??model.highRoller?.betPerLine??1,lines=free?model.highRoller?.lines??20:hrLines??model.highRoller?.lines??20;
   hrBusy=true;hrSpinning=true;hrReveal=0;hrPending=null;hrLastLabel='Spinning…';
   const symbols=['diamond','seven','bell','cherry','lemon','orange','a','k','q','j','ten','wild','star'];
   hrPreview=Array.from({length:5},()=>Array.from({length:3},()=>symbols[Math.floor(Math.random()*symbols.length)]));

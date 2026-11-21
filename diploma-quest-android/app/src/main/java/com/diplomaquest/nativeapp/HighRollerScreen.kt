@@ -53,9 +53,11 @@ fun HighRollerScreen(
     var bet by remember { mutableIntStateOf(hr.optInt("betPerLine", 1)) }
     var lines by remember { mutableIntStateOf(hr.optInt("lines", 20)) }
     val freeSpins = hr.optInt("freeSpins")
+    val lockedBet = if (freeSpins > 0) hr.optInt("betPerLine", bet) else bet
+    val lockedLines = if (freeSpins > 0) hr.optInt("lines", lines) else lines
     val wallet = vm.state.optJSONObject("player")
     val arcadeCoins = wallet?.optInt("arcadeCoins") ?: 0
-    val totalBet = bet * lines
+    val totalBet = lockedBet * lockedLines
     val reels = last?.optJSONArray("reels") ?: JSONArray()
     val wins = last?.optJSONArray("wins") ?: JSONArray()
     val payout = last?.optInt("payout") ?: 0
@@ -138,7 +140,6 @@ fun HighRollerScreen(
                                 listOf("diamond", "seven", "bell", "cherry", "lemon", "orange", "a", "k", "q", "j", "ten", "wild", "star")
                                     .let { names -> List(3) { names[(reel * 3 + it) % names.size] } }
                             val symbols = if (settled) resultSymbols else previewBase + previewBase
-                            val stripHeight = if (settled) boardHeight else cell * 6 + gap * 5
                             Column(
                                 Modifier
                                     .weight(1f)
@@ -147,10 +148,10 @@ fun HighRollerScreen(
                             ) {
                                 Column(
                                     Modifier
-                                        .height(stripHeight)
+                                        .wrapContentHeight(unbounded = true)
                                         .then(if (settled) Modifier else Modifier.clearAndSetSemantics { })
                                         .graphicsLayer {
-                                            translationY = if (settled) 0f else -roll * size.height / 2f
+                                            translationY = if (settled) 0f else -roll * ((cell + gap) * 3).toPx()
                                         },
                                     verticalArrangement = Arrangement.spacedBy(gap)
                                 ) {
@@ -185,14 +186,14 @@ fun HighRollerScreen(
             }
             Text("BET PER LINE", color = hrParchment, fontFamily = PixelFontFamily, fontSize = 9.sp)
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf(1, 2, 5, 10).forEach { value -> Chip("$value", bet == value) { bet = value } }
+                listOf(1, 2, 5, 10).forEach { value -> Chip("$value", lockedBet == value, enabled = freeSpins == 0) { bet = value } }
             }
             Text("LINES", color = hrParchment, fontFamily = PixelFontFamily, fontSize = 9.sp)
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf(1, 5, 10, 20).forEach { value -> Chip("$value", lines == value) { lines = value } }
+                listOf(1, 5, 10, 20).forEach { value -> Chip("$value", lockedLines == value, enabled = freeSpins == 0) { lines = value } }
             }
             Button(
-                onClick = { vm.spinHighRoller(bet, lines) },
+                onClick = { vm.spinHighRoller(lockedBet, lockedLines) },
                 enabled = !vm.working && (freeSpins > 0 || arcadeCoins >= totalBet),
                 shape = hrShape,
                 colors = ButtonDefaults.buttonColors(containerColor = hrPlum, contentColor = hrParchment),
@@ -261,10 +262,12 @@ private fun Stat(
 private fun Chip(
     label: String,
     active: Boolean,
+    enabled: Boolean = true,
     onClick: () -> Unit
 ) {
     Button(
         onClick = onClick,
+        enabled = enabled,
         shape = hrShape,
         colors =
             ButtonDefaults.buttonColors(

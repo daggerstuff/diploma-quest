@@ -91,7 +91,10 @@ test('high-roller API owns the wallet and refuses an unfunded bet',async t=>{
 
   const db2=new DatabaseSync(path.join(tmp,'quest.sqlite'));
   db2.prepare('UPDATE high_roller SET free_spins=? WHERE player_id=?').run(1,player.id);
+  db2.prepare("INSERT INTO activity(id,player_id,kind,ref,xp,coins,week,created) VALUES(?,?,?,?,?,?,?,?)").run('test-casino-activity',player.id,'casino','test-casino',0,0,'2026-W47',new Date().toISOString());
   db2.close();
+  const boot=await req('GET','bootstrap',undefined,'player');
+  assert.ok(!boot.body.activities.some(row=>row.kind==='casino'),'casino rows stay out of the study feed');
   const free=await req('POST','high-roller/spin',{betPerLine:10,lines:20},'player');
   assert.equal(free.status,201,'a free spin does not need coins');
   assert.equal(free.body.freeSpins,0);
