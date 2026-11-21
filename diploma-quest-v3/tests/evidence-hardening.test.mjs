@@ -47,10 +47,13 @@ test('evidence uploads reject PDF active content and enforce the per-learner quo
     let out=raw.replace(/%%EOF\s*$/,'');
     if(!out.endsWith('\n'))out+='\n';
     const objects=[...out.matchAll(/(?<!\d)(\d+)\s+\d+\s+obj\b/g)];
+    const max=objects.reduce((size,object)=>Math.max(size,Number(object[1])),0);
+    const entries=new Array(max+1).fill(null);
+    for(const object of objects)entries[Number(object[1])]=object.index;
     const xrefAt=out.length;
-    out+=`xref\n0 ${objects.length+1}\n0000000000 65535 f \n`;
-    for(const object of objects)out+=String(object.index).padStart(10,'0')+' 00000 n \n';
-    out+=`trailer\n<< /Size ${objects.length+1} /Root 1 0 R >>\nstartxref\n${xrefAt}\n%%EOF\n`;
+    out+=`xref\n0 ${max+1}\n`;
+    for(const offset of entries)out+=offset==null?'0000000000 65535 f \n':`${String(offset).padStart(10,'0')} 00000 n \n`;
+    out+=`trailer\n<< /Size ${max+1} /Root 1 0 R >>\nstartxref\n${xrefAt}\n%%EOF\n`;
     return out;
   };
   const upload=file=>{
@@ -193,7 +196,7 @@ test('a large benign image stream scans without stalling',async t=>{
   assert.equal((await req('POST','setup',{username:'master',password:'strong-password-1234'})).status,201);
   const invitation=(await req('POST','invite',{})).body.invite;
   assert.equal((await req('POST','register',{invite:invitation,name:'Tailer',username:'tailer',password:'player-strong-password'},'player')).status,201);
-  const addXref=raw=>{let out=raw.replace(/%%EOF\s*$/,'');if(!out.endsWith('\n'))out+='\n';const objects=[...out.matchAll(/(?<!\d)(\d+)\s+\d+\s+obj\b/g)];const xrefAt=out.length;out+=`xref\n0 ${objects.length+1}\n0000000000 65535 f \n`;for(const object of objects)out+=String(object.index).padStart(10,'0')+' 00000 n \n';out+=`trailer\n<< /Size ${objects.length+1} /Root 1 0 R >>\nstartxref\n${xrefAt}\n%%EOF\n`;return out};
+  const addXref=raw=>{let out=raw.replace(/%%EOF\s*$/,'');if(!out.endsWith('\n'))out+='\n';const objects=[...out.matchAll(/(?<!\d)(\d+)\s+\d+\s+obj\b/g)];const max=objects.reduce((size,object)=>Math.max(size,Number(object[1])),0);const entries=new Array(max+1).fill(null);for(const object of objects)entries[Number(object[1])]=object.index;const xrefAt=out.length;out+=`xref\n0 ${max+1}\n`;for(const offset of entries)out+=offset==null?'0000000000 65535 f \n':`${String(offset).padStart(10,'0')} 00000 n \n`;out+=`trailer\n<< /Size ${max+1} /Root 1 0 R >>\nstartxref\n${xrefAt}\n%%EOF\n`;return out};
   // A flat image region can read as one long digit run; the object index must not retry it per byte.
   const digits='9'.repeat(256*1024);
   const file=Buffer.from(addXref(`%PDF-1.4\n1 0 obj<</Length ${digits.length}>>\nstream\n${digits}\nendstream\nendobj\n%%EOF`)).toString('base64');

@@ -19,7 +19,7 @@ function pdf(objects){
   return Buffer.from(out,'latin1');
 }
 
-function xrefStreamPdf(objects){
+function xrefStreamPdf(objects,typeName='XRef'){
   let out='%PDF-1.4\n';const offsets=[];
   for(const object of objects){offsets.push(out.length);out+=object+'\n'}
   const xrefAt=out.length;
@@ -27,7 +27,7 @@ function xrefStreamPdf(objects){
   const table=Buffer.alloc(entries.length*4);
   entries.forEach(([type,field],index)=>{table[index*4]=type;table.writeUInt16BE(field,index*4+1)});
   const packed=flate(table.toString('latin1')).toString('latin1');
-  out+=`4 0 obj\n<< /Type /XRef /Size ${entries.length} /Root 1 0 R /W [1 2 1] /Filter /FlateDecode /Length ${packed.length} >>\nstream\n${packed}\nendstream\nendobj\n`;
+  out+=`4 0 obj\n<< /Type /${typeName} /Size ${entries.length} /Root 1 0 R /W [1 2 1] /Filter /FlateDecode /Length ${packed.length} >>\nstream\n${packed}\nendstream\nendobj\n`;
   out+=`startxref\n${xrefAt}\n%%EOF\n`;
   return Buffer.from(out,'latin1');
 }
@@ -35,6 +35,7 @@ function xrefStreamPdf(objects){
 test('a complete readable PDF is accepted',()=>{
   assert.deepEqual(pdfVerdict(pdf([catalog,pages,page])),{ok:true});
   assert.deepEqual(pdfVerdict(xrefStreamPdf([catalog,pages,page])),{ok:true});
+  assert.deepEqual(pdfVerdict(xrefStreamPdf([catalog,pages,page],'XR#65f')),{ok:true});
 });
 
 test('active content inside a compressed object stream is rejected',()=>{

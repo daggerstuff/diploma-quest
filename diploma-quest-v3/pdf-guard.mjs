@@ -27,12 +27,20 @@ function skipGap(text,i,end=text.length){for(;;){i=skipSpace(text,i,end);if(text
 function decodeName(raw){return raw.replace(/#([0-9A-Fa-f]{2})/g,(_,hex)=>String.fromCharCode(parseInt(hex,16))).toLowerCase()}
 function readName(text,i,end=text.length){let j=i+1,raw='';while(j<end&&!isDelim(text[j])){raw+=text[j];j++}return {name:decodeName(raw),next:j}}
 function findName(dict,key){
-  let i=0;
+  let i=0,depth=0;
   while(i<dict.length){
-    const at=dict.indexOf('/',i);if(at<0)return -1;
-    const {name,next}=readName(dict,at);
-    if(name===key)return next;
-    i=next;
+    const ch=dict[i];
+    if(ch==='%'){i=skipComment(dict,i+1);continue}
+    if(ch==='('){let nested=1;i++;while(i<dict.length&&nested>0){if(dict[i]==='\\'){i+=2;continue}if(dict[i]==='(')nested++;else if(dict[i]===')')nested--;i++}continue}
+    if(ch==='<'&&dict[i+1]==='<'){depth++;i+=2;continue}
+    if(ch==='>'&&dict[i+1]==='>'){depth=Math.max(0,depth-1);i+=2;continue}
+    if(ch==='<'){i++;while(i<dict.length&&dict[i]!=='>')i++;i++;continue}
+    if(ch==='/'&&depth<=1){
+      const {name,next}=readName(dict,i);
+      if(name===key)return next;
+      i=next;continue;
+    }
+    i++;
   }
   return -1;
 }
@@ -100,7 +108,7 @@ function imageInflateLimit(dict){
   const components=/DeviceRGB/.test(color)?3:/DeviceCMYK/.test(color)?4:/DeviceGray/.test(color)?1:3;
   if(!width||!height)return null;
   const rowBytes=Math.ceil(width*components*bits/8);
-  const predictor=dictNumber(dict,'predictor')||0;
+  const predictor=Number((/\/Predictor\s+(\d+)/.exec(dict)||[])[1])||0;
   const expected=predictor>=10?height*(rowBytes+1):height*rowBytes;
   return expected+65536;
 }
@@ -261,6 +269,7 @@ function findKeyword(text,keyword,from,limit){
 function buildOffsets(text,started){
   const offsets=new Map();
   const budget={left:PDF_MAX_TOTAL_INFLATE};
+  let parsed=false;
   const startxref=text.lastIndexOf('startxref');
   if(startxref>=0){
     const match=/startxref\s+(\d+)/.exec(text.slice(startxref,startxref+40));
@@ -270,7 +279,8 @@ function buildOffsets(text,started){
       while(offset>=0&&offset<text.length&&!seen.has(offset)){
         if(revisions++>=PDF_MAX_REVISIONS)throw tooComplex('revisions');
         seen.add(offset);
-        if(!parseXrefTable(text,offset,offsets,started)&&!parseXrefStream(text,offset,offsets,started,budget))break;
+        if(parseXrefTable(text,offset,offsets,started)||parseXrefStream(text,offset,offsets,started,budget))parsed=true;
+        else break;
         const dict=text.slice(offset,Math.min(text.length,offset+4096));
         const prev=/\/Prev\s+(\d+)/.exec(dict);
         if(!prev)break;
@@ -285,7 +295,7 @@ function buildOffsets(text,started){
       if(!offsets.has(Number(match[1])))offsets.set(Number(match[1]),match.index);
     }
   }
-  return offsets;
+  return {offsets,parsed};
 }
 
 function scanDocument(text,offsets,started,budget){
@@ -346,12 +356,12 @@ export function pdfVerdict(bytes){
     const hasTrailer=text.includes('trailer')||/\/Type\s*\/XRef\b/.test(text);
     const startxref=text.lastIndexOf('startxref');
     if(startxref<0)return {ok:false,reason:'damaged',detail:'missing startxref'};
-    if(!hasTrailer)return {ok:false,reason:'damaged',detail:'missing trailer'};
     const match=/startxref\s+(\d+)/.exec(text.slice(startxref,startxref+40));
     if(!match)return {ok:false,reason:'damaged',detail:'startxref'};
     const offset=Number(match[1]);
     if(!(offset>=0&&offset<text.length))return {ok:false,reason:'damaged',detail:'startxref range'};
-    const offsets=buildOffsets(text,started);
+    const {offsets,parsed}=buildOffsets(text,started);
+    if(!parsed&&!hasTrailer)return {ok:false,reason:'damaged',detail:'unreadable xref'};
     const budget={left:PDF_MAX_TOTAL_INFLATE};
     const found=scanDocument(text,offsets,started,budget);
     if(found)return {ok:false,reason:'active-content',detail:found};
