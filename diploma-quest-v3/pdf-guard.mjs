@@ -143,7 +143,7 @@ function imageInflateLimit(dict){
 // PDF LZWDecode: MSB-first codes, 9-12 bit widths, clear=256, eod=257. EarlyChange=1 grows the
 // width one code sooner than the table needs; /EarlyChange 0 postpones it. `complete` reports
 // whether the end-of-data code was reached, so a truncated stream is not mistaken for a full one.
-function decodeLZW(input,limit,early=1){
+function decodeLZW(input,limit,early=1,started){
   const values=new Uint8Array(4096),prevCodes=new Uint16Array(4096),lengths=new Uint16Array(4096).fill(1,0,256);
   for(let i=0;i<256;i++)values[i]=i;
   const sequence=new Uint8Array(4096);
@@ -157,7 +157,9 @@ function decodeLZW(input,limit,early=1){
     cachedBits-=n;
     return (cached>>>cachedBits)&((1<<n)-1);
   };
+  let ticks=0;
   for(;;){
+    if((++ticks&0x3ff)===0&&Date.now()-started>PDF_MAX_WALL_MS)throw tooComplex('wall');
     const code=readBits(codeLength);
     if(code===null)break;
     if(code===256){codeLength=9;nextCode=258;prevCode=-1;seqLength=0;continue}
@@ -183,13 +185,54 @@ function decodeLZW(input,limit,early=1){
   return {out:Buffer.from(out),complete};
 }
 
+// End of a '<<' or '[' span starting at `start`, honoring strings, comments and hex strings.
+function spanEnd(text,start){
+  const stack=[text[start]==='['?'[':'<<'];
+  let i=start+(stack[0]==='['?1:2);
+  while(i<text.length&&stack.length){
+    const ch=text[i];
+    if(ch==='%'){i=skipComment(text,i+1);continue}
+    if(ch==='('){let depth=1;i++;while(i<text.length&&depth>0){if(text[i]==='\\'){i+=2;continue}if(text[i]==='(')depth++;else if(text[i]===')')depth--;i++}continue}
+    if(ch==='<'){if(text[i+1]==='<'){stack.push('<<');i+=2;continue}i++;while(i<text.length&&text[i]!=='>')i++;i++;continue}
+    if(ch==='['){stack.push('[');i++;continue}
+    if(ch===']'){if(stack.at(-1)==='[')stack.pop();i++;continue}
+    if(ch==='>'&&text[i+1]==='>'){if(stack.at(-1)==='<<')stack.pop();i+=2;continue}
+    i++;
+  }
+  return stack.length?-1:i;
+}
+
+// The /DecodeParms value as inline text, the first dict inside an array form, or 'indirect'
+// when it is a reference the scanner cannot resolve. Parameter names are only read inside
+// this span, so a decoy dictionary elsewhere in the stream dict cannot shadow them.
+function decodeParmsText(dict){
+  const at=findName(dict,'decodeparms');
+  if(at<0)return null;
+  const i=skipGap(dict,at);
+  const open=dict[i]==='<'&&dict[i+1]==='<'?'<<':dict[i]==='['?'[':null;
+  if(!open)return 'indirect';
+  const end=spanEnd(dict,i);
+  if(end<0)return 'indirect';
+  const span=dict.slice(i,end);
+  if(open==='['){
+    const inner=span.indexOf('<<');
+    if(inner<0)return 'indirect';
+    const innerEnd=spanEnd(span,inner);
+    return innerEnd<0?'indirect':span.slice(inner,innerEnd);
+  }
+  return span;
+}
+
 // /DecodeParms changes what the decoded bytes mean: /Predictor filters them and /EarlyChange
-// shifts LZW code widths. Values live in a nested dict, so they are read by name at any depth.
+// shifts LZW code widths.
 function streamParms(dict){
+  const parmsText=decodeParmsText(dict);
+  if(parmsText==='indirect')throw tooComplex('decodeparms');
   const number=key=>{
-    const at=findNameAny(dict,key);
+    if(parmsText==null)return null;
+    const at=findNameAny(parmsText,key);
     if(at<0)return null;
-    const match=/^\+?(\d+)/.exec(dict.slice(skipGap(dict,at)));
+    const match=/^\+?(\d+)/.exec(parmsText.slice(skipGap(parmsText,at)));
     return match?Number(match[1]):null;
   };
   return {
@@ -214,7 +257,8 @@ function reversePredictor(buffer,parms){
   const rowBytes=Math.ceil(colors*bits*columns/8);
   if(rowBytes<=0)throw tooComplex('predictor');
   if(predictor===2){
-    if(buffer.length%rowBytes!==0)throw tooComplex('predictor');
+    // TIFF predictor 2 adds whole samples; only 8-bit samples are byte-wise reversible here.
+    if(bits!==8||buffer.length%rowBytes!==0)throw tooComplex('predictor');
     const out=Buffer.from(buffer);
     for(let row=0;row<out.length;row+=rowBytes){
       for(let i=bpp;i<rowBytes;i++)out[row+i]=(out[row+i]+out[row+i-bpp])&255;
@@ -242,7 +286,7 @@ function reversePredictor(buffer,parms){
   return out;
 }
 
-function decodeStream(raw,dict,budget){
+function decodeStream(raw,dict,budget,started){
   const names=filterNames(dict);
   if(!names.length)return {decoded:raw,undecodable:false};
   if(names.length!==1)return {decoded:null,undecodable:true};
@@ -269,32 +313,32 @@ function decodeStream(raw,dict,budget){
     const buffer=Buffer.from(out);budget.left-=buffer.length;if(budget.left<0)throw tooComplex('inflate');
     return {decoded:buffer.toString('latin1'),undecodable:false};
   }
+  // The image estimate can only raise the generic cap: predictor rows may be shorter than
+  // image rows, so a small estimate must never reject a stream that fits the standard limit.
+  const streamAllowance=()=>Math.min(Math.max(PDF_MAX_STREAM_INFLATE,imageInflateLimit(dict)??0),budget.left);
   if(filter==='lzwdecode'){
     const parms=streamParms(dict);
-    const imageLimit=imageInflateLimit(dict);
-    const allowance=Math.min(imageLimit??PDF_MAX_STREAM_INFLATE,budget.left);
+    const allowance=streamAllowance();
     if(allowance<=0)throw tooComplex('inflate');
-    const decoded=decodeLZW(input,allowance,parms.early);
+    const decoded=decodeLZW(input,allowance,parms.early,started);
     if(decoded.out==null)return {decoded:null,undecodable:true};
     // A stream that ends before its eod code is truncated. Its decoded prefix is still scanned
     // for content streams, but an object stream must never be trusted half-read.
     if(!decoded.complete&&dictName(dict,'type')==='objstm')return {decoded:null,undecodable:true};
+    budget.left-=decoded.out.length;if(budget.left<0)throw tooComplex('inflate');
     const buffer=parms.predictor>1?reversePredictor(decoded.out,parms):decoded.out;
-    budget.left-=buffer.length;if(budget.left<0)throw tooComplex('inflate');
     return {decoded:buffer.toString('latin1'),undecodable:false};
   }
   if(filter!=='flatedecode')return {decoded:null,undecodable:true};
-  const imageLimit=imageInflateLimit(dict);
-  const allowance=Math.min(imageLimit??PDF_MAX_STREAM_INFLATE,budget.left);
+  const allowance=streamAllowance();
   if(allowance<=0)throw tooComplex('inflate');
-  try{
-    const out=zlib.inflateSync(input,{maxOutputLength:allowance});
-    const parms=streamParms(dict);
-    const buffer=parms.predictor>1?reversePredictor(out,parms):out;
-    budget.left-=buffer.length;if(budget.left<0)throw tooComplex('inflate');
-    return {decoded:buffer.toString('latin1'),undecodable:false};
-  }
+  let out;
+  try{out=zlib.inflateSync(input,{maxOutputLength:allowance})}
   catch(error){if(error&&(error.code==='ERR_BUFFER_TOO_LARGE'||/larger than/.test(error.message||'')))throw tooComplex('inflate');throw Object.assign(new Error('truncated stream'),{code:'PDF_DAMAGED'})}
+  budget.left-=out.length;if(budget.left<0)throw tooComplex('inflate');
+  const parms=streamParms(dict);
+  const buffer=parms.predictor>1?reversePredictor(out,parms):out;
+  return {decoded:buffer.toString('latin1'),undecodable:false};
 }
 
 function resolveObjectNumber(text,number,offsets,hops){
@@ -383,7 +427,7 @@ function parseXrefStream(text,offset,offsets,started,budget){
   let start=streamAt+6;if(text[start]==='\r')start++;if(text[start]==='\n')start++;
   const raw=text.slice(start,start+length);
   if(raw.length<length)return false;
-  const decoded=decodeStream(raw,dict,budget).decoded;
+  const decoded=decodeStream(raw,dict,budget,started).decoded;
   if(decoded==null)return false;
   const bytes=Buffer.from(decoded,'latin1');
   const [w1,w2,w3]=widthValues;
@@ -495,14 +539,14 @@ function scanDocument(text,offsets,started,budget){
       const image=dictName(dict,'subtype')==='image'&&dictName(dict,'type')!=='objstm';
       let raw=text.slice(start,end);
       let decoded,undecodable;
-      try{({decoded,undecodable}=decodeStream(raw,dict,budget))}
+      try{({decoded,undecodable}=decodeStream(raw,dict,budget,started))}
       catch(error){
         // A short /Length can hide a final whitespace-valued compressed byte. Retry once
         // with the bytes up to the verified endstream; a genuinely truncated stream has
         // no extra bytes and still fails.
         if(error.code!=='PDF_DAMAGED'||resync<=end)throw error;
         raw=text.slice(start,resync);end=resync;
-        ({decoded,undecodable}=decodeStream(raw,dict,budget));
+        ({decoded,undecodable}=decodeStream(raw,dict,budget,started));
       }
       if(undecodable&&dictName(dict,'type')==='objstm')throw tooComplex('undecodable-object-stream');
       const payload=decoded??(undecodable?raw:null);

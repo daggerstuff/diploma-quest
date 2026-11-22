@@ -333,6 +333,32 @@ test('an LZW stream that declares EarlyChange 0 decodes the bytes a viewer reads
   assert.equal(pdfVerdict(pdf([catalog,pages,page,hostile])).reason,'active-content');
 });
 
+test('DecodeParms are read only from the DecodeParms value',()=>{
+  const packed='1 0 << /OpenAction << /S /JavaScript /JS (app.alert(1)) >> >>';
+  const payload=lzwEncode(pngPredictUp(packed,16).toString('latin1')).toString('latin1');
+  // A decoy dictionary earlier in the stream dict must not shadow the real parameters.
+  const decoy=streamObject(4,'/Type /ObjStm /N 1 /First 0 /Foo << /Predictor 1 /Columns 1 /BitsPerComponent 1 >> /Filter /LZWDecode /DecodeParms << /Predictor 12 /Columns 16 >>',payload);
+  assert.equal(pdfVerdict(pdf([catalog,pages,page,decoy])).reason,'active-content');
+  // An indirect DecodeParms cannot be resolved, so the stream is refused rather than guessed.
+  const indirect=streamObject(4,'/Type /ObjStm /N 1 /First 0 /Filter /LZWDecode /DecodeParms 5 0 R',lzwEncode(packed).toString('latin1'));
+  const parms='5 0 obj\n<< /Predictor 1 >>\nendobj';
+  assert.equal(pdfVerdict(pdf([catalog,pages,page,indirect,parms])).reason,'too-complex');
+});
+
+test('the TIFF predictor is reversed for 8-bit samples and refused otherwise',()=>{
+  const raw=Buffer.from('/Launch /F (ab) ','latin1');
+  const enc=Buffer.alloc(16);enc[0]=raw[0];for(let i=1;i<16;i++)enc[i]=(raw[i]-raw[i-1])&255;
+  const tiff=streamObject(4,'/Filter /LZWDecode /DecodeParms << /Predictor 2 /Colors 1 /BitsPerComponent 8 /Columns 16 >>',lzwEncode(enc.toString('latin1')).toString('latin1'));
+  assert.equal(pdfVerdict(pdf([catalog,pages,page,tiff])).reason,'active-content');
+  const deep=streamObject(4,'/Filter /LZWDecode /DecodeParms << /Predictor 2 /Colors 1 /BitsPerComponent 16 /Columns 8 >>',lzwEncode('0123456789abcdef').toString('latin1'));
+  assert.equal(pdfVerdict(pdf([catalog,pages,page,deep])).reason,'too-complex');
+});
+
+test('a small image estimate does not cap a stream below the generic limit',()=>{
+  const image=streamObject(4,'/Subtype /Image /Width 512 /Height 256 /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /LZWDecode',lzwRepeat(0,300*1024).toString('latin1'));
+  assert.deepEqual(pdfVerdict(pdf([catalog,pages,page,image])),{ok:true});
+});
+
 test('12-bit LZW codes are decoded rather than raw-scanned',()=>{
   const alphabet='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 ';
   let seed=7,noise='';
