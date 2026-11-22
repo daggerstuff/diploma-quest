@@ -15,6 +15,18 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+      - name: Require emulator disk headroom
+        shell: bash
+        run: |
+          set -euo pipefail
+          avail_kb=$(df -Pk /home/dq-android | awk 'NR==2 {print $4}')
+          need_kb=$((8 * 1024 * 1024))
+          echo "Emulator disk: ${avail_kb} KiB free, ${need_kb} KiB required"
+          if [ "$avail_kb" -lt "$need_kb" ]; then
+            echo "::error::The API 35 AVD needs at least 8 GiB free (it asks for 7.4 GiB; the headroom avoids a borderline failure); only ${avail_kb} KiB is free. Free caches or grow the runner disk."
+            exit 1
+          fi
+
       - name: Download and verify the public production installer
         shell: bash
         run: |
@@ -33,18 +45,6 @@ jobs:
           print('Public production signature verified')
           print('APK SHA-256: '+hashlib.sha256((temp/'public-release.apk').read_bytes()).hexdigest())
           PY
-      - name: Require emulator disk headroom
-        shell: bash
-        run: |
-          set -euo pipefail
-          avail_kb=$(df -Pk /home/dq-android | awk 'NR==2 {print $4}')
-          need_kb=$((8 * 1024 * 1024))
-          echo "Emulator disk: ${avail_kb} KiB free, ${need_kb} KiB required"
-          if [ "$avail_kb" -lt "$need_kb" ]; then
-            echo "::error::The API 35 AVD needs at least 8 GiB free (it asks for 7.4 GiB; the headroom avoids a borderline failure); only ${avail_kb} KiB is free. Free caches or grow the runner disk."
-            exit 1
-          fi
-
       - name: Boot isolated test emulator
         shell: bash
         run: |
