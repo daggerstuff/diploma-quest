@@ -114,6 +114,27 @@ def deployed_stamp():
     return load_json(os.path.join(STATE_DIR, "deployed.json"), {})
 
 
+def rejected_path():
+    return os.path.join(STATE_DIR, "rejected.json")
+
+
+def rejected_sha():
+    return load_json(rejected_path(), {}).get("sha")
+
+
+def mark_rejected(sha):
+    os.makedirs(STATE_DIR, exist_ok=True)
+    with open(rejected_path(), "w") as f:
+        json.dump({"sha": sha}, f)
+
+
+def clear_rejected():
+    try:
+        os.remove(rejected_path())
+    except OSError:
+        pass
+
+
 def write_stamp(sha, record_previous=True):
     os.makedirs(STATE_DIR, exist_ok=True)
     history = load_json(os.path.join(STATE_DIR, "deploy_history.json"), [])
@@ -364,6 +385,7 @@ def do_deploy(sha, allow_reexec=True, record_previous=True, skip_backup_if_down=
         die(5, "compose up failed", stderr=((err or "") + (o or ""))[-800:])
     routes = reload_runtime()
     stamp, history = write_stamp(sha, record_previous=record_previous)
+    clear_rejected()
     out({"op": "deploy", "deployed_sha": sha, "stamp": stamp,
          "previous_deploy": history[0] if history else None,
          "volume_mount": volume_mount, "volume_owner": "root:root",
@@ -384,8 +406,10 @@ def do_reject(sha):
     if not history:
         die(6, "no previous release to return to", rejected=sha)
     previous = history[0]["sha"]
+    mark_rejected(sha)
     do_deploy(previous, allow_reexec=False, record_previous=False,
               skip_backup_if_down=True)
+    clear_rejected()
     out({"op": "reject", "rejected": sha, "deployed": previous})
 
 
@@ -623,7 +647,12 @@ def main():
         # the stamped one, where it holds the releases before it.
         released = deployed_stamp().get("sha")
         head = current_sha()
-        if released and head and released != head:
+        if released and released == rejected_sha():
+            # A rejection that aborted after checkout leaves the rejected release stamped;
+            # the recorded previous release is the recovery target, never the rejected one.
+            history = load_json(os.path.join(STATE_DIR, "deploy_history.json"), [])
+            prev = history[0]["sha"] if history else None
+        elif released and head and released != head:
             prev = released
         else:
             history = load_json(os.path.join(STATE_DIR, "deploy_history.json"), [])

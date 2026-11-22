@@ -682,7 +682,25 @@ def test_restore_does_not_record_the_replaced_release(monkeypatch, tmp_path):
     assert finished.value.code == 0
     assert _stamp(tmp_path)["sha"] == target
     history = json.loads((state / "deploy_history.json").read_text())
-    assert all(entry["sha"] != target for entry in history)
+    assert all(entry["sha"] not in (target, served) for entry in history)
+
+
+def test_rollback_skips_a_rejected_stamp(monkeypatch, tmp_path):
+    module, _, _ = _patched(monkeypatch, tmp_path)
+    state = tmp_path / "state"
+    state.mkdir()
+    rejected = "e" * 40
+    previous = "d" * 40
+    (state / "deployed.json").write_text(json.dumps({"sha": rejected, "at": None}))
+    (state / "deploy_history.json").write_text(json.dumps([{"sha": previous, "at": None}]))
+    (state / "rejected.json").write_text(json.dumps({"sha": rejected}))
+    monkeypatch.setattr(sys, "argv", ["dq-ops.py", "rollback"])
+
+    with pytest.raises(SystemExit) as finished:
+        module["main"]()
+
+    assert finished.value.code == 0
+    assert _stamp(tmp_path)["sha"] == previous
 
 
 def test_ensure_serving_reports_evidence_after_a_reload(monkeypatch, tmp_path, capsys):

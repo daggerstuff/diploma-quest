@@ -75,8 +75,12 @@ jobs:
                 set -e
                 printf '%s\n' "$restore_out"
                 if [ "$restore_rc" -ne 0 ]; then
-                  echo "::warning::restore unavailable; rolling back"
-                  sudo -n /usr/bin/python3 /opt/dq/bin/dq-ops.py rollback || echo "::error::rollback also failed"
+                  if [ "$restore_rc" -eq 2 ] && grep -q 'unknown or missing operation' <<< "$restore_out"; then
+                    echo "::warning::restore unavailable; rolling back"
+                    sudo -n /usr/bin/python3 /opt/dq/bin/dq-ops.py rollback || echo "::error::rollback also failed"
+                  else
+                    echo "::error::restore of $served failed; manual recovery required"
+                  fi
                 fi
               fi
               exit 1
@@ -100,6 +104,12 @@ jobs:
                    ! sudo -n /usr/bin/python3 /opt/dq/bin/dq-ops.py health; then
                   echo "::error::legacy reload failed; rolling back"
                   sudo -n /usr/bin/python3 /opt/dq/bin/dq-ops.py rollback || echo "::error::rollback also failed"
+                  status=$(sudo -n /usr/bin/python3 /opt/dq/bin/dq-ops.py status 2>/dev/null || true)
+                  checkout=$(printf '%s' "$status" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("checkout_sha") or "")' 2>/dev/null || true)
+                  stamped=$(printf '%s' "$status" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("last_deploy",{}).get("sha") or "")' 2>/dev/null || true)
+                  if [ -n "$checkout" ] && [ -n "$stamped" ] && [ "$checkout" != "$stamped" ]; then
+                    echo "::error::rollback left checkout $checkout while stamping $stamped; manual recovery required"
+                  fi
                   exit 1
                 fi
               else
