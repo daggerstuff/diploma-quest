@@ -20,10 +20,14 @@ jobs:
         run: |
           set -euo pipefail
           avail_kb=$(df -Pk /home/dq-android | awk 'NR==2 {print $4}')
-          need_kb=$((8 * 1024 * 1024))
-          echo "Emulator disk: ${avail_kb} KiB free, ${need_kb} KiB required"
+          # The installer lands on the same boot disk as the AVD, so the download's
+          # own footprint has to clear the threshold too: the emulator still needs
+          # its 8 GiB once the APK is on disk.
+          apk_allowance_kb=$((256 * 1024))
+          need_kb=$((8 * 1024 * 1024 + apk_allowance_kb))
+          echo "Emulator disk: ${avail_kb} KiB free, ${need_kb} KiB required (8 GiB AVD + ${apk_allowance_kb} KiB installer)"
           if [ "$avail_kb" -lt "$need_kb" ]; then
-            echo "::error::The API 35 AVD needs at least 8 GiB free (it asks for 7.4 GiB; the headroom avoids a borderline failure); only ${avail_kb} KiB is free. Free caches or grow the runner disk."
+            echo "::error::The API 35 AVD needs at least 8 GiB free after the installer download (it asks for 7.4 GiB; the headroom avoids a borderline failure); only ${avail_kb} KiB is free. Free caches or grow the runner disk."
             exit 1
           fi
 
