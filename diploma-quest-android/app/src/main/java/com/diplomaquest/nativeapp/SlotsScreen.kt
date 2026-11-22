@@ -445,9 +445,9 @@ private val pixelShape = RoundedCornerShape(4.dp)
         Text(
             when {
                 game.pendingSpin -> "SPINNING…"
+                error.isNotEmpty() -> "SYNC TO CONTINUE"
                 game.activeRaid -> "FINISH YOUR RAID"
                 game.busy -> "UNCOVERING…"
-                error.isNotEmpty() -> "SYNC TO CONTINUE"
                 spins <= 0 -> "REFILLING"
                 else -> "SPIN!"
             },
