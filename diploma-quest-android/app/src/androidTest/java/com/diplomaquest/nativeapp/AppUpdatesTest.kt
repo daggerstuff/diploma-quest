@@ -104,9 +104,14 @@ class AppUpdatesTest {
                             .any { it.contains("mCurrentFocus") && it.contains("GrantPermissionsActivity") }
                     if (!focused) return false
                     val lines = shellText("dumpsys activity activities").lines()
-                    val task = lines.indexOfFirst { it.contains("A=com.google.android.permissioncontroller") }
+                    val dialog = lines.indexOfFirst { it.contains("GrantPermissionsActivity") }
+                    if (dialog < 0) return false
+                    val task = lines.subList(0, dialog + 1).indexOfLast { it.trimStart().startsWith("* Task") }
                     if (task < 0) return false
-                    return lines.drop(task).take(12).any { it.contains("mCallingPackage=" + context.packageName) }
+                    // Android 35 launches the dialog inside the app's task, so the app's
+                    // package can appear as the task affinity; on 37 it is the task's
+                    // calling package. Either placement names this app in the block.
+                    return lines.drop(task).take(dialog - task + 1).any { it.contains(context.packageName) }
                 }
 
                 // Only the permission controller's windows count, and a text match must be
@@ -114,9 +119,13 @@ class AppUpdatesTest {
                 fun allowNode(): android.view.accessibility.AccessibilityNodeInfo? =
                     automation.windows
                         .mapNotNull { it.root }
-                        .filter { it.packageName?.toString() == "com.android.permissioncontroller" }
+                        .filter { it.packageName?.toString()?.endsWith("permissioncontroller") == true }
                         .flatMap { root ->
-                            val byId = root.findAccessibilityNodeInfosByViewId("com.android.permissioncontroller:id/permission_allow_button") ?: emptyList()
+                            val byId =
+                                listOf(
+                                    "com.android.permissioncontroller:id/permission_allow_button",
+                                    "com.google.android.permissioncontroller:id/permission_allow_button",
+                                ).flatMap { root.findAccessibilityNodeInfosByViewId(it) ?: emptyList() }
                             val byText =
                                 root
                                     .findAccessibilityNodeInfosByText("Allow")
