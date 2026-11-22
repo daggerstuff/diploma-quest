@@ -23,13 +23,31 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+          fetch-depth: 0
+      - name: Detect relevant changes
+        id: scope
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "${{ github.event_name }}" != "pull_request" ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          changed=$(git diff --name-only "${{ github.event.pull_request.base.sha }}" "${{ github.event.pull_request.head.sha }}")
+          if printf '%s\n' "$changed" | grep -Eq '^(diploma-quest-v3/public/|diploma-quest-v3/server\.mjs|diploma-quest-v3/birthday\.mjs|diploma-quest-v3/tests/(birthday|command-center)\.browser\.mjs|\.github/workflows/command-center-browser\.yml)'; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: '24'
       - name: Install browser test dependency
+        if: steps.scope.outputs.run == 'true'
         run: npm install --no-save --no-package-lock playwright@1.65.0
         working-directory: diploma-quest-v3
       - name: Verify installed Chrome
+        if: steps.scope.outputs.run == 'true'
         shell: bash
         run: |
           set -euo pipefail
@@ -43,6 +61,7 @@ jobs:
           echo "CHROME_PATH=$CHROME_PATH" >> "$GITHUB_ENV"
           "$CHROME_PATH" --version
       - name: Test pixel UI and real navigation
+        if: steps.scope.outputs.run == 'true'
         working-directory: diploma-quest-v3
         run: |
           node tests/command-center.browser.mjs
