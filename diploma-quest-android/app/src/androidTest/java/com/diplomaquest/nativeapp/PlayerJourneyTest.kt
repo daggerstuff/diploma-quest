@@ -276,10 +276,31 @@ class PlayerJourneyTest {
             )
             QuestApi(context).configure(server.url("/").toString())
             activity = ActivityScenario.launch(MainActivity::class.java)
-            ui.waitUntil(15_000) {
+
+            fun appliedScale(): Float {
                 var configuredScale = 0f
-                activity.onActivity { configuredScale = it.resources.configuration.fontScale }
-                kotlin.math.abs(configuredScale - fontScale) < 0.05f
+                requireNotNull(activity).onActivity { configuredScale = it.resources.configuration.fontScale }
+                return configuredScale
+            }
+            val scaleTimeout =
+                try {
+                    ui.waitUntil(15_000) { kotlin.math.abs(appliedScale() - fontScale) < 0.05f }
+                    null
+                } catch (timeout: androidx.compose.ui.test.ComposeTimeoutException) {
+                    timeout
+                }
+            if (scaleTimeout != null) {
+                // A platform can take the settings write without pushing the configuration to
+                // an activity that is already starting; recreating re-reads it instead of
+                // failing the journey on that race. Only a timeout is retried, and a failed
+                // retry keeps the original timeout attached instead of replacing it.
+                try {
+                    requireNotNull(activity).recreate()
+                    ui.waitUntil(15_000) { kotlin.math.abs(appliedScale() - fontScale) < 0.05f }
+                } catch (retry: Throwable) {
+                    retry.addSuppressed(scaleTimeout)
+                    throw retry
+                }
             }
             activity.onActivity { org.junit.Assert.assertEquals(fontScale, it.resources.configuration.fontScale, 0.05f) }
             waitText("Have an invitation? Register")

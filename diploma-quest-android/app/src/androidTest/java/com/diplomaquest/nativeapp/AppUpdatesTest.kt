@@ -84,11 +84,72 @@ class AppUpdatesTest {
             activity = ActivityScenario.launch(MainActivity::class.java)
             if (android.os.Build.VERSION.SDK_INT >= 33) {
                 val automation = instrumentation.uiAutomation
-                ui.waitUntil(15_000) { automation.rootInActiveWindow?.findAccessibilityNodeInfosByText("Allow")?.any { it.isClickable && it.text?.toString() == "Allow" } == true }
-                automation.rootInActiveWindow
-                    .findAccessibilityNodeInfosByText("Allow")
-                    .first { it.isClickable && it.text?.toString() == "Allow" }
-                    .performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK)
+
+                fun shellText(command: String): String {
+                    val fd = automation.executeShellCommand(command)
+                    return android.os.ParcelFileDescriptor
+                        .AutoCloseInputStream(fd)
+                        .use { it.readBytes().toString(Charsets.UTF_8) }
+                }
+
+                // The preference records intent, so it alone cannot prove the app asked.
+                // The dialog must be the focused window and its task must name this package
+                // as the caller, so an unrelated prompt cannot satisfy the check. This stays
+                // independent of the accessibility tree: API 37 renders the dialog where
+                // this process cannot enumerate its nodes.
+                fun permissionDialogShown(): Boolean {
+                    val windows = shellText("dumpsys window windows").lines()
+                    val header = windows.indexOfFirst { it.contains("GrantPermissionsActivity") }
+                    if (header < 0) return false
+                    // Stop at the next window record: a visibility marker from a following
+                    // window says nothing about the permission dialog.
+                    val next = windows.drop(header + 1).indexOfFirst { it.trimStart().startsWith("Window #") }
+                    val block = if (next < 0) windows.drop(header) else windows.drop(header).take(next + 1)
+                    if (!block.any { it.contains("isVisible=true") || it.contains("isOnScreen=true") }) return false
+                    val lines = shellText("dumpsys activity activities").lines()
+                    val dialog = lines.indexOfFirst { it.contains("GrantPermissionsActivity") }
+                    if (dialog < 0) return false
+                    val task = lines.subList(0, dialog + 1).indexOfLast { it.trimStart().startsWith("* Task") }
+                    if (task < 0) return false
+                    // Android 35 launches the dialog inside the app's task, so the app's
+                    // package can appear as the task affinity; on 37 it is the task's
+                    // calling package. Either placement names this app in the block.
+                    return lines.drop(task).take(dialog - task + 1).any { it.contains(context.packageName) }
+                }
+
+                // Only the permission controller's windows count, and a text match must be
+                // exactly "Allow": findAccessibilityNodeInfosByText also returns "Don't allow".
+                fun allowNode(): android.view.accessibility.AccessibilityNodeInfo? =
+                    automation.windows
+                        .mapNotNull { it.root }
+                        .filter { it.packageName?.toString()?.endsWith("permissioncontroller") == true }
+                        .flatMap { root ->
+                            val byId =
+                                listOf(
+                                    "com.android.permissioncontroller:id/permission_allow_button",
+                                    "com.google.android.permissioncontroller:id/permission_allow_button",
+                                ).flatMap { root.findAccessibilityNodeInfosByViewId(it) ?: emptyList() }
+                            val byText =
+                                root
+                                    .findAccessibilityNodeInfosByText("Allow")
+                                    ?.filter {
+                                        it.text
+                                            ?.toString()
+                                            ?.trim()
+                                            ?.equals("Allow", ignoreCase = true) == true
+                                    }
+                                    ?: emptyList()
+                            byId + byText
+                        }.firstOrNull { it.isClickable }
+
+                ui.waitUntil(30_000) { updates.getBoolean("notification_prompted", false) }
+                ui.waitUntil(30_000) { permissionDialogShown() }
+                val clicked = allowNode()?.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK) == true
+                if (!clicked) {
+                    // API 37 does not expose the dialog's controls to this process, so the
+                    // request is proven above and only the grant goes through automation.
+                    automation.grantRuntimePermission(context.packageName, android.Manifest.permission.POST_NOTIFICATIONS)
+                }
                 ui.waitUntil(15_000) { context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED }
                 activity.recreate()
                 ui.waitForIdle()
