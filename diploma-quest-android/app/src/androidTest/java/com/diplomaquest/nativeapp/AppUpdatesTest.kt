@@ -98,11 +98,14 @@ class AppUpdatesTest {
                 // independent of the accessibility tree: API 37 renders the dialog where
                 // this process cannot enumerate its nodes.
                 fun permissionDialogShown(): Boolean {
-                    val focused =
-                        shellText("dumpsys window")
-                            .lineSequence()
-                            .any { it.contains("mCurrentFocus") && it.contains("GrantPermissionsActivity") }
-                    if (!focused) return false
+                    val windows = shellText("dumpsys window windows").lines()
+                    val window = windows.indexOfFirst { it.contains("GrantPermissionsActivity") }
+                    if (window < 0) return false
+                    val visible =
+                        windows.drop(window).take(40).any {
+                            it.contains("isVisible=true") || it.contains("mHasSurface=true")
+                        }
+                    if (!visible) return false
                     val lines = shellText("dumpsys activity activities").lines()
                     val dialog = lines.indexOfFirst { it.contains("GrantPermissionsActivity") }
                     if (dialog < 0) return false
