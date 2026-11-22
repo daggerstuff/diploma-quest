@@ -12,6 +12,7 @@ replace. The retired root refresh_apk helper selected debug artifacts and must
 never return.
 """
 import json
+import math
 import os
 import re
 import subprocess
@@ -213,12 +214,15 @@ def reload_runtime():
         if remaining <= 0:
             die(7, "public routing check failed after reload",
                 stderr=((err or "") + (o or ""))[-300:])
-        rc, o, err = sh("curl -fsS --max-time " + str(max(1, min(20, int(remaining)))) +
+        # Round the budget up: a probe cut to the floor of the remaining window can drop
+        # a reply that would have arrived inside it, and the pause must never outlast it.
+        budget = min(20, max(1, math.ceil(remaining)))
+        rc, o, err = sh("curl -fsS --max-time " + str(budget) +
                         " --resolve quest.pixelthis.app:443:127.0.0.1 "
                         "https://quest.pixelthis.app/api/bootstrap", timeout=60)
         if rc == 0:
             break
-        time.sleep(2)
+        time.sleep(max(0.0, min(2.0, deadline - time.time())))
 
 
 def do_deploy(sha):
