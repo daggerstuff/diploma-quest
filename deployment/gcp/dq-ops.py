@@ -23,6 +23,8 @@ GIT_SSH = ("ssh -i /opt/dq/secrets/dq-deploy.key -o IdentitiesOnly=yes "
            "-o UserKnownHostsFile=/opt/dq/secrets/deploy_known_hosts "
            "-o StrictHostKeyChecking=yes -o BatchMode=yes")
 COMPOSE_FILE = "/opt/dq/app/repo/deployment/compose.yaml"
+# Compose project name is the directory, so the data volume is deployment_quest-data.
+VOLUME_NAME = "deployment_quest-data"
 ENV_FILE = "/opt/dq/secrets/deployment.env"
 STATE_DIR = "/opt/dq/state"
 BACKUP_DIR = "/opt/dq/backups"
@@ -115,6 +117,20 @@ def write_stamp(sha):
     return stamp, history
 
 
+def restore_volume_owner():
+    """Keep quest-data owned by the API runtime user.
+
+    The API runs as root with cap_drop ALL, so it cannot override file ownership.
+    A volume that drifts to another uid turns the SQLite database read-only and the
+    recreated container fails its healthcheck while Caddy serves 502.
+    """
+    rc, out_mp, _ = run(["/usr/bin/docker", "volume", "inspect",
+                         VOLUME_NAME, "--format", "{{.Mountpoint}}"], timeout=60)
+    if rc != 0 or not out_mp.strip():
+        return
+    run(["/bin/chown", "-R", "root:root", out_mp.strip()], timeout=300)
+
+
 def do_deploy(sha):
     rc, _, err = run(["/usr/bin/git", "-C", APP_DIR, "-c", "core.sshCommand=" + GIT_SSH,
                       "fetch", "origin", "master"], timeout=120)
@@ -142,6 +158,7 @@ def do_deploy(sha):
     if b_rc != 0:
         die(8, "pre-deploy backup failed; deploy aborted",
             stderr=(b_err or b_out or "")[-300:])
+    restore_volume_owner()
     rc, o, err = compose("up", "-d", "--wait", "--wait-timeout", "180",
                          timeout=420)
     if rc != 0:
