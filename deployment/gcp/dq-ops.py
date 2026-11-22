@@ -14,9 +14,9 @@ never return.
 import json
 import os
 import re
-import shutil
 import subprocess
 import sys
+import tempfile
 import time
 
 APP_DIR = "/opt/dq/app/repo"
@@ -141,19 +141,41 @@ def restore_volume_owner():
         die(7, "volume ownership repair failed", stderr=(err or "")[-300:])
 
 
-def install_operator_helper():
-    """Keep the installed helper in step with the deployed checkout.
+def install_operator_helper(sha):
+    """Keep the installed helper in step with the deployed commit.
 
     The release workflow runs /opt/dq/bin/dq-ops.py, which nothing refreshed, so a
-    fix merged into this file stayed inactive on the host. The running process keeps
-    its loaded code; the next invocation runs the copy installed here.
+    fix merged into this file stayed inactive on the host. The bytes come from the
+    verified commit rather than the runner-writable working tree, are compile-checked,
+    and replace the target atomically so an interruption cannot leave a half helper.
+    The running process keeps its loaded code; the next invocation runs the new copy.
     """
-    source = os.path.join(APP_DIR, "deployment/gcp/dq-ops.py")
     target = os.path.realpath(__file__)
-    if not os.path.exists(source) or os.path.realpath(source) == target:
-        return
-    shutil.copy2(source, target)
-    os.chmod(target, 0o644)
+    rc, content, err = run(["/usr/bin/git", "-C", APP_DIR, "-c", "core.sshCommand=" + GIT_SSH,
+                            "show", sha + ":deployment/gcp/dq-ops.py"], timeout=60)
+    if rc != 0 or not content.strip():
+        die(10, "helper missing from the deployed commit", stderr=(err or "")[-300:])
+    try:
+        with open(target) as current:
+            if current.read() == content:
+                return
+    except OSError:
+        pass
+    handle, temp = tempfile.mkstemp(dir=os.path.dirname(target), prefix=".dq-ops-", suffix=".tmp")
+    try:
+        with os.fdopen(handle, "w") as staged:
+            staged.write(content)
+        os.chmod(temp, 0o644)
+        rc, _, err = run([sys.executable, "-c",
+                          "import sys;compile(open(sys.argv[1]).read(),sys.argv[1],'exec')",
+                          temp], timeout=60)
+        if rc != 0:
+            die(10, "staged helper does not compile", stderr=(err or "")[-300:])
+        os.replace(temp, target)
+    except BaseException:
+        if os.path.exists(temp):
+            os.unlink(temp)
+        raise
 
 
 def do_deploy(sha):
@@ -180,7 +202,7 @@ def do_deploy(sha):
         die(4, "ff-only merge failed; repository in unexpected state",
             stderr=(err or "")[-400:])
     restore_volume_owner()
-    install_operator_helper()
+    install_operator_helper(sha)
     b_rc, b_out, b_err = run([BACKUP_SCRIPT], timeout=300)
     if b_rc != 0:
         die(8, "pre-deploy backup failed; deploy aborted",

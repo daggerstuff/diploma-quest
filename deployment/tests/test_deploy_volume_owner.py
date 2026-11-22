@@ -70,19 +70,62 @@ def test_deploy_aborts_when_ownership_cannot_be_repaired(monkeypatch):
     assert failure.value.code == 7
 
 
-def test_deploy_installs_the_helper_from_the_checkout(monkeypatch, tmp_path):
+def _install_with(monkeypatch, tmp_path, content, compile_rc=0):
     install = _module()["install_operator_helper"]
-    source_dir = tmp_path / "deployment/gcp"
-    source_dir.mkdir(parents=True)
-    source = source_dir / "dq-ops.py"
-    source.write_text("new helper\n")
-    target = tmp_path / "installed" / "dq-ops.py"
+    target = tmp_path / "bin" / "dq-ops.py"
     target.parent.mkdir()
     target.write_text("old helper\n")
-    monkeypatch.setitem(install.__globals__, "APP_DIR", str(tmp_path))
-    monkeypatch.setitem(install.__globals__, "__file__", str(target))
 
-    install()
+    def host_run(command, cwd=None, timeout=180):
+        if "show" in command:
+            return 0, content, ""
+        return compile_rc, "", "" if compile_rc == 0 else "SyntaxError"
+
+    monkeypatch.setitem(install.__globals__, "run", host_run)
+    monkeypatch.setitem(install.__globals__, "__file__", str(target))
+    return install, target
+
+
+def test_deploy_installs_the_helper_from_the_deployed_commit(monkeypatch, tmp_path):
+    install, target = _install_with(monkeypatch, tmp_path, "new helper\n")
+
+    install("a" * 40)
 
     assert target.read_text() == "new helper\n"
     assert os.stat(target).st_mode & 0o777 == 0o644
+    assert sorted(p.name for p in target.parent.iterdir()) == ["dq-ops.py"]
+
+
+def test_deploy_keeps_the_helper_when_it_already_matches(monkeypatch, tmp_path):
+    install, target = _install_with(monkeypatch, tmp_path, "old helper\n")
+    before = target.stat().st_mtime_ns
+
+    install("a" * 40)
+
+    assert target.stat().st_mtime_ns == before
+
+
+def test_deploy_aborts_when_the_helper_cannot_be_read(monkeypatch, tmp_path):
+    install = _module()["install_operator_helper"]
+    target = tmp_path / "dq-ops.py"
+    target.write_text("old helper\n")
+
+    monkeypatch.setitem(install.__globals__, "run", lambda command, cwd=None, timeout=180: (1, "", "bad object"))
+    monkeypatch.setitem(install.__globals__, "__file__", str(target))
+
+    with pytest.raises(SystemExit) as failure:
+        install("a" * 40)
+
+    assert failure.value.code == 10
+    assert target.read_text() == "old helper\n"
+
+
+def test_deploy_aborts_before_replacing_an_uncompilable_helper(monkeypatch, tmp_path):
+    install, target = _install_with(monkeypatch, tmp_path, "def broken(:\n", compile_rc=1)
+
+    with pytest.raises(SystemExit) as failure:
+        install("a" * 40)
+
+    assert failure.value.code == 10
+    assert target.read_text() == "old helper\n"
+    assert sorted(p.name for p in target.parent.iterdir()) == ["dq-ops.py"]
