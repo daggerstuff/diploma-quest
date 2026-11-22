@@ -233,16 +233,17 @@ internal class ArcadePresentation(
             phase = ArcadePhase.READY
             return
         }
-        previousDig = receipt
         println("ARCADE_DIG reveal hole=" + receipt.optInt("hole", -1) + " pending=" + pendingDig)
         if (pendingDig == null) {
             raid = raid?.reveal(receipt)
+            previousDig = receipt
             println("ARCADE_DIG re-entry reveal -> " + raid)
             digReceipt = receipt
             return
         }
         if (!calm && foreground) delay((350 - (SystemClock.elapsedRealtime() - started)).coerceAtLeast(0))
         raid = raid?.reveal(receipt)
+        previousDig = receipt
         println("ARCADE_DIG revealed hole=" + receipt.optInt("hole", -1) + " raid=" + raid)
         digReceipt = receipt
         if (foreground) feedback.play(if (receipt.optInt("loot") > 0) ArcadeCue.COINS else ArcadeCue.EMPTY_DIG)
