@@ -25,3 +25,5 @@ Verify the complete API 37 suite after 4b697c0cd0a0d31c35466ff2ed75666153610b97:
 Verify all eleven API 37 cases with lazy-container scrolling for every off-screen journey action, including registration, practice, rewards and sign-in.
 
 Verify all eleven API 37 cases after correcting lazy-content wait order for off-screen courses and wallet balances. Registration and all onboarding actions already passed at 200 percent in 43285087055.
+
+2026-11-22: Verify the full API 37 connected suite after the arcade dock and raid-settle changes. The job runs every expected test in this checkout (26 in the current suite) and verify_connected_tests.py requires all of them to pass; master exact-commit emulator run 45025511206 passed 26/26 on fdb87b6, including narrowPhone, landscape and calmArcade journeys at maximum text.
