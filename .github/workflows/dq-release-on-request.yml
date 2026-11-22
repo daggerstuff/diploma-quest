@@ -30,7 +30,32 @@ jobs:
             echo "::error::Invalid GitHub commit SHA"
             exit 1
           fi
-          sudo -n /usr/bin/python3 /opt/dq/bin/dq-ops.py deploy "$REQUEST_SHA"
+          served=$(sudo -n /usr/bin/python3 /opt/dq/bin/dq-ops.py status 2>/dev/null | python3 -c 'import json,sys; print(json.load(sys.stdin).get("last_deploy",{}).get("sha") or "")' || true)
+          set +e
+          deploy=$(sudo -n /usr/bin/python3 /opt/dq/bin/dq-ops.py deploy "$REQUEST_SHA" 2>&1)
+          deploy_rc=$?
+          set -e
+          printf '%s\n' "$deploy"
+          if [ "$deploy_rc" -ne 0 ]; then
+            echo "::error::deploy failed with exit $deploy_rc"
+            if [ -n "$served" ] && [ "$served" != "$REQUEST_SHA" ]; then
+              echo "::warning::restoring the release that was serving: $served"
+              set +e
+              restore_out=$(sudo -n /usr/bin/python3 /opt/dq/bin/dq-ops.py restore "$served" 2>&1)
+              restore_rc=$?
+              set -e
+              printf '%s\n' "$restore_out"
+              if [ "$restore_rc" -ne 0 ]; then
+                if [ "$restore_rc" -eq 2 ] && grep -q 'unknown or missing operation' <<< "$restore_out"; then
+                  echo "::warning::restore unavailable; rolling back"
+                  sudo -n /usr/bin/python3 /opt/dq/bin/dq-ops.py rollback || echo "::error::rollback also failed"
+                else
+                  echo "::error::restore of $served failed; manual recovery required"
+                fi
+              fi
+            fi
+            exit 1
+          fi
           # deploy installs the helper from the released commit, and an older release can
           # carry a helper that predates ensure_serving. The fallback still ends the run
           # by reloading the checkout and gating on health, never by leaving the previous
@@ -44,12 +69,26 @@ jobs:
             # Only an unknown operation means the installed helper predates
             # ensure_serving. A real failure (for example a broken public route) must
             # fail the run instead of being masked by the restart fallback.
-            if [ "$verify_rc" -eq 2 ] && printf '%s' "$verify" | grep -q 'unknown or missing operation'; then
+            if [ "$verify_rc" -eq 2 ] && grep -q 'unknown or missing operation' <<< "$verify"; then
               echo "::warning::installed helper predates ensure_serving; restarting and gating on health"
-              sudo -n /usr/bin/python3 /opt/dq/bin/dq-ops.py restart
-              sudo -n /usr/bin/python3 /opt/dq/bin/dq-ops.py health
+              if ! sudo -n /usr/bin/python3 /opt/dq/bin/dq-ops.py restart ||
+                 ! sudo -n /usr/bin/python3 /opt/dq/bin/dq-ops.py health; then
+                echo "::error::legacy reload failed; rolling back"
+                sudo -n /usr/bin/python3 /opt/dq/bin/dq-ops.py rollback || echo "::error::rollback also failed"
+                status=$(sudo -n /usr/bin/python3 /opt/dq/bin/dq-ops.py status 2>/dev/null || true)
+                checkout=$(printf '%s' "$status" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("checkout_sha") or "")' 2>/dev/null || true)
+                stamped=$(printf '%s' "$status" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("last_deploy",{}).get("sha") or "")' 2>/dev/null || true)
+                if [ -n "$checkout" ] && [ -n "$stamped" ] && [ "$checkout" != "$stamped" ]; then
+                  echo "::error::rollback left checkout $checkout while stamping $stamped; manual recovery required"
+                fi
+                exit 1
+              fi
             else
               echo "::error::ensure_serving failed with exit $verify_rc"
+              # The release was stamped by the helper that ran before verification, so a
+              # failed check must not leave it recorded as the served release.
+              echo "::warning::verification failed after the stamp; rejecting the release"
+              sudo -n /usr/bin/python3 /opt/dq/bin/dq-ops.py reject "$REQUEST_SHA" || echo "::error::reject also failed"
               exit 1
             fi
           fi
