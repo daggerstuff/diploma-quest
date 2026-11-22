@@ -6,11 +6,34 @@ const tail = new RegExp(
 );
 
 // Convert only the copied schedule table. Never send portal page text to the API.
+export function parseScheduleSummary(text) {
+  if (typeof text !== 'string') return null;
+  const flat = text.replace(/\s+/g, ' ').trim();
+  const start = flat.indexOf(header);
+  const prefix = start >= 0 ? flat.slice(0, start) : flat;
+
+  const cred = /(?:credits?:?\s*)?(\d+(?:\.\d+)?)\s*(?:of|\/)\s*(\d+(?:\.\d+)?)\s*(?:credits?)?/i.exec(prefix);
+  const pct = /(\d+(?:\.\d+)?)\s*%\s*(?:complete|completion)?/i.exec(prefix);
+  const grade = /(?:cumulative\s*grade:?\s*(\d+(?:\.\d+)?)\s*%|(\d+(?:\.\d+)?)\s*%\s*(?:cumulative\s*)?grade)/i.exec(prefix);
+  const gpa = /(?:gpa:?\s*(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*(?:cumulative\s*)?gpa)/i.exec(prefix);
+
+  if (!cred && !pct && !grade && !gpa) return null;
+
+  return {
+    earnedCredits: cred ? parseFloat(cred[1]) : null,
+    totalCredits: cred ? parseFloat(cred[2]) : null,
+    percentComplete: pct ? parseFloat(pct[1]) : null,
+    cumulativeGrade: grade ? parseFloat(grade[1] || grade[2]) : null,
+    gpa: gpa ? parseFloat(gpa[1] || gpa[2]) : null,
+  };
+}
+
 export function parseSchedule(text) {
   if (typeof text !== 'string' || text.length > 120000) throw Error('Select only the Course Schedule table.');
   const flat = text.replace(/\s+/g, ' ').trim();
   const start = flat.indexOf(header);
   if (start < 0) throw Error('Copy the Course Schedule table, including its column headings.');
+  const summary = parseScheduleSummary(text);
   const rows = flat.slice(start + header.length).trim().split(/ (?=[A-Z]{2}\d{3}-\d+\b)/);
   const courses = [];
   const seen = new Set();
@@ -27,7 +50,9 @@ export function parseSchedule(text) {
       submitted: +submitted, total: +total, percent: percent === '-' ? null : parseFloat(percent),
       started, canceled, deadline, completed});
   }
-  return validateSchedule(courses);
+  const result = validateSchedule(courses);
+  if (summary) result.summary = summary;
+  return result;
 }
 
 export function validateSchedule(rows) {

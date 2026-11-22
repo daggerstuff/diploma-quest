@@ -1,4 +1,5 @@
 import {parseSchedule} from './usci-schedule.js';
+import {checkScheduleIntegrity,computeProgressSummary} from './usci-verify.js';
 import {createBirthdayController} from './birthday.js';
 import {renderIntro,introSlides} from './intro.js';
 import {icon,CRESTS,WORLDCREST,AVATARS} from './icons.js';
@@ -274,17 +275,128 @@ function scheduleTable(courses) {
 }
 function schoolSchedule() {
   const snapshot=model.schoolSnapshot;
-  const form=model.user.role==='player' ? '<form data-form="schedule"><label class="field">Copy the Course Schedule table in USCI, including the column headings, and paste it here.<textarea name="schedule" required maxlength="120000"></textarea></label><button class="btn" type="submit">Preview schedule</button></form><div id="schedule-preview"></div>' : '';
-  return `<section class="panel span12"><h2>USCI course schedule</h2>${form}${snapshot ? '<details open><summary>Saved schedule · '+esc(new Date(snapshot.saved).toLocaleDateString())+'</summary>'+scheduleTable(snapshot.courses)+'</details>' : ''}</section>`;
+  const verifiedSnap=model.verifiedSchoolSnapshot||model.verifiedSnapshot;
+  const form=model.user.role==='player' ? '<form data-form="schedule"><label class="field">Copy the Course Schedule table in USCI, including the column headings, and paste it here.<textarea name="schedule" required maxlength="120000"></textarea></label><label class="field">Optional proof attachment (portal screenshot or PDF)<input type="file" name="schedule_file" accept=".png,.jpg,.jpeg,.pdf"></label><button class="btn" type="submit">Preview schedule</button></form><div id="schedule-preview"></div>' : '';
+
+  let snapshotDetails = '';
+  if (snapshot) {
+    const vStatus = snapshot.verification_status || 'unverified_paste';
+    const statusLabel = vStatus === 'verified' ? 'Verified' : vStatus === 'evidence_attached' ? 'Evidence Attached' : vStatus === 'flagged' ? 'Flagged' : 'Unverified Paste';
+    const statusPillClass = vStatus === 'verified' || vStatus === 'evidence_attached' ? 'good' : vStatus === 'flagged' ? 'bad' : 'warn';
+    const scorePillClass = snapshot.proof_score >= 80 ? 'good' : snapshot.proof_score >= 50 ? 'warn' : 'bad';
+
+    const claimed = snapshot.summary || computeProgressSummary(snapshot.courses);
+    const verified = verifiedSnap?.summary || model.verifiedProgress;
+
+    const gmControls = model.user.role === 'master' ? `
+      <div class="row" style="margin-top:8px">
+        <button class="btn mint small" data-review-schedule="${snapshot.id}:verify">Verify snapshot</button>
+        <button class="btn danger small" data-review-schedule="${snapshot.id}:flag">Flag snapshot</button>
+      </div>
+    ` : '';
+
+    const reviewNotes = snapshot.review_notes ? `<p class="small muted">Review notes: ${esc(snapshot.review_notes)}</p>` : '';
+
+    snapshotDetails = `
+      <div class="panel" style="margin-top:12px">
+        <div class="row between">
+          <div>
+            <b>Schedule Status:</b> <span class="pill ${statusPillClass}">${esc(statusLabel)}</span>
+            <span class="pill ${scorePillClass}">Proof Score: ${snapshot.proof_score}/100</span>
+          </div>
+          <span class="muted small">Saved ${esc(new Date(snapshot.saved).toLocaleDateString())}</span>
+        </div>
+        <div class="record" style="margin-top:8px">
+          <div class="row between">
+            <div><b>Claimed Progress:</b> ${claimed ? `${claimed.earnedCredits} of ${claimed.totalCredits} credits (${claimed.percentComplete}%) · ${claimed.completedCourses} courses · GPA ${claimed.gpa ?? '—'}` : '—'}</div>
+            <div><b>Verified Progress:</b> ${verified ? `${verified.earnedCredits} credits · ${verified.completedCourses} courses · GPA ${verified.gpa ?? '—'}` : '<span class="muted">None verified yet</span>'}</div>
+          </div>
+        </div>
+        ${reviewNotes}
+        ${gmControls}
+        <details style="margin-top:8px"><summary>View course rows (${snapshot.courses.length})</summary>${scheduleTable(snapshot.courses)}</details>
+      </div>
+    `;
+  }
+
+  return `<section class="panel span12"><h2>USCI course schedule</h2>${form}${snapshotDetails}</section>`;
 }
-function previewSchedule(form) {
+async function previewSchedule(form) {
   const result=document.querySelector('#schedule-preview');
   result.replaceChildren();
   try {
-    const courses=parseSchedule(form.elements.schedule.value);
-    result.innerHTML=scheduleTable(courses)+'<button class="btn primary" type="button">Save this schedule</button>';
-    result.querySelector('button').onclick=()=>action('import/schedule',{courses});
-    form.elements.schedule.oninput=()=>result.replaceChildren();
+    const text = form.elements.schedule.value;
+    const courses = parseSchedule(text);
+    const fileInput = form.elements.schedule_file;
+    const file = fileInput?.files?.[0];
+    let fileBase64 = null;
+    if (file) {
+      if (file.size > 5 * 1024 * 1024) throw Error('File too large (5MB maximum)');
+      fileBase64 = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result).split(',')[1]);
+        reader.onerror = () => reject(Error('File read failed'));
+        reader.readAsDataURL(file);
+      });
+    }
+
+    let previewData;
+    try {
+      previewData = await api('import/schedule/preview', {
+        courses,
+        summary: courses.summary,
+        file: fileBase64,
+      });
+    } catch {
+      const check = checkScheduleIntegrity({
+        currentCourses: courses,
+        previousCourses: model.schoolSnapshot?.courses,
+        summary: courses.summary,
+        evidenceHash: fileBase64 ? 'attached' : null,
+      });
+      previewData = {
+        verification_status: check.verification_status,
+        proof_score: check.proof_score,
+        integrity_checks: check.integrity_checks,
+        summary: check.summary,
+      };
+    }
+
+    const checks = previewData.integrity_checks || {};
+    const passedList = (checks.passed || []).map(p => `<li>✓ ${esc(p)}</li>`).join('');
+    const warnList = (checks.warnings || []).map(w => `<li style="color:#d97706">⚠ ${esc(w)}</li>`).join('');
+    const failList = (checks.failures || []).map(f => `<li style="color:#dc2626">✗ ${esc(f)}</li>`).join('');
+
+    const vStatus = previewData.verification_status;
+    const statusLabel = vStatus === 'flagged' ? 'Flagged' : vStatus === 'evidence_attached' ? 'Evidence Attached' : 'Unverified Paste';
+    const statusPillClass = vStatus === 'flagged' ? 'bad' : vStatus === 'evidence_attached' ? 'good' : 'warn';
+
+    const checkHtml = `
+      <div class="panel" style="margin-top:12px">
+        <div class="row between">
+          <h3>Integrity & Proof Analysis</h3>
+          <div>
+            <span class="pill ${statusPillClass}">${esc(statusLabel)}</span>
+            <span class="pill ${previewData.proof_score >= 80 ? 'good' : previewData.proof_score >= 50 ? 'warn' : 'bad'}">Proof Score: ${previewData.proof_score}/100</span>
+          </div>
+        </div>
+        <p class="muted small">Summary: ${previewData.summary ? `${previewData.summary.earnedCredits} credits · ${previewData.summary.completedCourses} completed · GPA ${previewData.summary.gpa ?? '—'}` : '—'}</p>
+        <ul class="small" style="list-style:none;padding-left:0;margin:8px 0">
+          ${failList}
+          ${warnList}
+          ${passedList}
+        </ul>
+        <button class="btn primary" type="button" id="save-schedule-btn">Save this schedule</button>
+      </div>
+    `;
+
+    result.innerHTML = checkHtml + '<details><summary>Preview course table</summary>' + scheduleTable(courses) + '</details>';
+    result.querySelector('#save-schedule-btn').onclick = () => action('import/schedule', {
+      courses,
+      summary: courses.summary,
+      file: fileBase64,
+    });
+    form.elements.schedule.oninput = () => result.replaceChildren();
   } catch (ex) { notify(ex.message) }
 }
 function imports(){const p=model.player;if(!p)return '<div class="notice">Create a player first.</div>';return `<div class="notice warnNotice"><b>No live USCI connection yet.</b> Portal exports are staged as claims until school evidence is attached and inspected by the Game Master. Even accepted records mean manual review, not independent school authentication. Do not enter USCI passwords here.</div><div class="grid">${schoolSchedule()}<section class="panel span6"><h2>Import from CSV</h2><p class="muted small">Expected columns: <code>course_code,status,grade</code>. Unknown courses remain unmatched. No CSV record alone unlocks credits.</p><form data-form="csv"><label class="field">Paste a USCI-format CSV<textarea name="csv" placeholder="course_code,status,grade&#10;HS002,completed,91%"></textarea></label><button class="btn primary" type="submit">Preview and stage metadata</button></form><div id="csv-result"></div></section><section class="panel span6"><h2>Attach school evidence</h2><form data-form="evidence"><label class="field">Course<select name="course_id">${model.curriculum.map(c=>`<option value="${c.id}">${esc(c.code)} · ${esc(c.name)}</option>`).join('')}</select></label><div class="formgrid"><label class="field">Status<select name="status"><option value="completed">Completed</option><option value="in_progress">In progress</option></select></label><label class="field">Grade (optional)<input name="grade" maxlength="60"></label></div><label class="field">Original portal screenshot/export (PNG, JPG, PDF, max 5MB)<input type="file" name="file" accept=".png,.jpg,.jpeg,.pdf"></label><button class="btn primary" type="submit">Submit for review</button></form></section><section class="panel span12"><h2>Verification inbox</h2>${model.evidence.length?model.evidence.map(e=>`<div class="record row between"><div><b>${esc(e.course_id)}</b> <span class="pill ${e.state==='accepted'?'good':e.state==='rejected'?'bad':'warn'}">${esc(e.state)}</span><br><span class="muted small">${esc(e.status)} · ${esc(e.grade||'grade not provided')} · ${esc(e.source)} ${e.filename?'· Original file attached':'· Metadata only'}</span></div>${model.user.role==='master'&&e.state==='pending'?`<div class="row">${e.filename?`<a class="btn small" href="/api/evidence/${e.id}/file">Inspect proof</a>`:''}<button class="btn mint small" data-review="${e.id}:accept" ${e.status!=='completed'||!e.filename?'disabled':''}>Accept after inspection</button><button class="btn danger small" data-review="${e.id}:reject">Reject</button></div>`:''}</div>`).join(''):'<p class="muted">No imported progress yet. Her first portal evidence can go here.</p>'}</section></div>`}
@@ -550,7 +662,7 @@ if(b.dataset.introReplay!==undefined){introReplay=true;introPage=0;render();retu
 if(b.dataset.pickAvatar!==undefined){pickedAvatar=b.dataset.pickAvatar;render();return}
 if(b.dataset.avatarConfirm!==undefined){try{await api('profile',{name:model.player?.name||'Player',avatar:pickedAvatar});pickAvatar=false;model=await api('bootstrap');introPage=0;render()}catch(ex){notify(ex.message)}return}
 if(b.dataset.refreshUsers!==undefined){usersCache=null;loadUsers();return}if(b.dataset.accountStatus!==undefined){try{const result=await api('admin/status');const container=document.querySelector('#account-status');container.textContent=result.playerRegistered?'Registered: '+result.player.name+' ('+result.player.username+'). Intro: '+(result.player.onboardingComplete?'completed':'not completed')+'. Study activities: '+result.player.activityCount+'.':'No player account has been registered yet.'}catch(ex){notify(ex.message)}return}if(b.dataset.nav)return nav(b.dataset.nav);if(b.dataset.arcadeMode){arcadeMode=b.dataset.arcadeMode;render();return}if(b.dataset.hrSpin!==undefined)return hrSpin();if(b.dataset.hrBet!==undefined){hrBet=Number(b.dataset.hrBet);render();return}if(b.dataset.hrLines!==undefined){hrLines=Number(b.dataset.hrLines);render();return}if(b.dataset.spin!==undefined)return arcadeSpin();if(b.dataset.dig!==undefined)return arcadeDig(Number(b.dataset.dig));if(b.dataset.gamble)return arcadeGamble(b.dataset.gamble==='risk');if(b.dataset.buy)return arcadeBuy(b.dataset.buy);if(b.dataset.arcadeSound!==undefined){arcadeSound=!arcadeSound;try{localStorage.setItem('dq_arcade_sound',arcadeSound?'on':'off')}catch{};render();return}if(b.dataset.focusStart!==undefined)return startFocus();if(b.dataset.focusFinish!==undefined)return completeFocus();if(b.dataset.dailyClaim!==undefined)return action('daily/claim',{},r=>popup('Daily quest complete!',`<p>+${r.xp} XP</p>`,'star'));if(b.dataset.focusPreset!==undefined){focusPreset=b.dataset.focusPreset;render();return}if(b.dataset.world!==undefined){worldIndex=Number(b.dataset.world);selectedCourse=null;location.hash=worldIndex===-1?'':'world'+worldIndex;return render()}if(b.dataset.course){selectedCourse=b.dataset.course;return render()}if(b.dataset.module){const [course_id,index]=b.dataset.module.split(':');if(!confirm('Record independent practice for this module? Reviews unlock seven days after the last practice.'))return;return action('practice',{course_id,index:Number(index)},r=>popup(r.review?'Review complete!':'Module practiced!',`<p>+${r.xp} XP · +${r.coins} coins</p>`,r.review?'star':'scroll'))}
-if(b.dataset.reward){if(confirm('Redeem this reward? The Game Master will mark it delivered later.'))return action('redeem',{id:b.dataset.reward})}if(b.dataset.milestone){if(confirm('Award this verified milestone from the funded reserve?'))return action('milestone',{id:b.dataset.milestone})}if(b.dataset.fulfill)return action('fulfill',{id:b.dataset.fulfill});if(b.dataset.review){const [id,decision]=b.dataset.review.split(':');if(!confirm(decision==='accept'?'Confirm you personally inspected the original USCI portal evidence and it shows completed?':'Reject this record?'))return;return action('evidence/review',{id,decision})}
+if(b.dataset.reward){if(confirm('Redeem this reward? The Game Master will mark it delivered later.'))return action('redeem',{id:b.dataset.reward})}if(b.dataset.milestone){if(confirm('Award this verified milestone from the funded reserve?'))return action('milestone',{id:b.dataset.milestone})}if(b.dataset.fulfill)return action('fulfill',{id:b.dataset.fulfill});if(b.dataset.review){const [id,decision]=b.dataset.review.split(':');if(!confirm(decision==='accept'?'Confirm you personally inspected the original USCI portal evidence and it shows completed?':'Reject this record?'))return;return action('evidence/review',{id,decision})}if(b.dataset.reviewSchedule){const [id,decision]=b.dataset.reviewSchedule.split(':');if(!confirm(decision==='verify'?'Confirm verifying this USCI course schedule snapshot?':'Flag this USCI schedule snapshot?'))return;return action('import/schedule/review',{id,decision})}
 if(b.dataset.action==='focus'){const preset=FOCUS_PRESETS[focusPreset]||FOCUS_PRESETS.classic;if(confirm(`Confirm a completed ${preset.minutes}-minute study session?`))return action('focus',{preset:focusPreset},r=>popup('Quest complete!',`<p>+${r.xp} XP · +${r.coins} coins earned.</p>`,'quests'))}if(b.dataset.action==='weekly')return action('weekly',{},r=>popup('Mystery vault opened!',`<p>${esc(r.prize)} · +${r.xp} XP</p>`,'star'));if(b.dataset.action==='fund'){if(confirm('Record this week’s $25 budget allocation?'))return action('fund',{})}if(b.dataset.action==='invite'){try{const r=await api('invite',{});document.querySelector('#invite-result').innerHTML=`<div class="notice"><div class="tiny">Share this single-use code privately (expires in 72 hours):</div><p class="code">${esc(r.invite)}</p><button class="btn small" data-copy="${esc(r.invite)}">Copy invitation</button></div>`}catch(e){notify(e.message)}}if(b.dataset.copy){navigator.clipboard?.writeText(b.dataset.copy).then(()=>notify('Copied')).catch(()=>notify('Copy manually'))}if(b.dataset.action==='logout'){await action('logout',{});screen='dashboard';model=await api('bootstrap');render()}});
 let treasureHold;
 function birthdayWishPanel(){
