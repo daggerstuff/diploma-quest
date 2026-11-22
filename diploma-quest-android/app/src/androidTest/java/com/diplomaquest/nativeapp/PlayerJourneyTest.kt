@@ -13,6 +13,7 @@ import okhttp3.tls.HeldCertificate
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -63,6 +64,7 @@ class PlayerJourneyTest {
         var coins = 20
         var practiced = false
         var focusClaims = 0
+        var focusCancels = 0
         var birthdayClaims = 0
         var birthdayWish = ""
         server.dispatcher =
@@ -93,6 +95,17 @@ class PlayerJourneyTest {
 
                         "/api/focus" -> {
                             focusClaims++
+                        }
+
+                        "/api/focus/cancel" -> {
+                            val token = JSONObject(request.body.readUtf8()).optString("sessionId")
+                            if (token != "ui-focus-session") {
+                                return MockResponse()
+                                    .setResponseCode(409)
+                                    .setHeader("Content-Type", "application/json")
+                                    .setBody(JSONObject().put("error", "That focus session is not active - start a new one").toString())
+                            }
+                            focusCancels++
                         }
 
                         "/api/birthday/present" -> {
@@ -335,7 +348,17 @@ class PlayerJourneyTest {
             scrollToText("Reset")
             ui.onNodeWithText("Reset").assertIsDisplayed().performClick()
             scrollToText("Start 25m focus")
+            // Reset releases the server session asynchronously; wait for working to clear.
+            ui.waitUntil(15_000) {
+                ui
+                    .onAllNodesWithTag("start_focus_button")
+                    .fetchSemanticsNodes()
+                    .singleOrNull()
+                    ?.config
+                    ?.contains(androidx.compose.ui.semantics.SemanticsProperties.Disabled) == false
+            }
             ui.onNodeWithText("Start 25m focus").assertIsDisplayed().assertIsEnabled()
+            assertTrue("Reset must release the server focus session", focusCancels > 0)
             ui.onNodeWithText("Rewards", useUnmergedTree = true).performClick()
             scrollToText("28 coins available")
             waitText("28 coins available")

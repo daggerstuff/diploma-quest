@@ -214,7 +214,13 @@ class CasinoJourneyTest {
         var activity: ActivityScenario<MainActivity>? = null
 
         fun waitText(text: String) {
-            ui.waitUntil(15_000) { ui.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
+            try {
+                ui.waitUntil(20_000) { ui.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
+            } catch (failure: Throwable) {
+                println("CASINO_STATE calm=$calm waitingFor=$text")
+                runCatching { println(ui.onRoot(useUnmergedTree = true).printToString()) }
+                throw failure
+            }
         }
 
         fun spin(turn: Int) {
@@ -347,7 +353,20 @@ class CasinoJourneyTest {
                 }
             }
             waitText("RAID COMPLETE · +2 coins on the final dig")
-            ui.waitUntil(10_000) { ui.onAllNodesWithText("SPIN!").fetchSemanticsNodes().isNotEmpty() }
+            try {
+                ui.waitUntil(20_000) {
+                    ui
+                        .onAllNodesWithText("SPIN!")
+                        .fetchSemanticsNodes()
+                        .singleOrNull()
+                        ?.config
+                        ?.contains(androidx.compose.ui.semantics.SemanticsProperties.Disabled) == false
+                }
+            } catch (failure: Throwable) {
+                println("CASINO_STATE postRaid calm=$calm")
+                runCatching { println(ui.onRoot(useUnmergedTree = true).printToString()) }
+                throw failure
+            }
             ui.onNodeWithText("SPIN!").assertIsEnabled()
             ui.onNodeWithText("32 COINS  ·  1/3 SHIELDS").assertExists()
             if (calm) {
