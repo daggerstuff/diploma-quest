@@ -44,6 +44,7 @@ internal class ArcadePresentation(
     val activeRaid get() = raid?.settled == false
 
     fun spin() {
+        android.util.Log.e("CASINO_SPIN", "tap busy=" + busy + " raid=" + activeRaid + " working=" + vm.working + " err=" + vm.error)
         if (busy || activeRaid) return
         if (vm.working) {
             deferredSpin = true
@@ -64,6 +65,7 @@ internal class ArcadePresentation(
     }
 
     fun resumeDeferredSpin() {
+        android.util.Log.e("CASINO_SPIN", "resume deferred=" + deferredSpin + " working=" + vm.working)
         if (deferredSpin) spin()
     }
 

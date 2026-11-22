@@ -453,6 +453,7 @@ class QuestViewModel(
 
     fun spinSlots() {
         viewModelScope.launch {
+            android.util.Log.e("CASINO_SPIN", "spinSlots start working=" + working)
             if (working) return@launch
             working = true
             error = ""
