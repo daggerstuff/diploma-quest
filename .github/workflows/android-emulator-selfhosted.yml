@@ -64,7 +64,9 @@ jobs:
           # A dedicated AVD and port per run keeps concurrent emulators on this
           # host from stealing or killing each other's device.
           AVD="dq-ci-$GITHUB_RUN_ID"
-          PORT=$((5554 + (GITHUB_RUN_ID % 60) * 2))
+          # adb only scans 5555-5586, so keep the console port inside that window;
+          # the AVD is per run, so two slots cannot collide.
+          PORT=$((5554 + (GITHUB_RUN_ID % 16) * 2))
           # GITHUB_ENV only affects later steps, so this step uses PORT directly.
           export ANDROID_SERIAL="emulator-$PORT"
           {
@@ -72,12 +74,31 @@ jobs:
             echo "EMU_PORT=$PORT"
             echo "ANDROID_SERIAL=emulator-$PORT"
           } >> "$GITHUB_ENV"
+          AVD_CONFIG="$HOME/.android/avd/$AVD.avd/config.ini"
           if ! avdmanager list avd -c | grep -qx "$AVD"; then
             echo no | avdmanager create avd -n "$AVD" -k 'system-images;android-35;google_apis;x86_64' -d pixel_6 --force
-            sed -i 's/disk.dataPartition.size=.*/disk.dataPartition.size=4096M/' "$HOME/.android/avd/$AVD.avd/config.ini" || true
-            sed -i 's/hw.ramSize=.*/hw.ramSize=3072M/' "$HOME/.android/avd/$AVD.avd/config.ini" || true
-            sed -i 's/vm.heapSize=.*/vm.heapSize=512M/' "$HOME/.android/avd/$AVD.avd/config.ini" || true
           fi
+          # config.ini separates key and value with spaces, so a `key=.*` pattern
+          # never matched and these overrides silently kept the profile defaults.
+          set_avd() {
+            sed -i "s#^$1 *=.*#$1 = $2#" "$AVD_CONFIG"
+            grep -qx "$1 = $2" "$AVD_CONFIG" || {
+              echo "::error::The AVD config rejected $1 = $2"
+              exit 1
+            }
+          }
+          set_avd disk.dataPartition.size 4096M
+          set_avd hw.ramSize 3072M
+          set_avd vm.heapSize 512M
+          # SwiftShader fills every pixel on the host CPU, and the test JVM shares
+          # these four vCPUs. 720x1600 at 280 dpi is the pixel_6 viewport in dp
+          # (411x914) at 1.2 Mpx instead of 2.6 Mpx: identical layout, roughly half
+          # the fill cost. This runner measured a 150 ms median frame with 99%
+          # janky frames at 1080x2400, which is what pushed the Compose waits past
+          # their timeouts.
+          set_avd hw.lcd.width 720
+          set_avd hw.lcd.height 1600
+          set_avd hw.lcd.density 280
           nohup emulator -avd "$AVD" -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -no-metrics -cores 2 -port "$PORT" > "$RUNNER_TEMP/emulator.log" 2>&1 &
           echo $! > "$RUNNER_TEMP/emulator.pid"
           timeout 300 adb -s "emulator-$PORT" wait-for-device || {
@@ -85,6 +106,17 @@ jobs:
             exit 1
           }
           timeout 900 bash -c "until [ \"\$(adb -s emulator-$PORT shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')\" = \"1\" ]; do sleep 5; done"
+          geometry=$(adb -s "emulator-$PORT" shell wm size | tr -d '\r')
+          density=$(adb -s "emulator-$PORT" shell wm density | tr -d '\r')
+          echo "$geometry" "$density"
+          case "$geometry" in
+            *720x1600*) ;;
+            *) echo "::error::The emulator booted at $geometry instead of 720x1600"; exit 1 ;;
+          esac
+          case "$density" in
+            *280*) ;;
+            *) echo "::error::The emulator booted at $density instead of density 280"; exit 1 ;;
+          esac
           adb devices
 
       - name: Run instrumentation tests
