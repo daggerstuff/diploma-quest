@@ -142,9 +142,12 @@ private val pixelShape = RoundedCornerShape(4.dp)
                 OutlinedButton(enabled = !vm.working && !game.busy && arcadeCoins >= 30, onClick = { vm.buyArcade("shield") }, shape = pixelShape, modifier = Modifier.weight(1f)) { Text("+1 shield · 30 arcade") }
             }
             BoxWithConstraints(
-            Modifier.weight(1f).fillMaxWidth()
+                Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
             ) {
-                val stageHeight = (maxHeight * .42f).coerceIn(148.dp, 270.dp)
+                val stageMaxHeight = maxHeight
+                val stageHeight = (stageMaxHeight * .42f).coerceIn(148.dp, 270.dp)
                 Column(
                     Modifier
                         .widthIn(max = 720.dp)
@@ -158,8 +161,7 @@ private val pixelShape = RoundedCornerShape(4.dp)
                             .onGloballyPositioned {
                                 viewportTop = it.positionInWindow().y
                                 viewportBottom = viewportTop + it.size.height
-                            }
-                            .verticalScroll(scroll),
+                            }.verticalScroll(scroll),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Box {
@@ -327,7 +329,7 @@ private val pixelShape = RoundedCornerShape(4.dp)
                         Column(
                             Modifier
                                 .padding(12.dp)
-                                .heightIn(max = maxHeight * .72f)
+                                .heightIn(max = stageMaxHeight * .72f)
                                 .verticalScroll(rememberScrollState()),
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
