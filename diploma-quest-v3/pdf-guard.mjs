@@ -140,14 +140,15 @@ function imageInflateLimit(dict){
   return expected+65536;
 }
 
-// PDF LZWDecode: MSB-first codes, 9-12 bit widths growing one code early (EarlyChange=1),
-// clear=256, eod=257. Mirrors the pdf.js decoder so inspected bytes match what viewers see.
-function decodeLZW(input,limit){
+// PDF LZWDecode: MSB-first codes, 9-12 bit widths, clear=256, eod=257. EarlyChange=1 grows the
+// width one code sooner than the table needs; /EarlyChange 0 postpones it. `complete` reports
+// whether the end-of-data code was reached, so a truncated stream is not mistaken for a full one.
+function decodeLZW(input,limit,early=1){
   const values=new Uint8Array(4096),prevCodes=new Uint16Array(4096),lengths=new Uint16Array(4096).fill(1,0,256);
   for(let i=0;i<256;i++)values[i]=i;
   const sequence=new Uint8Array(4096);
   const out=[];
-  let codeLength=9,nextCode=258,prevCode=-1,seqLength=0,cached=0,cachedBits=0,at=0;
+  let codeLength=9,nextCode=258,prevCode=-1,seqLength=0,cached=0,cachedBits=0,at=0,complete=false;
   const readBits=n=>{
     while(cachedBits<n){
       if(at>=input.length)return null;
@@ -160,26 +161,85 @@ function decodeLZW(input,limit){
     const code=readBits(codeLength);
     if(code===null)break;
     if(code===256){codeLength=9;nextCode=258;prevCode=-1;seqLength=0;continue}
-    if(code===257)break;
+    if(code===257){complete=true;break}
     const hasPrev=seqLength>0;
     if(code<256){sequence[0]=code;seqLength=1}
     else if(code<nextCode){
       seqLength=lengths[code];
       for(let j=seqLength-1,q=code;j>=0;j--){sequence[j]=values[q];q=prevCodes[q]}
     }else if(code===nextCode&&hasPrev&&seqLength<4096){sequence[seqLength++]=sequence[0]}
-    else return null;
+    else return {out:null,complete:false};
     if(hasPrev&&nextCode<4096){
       prevCodes[nextCode]=prevCode;
       lengths[nextCode]=lengths[prevCode]+1;
       values[nextCode]=sequence[0];
       nextCode++;
-      if(nextCode+1===(1<<codeLength)&&codeLength<12)codeLength++;
+      if(nextCode+early===(1<<codeLength)&&codeLength<12)codeLength++;
     }
     prevCode=code;
     if(out.length+seqLength>limit)throw tooComplex('inflate');
     for(let j=0;j<seqLength;j++)out.push(sequence[j]);
   }
-  return Buffer.from(out);
+  return {out:Buffer.from(out),complete};
+}
+
+// /DecodeParms changes what the decoded bytes mean: /Predictor filters them and /EarlyChange
+// shifts LZW code widths. Values live in a nested dict, so they are read by name at any depth.
+function streamParms(dict){
+  const number=key=>{
+    const at=findNameAny(dict,key);
+    if(at<0)return null;
+    const match=/^\+?(\d+)/.exec(dict.slice(skipGap(dict,at)));
+    return match?Number(match[1]):null;
+  };
+  return {
+    predictor:number('predictor')||0,
+    colors:number('colors')||1,
+    bits:number('bitspercomponent')||8,
+    columns:number('columns')||1,
+    early:number('earlychange')===0?0:1
+  };
+}
+
+function paethPredictor(left,up,upLeft){
+  const p=left+up-upLeft,pa=Math.abs(p-left),pb=Math.abs(p-up),pc=Math.abs(p-upLeft);
+  return pa<=pb&&pa<=pc?left:pb<=pc?up:upLeft;
+}
+
+// Reverse the PNG (10-15) and TIFF (2) predictors so the scanner sees the bytes a viewer
+// resolves, not the differenced encoding. An unreadable predictor is refused, never guessed.
+function reversePredictor(buffer,parms){
+  const {predictor,colors,bits,columns}=parms;
+  const bpp=Math.max(1,Math.ceil(colors*bits/8));
+  const rowBytes=Math.ceil(colors*bits*columns/8);
+  if(rowBytes<=0)throw tooComplex('predictor');
+  if(predictor===2){
+    if(buffer.length%rowBytes!==0)throw tooComplex('predictor');
+    const out=Buffer.from(buffer);
+    for(let row=0;row<out.length;row+=rowBytes){
+      for(let i=bpp;i<rowBytes;i++)out[row+i]=(out[row+i]+out[row+i-bpp])&255;
+    }
+    return out;
+  }
+  const stride=rowBytes+1;
+  if(predictor<10||predictor>15||buffer.length%stride!==0)throw tooComplex('predictor');
+  const rows=buffer.length/stride,out=Buffer.alloc(rows*rowBytes),prior=Buffer.alloc(rowBytes);
+  for(let r=0;r<rows;r++){
+    const type=buffer[r*stride],src=r*stride+1,dst=r*rowBytes;
+    for(let i=0;i<rowBytes;i++){
+      const raw=buffer[src+i],left=i>=bpp?out[dst+i-bpp]:0,up=prior[i],upLeft=i>=bpp?prior[i-bpp]:0;
+      let value;
+      if(type===0)value=raw;
+      else if(type===1)value=raw+left;
+      else if(type===2)value=raw+up;
+      else if(type===3)value=raw+((left+up)>>1);
+      else if(type===4)value=raw+paethPredictor(left,up,upLeft);
+      else throw tooComplex('predictor');
+      out[dst+i]=value&255;
+    }
+    out.copy(prior,0,dst,dst+rowBytes);
+  }
+  return out;
 }
 
 function decodeStream(raw,dict,budget){
@@ -210,18 +270,30 @@ function decodeStream(raw,dict,budget){
     return {decoded:buffer.toString('latin1'),undecodable:false};
   }
   if(filter==='lzwdecode'){
-    const allowance=Math.min(PDF_MAX_STREAM_INFLATE,budget.left);
+    const parms=streamParms(dict);
+    const imageLimit=imageInflateLimit(dict);
+    const allowance=Math.min(imageLimit??PDF_MAX_STREAM_INFLATE,budget.left);
     if(allowance<=0)throw tooComplex('inflate');
-    const buffer=decodeLZW(input,allowance);
-    if(buffer==null)return {decoded:null,undecodable:true};
-    budget.left-=buffer.length;
+    const decoded=decodeLZW(input,allowance,parms.early);
+    if(decoded.out==null)return {decoded:null,undecodable:true};
+    // A stream that ends before its eod code is truncated. Its decoded prefix is still scanned
+    // for content streams, but an object stream must never be trusted half-read.
+    if(!decoded.complete&&dictName(dict,'type')==='objstm')return {decoded:null,undecodable:true};
+    const buffer=parms.predictor>1?reversePredictor(decoded.out,parms):decoded.out;
+    budget.left-=buffer.length;if(budget.left<0)throw tooComplex('inflate');
     return {decoded:buffer.toString('latin1'),undecodable:false};
   }
   if(filter!=='flatedecode')return {decoded:null,undecodable:true};
   const imageLimit=imageInflateLimit(dict);
   const allowance=Math.min(imageLimit??PDF_MAX_STREAM_INFLATE,budget.left);
   if(allowance<=0)throw tooComplex('inflate');
-  try{const out=zlib.inflateSync(input,{maxOutputLength:allowance});budget.left-=out.length;return {decoded:out.toString('latin1'),undecodable:false}}
+  try{
+    const out=zlib.inflateSync(input,{maxOutputLength:allowance});
+    const parms=streamParms(dict);
+    const buffer=parms.predictor>1?reversePredictor(out,parms):out;
+    budget.left-=buffer.length;if(budget.left<0)throw tooComplex('inflate');
+    return {decoded:buffer.toString('latin1'),undecodable:false};
+  }
   catch(error){if(error&&(error.code==='ERR_BUFFER_TOO_LARGE'||/larger than/.test(error.message||'')))throw tooComplex('inflate');throw Object.assign(new Error('truncated stream'),{code:'PDF_DAMAGED'})}
 }
 

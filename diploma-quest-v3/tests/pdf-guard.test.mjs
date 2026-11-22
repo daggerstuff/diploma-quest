@@ -233,6 +233,118 @@ test('LZW decoding survives clear codes and 12-bit table growth',()=>{
   assert.ok(verdict.ok||verdict.reason==='damaged'||verdict.reason==='too-complex');
 });
 
+// EarlyChange=0 postpones the width increase by one code, so the same bytes decode differently.
+function lzwEncodeEarly0(text){
+  const data=[...Buffer.from(text,'latin1')];
+  const CLEAR=256,EOD=257;
+  let dict=new Map(),next=258;
+  for(let i=0;i<256;i++)dict.set(String.fromCharCode(i),i);
+  const codes=[];
+  let dataCount=0;
+  const widthAt=()=>{const table=258+Math.max(0,dataCount-1);return table>=2048?12:table>=1024?11:table>=512?10:9};
+  const emit=code=>{codes.push([code,widthAt()]);if(code===CLEAR)dataCount=0;else if(code!==EOD)dataCount++};
+  const reset=()=>{dict=new Map();for(let i=0;i<256;i++)dict.set(String.fromCharCode(i),i);next=258};
+  emit(CLEAR);reset();
+  let w='';
+  for(const byte of data){
+    const c=String.fromCharCode(byte),wc=w+c;
+    if(dict.has(wc)){w=wc;continue}
+    if(w)emit(dict.get(w));
+    dict.set(wc,next++);
+    if(next===4096){emit(CLEAR);reset()}
+    w=c;
+  }
+  if(w)emit(dict.get(w));
+  emit(EOD);
+  const bytes=[];let buffer=0,bits=0;
+  for(const [code,width] of codes){
+    buffer=(buffer<<width)|code;bits+=width;
+    while(bits>=8){bits-=8;bytes.push((buffer>>bits)&255);buffer&=(1<<bits)-1}
+  }
+  if(bits)bytes.push((buffer<<(8-bits))&255);
+  return Buffer.from(bytes);
+}
+
+// PNG Up predictor (12): every row is prefixed with filter type 2 and holds raw minus the row above.
+function pngPredictUp(text,columns){
+  const bytes=Buffer.from(text,'latin1');
+  const rows=Math.ceil(bytes.length/columns)||1;
+  const padded=Buffer.alloc(rows*columns,32);
+  bytes.copy(padded);
+  const out=[];
+  const prior=Buffer.alloc(columns);
+  for(let row=0;row<rows;row++){
+    out.push(2);
+    for(let column=0;column<columns;column++)out.push((padded[row*columns+column]-prior[column])&255);
+    padded.copy(prior,0,row*columns,(row+1)*columns);
+  }
+  return Buffer.from(out);
+}
+
+// Codes for a run of one repeated byte: greedy LZW emits byte, then 258, 259, ... with run
+// lengths 1, 2, 3, ..., so a multi-megabyte image fixture needs a few thousand codes.
+function lzwRepeat(byte,count){
+  const codes=[];
+  let dataCount=0;
+  const widthAt=()=>{const table=258+Math.max(0,dataCount-1);return table>=2047?12:table>=1023?11:table>=511?10:9};
+  const emit=code=>{codes.push([code,widthAt()]);if(code!==256&&code!==257)dataCount++};
+  emit(256);
+  let total=0,run=1;
+  while(total<count){
+    emit(run===1?byte:258+(run-2));
+    total+=run;
+    run++;
+  }
+  emit(257);
+  const bytes=[];let buffer=0,bits=0;
+  for(const [code,width] of codes){
+    buffer=(buffer<<width)|code;bits+=width;
+    while(bits>=8){bits-=8;bytes.push((buffer>>bits)&255);buffer&=(1<<bits)-1}
+  }
+  if(bits)bytes.push((buffer<<(8-bits))&255);
+  return Buffer.from(bytes);
+}
+
+test('an LZW raster image may decode past the generic stream cap',()=>{
+  const width=2048,height=2049;
+  const image=streamObject(4,`/Type /XObject /Subtype /Image /Width ${width} /Height ${height} /BitsPerComponent 8 /ColorSpace /DeviceGray /Filter /LZWDecode`,lzwRepeat(65,width*height).toString('latin1'));
+  assert.deepEqual(pdfVerdict(pdf([catalog,pages,page,image])),{ok:true});
+});
+
+test('a truncated LZW object stream is rejected instead of half-read',()=>{
+  const packed='1 0 << /OpenAction << /S /JavaScript /JS (app.alert(1)) >> >>';
+  const payload=lzwEncode(packed).toString('latin1');
+  const object=streamObject(4,'/Type /ObjStm /N 1 /First 0 /Filter /LZWDecode',payload.slice(0,Math.max(1,payload.length-4)));
+  assert.equal(pdfVerdict(pdf([catalog,pages,page,object])).reason,'too-complex');
+});
+
+test('a predictor-encoded LZW object stream is reversed before scanning',()=>{
+  const packed='1 0 << /OpenAction << /S /JavaScript /JS (app.alert(1)) >> >>';
+  const object=streamObject(4,'/Type /ObjStm /N 1 /First 0 /Filter /LZWDecode /DecodeParms << /Predictor 12 /Columns 16 >>',lzwEncode(pngPredictUp(packed,16).toString('latin1')).toString('latin1'));
+  assert.equal(pdfVerdict(pdf([catalog,pages,page,object])).reason,'active-content');
+  const benign='1 0 << /Type /XObject /Subtype /Form >>';
+  const form=streamObject(4,'/Filter /LZWDecode /DecodeParms << /Predictor 12 /Columns 16 >>',lzwEncode(pngPredictUp(benign,16).toString('latin1')).toString('latin1'));
+  assert.deepEqual(pdfVerdict(pdf([catalog,pages,page,form])),{ok:true});
+});
+
+test('an LZW stream that declares EarlyChange 0 decodes the bytes a viewer reads',()=>{
+  const filler='BT /F1 12 Tf (abcdefghij) Tj ET '.repeat(300);
+  const hostile=streamObject(4,'/Filter /LZWDecode /DecodeParms << /EarlyChange 0 >>',lzwEncodeEarly0(filler+'BT /Launch /F (payload) Tj ET').toString('latin1'));
+  assert.equal(pdfVerdict(pdf([catalog,pages,page,hostile])).reason,'active-content');
+});
+
+test('12-bit LZW codes are decoded rather than raw-scanned',()=>{
+  const alphabet='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 ';
+  let seed=7,noise='';
+  for(let i=0;i<12000;i++){seed=(seed*1103515245+12345)&0x7fffffff;noise+=alphabet[seed%alphabet.length]}
+  const encoded=lzwEncode(noise+' /Launch /F (payload)');
+  assert.equal(encoded.toString('latin1').includes('/Launch'),false);
+  const hostile=streamObject(4,'/Filter /LZWDecode',encoded.toString('latin1'));
+  assert.equal(pdfVerdict(pdf([catalog,pages,page,hostile])).reason,'active-content');
+  const benign=streamObject(4,'/Filter /LZWDecode',lzwEncode(noise+' BT (hello) Tj ET').toString('latin1'));
+  assert.deepEqual(pdfVerdict(pdf([catalog,pages,page,benign])),{ok:true});
+});
+
 test('image samples do not trip the bare AA name, but actions still do',()=>{
   const pixels=Buffer.from([47,65,65,10]);
   const payload=flate(pixels.toString('latin1')).toString('latin1');
