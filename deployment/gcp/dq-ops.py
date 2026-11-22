@@ -198,7 +198,10 @@ def public_probe(path, deadline):
         if remaining <= 0:
             return False, detail
         budget = min(20, max(1, math.ceil(remaining)))
-        rc, o, err = sh("curl -fsS --max-time " + str(budget) +
+        # The APK route answers with a binary body: discarding it keeps that download out
+        # of the text-mode subprocess. -L follows a redirect, so a redirect that leads
+        # nowhere fails here instead of being counted as a served route.
+        rc, o, err = sh("curl -fsSL -o /dev/null --max-time " + str(budget) +
                         " --resolve quest.pixelthis.app:443:127.0.0.1 "
                         "https://quest.pixelthis.app" + path, timeout=60)
         if rc == 0:

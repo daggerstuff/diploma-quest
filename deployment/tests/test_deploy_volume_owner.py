@@ -390,6 +390,8 @@ def test_public_probe_retries_until_the_route_answers(monkeypatch):
     assert ok is True and detail == ""
     assert len(calls) == 2
     assert "https://quest.pixelthis.app/api/bootstrap" in calls[0]
+    assert "-o /dev/null" in calls[0]
+    assert "-fsSL" in calls[0]
 
 
 def test_public_probe_reports_the_last_error_at_the_deadline(monkeypatch):
