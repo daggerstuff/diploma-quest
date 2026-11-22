@@ -42,6 +42,10 @@ class PlayerJourneyTest {
                 .AutoCloseInputStream(
                     InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand("settings put system font_scale $value")
                 ).use { it.readBytes() }
+            // The framework applies a settings write asynchronously. Launching before this process
+            // sees the new scale lets the activity start with the previous configuration and the
+            // run then fails on a wait that can never be satisfied.
+            ui.waitUntil(15_000) { kotlin.math.abs(context.resources.configuration.fontScale - value) < 0.05f }
         }
         val originalTls = HttpsURLConnection.getDefaultSSLSocketFactory()
         val cert =

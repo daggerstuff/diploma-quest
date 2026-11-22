@@ -61,6 +61,9 @@ class CasinoJourneyTest {
             android.os.ParcelFileDescriptor
                 .AutoCloseInputStream(InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand("settings put system font_scale $value"))
                 .use { it.readBytes() }
+            // A settings write reaches this process asynchronously; launching first lets the
+            // activity start at the previous scale and the profile wait can never be satisfied.
+            ui.waitUntil(15_000) { kotlin.math.abs(context.resources.configuration.fontScale - value) < 0.05f }
         }
 
         fun animator(value: Float) {
