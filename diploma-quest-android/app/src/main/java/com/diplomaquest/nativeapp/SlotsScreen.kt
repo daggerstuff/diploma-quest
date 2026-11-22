@@ -121,13 +121,15 @@ private val pixelShape = RoundedCornerShape(4.dp)
     val window = LocalWindowInfo.current.containerSize
     val compact = density.fontScale >= 1.5f || window.height < with(density) { 520.dp.roundToPx() }
     val wide = window.width >= with(density) { 600.dp.roundToPx() }
+    // Keep the stage area reachable on short screens: cap the header against the actual window height.
+    val headerCap = with(density) { minOf(220.dp, (window.height * 0.35f).toDp()) }
     val allowance = "Jackpot allowance: ${casino.optInt("room")} / ${casino.optInt("roomCap", 60)} coins this week. Study rewards are separate."
     val refill = "${casino.optInt("spins")}/${casino.optInt("spinsCap", 50)} SPINS · ${if (nextIn > 0) "+1 in %d:%02d".format(nextIn / 60, nextIn % 60) else "Ready"}"
     Surface(color = ArcadePalette.ink, contentColor = ArcadePalette.parchment) {
         Column(Modifier.fillMaxSize()) {
             Column(
                 Modifier
-                    .heightIn(max = 220.dp)
+                    .heightIn(max = headerCap)
                     .verticalScroll(rememberScrollState())
             ) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
