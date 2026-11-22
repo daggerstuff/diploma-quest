@@ -172,7 +172,9 @@ def _patched(monkeypatch, tmp_path, fail_restart=False, fail_wait=False):
             path = command[-1].split("https://quest.pixelthis.app", 1)[1].split(" ", 1)[0]
             kinds = {"/api/bootstrap": "application/json", "/": "text/html"}
             kind = kinds.get(path, "application/vnd.android.package-archive")
-            return 0, "200 " + kind + " https://quest.pixelthis.app" + path, ""
+            if path in kinds:
+                kind += "; charset=utf-8"
+            return 0, "200\n" + kind + "\nhttps://quest.pixelthis.app" + path, ""
         return 0, "", ""
 
     monkeypatch.setitem(module_globals, "run", host_run)
@@ -385,12 +387,13 @@ def test_public_probe_retries_until_the_route_answers(monkeypatch):
 
     def fake_sh(command, cwd=None, timeout=180):
         calls.append(command)
-        return (0 if len(calls) > 1 else 7), "200 application/json https://quest.pixelthis.app/api/bootstrap", "connection refused"
+        return (0 if len(calls) > 1 else 7), "200\napplication/json; charset=utf-8\nhttps://quest.pixelthis.app/api/bootstrap", "connection refused"
 
     monkeypatch.setitem(probe.__globals__, "sh", fake_sh)
     monkeypatch.setitem(probe.__globals__, "time", clock)
 
-    ok, detail = probe("/api/bootstrap", ("application/json",), clock.time() + 30)
+    ok, detail, evidence = probe("/api/bootstrap", ("application/json",), clock.time() + 30)
+    assert evidence == {"status": 200, "content_type": "application/json; charset=utf-8", "url": "https://quest.pixelthis.app/api/bootstrap"}
 
     assert ok is True and detail == ""
     assert len(calls) == 2
@@ -406,7 +409,7 @@ def test_public_probe_reports_the_last_error_at_the_deadline(monkeypatch):
     monkeypatch.setitem(probe.__globals__, "sh", lambda command, cwd=None, timeout=180: (7, "", "route broken"))
     monkeypatch.setitem(probe.__globals__, "time", clock)
 
-    ok, detail = probe("/", ("text/html",), clock.time() + 5)
+    ok, detail, _ = probe("/", ("text/html",), clock.time() + 5)
 
     assert ok is False
     assert detail == "route broken"
@@ -417,10 +420,10 @@ def test_public_probe_rejects_a_wrong_content_type(monkeypatch):
     probe = _module()["public_probe"]
     clock = _Clock()
 
-    monkeypatch.setitem(probe.__globals__, "sh", lambda command, cwd=None, timeout=180: (0, "200 text/html https://quest.pixelthis.app/apk/diploma-quest-latest.apk", ""))
+    monkeypatch.setitem(probe.__globals__, "sh", lambda command, cwd=None, timeout=180: (0, "200\ntext/html; charset=utf-8\nhttps://quest.pixelthis.app/apk/diploma-quest-latest.apk", ""))
     monkeypatch.setitem(probe.__globals__, "time", clock)
 
-    ok, detail = probe("/apk/diploma-quest-latest.apk", ("application/vnd.android.package-archive",), clock.time() + 3)
+    ok, detail, _ = probe("/apk/diploma-quest-latest.apk", ("application/vnd.android.package-archive",), clock.time() + 3)
 
     assert ok is False
     assert "text/html" in detail
@@ -430,10 +433,27 @@ def test_public_probe_rejects_a_redirect_off_origin(monkeypatch):
     probe = _module()["public_probe"]
     clock = _Clock()
 
-    monkeypatch.setitem(probe.__globals__, "sh", lambda command, cwd=None, timeout=180: (0, "200 application/json https://elsewhere.example/api/bootstrap", ""))
+    monkeypatch.setitem(probe.__globals__, "sh", lambda command, cwd=None, timeout=180: (0, "200\napplication/json\nhttps://elsewhere.example/api/bootstrap", ""))
     monkeypatch.setitem(probe.__globals__, "time", clock)
 
-    ok, detail = probe("/api/bootstrap", ("application/json",), clock.time() + 3)
+    ok, detail, _ = probe("/api/bootstrap", ("application/json",), clock.time() + 3)
 
     assert ok is False
     assert "elsewhere.example" in detail
+
+
+def test_deploy_reports_the_validated_public_routes(monkeypatch, tmp_path, capsys):
+    module, sha, _ = _patched(monkeypatch, tmp_path)
+    mount = "/var/lib/docker/volumes/deployment_quest-data/_data"
+    monkeypatch.setitem(module["main"].__globals__, "restore_volume_owner", lambda: mount)
+
+    with pytest.raises(SystemExit) as finished:
+        module["do_deploy"](sha)
+
+    assert finished.value.code == 0
+    payload = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
+    assert payload["volume_mount"] == mount
+    assert payload["volume_owner"] == "root:root"
+    assert payload["public_routes"]["/api/bootstrap"]["status"] == 200
+    assert payload["public_routes"]["/"]["content_type"].startswith("text/html")
+    assert payload["public_routes"]["/apk/diploma-quest-latest.apk"]["content_type"].startswith("application/vnd.android.package-archive")

@@ -200,25 +200,28 @@ def public_probe(path, expected_types, deadline):
     while True:
         remaining = deadline - time.time()
         if remaining <= 0:
-            return False, detail
+            return False, detail, None
         budget = min(20, max(1, math.ceil(remaining)))
         # The APK route answers with a binary body: discarding it keeps that download out
         # of the text-mode subprocess. -L follows a redirect, so a redirect that leads
-        # nowhere fails here instead of being counted as a served route.
+        # nowhere fails here instead of being counted as a served route. The fields are
+        # newline-separated because a Content-Type may carry a parameter with a space
+        # ("application/json; charset=utf-8"), which a space split would read as the URL.
         rc, o, err = sh("curl -fsSL -o /dev/null --max-redirs 3 "
-                        "-w '%{http_code} %{content_type} %{url_effective}' "
+                        "-w '%{http_code}\\n%{content_type}\\n%{url_effective}' "
                         "--max-time " + str(budget) +
                         " --resolve quest.pixelthis.app:443:127.0.0.1 "
                         "https://quest.pixelthis.app" + path, timeout=60)
         if rc == 0:
-            fields = o.strip().split(" ", 2)
-            code = fields[0] if fields else ""
-            content_type = fields[1] if len(fields) > 1 else ""
-            final_url = fields[2] if len(fields) > 2 else ""
+            fields = o.strip().splitlines()
+            code = fields[0].strip() if fields else ""
+            content_type = fields[1].strip() if len(fields) > 1 else ""
+            final_url = fields[2].strip() if len(fields) > 2 else ""
+            media_type = content_type.split(";", 1)[0].strip().lower()
             # A route that redirects off this origin, or answers with the wrong kind of
             # body, is not proof that Caddy serves it.
-            if code == "200" and content_type.startswith(expected_types) and final_url.startswith("https://quest.pixelthis.app/"):
-                return True, ""
+            if code == "200" and media_type.startswith(expected_types) and final_url.startswith("https://quest.pixelthis.app/"):
+                return True, "", {"status": 200, "content_type": content_type, "url": final_url}
             detail = "code=" + code + " type=" + content_type + " url=" + final_url
         else:
             detail = (err or "") + (o or "")
@@ -257,11 +260,11 @@ def reload_runtime():
     deadline = time.time() + 90
     routes = {}
     for path, expected_types in PUBLIC_PATHS:
-        ok, detail = public_probe(path, expected_types, deadline)
+        ok, detail, evidence = public_probe(path, expected_types, deadline)
         if not ok:
             die(7, "public routing check failed after reload", path=path,
                 stderr=(detail or "")[-300:])
-        routes[path] = 200
+        routes[path] = evidence
     return routes
 
 
