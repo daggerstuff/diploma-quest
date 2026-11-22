@@ -147,7 +147,7 @@ jobs:
         if: always()
         shell: bash
         run: |
-          adb -s "${ANDROID_SERIAL}" logcat -d > "$RUNNER_TEMP/logcat.txt" 2>&1 || true
+          timeout --kill-after=10 120 adb -s "${ANDROID_SERIAL}" logcat -d > "$RUNNER_TEMP/logcat.txt" 2>&1 || true
 
       - name: Upload instrumentation reports
         if: always()
