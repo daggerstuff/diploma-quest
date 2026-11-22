@@ -197,10 +197,19 @@ def do_deploy(sha):
     if rc != 0:
         die(4, "git clean of deployment/ failed", stderr=(err or "")[-300:])
     run(["/usr/bin/git", "-C", APP_DIR, "checkout", "--", "."], timeout=60)
-    rc, o, err = run(["/usr/bin/git", "-C", APP_DIR, "merge", "--ff-only", sha])
+    # Deploy names the commit that must run, and a rollback names an ancestor of it. A
+    # forward-only merge answers "Already up to date" for that ancestor and leaves the
+    # newer checkout in place, so the host would run one commit's files next to another
+    # commit's helper. Resetting to the requested commit makes deploy and rollback the
+    # same operation, and the assertion below refuses a checkout that did not move.
+    rc, _, err = run(["/usr/bin/git", "-C", APP_DIR, "reset", "--hard", sha],
+                     timeout=120)
     if rc != 0:
-        die(4, "ff-only merge failed; repository in unexpected state",
-            stderr=(err or "")[-400:])
+        die(4, "checkout of the requested commit failed; repository in unexpected "
+               "state", stderr=(err or "")[-400:])
+    checked_out = current_sha()
+    if checked_out != sha:
+        die(4, f"checkout is at {checked_out} after deploying {sha}", sha=sha)
     restore_volume_owner()
     install_operator_helper(sha)
     b_rc, b_out, b_err = run([BACKUP_SCRIPT], timeout=300)

@@ -1,5 +1,6 @@
 import os
 import runpy
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -70,34 +71,51 @@ def test_deploy_aborts_when_ownership_cannot_be_repaired(monkeypatch):
     assert failure.value.code == 7
 
 
-def _install_with(monkeypatch, tmp_path, content, compile_rc=0):
+def _install_with(monkeypatch, tmp_path, content):
     install = _module()["install_operator_helper"]
     target = tmp_path / "bin" / "dq-ops.py"
     target.parent.mkdir()
-    target.write_text("old helper\n")
+    target.write_text("# old helper\n")
+    calls = []
 
     def host_run(command, cwd=None, timeout=180):
+        calls.append(command)
         if "show" in command:
             return 0, content, ""
-        return compile_rc, "", "" if compile_rc == 0 else "SyntaxError"
+        # The compile guard is part of what these tests are about, so the staged file is
+        # compiled for real. Answering it with a canned success let a fixture that is not
+        # Python install cleanly, which is exactly what the guard exists to refuse.
+        finished = subprocess.run(command, capture_output=True, text=True)
+        return finished.returncode, finished.stdout, finished.stderr
 
     monkeypatch.setitem(install.__globals__, "run", host_run)
     monkeypatch.setitem(install.__globals__, "__file__", str(target))
-    return install, target
+    return install, target, calls
 
 
 def test_deploy_installs_the_helper_from_the_deployed_commit(monkeypatch, tmp_path):
-    install, target = _install_with(monkeypatch, tmp_path, "new helper\n")
+    install, target, _ = _install_with(monkeypatch, tmp_path, "# new helper\n")
 
     install("a" * 40)
 
-    assert target.read_text() == "new helper\n"
+    assert target.read_text() == "# new helper\n"
     assert os.stat(target).st_mode & 0o777 == 0o644
     assert sorted(p.name for p in target.parent.iterdir()) == ["dq-ops.py"]
 
 
+def test_deploy_reads_the_helper_from_the_deployed_commit(monkeypatch, tmp_path):
+    install, _, calls = _install_with(monkeypatch, tmp_path, "# new helper\n")
+
+    install("b" * 40)
+
+    show = [call for call in calls if "show" in call]
+    assert show, calls
+    assert show[0][-1] == "b" * 40 + ":deployment/gcp/dq-ops.py"
+    assert show[0][1:3] == ["-C", _module()["APP_DIR"]]
+
+
 def test_deploy_keeps_the_helper_when_it_already_matches(monkeypatch, tmp_path):
-    install, target = _install_with(monkeypatch, tmp_path, "old helper\n")
+    install, target, _ = _install_with(monkeypatch, tmp_path, "# old helper\n")
     before = target.stat().st_mtime_ns
 
     install("a" * 40)
@@ -108,7 +126,7 @@ def test_deploy_keeps_the_helper_when_it_already_matches(monkeypatch, tmp_path):
 def test_deploy_aborts_when_the_helper_cannot_be_read(monkeypatch, tmp_path):
     install = _module()["install_operator_helper"]
     target = tmp_path / "dq-ops.py"
-    target.write_text("old helper\n")
+    target.write_text("# old helper\n")
 
     monkeypatch.setitem(install.__globals__, "run", lambda command, cwd=None, timeout=180: (1, "", "bad object"))
     monkeypatch.setitem(install.__globals__, "__file__", str(target))
@@ -117,15 +135,15 @@ def test_deploy_aborts_when_the_helper_cannot_be_read(monkeypatch, tmp_path):
         install("a" * 40)
 
     assert failure.value.code == 10
-    assert target.read_text() == "old helper\n"
+    assert target.read_text() == "# old helper\n"
 
 
 def test_deploy_aborts_before_replacing_an_uncompilable_helper(monkeypatch, tmp_path):
-    install, target = _install_with(monkeypatch, tmp_path, "def broken(:\n", compile_rc=1)
+    install, target, _ = _install_with(monkeypatch, tmp_path, "def broken(:\n")
 
     with pytest.raises(SystemExit) as failure:
         install("a" * 40)
 
     assert failure.value.code == 10
-    assert target.read_text() == "old helper\n"
+    assert target.read_text() == "# old helper\n"
     assert sorted(p.name for p in target.parent.iterdir()) == ["dq-ops.py"]
