@@ -222,13 +222,16 @@ internal class ArcadePresentation(
             return
         }
         previousDig = receipt
+        println("ARCADE_DIG reveal hole=" + receipt.optInt("hole", -1) + " pending=" + pendingDig)
         if (pendingDig == null) {
             raid = raid?.reveal(receipt)
+            println("ARCADE_DIG re-entry reveal -> " + raid)
             digReceipt = receipt
             return
         }
         if (!calm && foreground) delay((350 - (SystemClock.elapsedRealtime() - started)).coerceAtLeast(0))
         raid = raid?.reveal(receipt)
+        println("ARCADE_DIG revealed hole=" + receipt.optInt("hole", -1) + " raid=" + raid)
         digReceipt = receipt
         if (foreground) feedback.play(if (receipt.optInt("loot") > 0) ArcadeCue.COINS else ArcadeCue.EMPTY_DIG)
         phase = ArcadePhase.REVEAL
@@ -254,7 +257,9 @@ internal class ArcadePresentation(
         coins = vm.state.optJSONObject("player")?.optInt("arcadeCoins") ?: coins
         val freshRaid = ArcadeRaid.from(vm.casino.optJSONObject("raid"))
         if (freshRaid != null && (raid == null || raid?.digs != freshRaid.digs)) {
+            println("ARCADE_SYNC pre current=" + raid + " fresh=" + freshRaid)
             raid = mergeAwards(freshRaid, raid)
+            println("ARCADE_SYNC post  " + raid)
         } else if (raid?.complete == true && raid?.settled == false && freshRaid?.complete != true) {
             raid = raid?.copy(settled = true)
         } else if (freshRaid == null && raid?.complete != true) {
