@@ -41,7 +41,7 @@ jobs:
           need_kb=$((8 * 1024 * 1024))
           echo "Emulator disk: ${avail_kb} KiB free, ${need_kb} KiB required"
           if [ "$avail_kb" -lt "$need_kb" ]; then
-            echo "::error::The API 35 AVD needs about 7.4 GiB free (6 GiB data partition plus 1.2x headroom); only ${avail_kb} KiB is free. Free caches or grow the runner disk."
+            echo "::error::The API 35 AVD needs at least 8 GiB free (it asks for 7.4 GiB; the headroom avoids a borderline failure); only ${avail_kb} KiB is free. Free caches or grow the runner disk."
             exit 1
           fi
 
@@ -116,11 +116,15 @@ jobs:
         if: always()
         shell: bash
         run: |
-          adb -s "emulator-${EMU_PORT:-5554}" uninstall com.diplomaquest.nativeapp 2>/dev/null || true
-          adb -s "emulator-${EMU_PORT:-5554}" emu kill 2>/dev/null || true
+          if [ -z "${AVD:-}" ] || [ -z "${EMU_PORT:-}" ]; then
+            echo "No emulator started by this job; nothing to clean up."
+            exit 0
+          fi
+          adb -s "emulator-$EMU_PORT" uninstall com.diplomaquest.nativeapp 2>/dev/null || true
+          adb -s "emulator-$EMU_PORT" emu kill 2>/dev/null || true
           if [ -f "$RUNNER_TEMP/release-emulator.pid" ]; then kill "$(cat "$RUNNER_TEMP/release-emulator.pid")" 2>/dev/null || true; fi
           sleep 2
-          pkill -f "emulator -avd ${AVD:-none}" 2>/dev/null || true
-          pkill -f "qemu-system-x86_64-headless -avd ${AVD:-none}" 2>/dev/null || true
-          avdmanager delete avd -n "${AVD:-dq-ci}" 2>/dev/null || true
+          pkill -f "emulator -avd $AVD" 2>/dev/null || true
+          pkill -f "qemu-system-x86_64-headless -avd $AVD" 2>/dev/null || true
+          avdmanager delete avd -n "$AVD" 2>/dev/null || true
           rm -f "$RUNNER_TEMP/public-release.apk" "$RUNNER_TEMP/release-emulator.pid"
