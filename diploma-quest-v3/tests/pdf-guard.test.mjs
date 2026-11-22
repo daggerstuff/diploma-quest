@@ -343,6 +343,15 @@ test('DecodeParms are read only from the DecodeParms value',()=>{
   const indirect=streamObject(4,'/Type /ObjStm /N 1 /First 0 /Filter /LZWDecode /DecodeParms 5 0 R',lzwEncode(packed).toString('latin1'));
   const parms='5 0 obj\n<< /Predictor 1 >>\nendobj';
   assert.equal(pdfVerdict(pdf([catalog,pages,page,indirect,parms])).reason,'too-complex');
+  // An explicit null is the same as omitting the entry, in both dict and array form.
+  const payload2=lzwEncode(packed).toString('latin1');
+  const nulled=streamObject(4,'/Type /ObjStm /N 1 /First 0 /Filter /LZWDecode /DecodeParms null',payload2);
+  assert.equal(pdfVerdict(pdf([catalog,pages,page,nulled])).reason,'active-content');
+  const nulledArray=streamObject(4,'/Type /ObjStm /N 1 /First 0 /Filter /LZWDecode /DecodeParms [null]',payload2);
+  assert.equal(pdfVerdict(pdf([catalog,pages,page,nulledArray])).reason,'active-content');
+  // A dictionary hidden inside a comment is not the parameter dict a viewer reads.
+  const commented=streamObject(4,'/Type /ObjStm /N 1 /First 0 /Filter /LZWDecode /DecodeParms [% << /Predictor 12 /Columns 1 >>\nnull]',payload2);
+  assert.equal(pdfVerdict(pdf([catalog,pages,page,commented])).reason,'active-content');
 });
 
 test('the TIFF predictor is reversed for 8-bit samples and refused otherwise',()=>{
@@ -355,7 +364,9 @@ test('the TIFF predictor is reversed for 8-bit samples and refused otherwise',()
 });
 
 test('a small image estimate does not cap a stream below the generic limit',()=>{
-  const image=streamObject(4,'/Subtype /Image /Width 512 /Height 256 /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /LZWDecode',lzwRepeat(0,300*1024).toString('latin1'));
+  // Predictor rows of one byte make the decoded stream twice the declared image size;
+  // the estimate stays far below the output while the generic 4 MiB cap still applies.
+  const image=streamObject(4,'/Subtype /Image /Width 512 /Height 256 /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /LZWDecode /DecodeParms << /Predictor 12 /Columns 1 >>',lzwRepeat(0,300*1024).toString('latin1'));
   assert.deepEqual(pdfVerdict(pdf([catalog,pages,page,image])),{ok:true});
 });
 

@@ -202,23 +202,42 @@ function spanEnd(text,start){
   return stack.length?-1:i;
 }
 
-// The /DecodeParms value as inline text, the first dict inside an array form, or 'indirect'
-// when it is a reference the scanner cannot resolve. Parameter names are only read inside
-// this span, so a decoy dictionary elsewhere in the stream dict cannot shadow them.
+// First real '<<' in a span, skipping strings, comments and hex strings so a commented-out
+// dictionary cannot be mistaken for the parameter dict a viewer would read.
+function firstDictOpen(text){
+  let i=0;
+  while(i<text.length){
+    const ch=text[i];
+    if(ch==='%'){i=skipComment(text,i+1);continue}
+    if(ch==='('){let depth=1;i++;while(i<text.length&&depth>0){if(text[i]==='\\'){i+=2;continue}if(text[i]==='(')depth++;else if(text[i]===')')depth--;i++}continue}
+    if(ch==='<'){if(text[i+1]==='<')return i;i++;while(i<text.length&&text[i]!=='>')i++;i++;continue}
+    i++;
+  }
+  return -1;
+}
+
+// The /DecodeParms value as inline text, the first dict inside an array form, null when the
+// entry is absent or explicitly null, or 'indirect' when it is a reference the scanner cannot
+// resolve. Parameter names are only read inside this span, so a decoy dictionary elsewhere in
+// the stream dict cannot shadow them.
 function decodeParmsText(dict){
   const at=findName(dict,'decodeparms');
   if(at<0)return null;
   const i=skipGap(dict,at);
+  if(/^null\b/.test(dict.slice(i)))return null;
   const open=dict[i]==='<'&&dict[i+1]==='<'?'<<':dict[i]==='['?'[':null;
   if(!open)return 'indirect';
   const end=spanEnd(dict,i);
   if(end<0)return 'indirect';
   const span=dict.slice(i,end);
   if(open==='['){
-    const inner=span.indexOf('<<');
-    if(inner<0)return 'indirect';
-    const innerEnd=spanEnd(span,inner);
-    return innerEnd<0?'indirect':span.slice(inner,innerEnd);
+    const inner=firstDictOpen(span);
+    if(inner>=0){
+      const innerEnd=spanEnd(span,inner);
+      return innerEnd<0?'indirect':span.slice(inner,innerEnd);
+    }
+    const rest=span.slice(1,-1).replace(/%[^\n\r]*/g,'').replace(/\s+/g,'');
+    return rest===''||rest==='null'?null:'indirect';
   }
   return span;
 }
