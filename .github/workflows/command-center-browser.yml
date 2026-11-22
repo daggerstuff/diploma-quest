@@ -33,8 +33,10 @@ jobs:
             echo "run=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          changed=$(git diff --name-only "${{ github.event.pull_request.base.sha }}" "${{ github.event.pull_request.head.sha }}")
-          if printf '%s\n' "$changed" | grep -Eq '^(diploma-quest-v3/public/|diploma-quest-v3/server\.mjs|diploma-quest-v3/birthday\.mjs|diploma-quest-v3/tests/(birthday|command-center)\.browser\.mjs|\.github/workflows/command-center-browser\.yml)'; then
+          base="${{ github.event.pull_request.base.sha }}"
+          head="${{ github.event.pull_request.head.sha }}"
+          git diff --name-only --no-renames "$(git merge-base "$base" "$head")" "$head" > "$RUNNER_TEMP/changed-paths.txt"
+          if grep -Eq '^(diploma-quest-v3/public/|diploma-quest-v3/server\.mjs|diploma-quest-v3/birthday\.mjs|diploma-quest-v3/curriculum\.json|diploma-quest-v3/tests/|\.github/workflows/command-center-browser\.yml)' "$RUNNER_TEMP/changed-paths.txt"; then
             echo "run=true" >> "$GITHUB_OUTPUT"
           else
             echo "run=false" >> "$GITHUB_OUTPUT"
@@ -67,7 +69,7 @@ jobs:
           node tests/command-center.browser.mjs
           node tests/birthday.browser.mjs
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        if: always()
+        if: always() && steps.scope.outputs.run == 'true'
         with:
           name: command-center-desktop-and-mobile
           path: |
