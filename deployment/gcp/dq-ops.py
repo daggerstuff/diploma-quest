@@ -209,13 +209,15 @@ def reload_runtime():
     # retried: a single early attempt would fail a deploy that is merely still starting.
     deadline = time.time() + 90
     while True:
-        rc, o, err = sh("curl -fsS --max-time 20 --resolve quest.pixelthis.app:443:127.0.0.1 "
+        remaining = deadline - time.time()
+        if remaining <= 0:
+            die(7, "public routing check failed after reload",
+                stderr=((err or "") + (o or ""))[-300:])
+        rc, o, err = sh("curl -fsS --max-time " + str(max(1, min(20, int(remaining)))) +
+                        " --resolve quest.pixelthis.app:443:127.0.0.1 "
                         "https://quest.pixelthis.app/api/bootstrap", timeout=60)
         if rc == 0:
             break
-        if time.time() >= deadline:
-            die(7, "public routing check failed after reload",
-                stderr=((err or "") + (o or ""))[-300:])
         time.sleep(2)
 
 
