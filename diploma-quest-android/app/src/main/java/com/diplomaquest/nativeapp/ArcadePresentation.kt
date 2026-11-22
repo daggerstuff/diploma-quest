@@ -42,9 +42,7 @@ internal class ArcadePresentation(
     private var started = 0L
     private var beforeCamp = camp
     val busy get() = pendingSpin || pendingDig != null
-    // A completed raid is over even before it is banked; blocking spins on it left the dock
-    // disabled forever once the final dig landed.
-    val activeRaid get() = raid?.settled == false && raid?.complete != true
+    val activeRaid get() = raid?.settled == false
 
     fun spin() {
         if (vm.error.isNotEmpty()) return
@@ -272,7 +270,9 @@ internal class ArcadePresentation(
         val freshRaid = ArcadeRaid.from(vm.casino.optJSONObject("raid"))
         if (freshRaid != null && (raid == null || raid?.digs != freshRaid.digs)) {
             raid = mergeAwards(freshRaid, raid)
-        } else if (raid?.complete == true && raid?.settled == false && freshRaid?.complete != true) {
+        } else if (raid?.complete == true && raid?.settled == false && (freshRaid == null || freshRaid.bank > 0)) {
+            // The server only keeps a raid while its loot is unsettled, so a banked amount means
+            // the choice was already taken; a spin may clear the board without losing anything.
             raid = raid?.copy(settled = true)
         } else if (freshRaid == null && raid?.complete != true) {
             raid = null
