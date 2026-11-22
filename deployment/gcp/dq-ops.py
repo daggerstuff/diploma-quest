@@ -47,6 +47,10 @@ OPS = {
 ALLOWED_SERVICES = {"api", "caddy"}
 SHA_OK = re.compile(r"^[0-9a-f]{40}$")
 ARCHIVE_OK = re.compile(r"^/opt/dq/backups/dq-data-[0-9]{8}T[0-9]{6}Z\.tar\.gz$")
+# Bumped only when a deploy depends on a new helper capability. A host never installs a
+# helper below this version, so a rollback cannot leave a copy that cannot install the
+# next release or verify its public routes.
+HELPER_VERSION = 1
 
 
 def die(code, msg, **extra):
@@ -150,20 +154,31 @@ def restore_volume_owner():
     return mountpoint
 
 
+def helper_version(content):
+    """Read the capability version a helper source declares; unversioned is 0."""
+    match = re.search(r"^HELPER_VERSION = (\d+)$", content, re.MULTILINE)
+    return int(match.group(1)) if match else 0
+
+
 def install_operator_helper(sha):
-    """Keep the installed helper in step with the deployed commit.
+    """Keep the installed helper in step with the deployed commit, never downgrading it.
 
     The release workflow runs /opt/dq/bin/dq-ops.py, which nothing refreshed, so a
     fix merged into this file stayed inactive on the host. The bytes come from the
     verified commit rather than the runner-writable working tree, are compile-checked,
     and replace the target atomically so an interruption cannot leave a half helper.
     The running process keeps its loaded code; the next invocation runs the new copy.
+    A target that declares an older HELPER_VERSION is not installed, so a rollback to a
+    release from before this constant keeps the newer copy that can still install the
+    next release and verify its public routes.
     """
     target = os.path.realpath(__file__)
     rc, content, err = run(["/usr/bin/git", "-C", APP_DIR, "-c", "core.sshCommand=" + GIT_SSH,
                             "show", sha + ":deployment/gcp/dq-ops.py"], timeout=60)
     if rc != 0 or not content.strip():
         die(10, "helper missing from the deployed commit", stderr=(err or "")[-300:])
+    if helper_version(content) < HELPER_VERSION:
+        return False
     try:
         with open(target) as current:
             if current.read() == content:

@@ -96,17 +96,17 @@ def _install_with(monkeypatch, tmp_path, content):
 
 
 def test_deploy_installs_the_helper_from_the_deployed_commit(monkeypatch, tmp_path):
-    install, target, _ = _install_with(monkeypatch, tmp_path, "# new helper\n")
+    install, target, _ = _install_with(monkeypatch, tmp_path, "HELPER_VERSION = 1\n# new helper\n")
 
     install("a" * 40)
 
-    assert target.read_text() == "# new helper\n"
+    assert target.read_text() == "HELPER_VERSION = 1\n# new helper\n"
     assert os.stat(target).st_mode & 0o777 == 0o644
     assert sorted(p.name for p in target.parent.iterdir()) == ["dq-ops.py"]
 
 
 def test_deploy_reads_the_helper_from_the_deployed_commit(monkeypatch, tmp_path):
-    install, _, calls = _install_with(monkeypatch, tmp_path, "# new helper\n")
+    install, _, calls = _install_with(monkeypatch, tmp_path, "HELPER_VERSION = 1\n# new helper\n")
 
     install("b" * 40)
 
@@ -117,11 +117,21 @@ def test_deploy_reads_the_helper_from_the_deployed_commit(monkeypatch, tmp_path)
 
 
 def test_deploy_keeps_the_helper_when_it_already_matches(monkeypatch, tmp_path):
-    install, target, _ = _install_with(monkeypatch, tmp_path, "# old helper\n")
+    install, target, _ = _install_with(monkeypatch, tmp_path, "HELPER_VERSION = 1\n# old helper\n")
+    target.write_text("HELPER_VERSION = 1\n# old helper\n")
     before = target.stat().st_mtime_ns
 
     install("a" * 40)
 
+    assert target.stat().st_mtime_ns == before
+
+
+def test_deploy_keeps_a_newer_helper_than_the_target_declares(monkeypatch, tmp_path):
+    install, target, _ = _install_with(monkeypatch, tmp_path, "# helper without a version\n")
+    before = target.stat().st_mtime_ns
+
+    assert install("a" * 40) is False
+    assert target.read_text() == "# old helper\n"
     assert target.stat().st_mtime_ns == before
 
 
@@ -141,7 +151,7 @@ def test_deploy_aborts_when_the_helper_cannot_be_read(monkeypatch, tmp_path):
 
 
 def test_deploy_aborts_before_replacing_an_uncompilable_helper(monkeypatch, tmp_path):
-    install, target, _ = _install_with(monkeypatch, tmp_path, "def broken(:\n")
+    install, target, _ = _install_with(monkeypatch, tmp_path, "HELPER_VERSION = 1\ndef broken(:\n")
 
     with pytest.raises(SystemExit) as failure:
         install("a" * 40)
