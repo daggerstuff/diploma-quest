@@ -94,6 +94,7 @@ internal class ArcadePresentation(
         calm: Boolean,
         foreground: Boolean
     ) {
+        android.util.Log.e("CASINO_REVEAL", "pending=" + pendingSpin + " null=" + (receipt == null) + " same=" + (receipt === previousSpin) + " phase=" + phase)
         if (!pendingSpin || receipt == null || receipt === previousSpin) return
         val outcome = ArcadeTurn.from(receipt)
         if (outcome == null) {
