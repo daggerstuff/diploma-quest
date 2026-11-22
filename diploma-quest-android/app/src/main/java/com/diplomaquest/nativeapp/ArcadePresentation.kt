@@ -42,7 +42,9 @@ internal class ArcadePresentation(
     private var started = 0L
     private var beforeCamp = camp
     val busy get() = pendingSpin || pendingDig != null
-    val activeRaid get() = raid?.settled == false
+    // A finished raid is over; only an unfinished one holds the spin back. Its bank action stays
+    // on screen until the server drops the raid, so the spin must not clear it either.
+    val activeRaid get() = raid?.settled == false && raid?.complete != true
 
     fun spin() {
         if (vm.error.isNotEmpty()) return
@@ -55,8 +57,10 @@ internal class ArcadePresentation(
         readError = ""
         beforeCamp = camp
         previousSpin = vm.lastSpin
-        raid = null
-        digReceipt = null
+        if (raid?.complete != true) {
+            raid = null
+            digReceipt = null
+        }
         started = SystemClock.elapsedRealtime()
         stopped = 0
         pendingSpin = true
