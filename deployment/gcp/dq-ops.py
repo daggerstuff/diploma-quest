@@ -14,6 +14,7 @@ never return.
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import time
@@ -122,13 +123,37 @@ def restore_volume_owner():
 
     The API runs as root with cap_drop ALL, so it cannot override file ownership.
     A volume that drifts to another uid turns the SQLite database read-only and the
-    recreated container fails its healthcheck while Caddy serves 502.
+    recreated container fails its healthcheck while Caddy serves 502. Repair runs
+    before the pre-deploy backup because that backup checkpoints SQLite through the
+    running container and would fail on a read-only database.
     """
-    rc, out_mp, _ = run(["/usr/bin/docker", "volume", "inspect",
-                         VOLUME_NAME, "--format", "{{.Mountpoint}}"], timeout=60)
-    if rc != 0 or not out_mp.strip():
+    rc, out_mp, err = run(["/usr/bin/docker", "volume", "inspect",
+                           VOLUME_NAME, "--format", "{{.Mountpoint}}"], timeout=60)
+    if rc != 0:
+        if "no such volume" in (err or "").lower():
+            return
+        die(6, "volume inspection failed", stderr=(err or "")[-300:])
+    mountpoint = out_mp.strip()
+    if not mountpoint:
+        die(6, "volume mountpoint unavailable")
+    rc, _, err = run(["/bin/chown", "-R", "root:root", mountpoint], timeout=300)
+    if rc != 0:
+        die(7, "volume ownership repair failed", stderr=(err or "")[-300:])
+
+
+def install_operator_helper():
+    """Keep the installed helper in step with the deployed checkout.
+
+    The release workflow runs /opt/dq/bin/dq-ops.py, which nothing refreshed, so a
+    fix merged into this file stayed inactive on the host. The running process keeps
+    its loaded code; the next invocation runs the copy installed here.
+    """
+    source = os.path.join(APP_DIR, "deployment/gcp/dq-ops.py")
+    target = os.path.realpath(__file__)
+    if not os.path.exists(source) or os.path.realpath(source) == target:
         return
-    run(["/bin/chown", "-R", "root:root", out_mp.strip()], timeout=300)
+    shutil.copy2(source, target)
+    os.chmod(target, 0o644)
 
 
 def do_deploy(sha):
@@ -154,11 +179,12 @@ def do_deploy(sha):
     if rc != 0:
         die(4, "ff-only merge failed; repository in unexpected state",
             stderr=(err or "")[-400:])
+    restore_volume_owner()
+    install_operator_helper()
     b_rc, b_out, b_err = run([BACKUP_SCRIPT], timeout=300)
     if b_rc != 0:
         die(8, "pre-deploy backup failed; deploy aborted",
             stderr=(b_err or b_out or "")[-300:])
-    restore_volume_owner()
     rc, o, err = compose("up", "-d", "--wait", "--wait-timeout", "180",
                          timeout=420)
     if rc != 0:
