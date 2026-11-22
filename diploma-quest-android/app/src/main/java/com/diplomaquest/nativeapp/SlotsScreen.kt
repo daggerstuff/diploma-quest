@@ -333,7 +333,11 @@ private val pixelShape = RoundedCornerShape(4.dp)
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
                         )
                     }
-                    Surface(color = ArcadePalette.panel, contentColor = ArcadePalette.parchment) {
+                    Surface(
+                        color = ArcadePalette.panel,
+                        contentColor = ArcadePalette.parchment,
+                        modifier = Modifier.weight(1f, fill = false)
+                    ) {
                         Column(
                             Modifier.padding(12.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -346,9 +350,7 @@ private val pixelShape = RoundedCornerShape(4.dp)
                             } else {
                                 ArcadeSpinButton(game, vm.working, casino.optInt("spins"), error, Modifier.fillMaxWidth())
                                 Column(
-                                    Modifier
-                                        .heightIn(max = stageMaxHeight * .28f)
-                                        .verticalScroll(rememberScrollState()),
+                                    Modifier.verticalScroll(rememberScrollState()),
                                     verticalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
                                     Text(refill, color = ArcadePalette.gold, fontSize = if (compact) 12.sp else 16.sp)
