@@ -205,11 +205,18 @@ def reload_runtime():
     # Compose only proves the API container answers and Caddy runs. A Caddyfile change
     # that breaks public routing passes that gate, so the request is made through Caddy
     # on the production name and TLS, pinned to loopback so it cannot test DNS instead.
-    rc, o, err = sh("curl -fsS --max-time 20 --resolve quest.pixelthis.app:443:127.0.0.1 "
-                    "https://quest.pixelthis.app/api/bootstrap", timeout=60)
-    if rc != 0:
-        die(7, "public routing check failed after reload",
-            stderr=((err or "") + (o or ""))[-300:])
+    # A recreated Caddy serves only once its certificates are loaded, so the probe is
+    # retried: a single early attempt would fail a deploy that is merely still starting.
+    deadline = time.time() + 90
+    while True:
+        rc, o, err = sh("curl -fsS --max-time 20 --resolve quest.pixelthis.app:443:127.0.0.1 "
+                        "https://quest.pixelthis.app/api/bootstrap", timeout=60)
+        if rc == 0:
+            break
+        if time.time() >= deadline:
+            die(7, "public routing check failed after reload",
+                stderr=((err or "") + (o or ""))[-300:])
+        time.sleep(2)
 
 
 def do_deploy(sha):
