@@ -123,7 +123,8 @@ class ArcadeSceneJourneyTest {
                 try {
                     click(tile)
                     advanceUntil {
-                        ui.onAllNodes(hasContentDescription("Dug spot ${hole + 1}") and hasText("+2"))
+                        ui
+                            .onAllNodes(hasContentDescription("Dug spot ${hole + 1}") and hasText("+2"))
                             .fetchSemanticsNodes()
                             .isNotEmpty()
                     }

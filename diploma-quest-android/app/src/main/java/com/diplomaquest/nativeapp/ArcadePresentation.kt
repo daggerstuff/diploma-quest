@@ -42,6 +42,7 @@ internal class ArcadePresentation(
     private var started = 0L
     private var beforeCamp = camp
     val busy get() = pendingSpin || pendingDig != null
+
     // The dock offers FINISH YOUR RAID until the raid is settled (banked or lost); the
     // casino journey depends on that staying up while a raid is pending.
     val activeRaid get() = raid?.settled == false
