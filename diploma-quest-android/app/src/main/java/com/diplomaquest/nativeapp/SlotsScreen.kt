@@ -122,6 +122,11 @@ private val pixelShape = RoundedCornerShape(4.dp)
     val refill = "${casino.optInt("spins")}/${casino.optInt("spinsCap", 50)} SPINS · ${if (nextIn > 0) "+1 in %d:%02d".format(nextIn / 60, nextIn % 60) else "Ready"}"
     Surface(color = ArcadePalette.ink, contentColor = ArcadePalette.parchment) {
         Column(Modifier.fillMaxSize()) {
+            Column(
+                Modifier
+                    .heightIn(max = 220.dp)
+                    .verticalScroll(rememberScrollState())
+            ) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 TextButton(onClick = onBack, modifier = Modifier.weight(1f)) { Text("Back to quests", modifier = Modifier.fillMaxWidth()) }
                 TextButton(onClick = { help = true }) { Text("Help") }
@@ -151,6 +156,7 @@ private val pixelShape = RoundedCornerShape(4.dp)
                 val arcadeCoins = vm.state.optJSONObject("player")?.optInt("arcadeCoins") ?: 0
                 OutlinedButton(enabled = !vm.working && !game.busy && arcadeCoins >= 20, onClick = { vm.buyArcade("spins") }, shape = pixelShape, modifier = Modifier.weight(1f)) { Text("+5 spins · 20 arcade") }
                 OutlinedButton(enabled = !vm.working && !game.busy && arcadeCoins >= 30, onClick = { vm.buyArcade("shield") }, shape = pixelShape, modifier = Modifier.weight(1f)) { Text("+1 shield · 30 arcade") }
+            }
             }
             BoxWithConstraints(
                 Modifier
