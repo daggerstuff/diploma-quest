@@ -597,6 +597,16 @@ def test_rollback_installs_the_helper_from_the_restored_release(monkeypatch, tmp
     assert target.read_text() == content
 
 
+def test_a_deploy_after_a_rollback_keeps_the_retained_helper(monkeypatch, tmp_path):
+    install, target, _ = _install_with(monkeypatch, tmp_path, "# helper without a version\n")
+    before = target.stat().st_mtime_ns
+
+    assert install("a" * 40) is False
+    assert install("b" * 40) is False
+    assert target.read_text() == "# old helper\n"
+    assert target.stat().st_mtime_ns == before
+
+
 def test_ensure_serving_reports_evidence_after_a_reload(monkeypatch, tmp_path, capsys):
     module, sha, _ = _patched(monkeypatch, tmp_path)
     _recorded_history(tmp_path, "d" * 40, served="e" * 40)
