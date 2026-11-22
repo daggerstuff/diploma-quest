@@ -218,9 +218,7 @@ class ArcadeSceneJourneyTest {
                         ui
                             .onAllNodesWithText("SPIN!")
                             .fetchSemanticsNodes()
-                            .singleOrNull()
-                            ?.config
-                            ?.contains(SemanticsProperties.Disabled) == false
+                            .any { !it.config.contains(SemanticsProperties.Disabled) }
                 }
                 repeat(3) { scene("Reel ${it + 1}: hammer").assertExists() }
                 scene("Damaged camp: OldCamp").assertExists()

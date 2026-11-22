@@ -93,7 +93,7 @@ internal class ArcadePresentation(
         calm: Boolean,
         foreground: Boolean
     ) {
-        if (receipt === previousSpin) return
+        if (receipt === previousSpin && !pendingSpin) return
         if (receipt == null) {
             if (!pendingSpin || vm.working) return
             readError = "Can't read this spin. Sync arcade before playing again."
@@ -190,7 +190,7 @@ internal class ArcadePresentation(
         calm: Boolean,
         foreground: Boolean
     ) {
-        if (receipt === previousDig) return
+        if (receipt === previousDig && pendingDig == null) return
         if (receipt == null) {
             if (pendingDig == null || vm.working) return
             readError = "Can't read this dig. Sync arcade before playing again."
