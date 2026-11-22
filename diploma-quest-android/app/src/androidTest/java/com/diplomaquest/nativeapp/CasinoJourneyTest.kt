@@ -414,16 +414,13 @@ class CasinoJourneyTest {
             HttpsURLConnection.setDefaultSSLSocketFactory(previousTls)
             prefs.edit().apply { if (previousServer == null) remove("server") else putString("server", previousServer) }.commit()
             arcadePrefs.edit().putBoolean("calm", previousCalm).commit()
-            try {
-                animator(previousAnimatorScale)
-            } finally {
-                // Both restores are attempted even when one fails, and the font failure is
-                // reported rather than dropped.
-                runCatching { font(previousFont) }.exceptionOrNull()?.let { error ->
-                    println("FONT_SCALE_RESTORE_FAILED ${error.message}")
-                    if (primaryFailure == null) throw error
-                }
-            }
+            // Both restores are attempted, both failures are reported, and neither can hide the
+            // other or the journey's own result.
+            val animatorFailure = runCatching { animator(previousAnimatorScale) }.exceptionOrNull()
+            val fontFailure = runCatching { font(previousFont) }.exceptionOrNull()
+            animatorFailure?.let { println("ANIMATOR_RESTORE_FAILED ${it.message}") }
+            fontFailure?.let { println("FONT_SCALE_RESTORE_FAILED ${it.message}") }
+            if (primaryFailure == null) (animatorFailure ?: fontFailure)?.let { throw it }
         }
     }
 }
