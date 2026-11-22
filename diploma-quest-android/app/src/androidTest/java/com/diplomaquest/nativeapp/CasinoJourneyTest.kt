@@ -336,13 +336,19 @@ class CasinoJourneyTest {
             repeat(3) { hole ->
                 val spot = "Dig spot ${hole + 1}"
                 ui.onNodeWithContentDescription(spot).performScrollTo()
-                ui.waitUntil(10_000) {
-                    ui
-                        .onAllNodesWithContentDescription(spot)
-                        .fetchSemanticsNodes()
-                        .singleOrNull()
-                        ?.config
-                        ?.contains(androidx.compose.ui.semantics.SemanticsProperties.Disabled) == false
+                try {
+                    ui.waitUntil(10_000) {
+                        ui
+                            .onAllNodesWithContentDescription(spot)
+                            .fetchSemanticsNodes()
+                            .singleOrNull()
+                            ?.config
+                            ?.contains(androidx.compose.ui.semantics.SemanticsProperties.Disabled) == false
+                    }
+                } catch (failure: Throwable) {
+                    println("DIG_STATE hole=$hole waitingFor=$spot digs=$digs")
+                    runCatching { println(ui.onRoot(useUnmergedTree = true).printToString()) }
+                    throw failure
                 }
                 ui.onNodeWithContentDescription(spot).assertIsEnabled().performClick()
                 ui.waitUntil(10_000) { digs == hole + 1 }

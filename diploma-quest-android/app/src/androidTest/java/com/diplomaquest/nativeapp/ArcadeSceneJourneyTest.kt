@@ -300,6 +300,7 @@ class ArcadeSceneJourneyTest {
         } while (ui.mainClock.currentTime < animationDeadline && SystemClock.elapsedRealtime() < wallDeadline)
         val animationExpired = ui.mainClock.currentTime >= animationDeadline
         val wallExpired = SystemClock.elapsedRealtime() >= wallDeadline
+        runCatching { println(ui.onRoot(useUnmergedTree = true).printToString()) }
         throw AssertionError(
             "Arcade did not reach the expected visible phase (animationExpired=$animationExpired, wallExpired=$wallExpired)"
         )
