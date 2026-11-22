@@ -510,11 +510,18 @@ class QuestViewModel(
         }
     }
 
+    private var deferredDigHole: Int? = null
+
     fun digSpot(hole: Int) {
+        // Checking inside the coroutine drops the tap whenever another request is already
+        // running, and the caller has no way to know. Defer it and replay once idle instead.
+        if (working) {
+            deferredDigHole = hole
+            return
+        }
+        working = true
+        error = ""
         viewModelScope.launch {
-            if (working) return@launch
-            working = true
-            error = ""
             var recorded = false
             try {
                 val receipt = api.action("casino/dig", payload("hole" to hole))
@@ -526,6 +533,10 @@ class QuestViewModel(
                 error = if (recorded) "Dig saved. Sync arcade to refresh your wallet." else e.message ?: "Dig failed"
             } finally {
                 working = false
+                deferredDigHole?.let { pending ->
+                    deferredDigHole = null
+                    digSpot(pending)
+                }
             }
         }
     }
