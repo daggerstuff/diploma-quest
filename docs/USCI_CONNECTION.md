@@ -76,7 +76,7 @@ These are verified browser document paths. The connected browser exposed no requ
 
 1. In USCI, open Course Schedule. Select and copy the table starting with the summary header (e.g. `2.5 of 24 credits 10% complete 89% cumulative grade 3.4 GPA`) or the column headings (`Course Grade Submitted...`) through the final course row.
 2. Sign in to the Diploma Quest web player and open the import screen. Paste under USCI course schedule, optionally attach an original portal screenshot or PDF export as proof, and select Preview schedule.
-3. Review the automated integrity analysis, proof score, and course list, then select Save this schedule. Repeat after studying whenever you want to update the snapshot. The save replaces the player's previous snapshot. Its date is the time the saved courses last changed. Saving an unchanged schedule keeps the previous date (identical saves are idempotent).
+3. Review the automated integrity analysis, proof score, and course list, then select Save this schedule. Repeat after studying whenever you want to update the snapshot. Saving changed courses inserts a new snapshot that becomes current while earlier snapshots remain stored in history. Its date is the time the saved courses last changed. Saving an unchanged schedule keeps the previous date (identical saves are idempotent).
 
 The browser strips instructor names and normalizes the table before sending the reviewed fields to Diploma Quest. School credentials are unnecessary. The existing authenticated session protects the player-only write. The app retains the school's versioned course codes, including electives missing from the game curriculum. Zero and absent grades remain distinct. This snapshot is manually supplied information, stored separately from credits, evidence and rewards. The CSV and evidence workflows still serve manual review. The native apps have no schedule-paste screen.
 
@@ -88,10 +88,10 @@ To prevent self-reported claims from being mistaken for authenticated grades wit
 
 | State | Score Band | Meaning |
 |---|---|---|
-| `unverified_paste` | 50–79 | Plain pasted table that passed internal math consistency and monotonicity, but lacks attached proof. |
-| `evidence_attached` | 80–100 | Clean schedule paste with an attached portal screenshot or PDF proof, verified and deduplicated by SHA-256. |
+| `unverified_paste` | 50–80 | Plain pasted table that passed internal math consistency and monotonicity, but lacks attached proof. |
+| `evidence_attached` | 80–100 | Clean schedule paste with an attached portal screenshot or PDF proof identified and deduplicated by SHA-256. |
 | `verified` | 85–100 | Inspected and confirmed by the Game Master / reviewer. |
-| `flagged` | 0–35 | One or more hard automated checks failed (math mismatch, progress regression, unbacked jump, or artifact hash reuse). |
+| `flagged` | 0–35 | One or more hard automated checks failed (math mismatch, progress regression, unbacked jump, or artifact hash reuse), or manually flagged by a Game Master. |
 
 ### Automated Integrity Checks
 

@@ -1,5 +1,17 @@
 // Deterministic verification and integrity checks for USCI schedule snapshots.
 
+export function normalizePortalSummary(s) {
+  if (!s || typeof s !== 'object') return null;
+  const num = v => typeof v === 'number' && Number.isFinite(v) ? Number(v.toFixed(2)) : null;
+  const earnedCredits = num(s.earnedCredits);
+  const totalCredits = num(s.totalCredits);
+  const percentComplete = num(s.percentComplete);
+  const cumulativeGrade = num(s.cumulativeGrade);
+  const gpa = num(s.gpa);
+  if (earnedCredits === null && totalCredits === null && percentComplete === null && cumulativeGrade === null && gpa === null) return null;
+  return { earnedCredits, totalCredits, percentComplete, cumulativeGrade, gpa };
+}
+
 export function gradeToGpa(grade) {
   if (grade === null || grade === undefined || Number.isNaN(grade)) return 0.0;
   if (grade >= 89.5) return 4.0;
@@ -75,6 +87,7 @@ export function checkScheduleIntegrity({
   }
 
   const computed = computeProgressSummary(currentCourses);
+  const normSummary = normalizePortalSummary(summary);
 
   // 1. Course row internal consistency
   let courseRowsConsistent = true;
@@ -100,40 +113,40 @@ export function checkScheduleIntegrity({
   }
 
   // 2. Math consistency against summary header (if provided)
-  if (summary) {
-    if (summary.earnedCredits !== null && summary.earnedCredits !== undefined) {
-      if (Math.abs(computed.earnedCredits - summary.earnedCredits) > 0.05) {
-        failures.push(`math_credits_mismatch: Earned credits mismatch: computed ${computed.earnedCredits} vs summary ${summary.earnedCredits}`);
+  if (normSummary) {
+    if (normSummary.earnedCredits !== null && normSummary.earnedCredits !== undefined) {
+      if (Math.abs(computed.earnedCredits - normSummary.earnedCredits) > 0.05) {
+        failures.push(`math_credits_mismatch: Earned credits mismatch: computed ${computed.earnedCredits} vs summary ${normSummary.earnedCredits}`);
       } else {
-        passed.push(`math_credits_match: Earned credits (${computed.earnedCredits}) match summary header (${summary.earnedCredits})`);
+        passed.push(`math_credits_match: Earned credits (${computed.earnedCredits}) match summary header (${normSummary.earnedCredits})`);
       }
     }
-    if (summary.totalCredits !== null && summary.totalCredits !== undefined) {
-      if (summary.totalCredits !== 24) {
-        warnings.push(`math_total_credits_warning: Summary total credits is ${summary.totalCredits} (expected 24)`);
+    if (normSummary.totalCredits !== null && normSummary.totalCredits !== undefined) {
+      if (normSummary.totalCredits !== 24) {
+        warnings.push(`math_total_credits_warning: Summary total credits is ${normSummary.totalCredits} (expected 24)`);
       } else {
         passed.push(`math_total_credits_match: Total curriculum requirement matches 24 credits`);
       }
     }
-    if (summary.percentComplete !== null && summary.percentComplete !== undefined) {
-      if (Math.abs(computed.percentComplete - summary.percentComplete) > 2.0) {
-        failures.push(`math_percent_mismatch: Completion percentage mismatch: computed ${computed.percentComplete}% vs summary ${summary.percentComplete}%`);
+    if (normSummary.percentComplete !== null && normSummary.percentComplete !== undefined) {
+      if (Math.abs(computed.percentComplete - normSummary.percentComplete) > 2.0) {
+        failures.push(`math_percent_mismatch: Completion percentage mismatch: computed ${computed.percentComplete}% vs summary ${normSummary.percentComplete}%`);
       } else {
-        passed.push(`math_percent_match: Completion percentage (${computed.percentComplete}%) matches summary within tolerance (${summary.percentComplete}%)`);
+        passed.push(`math_percent_match: Completion percentage (${computed.percentComplete}%) matches summary within tolerance (${normSummary.percentComplete}%)`);
       }
     }
-    if (summary.cumulativeGrade !== null && summary.cumulativeGrade !== undefined && computed.cumulativeGrade !== null) {
-      if (Math.abs(computed.cumulativeGrade - summary.cumulativeGrade) > 1.5) {
-        failures.push(`math_grade_mismatch: Cumulative grade mismatch: computed ${computed.cumulativeGrade}% vs summary ${summary.cumulativeGrade}%`);
+    if (normSummary.cumulativeGrade !== null && normSummary.cumulativeGrade !== undefined && computed.cumulativeGrade !== null) {
+      if (Math.abs(computed.cumulativeGrade - normSummary.cumulativeGrade) > 1.5) {
+        failures.push(`math_grade_mismatch: Cumulative grade mismatch: computed ${computed.cumulativeGrade}% vs summary ${normSummary.cumulativeGrade}%`);
       } else {
-        passed.push(`math_grade_match: Cumulative grade (${computed.cumulativeGrade}%) matches summary within tolerance (${summary.cumulativeGrade}%)`);
+        passed.push(`math_grade_match: Cumulative grade (${computed.cumulativeGrade}%) matches summary within tolerance (${normSummary.cumulativeGrade}%)`);
       }
     }
-    if (summary.gpa !== null && summary.gpa !== undefined && computed.gpa !== null) {
-      if (Math.abs(computed.gpa - summary.gpa) > 0.25) {
-        failures.push(`math_gpa_mismatch: GPA mismatch: computed ${computed.gpa} vs summary ${summary.gpa}`);
+    if (normSummary.gpa !== null && normSummary.gpa !== undefined && computed.gpa !== null) {
+      if (Math.abs(computed.gpa - normSummary.gpa) > 0.25) {
+        failures.push(`math_gpa_mismatch: GPA mismatch: computed ${computed.gpa} vs summary ${normSummary.gpa}`);
       } else {
-        passed.push(`math_gpa_match: Cumulative GPA (${computed.gpa}) matches completed course grades within tolerance (${summary.gpa})`);
+        passed.push(`math_gpa_match: Cumulative GPA (${computed.gpa}) matches completed course grades within tolerance (${normSummary.gpa})`);
       }
     }
   }
@@ -189,12 +202,13 @@ export function checkScheduleIntegrity({
   // 4. Artifact deduplication
   if (evidenceHash) {
     let duplicateReuse = false;
+    const currentSig = currentCourses.map(c => `${c.code}:${c.grade}:${c.submitted}:${c.total}:${c.completed}`).join('|');
     for (const prior of priorSnapshots) {
       if (prior.evidence_hash === evidenceHash) {
-        const priorCourses = typeof prior.courses === 'string' ? JSON.parse(prior.courses) : prior.courses;
-        const priorComputed = computeProgressSummary(priorCourses);
-        if (priorComputed && (priorComputed.earnedCredits !== computed.earnedCredits || priorComputed.completedCourses !== computed.completedCourses)) {
-          failures.push(`evidence_hash_reuse: Evidence artifact hash (${evidenceHash.slice(0, 10)}...) was already used on an earlier snapshot with different progress (${priorComputed.earnedCredits} credits vs ${computed.earnedCredits} credits)`);
+        const priorCourses = typeof prior.courses === 'string' ? JSON.parse(prior.courses) : (prior.courses || []);
+        const priorSig = priorCourses.map(c => `${c.code}:${c.grade}:${c.submitted}:${c.total}:${c.completed}`).join('|');
+        if (priorSig !== currentSig) {
+          failures.push(`evidence_hash_reuse: Evidence artifact hash (${evidenceHash.slice(0, 10)}...) was already used on an earlier snapshot with different course progress`);
           duplicateReuse = true;
           break;
         }
@@ -214,7 +228,7 @@ export function checkScheduleIntegrity({
     proof_score = Math.max(0, 35 - failures.length * 10);
   } else {
     let score = 50; // base score for valid course rows
-    if (summary) score += 15; // math verified against summary header
+    if (normSummary) score += 15; // math verified against summary header
     if (previousCourses && previousCourses.length) score += 15; // monotonicity verified
     else score += 15; // valid baseline established
 
@@ -239,7 +253,7 @@ export function checkScheduleIntegrity({
       warnings,
       failures,
       summary: computed,
-      portal_summary: summary || null,
+      portal_summary: normSummary,
     },
     summary: computed,
   };

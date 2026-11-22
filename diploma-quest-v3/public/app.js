@@ -324,13 +324,17 @@ function schoolSchedule() {
 
   return `<section class="panel span12"><h2>USCI course schedule</h2>${form}${snapshotDetails}</section>`;
 }
+let schedulePreviewRev = 0;
 async function previewSchedule(form) {
   const result=document.querySelector('#schedule-preview');
   result.replaceChildren();
+  const fileInput = form.elements.schedule_file;
+  form.elements.schedule.oninput = () => { schedulePreviewRev++; result.replaceChildren(); };
+  if (fileInput) fileInput.onchange = () => { schedulePreviewRev++; result.replaceChildren(); };
+  const rev = ++schedulePreviewRev;
   try {
     const text = form.elements.schedule.value;
     const courses = parseSchedule(text);
-    const fileInput = form.elements.schedule_file;
     const file = fileInput?.files?.[0];
     let fileBase64 = null;
     if (file) {
@@ -341,6 +345,7 @@ async function previewSchedule(form) {
         reader.onerror = () => reject(Error('File read failed'));
         reader.readAsDataURL(file);
       });
+      if (rev !== schedulePreviewRev) return;
     }
 
     let previewData;
@@ -350,7 +355,9 @@ async function previewSchedule(form) {
         summary: courses.summary,
         file: fileBase64,
       });
+      if (rev !== schedulePreviewRev) return;
     } catch (err) {
+      if (rev !== schedulePreviewRev) return;
       notify(err.message || 'Preview failed', 'bad');
       result.innerHTML = `<div class="panel" style="margin-top:12px;border-color:var(--bad,#dc2626)"><p style="color:var(--bad,#dc2626);margin:0"><strong>Preview failed:</strong> ${esc(err.message || 'Invalid schedule or evidence')}</p></div>`;
       return;
@@ -390,9 +397,9 @@ async function previewSchedule(form) {
       summary: courses.summary,
       file: fileBase64,
     });
-    form.elements.schedule.oninput = () => result.replaceChildren();
-    if (fileInput) fileInput.onchange = () => result.replaceChildren();
-  } catch (ex) { notify(ex.message) }
+    form.elements.schedule.oninput = () => { schedulePreviewRev++; result.replaceChildren(); };
+    if (fileInput) fileInput.onchange = () => { schedulePreviewRev++; result.replaceChildren(); };
+  } catch (ex) { if (rev === schedulePreviewRev) notify(ex.message); }
 }
 function imports(){const p=model.player;if(!p)return '<div class="notice">Create a player first.</div>';return `<div class="notice warnNotice"><b>No live USCI connection yet.</b> Portal exports are staged as claims until school evidence is attached and inspected by the Game Master. Even accepted records mean manual review, not independent school authentication. Do not enter USCI passwords here.</div><div class="grid">${schoolSchedule()}<section class="panel span6"><h2>Import from CSV</h2><p class="muted small">Expected columns: <code>course_code,status,grade</code>. Unknown courses remain unmatched. No CSV record alone unlocks credits.</p><form data-form="csv"><label class="field">Paste a USCI-format CSV<textarea name="csv" placeholder="course_code,status,grade&#10;HS002,completed,91%"></textarea></label><button class="btn primary" type="submit">Preview and stage metadata</button></form><div id="csv-result"></div></section><section class="panel span6"><h2>Attach school evidence</h2><form data-form="evidence"><label class="field">Course<select name="course_id">${model.curriculum.map(c=>`<option value="${c.id}">${esc(c.code)} · ${esc(c.name)}</option>`).join('')}</select></label><div class="formgrid"><label class="field">Status<select name="status"><option value="completed">Completed</option><option value="in_progress">In progress</option></select></label><label class="field">Grade (optional)<input name="grade" maxlength="60"></label></div><label class="field">Original portal screenshot/export (PNG, JPG, PDF, max 5MB)<input type="file" name="file" accept=".png,.jpg,.jpeg,.pdf"></label><button class="btn primary" type="submit">Submit for review</button></form></section><section class="panel span12"><h2>Verification inbox</h2>${model.evidence.length?model.evidence.map(e=>`<div class="record row between"><div><b>${esc(e.course_id)}</b> <span class="pill ${e.state==='accepted'?'good':e.state==='rejected'?'bad':'warn'}">${esc(e.state)}</span><br><span class="muted small">${esc(e.status)} · ${esc(e.grade||'grade not provided')} · ${esc(e.source)} ${e.filename?'· Original file attached':'· Metadata only'}</span></div>${model.user.role==='master'&&e.state==='pending'?`<div class="row">${e.filename?`<a class="btn small" href="/api/evidence/${e.id}/file">Inspect proof</a>`:''}<button class="btn mint small" data-review="${e.id}:accept" ${e.status!=='completed'||!e.filename?'disabled':''}>Accept after inspection</button><button class="btn danger small" data-review="${e.id}:reject">Reject</button></div>`:''}</div>`).join(''):'<p class="muted">No imported progress yet. Her first portal evidence can go here.</p>'}</section></div>`}
 function master(){if(model.user.role!=='master')return '<div class="notice">Game Master only.</div>';const p=model.player;return `<div class="grid">${p&&!p.regularFunded?'<div class="notice warnNotice span12"><b>This week is not funded yet.</b> The player earns XP but no coins until you record the weekly funding.</div>':''}<section class="panel span6"><h2>Player account status</h2><button class="btn small" data-event-preview>Preview birthday event</button><p class="muted">Check whether the invitation was used and whether the first-time introduction is complete. Only Game Masters can read this.</p><button class="btn" data-account-status>Check player status</button><div id="account-status" role="status" aria-live="polite"></div></section><section class="panel span6"><h2>Invite the player</h2><p class="muted">Create a 72-hour single-use registration code. Only someone you share it with can register the player account.</p><button class="btn primary" data-action="invite">Generate invitation</button><div id="invite-result"></div></section><section class="panel span6"><h2>Weekly funding</h2><p>$25 / week: $15 regular, $7.50 milestones, $2.50 surprises.</p><p class="muted">Funding is bookkeeping. No payment is processed.</p><button class="btn mint" data-action="fund" ${!p||p.regularFunded?'disabled':''}>${p?.regularFunded?'✓ Current week funded':'Record $25 funding'}</button></section><section class="panel span6"><h2>Character profile</h2>${p?`<form data-form="profile"><label class="field">Display name<input name="name" maxlength="30" value="${esc(p.name)}"></label><label class="field">Avatar<select name="avatar">${['🦊','🐉','🐈','🦄','🦉','🐼','🐺','🦋','🐘'].map(a=>`<option value="${a}" ${p.avatar===a?'selected':''}>${esc(AVATARS[EMOJI_TO_KEY[a]])} ${a}</option>`).join('')}</select></label><button class="btn" type="submit">Save avatar</button></form>`:'<p class="muted">Invite the player first.</p>'}</section><section class="panel span6"><h2>Verification boundaries</h2><p>Only Game Master can accept school evidence, award milestones, and mark rewards delivered.</p><p class="muted small">Academic records are stored locally on this server with password-based login and private file access. For public hosting, add HTTPS, managed backups, rate limits, and database migration before inviting outside users.</p></section><section class="panel span12"><h2>Auditable ledger</h2><div class="tablewrap"><table><thead><tr><th>Date</th><th>Kind</th><th>Coins</th><th>Amount</th><th>Detail</th></tr></thead><tbody>${model.ledger?.length?model.ledger.map(e=>`<tr><td>${esc(e.created.slice(0,10))}</td><td>${esc(e.kind)}</td><td>${e.coins}</td><td>${fmt(e.amount_cents)}</td><td>${esc(e.detail)}</td></tr>`).join(''):'<tr><td colspan="5">No ledger entries yet</td></tr>'}</tbody></table></div></section></div>`}

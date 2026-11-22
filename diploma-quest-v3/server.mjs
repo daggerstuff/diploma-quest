@@ -1,5 +1,5 @@
 import {validateSchedule} from './public/usci-schedule.js';
-import {checkScheduleIntegrity,computeProgressSummary} from './public/usci-verify.js';
+import {checkScheduleIntegrity,computeProgressSummary,normalizePortalSummary} from './public/usci-verify.js';
 import http from 'node:http';
 import {birthdayStatus} from './birthday.mjs';
 import {pdfVerdict} from './pdf-guard.mjs';
@@ -97,16 +97,13 @@ for(const row of db.prepare('SELECT e.id,e.player_id,e.filename FROM evidence e 
   let size=null;try{size=fs.statSync(path.join(DIR,'evidence',path.basename(row.filename))).size}catch{}
   if(size!=null)db.prepare('INSERT OR IGNORE INTO evidence_bytes VALUES(?,?,?)').run(row.id,row.player_id,size);
 }
-for(const row of db.prepare('SELECT s.id,s.player_id,s.evidence_ref FROM school_snapshots s LEFT JOIN school_snapshot_bytes b ON b.snapshot_id=s.id WHERE b.snapshot_id IS NULL AND s.evidence_ref IS NOT NULL').all()){
-  let size=null;try{size=fs.statSync(path.join(DIR,'evidence',path.basename(row.evidence_ref))).size}catch{}
-  if(size!=null)db.prepare('INSERT OR IGNORE INTO school_snapshot_bytes VALUES(?,?,?)').run(row.id,row.player_id,size);
-}
 const snapshotCols=db.prepare('PRAGMA table_info(school_snapshots)').all();
 if(snapshotCols.length>0){
   const hasId=snapshotCols.some(c=>c.name==='id');
   const playerIdPk=snapshotCols.some(c=>c.name==='player_id'&&c.pk===1);
   if(!hasId||playerIdPk){
     db.exec(`
+      BEGIN IMMEDIATE;
       CREATE TABLE school_snapshots_v2(
         id TEXT PRIMARY KEY,
         player_id TEXT NOT NULL REFERENCES players(id),
@@ -125,6 +122,7 @@ if(snapshotCols.length>0){
         SELECT lower(hex(randomblob(16))),player_id,courses,saved,'unverified_paste',0,'{}' FROM school_snapshots;
       DROP TABLE school_snapshots;
       ALTER TABLE school_snapshots_v2 RENAME TO school_snapshots;
+      COMMIT;
     `);
   }else{
     const existingColNames=snapshotCols.map(c=>c.name);
@@ -144,6 +142,10 @@ db.exec(`
   CREATE INDEX IF NOT EXISTS idx_school_snapshots_evidence_hash ON school_snapshots(evidence_hash);
   CREATE INDEX IF NOT EXISTS idx_school_snapshots_player ON school_snapshots(player_id, saved DESC);
 `);
+for(const row of db.prepare('SELECT s.id,s.player_id,s.evidence_ref FROM school_snapshots s LEFT JOIN school_snapshot_bytes b ON b.snapshot_id=s.id WHERE b.snapshot_id IS NULL AND s.evidence_ref IS NOT NULL').all()){
+  let size=null;try{size=fs.statSync(path.join(DIR,'evidence',path.basename(row.evidence_ref))).size}catch{}
+  if(size!=null)db.prepare('INSERT OR IGNORE INTO school_snapshot_bytes VALUES(?,?,?)').run(row.id,row.player_id,size);
+}
 function birthdayFor(user) {
   if (user.role !== 'player') return {eligible:false};
   const event = birthdayStatus();
@@ -727,7 +729,7 @@ if(req.method==='POST'&&pathname==='/api/import/schedule'){
   });
   const prevChecks=prevRow?JSON.parse(prevRow.integrity_checks||'{}'):null;
   const prevSummary=prevChecks?.portal_summary||null;
-  const currentSummary=input.summary||courses.summary||null;
+  const currentSummary=normalizePortalSummary(input.summary||courses.summary||null);
   const summaryMatches=JSON.stringify(prevSummary)===JSON.stringify(currentSummary);
   if(prevRow&&prevRow.courses===JSON.stringify(courses)&&(prevRow.evidence_hash||null)===(evidence_hash||null)&&summaryMatches){
     return json(res,200,{count:courses.length,id:prevRow.id,verification_status:prevRow.verification_status,proof_score:prevRow.proof_score,integrity_checks:prevChecks||{},idempotent:true});
@@ -783,7 +785,12 @@ if(req.method==='POST'&&pathname==='/api/import/schedule/preview'){
     }
     evidence_hash=hash(bytes);
     const prevRow=one('SELECT * FROM school_snapshots WHERE player_id=? ORDER BY saved DESC, id DESC LIMIT 1',p.id);
-    if(!prevRow||prevRow.evidence_hash!==evidence_hash){
+    const prevChecks=prevRow?JSON.parse(prevRow.integrity_checks||'{}'):null;
+    const prevSummary=prevChecks?.portal_summary||null;
+    const currentSummary=normalizePortalSummary(input.summary||courses.summary||null);
+    const summaryMatches=JSON.stringify(prevSummary)===JSON.stringify(currentSummary);
+    const isIdempotent=prevRow&&prevRow.courses===JSON.stringify(courses)&&(prevRow.evidence_hash||null)===(evidence_hash||null)&&summaryMatches;
+    if(!isIdempotent){
       const used=totalEvidenceBytes(p.id);
       if(used+bytes.length>EVIDENCE_QUOTA_BYTES)throw err(409,`Evidence storage is full (${evidenceSize(used)} of ${evidenceSize(EVIDENCE_QUOTA_BYTES)} used)`);
     }
@@ -808,6 +815,16 @@ if(req.method==='POST'&&pathname==='/api/import/schedule/review'){
   const snap=one('SELECT * FROM school_snapshots WHERE id=?',snapshotId);
   if(!snap)throw err(404,'Snapshot not found');
   const decision=b.decision==='verify'||b.decision==='verified'?'verified':'flagged';
+  if(decision==='verified'&&snap.evidence_ref){
+    const file=path.join(DIR,'evidence',path.basename(snap.evidence_ref));
+    if(!fs.existsSync(file))throw err(409,'Stored evidence missing');
+    const bytes=fs.readFileSync(file);
+    if(snap.evidence_hash&&hash(bytes)!==snap.evidence_hash)throw err(409,'Stored evidence failed verification');
+    if(snap.evidence_ref.endsWith('.pdf')){
+      const verdict=pdfVerdict(bytes);
+      if(!verdict.ok)throw err(409,'Stored evidence failed verification');
+    }
+  }
   const notes=typeof b.review_notes==='string'?b.review_notes.slice(0,1000):null;
   const newScore=decision==='verified'?Math.max(snap.proof_score,85):Math.min(snap.proof_score,25);
   run('UPDATE school_snapshots SET verification_status=?, proof_score=?, verified_by=?, verified_at=?, review_notes=? WHERE id=?',

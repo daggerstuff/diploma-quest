@@ -375,4 +375,27 @@ test('USCI schedule API verification: proof metrics, RBAC, admin review, and ide
   assert.equal(saveWithSameSummary.status, 200);
   assert.equal(saveWithSameSummary.body.idempotent, true);
   assert.equal(saveWithSameSummary.body.id, saveWithSummary.body.id);
+
+  // 14. Admin review verifies stored evidence file existence and integrity before approval
+  const validReview = await req('POST', 'import/schedule/review', {
+    id: snap2Id,
+    decision: 'verified',
+  }, 'master');
+  assert.equal(validReview.status, 200);
+
+  const snap2Row = (await req('GET', 'import/schedule', undefined, 'player')).body.history.find(h => h.id === snap2Id);
+  const snap2File = path.join(evidenceDir, path.basename(snap2Row.evidence_ref));
+  fs.writeFileSync(snap2File, Buffer.from('corrupted file content'));
+  const corruptedVerify = await req('POST', 'import/schedule/review', {
+    id: snap2Id,
+    decision: 'verified',
+  }, 'master');
+  assert.equal(corruptedVerify.status, 409, 'Review approval rejects corrupted evidence file');
+
+  fs.unlinkSync(snap2File);
+  const deletedVerify = await req('POST', 'import/schedule/review', {
+    id: snap2Id,
+    decision: 'verified',
+  }, 'master');
+  assert.equal(deletedVerify.status, 409, 'Review approval rejects missing evidence file');
 });

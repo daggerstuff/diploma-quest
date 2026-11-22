@@ -154,8 +154,8 @@ DELETE FROM birthday_wishes
   WHERE claim_id IN (SELECT id FROM claims WHERE player_id=:pid);
 DELETE FROM birthday_gift_claims WHERE player_id=:pid;
 DELETE FROM official              WHERE player_id=:pid;
-DELETE FROM school_snapshots    WHERE player_id=:pid;
 DELETE FROM school_snapshot_bytes WHERE player_id=:pid;
+DELETE FROM school_snapshots    WHERE player_id=:pid;
 DELETE FROM evidence_bytes        WHERE player_id=:pid;
 DELETE FROM evidence              WHERE player_id=:pid;  -- collect filenames first
 DELETE FROM claims                WHERE player_id=:pid;

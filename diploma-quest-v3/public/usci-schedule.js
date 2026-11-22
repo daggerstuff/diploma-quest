@@ -13,7 +13,7 @@ export function parseScheduleSummary(text) {
   const prefix = start >= 0 ? flat.slice(0, start) : flat;
 
   const cred = /(?:credits?:?\s*)?(\d+(?:\.\d+)?)\s*(?:of|\/)\s*(\d+(?:\.\d+)?)\s*(?:credits?)?/i.exec(prefix);
-  const pct = /(\d+(?:\.\d+)?)\s*%\s*(?:complete|completion)?/i.exec(prefix);
+  const pct = /(\d+(?:\.\d+)?)\s*%\s*(?:complete|completion)\b/i.exec(prefix);
   const grade = /(?:cumulative\s*grade:?\s*(\d+(?:\.\d+)?)\s*%|(\d+(?:\.\d+)?)\s*%\s*(?:cumulative\s*)?grade)/i.exec(prefix);
   const gpa = /(?:gpa:?\s*(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*(?:cumulative\s*)?gpa)/i.exec(prefix);
 
