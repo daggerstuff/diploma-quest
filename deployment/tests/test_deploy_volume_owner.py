@@ -96,17 +96,17 @@ def _install_with(monkeypatch, tmp_path, content):
 
 
 def test_deploy_installs_the_helper_from_the_deployed_commit(monkeypatch, tmp_path):
-    install, target, _ = _install_with(monkeypatch, tmp_path, "HELPER_VERSION = 1\n# new helper\n")
+    install, target, _ = _install_with(monkeypatch, tmp_path, "HELPER_VERSION = 2\n# new helper\n")
 
     install("a" * 40)
 
-    assert target.read_text() == "HELPER_VERSION = 1\n# new helper\n"
+    assert target.read_text() == "HELPER_VERSION = 2\n# new helper\n"
     assert os.stat(target).st_mode & 0o777 == 0o644
     assert sorted(p.name for p in target.parent.iterdir()) == ["dq-ops.py"]
 
 
 def test_deploy_reads_the_helper_from_the_deployed_commit(monkeypatch, tmp_path):
-    install, _, calls = _install_with(monkeypatch, tmp_path, "HELPER_VERSION = 1\n# new helper\n")
+    install, _, calls = _install_with(monkeypatch, tmp_path, "HELPER_VERSION = 2\n# new helper\n")
 
     install("b" * 40)
 
@@ -117,8 +117,8 @@ def test_deploy_reads_the_helper_from_the_deployed_commit(monkeypatch, tmp_path)
 
 
 def test_deploy_keeps_the_helper_when_it_already_matches(monkeypatch, tmp_path):
-    install, target, _ = _install_with(monkeypatch, tmp_path, "HELPER_VERSION = 1\n# old helper\n")
-    target.write_text("HELPER_VERSION = 1\n# old helper\n")
+    install, target, _ = _install_with(monkeypatch, tmp_path, "HELPER_VERSION = 2\n# old helper\n")
+    target.write_text("HELPER_VERSION = 2\n# old helper\n")
     before = target.stat().st_mtime_ns
 
     install("a" * 40)
@@ -128,6 +128,15 @@ def test_deploy_keeps_the_helper_when_it_already_matches(monkeypatch, tmp_path):
 
 def test_deploy_keeps_a_newer_helper_than_the_target_declares(monkeypatch, tmp_path):
     install, target, _ = _install_with(monkeypatch, tmp_path, "# helper without a version\n")
+    before = target.stat().st_mtime_ns
+
+    assert install("a" * 40) is False
+    assert target.read_text() == "# old helper\n"
+    assert target.stat().st_mtime_ns == before
+
+
+def test_deploy_keeps_a_helper_that_predates_rejection_markers(monkeypatch, tmp_path):
+    install, target, _ = _install_with(monkeypatch, tmp_path, "HELPER_VERSION = 1\n# older helper\n")
     before = target.stat().st_mtime_ns
 
     assert install("a" * 40) is False
@@ -151,7 +160,7 @@ def test_deploy_aborts_when_the_helper_cannot_be_read(monkeypatch, tmp_path):
 
 
 def test_deploy_aborts_before_replacing_an_uncompilable_helper(monkeypatch, tmp_path):
-    install, target, _ = _install_with(monkeypatch, tmp_path, "HELPER_VERSION = 1\ndef broken(:\n")
+    install, target, _ = _install_with(monkeypatch, tmp_path, "HELPER_VERSION = 2\ndef broken(:\n")
 
     with pytest.raises(SystemExit) as failure:
         install("a" * 40)
@@ -452,6 +461,19 @@ def test_public_probe_rejects_a_redirect_off_origin(monkeypatch):
     assert "elsewhere.example" in detail
 
 
+def test_public_probe_rejects_a_same_origin_redirect_to_another_path(monkeypatch):
+    probe = _module()["public_probe"]
+    clock = _Clock()
+
+    monkeypatch.setitem(probe.__globals__, "sh", lambda command, cwd=None, timeout=180: (0, "200\ntext/html; charset=utf-8\nhttps://quest.pixelthis.app/landing.html", ""))
+    monkeypatch.setitem(probe.__globals__, "time", clock)
+
+    ok, detail, _ = probe("/", ("text/html",), clock.time() + 3)
+
+    assert ok is False
+    assert "/landing.html" in detail
+
+
 def test_deploy_reports_the_validated_public_routes(monkeypatch, tmp_path, capsys):
     module, sha, _ = _patched(monkeypatch, tmp_path)
     mount = "/var/lib/docker/volumes/deployment_quest-data/_data"
@@ -559,14 +581,14 @@ def test_rollback_installs_the_helper_from_the_restored_release(monkeypatch, tmp
     globals_ = module["main"].__globals__
     target = tmp_path / "bin" / "dq-ops.py"
     target.parent.mkdir()
-    target.write_text("HELPER_VERSION = 1\n# current helper\n")
+    target.write_text("HELPER_VERSION = 2\n# current helper\n")
     restored_sha = "c" * 40
     retained_sha = "d" * 40
     # Each revision answers with its own helper body, so a rollback that read the
     # retained release instead of the restored one would install different bytes.
     helpers = {
-        restored_sha: "HELPER_VERSION = 1\n# restored helper\n",
-        retained_sha: "HELPER_VERSION = 1\n# retained helper\n",
+        restored_sha: "HELPER_VERSION = 2\n# restored helper\n",
+        retained_sha: "HELPER_VERSION = 2\n# retained helper\n",
     }
     deployed = {"sha": retained_sha}
     helper_revisions = []
@@ -620,6 +642,74 @@ def test_a_deploy_after_a_rollback_keeps_the_retained_helper(monkeypatch, tmp_pa
     assert install("b" * 40) is False
     assert target.read_text() == "# old helper\n"
     assert target.stat().st_mtime_ns == before
+
+
+def test_reject_forgets_a_failed_release_and_returns_to_the_previous(monkeypatch, tmp_path):
+    module, _, _ = _patched(monkeypatch, tmp_path)
+    state = tmp_path / "state"
+    state.mkdir()
+    rejected = "c" * 40
+    previous = "d" * 40
+    (state / "deployed.json").write_text(json.dumps({"sha": rejected, "at": None}))
+    (state / "deploy_history.json").write_text(json.dumps([{"sha": previous, "at": None}]))
+    monkeypatch.setattr(sys, "argv", ["dq-ops.py", "reject", rejected])
+
+    with pytest.raises(SystemExit) as finished:
+        module["main"]()
+
+    assert finished.value.code == 0
+    assert _stamp(tmp_path)["sha"] == previous
+    history = json.loads((state / "deploy_history.json").read_text())
+    assert history == []
+
+
+def test_reject_skips_the_backup_when_the_api_is_down(monkeypatch, tmp_path):
+    module, _, calls = _patched(monkeypatch, tmp_path)
+    _recorded_history(tmp_path, "d" * 40)
+    monkeypatch.setattr(sys, "argv", ["dq-ops.py", "reject", "c" * 40])
+
+    with pytest.raises(SystemExit) as finished:
+        module["main"]()
+
+    assert finished.value.code == 0
+    assert ["/bin/true"] not in calls
+
+
+def test_restore_does_not_record_the_replaced_release(monkeypatch, tmp_path):
+    module, _, _ = _patched(monkeypatch, tmp_path)
+    state = tmp_path / "state"
+    state.mkdir()
+    served = "c" * 40
+    target = "d" * 40
+    (state / "deployed.json").write_text(json.dumps({"sha": served, "at": None}))
+    (state / "deploy_history.json").write_text(json.dumps([{"sha": target, "at": None}]))
+    monkeypatch.setattr(sys, "argv", ["dq-ops.py", "restore", target])
+
+    with pytest.raises(SystemExit) as finished:
+        module["main"]()
+
+    assert finished.value.code == 0
+    assert _stamp(tmp_path)["sha"] == target
+    history = json.loads((state / "deploy_history.json").read_text())
+    assert all(entry["sha"] not in (target, served) for entry in history)
+
+
+def test_rollback_skips_a_rejected_stamp(monkeypatch, tmp_path):
+    module, _, _ = _patched(monkeypatch, tmp_path)
+    state = tmp_path / "state"
+    state.mkdir()
+    rejected = "e" * 40
+    previous = "d" * 40
+    (state / "deployed.json").write_text(json.dumps({"sha": rejected, "at": None}))
+    (state / "deploy_history.json").write_text(json.dumps([{"sha": previous, "at": None}]))
+    (state / "rejected.json").write_text(json.dumps({"sha": rejected}))
+    monkeypatch.setattr(sys, "argv", ["dq-ops.py", "rollback"])
+
+    with pytest.raises(SystemExit) as finished:
+        module["main"]()
+
+    assert finished.value.code == 0
+    assert _stamp(tmp_path)["sha"] == previous
 
 
 def test_ensure_serving_reports_evidence_after_a_reload(monkeypatch, tmp_path, capsys):
