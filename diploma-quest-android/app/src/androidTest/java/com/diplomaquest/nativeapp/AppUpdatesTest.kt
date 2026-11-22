@@ -84,11 +84,23 @@ class AppUpdatesTest {
             activity = ActivityScenario.launch(MainActivity::class.java)
             if (android.os.Build.VERSION.SDK_INT >= 33) {
                 val automation = instrumentation.uiAutomation
-                ui.waitUntil(15_000) { automation.rootInActiveWindow?.findAccessibilityNodeInfosByText("Allow")?.any { it.isClickable && it.text?.toString() == "Allow" } == true }
-                automation.rootInActiveWindow
-                    .findAccessibilityNodeInfosByText("Allow")
-                    .first { it.isClickable && it.text?.toString() == "Allow" }
-                    .performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK)
+
+                // The app records the prompt before it asks, so this proves the request ran.
+                // A cold guest can take a while to render the system dialog, and the dialog
+                // is not always the active window, so every window is searched.
+                fun allowNode(): android.view.accessibility.AccessibilityNodeInfo? =
+                    automation.windows
+                        .mapNotNull { it.root }
+                        .flatMap { it.findAccessibilityNodeInfosByText("Allow") ?: emptyList() }
+                        .firstOrNull { it.isClickable && it.text?.toString() == "Allow" }
+                ui.waitUntil(30_000) { updates.getBoolean("notification_prompted", false) }
+                try {
+                    ui.waitUntil(30_000) { allowNode() != null }
+                } catch (failure: Throwable) {
+                    println("NOTIFICATION_PROMPT_MISSING granted=" + (context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED) + " prompted=" + updates.getBoolean("notification_prompted", false))
+                    throw failure
+                }
+                requireNotNull(allowNode()).performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK)
                 ui.waitUntil(15_000) { context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED }
                 activity.recreate()
                 ui.waitForIdle()

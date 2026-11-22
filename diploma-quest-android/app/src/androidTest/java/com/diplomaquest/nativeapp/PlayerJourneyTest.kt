@@ -276,10 +276,20 @@ class PlayerJourneyTest {
             )
             QuestApi(context).configure(server.url("/").toString())
             activity = ActivityScenario.launch(MainActivity::class.java)
-            ui.waitUntil(15_000) {
+
+            fun appliedScale(): Float {
                 var configuredScale = 0f
-                activity.onActivity { configuredScale = it.resources.configuration.fontScale }
-                kotlin.math.abs(configuredScale - fontScale) < 0.05f
+                requireNotNull(activity).onActivity { configuredScale = it.resources.configuration.fontScale }
+                return configuredScale
+            }
+            val scaleApplied =
+                runCatching { ui.waitUntil(15_000) { kotlin.math.abs(appliedScale() - fontScale) < 0.05f } }.isSuccess
+            if (!scaleApplied) {
+                // A platform can take the settings write without pushing the configuration to
+                // an activity that is already starting; recreating re-reads it instead of
+                // failing the journey on that race.
+                requireNotNull(activity).recreate()
+                ui.waitUntil(15_000) { kotlin.math.abs(appliedScale() - fontScale) < 0.05f }
             }
             activity.onActivity { org.junit.Assert.assertEquals(fontScale, it.resources.configuration.fontScale, 0.05f) }
             waitText("Have an invitation? Register")
