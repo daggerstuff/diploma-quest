@@ -167,7 +167,7 @@ def install_operator_helper(sha):
     try:
         with open(target) as current:
             if current.read() == content:
-                return
+                return False
     except OSError:
         pass
     handle, temp = tempfile.mkstemp(dir=os.path.dirname(target), prefix=".dq-ops-", suffix=".tmp")
@@ -185,6 +185,7 @@ def install_operator_helper(sha):
         if os.path.exists(temp):
             os.unlink(temp)
         raise
+    return True
 
 
 def public_probe(path, expected_types, deadline):
@@ -301,7 +302,12 @@ def do_deploy(sha):
     if checked_out != sha:
         die(4, f"checkout is at {checked_out} after deploying {sha}", sha=sha)
     volume_mount = restore_volume_owner()
-    install_operator_helper(sha)
+    if install_operator_helper(sha) and not os.environ.get("DQ_OPS_HELPER_REEXEC"):
+        # The process that started this deploy is the previously installed helper, so its
+        # own code cannot report the checks this commit adds. Restart from the installed
+        # copy and let that run take the backup, reload and report the evidence.
+        os.environ["DQ_OPS_HELPER_REEXEC"] = "1"
+        os.execv(sys.executable, [sys.executable, os.path.realpath(__file__), "deploy", sha])
     b_rc, b_out, b_err = run([BACKUP_SCRIPT], timeout=300)
     if b_rc != 0:
         die(8, "pre-deploy backup failed; deploy aborted",

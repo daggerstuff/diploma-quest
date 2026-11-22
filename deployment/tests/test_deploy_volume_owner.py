@@ -457,3 +457,47 @@ def test_deploy_reports_the_validated_public_routes(monkeypatch, tmp_path, capsy
     assert payload["public_routes"]["/api/bootstrap"]["status"] == 200
     assert payload["public_routes"]["/"]["content_type"].startswith("text/html")
     assert payload["public_routes"]["/apk/diploma-quest-latest.apk"]["content_type"].startswith("application/vnd.android.package-archive")
+
+
+def test_deploy_restarts_itself_when_the_installed_helper_changed(monkeypatch, tmp_path):
+    module, sha, _ = _patched(monkeypatch, tmp_path)
+    monkeypatch.delenv("DQ_OPS_HELPER_REEXEC", raising=False)
+    monkeypatch.setitem(module["main"].__globals__, "install_operator_helper", lambda deployed_sha: True)
+    seen = {}
+
+    def fake_execv(executable, argv):
+        seen["argv"] = argv
+        raise SystemExit(0)
+
+    monkeypatch.setattr(os, "execv", fake_execv)
+
+    with pytest.raises(SystemExit) as finished:
+        module["do_deploy"](sha)
+
+    assert finished.value.code == 0
+    assert seen["argv"][1:] == [os.path.realpath(module["main"].__globals__["__file__"]), "deploy", sha]
+    assert os.environ.get("DQ_OPS_HELPER_REEXEC") == "1"
+
+
+def test_deploy_does_not_restart_itself_when_the_helper_matches(monkeypatch, tmp_path):
+    module, sha, _ = _patched(monkeypatch, tmp_path)
+    monkeypatch.delenv("DQ_OPS_HELPER_REEXEC", raising=False)
+    monkeypatch.setitem(module["main"].__globals__, "install_operator_helper", lambda deployed_sha: False)
+    monkeypatch.setattr(os, "execv", lambda *args: pytest.fail("deploy restarted with an unchanged helper"))
+
+    with pytest.raises(SystemExit) as finished:
+        module["do_deploy"](sha)
+
+    assert finished.value.code == 0
+
+
+def test_deploy_does_not_restart_itself_twice(monkeypatch, tmp_path):
+    module, sha, _ = _patched(monkeypatch, tmp_path)
+    monkeypatch.setenv("DQ_OPS_HELPER_REEXEC", "1")
+    monkeypatch.setitem(module["main"].__globals__, "install_operator_helper", lambda deployed_sha: True)
+    monkeypatch.setattr(os, "execv", lambda *args: pytest.fail("deploy restarted twice"))
+
+    with pytest.raises(SystemExit) as finished:
+        module["do_deploy"](sha)
+
+    assert finished.value.code == 0
