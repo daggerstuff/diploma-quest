@@ -96,6 +96,7 @@ internal class ArcadePresentation(
     ) {
         android.util.Log.e("CASINO_REVEAL", "pending=" + pendingSpin + " null=" + (receipt == null) + " same=" + (receipt === previousSpin) + " phase=" + phase)
         if (!pendingSpin || receipt == null || receipt === previousSpin) return
+        android.util.Log.e("CASINO_REVEAL", "readable=" + (ArcadeTurn.from(receipt) != null) + " body=" + receipt.toString().take(240))
         val outcome = ArcadeTurn.from(receipt)
         if (outcome == null) {
             readError = "Can't read this turn. Sync arcade before playing again."
