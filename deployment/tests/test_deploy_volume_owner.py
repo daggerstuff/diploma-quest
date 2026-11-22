@@ -501,3 +501,38 @@ def test_deploy_does_not_restart_itself_twice(monkeypatch, tmp_path):
         module["do_deploy"](sha)
 
     assert finished.value.code == 0
+
+
+def test_ensure_serving_checks_the_routes_when_the_stamp_matches(monkeypatch, tmp_path, capsys):
+    module, sha, calls = _patched(monkeypatch, tmp_path)
+    _recorded_history(tmp_path, "d" * 40, served=sha)
+    monkeypatch.setitem(
+        module["main"].__globals__,
+        "volume_state",
+        lambda: ("/var/lib/docker/volumes/deployment_quest-data/_data", "root:root"),
+    )
+    monkeypatch.setattr(sys, "argv", ["dq-ops.py", "ensure_serving", sha])
+
+    with pytest.raises(SystemExit) as finished:
+        module["main"]()
+
+    assert finished.value.code == 0
+    payload = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
+    assert payload["reloaded"] is False
+    assert payload["volume_owner"] == "root:root"
+    assert payload["public_routes"]["/api/bootstrap"]["status"] == 200
+    assert any(call[0] == "/bin/bash" and "curl" in call[-1] for call in calls)
+
+
+def test_rollback_does_not_switch_to_the_older_helper(monkeypatch, tmp_path):
+    module, _, calls = _patched(monkeypatch, tmp_path)
+    _recorded_history(tmp_path, "d" * 40)
+    monkeypatch.setitem(module["main"].__globals__, "install_operator_helper", lambda deployed_sha: True)
+    monkeypatch.setattr(os, "execv", lambda *args: pytest.fail("rollback switched helpers"))
+    monkeypatch.setattr(sys, "argv", ["dq-ops.py", "rollback"])
+
+    with pytest.raises(SystemExit) as finished:
+        module["main"]()
+
+    assert finished.value.code == 0
+    assert _compose_calls(calls, "restart")

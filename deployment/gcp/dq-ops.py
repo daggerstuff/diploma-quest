@@ -229,6 +229,37 @@ def public_probe(path, expected_types, deadline):
         time.sleep(max(0.0, min(2.0, deadline - time.time())))
 
 
+def volume_state():
+    """Report the quest-data mountpoint and its current owner."""
+    rc, mount, _ = run(["/usr/bin/docker", "volume", "inspect", VOLUME_NAME,
+                        "--format", "{{.Mountpoint}}"], timeout=60)
+    mountpoint = mount.strip() if rc == 0 else ""
+    if not mountpoint:
+        return None, None
+    rc, owner, _ = run(["/usr/bin/stat", "-c", "%U:%G", mountpoint], timeout=30)
+    return mountpoint, (owner.strip() if rc == 0 else None)
+
+
+def verify_public_routes():
+    """Request every public path through Caddy and return the validated evidence.
+
+    Compose only proves the API container answers and Caddy runs. A Caddyfile change
+    that breaks public routing passes that gate, so the request is made through Caddy
+    on the production name and TLS, pinned to loopback so it cannot test DNS instead.
+    A recreated Caddy serves only once its certificates are loaded, so the probe is
+    retried: a single early attempt would fail a deploy that is merely still starting.
+    """
+    deadline = time.time() + 90
+    routes = {}
+    for path, expected_types in PUBLIC_PATHS:
+        ok, detail, evidence = public_probe(path, expected_types, deadline)
+        if not ok:
+            die(7, "public routing check failed", path=path,
+                stderr=(detail or "")[-300:])
+        routes[path] = evidence
+    return routes
+
+
 def reload_runtime():
     """Make the running containers serve the checkout, then gate on their health.
 
@@ -253,23 +284,10 @@ def reload_runtime():
     if rc != 0:
         die(5, "compose up failed after reloading the checkout",
             stderr=((err or "") + (o or ""))[-800:])
-    # Compose only proves the API container answers and Caddy runs. A Caddyfile change
-    # that breaks public routing passes that gate, so the request is made through Caddy
-    # on the production name and TLS, pinned to loopback so it cannot test DNS instead.
-    # A recreated Caddy serves only once its certificates are loaded, so the probe is
-    # retried: a single early attempt would fail a deploy that is merely still starting.
-    deadline = time.time() + 90
-    routes = {}
-    for path, expected_types in PUBLIC_PATHS:
-        ok, detail, evidence = public_probe(path, expected_types, deadline)
-        if not ok:
-            die(7, "public routing check failed after reload", path=path,
-                stderr=(detail or "")[-300:])
-        routes[path] = evidence
-    return routes
+    return verify_public_routes()
 
 
-def do_deploy(sha):
+def do_deploy(sha, allow_reexec=True):
     rc, _, err = run(["/usr/bin/git", "-C", APP_DIR, "-c", "core.sshCommand=" + GIT_SSH,
                       "fetch", "origin", "master"], timeout=120)
     if rc != 0:
@@ -302,7 +320,7 @@ def do_deploy(sha):
     if checked_out != sha:
         die(4, f"checkout is at {checked_out} after deploying {sha}", sha=sha)
     volume_mount = restore_volume_owner()
-    if install_operator_helper(sha) and not os.environ.get("DQ_OPS_HELPER_REEXEC"):
+    if allow_reexec and install_operator_helper(sha) and not os.environ.get("DQ_OPS_HELPER_REEXEC"):
         # The process that started this deploy is the previously installed helper, so its
         # own code cannot report the checks this commit adds. Restart from the installed
         # copy and let that run take the backup, reload and report the evidence.
@@ -521,9 +539,14 @@ def main():
         if head != sha:
             die(4, f"checkout is at {head} instead of {sha}", sha=sha)
         served = deployed_stamp()
+        mountpoint, owner = volume_state()
         if served.get("sha") == sha:
+            # A previous helper may have stamped this release without these checks, so
+            # the routes are verified even when no reload is needed.
+            routes = verify_public_routes()
             out({"op": op, "sha": sha, "reloaded": False,
-                 "deployed_at": served.get("at")})
+                 "deployed_at": served.get("at"), "volume_mount": mountpoint,
+                 "volume_owner": owner, "public_routes": routes})
         reload_runtime()
         stamp, _ = write_stamp(sha)
         out({"op": op, "sha": sha, "reloaded": True, "stamp": stamp})
@@ -543,7 +566,9 @@ def main():
             prev = history[0]["sha"] if history else None
         if not prev:
             die(6, "no previous deploy recorded to roll back to", current=released)
-        do_deploy(prev)
+        # Never switch to the older helper mid-rollback: it may predate the reload that
+        # keeps a rolled-back checkout from being stamped while the newer API serves.
+        do_deploy(prev, allow_reexec=False)
 
     elif op == "recover":
         do_recover()
