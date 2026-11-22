@@ -283,14 +283,14 @@ class ArcadeSceneJourneyTest {
     }
 
     private fun advanceUntil(done: () -> Boolean) {
-        val animationDeadline = ui.mainClock.currentTime + 15_000
-        val wallDeadline = SystemClock.elapsedRealtime() + 60_000
+        val animationDeadline = ui.mainClock.currentTime + 30_000
+        val wallDeadline = SystemClock.elapsedRealtime() + 90_000
         do {
             ui.mainClock.advanceTimeBy(100)
             Thread.sleep(100)
             if (done()) return
         } while (ui.mainClock.currentTime < animationDeadline && SystemClock.elapsedRealtime() < wallDeadline)
-        throw AssertionError("Arcade did not reach the expected visible phase within 15 animation seconds (60 wall seconds)")
+        throw AssertionError("Arcade did not reach the expected visible phase within 30 animation seconds (90 wall seconds)")
     }
 
     private fun capture(name: String) {

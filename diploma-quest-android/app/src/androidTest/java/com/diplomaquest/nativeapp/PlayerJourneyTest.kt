@@ -335,6 +335,15 @@ class PlayerJourneyTest {
             scrollToText("Reset")
             ui.onNodeWithText("Reset").assertIsDisplayed().performClick()
             scrollToText("Start 25m focus")
+            // Reset releases the server session asynchronously; wait for working to clear.
+            ui.waitUntil(15_000) {
+                ui
+                    .onAllNodesWithTag("start_focus_button")
+                    .fetchSemanticsNodes()
+                    .singleOrNull()
+                    ?.config
+                    ?.contains(androidx.compose.ui.semantics.SemanticsProperties.Disabled) == false
+            }
             ui.onNodeWithText("Start 25m focus").assertIsDisplayed().assertIsEnabled()
             ui.onNodeWithText("Rewards", useUnmergedTree = true).performClick()
             scrollToText("28 coins available")
