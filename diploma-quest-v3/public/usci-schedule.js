@@ -44,8 +44,12 @@ export function parseSchedule(text) {
     seen.add(code);
     const [, grade, submitted, total, percent, started, canceled, deadline, completed] = cells;
     if (+submitted > +total || (grade !== '-' && parseFloat(grade) > 100)) throw Error('Invalid course totals.');
-    const title = row.slice(code.length, cells.index).split(/\s+Instructor:/)[0].trim();
-    if (!title || title.length > 150) throw Error('Unrecognized course title.');
+    const head = row.slice(0, cells.index);
+    const parts = head.slice(code.length).split(/\s+Instructor:/);
+    const title = parts[0].trim();
+    if (!title || title.length > 150 || parts.length < 2) throw Error('Unrecognized course title.');
+    if (/\d{1,2}\/\d{1,2}\/\d{4}|[A-Z]{2}\d{3}-\d+\b|%|\b\d+ of \d+\b/.test(title)
+      || /\d/.test(parts.slice(1).join(' '))) throw Error('Merged course rows or leftover content. Copy the complete table again.');
     courses.push({code, title, grade: grade === '-' ? null : parseFloat(grade),
       submitted: +submitted, total: +total, percent: percent === '-' ? null : parseFloat(percent),
       started, canceled, deadline, completed});

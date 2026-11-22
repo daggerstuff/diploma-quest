@@ -76,7 +76,7 @@ These are verified browser document paths. The connected browser exposed no requ
 
 1. In USCI, open Course Schedule. Select and copy the table starting with the summary header (e.g. `2.5 of 24 credits 10% complete 89% cumulative grade 3.4 GPA`) or the column headings (`Course Grade Submitted...`) through the final course row.
 2. Sign in to the Diploma Quest web player and open the import screen. Paste under USCI course schedule, optionally attach an original portal screenshot or PDF export as proof, and select Preview schedule.
-3. Review the automated integrity analysis, proof score, and course list, then select Save this schedule. Repeat after studying whenever you want a refreshed snapshot. Identical saves are idempotent.
+3. Review the automated integrity analysis, proof score, and course list, then select Save this schedule. Repeat after studying whenever you want to update the snapshot. The save replaces the player's previous snapshot. Its date is the time the saved courses last changed. Saving an unchanged schedule keeps the previous date (identical saves are idempotent).
 
 The browser strips instructor names and normalizes the table before sending the reviewed fields to Diploma Quest. School credentials are unnecessary. The existing authenticated session protects the player-only write. The app retains the school's versioned course codes, including electives missing from the game curriculum. Zero and absent grades remain distinct. This snapshot is manually supplied information, stored separately from credits, evidence and rewards. The CSV and evidence workflows still serve manual review. The native apps have no schedule-paste screen.
 

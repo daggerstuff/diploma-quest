@@ -273,6 +273,7 @@ function scheduleTable(courses) {
     return `<tr><td>${esc(c.code)} · ${esc(c.title)}</td><td>${c.submitted} of ${c.total}</td><td>${esc(progress)}</td><td>${c.grade === null ? '—' : c.grade + (c.submitted === 0 ? '% (no submissions)' : '%')}</td><td>${esc(c.deadline)}</td></tr>`;
   }).join('') + '</tbody></table>';
 }
+const nyDate=new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',month:'short',day:'numeric',year:'numeric'});
 function schoolSchedule() {
   const snapshot=model.schoolSnapshot;
   const verifiedSnap=model.verifiedSchoolSnapshot||model.verifiedSnapshot;
@@ -304,7 +305,7 @@ function schoolSchedule() {
             <b>Schedule Status:</b> <span class="pill ${statusPillClass}">${esc(statusLabel)}</span>
             <span class="pill ${scorePillClass}">Proof Score: ${snapshot.proof_score}/100</span>
           </div>
-          <span class="muted small">Saved ${esc(new Date(snapshot.saved).toLocaleDateString())}</span>
+          <span class="muted small">Saved ${esc(nyDate.format(new Date(snapshot.saved)))}</span>
         </div>
         <div class="record" style="margin-top:8px">
           <div class="row between">
