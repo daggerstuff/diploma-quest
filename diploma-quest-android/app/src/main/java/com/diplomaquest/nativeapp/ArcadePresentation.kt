@@ -80,7 +80,12 @@ internal class ArcadePresentation(
         calm: Boolean,
         foreground: Boolean
     ) {
-        if (!pendingSpin || receipt == null || receipt === previousSpin) return
+        if (!pendingSpin) return
+        if (receipt == null || receipt === previousSpin) {
+            pendingSpin = false
+            phase = ArcadePhase.READY
+            return
+        }
         val outcome = ArcadeTurn.from(receipt)
         if (outcome == null) {
             readError = "Can't read this turn. Sync arcade before playing again."
