@@ -39,7 +39,7 @@ internal class ArcadePresentation(
     private var started = 0L
     private var beforeCamp = camp
     val busy get() = pendingSpin || pendingDig != null
-    val activeRaid get() = raid?.settled == false
+    val activeRaid get() = raid?.complete == false
 
     fun spin() {
         if (busy || vm.working || activeRaid || vm.error.isNotEmpty() || readError.isNotEmpty()) return
@@ -197,7 +197,7 @@ internal class ArcadePresentation(
         val freshRaid = ArcadeRaid.from(vm.casino.optJSONObject("raid"))
         if (freshRaid != null && (raid == null || raid?.digs != freshRaid.digs)) {
             raid = freshRaid
-        } else if (freshRaid == null) {
+        } else if (freshRaid == null && raid?.complete != true) {
             raid = null
         }
     }
