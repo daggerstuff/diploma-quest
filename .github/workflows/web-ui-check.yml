@@ -30,8 +30,8 @@ jobs:
           fi
           base="${{ github.event.pull_request.base.sha }}"
           head="${{ github.event.pull_request.head.sha }}"
-          git diff --name-only --no-renames "$(git merge-base "$base" "$head")" "$head" > "$RUNNER_TEMP/changed-paths.txt"
-          if grep -Eq '^(diploma-quest-v3/public/|\.github/workflows/web-ui-check\.yml)' "$RUNNER_TEMP/changed-paths.txt"; then
+          git diff --name-only --no-renames -z "$(git merge-base "$base" "$head")" "$head" > "$RUNNER_TEMP/changed-paths.bin"
+          if grep -zEq '^(diploma-quest-v3/public/|\.github/workflows/web-ui-check\.yml)' "$RUNNER_TEMP/changed-paths.bin"; then
             echo "run=true" >> "$GITHUB_OUTPUT"
           else
             echo "run=false" >> "$GITHUB_OUTPUT"
