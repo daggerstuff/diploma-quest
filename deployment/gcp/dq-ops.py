@@ -234,9 +234,10 @@ def public_probe(path, expected_types, deadline):
             content_type = fields[1].strip() if len(fields) > 1 else ""
             final_url = fields[2].strip() if len(fields) > 2 else ""
             media_type = content_type.split(";", 1)[0].strip().lower()
-            # A route that redirects off this origin, or answers with the wrong kind of
-            # body, is not proof that Caddy serves it.
-            if code == "200" and media_type.startswith(expected_types) and final_url.startswith("https://quest.pixelthis.app/"):
+            # A redirect to another origin or to a different path, or a body of the wrong
+            # kind, is not proof that Caddy serves this route.
+            expected_url = "https://quest.pixelthis.app" + path
+            if code == "200" and media_type.startswith(expected_types) and final_url == expected_url:
                 return True, "", {"status": 200, "content_type": content_type, "url": final_url}
             detail = "code=" + code + " type=" + content_type + " url=" + final_url
         else:

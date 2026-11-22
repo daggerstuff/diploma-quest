@@ -50,6 +50,10 @@ jobs:
               sudo -n /usr/bin/python3 /opt/dq/bin/dq-ops.py health
             else
               echo "::error::ensure_serving failed with exit $verify_rc"
+              # The release was stamped by the helper that ran before verification, so a
+              # failed check must not leave it recorded as the served release.
+              echo "::warning::verification failed after the stamp; rolling back"
+              sudo -n /usr/bin/python3 /opt/dq/bin/dq-ops.py rollback || echo "::error::rollback also failed"
               exit 1
             fi
           fi

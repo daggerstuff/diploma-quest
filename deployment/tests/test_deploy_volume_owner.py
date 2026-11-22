@@ -452,6 +452,19 @@ def test_public_probe_rejects_a_redirect_off_origin(monkeypatch):
     assert "elsewhere.example" in detail
 
 
+def test_public_probe_rejects_a_same_origin_redirect_to_another_path(monkeypatch):
+    probe = _module()["public_probe"]
+    clock = _Clock()
+
+    monkeypatch.setitem(probe.__globals__, "sh", lambda command, cwd=None, timeout=180: (0, "200\ntext/html; charset=utf-8\nhttps://quest.pixelthis.app/landing.html", ""))
+    monkeypatch.setitem(probe.__globals__, "time", clock)
+
+    ok, detail, _ = probe("/", ("text/html",), clock.time() + 3)
+
+    assert ok is False
+    assert "/landing.html" in detail
+
+
 def test_deploy_reports_the_validated_public_routes(monkeypatch, tmp_path, capsys):
     module, sha, _ = _patched(monkeypatch, tmp_path)
     mount = "/var/lib/docker/volumes/deployment_quest-data/_data"
