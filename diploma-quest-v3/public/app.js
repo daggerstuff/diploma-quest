@@ -1,3 +1,5 @@
+import {parseSchedule} from './usci-schedule.js';
+import {computeProgressSummary} from './usci-verify.js';
 import {createBirthdayController} from './birthday.js';
 import {renderIntro,introSlides} from './intro.js';
 import {icon,CRESTS,WORLDCREST,AVATARS} from './icons.js';
@@ -265,7 +267,141 @@ return `<div class="dq-overworld" aria-label="Choose one of seven adventure worl
  <div class="notice dq-world-note">Some elective allocations remain placeholders until actual USCI school records are available. Reviewed entries here are manually inspected evidence, not independently authenticated grades.</div>`}
 
 function shop(){const p=model.player;if(!p)return '<div class="notice">Create a player first.</div>';return `<div class="panel hero dq-vault-hero"><div class="dq-vault-illustration" role="img" aria-label="An ornate purple-and-gold treasure chest"></div><div class="row between"><div><div class="eyebrow">REWARD TREASURY</div><h2>${icon('coin')} ${p.studyCoins} study coins</h2><p>4 study coins = $1. Study coins come from funded weekly allocations and carry forward. <b>${p.arcadeCoins} arcade coins</b> are play money from Ellie's Arcade and never redeem here.</p></div><div><p class="muted small">Milestone reserve</p><h3>${fmt(p.milestoneReserveCents)}</h3></div></div></div>${birthdayWishPanel()}<div class="section">Reward Shop</div><div class="loot">${model.rewards.map(r=>`<section class="panel dq-loot-card"><div class="dq-loot-icon">${icon({treat:'coin',shopping:'shop',food:'shop',special:'star',saving:'coin'}[r.id]||'coin')}</div><h3>${r.name}</h3><p class="muted">Worth ${fmt(r.coins*25)} in treats, shopping or experiences.</p><div class="row between"><span class="coin">${r.coins} coins</span><button class="btn primary small" data-reward="${r.id}" ${p.studyCoins<r.coins?'disabled':''}>Redeem</button></div></section>`).join('')}</div><div class="section">Milestone Celebrations</div><div class="panel">${model.milestones.map(m=>{const eligible=m.credits?p.credits>=m.credits:p.verified.length>=m.courses;return `<div class="record row between"><div><b>${icon('trophy')} ${esc(m.name)}</b><br><span class="muted small">${fmt(m.cents)} · ${eligible?'Unlocked':'Locked'} · pool ${fmt(p.milestoneReserveCents)}</span></div>${model.user.role==='master'?`<button class="btn small" data-milestone="${m.id}" ${!eligible||p.milestoneReserveCents<m.cents?'disabled':''}>Award</button>`:''}</div>`}).join('')}</div><div class="section">Recent Redemptions</div><div class="panel">${model.claims?.length?model.claims.map(c=>`<div class="record row between"><span>${esc(c.reward_id==='birthday-wish-2026'?'Birthday wish voucher':c.reward_id)} · ${c.reward_id==='birthday-wish-2026'?'Your choice':fmt(c.amount_cents)}<br><span class="muted small">${esc(c.created.slice(0,10))}</span></span><span class="pill ${c.fulfilled?'good':'warn'}">${c.fulfilled?'Delivered':'Owed'}</span>${model.user.role==='master'&&!c.fulfilled?`<button class="btn small" data-fulfill="${c.id}">Mark delivered</button>`:''}</div>`).join(''):'<p class="muted">No reward redemptions yet.</p>'}</div>`}
-function imports(){const p=model.player;if(!p)return '<div class="notice">Create a player first.</div>';return `<div class="notice warnNotice"><b>No live USCI connection yet.</b> Portal exports are staged as claims until school evidence is attached and inspected by the Game Master. Even accepted records mean manual review, not independent school authentication. Do not enter USCI passwords here.</div><div class="grid"><section class="panel span6"><h2>Import from CSV</h2><p class="muted small">Expected columns: <code>course_code,status,grade</code>. Unknown courses remain unmatched. No CSV record alone unlocks credits.</p><form data-form="csv"><label class="field">Paste a USCI-format CSV<textarea name="csv" placeholder="course_code,status,grade&#10;HS002,completed,91%"></textarea></label><button class="btn primary" type="submit">Preview and stage metadata</button></form><div id="csv-result"></div></section><section class="panel span6"><h2>Attach school evidence</h2><form data-form="evidence"><label class="field">Course<select name="course_id">${model.curriculum.map(c=>`<option value="${c.id}">${esc(c.code)} · ${esc(c.name)}</option>`).join('')}</select></label><div class="formgrid"><label class="field">Status<select name="status"><option value="completed">Completed</option><option value="in_progress">In progress</option></select></label><label class="field">Grade (optional)<input name="grade" maxlength="60"></label></div><label class="field">Original portal screenshot/export (PNG, JPG, PDF, max 5MB)<input type="file" name="file" accept=".png,.jpg,.jpeg,.pdf"></label><button class="btn primary" type="submit">Submit for review</button></form></section><section class="panel span12"><h2>Verification inbox</h2>${model.evidence.length?model.evidence.map(e=>`<div class="record row between"><div><b>${esc(e.course_id)}</b> <span class="pill ${e.state==='accepted'?'good':e.state==='rejected'?'bad':'warn'}">${esc(e.state)}</span><br><span class="muted small">${esc(e.status)} · ${esc(e.grade||'grade not provided')} · ${esc(e.source)} ${e.filename?'· Original file attached':'· Metadata only'}</span></div>${model.user.role==='master'&&e.state==='pending'?`<div class="row">${e.filename?`<a class="btn small" href="/api/evidence/${e.id}/file">Inspect proof</a>`:''}<button class="btn mint small" data-review="${e.id}:accept" ${e.status!=='completed'||!e.filename?'disabled':''}>Accept after inspection</button><button class="btn danger small" data-review="${e.id}:reject">Reject</button></div>`:''}</div>`).join(''):'<p class="muted">No imported progress yet. Her first portal evidence can go here.</p>'}</section></div>`}
+function scheduleTable(courses) {
+  return '<table><thead><tr><th>Course</th><th>Submitted</th><th>Progress</th><th>Grade</th><th>Deadline</th></tr></thead><tbody>' + courses.map(c => {
+    const progress = c.canceled !== '-' ? 'Canceled' : c.completed !== '-' ? 'Completed' : c.started === '-' ? 'Upcoming' : c.percent === null ? 'In progress' : c.percent + '%';
+    return `<tr><td>${esc(c.code)} · ${esc(c.title)}</td><td>${c.submitted} of ${c.total}</td><td>${esc(progress)}</td><td>${c.grade === null ? '—' : c.grade + (c.submitted === 0 ? '% (no submissions)' : '%')}</td><td>${esc(c.deadline)}</td></tr>`;
+  }).join('') + '</tbody></table>';
+}
+const nyDate=new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',month:'short',day:'numeric',year:'numeric'});
+function schoolSchedule() {
+  const snapshot=model.schoolSnapshot;
+  const verifiedSnap=model.verifiedSchoolSnapshot||model.verifiedSnapshot;
+  const form=model.user.role==='player' ? '<form data-form="schedule"><label class="field">Copy the Course Schedule table in USCI, including the column headings, and paste it here.<textarea name="schedule" required maxlength="120000"></textarea></label><label class="field">Optional proof attachment (portal screenshot or PDF)<input type="file" name="schedule_file" accept=".png,.jpg,.jpeg,.pdf"></label><button class="btn" type="submit">Preview schedule</button></form><div id="schedule-preview"></div>' : '';
+
+  let snapshotDetails = '';
+  if (snapshot) {
+    const vStatus = snapshot.verification_status || 'unverified_paste';
+    const statusLabel = vStatus === 'verified' ? 'Verified' : vStatus === 'evidence_attached' ? 'Evidence Attached' : vStatus === 'flagged' ? 'Flagged' : 'Unverified Paste';
+    const statusPillClass = vStatus === 'verified' || vStatus === 'evidence_attached' ? 'good' : vStatus === 'flagged' ? 'bad' : 'warn';
+    const scorePillClass = snapshot.proof_score >= 80 ? 'good' : snapshot.proof_score >= 50 ? 'warn' : 'bad';
+
+    const claimed = snapshot.summary || computeProgressSummary(snapshot.courses);
+    const verified = verifiedSnap?.summary || model.verifiedProgress;
+
+    const inspectProof = snapshot.evidence_ref ? `<a class="btn small" href="/api/import/schedule/${snapshot.id}/file" target="_blank" rel="noopener">Inspect proof</a>` : '';
+    const gmControls = model.user.role === 'master' ? `
+      <div class="row" style="margin-top:8px">
+        ${inspectProof}
+        <button class="btn mint small" data-review-schedule="${snapshot.id}:verify">Verify snapshot</button>
+        <button class="btn danger small" data-review-schedule="${snapshot.id}:flag">Flag snapshot</button>
+      </div>
+    ` : '';
+
+    const reviewNotes = snapshot.review_notes ? `<p class="small muted">Review notes: ${esc(snapshot.review_notes)}</p>` : '';
+
+    snapshotDetails = `
+      <div class="panel" style="margin-top:12px">
+        <div class="row between">
+          <div>
+            <b>Schedule Status:</b> <span class="pill ${statusPillClass}">${esc(statusLabel)}</span>
+            <span class="pill ${scorePillClass}">Proof Score: ${snapshot.proof_score}/100</span>
+          </div>
+          <span class="muted small">Saved ${esc(nyDate.format(new Date(snapshot.saved)))}</span>
+        </div>
+        <div class="record" style="margin-top:8px">
+          <div class="row between">
+            <div><b>Claimed Progress:</b> ${claimed ? `${claimed.earnedCredits} of ${claimed.totalCredits} credits (${claimed.percentComplete}%) · ${claimed.completedCourses} courses · GPA ${claimed.gpa ?? '—'}` : '—'}</div>
+            <div><b>Verified Progress:</b> ${verified ? `${verified.earnedCredits} credits · ${verified.completedCourses} courses · GPA ${verified.gpa ?? '—'}` : '<span class="muted">None verified yet</span>'}</div>
+          </div>
+        </div>
+        ${reviewNotes}
+        ${gmControls}
+        <details style="margin-top:8px"><summary>View course rows (${snapshot.courses.length})</summary>${scheduleTable(snapshot.courses)}</details>
+      </div>
+    `;
+  }
+
+  return `<section class="panel span12"><h2>USCI course schedule</h2>${form}${snapshotDetails}</section>`;
+}
+let schedulePreviewRev = 0;
+async function previewSchedule(form) {
+  const result=document.querySelector('#schedule-preview');
+  result.replaceChildren();
+  const fileInput = form.elements.schedule_file;
+  form.elements.schedule.oninput = () => { schedulePreviewRev++; result.replaceChildren(); };
+  if (fileInput) fileInput.onchange = () => { schedulePreviewRev++; result.replaceChildren(); };
+  const rev = ++schedulePreviewRev;
+  try {
+    const text = form.elements.schedule.value;
+    const courses = parseSchedule(text);
+    const file = fileInput?.files?.[0];
+    let fileBase64 = null;
+    if (file) {
+      if (file.size > 5 * 1024 * 1024) throw Error('File too large (5MB maximum)');
+      fileBase64 = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result).split(',')[1]);
+        reader.onerror = () => reject(Error('File read failed'));
+        reader.readAsDataURL(file);
+      });
+      if (rev !== schedulePreviewRev) return;
+    }
+
+    let previewData;
+    try {
+      previewData = await api('import/schedule/preview', {
+        courses,
+        summary: courses.summary,
+        file: fileBase64,
+      });
+      if (rev !== schedulePreviewRev) return;
+    } catch (err) {
+      if (rev !== schedulePreviewRev) return;
+      notify(err.message || 'Preview failed', 'bad');
+      result.innerHTML = `<div class="panel" style="margin-top:12px;border-color:var(--bad,#dc2626)"><p style="color:var(--bad,#dc2626);margin:0"><strong>Preview failed:</strong> ${esc(err.message || 'Invalid schedule or evidence')}</p></div>`;
+      return;
+    }
+
+    const checks = previewData.integrity_checks || {};
+    const passedList = (checks.passed || []).map(p => `<li>✓ ${esc(p)}</li>`).join('');
+    const warnList = (checks.warnings || []).map(w => `<li style="color:#d97706">⚠ ${esc(w)}</li>`).join('');
+    const failList = (checks.failures || []).map(f => `<li style="color:#dc2626">✗ ${esc(f)}</li>`).join('');
+
+    const vStatus = previewData.verification_status;
+    const statusLabel = vStatus === 'flagged' ? 'Flagged' : vStatus === 'evidence_attached' ? 'Evidence Attached' : 'Unverified Paste';
+    const statusPillClass = vStatus === 'flagged' ? 'bad' : vStatus === 'evidence_attached' ? 'good' : 'warn';
+
+    const checkHtml = `
+      <div class="panel" style="margin-top:12px">
+        <div class="row between">
+          <h3>Integrity & Proof Analysis</h3>
+          <div>
+            <span class="pill ${statusPillClass}">${esc(statusLabel)}</span>
+            <span class="pill ${previewData.proof_score >= 80 ? 'good' : previewData.proof_score >= 50 ? 'warn' : 'bad'}">Proof Score: ${previewData.proof_score}/100</span>
+          </div>
+        </div>
+        <p class="muted small">Summary: ${previewData.summary ? `${previewData.summary.earnedCredits} credits · ${previewData.summary.completedCourses} completed · GPA ${previewData.summary.gpa ?? '—'}` : '—'}</p>
+        <ul class="small" style="list-style:none;padding-left:0;margin:8px 0">
+          ${failList}
+          ${warnList}
+          ${passedList}
+        </ul>
+        <button class="btn primary" type="button" id="save-schedule-btn">Save this schedule</button>
+      </div>
+    `;
+
+    result.innerHTML = checkHtml + '<details><summary>Preview course table</summary>' + scheduleTable(courses) + '</details>';
+    result.querySelector('#save-schedule-btn').onclick = () => action('import/schedule', {
+      courses,
+      summary: courses.summary,
+      file: fileBase64,
+    });
+    form.elements.schedule.oninput = () => { schedulePreviewRev++; result.replaceChildren(); };
+    if (fileInput) fileInput.onchange = () => { schedulePreviewRev++; result.replaceChildren(); };
+  } catch (ex) { if (rev === schedulePreviewRev) notify(ex.message); }
+}
+function imports(){const p=model.player;if(!p)return '<div class="notice">Create a player first.</div>';return `<div class="notice warnNotice"><b>No live USCI connection yet.</b> Portal exports are staged as claims until school evidence is attached and inspected by the Game Master. Even accepted records mean manual review, not independent school authentication. Do not enter USCI passwords here.</div><div class="grid">${schoolSchedule()}<section class="panel span6"><h2>Import from CSV</h2><p class="muted small">Expected columns: <code>course_code,status,grade</code>. Unknown courses remain unmatched. No CSV record alone unlocks credits.</p><form data-form="csv"><label class="field">Paste a USCI-format CSV<textarea name="csv" placeholder="course_code,status,grade&#10;HS002,completed,91%"></textarea></label><button class="btn primary" type="submit">Preview and stage metadata</button></form><div id="csv-result"></div></section><section class="panel span6"><h2>Attach school evidence</h2><form data-form="evidence"><label class="field">Course<select name="course_id">${model.curriculum.map(c=>`<option value="${c.id}">${esc(c.code)} · ${esc(c.name)}</option>`).join('')}</select></label><div class="formgrid"><label class="field">Status<select name="status"><option value="completed">Completed</option><option value="in_progress">In progress</option></select></label><label class="field">Grade (optional)<input name="grade" maxlength="60"></label></div><label class="field">Original portal screenshot/export (PNG, JPG, PDF, max 5MB)<input type="file" name="file" accept=".png,.jpg,.jpeg,.pdf"></label><button class="btn primary" type="submit">Submit for review</button></form></section><section class="panel span12"><h2>Verification inbox</h2>${model.evidence.length?model.evidence.map(e=>`<div class="record row between"><div><b>${esc(e.course_id)}</b> <span class="pill ${e.state==='accepted'?'good':e.state==='rejected'?'bad':'warn'}">${esc(e.state)}</span><br><span class="muted small">${esc(e.status)} · ${esc(e.grade||'grade not provided')} · ${esc(e.source)} ${e.filename?'· Original file attached':'· Metadata only'}</span></div>${model.user.role==='master'&&e.state==='pending'?`<div class="row">${e.filename?`<a class="btn small" href="/api/evidence/${e.id}/file">Inspect proof</a>`:''}<button class="btn mint small" data-review="${e.id}:accept" ${e.status!=='completed'||!e.filename?'disabled':''}>Accept after inspection</button><button class="btn danger small" data-review="${e.id}:reject">Reject</button></div>`:''}</div>`).join(''):'<p class="muted">No imported progress yet. Her first portal evidence can go here.</p>'}</section></div>`}
 function master(){if(model.user.role!=='master')return '<div class="notice">Game Master only.</div>';const p=model.player;return `<div class="grid">${p&&!p.regularFunded?'<div class="notice warnNotice span12"><b>This week is not funded yet.</b> The player earns XP but no coins until you record the weekly funding.</div>':''}<section class="panel span6"><h2>Player account status</h2><button class="btn small" data-event-preview>Preview birthday event</button><p class="muted">Check whether the invitation was used and whether the first-time introduction is complete. Only Game Masters can read this.</p><button class="btn" data-account-status>Check player status</button><div id="account-status" role="status" aria-live="polite"></div></section><section class="panel span6"><h2>Invite the player</h2><p class="muted">Create a 72-hour single-use registration code. Only someone you share it with can register the player account.</p><button class="btn primary" data-action="invite">Generate invitation</button><div id="invite-result"></div></section><section class="panel span6"><h2>Weekly funding</h2><p>$25 / week: $15 regular, $7.50 milestones, $2.50 surprises.</p><p class="muted">Funding is bookkeeping. No payment is processed.</p><button class="btn mint" data-action="fund" ${!p||p.regularFunded?'disabled':''}>${p?.regularFunded?'✓ Current week funded':'Record $25 funding'}</button></section><section class="panel span6"><h2>Character profile</h2>${p?`<form data-form="profile"><label class="field">Display name<input name="name" maxlength="30" value="${esc(p.name)}"></label><label class="field">Avatar<select name="avatar">${['🦊','🐉','🐈','🦄','🦉','🐼','🐺','🦋','🐘'].map(a=>`<option value="${a}" ${p.avatar===a?'selected':''}>${esc(AVATARS[EMOJI_TO_KEY[a]])} ${a}</option>`).join('')}</select></label><button class="btn" type="submit">Save avatar</button></form>`:'<p class="muted">Invite the player first.</p>'}</section><section class="panel span6"><h2>Verification boundaries</h2><p>Only Game Master can accept school evidence, award milestones, and mark rewards delivered.</p><p class="muted small">Academic records are stored locally on this server with password-based login and private file access. For public hosting, add HTTPS, managed backups, rate limits, and database migration before inviting outside users.</p></section><section class="panel span12"><h2>Auditable ledger</h2><div class="tablewrap"><table><thead><tr><th>Date</th><th>Kind</th><th>Coins</th><th>Amount</th><th>Detail</th></tr></thead><tbody>${model.ledger?.length?model.ledger.map(e=>`<tr><td>${esc(e.created.slice(0,10))}</td><td>${esc(e.kind)}</td><td>${e.coins}</td><td>${fmt(e.amount_cents)}</td><td>${esc(e.detail)}</td></tr>`).join(''):'<tr><td colspan="5">No ledger entries yet</td></tr>'}</tbody></table></div></section></div>`}
 let usersCache=null;
 async function loadUsers(){try{usersCache=await api('admin/users')}catch(e){usersCache={error:e.message}};render()}
@@ -528,7 +664,7 @@ if(b.dataset.introReplay!==undefined){introReplay=true;introPage=0;render();retu
 if(b.dataset.pickAvatar!==undefined){pickedAvatar=b.dataset.pickAvatar;render();return}
 if(b.dataset.avatarConfirm!==undefined){try{await api('profile',{name:model.player?.name||'Player',avatar:pickedAvatar});pickAvatar=false;model=await api('bootstrap');introPage=0;render()}catch(ex){notify(ex.message)}return}
 if(b.dataset.refreshUsers!==undefined){usersCache=null;loadUsers();return}if(b.dataset.accountStatus!==undefined){try{const result=await api('admin/status');const container=document.querySelector('#account-status');container.textContent=result.playerRegistered?'Registered: '+result.player.name+' ('+result.player.username+'). Intro: '+(result.player.onboardingComplete?'completed':'not completed')+'. Study activities: '+result.player.activityCount+'.':'No player account has been registered yet.'}catch(ex){notify(ex.message)}return}if(b.dataset.nav)return nav(b.dataset.nav);if(b.dataset.arcadeMode){arcadeMode=b.dataset.arcadeMode;render();return}if(b.dataset.hrSpin!==undefined)return hrSpin();if(b.dataset.hrBet!==undefined){hrBet=Number(b.dataset.hrBet);render();return}if(b.dataset.hrLines!==undefined){hrLines=Number(b.dataset.hrLines);render();return}if(b.dataset.spin!==undefined)return arcadeSpin();if(b.dataset.dig!==undefined)return arcadeDig(Number(b.dataset.dig));if(b.dataset.gamble)return arcadeGamble(b.dataset.gamble==='risk');if(b.dataset.buy)return arcadeBuy(b.dataset.buy);if(b.dataset.arcadeSound!==undefined){arcadeSound=!arcadeSound;try{localStorage.setItem('dq_arcade_sound',arcadeSound?'on':'off')}catch{};render();return}if(b.dataset.focusStart!==undefined)return startFocus();if(b.dataset.focusFinish!==undefined)return completeFocus();if(b.dataset.dailyClaim!==undefined)return action('daily/claim',{},r=>popup('Daily quest complete!',`<p>+${r.xp} XP</p>`,'star'));if(b.dataset.focusPreset!==undefined){focusPreset=b.dataset.focusPreset;render();return}if(b.dataset.world!==undefined){worldIndex=Number(b.dataset.world);selectedCourse=null;location.hash=worldIndex===-1?'':'world'+worldIndex;return render()}if(b.dataset.course){selectedCourse=b.dataset.course;return render()}if(b.dataset.module){const [course_id,index]=b.dataset.module.split(':');if(!confirm('Record independent practice for this module? Reviews unlock seven days after the last practice.'))return;return action('practice',{course_id,index:Number(index)},r=>popup(r.review?'Review complete!':'Module practiced!',`<p>+${r.xp} XP · +${r.coins} coins</p>`,r.review?'star':'scroll'))}
-if(b.dataset.reward){if(confirm('Redeem this reward? The Game Master will mark it delivered later.'))return action('redeem',{id:b.dataset.reward})}if(b.dataset.milestone){if(confirm('Award this verified milestone from the funded reserve?'))return action('milestone',{id:b.dataset.milestone})}if(b.dataset.fulfill)return action('fulfill',{id:b.dataset.fulfill});if(b.dataset.review){const [id,decision]=b.dataset.review.split(':');if(!confirm(decision==='accept'?'Confirm you personally inspected the original USCI portal evidence and it shows completed?':'Reject this record?'))return;return action('evidence/review',{id,decision})}
+if(b.dataset.reward){if(confirm('Redeem this reward? The Game Master will mark it delivered later.'))return action('redeem',{id:b.dataset.reward})}if(b.dataset.milestone){if(confirm('Award this verified milestone from the funded reserve?'))return action('milestone',{id:b.dataset.milestone})}if(b.dataset.fulfill)return action('fulfill',{id:b.dataset.fulfill});if(b.dataset.review){const [id,decision]=b.dataset.review.split(':');if(!confirm(decision==='accept'?'Confirm you personally inspected the original USCI portal evidence and it shows completed?':'Reject this record?'))return;return action('evidence/review',{id,decision})}if(b.dataset.reviewSchedule){const [id,decision]=b.dataset.reviewSchedule.split(':');if(!confirm(decision==='verify'?'Confirm verifying this USCI course schedule snapshot?':'Flag this USCI schedule snapshot?'))return;return action('import/schedule/review',{id,decision})}
 if(b.dataset.action==='focus'){const preset=FOCUS_PRESETS[focusPreset]||FOCUS_PRESETS.classic;if(confirm(`Confirm a completed ${preset.minutes}-minute study session?`))return action('focus',{preset:focusPreset},r=>popup('Quest complete!',`<p>+${r.xp} XP · +${r.coins} coins earned.</p>`,'quests'))}if(b.dataset.action==='weekly')return action('weekly',{},r=>popup('Mystery vault opened!',`<p>${esc(r.prize)} · +${r.xp} XP</p>`,'star'));if(b.dataset.action==='fund'){if(confirm('Record this week’s $25 budget allocation?'))return action('fund',{})}if(b.dataset.action==='invite'){try{const r=await api('invite',{});document.querySelector('#invite-result').innerHTML=`<div class="notice"><div class="tiny">Share this single-use code privately (expires in 72 hours):</div><p class="code">${esc(r.invite)}</p><button class="btn small" data-copy="${esc(r.invite)}">Copy invitation</button></div>`}catch(e){notify(e.message)}}if(b.dataset.copy){navigator.clipboard?.writeText(b.dataset.copy).then(()=>notify('Copied')).catch(()=>notify('Copy manually'))}if(b.dataset.action==='logout'){await action('logout',{});screen='dashboard';model=await api('bootstrap');render()}});
 let treasureHold;
 function birthdayWishPanel(){
@@ -554,7 +690,7 @@ overlay.addEventListener('click',async e=>{
     try{await api('birthday/present',{});await refresh();revealTreasure()}catch(error){button.disabled=false;notify(error.message)}
   }
 });
-app.addEventListener('submit',async e=>{const f=e.target.closest('form[data-form]');if(!f)return;e.preventDefault();const type=f.dataset.form,v=Object.fromEntries(new FormData(f).entries());if(['setup','login','register'].includes(type)){const button=f.querySelector('[type=submit]'),feedback=f.querySelector('.form-feedback');if(feedback)feedback.hidden=true;button.disabled=true;try{await api(type,v);model=await api('bootstrap');introPage=0;introReplay=false;screen='dashboard';if(model.user?.role==='player'&&!model.onboardingComplete){pickAvatar=true}render();window.scrollTo(0,0)}catch(ex){if(feedback){feedback.textContent=ex.message;feedback.hidden=false}else notify(ex.message);button.disabled=false}return}if(type==='birthday/wish')return action('birthday/wish',v,()=>notify('Your birthday wish is saved. Your Game Master can see your choice.'));if(type==='profile')return action('profile',v);if(type==='csv'){try{const prev=await api('import/preview',{csv:v.csv});if(!prev.matched.length){notify('No matched course records');return}const result=document.querySelector('#csv-result');result.innerHTML=`<div class="notice">${prev.matched.length} matched courses; ${prev.unknown.length} unmatched. These are unverified claims.</div><button class="btn" id="stage-csv">Stage matched records</button>`;result.querySelector('button').onclick=()=>action('import/stage',{csv:v.csv})}catch(ex){notify(ex.message)}return}if(type==='evidence'){try{const file=f.querySelector('input[type=file]').files[0];if(!file){notify('Please attach an original record');return}if(file.size>5*1024*1024){notify('File too large (5MB maximum)');return}const data=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(',')[1]);reader.onerror=()=>reject(Error('File read failed'));reader.readAsDataURL(file)});await action('evidence',{course_id:v.course_id,status:v.status,grade:v.grade,source:'portal_screenshot',file:data})}catch(ex){notify(ex.message)}}});
+app.addEventListener('submit',async e=>{const f=e.target.closest('form[data-form]');if(!f)return;e.preventDefault();const type=f.dataset.form,v=Object.fromEntries(new FormData(f).entries());if(['setup','login','register'].includes(type)){const button=f.querySelector('[type=submit]'),feedback=f.querySelector('.form-feedback');if(feedback)feedback.hidden=true;button.disabled=true;try{await api(type,v);model=await api('bootstrap');introPage=0;introReplay=false;screen='dashboard';if(model.user?.role==='player'&&!model.onboardingComplete){pickAvatar=true}render();window.scrollTo(0,0)}catch(ex){if(feedback){feedback.textContent=ex.message;feedback.hidden=false}else notify(ex.message);button.disabled=false}return}if(type==='birthday/wish')return action('birthday/wish',v,()=>notify('Your birthday wish is saved. Your Game Master can see your choice.'));if(type==='profile')return action('profile',v);if(type==='schedule')return previewSchedule(f);if(type==='csv'){try{const prev=await api('import/preview',{csv:v.csv});if(!prev.matched.length){notify('No matched course records');return}const result=document.querySelector('#csv-result');result.innerHTML=`<div class="notice">${prev.matched.length} matched courses; ${prev.unknown.length} unmatched. These are unverified claims.</div><button class="btn" id="stage-csv">Stage matched records</button>`;result.querySelector('button').onclick=()=>action('import/stage',{csv:v.csv})}catch(ex){notify(ex.message)}return}if(type==='evidence'){try{const file=f.querySelector('input[type=file]').files[0];if(!file){notify('Please attach an original record');return}if(file.size>5*1024*1024){notify('File too large (5MB maximum)');return}const data=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(',')[1]);reader.onerror=()=>reject(Error('File read failed'));reader.readAsDataURL(file)});await action('evidence',{course_id:v.course_id,status:v.status,grade:v.grade,source:'portal_screenshot',file:data})}catch(ex){notify(ex.message)}}});
 refresh().catch(e=>{app.textContent='Could not contact local server: '+e.message});
 
 

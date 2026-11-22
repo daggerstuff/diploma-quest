@@ -1,6 +1,6 @@
 # USCI connection investigation
 
-Checked November 16, 2026 UTC. No live academic sync has been established.
+Checked November 22, 2026. Authenticated browser retrieval verified. Background synchronization remains unverified.
 
 ## Verified public infrastructure
 
@@ -22,6 +22,10 @@ Checked November 16, 2026 UTC. No live academic sync has been established.
   session. This is a candidate, not confirmation that USCI enables student token
   creation, exposes academic records through bearer tokens, or grants external
   application registration. A 401 alone does not establish those capabilities.
+
+## Earlier checks (November 16)
+
+The session observation below predates the November 22 authenticated investigation.
 
 ## Avenues checked
 
@@ -62,14 +66,56 @@ command-line argument. Exit 2 means authorization is required; exit 1 means
 academic sync is still unverified. The check never reports a working academic
 connection from a login page or successful unrelated endpoint.
 
-## Next technical step
+## Authenticated portal findings (November 22)
 
-In an authorized school session, inspect the scopes/token options and observe
-the requests made by the student's own grade/progress screen. Confirm whether
-those requests accept an approved token and whether they leave school records
-unchanged. Then implement the academic response mapping and renewal strategy
-against the observed contract.
+The student dashboard links to Course Schedule at `/schedule`. Its visible summary contains satisfied and required credits, completion percentage, cumulative grade and GPA. The table contains versioned course codes, titles, grades, submission counts, completion percentages and four dates. Upcoming rows use dashes. My Courses opens the current course at `/courses/{id}`. Its Gradebook at `/courses/{id}/grades` lists activities, quizzes, points, weights and submission dates. Zero-weight practice can have a submission date while the schedule's graded submission count is still zero.
 
-Until that contract is known, preserve the existing pending-evidence import
-flow. Neither a successful authorization check nor imported metadata should
-automatically award academic credit or rewards.
+These are verified browser document paths. The connected browser exposed no request inspector. Academic XHR methods, response schemas, and bearer-token acceptance remain unknown. The student menu and profile showed no OAuth client or personal-token setup. No public student API documentation or scheduled report was found. A registered school client and a password-protected portal do not establish third-party authorization. No client, token or school communication was created.
+
+## Copy a school snapshot
+
+1. In USCI, open Course Schedule. Select and copy the table starting with the summary header (e.g. `2.5 of 24 credits 10% complete 89% cumulative grade 3.4 GPA`) or the column headings (`Course Grade Submitted...`) through the final course row.
+2. Sign in to the Diploma Quest web player and open the import screen. Paste under USCI course schedule, optionally attach an original portal screenshot or PDF export as proof, and select Preview schedule.
+3. Review the automated integrity analysis, proof score, and course list, then select Save this schedule. Repeat after studying whenever you want to update the snapshot. Saving changed courses, portal summary, or attached proof inserts a new snapshot that becomes current while earlier snapshots remain stored in history. Its date is the time the snapshot was saved. Saving an unchanged schedule (identical courses, summary, and proof attachment) keeps the previous date (identical saves are idempotent).
+
+The browser strips instructor names and normalizes the table before sending the reviewed fields to Diploma Quest. School credentials are unnecessary. The existing authenticated session protects the player-only write. The app retains the school's versioned course codes, including electives missing from the game curriculum. Zero and absent grades remain distinct. This snapshot is manually supplied information, stored separately from credits, evidence and rewards. The CSV and evidence workflows still serve manual review. The native apps have no schedule-paste screen.
+
+## Gradebook Proof Metric & Verification Layer
+
+To prevent self-reported claims from being mistaken for authenticated grades without adding student friction, schedule snapshots are evaluated through deterministic integrity checks and a tiered proof metric.
+
+### Proof States
+
+| State | Score Band | Meaning |
+|---|---|---|
+| `unverified_paste` | 50–80 | Plain pasted table that passed internal math consistency and monotonicity, but lacks attached proof. |
+| `evidence_attached` | 80–100 | Clean schedule paste with an attached portal screenshot or PDF proof identified and deduplicated by SHA-256. |
+| `verified` | 85–100 | Inspected and confirmed by the Game Master / reviewer. |
+| `flagged` | 0–35 | One or more hard automated checks failed (math mismatch, progress regression, unbacked jump, or artifact hash reuse), or manually flagged by a Game Master. |
+
+### Automated Integrity Checks
+
+The pure verification module (`public/usci-verify.js`) runs deterministically on import preview and save:
+1. **Math consistency:**
+   - Completed course count and earned credits are checked against the summary header (e.g. `2.5 of 24 credits`, `10% complete`).
+   - Completed course grades are checked against reported cumulative grade (within 1.5%) and standard 4.0 GPA (within 0.25).
+   - Incomplete graded submissions (`< total`) or missing grades on completed courses are caught.
+2. **Monotonicity & delta checks (vs. previous snapshot):**
+   - **Regressions:** Decreases in earned credits or completed courses trigger an immediate flag.
+   - **Implausible jumps:** Multiple courses newly completed in a single snapshot without attached evidence are flagged (`unbacked_jump`).
+   - **Submission deltas:** Graded submission progress on active courses (e.g. Civics `0 of 8` -> `2 of 8`) is tracked without conflating zero-weight practice exercises.
+3. **Artifact deduplication:**
+   - Attached proof files (PDF, PNG, JPEG) are hashed with SHA-256 and indexed in `school_snapshots(evidence_hash)`.
+   - Reusing the same evidence hash on a snapshot with differing credit or course progress triggers a deduplication flag.
+
+### Review Workflow & Reward Separation
+
+- **Claimed vs. Verified Progress:** Read endpoints (`/api/state`, `/api/bootstrap`, `/api/import/schedule`) expose both `claimedProgress` (latest snapshot) and `verifiedProgress` (latest `verified` snapshot). The UI displays a clear distinction between claimed student pacing and verified records.
+- **RBAC:** The review endpoint (`POST /api/import/schedule/review`) is restricted to the Game Master role (`master`). The student/player role cannot self-verify (returns HTTP 403).
+- **Ledger Decoupling:** Schedule snapshot imports, previews, and verifications never directly touch the reward ledger, study coins, arcade coins, or official credit records. Official credits remain governed by Game Master inspection through the dedicated evidence workflow.
+
+## Verification and remaining blockers
+
+The parser was exercised locally against the signed-in schedule's rendered table text. The test fixture in the repository is synthetic. A separate gradebook inspection confirmed that graded submission totals omit zero-weight practice. The importer covers course rows only. Program summary metrics and individual assignment rows are not imported. Copy behavior on a physical Android phone and production end-to-end import require separate verification.
+
+Hands-off sync still requires a school-approved read-only grant or recurring export, a documented or authorized academic data contract, and a successful retrieval using that grant. Continue using the manual snapshot until these exist.

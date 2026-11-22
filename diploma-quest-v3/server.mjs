@@ -1,3 +1,5 @@
+import {validateSchedule} from './public/usci-schedule.js';
+import {checkScheduleIntegrity,computeProgressSummary,normalizePortalSummary} from './public/usci-verify.js';
 import http from 'node:http';
 import {birthdayStatus} from './birthday.mjs';
 import {pdfVerdict} from './pdf-guard.mjs';
@@ -22,6 +24,7 @@ db.exec(`CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY,username TEXT UNIQ
 CREATE TABLE IF NOT EXISTS sessions(id_hash TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id),expires INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS invites(hash TEXT PRIMARY KEY,expires INTEGER NOT NULL,used INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS players(id TEXT PRIMARY KEY,user_id TEXT UNIQUE NOT NULL REFERENCES users(id),name TEXT NOT NULL,avatar TEXT NOT NULL DEFAULT '🦊',legacy_deficit INTEGER);
+CREATE TABLE IF NOT EXISTS school_snapshots(id TEXT PRIMARY KEY, player_id TEXT NOT NULL REFERENCES players(id), courses TEXT NOT NULL, saved TEXT NOT NULL, verification_status TEXT NOT NULL DEFAULT 'unverified_paste', proof_score INTEGER NOT NULL DEFAULT 0, integrity_checks TEXT NOT NULL DEFAULT '{}', evidence_hash TEXT, evidence_ref TEXT, verified_by TEXT, verified_at TEXT, review_notes TEXT);
 CREATE TABLE IF NOT EXISTS weekly_funds(player_id TEXT NOT NULL REFERENCES players(id),week TEXT NOT NULL,amount_cents INTEGER NOT NULL,PRIMARY KEY(player_id,week));
 CREATE TABLE IF NOT EXISTS activity(id TEXT PRIMARY KEY,player_id TEXT NOT NULL REFERENCES players(id),kind TEXT NOT NULL,ref TEXT NOT NULL,xp INTEGER NOT NULL,coins INTEGER NOT NULL,week TEXT NOT NULL,created TEXT NOT NULL,UNIQUE(player_id,kind,ref));
 CREATE TABLE IF NOT EXISTS ledger(id TEXT PRIMARY KEY,player_id TEXT NOT NULL REFERENCES players(id),kind TEXT NOT NULL,coins INTEGER NOT NULL,amount_cents INTEGER NOT NULL DEFAULT 0,detail TEXT NOT NULL,created TEXT NOT NULL);
@@ -29,6 +32,7 @@ CREATE TABLE IF NOT EXISTS evidence(id TEXT PRIMARY KEY,player_id TEXT NOT NULL 
 -- Sizes live in their own table so a code-only rollback still sees the original 12-column
 -- evidence table and its column-less INSERT keeps working against the upgraded database.
 CREATE TABLE IF NOT EXISTS evidence_bytes(evidence_id TEXT PRIMARY KEY REFERENCES evidence(id),player_id TEXT NOT NULL REFERENCES players(id),bytes INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS school_snapshot_bytes(snapshot_id TEXT PRIMARY KEY REFERENCES school_snapshots(id),player_id TEXT NOT NULL REFERENCES players(id),bytes INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS official(player_id TEXT NOT NULL REFERENCES players(id),course_id TEXT NOT NULL,evidence_id TEXT NOT NULL REFERENCES evidence(id),reviewed_at TEXT NOT NULL,PRIMARY KEY(player_id,course_id));
 CREATE TABLE IF NOT EXISTS claims(id TEXT PRIMARY KEY,player_id TEXT NOT NULL REFERENCES players(id),reward_id TEXT NOT NULL,coins INTEGER NOT NULL,amount_cents INTEGER NOT NULL,fulfilled INTEGER NOT NULL DEFAULT 0,created TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS milestone_claims(player_id TEXT NOT NULL REFERENCES players(id),milestone_id TEXT NOT NULL,PRIMARY KEY(player_id,milestone_id));
@@ -92,6 +96,55 @@ for(const [name,ddl] of [['raid_trap','INTEGER NOT NULL DEFAULT -1'],['raid_id',
 for(const row of db.prepare('SELECT e.id,e.player_id,e.filename FROM evidence e LEFT JOIN evidence_bytes b ON b.evidence_id=e.id WHERE b.evidence_id IS NULL AND e.filename IS NOT NULL').all()){
   let size=null;try{size=fs.statSync(path.join(DIR,'evidence',path.basename(row.filename))).size}catch{}
   if(size!=null)db.prepare('INSERT OR IGNORE INTO evidence_bytes VALUES(?,?,?)').run(row.id,row.player_id,size);
+}
+const snapshotCols=db.prepare('PRAGMA table_info(school_snapshots)').all();
+if(snapshotCols.length>0){
+  const hasId=snapshotCols.some(c=>c.name==='id');
+  const playerIdPk=snapshotCols.some(c=>c.name==='player_id'&&c.pk===1);
+  if(!hasId||playerIdPk){
+    db.exec(`
+      BEGIN IMMEDIATE;
+      CREATE TABLE school_snapshots_v2(
+        id TEXT PRIMARY KEY,
+        player_id TEXT NOT NULL REFERENCES players(id),
+        courses TEXT NOT NULL,
+        saved TEXT NOT NULL,
+        verification_status TEXT NOT NULL DEFAULT 'unverified_paste',
+        proof_score INTEGER NOT NULL DEFAULT 0,
+        integrity_checks TEXT NOT NULL DEFAULT '{}',
+        evidence_hash TEXT,
+        evidence_ref TEXT,
+        verified_by TEXT,
+        verified_at TEXT,
+        review_notes TEXT
+      );
+      INSERT INTO school_snapshots_v2(id,player_id,courses,saved,verification_status,proof_score,integrity_checks)
+        SELECT lower(hex(randomblob(16))),player_id,courses,saved,'unverified_paste',0,'{}' FROM school_snapshots;
+      DROP TABLE school_snapshots;
+      ALTER TABLE school_snapshots_v2 RENAME TO school_snapshots;
+      COMMIT;
+    `);
+  }else{
+    const existingColNames=snapshotCols.map(c=>c.name);
+    for(const [name,ddl] of [
+      ['verification_status',"TEXT NOT NULL DEFAULT 'unverified_paste'"],
+      ['proof_score','INTEGER NOT NULL DEFAULT 0'],
+      ['integrity_checks',"TEXT NOT NULL DEFAULT '{}'"],
+      ['evidence_hash','TEXT'],
+      ['evidence_ref','TEXT'],
+      ['verified_by','TEXT'],
+      ['verified_at','TEXT'],
+      ['review_notes','TEXT']
+    ])if(!existingColNames.includes(name))db.exec(`ALTER TABLE school_snapshots ADD COLUMN ${name} ${ddl}`);
+  }
+}
+db.exec(`
+  CREATE INDEX IF NOT EXISTS idx_school_snapshots_evidence_hash ON school_snapshots(evidence_hash);
+  CREATE INDEX IF NOT EXISTS idx_school_snapshots_player ON school_snapshots(player_id, saved DESC);
+`);
+for(const row of db.prepare('SELECT s.id,s.player_id,s.evidence_ref FROM school_snapshots s LEFT JOIN school_snapshot_bytes b ON b.snapshot_id=s.id WHERE b.snapshot_id IS NULL AND s.evidence_ref IS NOT NULL').all()){
+  let size=null;try{size=fs.statSync(path.join(DIR,'evidence',path.basename(row.evidence_ref))).size}catch{}
+  if(size!=null)db.prepare('INSERT OR IGNORE INTO school_snapshot_bytes VALUES(?,?,?)').run(row.id,row.player_id,size);
 }
 function birthdayFor(user) {
   if (user.role !== 'player') return {eligible:false};
@@ -453,8 +506,37 @@ function highRollerSpin(p,b){
   });
 }
 function casinoGrantSpins(pid,n){let row=casinoRow(pid);if(!row){run('INSERT INTO casino(player_id,spins,synced_at) VALUES(?,?,?)',pid,CASINO_START,now());row=casinoRow(pid)}run('UPDATE casino SET spins=? WHERE player_id=?',row.spins+n,pid);return n}
+function formatSnapshot(row) {
+  if(!row)return null;
+  const courses=JSON.parse(row.courses);
+  let checks={};
+  try{checks=typeof row.integrity_checks==='string'?JSON.parse(row.integrity_checks):(row.integrity_checks||{})}catch{}
+  const summary=computeProgressSummary(courses);
+  return {
+    id:row.id,
+    courses,
+    saved:row.saved,
+    verification_status:row.verification_status||'unverified_paste',
+    proof_score:row.proof_score??0,
+    integrity_checks:checks,
+    evidence_hash:row.evidence_hash??null,
+    evidence_ref:row.evidence_ref??null,
+    verified_by:row.verified_by??null,
+    verified_at:row.verified_at??null,
+    review_notes:row.review_notes??null,
+    summary,
+  };
+}
+function schoolSnapshot(playerId) {
+  const row = one('SELECT * FROM school_snapshots WHERE player_id=? ORDER BY saved DESC, id DESC LIMIT 1', playerId);
+  return formatSnapshot(row);
+}
+function verifiedSchoolSnapshot(playerId) {
+  const row = one("SELECT * FROM school_snapshots WHERE player_id=? AND verification_status='verified' ORDER BY saved DESC, id DESC LIMIT 1", playerId);
+  return formatSnapshot(row);
+}
 function summarize(user){return {...summarizeBase(user),week:weekId(),today:localDate()}}
-function summarizeBase(user){const p=getPlayer(user);if(!p)return {user:{role:user.role,username:user.username},birthday:birthdayFor(user),onboardingComplete:!!one('SELECT 1 FROM onboarding WHERE user_id=?',user.id),player:null,curriculum,rewards,milestones,modules:{},moduleSummary:{practiced:0,reviewed:0,mastered:0,total:0},reviewQueue:[],studyNotes:[],dailyQuest:null};const a=account(p.id),modules=moduleStates(p.id);return {user:{role:user.role,username:user.username},birthday:birthdayFor(user),onboardingComplete:!!one('SELECT 1 FROM onboarding WHERE user_id=?',user.id),player:{id:p.id,name:p.name,avatar:p.avatar,...a},streak:streakView(p.id),curriculum,rewards,milestones,activities:all("SELECT kind,ref,xp,coins,week,created FROM activity WHERE player_id=? AND kind!='casino' ORDER BY created DESC LIMIT 300",p.id),evidence:all('SELECT id,course_id,status,grade,source,filename,state,reviewer,reviewed_at,created FROM evidence WHERE player_id=? ORDER BY created DESC LIMIT 100',p.id),claims:all('SELECT claims.*,birthday_wishes.wish AS birthday_wish FROM claims LEFT JOIN birthday_wishes ON birthday_wishes.claim_id=claims.id WHERE claims.player_id=? ORDER BY claims.created DESC LIMIT 100',p.id),funds:all('SELECT week,amount_cents FROM weekly_funds WHERE player_id=? ORDER BY week DESC LIMIT 52',p.id),ledger:all('SELECT kind,coins,amount_cents,detail,created FROM ledger WHERE player_id=? ORDER BY created DESC LIMIT 100',p.id),casino:casinoView(p.id),highRoller:highRollerView(p.id),dailyQuest:dailyQuestView(p.id),modules,moduleSummary:moduleSummary(modules),reviewQueue:reviewQueue(p.id,modules).slice(0,20),studyNotes:all('SELECT id,course_id,module_name,prompt,response,mode,created FROM study_notes WHERE player_id=? ORDER BY created DESC LIMIT 50',p.id)} }
+function summarizeBase(user){const p=getPlayer(user);if(!p)return {user:{role:user.role,username:user.username},birthday:birthdayFor(user),onboardingComplete:!!one('SELECT 1 FROM onboarding WHERE user_id=?',user.id),player:null,curriculum,rewards,milestones,modules:{},moduleSummary:{practiced:0,reviewed:0,mastered:0,total:0},reviewQueue:[],studyNotes:[],dailyQuest:null};const a=account(p.id),modules=moduleStates(p.id);const claimed=schoolSnapshot(p.id),verified=verifiedSchoolSnapshot(p.id);return {user:{role:user.role,username:user.username},birthday:birthdayFor(user),onboardingComplete:!!one('SELECT 1 FROM onboarding WHERE user_id=?',user.id),player:{id:p.id,name:p.name,avatar:p.avatar,...a},schoolSnapshot:claimed,verifiedSnapshot:verified,verifiedSchoolSnapshot:verified,claimedProgress:claimed?.summary||null,verifiedProgress:verified?.summary||null,streak:streakView(p.id),curriculum,rewards,milestones,activities:all("SELECT kind,ref,xp,coins,week,created FROM activity WHERE player_id=? AND kind!='casino' ORDER BY created DESC LIMIT 300",p.id),evidence:all('SELECT id,course_id,status,grade,source,filename,state,reviewer,reviewed_at,created FROM evidence WHERE player_id=? ORDER BY created DESC LIMIT 100',p.id),claims:all('SELECT claims.*,birthday_wishes.wish AS birthday_wish FROM claims LEFT JOIN birthday_wishes ON birthday_wishes.claim_id=claims.id WHERE claims.player_id=? ORDER BY claims.created DESC LIMIT 100',p.id),funds:all('SELECT week,amount_cents FROM weekly_funds WHERE player_id=? ORDER BY week DESC LIMIT 52',p.id),ledger:all('SELECT kind,coins,amount_cents,detail,created FROM ledger WHERE player_id=? ORDER BY created DESC LIMIT 100',p.id),casino:casinoView(p.id),highRoller:highRollerView(p.id),dailyQuest:dailyQuestView(p.id),modules,moduleSummary:moduleSummary(modules),reviewQueue:reviewQueue(p.id,modules).slice(0,20),studyNotes:all('SELECT id,course_id,module_name,prompt,response,mode,created FROM study_notes WHERE player_id=? ORDER BY created DESC LIMIT 50',p.id)} }
 const STUDY_KEY=process.env.STUDY_API_KEY||process.env.CLOUDFLARE_AI_API_KEY||process.env.GEMINI_API_KEY||process.env.GOOGLE_API_KEY||'';
 const STUDY_URL=process.env.STUDY_API_URL||'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions';
 const STUDY_MODEL=process.env.STUDY_MODEL||'gemini-2.5-flash';
@@ -498,8 +580,13 @@ function parseCSV(data){if(typeof data!=='string'||data.length>120000)throw err(
 function checkEvidence(input){const course=courseMap.get(input.course_id);if(!course)throw err(400,'Unknown course');if(!['completed','in_progress'].includes(input.status))throw err(400,'Invalid status');const grade=typeof input.grade==='string'?input.grade.slice(0,60):'';const source=['portal_export','portal_screenshot','manual'].includes(input.source)?input.source:'manual';return {course,grade,source}}
 const EVIDENCE_QUOTA_BYTES=(()=>{const n=Number(process.env.DQ_EVIDENCE_QUOTA_BYTES);return Number.isInteger(n)&&n>0?n:100*1024*1024})();
 const evidenceSize=n=>n>=1048576?(n/1048576).toFixed(0)+' MB':Math.ceil(n/1024)+' KB';
+function totalEvidenceBytes(pid){
+  const eb=one('SELECT COALESCE(SUM(bytes),0) b FROM evidence_bytes WHERE player_id=?',pid).b;
+  const sb=one('SELECT COALESCE(SUM(bytes),0) b FROM school_snapshot_bytes WHERE player_id=?',pid).b;
+  return eb+sb;
+}
 function saveEvidence(pid,input){const {course,grade,source}=checkEvidence(input);let filename=null,sha=null,bytes=null,ext=null;
-if(input.file){if(typeof input.file!=='string'||input.file.length>7000000)throw err(413,'Evidence too large');bytes=Buffer.from(input.file,'base64');if(bytes.length>5*1024*1024||bytes.length<8)throw err(400,'Evidence must be 8 bytes to 5MB');const pdf=bytes.subarray(0,5).toString()==='%PDF-',png=bytes.subarray(0,8).equals(Buffer.from('89504e470d0a1a0a','hex')),jpg=bytes[0]===255&&bytes[1]===216&&bytes[2]===255;if(!pdf&&!png&&!jpg)throw err(400,'Only PDF, PNG, or JPEG evidence accepted');if(pdf){const verdict=pdfVerdict(bytes);if(!verdict.ok){console.log(JSON.stringify({event:'evidence_pdf_rejected',reason:verdict.reason,detail:verdict.detail,bytes:bytes.length}));if(verdict.reason==='damaged')throw err(400,'PDF is damaged');if(verdict.reason==='too-complex')throw err(400,'PDF is too complex to verify');throw err(400,'PDF contains active content; export it without JavaScript, launch actions, embedded files or additional actions')}}const used=one('SELECT COALESCE(SUM(bytes),0) b FROM evidence_bytes WHERE player_id=?',pid).b;if(used+bytes.length>EVIDENCE_QUOTA_BYTES)throw err(409,`Evidence storage is full (${evidenceSize(used)} of ${evidenceSize(EVIDENCE_QUOTA_BYTES)} used)`);ext=pdf?'.pdf':png?'.png':'.jpg';sha=hash(bytes);filename=uid()+ext}
+if(input.file){if(typeof input.file!=='string'||input.file.length>7000000)throw err(413,'Evidence too large');bytes=Buffer.from(input.file,'base64');if(bytes.length>5*1024*1024||bytes.length<8)throw err(400,'Evidence must be 8 bytes to 5MB');const pdf=bytes.subarray(0,5).toString()==='%PDF-',png=bytes.subarray(0,8).equals(Buffer.from('89504e470d0a1a0a','hex')),jpg=bytes[0]===255&&bytes[1]===216&&bytes[2]===255;if(!pdf&&!png&&!jpg)throw err(400,'Only PDF, PNG, or JPEG evidence accepted');if(pdf){const verdict=pdfVerdict(bytes);if(!verdict.ok){console.log(JSON.stringify({event:'evidence_pdf_rejected',reason:verdict.reason,detail:verdict.detail,bytes:bytes.length}));if(verdict.reason==='damaged')throw err(400,'PDF is damaged');if(verdict.reason==='too-complex')throw err(400,'PDF is too complex to verify');throw err(400,'PDF contains active content; export it without JavaScript, launch actions, embedded files or additional actions')}}const used=totalEvidenceBytes(pid);if(used+bytes.length>EVIDENCE_QUOTA_BYTES)throw err(409,`Evidence storage is full (${evidenceSize(used)} of ${evidenceSize(EVIDENCE_QUOTA_BYTES)} used)`);ext=pdf?'.pdf':png?'.png':'.jpg';sha=hash(bytes);filename=uid()+ext}
 const id=uid(),target=bytes?path.join(DIR,'evidence',filename):null;
 if(target)fs.writeFileSync(target,bytes,{flag:'wx',mode:0o600});
 try{
@@ -605,11 +692,190 @@ if(req.method==='POST'&&pathname==='/api/casino/gamble'){if(u.role!=='player')th
 if(req.method==='POST'&&pathname==='/api/casino/buy'){if(u.role!=='player')throw err(403,'Player only');const p=requirePlayer(u),b=await body(req,2048);return json(res,201,casinoBuy(p,b))}
 if(req.method==='POST'&&pathname==='/api/high-roller/spin'){if(u.role!=='player')throw err(403,'Player only');const p=requirePlayer(u),b=await body(req,2048);return json(res,201,highRollerSpin(p,b))}
 if(req.method==='POST'&&pathname==='/api/redeem'){if(u.role!=='player')throw err(403,'Player only');const p=requirePlayer(u),b=await body(req),r=rewards.find(r=>r.id===b.id);if(!r)throw err(400,'Unknown reward');return tx(()=>{if(account(p.id).studyCoins<r.coins)throw err(409,'Insufficient study coins — arcade coins are play money');run('INSERT INTO claims VALUES(?,?,?,?,?,?,?)',uid(),p.id,r.id,r.coins,r.coins*25,0,now());ledger(p.id,'redeem',-r.coins,0,r.name);json(res,201,{ok:true})})}
+if(req.method==='POST'&&pathname==='/api/import/schedule'){
+  if(u.role!=='player')throw err(403,'Sign in as the player to save a schedule.');
+  const p=requirePlayer(u), input=await body(req,8000000);
+  let courses;
+  try { courses=validateSchedule(input.courses) } catch { throw err(400,'Invalid school schedule.') }
+  let evidence_hash=null, bytes=null, ext=null;
+  if(input.file){
+    if(typeof input.file!=='string'||input.file.length>7000000)throw err(413,'Evidence too large');
+    bytes=Buffer.from(input.file,'base64');
+    if(bytes.length>5*1024*1024||bytes.length<8)throw err(400,'Evidence must be 8 bytes to 5MB');
+    const pdf=bytes.subarray(0,5).toString()==='%PDF-',
+          png=bytes.subarray(0,8).equals(Buffer.from('89504e470d0a1a0a','hex')),
+          jpg=bytes[0]===255&&bytes[1]===216&&bytes[2]===255;
+    if(!pdf&&!png&&!jpg)throw err(400,'Only PDF, PNG, or JPEG evidence accepted');
+    if(pdf){
+      const verdict=pdfVerdict(bytes);
+      if(!verdict.ok){
+        if(verdict.reason==='damaged')throw err(400,'PDF is damaged');
+        if(verdict.reason==='too-complex')throw err(400,'PDF is too complex to verify');
+        throw err(400,'PDF contains active content; export it without JavaScript, launch actions, embedded files or additional actions');
+      }
+    }
+    ext=pdf?'.pdf':png?'.png':'.jpg';
+    evidence_hash=hash(bytes);
+  }
+  const prevRow=one('SELECT * FROM school_snapshots WHERE player_id=? ORDER BY saved DESC, id DESC LIMIT 1',p.id);
+  const prevCourses=prevRow?JSON.parse(prevRow.courses):null;
+  const priorSnapshots=all('SELECT id, courses, evidence_hash, saved FROM school_snapshots WHERE player_id=?',p.id);
+  const check=checkScheduleIntegrity({
+    currentCourses:courses,
+    previousCourses:prevCourses,
+    summary:input.summary||courses.summary||null,
+    evidenceHash:evidence_hash,
+    priorSnapshots
+  });
+  const prevChecks=prevRow?JSON.parse(prevRow.integrity_checks||'{}'):null;
+  const prevSummary=prevChecks?.portal_summary||null;
+  const currentSummary=normalizePortalSummary(input.summary||courses.summary||null);
+  const summaryMatches=JSON.stringify(prevSummary)===JSON.stringify(currentSummary);
+  if(prevRow&&prevRow.courses===JSON.stringify(courses)&&(prevRow.evidence_hash||null)===(evidence_hash||null)&&summaryMatches){
+    if(bytes&&prevRow.evidence_ref){
+      const existingFile=path.join(DIR,'evidence',path.basename(prevRow.evidence_ref));
+      let needsRepair=false;
+      try{
+        if(!fs.existsSync(existingFile)||hash(fs.readFileSync(existingFile))!==evidence_hash) needsRepair=true;
+      }catch{ needsRepair=true; }
+      if(needsRepair) fs.writeFileSync(existingFile,bytes,{flag:'w',mode:0o600});
+    }
+    return json(res,200,{count:courses.length,id:prevRow.id,verification_status:prevRow.verification_status,proof_score:prevRow.proof_score,integrity_checks:prevChecks||{},idempotent:true});
+  }
+  if(bytes){
+    const used=totalEvidenceBytes(p.id);
+    if(used+bytes.length>EVIDENCE_QUOTA_BYTES)throw err(409,`Evidence storage is full (${evidenceSize(used)} of ${evidenceSize(EVIDENCE_QUOTA_BYTES)} used)`);
+  }
+  const snapshotId=uid();
+  const savedTime=now();
+  const evidence_ref=bytes?uid()+ext:null;
+  const target=bytes?path.join(DIR,'evidence',evidence_ref):null;
+  if(target)fs.writeFileSync(target,bytes,{flag:'wx',mode:0o600});
+  try{
+    tx(()=>{
+      run(`INSERT INTO school_snapshots(
+        id, player_id, courses, saved, verification_status, proof_score,
+        integrity_checks, evidence_hash, evidence_ref, verified_by, verified_at, review_notes
+      ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`,
+        snapshotId,p.id,JSON.stringify(courses),savedTime,
+        check.verification_status,check.proof_score,
+        JSON.stringify(check.integrity_checks),
+        evidence_hash,evidence_ref,
+        null,null,null
+      );
+      if(bytes)run('INSERT INTO school_snapshot_bytes VALUES(?,?,?)',snapshotId,p.id,bytes.length);
+    });
+  }catch(e){
+    if(target)try{fs.unlinkSync(target)}catch{}
+    throw e;
+  }
+  return json(res,200,{count:courses.length,id:snapshotId,verification_status:check.verification_status,proof_score:check.proof_score,integrity_checks:check.integrity_checks,summary:check.summary});
+}
+if(req.method==='POST'&&pathname==='/api/import/schedule/preview'){
+  if(u.role!=='player')throw err(403,'Sign in as the player to preview a schedule.');
+  const p=requirePlayer(u), input=await body(req,8000000);
+  let courses;
+  try { courses=validateSchedule(input.courses) } catch { throw err(400,'Invalid school schedule.') }
+  let evidence_hash=null;
+  if(input.file){
+    if(typeof input.file!=='string'||input.file.length>7000000)throw err(413,'Evidence too large');
+    const bytes=Buffer.from(input.file,'base64');
+    if(bytes.length>5*1024*1024||bytes.length<8)throw err(400,'Evidence must be 8 bytes to 5MB');
+    const pdf=bytes.subarray(0,5).toString()==='%PDF-',png=bytes.subarray(0,8).equals(Buffer.from('89504e470d0a1a0a','hex')),jpg=bytes[0]===255&&bytes[1]===216&&bytes[2]===255;
+    if(!pdf&&!png&&!jpg)throw err(400,'Only PDF, PNG, or JPEG evidence accepted');
+    if(pdf){
+      const verdict=pdfVerdict(bytes);
+      if(!verdict.ok){
+        if(verdict.reason==='damaged')throw err(400,'PDF is damaged');
+        if(verdict.reason==='too-complex')throw err(400,'PDF is too complex to verify');
+        throw err(400,'PDF contains active content; export it without JavaScript, launch actions, embedded files or additional actions');
+      }
+    }
+    evidence_hash=hash(bytes);
+    const prevRow=one('SELECT * FROM school_snapshots WHERE player_id=? ORDER BY saved DESC, id DESC LIMIT 1',p.id);
+    const prevChecks=prevRow?JSON.parse(prevRow.integrity_checks||'{}'):null;
+    const prevSummary=prevChecks?.portal_summary||null;
+    const currentSummary=normalizePortalSummary(input.summary||courses.summary||null);
+    const summaryMatches=JSON.stringify(prevSummary)===JSON.stringify(currentSummary);
+    const isIdempotent=prevRow&&prevRow.courses===JSON.stringify(courses)&&(prevRow.evidence_hash||null)===(evidence_hash||null)&&summaryMatches;
+    if(!isIdempotent){
+      const used=totalEvidenceBytes(p.id);
+      if(used+bytes.length>EVIDENCE_QUOTA_BYTES)throw err(409,`Evidence storage is full (${evidenceSize(used)} of ${evidenceSize(EVIDENCE_QUOTA_BYTES)} used)`);
+    }
+  }
+  const prevRow=one('SELECT * FROM school_snapshots WHERE player_id=? ORDER BY saved DESC, id DESC LIMIT 1',p.id);
+  const prevCourses=prevRow?JSON.parse(prevRow.courses):null;
+  const priorSnapshots=all('SELECT id, courses, evidence_hash, saved FROM school_snapshots WHERE player_id=?',p.id);
+  const check=checkScheduleIntegrity({
+    currentCourses:courses,
+    previousCourses:prevCourses,
+    summary:input.summary||courses.summary||null,
+    evidenceHash:evidence_hash,
+    priorSnapshots
+  });
+  return json(res,200,{count:courses.length,verification_status:check.verification_status,proof_score:check.proof_score,integrity_checks:check.integrity_checks,summary:check.summary,evidence_hash});
+}
+if(req.method==='POST'&&pathname==='/api/import/schedule/review'){
+  requireMaster(u);
+  const b=await body(req);
+  const snapshotId=b.id||b.snapshot_id;
+  if(!snapshotId)throw err(400,'Snapshot id required');
+  const snap=one('SELECT * FROM school_snapshots WHERE id=?',snapshotId);
+  if(!snap)throw err(404,'Snapshot not found');
+  const decision=b.decision==='verify'||b.decision==='verified'?'verified':'flagged';
+  if(decision==='verified'&&snap.evidence_ref){
+    const file=path.join(DIR,'evidence',path.basename(snap.evidence_ref));
+    if(!fs.existsSync(file))throw err(409,'Stored evidence missing');
+    const bytes=fs.readFileSync(file);
+    if(snap.evidence_hash&&hash(bytes)!==snap.evidence_hash)throw err(409,'Stored evidence failed verification');
+    if(snap.evidence_ref.endsWith('.pdf')){
+      const verdict=pdfVerdict(bytes);
+      if(!verdict.ok)throw err(409,'Stored evidence failed verification');
+    }
+  }
+  const notes=typeof b.review_notes==='string'?b.review_notes.slice(0,1000):null;
+  const newScore=decision==='verified'?Math.max(snap.proof_score,85):Math.min(snap.proof_score,25);
+  run('UPDATE school_snapshots SET verification_status=?, proof_score=?, verified_by=?, verified_at=?, review_notes=? WHERE id=?',
+    decision,newScore,u.username,now(),notes,snap.id);
+  return json(res,200,{ok:true,id:snap.id,verification_status:decision,proof_score:newScore});
+}
+if(req.method==='GET'&&pathname==='/api/import/schedule'){
+  const p=requirePlayer(u);
+  const claimed=schoolSnapshot(p.id);
+  const verified=verifiedSchoolSnapshot(p.id);
+  const rows=all('SELECT * FROM school_snapshots WHERE player_id=? ORDER BY saved DESC LIMIT 20',p.id);
+  return json(res,200,{claimed,verified,history:rows.map(formatSnapshot)});
+}
 if(req.method==='POST'&&pathname==='/api/import/preview'){const b=await body(req,160000);return json(res,200,parseCSV(b.csv))}
 if(req.method==='POST'&&pathname==='/api/import/stage'){const p=requirePlayer(u),b=await body(req,160000),parsed=parseCSV(b.csv),records=[];const seen=new Set(all("SELECT course_id||'|'||status||'|'||COALESCE(grade,'') AS k FROM evidence WHERE player_id=? AND source='portal_export' AND state='pending'",p.id).map(r=>r.k));let duplicates=0;for(const r of parsed.matched){const status=r.status.toLowerCase().replaceAll(' ','_');if(!['completed','in_progress'].includes(status))continue;const key=r.course_id+'|'+status+'|'+r.grade;if(seen.has(key)){duplicates++;continue}seen.add(key);records.push(saveEvidence(p.id,{course_id:r.course_id,status,grade:r.grade,source:'portal_export'}))}return json(res,201,{records,duplicates,unknown:parsed.unknown,note:'Metadata-only CSV. Completed rows require separate original evidence attachment before manual acceptance.'})}
 if(req.method==='POST'&&pathname==='/api/evidence'){const p=requirePlayer(u),b=await body(req);return json(res,201,saveEvidence(p.id,b))}
 const evidenceFile=/^\/api\/evidence\/([\w-]+)\/file$/.exec(pathname);
 if(req.method==='GET'&&evidenceFile){requireMaster(u);const e=one('SELECT * FROM evidence WHERE id=?',evidenceFile[1]);if(!e?.filename)throw err(404,'No attached file');const filename=path.basename(e.filename);const mime=filename.endsWith('.pdf')?'application/pdf':filename.endsWith('.png')?'image/png':'image/jpeg';const bytes=verifyEvidence(e);if(filename.endsWith('.pdf')){const verdict=pdfVerdict(bytes);if(!verdict.ok){console.log(JSON.stringify({event:'evidence_pdf_rejected',reason:verdict.reason,detail:verdict.detail,bytes:bytes.length}));throw err(409,'Stored evidence failed verification')}}res.writeHead(200,{'Content-Type':mime,'Content-Disposition':'attachment; filename="evidence'+path.extname(filename)+'"','X-Content-Type-Options':'nosniff','Cache-Control':'no-store','Content-Security-Policy':"default-src 'none'; sandbox"});return res.end(bytes)}
+const scheduleFile=/^\/api\/import\/schedule\/([\w-]+)\/file$/.exec(pathname);
+if(req.method==='GET'&&scheduleFile){
+  requireMaster(u);
+  const snap=one('SELECT * FROM school_snapshots WHERE id=?',scheduleFile[1]);
+  if(!snap||!snap.evidence_ref)throw err(404,'No attached file');
+  const filename=path.basename(snap.evidence_ref);
+  const file=path.join(DIR,'evidence',filename);
+  if(!fs.existsSync(file))throw err(404,'Stored file missing');
+  const bytes=fs.readFileSync(file);
+  const actualHash=hash(bytes);
+  if(snap.evidence_hash&&actualHash!==snap.evidence_hash)throw err(409,'Stored evidence failed verification');
+  const mime=filename.endsWith('.pdf')?'application/pdf':filename.endsWith('.png')?'image/png':'image/jpeg';
+  if(filename.endsWith('.pdf')){
+    const verdict=pdfVerdict(bytes);
+    if(!verdict.ok)throw err(409,'Stored evidence failed verification');
+  }
+  res.writeHead(200,{
+    'Content-Type':mime,
+    'Content-Disposition':'inline; filename="schedule-proof'+path.extname(filename)+'"',
+    'X-Content-Type-Options':'nosniff',
+    'Cache-Control':'no-store',
+    'Content-Security-Policy':"default-src 'none'; sandbox"
+  });
+  return res.end(bytes);
+}
 if(req.method==='POST'&&pathname==='/api/evidence/review'){requireMaster(u);const b=await body(req),p=requirePlayer(u);return tx(()=>{const e=one('SELECT * FROM evidence WHERE id=? AND player_id=?',b.id,p.id);if(!e||e.state!=='pending')throw err(409,'Evidence not pending');if(!['accept','reject'].includes(b.decision))throw err(400,'Invalid decision');if(b.decision==='accept'&&(!e.filename||e.status!=='completed'))throw err(409,'Completion requires original attached evidence and completed status');if(b.decision==='accept'&&(e.course_id==='ELEC'||e.course_id.startsWith('FTXXX-')))throw err(409,'Generic elective allocations must be mapped to actual selected courses before awarding credit');if(b.decision==='accept'){const bytes=verifyEvidence(e);if(e.filename.endsWith('.pdf')){const verdict=pdfVerdict(bytes);if(!verdict.ok){console.log(JSON.stringify({event:'evidence_pdf_rejected',reason:verdict.reason,detail:verdict.detail,bytes:bytes.length}));throw err(409,'Stored evidence failed verification')}}}run('UPDATE evidence SET state=?,reviewer=?,reviewed_at=? WHERE id=?',b.decision==='accept'?'accepted':'rejected',u.username,now(),e.id);let xp=0;if(b.decision==='accept'){
 run('INSERT INTO official VALUES(?,?,?,?) ON CONFLICT(player_id,course_id) DO UPDATE SET evidence_id=excluded.evidence_id,reviewed_at=excluded.reviewed_at',p.id,e.course_id,e.id,now());const prior=one('SELECT 1 FROM course_xp WHERE player_id=? AND course_id=?',p.id,e.course_id);if(!prior){run('INSERT INTO course_xp VALUES(?,?)',p.id,e.course_id);activity(p.id,'course',e.course_id,250,0,weekId());xp=250}}
 let spins=0;if(b.decision==='accept')spins=casinoGrantSpins(p.id,15);return json(res,200,{ok:true,xp,spins,method:'manual review; not independently USCI authenticated'})})}
@@ -624,7 +890,7 @@ if(req.method==='POST'&&pathname==='/api/study/notes')return saveNote(u,res,awai
 if(req.method==='POST'&&pathname==='/api/study/notes/delete')return deleteNote(u,res,await body(req));
 throw err(404,'Endpoint not found')}
 if(req.method==='GET'&&pathname==='/'){const wantsWeb=new URL(req.url,'http://x').searchParams.has('web')||(req.headers.cookie||'').includes('dq_web=1');if(wantsWeb){res.setHeader('Set-Cookie','dq_web=1; Path=/; Max-Age=31536000; SameSite=Lax');const file=path.join(ROOT,'public','index.html');res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','Content-Security-Policy':CSP});return fs.createReadStream(file).pipe(res)}const file=path.join(ROOT,'public','landing.html');res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','Content-Security-Policy':CSP});return fs.createReadStream(file).pipe(res)}
-if(req.method==='GET'&&(pathname==='/app.js'||pathname==='/landing.js'||pathname==='/intro.js'||pathname==='/icons.js'||pathname==='/birthday.js'||pathname==='/style.css'||pathname==='/favicon.png'||pathname==='/apple-touch-icon.png'||pathname.startsWith('/fonts/')||pathname.startsWith('/apk/')||pathname.startsWith('/art/'))){const safe=pathname.slice(1);if(safe.startsWith('fonts/')&&!/^fonts\/[\w.-]+\.woff2$/.test(safe)||safe.startsWith('apk/')&&!/^apk\/[\w.-]+\.apk$/.test(safe)||safe.startsWith('art/')&&!/^art\/[a-z0-9-]+\.(?:svg|webp)$/.test(safe)){res.writeHead(404,{'Content-Type':'text/plain'});return res.end('not found')}const file=path.join(ROOT,'public',safe);if(!fs.existsSync(file)||!fs.statSync(file).isFile())throw err(404,'Not found');const mime=file.endsWith('.html')?'text/html; charset=utf-8':file.endsWith('.js')?'text/javascript; charset=utf-8':file.endsWith('.svg')?'image/svg+xml; charset=utf-8':file.endsWith('.webp')?'image/webp':file.endsWith('.png')?'image/png':file.endsWith('.woff2')?'font/woff2':file.endsWith('.apk')?'application/vnd.android.package-archive':'text/css; charset=utf-8';res.writeHead(200,{'Content-Type':mime,'X-Content-Type-Options':'nosniff','Cache-Control':'no-store','Referrer-Policy':'no-referrer','Content-Security-Policy':CSP});return fs.createReadStream(file).pipe(res)}
+if(req.method==='GET'&&(pathname==='/app.js'||pathname==='/usci-schedule.js'||pathname==='/usci-verify.js'||pathname==='/landing.js'||pathname==='/intro.js'||pathname==='/icons.js'||pathname==='/birthday.js'||pathname==='/style.css'||pathname==='/favicon.png'||pathname==='/apple-touch-icon.png'||pathname.startsWith('/fonts/')||pathname.startsWith('/apk/')||pathname.startsWith('/art/'))){const safe=pathname.slice(1);if(safe.startsWith('fonts/')&&!/^fonts\/[\w.-]+\.woff2$/.test(safe)||safe.startsWith('apk/')&&!/^apk\/[\w.-]+\.apk$/.test(safe)||safe.startsWith('art/')&&!/^art\/[a-z0-9-]+\.(?:svg|webp)$/.test(safe)){res.writeHead(404,{'Content-Type':'text/plain'});return res.end('not found')}const file=path.join(ROOT,'public',safe);if(!fs.existsSync(file)||!fs.statSync(file).isFile())throw err(404,'Not found');const mime=file.endsWith('.html')?'text/html; charset=utf-8':file.endsWith('.js')?'text/javascript; charset=utf-8':file.endsWith('.svg')?'image/svg+xml; charset=utf-8':file.endsWith('.webp')?'image/webp':file.endsWith('.png')?'image/png':file.endsWith('.woff2')?'font/woff2':file.endsWith('.apk')?'application/vnd.android.package-archive':'text/css; charset=utf-8';res.writeHead(200,{'Content-Type':mime,'X-Content-Type-Options':'nosniff','Cache-Control':'no-store','Referrer-Policy':'no-referrer','Content-Security-Policy':CSP});return fs.createReadStream(file).pipe(res)}
 throw err(404,'Not found')})().catch(e=>{const status=e.status||(e.code==='ERR_SQLITE_ERROR'&&[2067,1555].includes(e.errcode)?409:500);if(status>=500)console.error(e);if(!res.headersSent){if(e.retryAfter)res.setHeader('Retry-After',String(e.retryAfter));json(res,status,{error:status>=500?'Internal server error':e.message})}})}
 if(process.env.DQ_TEST!=='1')http.createServer(route).listen(PORT,HOST,()=>console.log(`Diploma Quest v3 http://${HOST}:${PORT}`));
 export {route,db,parseCSV,weekId,account,regularEarn,dailyQuestFor,ROOT};
