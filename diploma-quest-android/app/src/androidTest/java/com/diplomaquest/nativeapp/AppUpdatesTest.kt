@@ -80,7 +80,20 @@ class AppUpdatesTest {
             )
             QuestApi(context).configure(server.url("/").toString())
             updates.edit().remove("notification_prompted").commit()
-            if (android.os.Build.VERSION.SDK_INT >= 33) assertEquals(android.content.pm.PackageManager.PERMISSION_DENIED, context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS))
+            // A reused AVD keeps the user-set/user-fixed flags from an earlier run, and
+            // Android then answers the request without showing the dialog. Reset them so
+            // the prompt under test is the one the system actually renders.
+            if (android.os.Build.VERSION.SDK_INT >= 33) {
+                listOf(
+                    "pm revoke ${context.packageName} ${android.Manifest.permission.POST_NOTIFICATIONS}",
+                    "pm clear-permission-flags ${context.packageName} ${android.Manifest.permission.POST_NOTIFICATIONS} user-set user-fixed"
+                ).forEach { command ->
+                    android.os.ParcelFileDescriptor
+                        .AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand(command))
+                        .use { it.readBytes() }
+                }
+                assertEquals(android.content.pm.PackageManager.PERMISSION_DENIED, context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS))
+            }
             activity = ActivityScenario.launch(MainActivity::class.java)
             if (android.os.Build.VERSION.SDK_INT >= 33) {
                 val automation = instrumentation.uiAutomation
