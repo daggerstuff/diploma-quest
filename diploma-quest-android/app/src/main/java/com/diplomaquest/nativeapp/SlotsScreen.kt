@@ -124,7 +124,7 @@ private val pixelShape = RoundedCornerShape(4.dp)
     val allowance = "Jackpot allowance: ${casino.optInt("room")} / ${casino.optInt("roomCap", 60)} coins this week. Study rewards are separate."
     val refill = "${casino.optInt("spins")}/${casino.optInt("spinsCap", 50)} SPINS · ${if (nextIn > 0) "+1 in %d:%02d".format(nextIn / 60, nextIn % 60) else "Ready"}"
     Surface(color = ArcadePalette.ink, contentColor = ArcadePalette.parchment) {
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        Column(Modifier.fillMaxSize()) {
             Column(
                 Modifier
                     .heightIn(max = 220.dp)
@@ -163,8 +163,8 @@ private val pixelShape = RoundedCornerShape(4.dp)
             }
             BoxWithConstraints(
                 Modifier
+                    .weight(1f)
                     .fillMaxWidth()
-                    .height(560.dp)
             ) {
                 val stageHeight = (maxHeight * .42f).coerceIn(148.dp, 270.dp)
                 Column(
