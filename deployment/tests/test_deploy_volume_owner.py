@@ -560,12 +560,25 @@ def test_rollback_installs_the_helper_from_the_restored_release(monkeypatch, tmp
     target = tmp_path / "bin" / "dq-ops.py"
     target.parent.mkdir()
     target.write_text("HELPER_VERSION = 1\n# current helper\n")
-    content = "HELPER_VERSION = 1\n# restored helper\n"
-    deployed = {"sha": "d" * 40}
+    restored_sha = "c" * 40
+    retained_sha = "d" * 40
+    # Each revision answers with its own helper body, so a rollback that read the
+    # retained release instead of the restored one would install different bytes.
+    helpers = {
+        restored_sha: "HELPER_VERSION = 1\n# restored helper\n",
+        retained_sha: "HELPER_VERSION = 1\n# retained helper\n",
+    }
+    deployed = {"sha": retained_sha}
+    helper_revisions = []
 
     def host_run(command, cwd=None, timeout=180):
         if "show" in command:
-            return 0, content, ""
+            revision, path = command[-1].split(":", 1)
+            assert path == "deployment/gcp/dq-ops.py", command
+            helper_revisions.append(revision)
+            body = helpers.get(revision)
+            assert body is not None, f"helper read from unexpected revision {revision}"
+            return 0, body, ""
         if "reset" in command and "--hard" in command:
             deployed["sha"] = command[-1]
             return 0, "", ""
@@ -587,14 +600,16 @@ def test_rollback_installs_the_helper_from_the_restored_release(monkeypatch, tmp
     monkeypatch.setitem(globals_, "BACKUP_SCRIPT", "/bin/true")
     monkeypatch.setitem(globals_, "STATE_DIR", str(tmp_path / "state"))
     monkeypatch.setattr(os, "execv", lambda *args: pytest.fail("rollback switched helpers"))
-    _recorded_history(tmp_path, "d" * 40)
+    _recorded_history(tmp_path, retained_sha)
     monkeypatch.setattr(sys, "argv", ["dq-ops.py", "rollback"])
 
     with pytest.raises(SystemExit) as finished:
         module["main"]()
 
     assert finished.value.code == 0
-    assert target.read_text() == content
+    assert helper_revisions == [restored_sha]
+    assert target.read_text() == helpers[restored_sha]
+    assert target.read_text() != helpers[retained_sha]
 
 
 def test_a_deploy_after_a_rollback_keeps_the_retained_helper(monkeypatch, tmp_path):
