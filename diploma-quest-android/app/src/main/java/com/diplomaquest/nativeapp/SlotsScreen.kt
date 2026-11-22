@@ -337,8 +337,7 @@ private val pixelShape = RoundedCornerShape(4.dp)
                         Column(
                             Modifier
                                 .padding(12.dp)
-                                .heightIn(max = stageMaxHeight * .72f)
-                                .verticalScroll(rememberScrollState()),
+                                .heightIn(max = stageMaxHeight * .72f),
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             if (compact && wide) {
@@ -347,9 +346,11 @@ private val pixelShape = RoundedCornerShape(4.dp)
                                     ArcadeSpinButton(game, vm.working, casino.optInt("spins"), error, Modifier.weight(2f))
                                 }
                             } else {
-                                Text(refill, color = ArcadePalette.gold, fontSize = if (compact) 12.sp else 16.sp)
                                 ArcadeSpinButton(game, vm.working, casino.optInt("spins"), error, Modifier.fillMaxWidth())
-                                if (!compact) Text(allowance, color = ArcadePalette.parchment, fontSize = 12.sp)
+                                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text(refill, color = ArcadePalette.gold, fontSize = if (compact) 12.sp else 16.sp)
+                                    if (!compact) Text(allowance, color = ArcadePalette.parchment, fontSize = 12.sp)
+                                }
                             }
                         }
                     }
