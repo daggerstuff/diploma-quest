@@ -18,10 +18,29 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+          fetch-depth: 0
+      - name: Detect relevant changes
+        id: scope
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "${{ github.event_name }}" != "pull_request" ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          base="${{ github.event.pull_request.base.sha }}"
+          head="${{ github.event.pull_request.head.sha }}"
+          git diff --name-only --no-renames -z "$(git merge-base "$base" "$head")" "$head" > "$RUNNER_TEMP/changed-paths.bin"
+          if grep -zEq '^(diploma-quest-v3/public/|\.github/workflows/web-ui-check\.yml)' "$RUNNER_TEMP/changed-paths.bin"; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: '24'
       - name: Check frontend module syntax
+        if: steps.scope.outputs.run == 'true'
         run: |
           node --check diploma-quest-v3/public/app.js
           node --check diploma-quest-v3/public/landing.js
@@ -29,6 +48,7 @@ jobs:
           node --check diploma-quest-v3/public/icons.js
           node --check diploma-quest-v3/public/birthday.js
       - name: Verify Ellie onboarding and public entry structure
+        if: steps.scope.outputs.run == 'true'
         run: |
           python3 - <<'PY'
           from pathlib import Path
