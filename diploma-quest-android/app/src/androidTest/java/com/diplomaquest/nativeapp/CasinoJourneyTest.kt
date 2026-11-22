@@ -346,9 +346,8 @@ class CasinoJourneyTest {
                             ?.contains(androidx.compose.ui.semantics.SemanticsProperties.Disabled) == false
                     }
                 } catch (failure: Throwable) {
-                    println("DIG_STATE hole=$hole waitingFor=$spot digs=$digs")
-                    runCatching { println(ui.onRoot(useUnmergedTree = true).printToString()) }
-                    throw failure
+                    val tree = runCatching { ui.onRoot(useUnmergedTree = true).printToString() }.getOrDefault("no tree")
+                    throw AssertionError("DIG_STATE hole=$hole waitingFor=$spot digs=$digs tree=$tree", failure)
                 }
                 ui.onNodeWithContentDescription(spot).assertIsEnabled().performClick()
                 ui.waitUntil(10_000) { digs == hole + 1 }

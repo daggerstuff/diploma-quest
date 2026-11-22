@@ -197,6 +197,12 @@ internal class ArcadePresentation(
                 pendingDig = null
                 phase = ArcadePhase.READY
                 coins = vm.state.optJSONObject("player")?.optInt("arcadeCoins") ?: coins
+            } else if (pendingDig != null && !vm.working) {
+                // No request is in flight, so no reply is coming for this turn. Leaving the
+                // flag set keeps `busy` true and disables every remaining tile.
+                readError = "Can't read this dig. Sync arcade before playing again."
+                pendingDig = null
+                phase = ArcadePhase.READY
             }
             return
         }
