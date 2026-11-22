@@ -64,20 +64,54 @@ jobs:
           # A dedicated AVD and port per run keeps concurrent emulators on this
           # host from stealing or killing each other's device.
           AVD="dq-ci-$GITHUB_RUN_ID"
-          PORT=$((5554 + (GITHUB_RUN_ID % 60) * 2))
+          # adb scans 5555-5586. Reserve one even console port atomically so a
+          # run on another ref cannot address or clean up this job's emulator.
+          PORT_LOCK=""
+          for candidate in $(seq 5554 2 5584); do
+            lock="$RUNNER_TEMP/emulator-port-$candidate.lock"
+            if mkdir "$lock" 2>/dev/null; then
+              PORT=$candidate
+              PORT_LOCK=$lock
+              break
+            fi
+          done
+          if [ -z "$PORT_LOCK" ]; then
+            echo "::error::No free emulator console port in 5554-5584"
+            exit 1
+          fi
           # GITHUB_ENV only affects later steps, so this step uses PORT directly.
           export ANDROID_SERIAL="emulator-$PORT"
           {
             echo "AVD=$AVD"
             echo "EMU_PORT=$PORT"
+            echo "PORT_LOCK=$PORT_LOCK"
             echo "ANDROID_SERIAL=emulator-$PORT"
           } >> "$GITHUB_ENV"
+          AVD_CONFIG="$HOME/.android/avd/$AVD.avd/config.ini"
           if ! avdmanager list avd -c | grep -qx "$AVD"; then
             echo no | avdmanager create avd -n "$AVD" -k 'system-images;android-35;google_apis;x86_64' -d pixel_6 --force
-            sed -i 's/disk.dataPartition.size=.*/disk.dataPartition.size=4096M/' "$HOME/.android/avd/$AVD.avd/config.ini" || true
-            sed -i 's/hw.ramSize=.*/hw.ramSize=3072M/' "$HOME/.android/avd/$AVD.avd/config.ini" || true
-            sed -i 's/vm.heapSize=.*/vm.heapSize=512M/' "$HOME/.android/avd/$AVD.avd/config.ini" || true
           fi
+          # config.ini separates key and value with spaces, so a `key=.*` pattern
+          # never matched and these overrides silently kept the profile defaults.
+          set_avd() {
+            sed -i "s#^$1 *=.*#$1 = $2#" "$AVD_CONFIG"
+            grep -qx "$1 = $2" "$AVD_CONFIG" || {
+              echo "::error::The AVD config rejected $1 = $2"
+              exit 1
+            }
+          }
+          set_avd disk.dataPartition.size 4096M
+          set_avd hw.ramSize 3072
+          set_avd vm.heapSize 512
+          # SwiftShader fills every pixel on the host CPU, and the test JVM shares
+          # these four vCPUs. 720x1600 at 280 dpi is the pixel_6 viewport in dp
+          # (411x914) at 1.2 Mpx instead of 2.6 Mpx: identical layout, roughly half
+          # the fill cost. This runner measured a 150 ms median frame with 99%
+          # janky frames at 1080x2400, which is what pushed the Compose waits past
+          # their timeouts.
+          set_avd hw.lcd.width 720
+          set_avd hw.lcd.height 1600
+          set_avd hw.lcd.density 280
           nohup emulator -avd "$AVD" -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -no-metrics -cores 2 -port "$PORT" > "$RUNNER_TEMP/emulator.log" 2>&1 &
           echo $! > "$RUNNER_TEMP/emulator.pid"
           timeout 300 adb -s "emulator-$PORT" wait-for-device || {
@@ -85,6 +119,21 @@ jobs:
             exit 1
           }
           timeout 900 bash -c "until [ \"\$(adb -s emulator-$PORT shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')\" = \"1\" ]; do sleep 5; done"
+          geometry=$(adb -s "emulator-$PORT" shell wm size | tr -d '\r')
+          density=$(adb -s "emulator-$PORT" shell wm density | tr -d '\r')
+          effective_geometry=$(printf '%s\n' "$geometry" | sed -n 's/^Override size: //p' | tail -1)
+          [ -n "$effective_geometry" ] || effective_geometry=$(printf '%s\n' "$geometry" | sed -n 's/^Physical size: //p' | tail -1)
+          effective_density=$(printf '%s\n' "$density" | sed -n 's/^Override density: //p' | tail -1)
+          [ -n "$effective_density" ] || effective_density=$(printf '%s\n' "$density" | sed -n 's/^Physical density: //p' | tail -1)
+          echo "effective size=$effective_geometry density=$effective_density"
+          if [ "$effective_geometry" != "720x1600" ]; then
+            echo "::error::The emulator booted at $effective_geometry instead of 720x1600"
+            exit 1
+          fi
+          if [ "$effective_density" != "280" ]; then
+            echo "::error::The emulator booted at density $effective_density instead of 280"
+            exit 1
+          fi
           adb devices
 
       - name: Run instrumentation tests
@@ -127,4 +176,5 @@ jobs:
           pkill -f "emulator -avd $AVD" 2>/dev/null || true
           pkill -f "qemu-system-x86_64-headless -avd $AVD" 2>/dev/null || true
           avdmanager delete avd -n "$AVD" 2>/dev/null || true
+          if [ -n "${PORT_LOCK:-}" ]; then rmdir "$PORT_LOCK" 2>/dev/null || true; fi
           true

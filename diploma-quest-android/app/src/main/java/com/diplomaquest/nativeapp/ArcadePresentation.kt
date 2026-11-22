@@ -197,7 +197,9 @@ internal class ArcadePresentation(
         val freshRaid = ArcadeRaid.from(vm.casino.optJSONObject("raid"))
         if (freshRaid != null && (raid == null || raid?.digs != freshRaid.digs)) {
             raid = freshRaid
-        } else if (freshRaid == null) {
+        } else if (raid?.complete == true && raid?.settled == false && freshRaid?.complete != true) {
+            raid = raid?.copy(settled = true)
+        } else if (freshRaid == null && raid?.complete != true) {
             raid = null
         }
     }

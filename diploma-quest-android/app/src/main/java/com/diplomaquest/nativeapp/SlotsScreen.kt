@@ -72,10 +72,18 @@ private val pixelShape = RoundedCornerShape(4.dp)
     var viewportBottom by remember { mutableFloatStateOf(0f) }
     LaunchedEffect(game.pendingSpin, game.phase, reelTop, reelBottom, viewportTop, viewportBottom) {
         if (game.pendingSpin && game.phase == ArcadePhase.ROLLING) {
+            val reelHeight = reelBottom - reelTop
+            val viewportHeight = viewportBottom - viewportTop
             val delta =
                 when {
+                    // A reel taller than the viewport cannot satisfy both edges; align its
+                    // top instead of scrolling up and down on every recomposition.
+                    reelHeight > viewportHeight -> reelTop - viewportTop
+
                     reelTop < viewportTop -> reelTop - viewportTop
+
                     reelBottom > viewportBottom -> reelBottom - viewportBottom
+
                     else -> 0f
                 }
             if (delta != 0f) scroll.scrollTo(scroll.value + delta.roundToInt())
@@ -138,197 +146,212 @@ private val pixelShape = RoundedCornerShape(4.dp)
             }
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 val arcadeCoins = vm.state.optJSONObject("player")?.optInt("arcadeCoins") ?: 0
-                OutlinedButton(enabled = !vm.working && !game.busy && arcadeCoins >= 20, onClick = { vm.buyArcade("spins") }, shape = pixelShape) { Text("+5 spins · 20 arcade") }
-                OutlinedButton(enabled = !vm.working && !game.busy && arcadeCoins >= 30, onClick = { vm.buyArcade("shield") }, shape = pixelShape) { Text("+1 shield · 30 arcade") }
+                OutlinedButton(enabled = !vm.working && !game.busy && arcadeCoins >= 20, onClick = { vm.buyArcade("spins") }, shape = pixelShape, modifier = Modifier.weight(1f)) { Text("+5 spins · 20 arcade") }
+                OutlinedButton(enabled = !vm.working && !game.busy && arcadeCoins >= 30, onClick = { vm.buyArcade("shield") }, shape = pixelShape, modifier = Modifier.weight(1f)) { Text("+1 shield · 30 arcade") }
             }
             BoxWithConstraints(
-                Modifier.weight(1f).fillMaxWidth().onGloballyPositioned {
-                    viewportTop = it.positionInWindow().y
-                    viewportBottom = viewportTop + it.size.height
-                }
+                Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
             ) {
-                val stageHeight = (maxHeight * .42f).coerceIn(148.dp, 270.dp)
+                val stageMaxHeight = maxHeight
+                val stageHeight = (stageMaxHeight * .42f).coerceIn(148.dp, 270.dp)
                 Column(
                     Modifier
                         .widthIn(max = 720.dp)
                         .fillMaxSize()
                         .align(Alignment.TopCenter)
-                        .verticalScroll(scroll),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Box {
-                        val treasureOpen =
-                            when {
-                                game.pendingDig != null && game.phase == ArcadePhase.REVEAL -> game.impact.value
-                                game.raid?.complete == true -> 1f
-                                else -> 0f
-                            }
-                        val frame =
-                            ArcadeSceneFrame(
-                                game.camp,
-                                game.phase,
-                                game.impact.value,
-                                game.celebration.value,
-                                game.turn?.jackpot == true,
-                                game.raid != null,
-                                treasureOpen,
-                                game.turn?.counter?.blocked == true,
-                                game.digReceipt?.optInt("loot") == 0
-                            )
-                        ArcadeStage(
-                            frame,
-                            foreground && stageVisible && !help && !settings && !reduceMotion,
-                            Modifier.fillMaxWidth().height(stageHeight).onGloballyPositioned { coordinates ->
-                                val bounds = coordinates.boundsInWindow()
-                                stageVisible = bounds.bottom > 0 && bounds.top < view.height && bounds.height > 0
-                            }
-                        )
-                        Surface(color = ArcadePalette.ink.copy(alpha = .88f), shape = pixelShape, modifier = Modifier.align(Alignment.TopStart).padding(12.dp)) {
-                            Text(
-                                stageCaption(game),
-                                color = ArcadePalette.gold,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp).semantics { liveRegion = LiveRegionMode.Polite }
-                            )
-                        }
-                    }
-                    val collection = vm.casino.optJSONObject("collection")
-                    val tiers = collection?.optJSONArray("perTier")
-                    if (tiers != null) {
-                        Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            for (i in 0 until tiers.length()) {
-                                val tier = tiers.optJSONObject(i) ?: continue
-                                val cleared = tier.optInt("cleared")
-                                val total = tier.optInt("total", 8).coerceAtLeast(1)
-                                Surface(
-                                    color = if (cleared >= total) ArcadePalette.gold else ArcadePalette.panel,
-                                    shape = pixelShape,
-                                    modifier = Modifier.semantics { contentDescription = "Camp tier ${tier.optInt("tier")}: $cleared of $total cleared" }
-                                ) {
-                                    Text(
-                                        "T${tier.optInt("tier")} $cleared/$total",
-                                        color = if (cleared >= total) ArcadePalette.ink else ArcadePalette.parchment,
-                                        fontSize = 10.sp,
-                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
-                                    )
-                                }
-                            }
-                        }
-                    }
-                    if (game.raid == null) {
-                        CampCaption(game.camp)
-                    } else {
-                        RaidBoard(game, !vm.working && error.isEmpty(), reduceMotion)
-                    }
                     Column(
                         Modifier
-                            .padding(horizontal = 16.dp)
-                            .background(ArcadePalette.panel, pixelShape)
-                            .border(3.dp, ArcadePalette.gold, pixelShape)
-                            .padding(12.dp),
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .onGloballyPositioned {
+                                viewportTop = it.positionInWindow().y
+                                viewportBottom = viewportTop + it.size.height
+                            }.verticalScroll(scroll),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Text("THE FORTUNE MACHINE", color = ArcadePalette.gold, fontWeight = FontWeight.Black, fontSize = 16.sp)
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .onGloballyPositioned {
-                                    reelTop = it.positionInWindow().y
-                                    reelBottom = reelTop + it.size.height
-                                }.pointerInput(game, reduceMotion) {
-                                    var total = 0f
-                                    detectVerticalDragGestures(
-                                        onDragStart = { total = 0f },
-                                        onDragEnd = { if (total < -40f) game.spin() },
-                                        onDragCancel = { total = 0f }
-                                    ) { _, dy -> total += dy }
-                                },
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            repeat(3) { index ->
-                                ArcadeReel(
-                                    game.turn?.reels?.get(index) ?: arcadeSymbols[index],
-                                    game.pendingSpin && game.stopped <= index,
-                                    reduceMotion || !foreground,
-                                    index,
-                                    Modifier.weight(1f)
+                        Box {
+                            val treasureOpen =
+                                when {
+                                    game.pendingDig != null && game.phase == ArcadePhase.REVEAL -> game.impact.value
+                                    game.raid?.complete == true -> 1f
+                                    else -> 0f
+                                }
+                            val frame =
+                                ArcadeSceneFrame(
+                                    game.camp,
+                                    game.phase,
+                                    game.impact.value,
+                                    game.celebration.value,
+                                    game.turn?.jackpot == true,
+                                    game.raid != null,
+                                    treasureOpen,
+                                    game.turn?.counter?.blocked == true,
+                                    game.digReceipt?.optInt("loot") == 0
+                                )
+                            ArcadeStage(
+                                frame,
+                                foreground && stageVisible && !help && !settings && !reduceMotion,
+                                Modifier.fillMaxWidth().height(stageHeight).onGloballyPositioned { coordinates ->
+                                    val bounds = coordinates.boundsInWindow()
+                                    stageVisible = bounds.bottom > 0 && bounds.top < view.height && bounds.height > 0
+                                }
+                            )
+                            Surface(color = ArcadePalette.ink.copy(alpha = .88f), shape = pixelShape, modifier = Modifier.align(Alignment.TopStart).padding(12.dp)) {
+                                Text(
+                                    stageCaption(game),
+                                    color = ArcadePalette.gold,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp).semantics { liveRegion = LiveRegionMode.Polite }
                                 )
                             }
-                            ArcadeLever(game)
                         }
-                        Text(
-                            if (game.pendingSpin) {
-                                if (reduceMotion) {
-                                    "READING YOUR TURN"
-                                } else if (game.stopped == 0) {
-                                    "REELS ROLLING"
+                        val collection = vm.casino.optJSONObject("collection")
+                        val tiers = collection?.optJSONArray("perTier")
+                        if (tiers != null) {
+                            Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                for (i in 0 until tiers.length()) {
+                                    val tier = tiers.optJSONObject(i) ?: continue
+                                    val cleared = tier.optInt("cleared")
+                                    val total = tier.optInt("total", 8).coerceAtLeast(1)
+                                    Surface(
+                                        color = if (cleared >= total) ArcadePalette.gold else ArcadePalette.panel,
+                                        shape = pixelShape,
+                                        modifier = Modifier.semantics { contentDescription = "Camp tier ${tier.optInt("tier")}: $cleared of $total cleared" }
+                                    ) {
+                                        Text(
+                                            "T${tier.optInt("tier")} $cleared/$total",
+                                            color = if (cleared >= total) ArcadePalette.ink else ArcadePalette.parchment,
+                                            fontSize = 10.sp,
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        if (game.raid == null) {
+                            CampCaption(game.camp)
+                        } else {
+                            RaidBoard(game, !vm.working && error.isEmpty(), reduceMotion)
+                        }
+                        Column(
+                            Modifier
+                                .padding(horizontal = 16.dp)
+                                .background(ArcadePalette.panel, pixelShape)
+                                .border(3.dp, ArcadePalette.gold, pixelShape)
+                                .padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text("THE FORTUNE MACHINE", color = ArcadePalette.gold, fontWeight = FontWeight.Black, fontSize = 16.sp)
+                            Row(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .onGloballyPositioned {
+                                        reelTop = it.positionInWindow().y
+                                        reelBottom = reelTop + it.size.height
+                                    }.pointerInput(game, reduceMotion) {
+                                        var total = 0f
+                                        detectVerticalDragGestures(
+                                            onDragStart = { total = 0f },
+                                            onDragEnd = { if (total < -40f) game.spin() },
+                                            onDragCancel = { total = 0f }
+                                        ) { _, dy -> total += dy }
+                                    },
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                repeat(3) { index ->
+                                    ArcadeReel(
+                                        game.turn?.reels?.get(index) ?: arcadeSymbols[index],
+                                        game.pendingSpin && game.stopped <= index,
+                                        reduceMotion || !foreground,
+                                        index,
+                                        Modifier.weight(1f)
+                                    )
+                                }
+                                ArcadeLever(game)
+                            }
+                            Text(
+                                if (game.pendingSpin) {
+                                    if (reduceMotion) {
+                                        "READING YOUR TURN"
+                                    } else if (game.stopped == 0) {
+                                        "REELS ROLLING"
+                                    } else {
+                                        "LOCKING IN…"
+                                    }
                                 } else {
-                                    "LOCKING IN…"
+                                    "Made for your next chapter, Tay."
+                                },
+                                color = ArcadePalette.parchment,
+                                fontSize = 12.sp
+                            )
+                        }
+                        EllieArcadeRibbon(game, vm.birthday.optBoolean("eligible"), !reduceMotion && foreground)
+                        if (!game.busy) {
+                            game.turn?.let { turn ->
+                                Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text(if (turn.jackpot) "MEGA JACKPOT!" else "SPIN RESULT", color = ArcadePalette.gold, fontWeight = FontWeight.Black)
+                                    SlotBanner(
+                                        turn.label,
+                                        turn.jackpot || turn.awards.coins > 0,
+                                        Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+                                    )
+                                    val prizes =
+                                        buildList {
+                                            if (turn.awards.coins > 0) add("+${turn.awards.coins} coins")
+                                            if (turn.awards.spins > 0) add("+${turn.awards.spins} spins")
+                                            if (turn.awards.shields > 0) add("+${turn.awards.shields} shields")
+                                        }
+                                    if (prizes.isNotEmpty()) Text(prizes.joinToString(" · "), color = ArcadePalette.gold)
+                                    turn.attack?.let { Text(if (it.destroyed) "CAMP LEVELED!" else "${it.damage} DAMAGE!", color = ArcadePalette.gold) }
+                                    turn.counter?.let { Text(it.label, color = if (it.blocked) ArcadePalette.mint else ArcadePalette.warning) }
+                                }
+                            }
+                        }
+                        game.digReceipt?.let { receipt ->
+                            Text(
+                                if (receipt.optBoolean("done")) "RAID COMPLETE · +${receipt.optInt("loot")} coins on the final dig" else "TREASURE FOUND · +${receipt.optInt("loot")} coins",
+                                color = ArcadePalette.gold,
+                                modifier = Modifier.padding(horizontal = 16.dp).semantics { liveRegion = LiveRegionMode.Polite }
+                            )
+                        }
+                        if (error.isNotEmpty()) {
+                            Column(Modifier.padding(horizontal = 16.dp)) {
+                                Text(error, color = ArcadePalette.warning)
+                                TextButton(onClick = game::sync, enabled = !vm.working) { Text("Sync arcade") }
+                            }
+                        }
+                        if (compact) Text(allowance, color = ArcadePalette.parchment, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 16.dp))
+                        Text(
+                            "${casino.optInt("trophies")} camps cleared · Your progress is safe with your quest.",
+                            color = ArcadePalette.parchment,
+                            fontSize = 12.sp,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                        )
+                    }
+                    Surface(color = ArcadePalette.panel, contentColor = ArcadePalette.parchment) {
+                        Column(
+                            Modifier
+                                .padding(12.dp)
+                                .heightIn(max = stageMaxHeight * .72f)
+                                .verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            if (compact && wide) {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Text(refill, color = ArcadePalette.gold, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                                    ArcadeSpinButton(game, vm.working, casino.optInt("spins"), error, Modifier.weight(2f))
                                 }
                             } else {
-                                "Made for your next chapter, Tay."
-                            },
-                            color = ArcadePalette.parchment,
-                            fontSize = 12.sp
-                        )
-                    }
-                    EllieArcadeRibbon(game, vm.birthday.optBoolean("eligible"), !reduceMotion && foreground)
-                    if (!game.busy) {
-                        game.turn?.let { turn ->
-                            Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text(if (turn.jackpot) "MEGA JACKPOT!" else "SPIN RESULT", color = ArcadePalette.gold, fontWeight = FontWeight.Black)
-                                SlotBanner(
-                                    turn.label,
-                                    turn.jackpot || turn.awards.coins > 0,
-                                    Modifier.semantics { liveRegion = LiveRegionMode.Polite }
-                                )
-                                val prizes =
-                                    buildList {
-                                        if (turn.awards.coins > 0) add("+${turn.awards.coins} coins")
-                                        if (turn.awards.spins > 0) add("+${turn.awards.spins} spins")
-                                        if (turn.awards.shields > 0) add("+${turn.awards.shields} shields")
-                                    }
-                                if (prizes.isNotEmpty()) Text(prizes.joinToString(" · "), color = ArcadePalette.gold)
-                                turn.attack?.let { Text(if (it.destroyed) "CAMP LEVELED!" else "${it.damage} DAMAGE!", color = ArcadePalette.gold) }
-                                turn.counter?.let { Text(it.label, color = if (it.blocked) ArcadePalette.mint else ArcadePalette.warning) }
+                                Text(refill, color = ArcadePalette.gold, fontSize = if (compact) 12.sp else 16.sp)
+                                ArcadeSpinButton(game, vm.working, casino.optInt("spins"), error, Modifier.fillMaxWidth())
+                                if (!compact) Text(allowance, color = ArcadePalette.parchment, fontSize = 12.sp)
                             }
                         }
-                    }
-                    game.digReceipt?.let { receipt ->
-                        Text(
-                            if (receipt.optBoolean("done")) "RAID COMPLETE · +${receipt.optInt("loot")} coins on the final dig" else "TREASURE FOUND · +${receipt.optInt("loot")} coins",
-                            color = ArcadePalette.gold,
-                            modifier = Modifier.padding(horizontal = 16.dp).semantics { liveRegion = LiveRegionMode.Polite }
-                        )
-                    }
-                    if (error.isNotEmpty()) {
-                        Column(Modifier.padding(horizontal = 16.dp)) {
-                            Text(error, color = ArcadePalette.warning)
-                            TextButton(onClick = game::sync, enabled = !vm.working) { Text("Sync arcade") }
-                        }
-                    }
-                    if (compact) Text(allowance, color = ArcadePalette.parchment, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 16.dp))
-                    Text(
-                        "${casino.optInt("trophies")} camps cleared · Your progress is safe with your quest.",
-                        color = ArcadePalette.parchment,
-                        fontSize = 12.sp,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
-                    )
-                }
-            }
-            Surface(color = ArcadePalette.panel, contentColor = ArcadePalette.parchment) {
-                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    if (compact && wide) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text(refill, color = ArcadePalette.gold, fontSize = 12.sp, modifier = Modifier.weight(1f))
-                            ArcadeSpinButton(game, vm.working, casino.optInt("spins"), error, Modifier.weight(2f))
-                        }
-                    } else {
-                        Text(refill, color = ArcadePalette.gold, fontSize = if (compact) 12.sp else 16.sp)
-                        ArcadeSpinButton(game, vm.working, casino.optInt("spins"), error, Modifier.fillMaxWidth())
-                        if (!compact) Text(allowance, color = ArcadePalette.parchment, fontSize = 12.sp)
                     }
                 }
             }
@@ -472,7 +495,9 @@ private val pixelShape = RoundedCornerShape(4.dp)
         Text(
             when {
                 game.pendingDig != null -> "Ellie's unearthing your treasure…"
-                board.complete -> "All three digs are yours. Your treasure is safe."
+                board.trapped -> "A trap ended the raid. The loot is gone."
+                board.complete && !board.settled -> "All three digs are yours. Bank it or risk it for double."
+                board.complete -> "Raid settled. No more digs."
                 else -> "${board.digs} of 3 digs used. Choose your next spot."
             },
             color = ArcadePalette.parchment,
@@ -491,10 +516,15 @@ private val pixelShape = RoundedCornerShape(4.dp)
             }
         }
         if (board.complete) {
-            Text("Final loot: ${board.bank} arcade coins. Bank it or risk it for double.", color = ArcadePalette.parchment)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(enabled = enabled && !game.busy, onClick = { game.gamble(false) }, shape = pixelShape) { Text("Bank ${board.bank}") }
-                Button(enabled = enabled && !game.busy, onClick = { game.gamble(true) }, shape = pixelShape) { Text("Risk it for double") }
+            Text(
+                if (board.trapped) "Final loot: 0 arcade coins (lost to a trap)." else "Final loot: ${board.bank} arcade coins.",
+                color = ArcadePalette.parchment
+            )
+            if (!board.settled) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(enabled = enabled && !game.busy, onClick = { game.gamble(false) }, shape = pixelShape) { Text("Bank ${board.bank}") }
+                    Button(enabled = enabled && !game.busy, onClick = { game.gamble(true) }, shape = pixelShape) { Text("Risk it for double") }
+                }
             }
         }
     }

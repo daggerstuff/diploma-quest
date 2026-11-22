@@ -488,7 +488,7 @@ class ArcadeSceneJourneyTest {
                 .put(
                     "raid",
                     if (raid) {
-                        JSONObject().put("digs", digs.get()).put(
+                        JSONObject().put("digs", digs.get()).put("gambleAvailable", digs.get() >= 3).put(
                             "holes",
                             JSONArray().apply {
                                 repeat(4) { put(JSONObject().put("dug", holes.contains(it)).put("loot", if (holes.contains(it)) 9 else 0)) }
