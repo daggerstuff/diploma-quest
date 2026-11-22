@@ -275,6 +275,7 @@ class CasinoJourneyTest {
             assertEquals(turn, rolls)
             if (!calm) assertTrue("Rolling has a visible minimum duration", android.os.SystemClock.elapsedRealtime() - began >= 1600)
         }
+        var primaryFailure: Throwable? = null
         try {
             animator(1f)
             font(if (calm) 2f else 1f)
@@ -403,6 +404,9 @@ class CasinoJourneyTest {
             ui.waitUntil(10_000) { failedBirthdayRequests.get() > 0 }
             ui.onNode(SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsActions.ScrollToIndex)).performScrollToNode(hasText(clue))
             ui.onNodeWithText(clue).assertIsDisplayed()
+        } catch (failure: Throwable) {
+            primaryFailure = failure
+            throw failure
         } finally {
             ui.mainClock.autoAdvance = true
             activity?.close()
@@ -415,7 +419,10 @@ class CasinoJourneyTest {
             } finally {
                 // Both restores are attempted even when one fails, and the font failure is
                 // reported rather than dropped.
-                runCatching { font(previousFont) }.exceptionOrNull()?.let { println("FONT_SCALE_RESTORE_FAILED ${it.message}") }
+                runCatching { font(previousFont) }.exceptionOrNull()?.let { error ->
+                    println("FONT_SCALE_RESTORE_FAILED ${error.message}")
+                    if (primaryFailure == null) throw error
+                }
             }
         }
     }
