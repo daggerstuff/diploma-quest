@@ -53,12 +53,23 @@ jobs:
           # Current sdkmanager builds print package paths with slashes and space-padded
           # columns, while install still takes semicolon ids, so both separators are
           # accepted here and the resolved id is normalised before it is exported.
-          candidates=set(re.findall(r'^\s*(system-images[;/]android-37(?:\.0)?[;/]google_apis[;/]x86_64)\s+\S',text,re.M))
+          # A row is a package path followed by its version column, and the column layout
+          # differs between sdkmanager builds, so the path is matched on its own and the
+          # separators are normalised afterwards instead of requiring a padded column.
+          candidates=set(re.findall(r'^\s*(system-images[;/]android-37(?:\.0)?[;/]google_apis[;/]x86_64)\b',text,re.M))
           if not candidates:
-              seen=sorted(set(re.findall(r'^\s*(system-images[;/]android-37[^ ]*)\s',text,re.M)))
+              seen=sorted(set(re.findall(r'^\s*(system-images[;/]android-37[^ ]*)',text,re.M)))
               raise SystemExit('No stable API 37 Google APIs x86_64 system image is advertised by sdkmanager; saw: '+', '.join(seen[:6]))
-          image=sorted(candidates)[-1].replace('/',';')
-          versions=set(re.findall(r'^\s*cmdline-tools[;/](\d+(?:\.\d+)+)\s+\S',text,re.M))
+
+          def api_minor(candidate):
+              # "android-37.0" outranks "android-37": the AVD metadata check below accepts
+              # only the dotted form, and plain sorting ranks the bare id last because "."
+              # sorts below "/" inside the path.
+              segment=re.split(r'[;/]',candidate)[1]
+              return (segment.count('.'),candidate)
+
+          image=max(candidates,key=api_minor).replace('/',';')
+          versions=set(re.findall(r'^\s*cmdline-tools[;/](\d+(?:\.\d+)+)\b',text,re.M))
           if not versions:
               raise SystemExit('No versioned stable command-line tools package is advertised')
           tools=max(versions,key=lambda value:tuple(map(int,value.split('.'))))
