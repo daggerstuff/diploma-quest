@@ -264,6 +264,7 @@ class PlayerJourneyTest {
             ui.waitForIdle()
             if (ui.onAllNodesWithText("Quest updated").fetchSemanticsNodes().isNotEmpty()) ui.onNodeWithText("Continue", useUnmergedTree = true).performClick()
         }
+        var primaryFailure: Throwable? = null
         try {
             setFontScale(fontScale)
             HttpsURLConnection.setDefaultSSLSocketFactory(
@@ -418,6 +419,7 @@ class PlayerJourneyTest {
             waitText("COMMAND CENTER")
             assertEquals(0, focusClaims)
         } catch (failure: Throwable) {
+            primaryFailure = failure
             println("JOURNEY_FAILURE fontScale=$fontScale authenticated=$authenticated onboarded=$onboarded")
             runCatching { println(ui.onRoot(useUnmergedTree = true).printToString()) }
             throw failure
@@ -427,8 +429,13 @@ class PlayerJourneyTest {
             HttpsURLConnection.setDefaultSSLSocketFactory(originalTls)
             if (prior == null) prefs.edit().remove("server").commit() else prefs.edit().putString("server", prior).commit()
             SecureSessionStore(context).clear()
-            // Last, and never fatal: a slow scale restore must not hide the test's own result.
-            runCatching { setFontScale(priorFontScale) }
+            // Restore last so it cannot hide the test's own result, but never swallow a failure:
+            // a passed test fails when the device is left on the test scale, and a failed one keeps
+            // its own error.
+            runCatching { setFontScale(priorFontScale) }.exceptionOrNull()?.let { error ->
+                println("FONT_SCALE_RESTORE_FAILED ${error.message}")
+                if (primaryFailure == null) throw error
+            }
         }
     }
 }

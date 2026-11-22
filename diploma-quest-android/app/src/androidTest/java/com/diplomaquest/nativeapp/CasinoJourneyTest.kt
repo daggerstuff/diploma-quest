@@ -410,9 +410,13 @@ class CasinoJourneyTest {
             HttpsURLConnection.setDefaultSSLSocketFactory(previousTls)
             prefs.edit().apply { if (previousServer == null) remove("server") else putString("server", previousServer) }.commit()
             arcadePrefs.edit().putBoolean("calm", previousCalm).commit()
-            animator(previousAnimatorScale)
-            // Last, and never fatal: a slow scale restore must not skip the animator restore.
-            runCatching { font(previousFont) }
+            try {
+                animator(previousAnimatorScale)
+            } finally {
+                // Both restores are attempted even when one fails, and the font failure is
+                // reported rather than dropped.
+                runCatching { font(previousFont) }.exceptionOrNull()?.let { println("FONT_SCALE_RESTORE_FAILED ${it.message}") }
+            }
         }
     }
 }
