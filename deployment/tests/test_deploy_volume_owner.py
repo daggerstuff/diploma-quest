@@ -554,6 +554,49 @@ def test_rollback_does_not_switch_to_the_older_helper(monkeypatch, tmp_path):
     assert _compose_calls(calls, "restart")
 
 
+def test_rollback_installs_the_helper_from_the_restored_release(monkeypatch, tmp_path):
+    module = _module()
+    globals_ = module["main"].__globals__
+    target = tmp_path / "bin" / "dq-ops.py"
+    target.parent.mkdir()
+    target.write_text("# current helper\n")
+    content = "# restored helper\n"
+    deployed = {"sha": "d" * 40}
+
+    def host_run(command, cwd=None, timeout=180):
+        if "show" in command:
+            return 0, content, ""
+        if "reset" in command and "--hard" in command:
+            deployed["sha"] = command[-1]
+            return 0, "", ""
+        if command[0] == "/bin/bash" and "curl" in command[-1]:
+            path = command[-1].split("https://quest.pixelthis.app", 1)[1].split(" ", 1)[0]
+            kinds = {"/api/bootstrap": "application/json", "/": "text/html"}
+            kind = kinds.get(path, "application/vnd.android.package-archive")
+            return 0, "200\n" + kind + "\nhttps://quest.pixelthis.app" + path, ""
+        if command[0] == sys.executable and "-c" in command:
+            done = subprocess.run(command, capture_output=True, text=True)
+            return done.returncode, done.stdout, done.stderr
+        if command[1:2] == ["-C"] and "rev-parse" in command:
+            return 0, deployed["sha"] + "\n", ""
+        return 0, "", ""
+
+    monkeypatch.setitem(globals_, "run", host_run)
+    monkeypatch.setitem(globals_, "__file__", str(target))
+    monkeypatch.setitem(globals_, "restore_volume_owner", lambda: None)
+    monkeypatch.setitem(globals_, "BACKUP_SCRIPT", "/bin/true")
+    monkeypatch.setitem(globals_, "STATE_DIR", str(tmp_path / "state"))
+    monkeypatch.setattr(os, "execv", lambda *args: pytest.fail("rollback switched helpers"))
+    _recorded_history(tmp_path, "d" * 40)
+    monkeypatch.setattr(sys, "argv", ["dq-ops.py", "rollback"])
+
+    with pytest.raises(SystemExit) as finished:
+        module["main"]()
+
+    assert finished.value.code == 0
+    assert target.read_text() == content
+
+
 def test_ensure_serving_reports_evidence_after_a_reload(monkeypatch, tmp_path, capsys):
     module, sha, _ = _patched(monkeypatch, tmp_path)
     _recorded_history(tmp_path, "d" * 40, served="e" * 40)
