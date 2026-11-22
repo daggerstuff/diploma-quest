@@ -4,8 +4,13 @@ on:
     branches: [master, main, develop]
     paths:
       - 'diploma-quest-android/**'
+      - 'diploma-quest-v3/public/art/ellie-*.webp'
       - '.github/workflows/android-*.yml'
   pull_request:
+    paths:
+      - 'diploma-quest-android/**'
+      - 'diploma-quest-v3/public/art/ellie-*.webp'
+      - '.github/workflows/android-*.yml'
   workflow_dispatch:
 permissions:
   contents: read

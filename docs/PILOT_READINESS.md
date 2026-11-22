@@ -95,6 +95,8 @@ Actors and top risks:
 | `weekly_funds`, `claims`, `milestone_claims`, `mystery_claims`, `course_xp` | economy and credit state | financial/behavioural | indefinite |
 | `evidence` + `data/evidence/` | course rows and attached portal files | school record, potentially PII | indefinite |
 | `official` | accepted course credits | school record | indefinite |
+| `school_snapshots` | pasted USCI course schedule copies | school record, manually supplied | indefinite |
+| `school_snapshot_bytes` | byte counts for attached schedule snapshots | system bookkeeping | indefinite |
 | `study_quizzes` | generated questions, score | behavioural | indefinite |
 | `study_questions` | daily model-question counter (`player_id` holds a **user** id) | behavioural | indefinite |
 | `study_notes` | learner-authored prompt and answer text | personal, learner-typed | indefinite |
@@ -152,6 +154,8 @@ DELETE FROM birthday_wishes
   WHERE claim_id IN (SELECT id FROM claims WHERE player_id=:pid);
 DELETE FROM birthday_gift_claims WHERE player_id=:pid;
 DELETE FROM official              WHERE player_id=:pid;
+DELETE FROM school_snapshot_bytes WHERE player_id=:pid;
+DELETE FROM school_snapshots    WHERE player_id=:pid;
 DELETE FROM evidence_bytes        WHERE player_id=:pid;
 DELETE FROM evidence              WHERE player_id=:pid;  -- collect filenames first
 DELETE FROM claims                WHERE player_id=:pid;
