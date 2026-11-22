@@ -42,7 +42,7 @@ VERIFY_SCRIPT = "/opt/dq/bin/verify-backup.py"
 TUNNEL_UNIT = "cloudflared-dq.service"
 OPS = {
     "status", "diagnostics", "deploy", "restart", "health", "ensure_serving",
-    "rollback", "reject", "backup_check", "runner_check", "recover", "restore_check",
+    "rollback", "reject", "restore", "backup_check", "runner_check", "recover", "restore_check",
 }
 ALLOWED_SERVICES = {"api", "caddy"}
 SHA_OK = re.compile(r"^[0-9a-f]{40}$")
@@ -114,11 +114,13 @@ def deployed_stamp():
     return load_json(os.path.join(STATE_DIR, "deployed.json"), {})
 
 
-def write_stamp(sha):
+def write_stamp(sha, record_previous=True):
     os.makedirs(STATE_DIR, exist_ok=True)
     history = load_json(os.path.join(STATE_DIR, "deploy_history.json"), [])
+    if not record_previous:
+        history = [entry for entry in history if entry.get("sha") != sha]
     prev = deployed_stamp()
-    if prev.get("sha") and prev.get("sha") != sha:
+    if record_previous and prev.get("sha") and prev.get("sha") != sha:
         history.insert(0, {"sha": prev["sha"], "at": prev.get("at")})
     history = history[:10]
     stamp = {"sha": sha,
@@ -303,7 +305,13 @@ def reload_runtime():
     return verify_public_routes()
 
 
-def do_deploy(sha, allow_reexec=True):
+def api_running():
+    rc, out, _ = run(["/usr/bin/docker", "inspect", "-f", "{{.State.Running}}",
+                      "deployment-api-1"], timeout=30)
+    return rc == 0 and out.strip() == "true"
+
+
+def do_deploy(sha, allow_reexec=True, record_previous=True, skip_backup_if_down=False):
     rc, _, err = run(["/usr/bin/git", "-C", APP_DIR, "-c", "core.sshCommand=" + GIT_SSH,
                       "fetch", "origin", "master"], timeout=120)
     if rc != 0:
@@ -343,10 +351,11 @@ def do_deploy(sha, allow_reexec=True):
         # copy and let that run take the backup, reload and report the evidence.
         os.environ["DQ_OPS_HELPER_REEXEC"] = "1"
         os.execv(sys.executable, [sys.executable, os.path.realpath(__file__), "deploy", sha])
-    b_rc, b_out, b_err = run([BACKUP_SCRIPT], timeout=300)
-    if b_rc != 0:
-        die(8, "pre-deploy backup failed; deploy aborted",
-            stderr=(b_err or b_out or "")[-300:])
+    if not (skip_backup_if_down and not api_running()):
+        b_rc, b_out, b_err = run([BACKUP_SCRIPT], timeout=300)
+        if b_rc != 0:
+            die(8, "pre-deploy backup failed; deploy aborted",
+                stderr=(b_err or b_out or "")[-300:])
     # Recreate definitions without waiting: the health gate belongs after the reload,
     # so a commit whose API cannot start fails there - and can still be rolled back -
     # rather than blocking on an unhealthy container that is running old code.
@@ -354,7 +363,7 @@ def do_deploy(sha, allow_reexec=True):
     if rc != 0:
         die(5, "compose up failed", stderr=((err or "") + (o or ""))[-800:])
     routes = reload_runtime()
-    stamp, history = write_stamp(sha)
+    stamp, history = write_stamp(sha, record_previous=record_previous)
     out({"op": "deploy", "deployed_sha": sha, "stamp": stamp,
          "previous_deploy": history[0] if history else None,
          "volume_mount": volume_mount, "volume_owner": "root:root",
@@ -362,31 +371,29 @@ def do_deploy(sha, allow_reexec=True):
 
 
 def do_reject(sha):
-    """Forget a release that failed verification and return to the newest other one.
+    """Return to the newest other release without recording the rejected one.
 
-    The stamp is rewritten before the return deploy so write_stamp cannot record the
-    rejected release as the next rollback target.
+    The stamp keeps naming the release that is actually served until the return deploy
+    completes. write_stamp then drops the selected release from previous-release history
+    so it cannot become its own rollback target.
     """
     history_path = os.path.join(STATE_DIR, "deploy_history.json")
     history = [entry for entry in load_json(history_path, []) if entry.get("sha") != sha]
     with open(history_path, "w") as f:
         json.dump(history, f)
-    stamp = deployed_stamp()
-    if stamp.get("sha") == sha:
-        stamp_path = os.path.join(STATE_DIR, "deployed.json")
-        if history:
-            with open(stamp_path, "w") as f:
-                json.dump({"sha": history[0]["sha"], "at": history[0].get("at")}, f)
-        else:
-            try:
-                os.remove(stamp_path)
-            except OSError:
-                pass
     if not history:
         die(6, "no previous release to return to", rejected=sha)
     previous = history[0]["sha"]
-    do_deploy(previous, allow_reexec=False)
+    do_deploy(previous, allow_reexec=False, record_previous=False,
+              skip_backup_if_down=True)
     out({"op": "reject", "rejected": sha, "deployed": previous})
+
+
+def do_restore(sha):
+    """Return to a named release without recording the release it replaces."""
+    do_deploy(sha, allow_reexec=False, record_previous=False,
+              skip_backup_if_down=True)
+    out({"op": "restore", "restored": sha})
 
 
 def do_recover():
@@ -602,6 +609,11 @@ def main():
         if len(args) < 2 or not SHA_OK.match(args[1] or ""):
             die(2, "reject requires a full 40-hex commit SHA argument")
         do_reject(args[1])
+
+    elif op == "restore":
+        if len(args) < 2 or not SHA_OK.match(args[1] or ""):
+            die(2, "restore requires a full 40-hex commit SHA argument")
+        do_restore(args[1])
 
     elif op == "rollback":
         # The stamp names the release that last served, and a deploy that failed its

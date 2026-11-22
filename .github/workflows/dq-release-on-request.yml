@@ -30,6 +30,7 @@ jobs:
             echo "::error::Invalid GitHub commit SHA"
             exit 1
           fi
+          served=$(sudo -n /usr/bin/python3 /opt/dq/bin/dq-ops.py status 2>/dev/null | python3 -c 'import json,sys; print(json.load(sys.stdin).get("last_deploy",{}).get("sha") or "")' || true)
           set +e
           deploy=$(sudo -n /usr/bin/python3 /opt/dq/bin/dq-ops.py deploy "$REQUEST_SHA" 2>&1)
           deploy_rc=$?
@@ -37,8 +38,18 @@ jobs:
           printf '%s\n' "$deploy"
           if [ "$deploy_rc" -ne 0 ]; then
             echo "::error::deploy failed with exit $deploy_rc"
-            echo "::warning::rolling back to the last recorded release"
-            sudo -n /usr/bin/python3 /opt/dq/bin/dq-ops.py rollback || echo "::error::rollback also failed"
+            if [ -n "$served" ] && [ "$served" != "$REQUEST_SHA" ]; then
+              echo "::warning::restoring the release that was serving: $served"
+              set +e
+              restore_out=$(sudo -n /usr/bin/python3 /opt/dq/bin/dq-ops.py restore "$served" 2>&1)
+              restore_rc=$?
+              set -e
+              printf '%s\n' "$restore_out"
+              if [ "$restore_rc" -ne 0 ]; then
+                echo "::warning::restore unavailable; rolling back"
+                sudo -n /usr/bin/python3 /opt/dq/bin/dq-ops.py rollback || echo "::error::rollback also failed"
+              fi
+            fi
             exit 1
           fi
           # deploy installs the helper from the released commit, and an older release can
@@ -58,8 +69,8 @@ jobs:
               echo "::warning::installed helper predates ensure_serving; restarting and gating on health"
               if ! sudo -n /usr/bin/python3 /opt/dq/bin/dq-ops.py restart ||
                  ! sudo -n /usr/bin/python3 /opt/dq/bin/dq-ops.py health; then
-                echo "::error::legacy reload failed; rejecting the stamped release"
-                sudo -n /usr/bin/python3 /opt/dq/bin/dq-ops.py reject "$REQUEST_SHA" || echo "::error::reject also failed"
+                echo "::error::legacy reload failed; rolling back"
+                sudo -n /usr/bin/python3 /opt/dq/bin/dq-ops.py rollback || echo "::error::rollback also failed"
                 exit 1
               fi
             else

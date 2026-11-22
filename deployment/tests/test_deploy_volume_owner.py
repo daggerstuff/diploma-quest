@@ -651,7 +651,38 @@ def test_reject_forgets_a_failed_release_and_returns_to_the_previous(monkeypatch
     assert finished.value.code == 0
     assert _stamp(tmp_path)["sha"] == previous
     history = json.loads((state / "deploy_history.json").read_text())
-    assert all(entry["sha"] != rejected for entry in history)
+    assert history == []
+
+
+def test_reject_skips_the_backup_when_the_api_is_down(monkeypatch, tmp_path):
+    module, _, calls = _patched(monkeypatch, tmp_path)
+    _recorded_history(tmp_path, "d" * 40)
+    monkeypatch.setattr(sys, "argv", ["dq-ops.py", "reject", "c" * 40])
+
+    with pytest.raises(SystemExit) as finished:
+        module["main"]()
+
+    assert finished.value.code == 0
+    assert ["/bin/true"] not in calls
+
+
+def test_restore_does_not_record_the_replaced_release(monkeypatch, tmp_path):
+    module, _, _ = _patched(monkeypatch, tmp_path)
+    state = tmp_path / "state"
+    state.mkdir()
+    served = "c" * 40
+    target = "d" * 40
+    (state / "deployed.json").write_text(json.dumps({"sha": served, "at": None}))
+    (state / "deploy_history.json").write_text(json.dumps([{"sha": target, "at": None}]))
+    monkeypatch.setattr(sys, "argv", ["dq-ops.py", "restore", target])
+
+    with pytest.raises(SystemExit) as finished:
+        module["main"]()
+
+    assert finished.value.code == 0
+    assert _stamp(tmp_path)["sha"] == target
+    history = json.loads((state / "deploy_history.json").read_text())
+    assert all(entry["sha"] != target for entry in history)
 
 
 def test_ensure_serving_reports_evidence_after_a_reload(monkeypatch, tmp_path, capsys):
