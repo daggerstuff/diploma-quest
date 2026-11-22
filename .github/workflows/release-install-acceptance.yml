@@ -55,19 +55,32 @@ jobs:
           set -euo pipefail
           test -c /dev/kvm
           AVD="dq-accept-$GITHUB_RUN_ID"
-          PORT=$((5554 + (GITHUB_RUN_ID % 60) * 2))
+          PORT_LOCK=""
+          for candidate in $(seq 5554 2 5584); do
+            lock="$RUNNER_TEMP/emulator-port-$candidate.lock"
+            if mkdir "$lock" 2>/dev/null; then
+              PORT=$candidate
+              PORT_LOCK=$lock
+              break
+            fi
+          done
+          if [ -z "$PORT_LOCK" ]; then
+            echo "::error::No free emulator console port in 5554-5584"
+            exit 1
+          fi
           # GITHUB_ENV only affects later steps, so this step uses PORT directly.
           export ANDROID_SERIAL="emulator-$PORT"
           {
             echo "AVD=$AVD"
             echo "EMU_PORT=$PORT"
+            echo "PORT_LOCK=$PORT_LOCK"
             echo "ANDROID_SERIAL=emulator-$PORT"
           } >> "$GITHUB_ENV"
           if ! avdmanager list avd -c | grep -qx "$AVD"; then
             echo no | avdmanager create avd -n "$AVD" -k 'system-images;android-35;google_apis;x86_64' -d pixel_6 --force
             sed -i 's/disk.dataPartition.size=.*/disk.dataPartition.size=4096M/' "$HOME/.android/avd/$AVD.avd/config.ini" || true
-            sed -i 's/hw.ramSize=.*/hw.ramSize=3072M/' "$HOME/.android/avd/$AVD.avd/config.ini" || true
-            sed -i 's/vm.heapSize=.*/vm.heapSize=512M/' "$HOME/.android/avd/$AVD.avd/config.ini" || true
+            sed -i 's/hw.ramSize=.*/hw.ramSize=3072/' "$HOME/.android/avd/$AVD.avd/config.ini" || true
+            sed -i 's/vm.heapSize=.*/vm.heapSize=512/' "$HOME/.android/avd/$AVD.avd/config.ini" || true
           fi
           nohup emulator -avd "$AVD" -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -no-metrics -cores 2 -port "$PORT" > "$RUNNER_TEMP/release-emulator.log" 2>&1 &
           echo $! > "$RUNNER_TEMP/release-emulator.pid"
@@ -131,4 +144,5 @@ jobs:
           pkill -f "emulator -avd $AVD" 2>/dev/null || true
           pkill -f "qemu-system-x86_64-headless -avd $AVD" 2>/dev/null || true
           avdmanager delete avd -n "$AVD" 2>/dev/null || true
+          if [ -n "${PORT_LOCK:-}" ]; then rmdir "$PORT_LOCK" 2>/dev/null || true; fi
           rm -f "$RUNNER_TEMP/public-release.apk" "$RUNNER_TEMP/release-emulator.pid"

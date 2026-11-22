@@ -472,7 +472,9 @@ private val pixelShape = RoundedCornerShape(4.dp)
         Text(
             when {
                 game.pendingDig != null -> "Ellie's unearthing your treasure…"
-                board.complete -> "All three digs are yours. Your treasure is safe."
+                board.trapped -> "A trap ended the raid. The loot is gone."
+                board.complete && !board.settled -> "All three digs are yours. Bank it or risk it for double."
+                board.complete -> "Raid settled. No more digs."
                 else -> "${board.digs} of 3 digs used. Choose your next spot."
             },
             color = ArcadePalette.parchment,
@@ -490,11 +492,16 @@ private val pixelShape = RoundedCornerShape(4.dp)
                 }
             }
         }
-        if (board.complete && !board.settled) {
-            Text("Final loot: ${board.bank} arcade coins. Bank it or risk it for double.", color = ArcadePalette.parchment)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(enabled = enabled && !game.busy, onClick = { game.gamble(false) }, shape = pixelShape) { Text("Bank ${board.bank}") }
-                Button(enabled = enabled && !game.busy, onClick = { game.gamble(true) }, shape = pixelShape) { Text("Risk it for double") }
+        if (board.complete) {
+            Text(
+                if (board.trapped) "Final loot: 0 arcade coins (lost to a trap)." else "Final loot: ${board.bank} arcade coins.",
+                color = ArcadePalette.parchment
+            )
+            if (!board.settled) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(enabled = enabled && !game.busy, onClick = { game.gamble(false) }, shape = pixelShape) { Text("Bank ${board.bank}") }
+                    Button(enabled = enabled && !game.busy, onClick = { game.gamble(true) }, shape = pixelShape) { Text("Risk it for double") }
+                }
             }
         }
     }
