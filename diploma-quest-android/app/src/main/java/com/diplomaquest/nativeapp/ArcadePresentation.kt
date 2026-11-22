@@ -32,6 +32,8 @@ internal class ArcadePresentation(
         private set
     var readError by mutableStateOf("")
         private set
+    var deferredSpin by mutableStateOf(false)
+        private set
     val impact = Animatable(1f)
     val celebration = Animatable(1f)
     private var previousSpin = vm.lastSpin
@@ -42,7 +44,13 @@ internal class ArcadePresentation(
     val activeRaid get() = raid?.settled == false
 
     fun spin() {
-        if (busy || vm.working || activeRaid || vm.error.isNotEmpty() || readError.isNotEmpty()) return
+        if (busy || activeRaid) return
+        if (vm.working) {
+            deferredSpin = true
+            return
+        }
+        deferredSpin = false
+        readError = ""
         beforeCamp = camp
         previousSpin = vm.lastSpin
         raid = null
@@ -53,6 +61,10 @@ internal class ArcadePresentation(
         phase = ArcadePhase.ROLLING
         feedback.play(ArcadeCue.SPIN)
         vm.spinSlots()
+    }
+
+    fun resumeDeferredSpin() {
+        if (deferredSpin) spin()
     }
 
     fun gamble(risk: Boolean) {
@@ -66,7 +78,7 @@ internal class ArcadePresentation(
 
     fun dig(index: Int) {
         val board = raid ?: return
-        if (busy || vm.working || board.complete || index !in board.spots.indices || board.spots[index].dug || vm.error.isNotEmpty()) return
+        if (busy || vm.working || board.complete || index !in board.spots.indices || board.spots[index].dug) return
         previousDig = vm.lastDig
         started = SystemClock.elapsedRealtime()
         pendingDig = index

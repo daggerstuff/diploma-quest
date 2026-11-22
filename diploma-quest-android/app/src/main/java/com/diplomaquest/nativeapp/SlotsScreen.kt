@@ -94,6 +94,9 @@ private val pixelShape = RoundedCornerShape(4.dp)
     }
     LaunchedEffect(game.raid != null) { if (game.raid != null) scroll.scrollTo(0) }
     LaunchedEffect(foreground) { if (foreground) vm.refresh() }
+    LaunchedEffect(vm.working, game.deferredSpin) {
+        if (!vm.working) game.resumeDeferredSpin()
+    }
     val casino = vm.casino
     var nextIn by remember { mutableIntStateOf(casino.optInt("nextSpinInSec")) }
     LaunchedEffect(casino.optInt("spins"), casino.optInt("nextSpinInSec"), foreground) {
