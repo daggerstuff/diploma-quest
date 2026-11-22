@@ -407,9 +407,9 @@ private val pixelShape = RoundedCornerShape(4.dp)
         Text(
             when {
                 game.pendingSpin -> "SPINNING…"
-                error.isNotEmpty() -> "SYNC TO CONTINUE"
                 game.activeRaid -> "FINISH YOUR RAID"
                 game.busy -> "UNCOVERING…"
+                error.isNotEmpty() -> "SYNC TO CONTINUE"
                 spins <= 0 -> "REFILLING"
                 else -> "SPIN!"
             },
@@ -490,7 +490,7 @@ private val pixelShape = RoundedCornerShape(4.dp)
                 }
             }
         }
-        if (board.complete) {
+        if (board.complete && !board.settled) {
             Text("Final loot: ${board.bank} arcade coins. Bank it or risk it for double.", color = ArcadePalette.parchment)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(enabled = enabled && !game.busy, onClick = { game.gamble(false) }, shape = pixelShape) { Text("Bank ${board.bank}") }
