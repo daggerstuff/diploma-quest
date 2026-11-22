@@ -33,7 +33,7 @@ BACKUP_SCRIPT = "/opt/dq/bin/dq-backup.sh"
 VERIFY_SCRIPT = "/opt/dq/bin/verify-backup.py"
 TUNNEL_UNIT = "cloudflared-dq.service"
 OPS = {
-    "status", "diagnostics", "deploy", "restart", "health",
+    "status", "diagnostics", "deploy", "restart", "health", "ensure_serving",
     "rollback", "backup_check", "runner_check", "recover", "restore_check",
 }
 ALLOWED_SERVICES = {"api", "caddy"}
@@ -178,6 +178,32 @@ def install_operator_helper(sha):
         raise
 
 
+def reload_runtime():
+    """Make the running containers serve the checkout, then gate on their health.
+
+    compose up leaves a running container alone while compose.yaml is unchanged, so
+    the API keeps the process it started with and a source-only deploy - or a rollback
+    to an older commit - would otherwise keep the previous code running. Caddy
+    bind-mounts the Caddyfile as a single file and the checkout replaces that file's
+    inode, so only a recreate remounts it; a restart keeps serving the old routes.
+    The health gate runs last so a reload that leaves the stack unhealthy fails here
+    instead of being stamped as a release.
+    """
+    rc, o, err = compose("restart", "api", timeout=180)
+    if rc != 0:
+        die(7, "restart of the api after the checkout failed",
+            stderr=((err or "") + (o or ""))[-400:])
+    rc, o, err = compose("up", "-d", "--force-recreate", "caddy", timeout=420)
+    if rc != 0:
+        die(7, "recreate of caddy after the checkout failed",
+            stderr=((err or "") + (o or ""))[-400:])
+    rc, o, err = compose("up", "-d", "--wait", "--wait-timeout", "180",
+                         timeout=420)
+    if rc != 0:
+        die(5, "compose up failed after reloading the checkout",
+            stderr=((err or "") + (o or ""))[-800:])
+
+
 def do_deploy(sha):
     rc, _, err = run(["/usr/bin/git", "-C", APP_DIR, "-c", "core.sshCommand=" + GIT_SSH,
                       "fetch", "origin", "master"], timeout=120)
@@ -216,23 +242,13 @@ def do_deploy(sha):
     if b_rc != 0:
         die(8, "pre-deploy backup failed; deploy aborted",
             stderr=(b_err or b_out or "")[-300:])
-    rc, o, err = compose("up", "-d", "--wait", "--wait-timeout", "180",
-                         timeout=420)
+    # Recreate definitions without waiting: the health gate belongs after the reload,
+    # so a commit whose API cannot start fails there - and can still be rolled back -
+    # rather than blocking on an unhealthy container that is running old code.
+    rc, o, err = compose("up", "-d", timeout=420)
     if rc != 0:
         die(5, "compose up failed", stderr=((err or "") + (o or ""))[-800:])
-    # compose up leaves a running container alone while compose.yaml is unchanged, so
-    # the API keeps the process it started with. Restarting it here is what makes a
-    # source-only deploy - and a rollback to an older commit - actually serve the
-    # checkout, instead of stamping success while the previous code keeps running.
-    rc, o, err = compose("restart", "api", timeout=180)
-    if rc != 0:
-        die(7, "restart of the api after the checkout failed",
-            stderr=((err or "") + (o or ""))[-400:])
-    rc, o, err = compose("up", "-d", "--wait", "--wait-timeout", "180",
-                         timeout=420)
-    if rc != 0:
-        die(5, "compose up failed after the api restart",
-            stderr=((err or "") + (o or ""))[-800:])
+    reload_runtime()
     stamp, history = write_stamp(sha)
     out({"op": "deploy", "deployed_sha": sha, "stamp": stamp,
          "previous_deploy": history[0] if history else None})
@@ -414,12 +430,39 @@ def main():
             die(2, "deploy requires a full 40-hex commit SHA argument")
         do_deploy(args[1])
 
+    elif op == "ensure_serving":
+        # Releases run through the installed helper, which an older deployed commit can
+        # still be. Repeating the reload after the deploy keeps that case correct: the
+        # second call runs the helper the deploy just installed.
+        sha = args[1] if len(args) > 1 else current_sha()
+        if not sha or not SHA_OK.match(sha):
+            die(2, "ensure_serving requires a full 40-hex commit SHA or a checkout")
+        head = current_sha()
+        if head != sha:
+            die(4, f"checkout is at {head} instead of {sha}", sha=sha)
+        served = deployed_stamp()
+        if served.get("sha") == sha:
+            out({"op": op, "sha": sha, "reloaded": False,
+                 "deployed_at": served.get("at")})
+        reload_runtime()
+        stamp, _ = write_stamp(sha)
+        out({"op": op, "sha": sha, "reloaded": True, "stamp": stamp})
+
     elif op == "rollback":
-        history = load_json(os.path.join(STATE_DIR, "deploy_history.json"), [])
-        prev = history[0]["sha"] if history else None
+        # The stamp names the release that last served, and a deploy that failed its
+        # health gate leaves the failed commit checked out with the stamp untouched.
+        # Rolling back therefore means returning to the stamped release whenever the
+        # checkout has moved off it; history answers only once the checkout is already
+        # the stamped one, where it holds the releases before it.
+        released = deployed_stamp().get("sha")
+        head = current_sha()
+        if released and head and released != head:
+            prev = released
+        else:
+            history = load_json(os.path.join(STATE_DIR, "deploy_history.json"), [])
+            prev = history[0]["sha"] if history else None
         if not prev:
-            die(6, "no previous deploy recorded to roll back to",
-                current=deployed_stamp().get("sha"))
+            die(6, "no previous deploy recorded to roll back to", current=released)
         do_deploy(prev)
 
     elif op == "recover":
