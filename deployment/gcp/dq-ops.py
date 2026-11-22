@@ -29,7 +29,11 @@ COMPOSE_FILE = "/opt/dq/app/repo/deployment/compose.yaml"
 VOLUME_NAME = "deployment_quest-data"
 # Public paths a deploy must serve after a reload; a broken Caddyfile passes the
 # container healthchecks, so the proxy is exercised through the production name.
-PUBLIC_PATHS = ("/api/bootstrap", "/", "/apk/diploma-quest-latest.apk")
+PUBLIC_PATHS = (
+    ("/api/bootstrap", ("application/json",)),
+    ("/", ("text/html",)),
+    ("/apk/diploma-quest-latest.apk", ("application/vnd.android.package-archive", "application/octet-stream")),
+)
 ENV_FILE = "/opt/dq/secrets/deployment.env"
 STATE_DIR = "/opt/dq/state"
 BACKUP_DIR = "/opt/dq/backups"
@@ -183,7 +187,7 @@ def install_operator_helper(sha):
         raise
 
 
-def public_probe(path, deadline):
+def public_probe(path, expected_types, deadline):
     """Request one public path through Caddy, retrying until the deadline.
 
     Compose only proves the API container answers and Caddy runs, so a Caddyfile
@@ -201,12 +205,23 @@ def public_probe(path, deadline):
         # The APK route answers with a binary body: discarding it keeps that download out
         # of the text-mode subprocess. -L follows a redirect, so a redirect that leads
         # nowhere fails here instead of being counted as a served route.
-        rc, o, err = sh("curl -fsSL -o /dev/null --max-time " + str(budget) +
+        rc, o, err = sh("curl -fsSL -o /dev/null --max-redirs 3 "
+                        "-w '%{http_code} %{content_type} %{url_effective}' "
+                        "--max-time " + str(budget) +
                         " --resolve quest.pixelthis.app:443:127.0.0.1 "
                         "https://quest.pixelthis.app" + path, timeout=60)
         if rc == 0:
-            return True, ""
-        detail = (err or "") + (o or "")
+            fields = o.strip().split(" ", 2)
+            code = fields[0] if fields else ""
+            content_type = fields[1] if len(fields) > 1 else ""
+            final_url = fields[2] if len(fields) > 2 else ""
+            # A route that redirects off this origin, or answers with the wrong kind of
+            # body, is not proof that Caddy serves it.
+            if code == "200" and content_type.startswith(expected_types) and final_url.startswith("https://quest.pixelthis.app/"):
+                return True, ""
+            detail = "code=" + code + " type=" + content_type + " url=" + final_url
+        else:
+            detail = (err or "") + (o or "")
         time.sleep(max(0.0, min(2.0, deadline - time.time())))
 
 
@@ -241,8 +256,8 @@ def reload_runtime():
     # retried: a single early attempt would fail a deploy that is merely still starting.
     deadline = time.time() + 90
     routes = {}
-    for path in PUBLIC_PATHS:
-        ok, detail = public_probe(path, deadline)
+    for path, expected_types in PUBLIC_PATHS:
+        ok, detail = public_probe(path, expected_types, deadline)
         if not ok:
             die(7, "public routing check failed after reload", path=path,
                 stderr=(detail or "")[-300:])
