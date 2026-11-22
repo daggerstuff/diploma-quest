@@ -56,7 +56,7 @@ jobs:
           # A row is a package path followed by its version column, and the column layout
           # differs between sdkmanager builds, so the path is matched on its own and the
           # separators are normalised afterwards instead of requiring a padded column.
-          candidates=set(re.findall(r'^\s*(system-images[;/]android-37(?:\.0)?[;/]google_apis[;/]x86_64)\b',text,re.M))
+          candidates=set(re.findall(r'^\s*(system-images[;/]android-37(?:\.0)?[;/]google_apis[;/]x86_64)(?![0-9A-Za-z_.-])',text,re.M))
           if not candidates:
               seen=sorted(set(re.findall(r'^\s*(system-images[;/]android-37[^ ]*)',text,re.M)))
               raise SystemExit('No stable API 37 Google APIs x86_64 system image is advertised by sdkmanager; saw: '+', '.join(seen[:6]))
@@ -69,7 +69,15 @@ jobs:
               return (segment.count('.'),candidate)
 
           image=max(candidates,key=api_minor).replace('/',';')
-          versions=set(re.findall(r'^\s*cmdline-tools[;/](\d+(?:\.\d+)+)\b',text,re.M))
+          # A path can carry a suffixed identifier such as cmdline-tools/24.0-rc01, which
+          # must not be read as 24.0: install would then ask for a package the listing
+          # never advertised, so the identifier has to end at a non-identifier character.
+          strict=set(re.findall(r'^\s*cmdline-tools[;/](\d+(?:\.\d+)+)(?![0-9A-Za-z_.-])',text,re.M))
+          rows=re.findall(r'^\s*cmdline-tools[;/](\d+(?:\.\d+)+)(?![0-9A-Za-z_.-])[^|\n]*\|\s*([0-9]+(?:\.[0-9]+)+)',text,re.M)
+          agreed={path for path,column in rows if column==path}
+          # The version column is the package index's own answer, and the path-only set
+          # keeps builds working whose listing prints no columns.
+          versions=agreed or strict
           if not versions:
               raise SystemExit('No versioned stable command-line tools package is advertised')
           tools=max(versions,key=lambda value:tuple(map(int,value.split('.'))))
