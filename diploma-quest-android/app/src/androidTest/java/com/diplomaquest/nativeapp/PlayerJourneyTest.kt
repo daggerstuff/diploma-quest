@@ -98,6 +98,13 @@ class PlayerJourneyTest {
                         }
 
                         "/api/focus/cancel" -> {
+                            val token = JSONObject(request.body.readUtf8()).optString("sessionId")
+                            if (token != "ui-focus-session") {
+                                return MockResponse()
+                                    .setResponseCode(409)
+                                    .setHeader("Content-Type", "application/json")
+                                    .setBody(JSONObject().put("error", "That focus session is not active - start a new one").toString())
+                            }
                             focusCancels++
                         }
 
