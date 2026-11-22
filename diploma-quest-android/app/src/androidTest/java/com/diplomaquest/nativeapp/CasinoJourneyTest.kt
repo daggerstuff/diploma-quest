@@ -174,8 +174,10 @@ class CasinoJourneyTest {
 
                             "/api/casino/dig" -> {
                                 val hole = JSONObject(request.body.readUtf8()).getInt("hole")
+                                println("FIXTURE dig hole=" + hole)
                                 assertTrue("Cannot dig the same hole twice", dug.add(hole))
                                 digs++
+                                println("FIXTURE dig ok hole=" + hole + " digs=" + digs)
                                 coins += 2
                                 if (digs == 3) raid = false
                                 JSONObject()
@@ -350,7 +352,13 @@ class CasinoJourneyTest {
                     throw AssertionError("DIG_STATE hole=$hole waitingFor=$spot digs=$digs tree=$tree", failure)
                 }
                 ui.onNodeWithContentDescription(spot).assertIsEnabled().performClick()
-                ui.waitUntil(10_000) { digs == hole + 1 }
+                try {
+                    ui.waitUntil(10_000) { digs == hole + 1 }
+                } catch (failure: Throwable) {
+                    println("DIG_TIMEOUT hole=" + hole + " digs=" + digs)
+                    runCatching { println(ui.onRoot(useUnmergedTree = true).printToString()) }
+                    throw failure
+                }
                 ui.waitUntil(10_000) { ui.onAllNodesWithContentDescription("Dug spot ${hole + 1}").fetchSemanticsNodes().isNotEmpty() }
                 if (hole < 2) {
                     ui.onNodeWithContentDescription("Dug spot ${hole + 1}").assertExists()

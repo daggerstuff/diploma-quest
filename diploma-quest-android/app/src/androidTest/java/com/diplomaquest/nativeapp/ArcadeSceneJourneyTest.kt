@@ -399,9 +399,11 @@ class ArcadeSceneJourneyTest {
                                 "/api/casino/dig" -> {
                                     assertEquals("POST", request.method)
                                     val hole = JSONObject(request.body.readUtf8()).getInt("hole")
+                                    println("FIXTURE dig hole=" + hole)
                                     assertFalse("A saved hole must never be posted again", holes.contains(hole))
                                     holes.add(hole)
                                     val count = digs.incrementAndGet()
+                                    println("FIXTURE dig ok hole=" + hole + " digs=" + count)
                                     if (count < 3) coins += 2
                                     if (count == 3) {
                                         // Keep the completed raid so the post-sync board still shows the dug holes.
