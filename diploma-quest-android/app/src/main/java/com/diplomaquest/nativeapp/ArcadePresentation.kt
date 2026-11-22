@@ -265,7 +265,9 @@ internal class ArcadePresentation(
     }
 
     fun syncSettledState() {
-        if (busy || vm.working) return
+        // A reveal in flight has not recorded its award yet, so merging here would hand back a
+        // dug hole with no loot and the tile would read DUG instead of its prize.
+        if (busy || vm.working || phase == ArcadePhase.REVEAL) return
         camp = ArcadeCamp.from(vm.casino)
         coins = vm.state.optJSONObject("player")?.optInt("arcadeCoins") ?: coins
         val freshRaid = ArcadeRaid.from(vm.casino.optJSONObject("raid"))
@@ -339,6 +341,6 @@ internal class ArcadePresentation(
     LaunchedEffect(vm.lastSpin, game.pendingSpin, calm, foreground) { game.revealSpin(vm.lastSpin, calm, foreground) }
     LaunchedEffect(vm.lastDig, game.pendingDig, calm, foreground) { game.revealDig(vm.lastDig, calm, foreground) }
     LaunchedEffect(vm.error, vm.working) { game.failPending() }
-    LaunchedEffect(vm.state, vm.working, game.busy) { game.syncSettledState() }
+    LaunchedEffect(vm.state, vm.working, game.busy, game.phase) { game.syncSettledState() }
     return game
 }
