@@ -345,7 +345,7 @@ private val pixelShape = RoundedCornerShape(4.dp)
                     Surface(
                         color = ArcadePalette.panel,
                         contentColor = ArcadePalette.parchment,
-                        modifier = Modifier.weight(1f, fill = false)
+                        modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
                             Modifier.padding(12.dp),
