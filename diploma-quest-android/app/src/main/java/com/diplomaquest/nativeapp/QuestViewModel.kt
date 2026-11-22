@@ -453,7 +453,6 @@ class QuestViewModel(
 
     fun spinSlots() {
         viewModelScope.launch {
-            android.util.Log.e("CASINO_SPIN", "spinSlots start working=" + working)
             if (working) return@launch
             working = true
             error = ""
@@ -467,10 +466,8 @@ class QuestViewModel(
                 state = api.call("bootstrap")
             } catch (e: Exception) {
                 error = if (recorded) "Turn saved. Sync arcade to refresh your wallet." else e.message ?: "Spin failed"
-                android.util.Log.e("CASINO_SPIN", "spinSlots failed recorded=" + recorded + " msg=" + (e.message ?: "?"))
             } finally {
                 working = false
-                android.util.Log.e("CASINO_SPIN", "spinSlots done err=" + error + " spins=" + (state.optJSONObject("casino")?.optInt("spins") ?: -1) + " lastSpinNull=" + (lastSpin == null))
             }
         }
     }

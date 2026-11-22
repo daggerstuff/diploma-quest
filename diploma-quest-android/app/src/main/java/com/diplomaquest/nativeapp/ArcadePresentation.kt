@@ -44,7 +44,10 @@ internal class ArcadePresentation(
     val activeRaid get() = raid?.settled == false
 
     fun spin() {
-        android.util.Log.e("CASINO_SPIN", "tap busy=" + busy + " raid=" + activeRaid + " working=" + vm.working + " err=" + vm.error)
+        if (vm.error.isNotEmpty()) {
+            readError = vm.error
+            return
+        }
         if (busy || activeRaid) return
         if (vm.working) {
             deferredSpin = true
@@ -65,7 +68,6 @@ internal class ArcadePresentation(
     }
 
     fun resumeDeferredSpin() {
-        android.util.Log.e("CASINO_SPIN", "resume deferred=" + deferredSpin + " working=" + vm.working)
         if (deferredSpin) spin()
     }
 
@@ -94,7 +96,6 @@ internal class ArcadePresentation(
         calm: Boolean,
         foreground: Boolean
     ) {
-        android.util.Log.e("CASINO_REVEAL", "pending=" + pendingSpin + " null=" + (receipt == null) + " same=" + (receipt === previousSpin) + " phase=" + phase)
         if (!pendingSpin || receipt === previousSpin) return
         if (receipt == null) {
             if (vm.working) return
@@ -103,7 +104,6 @@ internal class ArcadePresentation(
             phase = ArcadePhase.READY
             return
         }
-        android.util.Log.e("CASINO_REVEAL", "readable=" + (ArcadeTurn.from(receipt) != null) + " body=" + receipt.toString().take(240))
         val outcome = ArcadeTurn.from(receipt)
         if (outcome == null) {
             readError = "Can't read this turn. Sync arcade before playing again."

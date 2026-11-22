@@ -217,11 +217,8 @@ class CasinoJourneyTest {
             try {
                 ui.waitUntil(20_000) { ui.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
             } catch (failure: Throwable) {
-                println("CASINO_STATE calm=$calm waitingFor=$text")
                 val tree = runCatching { ui.onRoot(useUnmergedTree = true).printToString() }.getOrNull()
-                android.util.Log.e("CASINO_STATE", "calm=$calm waitingFor=$text")
                 tree?.chunked(3000)?.forEachIndexed { index, chunk ->
-                    android.util.Log.e("CASINO_TREE$index", chunk)
                 }
                 tree?.let { println(it) }
                 throw failure
@@ -368,7 +365,6 @@ class CasinoJourneyTest {
                         ?.contains(androidx.compose.ui.semantics.SemanticsProperties.Disabled) == false
                 }
             } catch (failure: Throwable) {
-                println("CASINO_STATE postRaid calm=$calm")
                 runCatching { println(ui.onRoot(useUnmergedTree = true).printToString()) }
                 throw failure
             }
