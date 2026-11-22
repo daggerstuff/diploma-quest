@@ -61,6 +61,9 @@ class CasinoJourneyTest {
             android.os.ParcelFileDescriptor
                 .AutoCloseInputStream(InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand("settings put system font_scale $value"))
                 .use { it.readBytes() }
+            // A settings write reaches this process asynchronously; launching first lets the
+            // activity start at the previous scale and the profile wait can never be satisfied.
+            ui.waitUntil(15_000) { kotlin.math.abs(context.resources.configuration.fontScale - value) < 0.05f }
         }
 
         fun animator(value: Float) {
@@ -272,6 +275,7 @@ class CasinoJourneyTest {
             assertEquals(turn, rolls)
             if (!calm) assertTrue("Rolling has a visible minimum duration", android.os.SystemClock.elapsedRealtime() - began >= 1600)
         }
+        var primaryFailure: Throwable? = null
         try {
             animator(1f)
             font(if (calm) 2f else 1f)
@@ -400,6 +404,9 @@ class CasinoJourneyTest {
             ui.waitUntil(10_000) { failedBirthdayRequests.get() > 0 }
             ui.onNode(SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsActions.ScrollToIndex)).performScrollToNode(hasText(clue))
             ui.onNodeWithText(clue).assertIsDisplayed()
+        } catch (failure: Throwable) {
+            primaryFailure = failure
+            throw failure
         } finally {
             ui.mainClock.autoAdvance = true
             activity?.close()
@@ -407,8 +414,13 @@ class CasinoJourneyTest {
             HttpsURLConnection.setDefaultSSLSocketFactory(previousTls)
             prefs.edit().apply { if (previousServer == null) remove("server") else putString("server", previousServer) }.commit()
             arcadePrefs.edit().putBoolean("calm", previousCalm).commit()
-            font(previousFont)
-            animator(previousAnimatorScale)
+            // Both restores are attempted, both failures are reported, and neither can hide the
+            // other or the journey's own result.
+            val animatorFailure = runCatching { animator(previousAnimatorScale) }.exceptionOrNull()
+            val fontFailure = runCatching { font(previousFont) }.exceptionOrNull()
+            animatorFailure?.let { println("ANIMATOR_RESTORE_FAILED ${it.message}") }
+            fontFailure?.let { println("FONT_SCALE_RESTORE_FAILED ${it.message}") }
+            if (primaryFailure == null) (animatorFailure ?: fontFailure)?.let { throw it }
         }
     }
 }

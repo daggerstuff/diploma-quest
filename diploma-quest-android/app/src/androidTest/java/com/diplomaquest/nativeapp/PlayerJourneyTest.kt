@@ -42,6 +42,10 @@ class PlayerJourneyTest {
                 .AutoCloseInputStream(
                     InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand("settings put system font_scale $value")
                 ).use { it.readBytes() }
+            // The framework applies a settings write asynchronously. Launching before this process
+            // sees the new scale lets the activity start with the previous configuration and the
+            // run then fails on a wait that can never be satisfied.
+            ui.waitUntil(15_000) { kotlin.math.abs(context.resources.configuration.fontScale - value) < 0.05f }
         }
         val originalTls = HttpsURLConnection.getDefaultSSLSocketFactory()
         val cert =
@@ -260,6 +264,7 @@ class PlayerJourneyTest {
             ui.waitForIdle()
             if (ui.onAllNodesWithText("Quest updated").fetchSemanticsNodes().isNotEmpty()) ui.onNodeWithText("Continue", useUnmergedTree = true).performClick()
         }
+        var primaryFailure: Throwable? = null
         try {
             setFontScale(fontScale)
             HttpsURLConnection.setDefaultSSLSocketFactory(
@@ -414,6 +419,7 @@ class PlayerJourneyTest {
             waitText("COMMAND CENTER")
             assertEquals(0, focusClaims)
         } catch (failure: Throwable) {
+            primaryFailure = failure
             println("JOURNEY_FAILURE fontScale=$fontScale authenticated=$authenticated onboarded=$onboarded")
             runCatching { println(ui.onRoot(useUnmergedTree = true).printToString()) }
             throw failure
@@ -421,9 +427,15 @@ class PlayerJourneyTest {
             activity?.close()
             server.shutdown()
             HttpsURLConnection.setDefaultSSLSocketFactory(originalTls)
-            setFontScale(priorFontScale)
             if (prior == null) prefs.edit().remove("server").commit() else prefs.edit().putString("server", prior).commit()
             SecureSessionStore(context).clear()
+            // Restore last so it cannot hide the test's own result, but never swallow a failure:
+            // a passed test fails when the device is left on the test scale, and a failed one keeps
+            // its own error.
+            runCatching { setFontScale(priorFontScale) }.exceptionOrNull()?.let { error ->
+                println("FONT_SCALE_RESTORE_FAILED ${error.message}")
+                if (primaryFailure == null) throw error
+            }
         }
     }
 }
