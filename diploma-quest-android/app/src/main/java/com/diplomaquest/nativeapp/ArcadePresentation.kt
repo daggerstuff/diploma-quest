@@ -93,15 +93,7 @@ internal class ArcadePresentation(
         calm: Boolean,
         foreground: Boolean
     ) {
-        if (receipt === previousSpin) {
-            if (pendingSpin) {
-                pendingSpin = false
-                stopped = 3
-                phase = ArcadePhase.READY
-                syncSettledState()
-            }
-            return
-        }
+        if (receipt === previousSpin) return
         if (receipt == null) {
             if (!pendingSpin || vm.working) return
             readError = "Can't read this spin. Sync arcade before playing again."
@@ -199,7 +191,7 @@ internal class ArcadePresentation(
         foreground: Boolean
     ) {
         if (receipt === previousDig) {
-            if (pendingDig != null && receipt != null) {
+            if (receipt != null && pendingDig == receipt.optInt("hole", -1)) {
                 raid = raid?.reveal(receipt)
                 digReceipt = receipt
                 pendingDig = null

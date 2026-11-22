@@ -123,8 +123,9 @@ class ArcadeSceneJourneyTest {
                 try {
                     click(tile)
                     advanceUntil {
-                        ui.onAllNodesWithContentDescription("Dug spot ${hole + 1}").fetchSemanticsNodes().isNotEmpty() &&
-                            ui.onAllNodesWithText("+2").fetchSemanticsNodes().isNotEmpty()
+                        ui.onAllNodes(hasContentDescription("Dug spot ${hole + 1}") and hasText("+2"))
+                            .fetchSemanticsNodes()
+                            .isNotEmpty()
                     }
                     scene("Dug spot ${hole + 1}").assertTextContains("+2")
                     ui.onAllNodesWithText("+9").assertCountEquals(0)

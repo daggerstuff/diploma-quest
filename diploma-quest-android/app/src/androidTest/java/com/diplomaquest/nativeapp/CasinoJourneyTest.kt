@@ -218,9 +218,7 @@ class CasinoJourneyTest {
                 ui.waitUntil(20_000) { ui.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
             } catch (failure: Throwable) {
                 val tree = runCatching { ui.onRoot(useUnmergedTree = true).printToString() }.getOrNull()
-                tree?.chunked(3000)?.forEachIndexed { index, chunk ->
-                }
-                tree?.let { println(it) }
+                tree?.chunked(3000)?.forEach { chunk -> println(chunk) }
                 throw failure
             }
         }
