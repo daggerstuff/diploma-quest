@@ -103,15 +103,26 @@ test('Tailer cash-in: verified gradebook -> evidence credit -> milestones -> red
   assert.equal(s.verifiedProgress.completedCourses, 5);
   assert.equal(s.verifiedProgress.earnedCredits, 2.5);
 
-  // 2. Verified gradebook alone must not unlock rewards or milestones.
+  // 2. Verified gradebook alone must not unlock rewards or milestones, and arcade
+  //    coins never redeem study rewards.
   assert.equal(s.player.studyCoins, 0);
+  const seedDb = new DatabaseSync(path.join(tmp, 'quest.sqlite'));
+  seedDb.exec('PRAGMA busy_timeout=5000');
+  seedDb.prepare('INSERT INTO ledger VALUES(?,?,?,?,?,?,?)')
+    .run('arcade-seed', s.player.id, 'casino', 50, 0, 'test arcade wallet', new Date().toISOString());
+  seedDb.close();
+  s = await state('player');
+  assert.equal(s.player.arcadeCoins, 50);
+  const earlyRedeem = await req('POST', 'redeem', {id: 'treat'}, 'player');
+  assert.equal(earlyRedeem.status, 409, 'arcade coins cannot redeem study rewards');
+
+  // 3. Fund the current week so the milestone reserve exists; the early milestone
+  //    must still fail on eligibility rather than on a missing pool.
+  const fund = await req('POST', 'fund', {});
+  assert.equal(fund.status, 201);
+  const currentWeek = fund.body.week;
   const earlyMilestone = await req('POST', 'milestone', {id: 'first'}, 'master');
   assert.equal(earlyMilestone.status, 409, 'milestones stay locked until official credit is accepted');
-  const earlyRedeem = await req('POST', 'redeem', {id: 'treat'}, 'player');
-  assert.equal(earlyRedeem.status, 409, 'no study coins before funded study');
-
-  // 3. Fund the current week so study coins and the milestone reserve exist.
-  assert.equal((await req('POST', 'fund', {})).status, 201);
 
   // 4. Tailer attaches original evidence for each completed course; GM accepts.
   const completed = [
@@ -130,30 +141,40 @@ test('Tailer cash-in: verified gradebook -> evidence credit -> milestones -> red
   assert.equal(s.player.verified.length, 5);
   assert.equal(s.player.credits, 2.5);
 
-  // 5. Milestones: 'first' fits the single funded week's $7.50 reserve; 'second'
-  //    needs more funded weeks. Simulate prior funded weeks directly in the DB.
+  // 5. Milestones: one funded week's $7.50 reserve cannot cover 'second' ($10), so
+  //    the rejection comes from the pool even though the course count qualifies.
   const earlySecond = await req('POST', 'milestone', {id: 'second'}, 'master');
   assert.equal(earlySecond.status, 409, 'second milestone exceeds one week of reserve');
-
-  const first = await req('POST', 'milestone', {id: 'first'}, 'master');
-  assert.equal(first.status, 201);
 
   const db = new DatabaseSync(path.join(tmp, 'quest.sqlite'));
   db.exec('PRAGMA busy_timeout=5000');
   const playerId = s.player.id;
-  // Total funded must reach $125 for the $37.50 milestone pool to cover all three awards.
-  for (const w of ['2026-10-12', '2026-10-19', '2026-10-26', '2026-11-02', '2026-11-09']) {
-    db.prepare('INSERT INTO weekly_funds VALUES(?,?,?)').run(playerId, w, 2500);
+  const weekBefore = n => {
+    const d = new Date(currentWeek + 'T00:00:00Z');
+    d.setUTCDate(d.getUTCDate() - 7 * n);
+    return d.toISOString().slice(0, 10);
+  };
+  // Six funded weeks make a $45 pool, enough for every award below, and the weeks
+  // are relative to the server's current week so the fixture cannot collide with it.
+  for (let n = 1; n <= 5; n++) {
+    db.prepare('INSERT OR IGNORE INTO weekly_funds VALUES(?,?,?)').run(playerId, weekBefore(n), 2500);
   }
   db.close();
+
+  const first = await req('POST', 'milestone', {id: 'first'}, 'master');
+  assert.equal(first.status, 201);
+
+  // Five verified courses cannot claim the six-course milestone, and the $37.50
+  // remaining pool is enough that eligibility is the only reason for the 409.
+  const sixth = await req('POST', 'milestone', {id: 'courses-6'}, 'master');
+  assert.equal(sixth.status, 409, 'six-course milestone requires six verified courses');
 
   for (const id of ['second', 'third']) {
     const r = await req('POST', 'milestone', {id}, 'master');
     assert.equal(r.status, 201, `milestone ${id}`);
   }
-  // 'courses-6' needs six verified courses; Tailer has five.
-  const sixth = await req('POST', 'milestone', {id: 'courses-6'}, 'master');
-  assert.equal(sixth.status, 409);
+  s = await state('player');
+  assert.equal(s.player.milestoneReserveCents, 750, 'reserve subtracts every milestone award');
 
   // 6. Tailer studies: two deep focus sessions + one module practice in the funded week.
   for (let i = 0; i < 2; i++) {
@@ -189,6 +210,12 @@ test('Tailer cash-in: verified gradebook -> evidence credit -> milestones -> red
   }
 
   s = await state('player');
-  assert.ok(s.claims.every(c => c.fulfilled === 1), 'all claims fulfilled');
+  assert.equal(s.claims.length, 5, 'five claims exist');
+  assert.equal(s.claims.filter(c => c.fulfilled === 1).length, 5, 'all claims fulfilled');
+  assert.deepEqual(
+    s.claims.map(c => c.id).sort(),
+    pending.map(c => c.id).sort(),
+    'delivered claims match the fulfilled ones'
+  );
   assert.equal(s.player.studyCoins, afterTreat.player.studyCoins - 20);
 });
