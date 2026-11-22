@@ -99,13 +99,13 @@ class AppUpdatesTest {
                 // this process cannot enumerate its nodes.
                 fun permissionDialogShown(): Boolean {
                     val windows = shellText("dumpsys window windows").lines()
-                    val window = windows.indexOfFirst { it.contains("GrantPermissionsActivity") }
-                    if (window < 0) return false
-                    val visible =
-                        windows.drop(window).take(40).any {
-                            it.contains("isVisible=true") || it.contains("mHasSurface=true")
-                        }
-                    if (!visible) return false
+                    val header = windows.indexOfFirst { it.contains("GrantPermissionsActivity") }
+                    if (header < 0) return false
+                    // Stop at the next window record: a visibility marker from a following
+                    // window says nothing about the permission dialog.
+                    val next = windows.drop(header + 1).indexOfFirst { it.trimStart().startsWith("Window #") }
+                    val block = if (next < 0) windows.drop(header) else windows.drop(header).take(next + 1)
+                    if (!block.any { it.contains("isVisible=true") || it.contains("isOnScreen=true") }) return false
                     val lines = shellText("dumpsys activity activities").lines()
                     val dialog = lines.indexOfFirst { it.contains("GrantPermissionsActivity") }
                     if (dialog < 0) return false
