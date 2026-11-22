@@ -96,9 +96,9 @@ internal class ArcadePresentation(
         calm: Boolean,
         foreground: Boolean
     ) {
-        if (!pendingSpin || receipt === previousSpin) return
+        if (receipt === previousSpin) return
         if (receipt == null) {
-            if (vm.working) return
+            if (!pendingSpin || vm.working) return
             readError = "Can't read this spin. Sync arcade before playing again."
             pendingSpin = false
             phase = ArcadePhase.READY
@@ -106,10 +106,18 @@ internal class ArcadePresentation(
         }
         val outcome = ArcadeTurn.from(receipt)
         if (outcome == null) {
+            previousSpin = receipt
+            if (!pendingSpin) return
             readError = "Can't read this turn. Sync arcade before playing again."
             pendingSpin = false
             stopped = 3
             phase = ArcadePhase.READY
+            return
+        }
+        previousSpin = receipt
+        if (!pendingSpin) {
+            turn = outcome
+            finishSpin(outcome)
             return
         }
         if (!foreground || calm) {
@@ -185,18 +193,26 @@ internal class ArcadePresentation(
         calm: Boolean,
         foreground: Boolean
     ) {
-        if (pendingDig == null || receipt === previousDig) return
+        if (receipt === previousDig) return
         if (receipt == null) {
-            if (vm.working) return
+            if (pendingDig == null || vm.working) return
             readError = "Can't read this dig. Sync arcade before playing again."
             pendingDig = null
             phase = ArcadePhase.READY
             return
         }
         if (!receipt.has("hole") || !receipt.has("loot")) {
+            previousDig = receipt
+            if (pendingDig == null) return
             readError = "Can't read this dig. Sync arcade before playing again."
             pendingDig = null
             phase = ArcadePhase.READY
+            return
+        }
+        previousDig = receipt
+        if (pendingDig == null) {
+            raid = raid?.reveal(receipt)
+            digReceipt = receipt
             return
         }
         if (!calm && foreground) delay((350 - (SystemClock.elapsedRealtime() - started)).coerceAtLeast(0))
