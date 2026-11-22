@@ -202,6 +202,14 @@ def reload_runtime():
     if rc != 0:
         die(5, "compose up failed after reloading the checkout",
             stderr=((err or "") + (o or ""))[-800:])
+    # Compose only proves the API container answers and Caddy runs. A Caddyfile change
+    # that breaks public routing passes that gate, so the request is made through Caddy
+    # on the production name and TLS, pinned to loopback so it cannot test DNS instead.
+    rc, o, err = sh("curl -fsS --max-time 20 --resolve quest.pixelthis.app:443:127.0.0.1 "
+                    "https://quest.pixelthis.app/api/bootstrap", timeout=60)
+    if rc != 0:
+        die(7, "public routing check failed after reload",
+            stderr=((err or "") + (o or ""))[-300:])
 
 
 def do_deploy(sha):
@@ -362,12 +370,20 @@ def main():
         })
 
     elif op == "health":
-        rc, o, e = run(["/usr/bin/docker", "exec", "deployment-api-1",
-                        "node", "-e",
-                        ("fetch('http://127.0.0.1:3000/api/bootstrap')"
-                        ".then(r=>{if(!r.ok)throw new Error('HTTP '+r.status);return r.text()}).then(t=>console.log(t))"
-                        ".catch(err=>{console.error(err.message);process.exit(1)})")],
-                       timeout=60)
+        # A restart answers before the API finishes booting, and workflows on hosts with
+        # an older helper call this immediately afterwards. Retry briefly so a healthy
+        # release is not reported as a failure.
+        deadline = time.time() + 90
+        while True:
+            rc, o, e = run(["/usr/bin/docker", "exec", "deployment-api-1",
+                            "node", "-e",
+                            ("fetch('http://127.0.0.1:3000/api/bootstrap')"
+                            ".then(r=>{if(!r.ok)throw new Error('HTTP '+r.status);return r.text()}).then(t=>console.log(t))"
+                            ".catch(err=>{console.error(err.message);process.exit(1)})")],
+                           timeout=60)
+            if rc == 0 or time.time() >= deadline:
+                break
+            time.sleep(2)
         body = None
         try:
             body = json.loads(o)
