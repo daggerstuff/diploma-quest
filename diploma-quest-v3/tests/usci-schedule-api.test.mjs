@@ -377,25 +377,50 @@ test('USCI schedule API verification: proof metrics, RBAC, admin review, and ide
   assert.equal(saveWithSameSummary.body.id, saveWithSummary.body.id);
 
   // 14. Admin review verifies stored evidence file existence and integrity before approval
+  const repairCourses = courses.map(c => c.code === 'SS001-1' ? {...c, submitted: 4, percent: 50.0} : c);
+  const snapWithFile = await req('POST', 'import/schedule', {
+    courses: repairCourses,
+    summary: courses.summary,
+    file: pngBase64,
+  }, 'player');
+  assert.equal(snapWithFile.status, 200);
+  const repairSnapId = snapWithFile.body.id;
+
   const validReview = await req('POST', 'import/schedule/review', {
-    id: snap2Id,
+    id: repairSnapId,
     decision: 'verified',
   }, 'master');
   assert.equal(validReview.status, 200);
 
-  const snap2Row = (await req('GET', 'import/schedule', undefined, 'player')).body.history.find(h => h.id === snap2Id);
-  const snap2File = path.join(evidenceDir, path.basename(snap2Row.evidence_ref));
-  fs.writeFileSync(snap2File, Buffer.from('corrupted file content'));
+  const repairRow = (await req('GET', 'import/schedule', undefined, 'player')).body.history.find(h => h.id === repairSnapId);
+  const repairFile = path.join(evidenceDir, path.basename(repairRow.evidence_ref));
+  fs.writeFileSync(repairFile, Buffer.from('corrupted file content'));
   const corruptedVerify = await req('POST', 'import/schedule/review', {
-    id: snap2Id,
+    id: repairSnapId,
     decision: 'verified',
   }, 'master');
   assert.equal(corruptedVerify.status, 409, 'Review approval rejects corrupted evidence file');
 
-  fs.unlinkSync(snap2File);
+  fs.unlinkSync(repairFile);
   const deletedVerify = await req('POST', 'import/schedule/review', {
-    id: snap2Id,
+    id: repairSnapId,
     decision: 'verified',
   }, 'master');
   assert.equal(deletedVerify.status, 409, 'Review approval rejects missing evidence file');
+
+  // 15. Proof file repair on identical save restores missing/corrupted file
+  const repairSave = await req('POST', 'import/schedule', {
+    courses: repairCourses,
+    summary: courses.summary,
+    file: pngBase64,
+  }, 'player');
+  assert.equal(repairSave.status, 200);
+  assert.equal(repairSave.body.idempotent, true);
+  assert.equal(repairSave.body.id, repairSnapId);
+  assert.ok(fs.existsSync(repairFile), 'Identical re-upload repairs missing proof file');
+  const repairedVerify = await req('POST', 'import/schedule/review', {
+    id: repairSnapId,
+    decision: 'verified',
+  }, 'master');
+  assert.equal(repairedVerify.status, 200, 'Repaired proof file allows successful review verification');
 });

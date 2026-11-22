@@ -732,6 +732,14 @@ if(req.method==='POST'&&pathname==='/api/import/schedule'){
   const currentSummary=normalizePortalSummary(input.summary||courses.summary||null);
   const summaryMatches=JSON.stringify(prevSummary)===JSON.stringify(currentSummary);
   if(prevRow&&prevRow.courses===JSON.stringify(courses)&&(prevRow.evidence_hash||null)===(evidence_hash||null)&&summaryMatches){
+    if(bytes&&prevRow.evidence_ref){
+      const existingFile=path.join(DIR,'evidence',path.basename(prevRow.evidence_ref));
+      let needsRepair=false;
+      try{
+        if(!fs.existsSync(existingFile)||hash(fs.readFileSync(existingFile))!==evidence_hash) needsRepair=true;
+      }catch{ needsRepair=true; }
+      if(needsRepair) fs.writeFileSync(existingFile,bytes,{flag:'w',mode:0o600});
+    }
     return json(res,200,{count:courses.length,id:prevRow.id,verification_status:prevRow.verification_status,proof_score:prevRow.proof_score,integrity_checks:prevChecks||{},idempotent:true});
   }
   if(bytes){

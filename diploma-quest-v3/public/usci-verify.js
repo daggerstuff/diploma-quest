@@ -2,7 +2,7 @@
 
 export function normalizePortalSummary(s) {
   if (!s || typeof s !== 'object') return null;
-  const num = v => typeof v === 'number' && Number.isFinite(v) ? Number(v.toFixed(2)) : null;
+  const num = v => typeof v === 'number' && Number.isFinite(v) ? v : null;
   const earnedCredits = num(s.earnedCredits);
   const totalCredits = num(s.totalCredits);
   const percentComplete = num(s.percentComplete);
@@ -202,11 +202,15 @@ export function checkScheduleIntegrity({
   // 4. Artifact deduplication
   if (evidenceHash) {
     let duplicateReuse = false;
-    const currentSig = currentCourses.map(c => `${c.code}:${c.grade}:${c.submitted}:${c.total}:${c.completed}`).join('|');
+    const courseSig = list => [...list]
+      .sort((a, b) => (a.code || '').localeCompare(b.code || ''))
+      .map(c => `${c.code}:${c.grade}:${c.submitted}:${c.total}:${c.completed}`)
+      .join('|');
+    const currentSig = courseSig(currentCourses);
     for (const prior of priorSnapshots) {
       if (prior.evidence_hash === evidenceHash) {
         const priorCourses = typeof prior.courses === 'string' ? JSON.parse(prior.courses) : (prior.courses || []);
-        const priorSig = priorCourses.map(c => `${c.code}:${c.grade}:${c.submitted}:${c.total}:${c.completed}`).join('|');
+        const priorSig = courseSig(priorCourses);
         if (priorSig !== currentSig) {
           failures.push(`evidence_hash_reuse: Evidence artifact hash (${evidenceHash.slice(0, 10)}...) was already used on an earlier snapshot with different course progress`);
           duplicateReuse = true;

@@ -117,6 +117,14 @@ test('Tampered GPA or credit total triggers a math mismatch failure and flag', (
   });
   assert.equal(tamperedGrade.verification_status, 'flagged');
   assert.ok(tamperedGrade.integrity_checks.failures.some(f => f.includes('math_grade_mismatch')));
+
+  // Tamper percentComplete just outside the 2.0% tolerance without rounding hiding it
+  const tamperedPercent = checkScheduleIntegrity({
+    currentCourses: courses,
+    summary: {...courses.summary, percentComplete: 12.401},
+  });
+  assert.equal(tamperedPercent.verification_status, 'flagged');
+  assert.ok(tamperedPercent.integrity_checks.failures.some(f => f.includes('math_percent_mismatch')));
 });
 
 test('Credit/course regression or unbacked multi-course jump triggers a delta flag', () => {
@@ -227,4 +235,15 @@ test('Reused evidence_hash across different progress states triggers deduplicati
   });
   assert.equal(sameProgressCheck.verification_status, 'evidence_attached');
   assert.ok(!sameProgressCheck.integrity_checks.failures.some(f => f.includes('evidence_hash_reuse')));
+
+  // Reordering identical course rows with the same hash does NOT trigger reuse failure
+  const reorderedCourses = [...baselineCourses].reverse();
+  const reorderedProgressCheck = checkScheduleIntegrity({
+    currentCourses: reorderedCourses,
+    previousCourses: baselineCourses,
+    evidenceHash: sharedHash,
+    priorSnapshots,
+  });
+  assert.equal(reorderedProgressCheck.verification_status, 'evidence_attached');
+  assert.ok(!reorderedProgressCheck.integrity_checks.failures.some(f => f.includes('evidence_hash_reuse')));
 });
