@@ -199,7 +199,7 @@ internal class ArcadePresentation(
         foreground: Boolean
     ) {
         if (receipt === previousDig) {
-            if (pendingDig != null) {
+            if (pendingDig != null && receipt != null) {
                 raid = raid?.reveal(receipt)
                 digReceipt = receipt
                 pendingDig = null
