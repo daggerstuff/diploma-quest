@@ -42,9 +42,9 @@ internal class ArcadePresentation(
     private var started = 0L
     private var beforeCamp = camp
     val busy get() = pendingSpin || pendingDig != null
-    // A finished raid is over; only an unfinished one holds the spin back. Its bank action stays
-    // on screen until the server drops the raid, so the spin must not clear it either.
-    val activeRaid get() = raid?.settled == false && raid?.complete != true
+    // The dock offers FINISH YOUR RAID until the raid is settled (banked or lost); the
+    // casino journey depends on that staying up while a raid is pending.
+    val activeRaid get() = raid?.settled == false
 
     fun spin() {
         if (vm.error.isNotEmpty()) return
