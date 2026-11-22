@@ -140,6 +140,48 @@ function imageInflateLimit(dict){
   return expected+65536;
 }
 
+// PDF LZWDecode: MSB-first codes, 9-12 bit widths growing one code early (EarlyChange=1),
+// clear=256, eod=257. Mirrors the pdf.js decoder so inspected bytes match what viewers see.
+function decodeLZW(input,limit){
+  const values=new Uint8Array(4096),prevCodes=new Uint16Array(4096),lengths=new Uint16Array(4096).fill(1,0,256);
+  for(let i=0;i<256;i++)values[i]=i;
+  const sequence=new Uint8Array(4096);
+  const out=[];
+  let codeLength=9,nextCode=258,prevCode=-1,seqLength=0,cached=0,cachedBits=0,at=0;
+  const readBits=n=>{
+    while(cachedBits<n){
+      if(at>=input.length)return null;
+      cached=(cached<<8)|input[at++];cachedBits+=8;
+    }
+    cachedBits-=n;
+    return (cached>>>cachedBits)&((1<<n)-1);
+  };
+  for(;;){
+    const code=readBits(codeLength);
+    if(code===null)break;
+    if(code===256){codeLength=9;nextCode=258;prevCode=-1;seqLength=0;continue}
+    if(code===257)break;
+    const hasPrev=seqLength>0;
+    if(code<256){sequence[0]=code;seqLength=1}
+    else if(code<nextCode){
+      seqLength=lengths[code];
+      for(let j=seqLength-1,q=code;j>=0;j--){sequence[j]=values[q];q=prevCodes[q]}
+    }else if(code===nextCode&&hasPrev&&seqLength<4096){sequence[seqLength++]=sequence[0]}
+    else return null;
+    if(hasPrev&&nextCode<4096){
+      prevCodes[nextCode]=prevCode;
+      lengths[nextCode]=lengths[prevCode]+1;
+      values[nextCode]=sequence[0];
+      nextCode++;
+      if(nextCode+1===(1<<codeLength)&&codeLength<12)codeLength++;
+    }
+    prevCode=code;
+    if(out.length+seqLength>limit)throw tooComplex('inflate');
+    for(let j=0;j<seqLength;j++)out.push(sequence[j]);
+  }
+  return Buffer.from(out);
+}
+
 function decodeStream(raw,dict,budget){
   const names=filterNames(dict);
   if(!names.length)return {decoded:raw,undecodable:false};
@@ -165,6 +207,14 @@ function decodeStream(raw,dict,budget){
     }
     if(tuple.length){for(let i=tuple.length;i<5;i++)tuple.push(84);let value=0;for(const part of tuple)value=value*85+part;const bytes=[(value>>>24)&255,(value>>>16)&255,(value>>>8)&255,value&255];out.push(...bytes.slice(0,tuple.length-1))}
     const buffer=Buffer.from(out);budget.left-=buffer.length;if(budget.left<0)throw tooComplex('inflate');
+    return {decoded:buffer.toString('latin1'),undecodable:false};
+  }
+  if(filter==='lzwdecode'){
+    const allowance=Math.min(PDF_MAX_STREAM_INFLATE,budget.left);
+    if(allowance<=0)throw tooComplex('inflate');
+    const buffer=decodeLZW(input,allowance);
+    if(buffer==null)return {decoded:null,undecodable:true};
+    budget.left-=buffer.length;
     return {decoded:buffer.toString('latin1'),undecodable:false};
   }
   if(filter!=='flatedecode')return {decoded:null,undecodable:true};

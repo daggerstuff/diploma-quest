@@ -4,6 +4,38 @@ import zlib from 'node:zlib';
 import {pdfVerdict,PDF_MAX_OBJECTS,PDF_MAX_REVISIONS} from '../pdf-guard.mjs';
 
 const flate=text=>zlib.deflateSync(Buffer.from(text,'latin1'));
+// PDF LZWEncode, EarlyChange=1: clear=256, eod=257, MSB-first, widths tracked as the
+// decoder sees them (9 bits until the table reaches 511 entries, then 10/11/12).
+function lzwEncode(text){
+  const data=[...Buffer.from(text,'latin1')];
+  const CLEAR=256,EOD=257;
+  let dict=new Map(),next=258;
+  for(let i=0;i<256;i++)dict.set(String.fromCharCode(i),i);
+  const codes=[];
+  let dataCount=0;
+  const widthAt=()=>{const table=258+Math.max(0,dataCount-1);return table>=2047?12:table>=1023?11:table>=511?10:9};
+  const emit=code=>{codes.push([code,widthAt()]);if(code===CLEAR)dataCount=0;else if(code!==EOD)dataCount++};
+  const reset=()=>{dict=new Map();for(let i=0;i<256;i++)dict.set(String.fromCharCode(i),i);next=258};
+  emit(CLEAR);reset();
+  let w='';
+  for(const byte of data){
+    const c=String.fromCharCode(byte),wc=w+c;
+    if(dict.has(wc)){w=wc;continue}
+    if(w)emit(dict.get(w));
+    dict.set(wc,next++);
+    if(next===4096){emit(CLEAR);reset()}
+    w=c;
+  }
+  if(w)emit(dict.get(w));
+  emit(EOD);
+  const bytes=[];let buffer=0,bits=0;
+  for(const [code,width] of codes){
+    buffer=(buffer<<width)|code;bits+=width;
+    while(bits>=8){bits-=8;bytes.push((buffer>>bits)&255);buffer&=(1<<bits)-1}
+  }
+  if(bits)bytes.push((buffer<<(8-bits))&255);
+  return Buffer.from(bytes);
+}
 const ascii85=text=>{const bytes=Buffer.from(text,'latin1');let out='';for(let i=0;i<bytes.length;i+=4){const chunk=Buffer.alloc(4);bytes.copy(chunk,0,i,Math.min(i+4,bytes.length));let value=chunk.readUInt32BE(0);if(value===0&&i+4<=bytes.length){out+='z';continue}const chars=[];for(let n=0;n<5;n++){chars.unshift(String.fromCharCode(value%85+33));value=Math.floor(value/85)}out+=chars.slice(0,Math.min(5,bytes.length-i+1)).join('')}return out+'~>'};
 const streamObject=(number,dict,payload)=>`${number} 0 obj\n<< ${dict} /Length ${Buffer.byteLength(payload,'latin1')} >>\nstream\n${payload}\nendstream\nendobj`;
 const catalog='1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj';
@@ -175,8 +207,30 @@ test('object floods, revision loops and length cycles are rejected as too comple
 test('a truncated stream and an undecodable object stream are rejected',()=>{
   const truncated='4 0 obj\n<< /Length 99 >>\nstream\nBT (hello';
   assert.equal(pdfVerdict(pdf([catalog,pages,page,truncated])).reason,'damaged');
-  const packed=streamObject(4,'/Type /ObjStm /Filter /LZWDecode','1 0 << /OpenAction /JS >>');
+  const packed=streamObject(4,'/Type /ObjStm /Filter /JBIG2Decode','1 0 << /OpenAction /JS >>');
   assert.equal(pdfVerdict(pdf([catalog,pages,page,packed])).reason,'too-complex');
+});
+
+test('LZW streams are decoded and scanned like any other filter',()=>{
+  const benign='BT (hello) Tj ET';
+  const accepted=streamObject(4,'/Filter /LZWDecode',lzwEncode(benign).toString('latin1'));
+  assert.deepEqual(pdfVerdict(pdf([catalog,pages,page,accepted])),{ok:true});
+  const launch='BT /Launch /F (payload) Tj ET';
+  const hostile=streamObject(4,'/Filter /LZWDecode',lzwEncode(launch).toString('latin1'));
+  assert.equal(pdfVerdict(pdf([catalog,pages,page,hostile])).reason,'active-content');
+  const packed='1 0 << /OpenAction << /S /JavaScript /JS (app.alert(1)) >> >>';
+  const object=streamObject(4,'/Type /ObjStm /N 1 /First 0 /Filter /LZWDecode',lzwEncode(packed).toString('latin1'));
+  assert.equal(pdfVerdict(pdf([catalog,pages,page,object])).reason,'active-content');
+});
+
+test('LZW decoding survives clear codes and 12-bit table growth',()=>{
+  const repetitive=('BT /F1 12 Tf (abcdefghij) Tj ET '.repeat(300));
+  const payload=lzwEncode(repetitive).toString('latin1');
+  const object=streamObject(4,'/Filter [/LZWDecode]',payload);
+  assert.deepEqual(pdfVerdict(pdf([catalog,pages,page,object])),{ok:true});
+  const truncated=streamObject(4,'/Filter /LZWDecode',payload.slice(0,-3));
+  const verdict=pdfVerdict(pdf([catalog,pages,page,truncated]));
+  assert.ok(verdict.ok||verdict.reason==='damaged'||verdict.reason==='too-complex');
 });
 
 test('image samples do not trip the bare AA name, but actions still do',()=>{
