@@ -70,6 +70,9 @@ test('re-staging the same CSV does not duplicate pending evidence rows', async t
   const courses=parseSchedule(header+'\n'+row);
   assert.equal(courses[0].title, 'Sample course');
   assert.equal(courses[0].grade, 0);
+  const row2='ZZ124-5 Second course\nInstructor: Example\n90% 7 of 8 88% complete 1/1/2025 - 2/1/2025 3/1/2025';
+  assert.equal(parseSchedule(header+'\n'+row+'\n'+row2).length,2);
+  assert.throws(()=>parseSchedule(header+'\n'+row+row2));
   assert.throws(()=>parseSchedule(header+'\n'+row+'\n'+row));
   assert.throws(()=>parseSchedule(header+'\n'+row.slice(0,-2)));
   assert.equal((await req('POST','import/schedule',{courses})).status,403);

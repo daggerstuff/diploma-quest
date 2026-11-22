@@ -272,10 +272,11 @@ function scheduleTable(courses) {
     return `<tr><td>${esc(c.code)} · ${esc(c.title)}</td><td>${c.submitted} of ${c.total}</td><td>${esc(progress)}</td><td>${c.grade === null ? '—' : c.grade + (c.submitted === 0 ? '% (no submissions)' : '%')}</td><td>${esc(c.deadline)}</td></tr>`;
   }).join('') + '</tbody></table>';
 }
+const nyDate=new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',month:'short',day:'numeric',year:'numeric'});
 function schoolSchedule() {
   const snapshot=model.schoolSnapshot;
   const form=model.user.role==='player' ? '<form data-form="schedule"><label class="field">Copy the Course Schedule table in USCI, including the column headings, and paste it here.<textarea name="schedule" required maxlength="120000"></textarea></label><button class="btn" type="submit">Preview schedule</button></form><div id="schedule-preview"></div>' : '';
-  return `<section class="panel span12"><h2>USCI course schedule</h2>${form}${snapshot ? '<details open><summary>Saved schedule · '+esc(new Date(snapshot.saved).toLocaleDateString())+'</summary>'+scheduleTable(snapshot.courses)+'</details>' : ''}</section>`;
+  return `<section class="panel span12"><h2>USCI course schedule</h2>${form}${snapshot ? '<details open><summary>Saved schedule · '+esc(nyDate.format(new Date(snapshot.saved)))+'</summary>'+scheduleTable(snapshot.courses)+'</details>' : ''}</section>`;
 }
 function previewSchedule(form) {
   const result=document.querySelector('#schedule-preview');
