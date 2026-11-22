@@ -72,10 +72,18 @@ private val pixelShape = RoundedCornerShape(4.dp)
     var viewportBottom by remember { mutableFloatStateOf(0f) }
     LaunchedEffect(game.pendingSpin, game.phase, reelTop, reelBottom, viewportTop, viewportBottom) {
         if (game.pendingSpin && game.phase == ArcadePhase.ROLLING) {
+            val reelHeight = reelBottom - reelTop
+            val viewportHeight = viewportBottom - viewportTop
             val delta =
                 when {
+                    // A reel taller than the viewport cannot satisfy both edges; align its
+                    // top instead of scrolling up and down on every recomposition.
+                    reelHeight > viewportHeight -> reelTop - viewportTop
+
                     reelTop < viewportTop -> reelTop - viewportTop
+
                     reelBottom > viewportBottom -> reelBottom - viewportBottom
+
                     else -> 0f
                 }
             if (delta != 0f) scroll.scrollTo(scroll.value + delta.roundToInt())

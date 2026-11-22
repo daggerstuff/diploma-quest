@@ -78,9 +78,17 @@ jobs:
           } >> "$GITHUB_ENV"
           if ! avdmanager list avd -c | grep -qx "$AVD"; then
             echo no | avdmanager create avd -n "$AVD" -k 'system-images;android-35;google_apis;x86_64' -d pixel_6 --force
-            sed -i 's/disk.dataPartition.size=.*/disk.dataPartition.size=4096M/' "$HOME/.android/avd/$AVD.avd/config.ini" || true
-            sed -i 's/hw.ramSize=.*/hw.ramSize=3072/' "$HOME/.android/avd/$AVD.avd/config.ini" || true
-            sed -i 's/vm.heapSize=.*/vm.heapSize=512/' "$HOME/.android/avd/$AVD.avd/config.ini" || true
+            AVD_CONFIG="$HOME/.android/avd/$AVD.avd/config.ini"
+            set_avd() {
+              sed -i "s#^$1 *=.*#$1 = $2#" "$AVD_CONFIG"
+              grep -qx "$1 = $2" "$AVD_CONFIG" || {
+                echo "::error::The AVD config rejected $1 = $2"
+                exit 1
+              }
+            }
+            set_avd disk.dataPartition.size 4096M
+            set_avd hw.ramSize 3072
+            set_avd vm.heapSize 512
           fi
           nohup emulator -avd "$AVD" -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -no-metrics -cores 2 -port "$PORT" > "$RUNNER_TEMP/release-emulator.log" 2>&1 &
           echo $! > "$RUNNER_TEMP/release-emulator.pid"
