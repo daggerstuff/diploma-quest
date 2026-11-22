@@ -127,36 +127,36 @@ private val pixelShape = RoundedCornerShape(4.dp)
                     .heightIn(max = 220.dp)
                     .verticalScroll(rememberScrollState())
             ) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = onBack, modifier = Modifier.weight(1f)) { Text("Back to quests", modifier = Modifier.fillMaxWidth()) }
-                TextButton(onClick = { help = true }) { Text("Help") }
-                TextButton(onClick = { highRollerOpen = true }) { Text("High Roller") }
-                IconButton(onClick = { settings = true }, modifier = Modifier.semantics { contentDescription = "Arcade settings" }) {
-                    Icon(Icons.Default.Settings, contentDescription = null, tint = ArcadePalette.gold)
+                Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = onBack, modifier = Modifier.weight(1f)) { Text("Back to quests", modifier = Modifier.fillMaxWidth()) }
+                    TextButton(onClick = { help = true }) { Text("Help") }
+                    TextButton(onClick = { highRollerOpen = true }) { Text("High Roller") }
+                    IconButton(onClick = { settings = true }, modifier = Modifier.semantics { contentDescription = "Arcade settings" }) {
+                        Icon(Icons.Default.Settings, contentDescription = null, tint = ArcadePalette.gold)
+                    }
                 }
-            }
-            val wallet = vm.state.optJSONObject("player")
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    "${game.coins} COINS  ·  ${casino.optInt("shields")}/3 SHIELDS",
-                    color = ArcadePalette.mint,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.weight(1f)
-                )
-            }
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    "${wallet?.optInt("arcadeCoins") ?: 0} ARCADE · ${wallet?.optInt("studyCoins") ?: 0} STUDY — study coins are funded; arcade coins are play money.",
-                    color = ArcadePalette.mint,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.weight(1f)
-                )
-            }
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                val arcadeCoins = vm.state.optJSONObject("player")?.optInt("arcadeCoins") ?: 0
-                OutlinedButton(enabled = !vm.working && !game.busy && arcadeCoins >= 20, onClick = { vm.buyArcade("spins") }, shape = pixelShape, modifier = Modifier.weight(1f)) { Text("+5 spins · 20 arcade") }
-                OutlinedButton(enabled = !vm.working && !game.busy && arcadeCoins >= 30, onClick = { vm.buyArcade("shield") }, shape = pixelShape, modifier = Modifier.weight(1f)) { Text("+1 shield · 30 arcade") }
-            }
+                val wallet = vm.state.optJSONObject("player")
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "${game.coins} COINS  ·  ${casino.optInt("shields")}/3 SHIELDS",
+                        color = ArcadePalette.mint,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "${wallet?.optInt("arcadeCoins") ?: 0} ARCADE · ${wallet?.optInt("studyCoins") ?: 0} STUDY — study coins are funded; arcade coins are play money.",
+                        color = ArcadePalette.mint,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val arcadeCoins = vm.state.optJSONObject("player")?.optInt("arcadeCoins") ?: 0
+                    OutlinedButton(enabled = !vm.working && !game.busy && arcadeCoins >= 20, onClick = { vm.buyArcade("spins") }, shape = pixelShape, modifier = Modifier.weight(1f)) { Text("+5 spins · 20 arcade") }
+                    OutlinedButton(enabled = !vm.working && !game.busy && arcadeCoins >= 30, onClick = { vm.buyArcade("shield") }, shape = pixelShape, modifier = Modifier.weight(1f)) { Text("+1 shield · 30 arcade") }
+                }
             }
             BoxWithConstraints(
                 Modifier

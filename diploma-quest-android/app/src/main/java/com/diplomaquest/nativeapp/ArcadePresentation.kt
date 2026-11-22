@@ -44,10 +44,7 @@ internal class ArcadePresentation(
     val activeRaid get() = raid?.settled == false
 
     fun spin() {
-        if (vm.error.isNotEmpty()) {
-            readError = vm.error
-            return
-        }
+        if (vm.error.isNotEmpty()) return
         if (busy || activeRaid) return
         if (vm.working) {
             deferredSpin = true
