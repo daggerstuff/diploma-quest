@@ -4,8 +4,7 @@ on:
     branches: [master]
     paths:
       - 'diploma-quest-v3/public/**'
-      - 'diploma-quest-v3/server.mjs'
-      - 'diploma-quest-v3/birthday.mjs'
+      - 'diploma-quest-v3/*.mjs'
       - 'diploma-quest-v3/tests/birthday.browser.mjs'
       - 'diploma-quest-v3/tests/command-center.browser.mjs'
       - 'diploma-quest-v3/tests/ordinary-day-clock.mjs'
@@ -38,7 +37,7 @@ jobs:
           base="${{ github.event.pull_request.base.sha }}"
           head="${{ github.event.pull_request.head.sha }}"
           git diff --name-only --no-renames -z "$(git merge-base "$base" "$head")" "$head" > "$RUNNER_TEMP/changed-paths.bin"
-          if grep -zEq '^(diploma-quest-v3/public/|diploma-quest-v3/server\.mjs|diploma-quest-v3/birthday\.mjs|diploma-quest-v3/curriculum\.json|diploma-quest-v3/tests/(command-center|birthday)\.browser\.mjs|diploma-quest-v3/tests/ordinary-day-clock\.mjs|\.github/workflows/command-center-browser\.yml)' "$RUNNER_TEMP/changed-paths.bin"; then
+          if grep -zEq '^(diploma-quest-v3/public/|diploma-quest-v3/[^/]+\.mjs|diploma-quest-v3/curriculum\.json|diploma-quest-v3/tests/(command-center|birthday)\.browser\.mjs|diploma-quest-v3/tests/ordinary-day-clock\.mjs|\.github/workflows/command-center-browser\.yml)' "$RUNNER_TEMP/changed-paths.bin"; then
             echo "run=true" >> "$GITHUB_OUTPUT"
           else
             echo "run=false" >> "$GITHUB_OUTPUT"
