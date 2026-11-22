@@ -271,6 +271,9 @@ internal class ArcadePresentation(
         current: ArcadeRaid?
     ): ArcadeRaid {
         if (current == null) return fresh
+        // A failed bootstrap leaves vm.state stale; keep the local reveal if it got
+        // further than the server snapshot the UI is reading.
+        if (current.digs > fresh.digs) return current
         return fresh.copy(
             spots =
                 fresh.spots.mapIndexed { index, spot ->
