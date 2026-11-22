@@ -94,6 +94,12 @@ private val pixelShape = RoundedCornerShape(4.dp)
     }
     LaunchedEffect(game.raid != null) { if (game.raid != null) scroll.scrollTo(0) }
     LaunchedEffect(foreground) { if (foreground) vm.refresh() }
+    LaunchedEffect(vm.working, game.deferredSpin) {
+        if (!vm.working) game.resumeDeferredSpin()
+    }
+    LaunchedEffect(vm.working, game.deferredDig) {
+        if (!vm.working) game.resumeDeferredDig()
+    }
     val casino = vm.casino
     var nextIn by remember { mutableIntStateOf(casino.optInt("nextSpinInSec")) }
     LaunchedEffect(casino.optInt("spins"), casino.optInt("nextSpinInSec"), foreground) {
@@ -115,47 +121,54 @@ private val pixelShape = RoundedCornerShape(4.dp)
     val window = LocalWindowInfo.current.containerSize
     val compact = density.fontScale >= 1.5f || window.height < with(density) { 520.dp.roundToPx() }
     val wide = window.width >= with(density) { 600.dp.roundToPx() }
+    // Keep the stage area reachable on short screens: cap the header against the actual window height.
+    val headerCap = with(density) { minOf(220.dp, (window.height * 0.35f).toDp()) }
     val allowance = "Jackpot allowance: ${casino.optInt("room")} / ${casino.optInt("roomCap", 60)} coins this week. Study rewards are separate."
     val refill = "${casino.optInt("spins")}/${casino.optInt("spinsCap", 50)} SPINS · ${if (nextIn > 0) "+1 in %d:%02d".format(nextIn / 60, nextIn % 60) else "Ready"}"
     Surface(color = ArcadePalette.ink, contentColor = ArcadePalette.parchment) {
         Column(Modifier.fillMaxSize()) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = onBack, modifier = Modifier.weight(1f)) { Text("Back to quests", modifier = Modifier.fillMaxWidth()) }
-                TextButton(onClick = { help = true }) { Text("Help") }
-                TextButton(onClick = { highRollerOpen = true }) { Text("High Roller") }
-                IconButton(onClick = { settings = true }, modifier = Modifier.semantics { contentDescription = "Arcade settings" }) {
-                    Icon(Icons.Default.Settings, contentDescription = null, tint = ArcadePalette.gold)
+            Column(
+                Modifier
+                    .heightIn(max = headerCap)
+                    .verticalScroll(rememberScrollState())
+            ) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = onBack, modifier = Modifier.weight(1f)) { Text("Back to quests", modifier = Modifier.fillMaxWidth()) }
+                    TextButton(onClick = { help = true }) { Text("Help") }
+                    TextButton(onClick = { highRollerOpen = true }) { Text("High Roller") }
+                    IconButton(onClick = { settings = true }, modifier = Modifier.semantics { contentDescription = "Arcade settings" }) {
+                        Icon(Icons.Default.Settings, contentDescription = null, tint = ArcadePalette.gold)
+                    }
                 }
-            }
-            val wallet = vm.state.optJSONObject("player")
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    "${game.coins} COINS  ·  ${casino.optInt("shields")}/3 SHIELDS",
-                    color = ArcadePalette.mint,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.weight(1f)
-                )
-            }
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    "${wallet?.optInt("arcadeCoins") ?: 0} ARCADE · ${wallet?.optInt("studyCoins") ?: 0} STUDY — study coins are funded; arcade coins are play money.",
-                    color = ArcadePalette.mint,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.weight(1f)
-                )
-            }
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                val arcadeCoins = vm.state.optJSONObject("player")?.optInt("arcadeCoins") ?: 0
-                OutlinedButton(enabled = !vm.working && !game.busy && arcadeCoins >= 20, onClick = { vm.buyArcade("spins") }, shape = pixelShape, modifier = Modifier.weight(1f)) { Text("+5 spins · 20 arcade") }
-                OutlinedButton(enabled = !vm.working && !game.busy && arcadeCoins >= 30, onClick = { vm.buyArcade("shield") }, shape = pixelShape, modifier = Modifier.weight(1f)) { Text("+1 shield · 30 arcade") }
+                val wallet = vm.state.optJSONObject("player")
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "${game.coins} COINS  ·  ${casino.optInt("shields")}/3 SHIELDS",
+                        color = ArcadePalette.mint,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "${wallet?.optInt("arcadeCoins") ?: 0} ARCADE · ${wallet?.optInt("studyCoins") ?: 0} STUDY — study coins are funded; arcade coins are play money.",
+                        color = ArcadePalette.mint,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val arcadeCoins = vm.state.optJSONObject("player")?.optInt("arcadeCoins") ?: 0
+                    OutlinedButton(enabled = !vm.working && !game.busy && arcadeCoins >= 20, onClick = { vm.buyArcade("spins") }, shape = pixelShape, modifier = Modifier.weight(1f)) { Text("+5 spins · 20 arcade") }
+                    OutlinedButton(enabled = !vm.working && !game.busy && arcadeCoins >= 30, onClick = { vm.buyArcade("shield") }, shape = pixelShape, modifier = Modifier.weight(1f)) { Text("+1 shield · 30 arcade") }
+                }
             }
             BoxWithConstraints(
                 Modifier
                     .weight(1f)
                     .fillMaxWidth()
             ) {
-                val stageMaxHeight = maxHeight
-                val stageHeight = (stageMaxHeight * .42f).coerceIn(148.dp, 270.dp)
+                val stageHeight = (maxHeight * .42f).coerceIn(148.dp, 270.dp)
                 Column(
                     Modifier
                         .widthIn(max = 720.dp)
@@ -333,12 +346,13 @@ private val pixelShape = RoundedCornerShape(4.dp)
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
                         )
                     }
-                    Surface(color = ArcadePalette.panel, contentColor = ArcadePalette.parchment) {
+                    Surface(
+                        color = ArcadePalette.panel,
+                        contentColor = ArcadePalette.parchment,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
                         Column(
-                            Modifier
-                                .padding(12.dp)
-                                .heightIn(max = stageMaxHeight * .72f)
-                                .verticalScroll(rememberScrollState()),
+                            Modifier.padding(12.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             if (compact && wide) {
@@ -347,9 +361,14 @@ private val pixelShape = RoundedCornerShape(4.dp)
                                     ArcadeSpinButton(game, vm.working, casino.optInt("spins"), error, Modifier.weight(2f))
                                 }
                             } else {
-                                Text(refill, color = ArcadePalette.gold, fontSize = if (compact) 12.sp else 16.sp)
                                 ArcadeSpinButton(game, vm.working, casino.optInt("spins"), error, Modifier.fillMaxWidth())
-                                if (!compact) Text(allowance, color = ArcadePalette.parchment, fontSize = 12.sp)
+                                Column(
+                                    Modifier.verticalScroll(rememberScrollState()),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Text(refill, color = ArcadePalette.gold, fontSize = if (compact) 12.sp else 16.sp)
+                                    if (!compact) Text(allowance, color = ArcadePalette.parchment, fontSize = 12.sp)
+                                }
                             }
                         }
                     }
@@ -430,9 +449,9 @@ private val pixelShape = RoundedCornerShape(4.dp)
         Text(
             when {
                 game.pendingSpin -> "SPINNING…"
+                error.isNotEmpty() -> "SYNC TO CONTINUE"
                 game.activeRaid -> "FINISH YOUR RAID"
                 game.busy -> "UNCOVERING…"
-                error.isNotEmpty() -> "SYNC TO CONTINUE"
                 spins <= 0 -> "REFILLING"
                 else -> "SPIN!"
             },

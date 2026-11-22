@@ -32,6 +32,9 @@ internal class ArcadePresentation(
         private set
     var readError by mutableStateOf("")
         private set
+    var deferredSpin by mutableStateOf(false)
+    var deferredDig by mutableStateOf<Int?>(null)
+        private set
     val impact = Animatable(1f)
     val celebration = Animatable(1f)
     private var previousSpin = vm.lastSpin
@@ -39,20 +42,42 @@ internal class ArcadePresentation(
     private var started = 0L
     private var beforeCamp = camp
     val busy get() = pendingSpin || pendingDig != null
+
+    // The dock offers FINISH YOUR RAID until the raid is settled (banked or lost); the
+    // casino journey depends on that staying up while a raid is pending.
     val activeRaid get() = raid?.settled == false
 
     fun spin() {
-        if (busy || vm.working || activeRaid || vm.error.isNotEmpty() || readError.isNotEmpty()) return
+        if (vm.error.isNotEmpty()) return
+        if (busy || activeRaid) return
+        if (vm.working) {
+            deferredSpin = true
+            return
+        }
+        deferredSpin = false
+        readError = ""
         beforeCamp = camp
         previousSpin = vm.lastSpin
-        raid = null
-        digReceipt = null
+        if (raid?.complete != true) {
+            raid = null
+            digReceipt = null
+        }
         started = SystemClock.elapsedRealtime()
         stopped = 0
         pendingSpin = true
         phase = ArcadePhase.ROLLING
         feedback.play(ArcadeCue.SPIN)
         vm.spinSlots()
+    }
+
+    fun resumeDeferredSpin() {
+        if (deferredSpin) spin()
+    }
+
+    fun resumeDeferredDig() {
+        val index = deferredDig ?: return
+        deferredDig = null
+        dig(index)
     }
 
     fun gamble(risk: Boolean) {
@@ -66,7 +91,12 @@ internal class ArcadePresentation(
 
     fun dig(index: Int) {
         val board = raid ?: return
-        if (busy || vm.working || board.complete || index !in board.spots.indices || board.spots[index].dug || vm.error.isNotEmpty()) return
+        if (busy || board.complete || index !in board.spots.indices || board.spots[index].dug) return
+        if (vm.working) {
+            deferredDig = index
+            return
+        }
+        deferredDig = null
         previousDig = vm.lastDig
         started = SystemClock.elapsedRealtime()
         pendingDig = index
@@ -80,13 +110,28 @@ internal class ArcadePresentation(
         calm: Boolean,
         foreground: Boolean
     ) {
-        if (!pendingSpin || receipt == null || receipt === previousSpin) return
+        if (receipt === previousSpin) return
+        if (receipt == null) {
+            if (!pendingSpin || vm.working) return
+            readError = "Can't read this spin. Sync arcade before playing again."
+            pendingSpin = false
+            phase = ArcadePhase.READY
+            return
+        }
         val outcome = ArcadeTurn.from(receipt)
         if (outcome == null) {
+            previousSpin = receipt
+            if (!pendingSpin) return
             readError = "Can't read this turn. Sync arcade before playing again."
             pendingSpin = false
             stopped = 3
             phase = ArcadePhase.READY
+            return
+        }
+        previousSpin = receipt
+        if (!pendingSpin) {
+            turn = outcome
+            finishSpin(outcome)
             return
         }
         if (!foreground || calm) {
@@ -162,15 +207,46 @@ internal class ArcadePresentation(
         calm: Boolean,
         foreground: Boolean
     ) {
-        if (pendingDig == null || receipt == null || receipt === previousDig) return
-        if (!receipt.has("hole") || !receipt.has("loot")) {
+        if (receipt === previousDig) {
+            if (receipt != null && pendingDig == receipt.optInt("hole", -1)) {
+                raid = raid?.reveal(receipt)
+                digReceipt = receipt
+                pendingDig = null
+                phase = ArcadePhase.READY
+                coins = vm.state.optJSONObject("player")?.optInt("arcadeCoins") ?: coins
+            } else if (pendingDig != null && !vm.working) {
+                // No request is in flight, so no reply is coming for this turn. Leaving the
+                // flag set keeps `busy` true and disables every remaining tile.
+                readError = "Can't read this dig. Sync arcade before playing again."
+                pendingDig = null
+                phase = ArcadePhase.READY
+            }
+            return
+        }
+        if (receipt == null) {
+            if (pendingDig == null || vm.working) return
             readError = "Can't read this dig. Sync arcade before playing again."
             pendingDig = null
             phase = ArcadePhase.READY
             return
         }
+        if (!receipt.has("hole") || !receipt.has("loot")) {
+            previousDig = receipt
+            if (pendingDig == null) return
+            readError = "Can't read this dig. Sync arcade before playing again."
+            pendingDig = null
+            phase = ArcadePhase.READY
+            return
+        }
+        if (pendingDig == null) {
+            raid = raid?.reveal(receipt)
+            previousDig = receipt
+            digReceipt = receipt
+            return
+        }
         if (!calm && foreground) delay((350 - (SystemClock.elapsedRealtime() - started)).coerceAtLeast(0))
         raid = raid?.reveal(receipt)
+        previousDig = receipt
         digReceipt = receipt
         if (foreground) feedback.play(if (receipt.optInt("loot") > 0) ArcadeCue.COINS else ArcadeCue.EMPTY_DIG)
         phase = ArcadePhase.REVEAL
@@ -191,17 +267,40 @@ internal class ArcadePresentation(
     }
 
     fun syncSettledState() {
-        if (busy || vm.working) return
+        // A reveal in flight has not recorded its award yet, so merging here would hand back a
+        // dug hole with no loot and the tile would read DUG instead of its prize.
+        if (busy || vm.working || phase == ArcadePhase.REVEAL) return
         camp = ArcadeCamp.from(vm.casino)
         coins = vm.state.optJSONObject("player")?.optInt("arcadeCoins") ?: coins
         val freshRaid = ArcadeRaid.from(vm.casino.optJSONObject("raid"))
         if (freshRaid != null && (raid == null || raid?.digs != freshRaid.digs)) {
-            raid = freshRaid
-        } else if (raid?.complete == true && raid?.settled == false && freshRaid?.complete != true) {
+            raid = mergeAwards(freshRaid, raid)
+        } else if (raid?.complete == true && raid?.settled == false && freshRaid == null) {
+            // The server only keeps a raid while its loot is unsettled; once banking clears it, the
+            // board is settled locally so the player may spin again.
             raid = raid?.copy(settled = true)
         } else if (freshRaid == null && raid?.complete != true) {
             raid = null
         }
+    }
+
+    // The server raid only carries dug flags; keep the loot the local reveal already
+    // showed so a bootstrap cannot turn "+2" back into "DUG".
+    private fun mergeAwards(
+        fresh: ArcadeRaid,
+        current: ArcadeRaid?
+    ): ArcadeRaid {
+        if (current == null) return fresh
+        // A failed bootstrap leaves vm.state stale; keep the local reveal if it got
+        // further than the server snapshot the UI is reading.
+        if (current.digs > fresh.digs) return current
+        return fresh.copy(
+            spots =
+                fresh.spots.mapIndexed { index, spot ->
+                    val awarded = current.spots.getOrNull(index)?.awarded
+                    if (spot.dug && awarded != null) spot.copy(awarded = awarded) else spot
+                }
+        )
     }
 
     fun failPending() {
@@ -244,6 +343,6 @@ internal class ArcadePresentation(
     LaunchedEffect(vm.lastSpin, game.pendingSpin, calm, foreground) { game.revealSpin(vm.lastSpin, calm, foreground) }
     LaunchedEffect(vm.lastDig, game.pendingDig, calm, foreground) { game.revealDig(vm.lastDig, calm, foreground) }
     LaunchedEffect(vm.error, vm.working) { game.failPending() }
-    LaunchedEffect(vm.state, vm.working, game.busy) { game.syncSettledState() }
+    LaunchedEffect(vm.state, vm.working, game.busy, game.phase) { game.syncSettledState() }
     return game
 }

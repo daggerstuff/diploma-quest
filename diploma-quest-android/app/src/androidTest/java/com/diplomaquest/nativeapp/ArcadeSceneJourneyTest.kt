@@ -122,7 +122,12 @@ class ArcadeSceneJourneyTest {
                 ui.mainClock.autoAdvance = false
                 try {
                     click(tile)
-                    advanceUntil { ui.onAllNodesWithContentDescription("Dug spot ${hole + 1}").fetchSemanticsNodes().isNotEmpty() }
+                    advanceUntil {
+                        ui
+                            .onAllNodes(hasContentDescription("Dug spot ${hole + 1}") and hasText("+2"))
+                            .fetchSemanticsNodes()
+                            .isNotEmpty()
+                    }
                     scene("Dug spot ${hole + 1}").assertTextContains("+2")
                     ui.onAllNodesWithText("+9").assertCountEquals(0)
                     capture("dig-${hole + 1}-reveal")
@@ -148,19 +153,25 @@ class ArcadeSceneJourneyTest {
             scene("Dig spot 4").assertIsNotEnabled()
             ui.onNodeWithText("24 COINS  ·  1/3 SHIELDS").assertExists()
             ui.onNodeWithText("SYNC TO CONTINUE").assertIsNotEnabled()
+            ui.onNodeWithText("Bank 2").assertIsNotEnabled()
+            ui.onNodeWithText("Risk it for double").assertIsNotEnabled()
             capture("final-dig-sync-required")
             assertEquals(1, fixture.failedBootstraps.get())
             val readsBeforeSync = fixture.bootstrapReads.get()
             click(ui.onNodeWithText("Sync arcade").performScrollTo())
-            waitText("26 COINS  ·  1/3 SHIELDS")
-            ui.onNodeWithText("SPIN!").assertIsEnabled()
             ui.onNodeWithText("Dig saved. Sync arcade to refresh your wallet.").assertDoesNotExist()
+            waitText("FINISH YOUR RAID")
+            ui.onNodeWithText("24 COINS  ·  1/3 SHIELDS").assertExists()
             scene("Dug spot 3").performScrollTo().assertIsDisplayed().assertTextContains("+2")
             assertTrue(fixture.bootstrapReads.get() > readsBeforeSync)
+            click(ui.onNodeWithText("Bank 2").performScrollTo())
+            waitText("26 COINS  ·  1/3 SHIELDS")
+            ui.onNodeWithText("SPIN!").assertIsEnabled()
+            scene("Dig spot 1").assertDoesNotExist()
             assertEquals(4, fixture.spins.get())
             assertEquals(3, fixture.digs.get())
             assertEquals(listOf(0, 1, 2), fixture.holes.toList())
-            capture("wallet-synced-final-board-retained")
+            capture("wallet-synced-raid-banked")
         }
     }
 
@@ -215,9 +226,7 @@ class ArcadeSceneJourneyTest {
                         ui
                             .onAllNodesWithText("SPIN!")
                             .fetchSemanticsNodes()
-                            .singleOrNull()
-                            ?.config
-                            ?.contains(SemanticsProperties.Disabled) == false
+                            .any { !it.config.contains(SemanticsProperties.Disabled) }
                 }
                 repeat(3) { scene("Reel ${it + 1}: hammer").assertExists() }
                 scene("Damaged camp: OldCamp").assertExists()
@@ -292,8 +301,9 @@ class ArcadeSceneJourneyTest {
         } while (ui.mainClock.currentTime < animationDeadline && SystemClock.elapsedRealtime() < wallDeadline)
         val animationExpired = ui.mainClock.currentTime >= animationDeadline
         val wallExpired = SystemClock.elapsedRealtime() >= wallDeadline
+        val tree = runCatching { ui.onRoot(useUnmergedTree = true).printToString() }.getOrDefault("no tree")
         throw AssertionError(
-            "Arcade did not reach the expected visible phase (animationExpired=$animationExpired, wallExpired=$wallExpired)"
+            "Arcade did not reach the expected visible phase (animationExpired=$animationExpired, wallExpired=$wallExpired) tree=$tree"
         )
     }
 
@@ -390,10 +400,12 @@ class ArcadeSceneJourneyTest {
                                 "/api/casino/dig" -> {
                                     assertEquals("POST", request.method)
                                     val hole = JSONObject(request.body.readUtf8()).getInt("hole")
+                                    println("FIXTURE dig hole=" + hole)
                                     assertFalse("A saved hole must never be posted again", holes.contains(hole))
                                     holes.add(hole)
                                     val count = digs.incrementAndGet()
-                                    coins += 2
+                                    println("FIXTURE dig ok hole=" + hole + " digs=" + count)
+                                    if (count < 3) coins += 2
                                     if (count == 3) {
                                         // Keep the completed raid so the post-sync board still shows the dug holes.
                                         failBootstrap = true
@@ -402,6 +414,21 @@ class ArcadeSceneJourneyTest {
                                         .put("hole", hole)
                                         .put("loot", 2)
                                         .put("done", count == 3)
+                                        .apply { if (count == 3) put("bank", 2) }
+                                        .put("casino", casino())
+                                }
+
+                                "/api/casino/gamble" -> {
+                                    assertEquals("POST", request.method)
+                                    val payload = JSONObject(request.body.readUtf8())
+                                    assertFalse("The journey banks the raid", payload.optBoolean("risk"))
+                                    assertTrue(raid && digs.get() >= 3)
+                                    raid = false
+                                    coins += 2
+                                    JSONObject()
+                                        .put("risk", false)
+                                        .put("bank", 2)
+                                        .put("payout", 2)
                                         .put("casino", casino())
                                 }
 
@@ -488,7 +515,7 @@ class ArcadeSceneJourneyTest {
                 .put(
                     "raid",
                     if (raid) {
-                        JSONObject().put("digs", digs.get()).put("gambleAvailable", digs.get() >= 3).put(
+                        JSONObject().put("digs", digs.get()).put("gambleAvailable", digs.get() >= 3).put("bank", if (digs.get() >= 3) 2 else 0).put(
                             "holes",
                             JSONArray().apply {
                                 repeat(4) { put(JSONObject().put("dug", holes.contains(it)).put("loot", if (holes.contains(it)) 9 else 0)) }

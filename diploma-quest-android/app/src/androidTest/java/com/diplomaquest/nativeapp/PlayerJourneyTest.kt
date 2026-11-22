@@ -392,11 +392,8 @@ class PlayerJourneyTest {
                 ui.onNodeWithText("Rewards", useUnmergedTree = true).performClick()
                 scrollToText("What is your birthday wish?")
                 ui.onNodeWithText("What is your birthday wish?").performTextInput("A birthday beach day")
-                ui
-                    .onNodeWithText("Save my wish")
-                    .performScrollTo()
-                    .assertIsDisplayed()
-                    .performClick()
+                dismissKeyboard()
+                clickEnabled("Save my wish", scroll = true)
                 waitText("Quest updated")
                 dismissNotice()
                 assertEquals("A birthday beach day", birthdayWish)
