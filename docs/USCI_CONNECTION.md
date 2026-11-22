@@ -1,6 +1,6 @@
 # USCI connection investigation
 
-Checked November 16, 2026 UTC. No live academic sync has been established.
+Checked November 22, 2026. Authenticated browser retrieval verified. Background synchronization remains unverified.
 
 ## Verified public infrastructure
 
@@ -22,6 +22,10 @@ Checked November 16, 2026 UTC. No live academic sync has been established.
   session. This is a candidate, not confirmation that USCI enables student token
   creation, exposes academic records through bearer tokens, or grants external
   application registration. A 401 alone does not establish those capabilities.
+
+## Earlier checks (November 16)
+
+The session observation below predates the November 22 authenticated investigation.
 
 ## Avenues checked
 
@@ -62,14 +66,22 @@ command-line argument. Exit 2 means authorization is required; exit 1 means
 academic sync is still unverified. The check never reports a working academic
 connection from a login page or successful unrelated endpoint.
 
-## Next technical step
+## Authenticated portal findings (November 22)
 
-In an authorized school session, inspect the scopes/token options and observe
-the requests made by the student's own grade/progress screen. Confirm whether
-those requests accept an approved token and whether they leave school records
-unchanged. Then implement the academic response mapping and renewal strategy
-against the observed contract.
+The student dashboard links to Course Schedule at `/schedule`. Its visible summary contains satisfied and required credits, completion percentage, cumulative grade and GPA. The table contains versioned course codes, titles, grades, submission counts, completion percentages and four dates. Upcoming rows use dashes. My Courses opens the current course at `/courses/{id}`. Its Gradebook at `/courses/{id}/grades` lists activities, quizzes, points, weights and submission dates. Zero-weight practice can have a submission date while the schedule's graded submission count is still zero.
 
-Until that contract is known, preserve the existing pending-evidence import
-flow. Neither a successful authorization check nor imported metadata should
-automatically award academic credit or rewards.
+These are verified browser document paths. The connected browser exposed no request inspector. Academic XHR methods, response schemas, and bearer-token acceptance remain unknown. The student menu and profile showed no OAuth client or personal-token setup. No public student API documentation or scheduled report was found. A registered school client and a password-protected portal do not establish third-party authorization. No client, token or school communication was created.
+
+## Copy a school snapshot
+
+1. In USCI, open Course Schedule. Select and copy the table starting with the Course column headings and ending with the final course row.
+2. Sign in to the Diploma Quest web player and open the import screen. Paste under USCI course schedule and select Preview schedule.
+3. Check the course list and select Save this schedule. Repeat after studying whenever you want a refreshed snapshot. The save replaces the player's previous snapshot. Its date is the import time.
+
+The browser strips instructor names and normalizes the table before sending the reviewed fields to Diploma Quest. School credentials are unnecessary. The existing authenticated session protects the player-only write. The app retains the school's versioned course codes, including electives missing from the game curriculum. Zero and absent grades remain distinct. This snapshot is manually supplied information, stored separately from credits, evidence and rewards. The CSV and evidence workflows still serve manual review. The native apps have no schedule-paste screen.
+
+## Verification and remaining blockers
+
+The parser was exercised locally against the signed-in schedule's rendered table text. The test fixture in the repository is synthetic. A separate gradebook inspection confirmed that graded submission totals omit zero-weight practice. The importer covers course rows only. Program summary metrics and individual assignment rows are not imported. Copy behavior on a physical Android phone and production end-to-end import require separate verification.
+
+Hands-off sync still requires a school-approved read-only grant or recurring export, a documented or authorized academic data contract, and a successful retrieval using that grant. Continue using the manual snapshot until these exist.
