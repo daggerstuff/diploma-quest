@@ -42,7 +42,9 @@ internal class ArcadePresentation(
     private var started = 0L
     private var beforeCamp = camp
     val busy get() = pendingSpin || pendingDig != null
-    val activeRaid get() = raid?.settled == false
+    // A completed raid is over even before it is banked; blocking spins on it left the dock
+    // disabled forever once the final dig landed.
+    val activeRaid get() = raid?.settled == false && raid?.complete != true
 
     fun spin() {
         if (vm.error.isNotEmpty()) return
