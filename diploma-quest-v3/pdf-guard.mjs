@@ -236,7 +236,7 @@ function decodeParmsText(dict){
       const innerEnd=spanEnd(span,inner);
       return innerEnd<0?'indirect':span.slice(inner,innerEnd);
     }
-    const rest=span.slice(1,-1).replace(/%[^\n\r]*/g,'').replace(/\s+/g,'');
+    const rest=span.slice(1,-1).replace(/%[^\n\r]*/g,'').split('').filter(ch=>!isSpace(ch)).join('');
     return rest===''||rest==='null'?null:'indirect';
   }
   return span;

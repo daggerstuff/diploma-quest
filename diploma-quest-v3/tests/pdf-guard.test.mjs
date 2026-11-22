@@ -349,6 +349,9 @@ test('DecodeParms are read only from the DecodeParms value',()=>{
   assert.equal(pdfVerdict(pdf([catalog,pages,page,nulled])).reason,'active-content');
   const nulledArray=streamObject(4,'/Type /ObjStm /N 1 /First 0 /Filter /LZWDecode /DecodeParms [null]',payload2);
   assert.equal(pdfVerdict(pdf([catalog,pages,page,nulledArray])).reason,'active-content');
+  // NUL is PDF whitespace too; it must not keep a null entry from matching.
+  const nulByte=streamObject(4,'/Type /ObjStm /N 1 /First 0 /Filter /LZWDecode /DecodeParms [null\x00% << /Predictor 12 >>\n]',payload2);
+  assert.equal(pdfVerdict(pdf([catalog,pages,page,nulByte])).reason,'active-content');
   // A dictionary hidden inside a comment is not the parameter dict a viewer reads.
   const commented=streamObject(4,'/Type /ObjStm /N 1 /First 0 /Filter /LZWDecode /DecodeParms [% << /Predictor 12 /Columns 1 >>\nnull]',payload2);
   assert.equal(pdfVerdict(pdf([catalog,pages,page,commented])).reason,'active-content');
