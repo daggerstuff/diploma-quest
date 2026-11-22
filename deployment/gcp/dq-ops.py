@@ -27,6 +27,9 @@ GIT_SSH = ("ssh -i /opt/dq/secrets/dq-deploy.key -o IdentitiesOnly=yes "
 COMPOSE_FILE = "/opt/dq/app/repo/deployment/compose.yaml"
 # Compose project name is the directory, so the data volume is deployment_quest-data.
 VOLUME_NAME = "deployment_quest-data"
+# Public paths a deploy must serve after a reload; a broken Caddyfile passes the
+# container healthchecks, so the proxy is exercised through the production name.
+PUBLIC_PATHS = ("/api/bootstrap", "/", "/apk/diploma-quest-latest.apk")
 ENV_FILE = "/opt/dq/secrets/deployment.env"
 STATE_DIR = "/opt/dq/state"
 BACKUP_DIR = "/opt/dq/backups"
@@ -140,6 +143,7 @@ def restore_volume_owner():
     rc, _, err = run(["/bin/chown", "-R", "root:root", mountpoint], timeout=300)
     if rc != 0:
         die(7, "volume ownership repair failed", stderr=(err or "")[-300:])
+    return mountpoint
 
 
 def install_operator_helper(sha):
@@ -179,6 +183,30 @@ def install_operator_helper(sha):
         raise
 
 
+def public_probe(path, deadline):
+    """Request one public path through Caddy, retrying until the deadline.
+
+    Compose only proves the API container answers and Caddy runs, so a Caddyfile
+    change that breaks public routing passes that gate. The request goes through
+    Caddy on the production name and TLS, pinned to loopback so it tests the proxy
+    rather than DNS. The budget is rounded up so a reply inside the remaining
+    window is not cut off, and the pause never outlasts that window.
+    """
+    detail = ""
+    while True:
+        remaining = deadline - time.time()
+        if remaining <= 0:
+            return False, detail
+        budget = min(20, max(1, math.ceil(remaining)))
+        rc, o, err = sh("curl -fsS --max-time " + str(budget) +
+                        " --resolve quest.pixelthis.app:443:127.0.0.1 "
+                        "https://quest.pixelthis.app" + path, timeout=60)
+        if rc == 0:
+            return True, ""
+        detail = (err or "") + (o or "")
+        time.sleep(max(0.0, min(2.0, deadline - time.time())))
+
+
 def reload_runtime():
     """Make the running containers serve the checkout, then gate on their health.
 
@@ -209,20 +237,14 @@ def reload_runtime():
     # A recreated Caddy serves only once its certificates are loaded, so the probe is
     # retried: a single early attempt would fail a deploy that is merely still starting.
     deadline = time.time() + 90
-    while True:
-        remaining = deadline - time.time()
-        if remaining <= 0:
-            die(7, "public routing check failed after reload",
-                stderr=((err or "") + (o or ""))[-300:])
-        # Round the budget up: a probe cut to the floor of the remaining window can drop
-        # a reply that would have arrived inside it, and the pause must never outlast it.
-        budget = min(20, max(1, math.ceil(remaining)))
-        rc, o, err = sh("curl -fsS --max-time " + str(budget) +
-                        " --resolve quest.pixelthis.app:443:127.0.0.1 "
-                        "https://quest.pixelthis.app/api/bootstrap", timeout=60)
-        if rc == 0:
-            break
-        time.sleep(max(0.0, min(2.0, deadline - time.time())))
+    routes = {}
+    for path in PUBLIC_PATHS:
+        ok, detail = public_probe(path, deadline)
+        if not ok:
+            die(7, "public routing check failed after reload", path=path,
+                stderr=(detail or "")[-300:])
+        routes[path] = 200
+    return routes
 
 
 def do_deploy(sha):
@@ -257,7 +279,7 @@ def do_deploy(sha):
     checked_out = current_sha()
     if checked_out != sha:
         die(4, f"checkout is at {checked_out} after deploying {sha}", sha=sha)
-    restore_volume_owner()
+    volume_mount = restore_volume_owner()
     install_operator_helper(sha)
     b_rc, b_out, b_err = run([BACKUP_SCRIPT], timeout=300)
     if b_rc != 0:
@@ -269,10 +291,12 @@ def do_deploy(sha):
     rc, o, err = compose("up", "-d", timeout=420)
     if rc != 0:
         die(5, "compose up failed", stderr=((err or "") + (o or ""))[-800:])
-    reload_runtime()
+    routes = reload_runtime()
     stamp, history = write_stamp(sha)
     out({"op": "deploy", "deployed_sha": sha, "stamp": stamp,
-         "previous_deploy": history[0] if history else None})
+         "previous_deploy": history[0] if history else None,
+         "volume_mount": volume_mount, "volume_owner": "root:root",
+         "public_routes": routes})
 
 
 def do_recover():

@@ -360,3 +360,47 @@ def test_ensure_serving_refuses_a_checkout_that_moved(monkeypatch, tmp_path):
 
     assert failure.value.code == 4
     assert calls == []
+
+
+class _Clock:
+    def __init__(self, now=100.0):
+        self.now = now
+
+    def time(self):
+        return self.now
+
+    def sleep(self, seconds):
+        self.now += seconds
+
+
+def test_public_probe_retries_until_the_route_answers(monkeypatch):
+    probe = _module()["public_probe"]
+    clock = _Clock()
+    calls = []
+
+    def fake_sh(command, cwd=None, timeout=180):
+        calls.append(command)
+        return (0 if len(calls) > 1 else 7), "", "connection refused"
+
+    monkeypatch.setitem(probe.__globals__, "sh", fake_sh)
+    monkeypatch.setitem(probe.__globals__, "time", clock)
+
+    ok, detail = probe("/api/bootstrap", clock.time() + 30)
+
+    assert ok is True and detail == ""
+    assert len(calls) == 2
+    assert "https://quest.pixelthis.app/api/bootstrap" in calls[0]
+
+
+def test_public_probe_reports_the_last_error_at_the_deadline(monkeypatch):
+    probe = _module()["public_probe"]
+    clock = _Clock()
+
+    monkeypatch.setitem(probe.__globals__, "sh", lambda command, cwd=None, timeout=180: (7, "", "route broken"))
+    monkeypatch.setitem(probe.__globals__, "time", clock)
+
+    ok, detail = probe("/", clock.time() + 5)
+
+    assert ok is False
+    assert detail == "route broken"
+    assert clock.now >= 105
