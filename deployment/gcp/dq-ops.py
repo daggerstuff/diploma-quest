@@ -50,7 +50,7 @@ ARCHIVE_OK = re.compile(r"^/opt/dq/backups/dq-data-[0-9]{8}T[0-9]{6}Z\.tar\.gz$"
 # Bumped only when a deploy depends on a new helper capability. A host never installs a
 # helper below this version, so a rollback cannot leave a copy that cannot install the
 # next release or verify its public routes.
-HELPER_VERSION = 1
+HELPER_VERSION = 2
 
 
 def die(code, msg, **extra):

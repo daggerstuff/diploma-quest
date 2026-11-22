@@ -96,17 +96,17 @@ def _install_with(monkeypatch, tmp_path, content):
 
 
 def test_deploy_installs_the_helper_from_the_deployed_commit(monkeypatch, tmp_path):
-    install, target, _ = _install_with(monkeypatch, tmp_path, "HELPER_VERSION = 1\n# new helper\n")
+    install, target, _ = _install_with(monkeypatch, tmp_path, "HELPER_VERSION = 2\n# new helper\n")
 
     install("a" * 40)
 
-    assert target.read_text() == "HELPER_VERSION = 1\n# new helper\n"
+    assert target.read_text() == "HELPER_VERSION = 2\n# new helper\n"
     assert os.stat(target).st_mode & 0o777 == 0o644
     assert sorted(p.name for p in target.parent.iterdir()) == ["dq-ops.py"]
 
 
 def test_deploy_reads_the_helper_from_the_deployed_commit(monkeypatch, tmp_path):
-    install, _, calls = _install_with(monkeypatch, tmp_path, "HELPER_VERSION = 1\n# new helper\n")
+    install, _, calls = _install_with(monkeypatch, tmp_path, "HELPER_VERSION = 2\n# new helper\n")
 
     install("b" * 40)
 
@@ -117,8 +117,8 @@ def test_deploy_reads_the_helper_from_the_deployed_commit(monkeypatch, tmp_path)
 
 
 def test_deploy_keeps_the_helper_when_it_already_matches(monkeypatch, tmp_path):
-    install, target, _ = _install_with(monkeypatch, tmp_path, "HELPER_VERSION = 1\n# old helper\n")
-    target.write_text("HELPER_VERSION = 1\n# old helper\n")
+    install, target, _ = _install_with(monkeypatch, tmp_path, "HELPER_VERSION = 2\n# old helper\n")
+    target.write_text("HELPER_VERSION = 2\n# old helper\n")
     before = target.stat().st_mtime_ns
 
     install("a" * 40)
@@ -128,6 +128,15 @@ def test_deploy_keeps_the_helper_when_it_already_matches(monkeypatch, tmp_path):
 
 def test_deploy_keeps_a_newer_helper_than_the_target_declares(monkeypatch, tmp_path):
     install, target, _ = _install_with(monkeypatch, tmp_path, "# helper without a version\n")
+    before = target.stat().st_mtime_ns
+
+    assert install("a" * 40) is False
+    assert target.read_text() == "# old helper\n"
+    assert target.stat().st_mtime_ns == before
+
+
+def test_deploy_keeps_a_helper_that_predates_rejection_markers(monkeypatch, tmp_path):
+    install, target, _ = _install_with(monkeypatch, tmp_path, "HELPER_VERSION = 1\n# older helper\n")
     before = target.stat().st_mtime_ns
 
     assert install("a" * 40) is False
@@ -151,7 +160,7 @@ def test_deploy_aborts_when_the_helper_cannot_be_read(monkeypatch, tmp_path):
 
 
 def test_deploy_aborts_before_replacing_an_uncompilable_helper(monkeypatch, tmp_path):
-    install, target, _ = _install_with(monkeypatch, tmp_path, "HELPER_VERSION = 1\ndef broken(:\n")
+    install, target, _ = _install_with(monkeypatch, tmp_path, "HELPER_VERSION = 2\ndef broken(:\n")
 
     with pytest.raises(SystemExit) as failure:
         install("a" * 40)
@@ -572,14 +581,14 @@ def test_rollback_installs_the_helper_from_the_restored_release(monkeypatch, tmp
     globals_ = module["main"].__globals__
     target = tmp_path / "bin" / "dq-ops.py"
     target.parent.mkdir()
-    target.write_text("HELPER_VERSION = 1\n# current helper\n")
+    target.write_text("HELPER_VERSION = 2\n# current helper\n")
     restored_sha = "c" * 40
     retained_sha = "d" * 40
     # Each revision answers with its own helper body, so a rollback that read the
     # retained release instead of the restored one would install different bytes.
     helpers = {
-        restored_sha: "HELPER_VERSION = 1\n# restored helper\n",
-        retained_sha: "HELPER_VERSION = 1\n# retained helper\n",
+        restored_sha: "HELPER_VERSION = 2\n# restored helper\n",
+        retained_sha: "HELPER_VERSION = 2\n# retained helper\n",
     }
     deployed = {"sha": retained_sha}
     helper_revisions = []
