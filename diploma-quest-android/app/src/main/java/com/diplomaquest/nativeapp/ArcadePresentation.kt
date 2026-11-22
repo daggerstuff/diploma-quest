@@ -95,7 +95,14 @@ internal class ArcadePresentation(
         foreground: Boolean
     ) {
         android.util.Log.e("CASINO_REVEAL", "pending=" + pendingSpin + " null=" + (receipt == null) + " same=" + (receipt === previousSpin) + " phase=" + phase)
-        if (!pendingSpin || receipt == null || receipt === previousSpin) return
+        if (!pendingSpin || receipt === previousSpin) return
+        if (receipt == null) {
+            if (vm.working) return
+            readError = "Can't read this spin. Sync arcade before playing again."
+            pendingSpin = false
+            phase = ArcadePhase.READY
+            return
+        }
         android.util.Log.e("CASINO_REVEAL", "readable=" + (ArcadeTurn.from(receipt) != null) + " body=" + receipt.toString().take(240))
         val outcome = ArcadeTurn.from(receipt)
         if (outcome == null) {
@@ -178,7 +185,14 @@ internal class ArcadePresentation(
         calm: Boolean,
         foreground: Boolean
     ) {
-        if (pendingDig == null || receipt == null || receipt === previousDig) return
+        if (pendingDig == null || receipt === previousDig) return
+        if (receipt == null) {
+            if (vm.working) return
+            readError = "Can't read this dig. Sync arcade before playing again."
+            pendingDig = null
+            phase = ArcadePhase.READY
+            return
+        }
         if (!receipt.has("hole") || !receipt.has("loot")) {
             readError = "Can't read this dig. Sync arcade before playing again."
             pendingDig = null
