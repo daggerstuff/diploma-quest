@@ -60,7 +60,15 @@ jobs:
           set -euo pipefail
           if [ "$OP" = "deploy" ]; then
             sudo -n /usr/bin/python3 /opt/dq/bin/dq-ops.py deploy "$SHA" | tee /dev/stderr
-            sudo -n /usr/bin/python3 /opt/dq/bin/dq-ops.py restart | tee /dev/stderr
+            # deploy installs the helper from the deployed commit, and a host that is
+            # still serving an older release carries that release's helper. The
+            # fallback keeps the dispatch ending on a reloaded stack under a health gate
+            # instead of on the previous API process.
+            if ! sudo -n /usr/bin/python3 /opt/dq/bin/dq-ops.py ensure_serving "$SHA"; then
+              echo "::warning::installed helper predates ensure_serving; restarting and gating on health"
+              sudo -n /usr/bin/python3 /opt/dq/bin/dq-ops.py restart
+              sudo -n /usr/bin/python3 /opt/dq/bin/dq-ops.py health
+            fi
           else
             sudo -n /usr/bin/python3 /opt/dq/bin/dq-ops.py "$OP" | tee /dev/stderr
           fi

@@ -31,5 +31,12 @@ jobs:
             exit 1
           fi
           sudo -n /usr/bin/python3 /opt/dq/bin/dq-ops.py deploy "$REQUEST_SHA"
-          # Bind-mounted Node source changed: restart to load the new server routes.
-          sudo -n /usr/bin/python3 /opt/dq/bin/dq-ops.py restart
+          # deploy installs the helper from the released commit, and an older release can
+          # carry a helper that predates ensure_serving. The fallback still ends the run
+          # by reloading the checkout and gating on health, never by leaving the previous
+          # API process serving the old source.
+          if ! sudo -n /usr/bin/python3 /opt/dq/bin/dq-ops.py ensure_serving "$REQUEST_SHA"; then
+            echo "::warning::installed helper predates ensure_serving; restarting and gating on health"
+            sudo -n /usr/bin/python3 /opt/dq/bin/dq-ops.py restart
+            sudo -n /usr/bin/python3 /opt/dq/bin/dq-ops.py health
+          fi

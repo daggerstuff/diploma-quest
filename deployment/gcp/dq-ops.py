@@ -12,10 +12,12 @@ replace. The retired root refresh_apk helper selected debug artifacts and must
 never return.
 """
 import json
+import math
 import os
 import re
 import subprocess
 import sys
+import tempfile
 import time
 
 APP_DIR = "/opt/dq/app/repo"
@@ -23,6 +25,8 @@ GIT_SSH = ("ssh -i /opt/dq/secrets/dq-deploy.key -o IdentitiesOnly=yes "
            "-o UserKnownHostsFile=/opt/dq/secrets/deploy_known_hosts "
            "-o StrictHostKeyChecking=yes -o BatchMode=yes")
 COMPOSE_FILE = "/opt/dq/app/repo/deployment/compose.yaml"
+# Compose project name is the directory, so the data volume is deployment_quest-data.
+VOLUME_NAME = "deployment_quest-data"
 ENV_FILE = "/opt/dq/secrets/deployment.env"
 STATE_DIR = "/opt/dq/state"
 BACKUP_DIR = "/opt/dq/backups"
@@ -30,7 +34,7 @@ BACKUP_SCRIPT = "/opt/dq/bin/dq-backup.sh"
 VERIFY_SCRIPT = "/opt/dq/bin/verify-backup.py"
 TUNNEL_UNIT = "cloudflared-dq.service"
 OPS = {
-    "status", "diagnostics", "deploy", "restart", "health",
+    "status", "diagnostics", "deploy", "restart", "health", "ensure_serving",
     "rollback", "backup_check", "runner_check", "recover", "restore_check",
 }
 ALLOWED_SERVICES = {"api", "caddy"}
@@ -115,6 +119,112 @@ def write_stamp(sha):
     return stamp, history
 
 
+def restore_volume_owner():
+    """Keep quest-data owned by the API runtime user.
+
+    The API runs as root with cap_drop ALL, so it cannot override file ownership.
+    A volume that drifts to another uid turns the SQLite database read-only and the
+    recreated container fails its healthcheck while Caddy serves 502. Repair runs
+    before the pre-deploy backup because that backup checkpoints SQLite through the
+    running container and would fail on a read-only database.
+    """
+    rc, out_mp, err = run(["/usr/bin/docker", "volume", "inspect",
+                           VOLUME_NAME, "--format", "{{.Mountpoint}}"], timeout=60)
+    if rc != 0:
+        if "no such volume" in (err or "").lower():
+            return
+        die(6, "volume inspection failed", stderr=(err or "")[-300:])
+    mountpoint = out_mp.strip()
+    if not mountpoint:
+        die(6, "volume mountpoint unavailable")
+    rc, _, err = run(["/bin/chown", "-R", "root:root", mountpoint], timeout=300)
+    if rc != 0:
+        die(7, "volume ownership repair failed", stderr=(err or "")[-300:])
+
+
+def install_operator_helper(sha):
+    """Keep the installed helper in step with the deployed commit.
+
+    The release workflow runs /opt/dq/bin/dq-ops.py, which nothing refreshed, so a
+    fix merged into this file stayed inactive on the host. The bytes come from the
+    verified commit rather than the runner-writable working tree, are compile-checked,
+    and replace the target atomically so an interruption cannot leave a half helper.
+    The running process keeps its loaded code; the next invocation runs the new copy.
+    """
+    target = os.path.realpath(__file__)
+    rc, content, err = run(["/usr/bin/git", "-C", APP_DIR, "-c", "core.sshCommand=" + GIT_SSH,
+                            "show", sha + ":deployment/gcp/dq-ops.py"], timeout=60)
+    if rc != 0 or not content.strip():
+        die(10, "helper missing from the deployed commit", stderr=(err or "")[-300:])
+    try:
+        with open(target) as current:
+            if current.read() == content:
+                return
+    except OSError:
+        pass
+    handle, temp = tempfile.mkstemp(dir=os.path.dirname(target), prefix=".dq-ops-", suffix=".tmp")
+    try:
+        with os.fdopen(handle, "w") as staged:
+            staged.write(content)
+        os.chmod(temp, 0o644)
+        rc, _, err = run([sys.executable, "-c",
+                          "import sys;compile(open(sys.argv[1]).read(),sys.argv[1],'exec')",
+                          temp], timeout=60)
+        if rc != 0:
+            die(10, "staged helper does not compile", stderr=(err or "")[-300:])
+        os.replace(temp, target)
+    except BaseException:
+        if os.path.exists(temp):
+            os.unlink(temp)
+        raise
+
+
+def reload_runtime():
+    """Make the running containers serve the checkout, then gate on their health.
+
+    compose up leaves a running container alone while compose.yaml is unchanged, so
+    the API keeps the process it started with and a source-only deploy - or a rollback
+    to an older commit - would otherwise keep the previous code running. Caddy
+    bind-mounts the Caddyfile as a single file and the checkout replaces that file's
+    inode, so only a recreate remounts it; a restart keeps serving the old routes.
+    The health gate runs last so a reload that leaves the stack unhealthy fails here
+    instead of being stamped as a release.
+    """
+    rc, o, err = compose("restart", "api", timeout=180)
+    if rc != 0:
+        die(7, "restart of the api after the checkout failed",
+            stderr=((err or "") + (o or ""))[-400:])
+    rc, o, err = compose("up", "-d", "--force-recreate", "caddy", timeout=420)
+    if rc != 0:
+        die(7, "recreate of caddy after the checkout failed",
+            stderr=((err or "") + (o or ""))[-400:])
+    rc, o, err = compose("up", "-d", "--wait", "--wait-timeout", "180",
+                         timeout=420)
+    if rc != 0:
+        die(5, "compose up failed after reloading the checkout",
+            stderr=((err or "") + (o or ""))[-800:])
+    # Compose only proves the API container answers and Caddy runs. A Caddyfile change
+    # that breaks public routing passes that gate, so the request is made through Caddy
+    # on the production name and TLS, pinned to loopback so it cannot test DNS instead.
+    # A recreated Caddy serves only once its certificates are loaded, so the probe is
+    # retried: a single early attempt would fail a deploy that is merely still starting.
+    deadline = time.time() + 90
+    while True:
+        remaining = deadline - time.time()
+        if remaining <= 0:
+            die(7, "public routing check failed after reload",
+                stderr=((err or "") + (o or ""))[-300:])
+        # Round the budget up: a probe cut to the floor of the remaining window can drop
+        # a reply that would have arrived inside it, and the pause must never outlast it.
+        budget = min(20, max(1, math.ceil(remaining)))
+        rc, o, err = sh("curl -fsS --max-time " + str(budget) +
+                        " --resolve quest.pixelthis.app:443:127.0.0.1 "
+                        "https://quest.pixelthis.app/api/bootstrap", timeout=60)
+        if rc == 0:
+            break
+        time.sleep(max(0.0, min(2.0, deadline - time.time())))
+
+
 def do_deploy(sha):
     rc, _, err = run(["/usr/bin/git", "-C", APP_DIR, "-c", "core.sshCommand=" + GIT_SSH,
                       "fetch", "origin", "master"], timeout=120)
@@ -134,18 +244,32 @@ def do_deploy(sha):
     if rc != 0:
         die(4, "git clean of deployment/ failed", stderr=(err or "")[-300:])
     run(["/usr/bin/git", "-C", APP_DIR, "checkout", "--", "."], timeout=60)
-    rc, o, err = run(["/usr/bin/git", "-C", APP_DIR, "merge", "--ff-only", sha])
+    # Deploy names the commit that must run, and a rollback names an ancestor of it. A
+    # forward-only merge answers "Already up to date" for that ancestor and leaves the
+    # newer checkout in place, so the host would run one commit's files next to another
+    # commit's helper. Resetting to the requested commit makes deploy and rollback the
+    # same operation, and the assertion below refuses a checkout that did not move.
+    rc, _, err = run(["/usr/bin/git", "-C", APP_DIR, "reset", "--hard", sha],
+                     timeout=120)
     if rc != 0:
-        die(4, "ff-only merge failed; repository in unexpected state",
-            stderr=(err or "")[-400:])
+        die(4, "checkout of the requested commit failed; repository in unexpected "
+               "state", stderr=(err or "")[-400:])
+    checked_out = current_sha()
+    if checked_out != sha:
+        die(4, f"checkout is at {checked_out} after deploying {sha}", sha=sha)
+    restore_volume_owner()
+    install_operator_helper(sha)
     b_rc, b_out, b_err = run([BACKUP_SCRIPT], timeout=300)
     if b_rc != 0:
         die(8, "pre-deploy backup failed; deploy aborted",
             stderr=(b_err or b_out or "")[-300:])
-    rc, o, err = compose("up", "-d", "--wait", "--wait-timeout", "180",
-                         timeout=420)
+    # Recreate definitions without waiting: the health gate belongs after the reload,
+    # so a commit whose API cannot start fails there - and can still be rolled back -
+    # rather than blocking on an unhealthy container that is running old code.
+    rc, o, err = compose("up", "-d", timeout=420)
     if rc != 0:
         die(5, "compose up failed", stderr=((err or "") + (o or ""))[-800:])
+    reload_runtime()
     stamp, history = write_stamp(sha)
     out({"op": "deploy", "deployed_sha": sha, "stamp": stamp,
          "previous_deploy": history[0] if history else None})
@@ -259,12 +383,20 @@ def main():
         })
 
     elif op == "health":
-        rc, o, e = run(["/usr/bin/docker", "exec", "deployment-api-1",
-                        "node", "-e",
-                        ("fetch('http://127.0.0.1:3000/api/bootstrap')"
-                        ".then(r=>{if(!r.ok)throw new Error('HTTP '+r.status);return r.text()}).then(t=>console.log(t))"
-                        ".catch(err=>{console.error(err.message);process.exit(1)})")],
-                       timeout=60)
+        # A restart answers before the API finishes booting, and workflows on hosts with
+        # an older helper call this immediately afterwards. Retry briefly so a healthy
+        # release is not reported as a failure.
+        deadline = time.time() + 90
+        while True:
+            rc, o, e = run(["/usr/bin/docker", "exec", "deployment-api-1",
+                            "node", "-e",
+                            ("fetch('http://127.0.0.1:3000/api/bootstrap')"
+                            ".then(r=>{if(!r.ok)throw new Error('HTTP '+r.status);return r.text()}).then(t=>console.log(t))"
+                            ".catch(err=>{console.error(err.message);process.exit(1)})")],
+                           timeout=60)
+            if rc == 0 or time.time() >= deadline:
+                break
+            time.sleep(2)
         body = None
         try:
             body = json.loads(o)
@@ -327,12 +459,39 @@ def main():
             die(2, "deploy requires a full 40-hex commit SHA argument")
         do_deploy(args[1])
 
+    elif op == "ensure_serving":
+        # Releases run through the installed helper, which an older deployed commit can
+        # still be. Repeating the reload after the deploy keeps that case correct: the
+        # second call runs the helper the deploy just installed.
+        sha = args[1] if len(args) > 1 else current_sha()
+        if not sha or not SHA_OK.match(sha):
+            die(2, "ensure_serving requires a full 40-hex commit SHA or a checkout")
+        head = current_sha()
+        if head != sha:
+            die(4, f"checkout is at {head} instead of {sha}", sha=sha)
+        served = deployed_stamp()
+        if served.get("sha") == sha:
+            out({"op": op, "sha": sha, "reloaded": False,
+                 "deployed_at": served.get("at")})
+        reload_runtime()
+        stamp, _ = write_stamp(sha)
+        out({"op": op, "sha": sha, "reloaded": True, "stamp": stamp})
+
     elif op == "rollback":
-        history = load_json(os.path.join(STATE_DIR, "deploy_history.json"), [])
-        prev = history[0]["sha"] if history else None
+        # The stamp names the release that last served, and a deploy that failed its
+        # health gate leaves the failed commit checked out with the stamp untouched.
+        # Rolling back therefore means returning to the stamped release whenever the
+        # checkout has moved off it; history answers only once the checkout is already
+        # the stamped one, where it holds the releases before it.
+        released = deployed_stamp().get("sha")
+        head = current_sha()
+        if released and head and released != head:
+            prev = released
+        else:
+            history = load_json(os.path.join(STATE_DIR, "deploy_history.json"), [])
+            prev = history[0]["sha"] if history else None
         if not prev:
-            die(6, "no previous deploy recorded to roll back to",
-                current=deployed_stamp().get("sha"))
+            die(6, "no previous deploy recorded to roll back to", current=released)
         do_deploy(prev)
 
     elif op == "recover":
