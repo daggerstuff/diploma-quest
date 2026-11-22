@@ -220,6 +220,19 @@ def do_deploy(sha):
                          timeout=420)
     if rc != 0:
         die(5, "compose up failed", stderr=((err or "") + (o or ""))[-800:])
+    # compose up leaves a running container alone while compose.yaml is unchanged, so
+    # the API keeps the process it started with. Restarting it here is what makes a
+    # source-only deploy - and a rollback to an older commit - actually serve the
+    # checkout, instead of stamping success while the previous code keeps running.
+    rc, o, err = compose("restart", "api", timeout=180)
+    if rc != 0:
+        die(7, "restart of the api after the checkout failed",
+            stderr=((err or "") + (o or ""))[-400:])
+    rc, o, err = compose("up", "-d", "--wait", "--wait-timeout", "180",
+                         timeout=420)
+    if rc != 0:
+        die(5, "compose up failed after the api restart",
+            stderr=((err or "") + (o or ""))[-800:])
     stamp, history = write_stamp(sha)
     out({"op": "deploy", "deployed_sha": sha, "stamp": stamp,
          "previous_deploy": history[0] if history else None})

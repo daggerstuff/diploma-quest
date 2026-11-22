@@ -1,6 +1,8 @@
+import json
 import os
 import runpy
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -147,3 +149,96 @@ def test_deploy_aborts_before_replacing_an_uncompilable_helper(monkeypatch, tmp_
     assert failure.value.code == 10
     assert target.read_text() == "# old helper\n"
     assert sorted(p.name for p in target.parent.iterdir()) == ["dq-ops.py"]
+
+def _patched(monkeypatch, tmp_path, fail_restart=False):
+    module = _module()
+    module_globals = module["main"].__globals__
+    deployed = {"sha": "c" * 40}
+    calls = []
+
+    def host_run(command, cwd=None, timeout=180):
+        calls.append(command)
+        if fail_restart and "restart" in command:
+            return 1, "", "Error: api did not restart"
+        if "reset" in command and "--hard" in command:
+            deployed["sha"] = command[-1]
+            return 0, "", ""
+        if command[1:2] == ["-C"]:
+            return 0, deployed["sha"] + "\n", ""
+        return 0, "", ""
+
+    monkeypatch.setitem(module_globals, "run", host_run)
+    monkeypatch.setitem(module_globals, "restore_volume_owner", lambda: None)
+    monkeypatch.setitem(module_globals, "install_operator_helper", lambda deployed_sha: None)
+    monkeypatch.setitem(module_globals, "BACKUP_SCRIPT", "/bin/true")
+    monkeypatch.setitem(module_globals, "STATE_DIR", str(tmp_path / "state"))
+    return module, deployed["sha"], calls
+
+
+def _compose_calls(calls, verb):
+    return [i for i, call in enumerate(calls)
+            if call[:2] == ["/usr/bin/docker", "compose"] and verb in call]
+
+
+def _stamp(tmp_path):
+    return json.loads((tmp_path / "state" / "deployed.json").read_text())
+
+
+def test_deploy_restarts_the_api_between_compose_up_and_the_stamp(monkeypatch, tmp_path):
+    module, sha, calls = _patched(monkeypatch, tmp_path)
+
+    with pytest.raises(SystemExit) as finished:
+        module["do_deploy"](sha)
+
+    assert finished.value.code == 0
+    restarts = _compose_calls(calls, "restart")
+    assert len(restarts) == 1, calls
+    assert calls[restarts[0]][-1] == "api"
+    ups = _compose_calls(calls, "up")
+    assert ups and ups[0] < restarts[0] < ups[-1]
+    assert _stamp(tmp_path)["sha"] == sha
+
+
+def test_deploy_aborts_without_stamping_when_the_api_cannot_restart(monkeypatch, tmp_path):
+    module, sha, _ = _patched(monkeypatch, tmp_path, fail_restart=True)
+
+    with pytest.raises(SystemExit) as failure:
+        module["do_deploy"](sha)
+
+    assert failure.value.code == 7
+    assert not (tmp_path / "state" / "deployed.json").exists()
+
+
+def _recorded_history(tmp_path, previous):
+    state = tmp_path / "state"
+    state.mkdir(parents=True)
+    (state / "deployed.json").write_text(json.dumps({"sha": "f" * 40, "at": "2026-11-22T00:00:00Z"}))
+    (state / "deploy_history.json").write_text(json.dumps([{"sha": previous, "at": None}]))
+    return previous
+
+
+def test_rollback_restarts_the_api_after_moving_the_checkout_back(monkeypatch, tmp_path):
+    module, _, calls = _patched(monkeypatch, tmp_path)
+    previous = _recorded_history(tmp_path, "d" * 40)
+    monkeypatch.setattr(sys, "argv", ["dq-ops.py", "rollback"])
+
+    with pytest.raises(SystemExit) as finished:
+        module["main"]()
+
+    assert finished.value.code == 0
+    restarts = _compose_calls(calls, "restart")
+    assert len(restarts) == 1, calls
+    assert calls[restarts[0]][-1] == "api"
+    assert _stamp(tmp_path)["sha"] == previous
+
+
+def test_rollback_aborts_without_stamping_when_the_api_cannot_restart(monkeypatch, tmp_path):
+    module, _, _ = _patched(monkeypatch, tmp_path, fail_restart=True)
+    previous = _recorded_history(tmp_path, "e" * 40)
+    monkeypatch.setattr(sys, "argv", ["dq-ops.py", "rollback"])
+
+    with pytest.raises(SystemExit) as finished:
+        module["main"]()
+
+    assert finished.value.code == 7
+    assert json.loads((tmp_path / "state" / "deployed.json").read_text())["sha"] == "f" * 40
