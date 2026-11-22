@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import net from 'node:net';
+import zlib from 'node:zlib';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -19,12 +20,63 @@ function freePort() {
   });
 }
 
+function crc32(buf) {
+  let crc = 0 ^ (-1);
+  for (let i = 0; i < buf.length; i++) {
+    crc = (crc >>> 8) ^ table[(crc ^ buf[i]) & 0xFF];
+  }
+  return (crc ^ (-1)) >>> 0;
+}
+const table = new Uint32Array(256);
+for (let i = 0; i < 256; i++) {
+  let c = i;
+  for (let j = 0; j < 8; j++) {
+    c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+  }
+  table[i] = c;
+}
+
+function makeChunk(type, data) {
+  const len = Buffer.alloc(4);
+  len.writeUInt32BE(data.length, 0);
+  const typeBuf = Buffer.from(type, 'ascii');
+  const body = Buffer.concat([typeBuf, data]);
+  const crc = Buffer.alloc(4);
+  crc.writeUInt32BE(crc32(body), 0);
+  return Buffer.concat([len, body, crc]);
+}
+
+function makePng(sizeBytes) {
+  const sig = Buffer.from('89504e470d0a1a0a', 'hex');
+  const ihdrData = Buffer.alloc(13);
+  ihdrData.writeUInt32BE(1, 0);
+  ihdrData.writeUInt32BE(1, 4);
+  ihdrData[8] = 8;
+  ihdrData[9] = 6;
+  ihdrData[10] = 0;
+  ihdrData[11] = 0;
+  ihdrData[12] = 0;
+  const ihdr = makeChunk('IHDR', ihdrData);
+
+  const padLen = Math.max(0, sizeBytes - 100);
+  const textData = Buffer.concat([Buffer.from('Comment\0', 'ascii'), Buffer.alloc(padLen, 65)]);
+  const textChunk = makeChunk('tEXt', textData);
+
+  const rawData = Buffer.from([0, 255, 0, 0, 255]);
+  const idatData = zlib.deflateSync(rawData);
+  const idat = makeChunk('IDAT', idatData);
+
+  const iend = makeChunk('IEND', Buffer.alloc(0));
+
+  return Buffer.concat([sig, ihdr, textChunk, idat, iend]);
+}
+
 test('USCI schedule API verification: proof metrics, RBAC, admin review, and idempotency', async t => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'dq-schedule-api-'));
   const port = await freePort();
   const child = spawn(process.execPath, ['server.mjs'], {
     cwd: ROOT,
-    env: {...process.env, PORT: String(port), DQ_DATA_DIR: tmp},
+    env: {...process.env, PORT: String(port), DQ_DATA_DIR: tmp, DQ_TEST: '0', DQ_EVIDENCE_QUOTA_BYTES: '250000'},
     stdio: 'pipe',
   });
   t.after(() => {
@@ -209,4 +261,118 @@ test('USCI schedule API verification: proof metrics, RBAC, admin review, and ide
   // Latest verified is now null since snap2 was flagged and snap1 was unverified
   assert.equal(stateAfterFlag.verifiedSchoolSnapshot, null);
   assert.equal(stateAfterFlag.verifiedProgress, null);
+
+  // 8. Download proof file endpoint verification (/api/import/schedule/:id/file)
+  const playerDownload = await req('GET', `import/schedule/${snap2Id}/file`, undefined, 'player');
+  assert.equal(playerDownload.status, 403, 'Player cannot download schedule proof file');
+
+  const masterDownload = await fetch(`${base}/api/import/schedule/${snap2Id}/file`, {
+    headers: {Cookie: cookies.master},
+  });
+  assert.equal(masterDownload.status, 200, 'Master can download schedule proof file');
+  assert.equal(masterDownload.headers.get('content-type'), 'image/png');
+  assert.ok(masterDownload.headers.get('content-disposition')?.includes('schedule-proof.png'));
+  const downloadedBytes = Buffer.from(await masterDownload.arrayBuffer());
+  assert.equal(downloadedBytes.toString('base64'), pngBase64);
+
+  // 9. Uploading evidence larger than 120KB succeeds (tests raised body limit of 8,000,000)
+  const largePng = makePng(150000);
+  const largePngBase64 = largePng.toString('base64');
+  assert.ok(largePngBase64.length > 120000, 'Base64 payload exceeds old 120KB body cap');
+
+  // Modify active course submitted count to create a distinct schedule
+  const activeCourseMod = {...activeRow, submitted: 1, percent: 12.5};
+  const coursesStep2 = courses.map(c => c.code === 'SS001-1' ? {...c, submitted: 1, percent: 12.5} : c);
+
+  const previewLarge = await req('POST', 'import/schedule/preview', {
+    courses: coursesStep2,
+    summary: courses.summary,
+    file: largePngBase64,
+  }, 'player');
+  assert.equal(previewLarge.status, 200, 'Preview accepts >120KB payload');
+  assert.equal(previewLarge.body.verification_status, 'evidence_attached');
+
+  const evidenceDir = path.join(tmp, 'evidence');
+  const filesBeforeSave = fs.readdirSync(evidenceDir).length;
+
+  const saveLarge = await req('POST', 'import/schedule', {
+    courses: coursesStep2,
+    summary: courses.summary,
+    file: largePngBase64,
+  }, 'player');
+  assert.equal(saveLarge.status, 200, 'Save accepts >120KB payload');
+  assert.equal(saveLarge.body.verification_status, 'evidence_attached');
+  const snap3Id = saveLarge.body.id;
+  assert.equal(fs.readdirSync(evidenceDir).length, filesBeforeSave + 1);
+
+  // 10. Repeat save does not leave orphaned files on disk
+  const filesBeforeRepeat = fs.readdirSync(evidenceDir).length;
+  const saveLargeRepeat = await req('POST', 'import/schedule', {
+    courses: coursesStep2,
+    summary: courses.summary,
+    file: largePngBase64,
+  }, 'player');
+  assert.equal(saveLargeRepeat.status, 200);
+  assert.equal(saveLargeRepeat.body.idempotent, true);
+  assert.equal(saveLargeRepeat.body.id, snap3Id);
+  assert.equal(fs.readdirSync(evidenceDir).length, filesBeforeRepeat, 'No orphaned file left on identical repeat save');
+
+  // 11. Storage quota enforcement (DQ_EVIDENCE_QUOTA_BYTES = 250000)
+  // Currently used: ~150KB. Attempting another ~150KB upload will exceed 250KB quota.
+  const coursesStep3 = coursesStep2.map(c => c.code === 'SS001-1' ? {...c, submitted: 2, percent: 25.0} : c);
+  const secondLargePng = makePng(150001);
+  const secondLargePngBase64 = secondLargePng.toString('base64');
+
+  const previewQuotaFail = await req('POST', 'import/schedule/preview', {
+    courses: coursesStep3,
+    summary: courses.summary,
+    file: secondLargePngBase64,
+  }, 'player');
+  assert.equal(previewQuotaFail.status, 409, 'Preview enforces storage quota');
+  assert.ok(previewQuotaFail.body.error?.includes('Evidence storage is full'));
+
+  const saveQuotaFail = await req('POST', 'import/schedule', {
+    courses: coursesStep3,
+    summary: courses.summary,
+    file: secondLargePngBase64,
+  }, 'player');
+  assert.equal(saveQuotaFail.status, 409, 'Save enforces storage quota');
+  assert.ok(saveQuotaFail.body.error?.includes('Evidence storage is full'));
+
+  // 12. Security: Player cannot spoof evidence_hash without file upload
+  const coursesStep4 = coursesStep2.map(c => c.code === 'SS001-1' ? {...c, submitted: 3, percent: 37.5} : c);
+  const fakeHashSave = await req('POST', 'import/schedule', {
+    courses: coursesStep4,
+    summary: courses.summary,
+    evidence_hash: 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855',
+  }, 'player');
+  assert.equal(fakeHashSave.status, 200);
+  assert.equal(fakeHashSave.body.verification_status, 'unverified_paste', 'Spoofed hash must not grant evidence_attached');
+  const snap4State = (await req('GET', 'state', undefined, 'player')).body;
+  assert.equal(snap4State.schoolSnapshot.evidence_hash, null, 'Client-supplied hash must not be stored without file');
+
+  // 13. Idempotency distinguishes presence and updates of summary header
+  const rawCourses = courses.map(c => ({...c}));
+  const saveNoSummary = await req('POST', 'import/schedule', {
+    courses: rawCourses,
+  }, 'player');
+  assert.equal(saveNoSummary.status, 200);
+  const noSummaryId = saveNoSummary.body.id;
+
+  // Re-saving with summary creates a new snapshot because summary was added
+  const saveWithSummary = await req('POST', 'import/schedule', {
+    courses: rawCourses,
+    summary: {earnedCredits: 2.5, totalCredits: 24, percentComplete: 10, cumulativeGrade: 89, gpa: 3.4},
+  }, 'player');
+  assert.equal(saveWithSummary.status, 200);
+  assert.notEqual(saveWithSummary.body.id, noSummaryId, 'Adding summary creates a new snapshot');
+
+  // Re-saving with same summary is idempotent
+  const saveWithSameSummary = await req('POST', 'import/schedule', {
+    courses: rawCourses,
+    summary: {earnedCredits: 2.5, totalCredits: 24, percentComplete: 10, cumulativeGrade: 89, gpa: 3.4},
+  }, 'player');
+  assert.equal(saveWithSameSummary.status, 200);
+  assert.equal(saveWithSameSummary.body.idempotent, true);
+  assert.equal(saveWithSameSummary.body.id, saveWithSummary.body.id);
 });

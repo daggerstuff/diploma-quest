@@ -32,6 +32,7 @@ CREATE TABLE IF NOT EXISTS evidence(id TEXT PRIMARY KEY,player_id TEXT NOT NULL 
 -- Sizes live in their own table so a code-only rollback still sees the original 12-column
 -- evidence table and its column-less INSERT keeps working against the upgraded database.
 CREATE TABLE IF NOT EXISTS evidence_bytes(evidence_id TEXT PRIMARY KEY REFERENCES evidence(id),player_id TEXT NOT NULL REFERENCES players(id),bytes INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS school_snapshot_bytes(snapshot_id TEXT PRIMARY KEY REFERENCES school_snapshots(id),player_id TEXT NOT NULL REFERENCES players(id),bytes INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS official(player_id TEXT NOT NULL REFERENCES players(id),course_id TEXT NOT NULL,evidence_id TEXT NOT NULL REFERENCES evidence(id),reviewed_at TEXT NOT NULL,PRIMARY KEY(player_id,course_id));
 CREATE TABLE IF NOT EXISTS claims(id TEXT PRIMARY KEY,player_id TEXT NOT NULL REFERENCES players(id),reward_id TEXT NOT NULL,coins INTEGER NOT NULL,amount_cents INTEGER NOT NULL,fulfilled INTEGER NOT NULL DEFAULT 0,created TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS milestone_claims(player_id TEXT NOT NULL REFERENCES players(id),milestone_id TEXT NOT NULL,PRIMARY KEY(player_id,milestone_id));
@@ -95,6 +96,10 @@ for(const [name,ddl] of [['raid_trap','INTEGER NOT NULL DEFAULT -1'],['raid_id',
 for(const row of db.prepare('SELECT e.id,e.player_id,e.filename FROM evidence e LEFT JOIN evidence_bytes b ON b.evidence_id=e.id WHERE b.evidence_id IS NULL AND e.filename IS NOT NULL').all()){
   let size=null;try{size=fs.statSync(path.join(DIR,'evidence',path.basename(row.filename))).size}catch{}
   if(size!=null)db.prepare('INSERT OR IGNORE INTO evidence_bytes VALUES(?,?,?)').run(row.id,row.player_id,size);
+}
+for(const row of db.prepare('SELECT s.id,s.player_id,s.evidence_ref FROM school_snapshots s LEFT JOIN school_snapshot_bytes b ON b.snapshot_id=s.id WHERE b.snapshot_id IS NULL AND s.evidence_ref IS NOT NULL').all()){
+  let size=null;try{size=fs.statSync(path.join(DIR,'evidence',path.basename(row.evidence_ref))).size}catch{}
+  if(size!=null)db.prepare('INSERT OR IGNORE INTO school_snapshot_bytes VALUES(?,?,?)').run(row.id,row.player_id,size);
 }
 const snapshotCols=db.prepare('PRAGMA table_info(school_snapshots)').all();
 if(snapshotCols.length>0){
@@ -573,8 +578,13 @@ function parseCSV(data){if(typeof data!=='string'||data.length>120000)throw err(
 function checkEvidence(input){const course=courseMap.get(input.course_id);if(!course)throw err(400,'Unknown course');if(!['completed','in_progress'].includes(input.status))throw err(400,'Invalid status');const grade=typeof input.grade==='string'?input.grade.slice(0,60):'';const source=['portal_export','portal_screenshot','manual'].includes(input.source)?input.source:'manual';return {course,grade,source}}
 const EVIDENCE_QUOTA_BYTES=(()=>{const n=Number(process.env.DQ_EVIDENCE_QUOTA_BYTES);return Number.isInteger(n)&&n>0?n:100*1024*1024})();
 const evidenceSize=n=>n>=1048576?(n/1048576).toFixed(0)+' MB':Math.ceil(n/1024)+' KB';
+function totalEvidenceBytes(pid){
+  const eb=one('SELECT COALESCE(SUM(bytes),0) b FROM evidence_bytes WHERE player_id=?',pid).b;
+  const sb=one('SELECT COALESCE(SUM(bytes),0) b FROM school_snapshot_bytes WHERE player_id=?',pid).b;
+  return eb+sb;
+}
 function saveEvidence(pid,input){const {course,grade,source}=checkEvidence(input);let filename=null,sha=null,bytes=null,ext=null;
-if(input.file){if(typeof input.file!=='string'||input.file.length>7000000)throw err(413,'Evidence too large');bytes=Buffer.from(input.file,'base64');if(bytes.length>5*1024*1024||bytes.length<8)throw err(400,'Evidence must be 8 bytes to 5MB');const pdf=bytes.subarray(0,5).toString()==='%PDF-',png=bytes.subarray(0,8).equals(Buffer.from('89504e470d0a1a0a','hex')),jpg=bytes[0]===255&&bytes[1]===216&&bytes[2]===255;if(!pdf&&!png&&!jpg)throw err(400,'Only PDF, PNG, or JPEG evidence accepted');if(pdf){const verdict=pdfVerdict(bytes);if(!verdict.ok){console.log(JSON.stringify({event:'evidence_pdf_rejected',reason:verdict.reason,detail:verdict.detail,bytes:bytes.length}));if(verdict.reason==='damaged')throw err(400,'PDF is damaged');if(verdict.reason==='too-complex')throw err(400,'PDF is too complex to verify');throw err(400,'PDF contains active content; export it without JavaScript, launch actions, embedded files or additional actions')}}const used=one('SELECT COALESCE(SUM(bytes),0) b FROM evidence_bytes WHERE player_id=?',pid).b;if(used+bytes.length>EVIDENCE_QUOTA_BYTES)throw err(409,`Evidence storage is full (${evidenceSize(used)} of ${evidenceSize(EVIDENCE_QUOTA_BYTES)} used)`);ext=pdf?'.pdf':png?'.png':'.jpg';sha=hash(bytes);filename=uid()+ext}
+if(input.file){if(typeof input.file!=='string'||input.file.length>7000000)throw err(413,'Evidence too large');bytes=Buffer.from(input.file,'base64');if(bytes.length>5*1024*1024||bytes.length<8)throw err(400,'Evidence must be 8 bytes to 5MB');const pdf=bytes.subarray(0,5).toString()==='%PDF-',png=bytes.subarray(0,8).equals(Buffer.from('89504e470d0a1a0a','hex')),jpg=bytes[0]===255&&bytes[1]===216&&bytes[2]===255;if(!pdf&&!png&&!jpg)throw err(400,'Only PDF, PNG, or JPEG evidence accepted');if(pdf){const verdict=pdfVerdict(bytes);if(!verdict.ok){console.log(JSON.stringify({event:'evidence_pdf_rejected',reason:verdict.reason,detail:verdict.detail,bytes:bytes.length}));if(verdict.reason==='damaged')throw err(400,'PDF is damaged');if(verdict.reason==='too-complex')throw err(400,'PDF is too complex to verify');throw err(400,'PDF contains active content; export it without JavaScript, launch actions, embedded files or additional actions')}}const used=totalEvidenceBytes(pid);if(used+bytes.length>EVIDENCE_QUOTA_BYTES)throw err(409,`Evidence storage is full (${evidenceSize(used)} of ${evidenceSize(EVIDENCE_QUOTA_BYTES)} used)`);ext=pdf?'.pdf':png?'.png':'.jpg';sha=hash(bytes);filename=uid()+ext}
 const id=uid(),target=bytes?path.join(DIR,'evidence',filename):null;
 if(target)fs.writeFileSync(target,bytes,{flag:'wx',mode:0o600});
 try{
@@ -682,13 +692,13 @@ if(req.method==='POST'&&pathname==='/api/high-roller/spin'){if(u.role!=='player'
 if(req.method==='POST'&&pathname==='/api/redeem'){if(u.role!=='player')throw err(403,'Player only');const p=requirePlayer(u),b=await body(req),r=rewards.find(r=>r.id===b.id);if(!r)throw err(400,'Unknown reward');return tx(()=>{if(account(p.id).studyCoins<r.coins)throw err(409,'Insufficient study coins — arcade coins are play money');run('INSERT INTO claims VALUES(?,?,?,?,?,?,?)',uid(),p.id,r.id,r.coins,r.coins*25,0,now());ledger(p.id,'redeem',-r.coins,0,r.name);json(res,201,{ok:true})})}
 if(req.method==='POST'&&pathname==='/api/import/schedule'){
   if(u.role!=='player')throw err(403,'Sign in as the player to save a schedule.');
-  const p=requirePlayer(u), input=await body(req,120000);
+  const p=requirePlayer(u), input=await body(req,8000000);
   let courses;
   try { courses=validateSchedule(input.courses) } catch { throw err(400,'Invalid school schedule.') }
-  let evidence_hash=null, evidence_ref=null;
+  let evidence_hash=null, bytes=null, ext=null;
   if(input.file){
     if(typeof input.file!=='string'||input.file.length>7000000)throw err(413,'Evidence too large');
-    const bytes=Buffer.from(input.file,'base64');
+    bytes=Buffer.from(input.file,'base64');
     if(bytes.length>5*1024*1024||bytes.length<8)throw err(400,'Evidence must be 8 bytes to 5MB');
     const pdf=bytes.subarray(0,5).toString()==='%PDF-',
           png=bytes.subarray(0,8).equals(Buffer.from('89504e470d0a1a0a','hex')),
@@ -699,16 +709,11 @@ if(req.method==='POST'&&pathname==='/api/import/schedule'){
       if(!verdict.ok){
         if(verdict.reason==='damaged')throw err(400,'PDF is damaged');
         if(verdict.reason==='too-complex')throw err(400,'PDF is too complex to verify');
-        throw err(400,'PDF contains active content');
+        throw err(400,'PDF contains active content; export it without JavaScript, launch actions, embedded files or additional actions');
       }
     }
-    const ext=pdf?'.pdf':png?'.png':'.jpg';
+    ext=pdf?'.pdf':png?'.png':'.jpg';
     evidence_hash=hash(bytes);
-    evidence_ref=uid()+ext;
-    fs.writeFileSync(path.join(DIR,'evidence',evidence_ref),bytes,{flag:'wx',mode:0o600});
-  }else if(input.evidence_hash){
-    evidence_hash=String(input.evidence_hash);
-    evidence_ref=input.evidence_ref?String(input.evidence_ref):null;
   }
   const prevRow=one('SELECT * FROM school_snapshots WHERE player_id=? ORDER BY saved DESC, id DESC LIMIT 1',p.id);
   const prevCourses=prevRow?JSON.parse(prevRow.courses):null;
@@ -720,41 +725,68 @@ if(req.method==='POST'&&pathname==='/api/import/schedule'){
     evidenceHash:evidence_hash,
     priorSnapshots
   });
-  if(prevRow&&prevRow.courses===JSON.stringify(courses)&&(prevRow.evidence_hash||null)===(evidence_hash||null)){
-    return json(res,200,{count:courses.length,id:prevRow.id,verification_status:prevRow.verification_status,proof_score:prevRow.proof_score,integrity_checks:JSON.parse(prevRow.integrity_checks||'{}'),idempotent:true});
+  const prevChecks=prevRow?JSON.parse(prevRow.integrity_checks||'{}'):null;
+  const prevSummary=prevChecks?.portal_summary||null;
+  const currentSummary=input.summary||courses.summary||null;
+  const summaryMatches=JSON.stringify(prevSummary)===JSON.stringify(currentSummary);
+  if(prevRow&&prevRow.courses===JSON.stringify(courses)&&(prevRow.evidence_hash||null)===(evidence_hash||null)&&summaryMatches){
+    return json(res,200,{count:courses.length,id:prevRow.id,verification_status:prevRow.verification_status,proof_score:prevRow.proof_score,integrity_checks:prevChecks||{},idempotent:true});
+  }
+  if(bytes){
+    const used=totalEvidenceBytes(p.id);
+    if(used+bytes.length>EVIDENCE_QUOTA_BYTES)throw err(409,`Evidence storage is full (${evidenceSize(used)} of ${evidenceSize(EVIDENCE_QUOTA_BYTES)} used)`);
   }
   const snapshotId=uid();
   const savedTime=now();
-  run(`INSERT INTO school_snapshots(
-    id, player_id, courses, saved, verification_status, proof_score,
-    integrity_checks, evidence_hash, evidence_ref, verified_by, verified_at, review_notes
-  ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`,
-    snapshotId,p.id,JSON.stringify(courses),savedTime,
-    check.verification_status,check.proof_score,
-    JSON.stringify(check.integrity_checks),
-    evidence_hash,evidence_ref,
-    null,null,null
-  );
+  const evidence_ref=bytes?uid()+ext:null;
+  const target=bytes?path.join(DIR,'evidence',evidence_ref):null;
+  if(target)fs.writeFileSync(target,bytes,{flag:'wx',mode:0o600});
+  try{
+    tx(()=>{
+      run(`INSERT INTO school_snapshots(
+        id, player_id, courses, saved, verification_status, proof_score,
+        integrity_checks, evidence_hash, evidence_ref, verified_by, verified_at, review_notes
+      ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`,
+        snapshotId,p.id,JSON.stringify(courses),savedTime,
+        check.verification_status,check.proof_score,
+        JSON.stringify(check.integrity_checks),
+        evidence_hash,evidence_ref,
+        null,null,null
+      );
+      if(bytes)run('INSERT INTO school_snapshot_bytes VALUES(?,?,?)',snapshotId,p.id,bytes.length);
+    });
+  }catch(e){
+    if(target)try{fs.unlinkSync(target)}catch{}
+    throw e;
+  }
   return json(res,200,{count:courses.length,id:snapshotId,verification_status:check.verification_status,proof_score:check.proof_score,integrity_checks:check.integrity_checks,summary:check.summary});
 }
 if(req.method==='POST'&&pathname==='/api/import/schedule/preview'){
   if(u.role!=='player')throw err(403,'Sign in as the player to preview a schedule.');
-  const p=requirePlayer(u), input=await body(req,120000);
+  const p=requirePlayer(u), input=await body(req,8000000);
   let courses;
   try { courses=validateSchedule(input.courses) } catch { throw err(400,'Invalid school schedule.') }
   let evidence_hash=null;
   if(input.file){
+    if(typeof input.file!=='string'||input.file.length>7000000)throw err(413,'Evidence too large');
     const bytes=Buffer.from(input.file,'base64');
     if(bytes.length>5*1024*1024||bytes.length<8)throw err(400,'Evidence must be 8 bytes to 5MB');
     const pdf=bytes.subarray(0,5).toString()==='%PDF-',png=bytes.subarray(0,8).equals(Buffer.from('89504e470d0a1a0a','hex')),jpg=bytes[0]===255&&bytes[1]===216&&bytes[2]===255;
     if(!pdf&&!png&&!jpg)throw err(400,'Only PDF, PNG, or JPEG evidence accepted');
     if(pdf){
       const verdict=pdfVerdict(bytes);
-      if(!verdict.ok)throw err(400,'PDF verification failed');
+      if(!verdict.ok){
+        if(verdict.reason==='damaged')throw err(400,'PDF is damaged');
+        if(verdict.reason==='too-complex')throw err(400,'PDF is too complex to verify');
+        throw err(400,'PDF contains active content; export it without JavaScript, launch actions, embedded files or additional actions');
+      }
     }
     evidence_hash=hash(bytes);
-  }else if(input.evidence_hash){
-    evidence_hash=String(input.evidence_hash);
+    const prevRow=one('SELECT * FROM school_snapshots WHERE player_id=? ORDER BY saved DESC, id DESC LIMIT 1',p.id);
+    if(!prevRow||prevRow.evidence_hash!==evidence_hash){
+      const used=totalEvidenceBytes(p.id);
+      if(used+bytes.length>EVIDENCE_QUOTA_BYTES)throw err(409,`Evidence storage is full (${evidenceSize(used)} of ${evidenceSize(EVIDENCE_QUOTA_BYTES)} used)`);
+    }
   }
   const prevRow=one('SELECT * FROM school_snapshots WHERE player_id=? ORDER BY saved DESC, id DESC LIMIT 1',p.id);
   const prevCourses=prevRow?JSON.parse(prevRow.courses):null;
@@ -794,6 +826,31 @@ if(req.method==='POST'&&pathname==='/api/import/stage'){const p=requirePlayer(u)
 if(req.method==='POST'&&pathname==='/api/evidence'){const p=requirePlayer(u),b=await body(req);return json(res,201,saveEvidence(p.id,b))}
 const evidenceFile=/^\/api\/evidence\/([\w-]+)\/file$/.exec(pathname);
 if(req.method==='GET'&&evidenceFile){requireMaster(u);const e=one('SELECT * FROM evidence WHERE id=?',evidenceFile[1]);if(!e?.filename)throw err(404,'No attached file');const filename=path.basename(e.filename);const mime=filename.endsWith('.pdf')?'application/pdf':filename.endsWith('.png')?'image/png':'image/jpeg';const bytes=verifyEvidence(e);if(filename.endsWith('.pdf')){const verdict=pdfVerdict(bytes);if(!verdict.ok){console.log(JSON.stringify({event:'evidence_pdf_rejected',reason:verdict.reason,detail:verdict.detail,bytes:bytes.length}));throw err(409,'Stored evidence failed verification')}}res.writeHead(200,{'Content-Type':mime,'Content-Disposition':'attachment; filename="evidence'+path.extname(filename)+'"','X-Content-Type-Options':'nosniff','Cache-Control':'no-store','Content-Security-Policy':"default-src 'none'; sandbox"});return res.end(bytes)}
+const scheduleFile=/^\/api\/import\/schedule\/([\w-]+)\/file$/.exec(pathname);
+if(req.method==='GET'&&scheduleFile){
+  requireMaster(u);
+  const snap=one('SELECT * FROM school_snapshots WHERE id=?',scheduleFile[1]);
+  if(!snap||!snap.evidence_ref)throw err(404,'No attached file');
+  const filename=path.basename(snap.evidence_ref);
+  const file=path.join(DIR,'evidence',filename);
+  if(!fs.existsSync(file))throw err(404,'Stored file missing');
+  const bytes=fs.readFileSync(file);
+  const actualHash=hash(bytes);
+  if(snap.evidence_hash&&actualHash!==snap.evidence_hash)throw err(409,'Stored evidence failed verification');
+  const mime=filename.endsWith('.pdf')?'application/pdf':filename.endsWith('.png')?'image/png':'image/jpeg';
+  if(filename.endsWith('.pdf')){
+    const verdict=pdfVerdict(bytes);
+    if(!verdict.ok)throw err(409,'Stored evidence failed verification');
+  }
+  res.writeHead(200,{
+    'Content-Type':mime,
+    'Content-Disposition':'inline; filename="schedule-proof'+path.extname(filename)+'"',
+    'X-Content-Type-Options':'nosniff',
+    'Cache-Control':'no-store',
+    'Content-Security-Policy':"default-src 'none'; sandbox"
+  });
+  return res.end(bytes);
+}
 if(req.method==='POST'&&pathname==='/api/evidence/review'){requireMaster(u);const b=await body(req),p=requirePlayer(u);return tx(()=>{const e=one('SELECT * FROM evidence WHERE id=? AND player_id=?',b.id,p.id);if(!e||e.state!=='pending')throw err(409,'Evidence not pending');if(!['accept','reject'].includes(b.decision))throw err(400,'Invalid decision');if(b.decision==='accept'&&(!e.filename||e.status!=='completed'))throw err(409,'Completion requires original attached evidence and completed status');if(b.decision==='accept'&&(e.course_id==='ELEC'||e.course_id.startsWith('FTXXX-')))throw err(409,'Generic elective allocations must be mapped to actual selected courses before awarding credit');if(b.decision==='accept'){const bytes=verifyEvidence(e);if(e.filename.endsWith('.pdf')){const verdict=pdfVerdict(bytes);if(!verdict.ok){console.log(JSON.stringify({event:'evidence_pdf_rejected',reason:verdict.reason,detail:verdict.detail,bytes:bytes.length}));throw err(409,'Stored evidence failed verification')}}}run('UPDATE evidence SET state=?,reviewer=?,reviewed_at=? WHERE id=?',b.decision==='accept'?'accepted':'rejected',u.username,now(),e.id);let xp=0;if(b.decision==='accept'){
 run('INSERT INTO official VALUES(?,?,?,?) ON CONFLICT(player_id,course_id) DO UPDATE SET evidence_id=excluded.evidence_id,reviewed_at=excluded.reviewed_at',p.id,e.course_id,e.id,now());const prior=one('SELECT 1 FROM course_xp WHERE player_id=? AND course_id=?',p.id,e.course_id);if(!prior){run('INSERT INTO course_xp VALUES(?,?)',p.id,e.course_id);activity(p.id,'course',e.course_id,250,0,weekId());xp=250}}
 let spins=0;if(b.decision==='accept')spins=casinoGrantSpins(p.id,15);return json(res,200,{ok:true,xp,spins,method:'manual review; not independently USCI authenticated'})})}

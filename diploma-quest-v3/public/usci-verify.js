@@ -16,7 +16,9 @@ export function computeProgressSummary(courses) {
   const upcoming = courses.filter(c => c.started === '-' && c.completed === '-' && c.canceled === '-');
   const canceled = courses.filter(c => c.canceled !== '-');
 
-  // Standard USCI semester course is 0.5 credits unless specified otherwise
+  // Standard USCI semester course is 0.5 credits unless specified otherwise.
+  // In the USCI course schedule table, each row represents a semester module part
+  // (e.g. HS002-1, EL001-1, EL001-2) worth 0.5 credits, summing to the 24-credit requirement.
   const earnedCredits = Number(completed.reduce((sum, c) => sum + (c.credits || 0.5), 0).toFixed(2));
   const totalCredits = 24;
   const percentComplete = Number(((earnedCredits / totalCredits) * 100).toFixed(1));
@@ -237,6 +239,7 @@ export function checkScheduleIntegrity({
       warnings,
       failures,
       summary: computed,
+      portal_summary: summary || null,
     },
     summary: computed,
   };

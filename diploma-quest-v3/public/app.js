@@ -1,5 +1,5 @@
 import {parseSchedule} from './usci-schedule.js';
-import {checkScheduleIntegrity,computeProgressSummary} from './usci-verify.js';
+import {computeProgressSummary} from './usci-verify.js';
 import {createBirthdayController} from './birthday.js';
 import {renderIntro,introSlides} from './intro.js';
 import {icon,CRESTS,WORLDCREST,AVATARS} from './icons.js';
@@ -289,8 +289,10 @@ function schoolSchedule() {
     const claimed = snapshot.summary || computeProgressSummary(snapshot.courses);
     const verified = verifiedSnap?.summary || model.verifiedProgress;
 
+    const inspectProof = snapshot.evidence_ref ? `<a class="btn small" href="/api/import/schedule/${snapshot.id}/file" target="_blank" rel="noopener">Inspect proof</a>` : '';
     const gmControls = model.user.role === 'master' ? `
       <div class="row" style="margin-top:8px">
+        ${inspectProof}
         <button class="btn mint small" data-review-schedule="${snapshot.id}:verify">Verify snapshot</button>
         <button class="btn danger small" data-review-schedule="${snapshot.id}:flag">Flag snapshot</button>
       </div>
@@ -348,19 +350,10 @@ async function previewSchedule(form) {
         summary: courses.summary,
         file: fileBase64,
       });
-    } catch {
-      const check = checkScheduleIntegrity({
-        currentCourses: courses,
-        previousCourses: model.schoolSnapshot?.courses,
-        summary: courses.summary,
-        evidenceHash: fileBase64 ? 'attached' : null,
-      });
-      previewData = {
-        verification_status: check.verification_status,
-        proof_score: check.proof_score,
-        integrity_checks: check.integrity_checks,
-        summary: check.summary,
-      };
+    } catch (err) {
+      notify(err.message || 'Preview failed', 'bad');
+      result.innerHTML = `<div class="panel" style="margin-top:12px;border-color:var(--bad,#dc2626)"><p style="color:var(--bad,#dc2626);margin:0"><strong>Preview failed:</strong> ${esc(err.message || 'Invalid schedule or evidence')}</p></div>`;
+      return;
     }
 
     const checks = previewData.integrity_checks || {};
@@ -398,6 +391,7 @@ async function previewSchedule(form) {
       file: fileBase64,
     });
     form.elements.schedule.oninput = () => result.replaceChildren();
+    if (fileInput) fileInput.onchange = () => result.replaceChildren();
   } catch (ex) { notify(ex.message) }
 }
 function imports(){const p=model.player;if(!p)return '<div class="notice">Create a player first.</div>';return `<div class="notice warnNotice"><b>No live USCI connection yet.</b> Portal exports are staged as claims until school evidence is attached and inspected by the Game Master. Even accepted records mean manual review, not independent school authentication. Do not enter USCI passwords here.</div><div class="grid">${schoolSchedule()}<section class="panel span6"><h2>Import from CSV</h2><p class="muted small">Expected columns: <code>course_code,status,grade</code>. Unknown courses remain unmatched. No CSV record alone unlocks credits.</p><form data-form="csv"><label class="field">Paste a USCI-format CSV<textarea name="csv" placeholder="course_code,status,grade&#10;HS002,completed,91%"></textarea></label><button class="btn primary" type="submit">Preview and stage metadata</button></form><div id="csv-result"></div></section><section class="panel span6"><h2>Attach school evidence</h2><form data-form="evidence"><label class="field">Course<select name="course_id">${model.curriculum.map(c=>`<option value="${c.id}">${esc(c.code)} · ${esc(c.name)}</option>`).join('')}</select></label><div class="formgrid"><label class="field">Status<select name="status"><option value="completed">Completed</option><option value="in_progress">In progress</option></select></label><label class="field">Grade (optional)<input name="grade" maxlength="60"></label></div><label class="field">Original portal screenshot/export (PNG, JPG, PDF, max 5MB)<input type="file" name="file" accept=".png,.jpg,.jpeg,.pdf"></label><button class="btn primary" type="submit">Submit for review</button></form></section><section class="panel span12"><h2>Verification inbox</h2>${model.evidence.length?model.evidence.map(e=>`<div class="record row between"><div><b>${esc(e.course_id)}</b> <span class="pill ${e.state==='accepted'?'good':e.state==='rejected'?'bad':'warn'}">${esc(e.state)}</span><br><span class="muted small">${esc(e.status)} · ${esc(e.grade||'grade not provided')} · ${esc(e.source)} ${e.filename?'· Original file attached':'· Metadata only'}</span></div>${model.user.role==='master'&&e.state==='pending'?`<div class="row">${e.filename?`<a class="btn small" href="/api/evidence/${e.id}/file">Inspect proof</a>`:''}<button class="btn mint small" data-review="${e.id}:accept" ${e.status!=='completed'||!e.filename?'disabled':''}>Accept after inspection</button><button class="btn danger small" data-review="${e.id}:reject">Reject</button></div>`:''}</div>`).join(''):'<p class="muted">No imported progress yet. Her first portal evidence can go here.</p>'}</section></div>`}
