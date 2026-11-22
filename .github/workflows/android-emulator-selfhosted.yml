@@ -45,6 +45,18 @@ jobs:
         with:
           gradle-version: '9.9.1'
 
+      - name: Require emulator disk headroom
+        shell: bash
+        run: |
+          set -euo pipefail
+          avail_kb=$(df -Pk /home/dq-android | awk 'NR==2 {print $4}')
+          need_kb=$((8 * 1024 * 1024))
+          echo "Emulator disk: ${avail_kb} KiB free, ${need_kb} KiB required"
+          if [ "$avail_kb" -lt "$need_kb" ]; then
+            echo "::error::The API 35 AVD needs at least 8 GiB free (it asks for 7.4 GiB; the headroom avoids a borderline failure); only ${avail_kb} KiB is free. Free caches or grow the runner disk."
+            exit 1
+          fi
+
       - name: Boot an isolated emulator
         shell: bash
         run: |
@@ -68,7 +80,10 @@ jobs:
           fi
           nohup emulator -avd "$AVD" -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -no-metrics -cores 2 -port "$PORT" > "$RUNNER_TEMP/emulator.log" 2>&1 &
           echo $! > "$RUNNER_TEMP/emulator.pid"
-          timeout 180 adb -s "emulator-$PORT" wait-for-device
+          timeout 300 adb -s "emulator-$PORT" wait-for-device || {
+            tail -80 "$RUNNER_TEMP/emulator.log" || true
+            exit 1
+          }
           timeout 900 bash -c "until [ \"\$(adb -s emulator-$PORT shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')\" = \"1\" ]; do sleep 5; done"
           adb devices
 
@@ -87,6 +102,7 @@ jobs:
           path: |
             diploma-quest-android/app/build/reports/androidTests/
             diploma-quest-android/app/build/outputs/androidTest-results/
+            ${{ runner.temp }}/emulator.log
           if-no-files-found: ignore
           retention-days: 7
 
@@ -94,7 +110,13 @@ jobs:
         if: always()
         shell: bash
         run: |
-          adb -s "emulator-${EMU_PORT:-5554}" emu kill 2>/dev/null || true
+          # The preflight runs before AVD/EMU_PORT are exported; a failed preflight
+          # must not kill another job's emulator or delete the host's dq-ci AVD.
+          if [ -z "${AVD:-}" ] || [ -z "${EMU_PORT:-}" ]; then
+            echo "No emulator started by this job; nothing to clean up."
+            exit 0
+          fi
+          adb -s "emulator-$EMU_PORT" emu kill 2>/dev/null || true
           if [ -f "$RUNNER_TEMP/emulator.pid" ]; then
             kill "$(cat "$RUNNER_TEMP/emulator.pid")" 2>/dev/null || true
             rm -f "$RUNNER_TEMP/emulator.pid"
@@ -102,7 +124,7 @@ jobs:
           sleep 2
           # Match only this run's AVD so a cancelled job cannot leave QEMU behind
           # and cannot kill another emulator on the same host.
-          pkill -f "emulator -avd ${AVD:-none}" 2>/dev/null || true
-          pkill -f "qemu-system-x86_64-headless -avd ${AVD:-none}" 2>/dev/null || true
-          avdmanager delete avd -n "${AVD:-dq-ci}" 2>/dev/null || true
+          pkill -f "emulator -avd $AVD" 2>/dev/null || true
+          pkill -f "qemu-system-x86_64-headless -avd $AVD" 2>/dev/null || true
+          avdmanager delete avd -n "$AVD" 2>/dev/null || true
           true
