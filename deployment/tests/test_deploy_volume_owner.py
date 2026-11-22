@@ -96,17 +96,17 @@ def _install_with(monkeypatch, tmp_path, content):
 
 
 def test_deploy_installs_the_helper_from_the_deployed_commit(monkeypatch, tmp_path):
-    install, target, _ = _install_with(monkeypatch, tmp_path, "# new helper\n")
+    install, target, _ = _install_with(monkeypatch, tmp_path, "HELPER_VERSION = 1\n# new helper\n")
 
     install("a" * 40)
 
-    assert target.read_text() == "# new helper\n"
+    assert target.read_text() == "HELPER_VERSION = 1\n# new helper\n"
     assert os.stat(target).st_mode & 0o777 == 0o644
     assert sorted(p.name for p in target.parent.iterdir()) == ["dq-ops.py"]
 
 
 def test_deploy_reads_the_helper_from_the_deployed_commit(monkeypatch, tmp_path):
-    install, _, calls = _install_with(monkeypatch, tmp_path, "# new helper\n")
+    install, _, calls = _install_with(monkeypatch, tmp_path, "HELPER_VERSION = 1\n# new helper\n")
 
     install("b" * 40)
 
@@ -117,11 +117,21 @@ def test_deploy_reads_the_helper_from_the_deployed_commit(monkeypatch, tmp_path)
 
 
 def test_deploy_keeps_the_helper_when_it_already_matches(monkeypatch, tmp_path):
-    install, target, _ = _install_with(monkeypatch, tmp_path, "# old helper\n")
+    install, target, _ = _install_with(monkeypatch, tmp_path, "HELPER_VERSION = 1\n# old helper\n")
+    target.write_text("HELPER_VERSION = 1\n# old helper\n")
     before = target.stat().st_mtime_ns
 
     install("a" * 40)
 
+    assert target.stat().st_mtime_ns == before
+
+
+def test_deploy_keeps_a_newer_helper_than_the_target_declares(monkeypatch, tmp_path):
+    install, target, _ = _install_with(monkeypatch, tmp_path, "# helper without a version\n")
+    before = target.stat().st_mtime_ns
+
+    assert install("a" * 40) is False
+    assert target.read_text() == "# old helper\n"
     assert target.stat().st_mtime_ns == before
 
 
@@ -141,7 +151,7 @@ def test_deploy_aborts_when_the_helper_cannot_be_read(monkeypatch, tmp_path):
 
 
 def test_deploy_aborts_before_replacing_an_uncompilable_helper(monkeypatch, tmp_path):
-    install, target, _ = _install_with(monkeypatch, tmp_path, "def broken(:\n")
+    install, target, _ = _install_with(monkeypatch, tmp_path, "HELPER_VERSION = 1\ndef broken(:\n")
 
     with pytest.raises(SystemExit) as failure:
         install("a" * 40)
@@ -168,6 +178,13 @@ def _patched(monkeypatch, tmp_path, fail_restart=False, fail_wait=False):
             return 0, "", ""
         if command[1:2] == ["-C"]:
             return 0, deployed["sha"] + "\n", ""
+        if command[0] == "/bin/bash" and "curl" in command[-1]:
+            path = command[-1].split("https://quest.pixelthis.app", 1)[1].split(" ", 1)[0]
+            kinds = {"/api/bootstrap": "application/json", "/": "text/html"}
+            kind = kinds.get(path, "application/vnd.android.package-archive")
+            if path in kinds:
+                kind += "; charset=utf-8"
+            return 0, "200\n" + kind + "\nhttps://quest.pixelthis.app" + path, ""
         return 0, "", ""
 
     monkeypatch.setitem(module_globals, "run", host_run)
@@ -360,3 +377,263 @@ def test_ensure_serving_refuses_a_checkout_that_moved(monkeypatch, tmp_path):
 
     assert failure.value.code == 4
     assert calls == []
+
+
+class _Clock:
+    def __init__(self, now=100.0):
+        self.now = now
+
+    def time(self):
+        return self.now
+
+    def sleep(self, seconds):
+        self.now += seconds
+
+
+def test_public_probe_retries_until_the_route_answers(monkeypatch):
+    probe = _module()["public_probe"]
+    clock = _Clock()
+    calls = []
+
+    def fake_sh(command, cwd=None, timeout=180):
+        calls.append(command)
+        return (0 if len(calls) > 1 else 7), "200\napplication/json; charset=utf-8\nhttps://quest.pixelthis.app/api/bootstrap", "connection refused"
+
+    monkeypatch.setitem(probe.__globals__, "sh", fake_sh)
+    monkeypatch.setitem(probe.__globals__, "time", clock)
+
+    ok, detail, evidence = probe("/api/bootstrap", ("application/json",), clock.time() + 30)
+    assert evidence == {"status": 200, "content_type": "application/json; charset=utf-8", "url": "https://quest.pixelthis.app/api/bootstrap"}
+
+    assert ok is True and detail == ""
+    assert len(calls) == 2
+    assert "https://quest.pixelthis.app/api/bootstrap" in calls[0]
+    assert "-o /dev/null" in calls[0]
+    assert "-fsSL" in calls[0]
+
+
+def test_public_probe_reports_the_last_error_at_the_deadline(monkeypatch):
+    probe = _module()["public_probe"]
+    clock = _Clock()
+
+    monkeypatch.setitem(probe.__globals__, "sh", lambda command, cwd=None, timeout=180: (7, "", "route broken"))
+    monkeypatch.setitem(probe.__globals__, "time", clock)
+
+    ok, detail, _ = probe("/", ("text/html",), clock.time() + 5)
+
+    assert ok is False
+    assert detail == "route broken"
+    assert clock.now >= 105
+
+
+def test_public_probe_rejects_a_wrong_content_type(monkeypatch):
+    probe = _module()["public_probe"]
+    clock = _Clock()
+
+    monkeypatch.setitem(probe.__globals__, "sh", lambda command, cwd=None, timeout=180: (0, "200\ntext/html; charset=utf-8\nhttps://quest.pixelthis.app/apk/diploma-quest-latest.apk", ""))
+    monkeypatch.setitem(probe.__globals__, "time", clock)
+
+    ok, detail, _ = probe("/apk/diploma-quest-latest.apk", ("application/vnd.android.package-archive",), clock.time() + 3)
+
+    assert ok is False
+    assert "text/html" in detail
+
+
+def test_public_probe_rejects_a_redirect_off_origin(monkeypatch):
+    probe = _module()["public_probe"]
+    clock = _Clock()
+
+    monkeypatch.setitem(probe.__globals__, "sh", lambda command, cwd=None, timeout=180: (0, "200\napplication/json\nhttps://elsewhere.example/api/bootstrap", ""))
+    monkeypatch.setitem(probe.__globals__, "time", clock)
+
+    ok, detail, _ = probe("/api/bootstrap", ("application/json",), clock.time() + 3)
+
+    assert ok is False
+    assert "elsewhere.example" in detail
+
+
+def test_deploy_reports_the_validated_public_routes(monkeypatch, tmp_path, capsys):
+    module, sha, _ = _patched(monkeypatch, tmp_path)
+    mount = "/var/lib/docker/volumes/deployment_quest-data/_data"
+    monkeypatch.setitem(module["main"].__globals__, "restore_volume_owner", lambda: mount)
+
+    with pytest.raises(SystemExit) as finished:
+        module["do_deploy"](sha)
+
+    assert finished.value.code == 0
+    payload = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
+    assert payload["volume_mount"] == mount
+    assert payload["volume_owner"] == "root:root"
+    assert payload["public_routes"]["/api/bootstrap"]["status"] == 200
+    assert payload["public_routes"]["/"]["content_type"].startswith("text/html")
+    assert payload["public_routes"]["/apk/diploma-quest-latest.apk"]["content_type"].startswith("application/vnd.android.package-archive")
+
+
+def test_deploy_restarts_itself_when_the_installed_helper_changed(monkeypatch, tmp_path):
+    module, sha, _ = _patched(monkeypatch, tmp_path)
+    monkeypatch.delenv("DQ_OPS_HELPER_REEXEC", raising=False)
+    monkeypatch.setitem(module["main"].__globals__, "install_operator_helper", lambda deployed_sha: True)
+    seen = {}
+
+    def fake_execv(executable, argv):
+        seen["argv"] = argv
+        raise SystemExit(0)
+
+    monkeypatch.setattr(os, "execv", fake_execv)
+
+    with pytest.raises(SystemExit) as finished:
+        module["do_deploy"](sha)
+
+    assert finished.value.code == 0
+    assert seen["argv"][1:] == [os.path.realpath(module["main"].__globals__["__file__"]), "deploy", sha]
+    assert os.environ.get("DQ_OPS_HELPER_REEXEC") == "1"
+
+
+def test_deploy_does_not_restart_itself_when_the_helper_matches(monkeypatch, tmp_path):
+    module, sha, _ = _patched(monkeypatch, tmp_path)
+    monkeypatch.delenv("DQ_OPS_HELPER_REEXEC", raising=False)
+    monkeypatch.setitem(module["main"].__globals__, "install_operator_helper", lambda deployed_sha: False)
+    monkeypatch.setattr(os, "execv", lambda *args: pytest.fail("deploy restarted with an unchanged helper"))
+
+    with pytest.raises(SystemExit) as finished:
+        module["do_deploy"](sha)
+
+    assert finished.value.code == 0
+
+
+def test_deploy_does_not_restart_itself_twice(monkeypatch, tmp_path):
+    module, sha, _ = _patched(monkeypatch, tmp_path)
+    monkeypatch.setenv("DQ_OPS_HELPER_REEXEC", "1")
+    monkeypatch.setitem(module["main"].__globals__, "install_operator_helper", lambda deployed_sha: True)
+    monkeypatch.setattr(os, "execv", lambda *args: pytest.fail("deploy restarted twice"))
+
+    with pytest.raises(SystemExit) as finished:
+        module["do_deploy"](sha)
+
+    assert finished.value.code == 0
+
+
+def test_ensure_serving_checks_the_routes_when_the_stamp_matches(monkeypatch, tmp_path, capsys):
+    module, sha, calls = _patched(monkeypatch, tmp_path)
+    _recorded_history(tmp_path, "d" * 40, served=sha)
+    monkeypatch.setitem(
+        module["main"].__globals__,
+        "volume_state",
+        lambda: ("/var/lib/docker/volumes/deployment_quest-data/_data", "root:root"),
+    )
+    monkeypatch.setattr(sys, "argv", ["dq-ops.py", "ensure_serving", sha])
+
+    with pytest.raises(SystemExit) as finished:
+        module["main"]()
+
+    assert finished.value.code == 0
+    payload = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
+    assert payload["reloaded"] is False
+    assert payload["volume_owner"] == "root:root"
+    assert payload["public_routes"]["/api/bootstrap"]["status"] == 200
+    assert any(call[0] == "/bin/bash" and "curl" in call[-1] for call in calls)
+
+
+def test_rollback_does_not_switch_to_the_older_helper(monkeypatch, tmp_path):
+    module, _, calls = _patched(monkeypatch, tmp_path)
+    _recorded_history(tmp_path, "d" * 40)
+    installed = []
+    monkeypatch.setitem(
+        module["main"].__globals__,
+        "install_operator_helper",
+        lambda deployed_sha: installed.append(deployed_sha) or True,
+    )
+    monkeypatch.setattr(os, "execv", lambda *args: pytest.fail("rollback switched helpers"))
+    monkeypatch.setattr(sys, "argv", ["dq-ops.py", "rollback"])
+
+    with pytest.raises(SystemExit) as finished:
+        module["main"]()
+
+    assert finished.value.code == 0
+    assert installed == ["d" * 40]
+    assert _compose_calls(calls, "restart")
+
+
+def test_rollback_installs_the_helper_from_the_restored_release(monkeypatch, tmp_path):
+    module = _module()
+    globals_ = module["main"].__globals__
+    target = tmp_path / "bin" / "dq-ops.py"
+    target.parent.mkdir()
+    target.write_text("HELPER_VERSION = 1\n# current helper\n")
+    restored_sha = "c" * 40
+    retained_sha = "d" * 40
+    # Each revision answers with its own helper body, so a rollback that read the
+    # retained release instead of the restored one would install different bytes.
+    helpers = {
+        restored_sha: "HELPER_VERSION = 1\n# restored helper\n",
+        retained_sha: "HELPER_VERSION = 1\n# retained helper\n",
+    }
+    deployed = {"sha": retained_sha}
+    helper_revisions = []
+
+    def host_run(command, cwd=None, timeout=180):
+        if "show" in command:
+            revision, path = command[-1].split(":", 1)
+            assert path == "deployment/gcp/dq-ops.py", command
+            helper_revisions.append(revision)
+            body = helpers.get(revision)
+            assert body is not None, f"helper read from unexpected revision {revision}"
+            return 0, body, ""
+        if "reset" in command and "--hard" in command:
+            deployed["sha"] = command[-1]
+            return 0, "", ""
+        if command[0] == "/bin/bash" and "curl" in command[-1]:
+            path = command[-1].split("https://quest.pixelthis.app", 1)[1].split(" ", 1)[0]
+            kinds = {"/api/bootstrap": "application/json", "/": "text/html"}
+            kind = kinds.get(path, "application/vnd.android.package-archive")
+            return 0, "200\n" + kind + "\nhttps://quest.pixelthis.app" + path, ""
+        if command[0] == sys.executable and "-c" in command:
+            done = subprocess.run(command, capture_output=True, text=True)
+            return done.returncode, done.stdout, done.stderr
+        if command[1:2] == ["-C"] and "rev-parse" in command:
+            return 0, deployed["sha"] + "\n", ""
+        return 0, "", ""
+
+    monkeypatch.setitem(globals_, "run", host_run)
+    monkeypatch.setitem(globals_, "__file__", str(target))
+    monkeypatch.setitem(globals_, "restore_volume_owner", lambda: None)
+    monkeypatch.setitem(globals_, "BACKUP_SCRIPT", "/bin/true")
+    monkeypatch.setitem(globals_, "STATE_DIR", str(tmp_path / "state"))
+    monkeypatch.setattr(os, "execv", lambda *args: pytest.fail("rollback switched helpers"))
+    _recorded_history(tmp_path, retained_sha)
+    monkeypatch.setattr(sys, "argv", ["dq-ops.py", "rollback"])
+
+    with pytest.raises(SystemExit) as finished:
+        module["main"]()
+
+    assert finished.value.code == 0
+    assert helper_revisions == [restored_sha]
+    assert target.read_text() == helpers[restored_sha]
+    assert target.read_text() != helpers[retained_sha]
+
+
+def test_a_deploy_after_a_rollback_keeps_the_retained_helper(monkeypatch, tmp_path):
+    install, target, _ = _install_with(monkeypatch, tmp_path, "# helper without a version\n")
+    before = target.stat().st_mtime_ns
+
+    assert install("a" * 40) is False
+    assert install("b" * 40) is False
+    assert target.read_text() == "# old helper\n"
+    assert target.stat().st_mtime_ns == before
+
+
+def test_ensure_serving_reports_evidence_after_a_reload(monkeypatch, tmp_path, capsys):
+    module, sha, _ = _patched(monkeypatch, tmp_path)
+    _recorded_history(tmp_path, "d" * 40, served="e" * 40)
+    monkeypatch.setitem(module["main"].__globals__, "volume_state", lambda: ("/mnt/quest-data", "root:root"))
+    monkeypatch.setattr(sys, "argv", ["dq-ops.py", "ensure_serving", sha])
+
+    with pytest.raises(SystemExit) as finished:
+        module["main"]()
+
+    assert finished.value.code == 0
+    payload = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
+    assert payload["reloaded"] is True
+    assert payload["volume_mount"] == "/mnt/quest-data"
+    assert payload["volume_owner"] == "root:root"
+    assert payload["public_routes"]["/"]["status"] == 200

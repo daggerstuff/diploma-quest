@@ -64,10 +64,23 @@ jobs:
             # still serving an older release carries that release's helper. The
             # fallback keeps the dispatch ending on a reloaded stack under a health gate
             # instead of on the previous API process.
-            if ! sudo -n /usr/bin/python3 /opt/dq/bin/dq-ops.py ensure_serving "$SHA"; then
-              echo "::warning::installed helper predates ensure_serving; restarting and gating on health"
-              sudo -n /usr/bin/python3 /opt/dq/bin/dq-ops.py restart
-              sudo -n /usr/bin/python3 /opt/dq/bin/dq-ops.py health
+            set +e
+            verify=$(sudo -n /usr/bin/python3 /opt/dq/bin/dq-ops.py ensure_serving "$SHA" 2>&1)
+            verify_rc=$?
+            set -e
+            printf '%s\n' "$verify"
+            if [ "$verify_rc" -ne 0 ]; then
+              # Only an unknown operation means the installed helper predates
+              # ensure_serving. A real failure must fail the run instead of being
+              # masked by the restart fallback.
+              if [ "$verify_rc" -eq 2 ] && printf '%s' "$verify" | grep -q 'unknown or missing operation'; then
+                echo "::warning::installed helper predates ensure_serving; restarting and gating on health"
+                sudo -n /usr/bin/python3 /opt/dq/bin/dq-ops.py restart
+                sudo -n /usr/bin/python3 /opt/dq/bin/dq-ops.py health
+              else
+                echo "::error::ensure_serving failed with exit $verify_rc"
+                exit 1
+              fi
             fi
           else
             sudo -n /usr/bin/python3 /opt/dq/bin/dq-ops.py "$OP" | tee /dev/stderr

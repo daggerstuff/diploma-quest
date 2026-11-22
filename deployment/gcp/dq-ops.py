@@ -27,6 +27,13 @@ GIT_SSH = ("ssh -i /opt/dq/secrets/dq-deploy.key -o IdentitiesOnly=yes "
 COMPOSE_FILE = "/opt/dq/app/repo/deployment/compose.yaml"
 # Compose project name is the directory, so the data volume is deployment_quest-data.
 VOLUME_NAME = "deployment_quest-data"
+# Public paths a deploy must serve after a reload; a broken Caddyfile passes the
+# container healthchecks, so the proxy is exercised through the production name.
+PUBLIC_PATHS = (
+    ("/api/bootstrap", ("application/json",)),
+    ("/", ("text/html",)),
+    ("/apk/diploma-quest-latest.apk", ("application/vnd.android.package-archive", "application/octet-stream")),
+)
 ENV_FILE = "/opt/dq/secrets/deployment.env"
 STATE_DIR = "/opt/dq/state"
 BACKUP_DIR = "/opt/dq/backups"
@@ -40,6 +47,10 @@ OPS = {
 ALLOWED_SERVICES = {"api", "caddy"}
 SHA_OK = re.compile(r"^[0-9a-f]{40}$")
 ARCHIVE_OK = re.compile(r"^/opt/dq/backups/dq-data-[0-9]{8}T[0-9]{6}Z\.tar\.gz$")
+# Bumped only when a deploy depends on a new helper capability. A host never installs a
+# helper below this version, so a rollback cannot leave a copy that cannot install the
+# next release or verify its public routes.
+HELPER_VERSION = 1
 
 
 def die(code, msg, **extra):
@@ -140,26 +151,38 @@ def restore_volume_owner():
     rc, _, err = run(["/bin/chown", "-R", "root:root", mountpoint], timeout=300)
     if rc != 0:
         die(7, "volume ownership repair failed", stderr=(err or "")[-300:])
+    return mountpoint
+
+
+def helper_version(content):
+    """Read the capability version a helper source declares; unversioned is 0."""
+    match = re.search(r"^HELPER_VERSION = (\d+)$", content, re.MULTILINE)
+    return int(match.group(1)) if match else 0
 
 
 def install_operator_helper(sha):
-    """Keep the installed helper in step with the deployed commit.
+    """Keep the installed helper in step with the deployed commit, never downgrading it.
 
     The release workflow runs /opt/dq/bin/dq-ops.py, which nothing refreshed, so a
     fix merged into this file stayed inactive on the host. The bytes come from the
     verified commit rather than the runner-writable working tree, are compile-checked,
     and replace the target atomically so an interruption cannot leave a half helper.
     The running process keeps its loaded code; the next invocation runs the new copy.
+    A target that declares an older HELPER_VERSION is not installed, so a rollback to a
+    release from before this constant keeps the newer copy that can still install the
+    next release and verify its public routes.
     """
     target = os.path.realpath(__file__)
     rc, content, err = run(["/usr/bin/git", "-C", APP_DIR, "-c", "core.sshCommand=" + GIT_SSH,
                             "show", sha + ":deployment/gcp/dq-ops.py"], timeout=60)
     if rc != 0 or not content.strip():
         die(10, "helper missing from the deployed commit", stderr=(err or "")[-300:])
+    if helper_version(content) < HELPER_VERSION:
+        return False
     try:
         with open(target) as current:
             if current.read() == content:
-                return
+                return False
     except OSError:
         pass
     handle, temp = tempfile.mkstemp(dir=os.path.dirname(target), prefix=".dq-ops-", suffix=".tmp")
@@ -177,6 +200,79 @@ def install_operator_helper(sha):
         if os.path.exists(temp):
             os.unlink(temp)
         raise
+    return True
+
+
+def public_probe(path, expected_types, deadline):
+    """Request one public path through Caddy, retrying until the deadline.
+
+    Compose only proves the API container answers and Caddy runs, so a Caddyfile
+    change that breaks public routing passes that gate. The request goes through
+    Caddy on the production name and TLS, pinned to loopback so it tests the proxy
+    rather than DNS. The budget is rounded up so a reply inside the remaining
+    window is not cut off, and the pause never outlasts that window.
+    """
+    detail = ""
+    while True:
+        remaining = deadline - time.time()
+        if remaining <= 0:
+            return False, detail, None
+        budget = min(20, max(1, math.ceil(remaining)))
+        # The APK route answers with a binary body: discarding it keeps that download out
+        # of the text-mode subprocess. -L follows a redirect, so a redirect that leads
+        # nowhere fails here instead of being counted as a served route. The fields are
+        # newline-separated because a Content-Type may carry a parameter with a space
+        # ("application/json; charset=utf-8"), which a space split would read as the URL.
+        rc, o, err = sh("curl -fsSL -o /dev/null --max-redirs 3 "
+                        "-w '%{http_code}\\n%{content_type}\\n%{url_effective}' "
+                        "--max-time " + str(budget) +
+                        " --resolve quest.pixelthis.app:443:127.0.0.1 "
+                        "https://quest.pixelthis.app" + path, timeout=60)
+        if rc == 0:
+            fields = o.strip().splitlines()
+            code = fields[0].strip() if fields else ""
+            content_type = fields[1].strip() if len(fields) > 1 else ""
+            final_url = fields[2].strip() if len(fields) > 2 else ""
+            media_type = content_type.split(";", 1)[0].strip().lower()
+            # A route that redirects off this origin, or answers with the wrong kind of
+            # body, is not proof that Caddy serves it.
+            if code == "200" and media_type.startswith(expected_types) and final_url.startswith("https://quest.pixelthis.app/"):
+                return True, "", {"status": 200, "content_type": content_type, "url": final_url}
+            detail = "code=" + code + " type=" + content_type + " url=" + final_url
+        else:
+            detail = (err or "") + (o or "")
+        time.sleep(max(0.0, min(2.0, deadline - time.time())))
+
+
+def volume_state():
+    """Report the quest-data mountpoint and its current owner."""
+    rc, mount, _ = run(["/usr/bin/docker", "volume", "inspect", VOLUME_NAME,
+                        "--format", "{{.Mountpoint}}"], timeout=60)
+    mountpoint = mount.strip() if rc == 0 else ""
+    if not mountpoint:
+        return None, None
+    rc, owner, _ = run(["/usr/bin/stat", "-c", "%U:%G", mountpoint], timeout=30)
+    return mountpoint, (owner.strip() if rc == 0 else None)
+
+
+def verify_public_routes():
+    """Request every public path through Caddy and return the validated evidence.
+
+    Compose only proves the API container answers and Caddy runs. A Caddyfile change
+    that breaks public routing passes that gate, so the request is made through Caddy
+    on the production name and TLS, pinned to loopback so it cannot test DNS instead.
+    A recreated Caddy serves only once its certificates are loaded, so the probe is
+    retried: a single early attempt would fail a deploy that is merely still starting.
+    """
+    deadline = time.time() + 90
+    routes = {}
+    for path, expected_types in PUBLIC_PATHS:
+        ok, detail, evidence = public_probe(path, expected_types, deadline)
+        if not ok:
+            die(7, "public routing check failed", path=path,
+                stderr=(detail or "")[-300:])
+        routes[path] = evidence
+    return routes
 
 
 def reload_runtime():
@@ -203,29 +299,10 @@ def reload_runtime():
     if rc != 0:
         die(5, "compose up failed after reloading the checkout",
             stderr=((err or "") + (o or ""))[-800:])
-    # Compose only proves the API container answers and Caddy runs. A Caddyfile change
-    # that breaks public routing passes that gate, so the request is made through Caddy
-    # on the production name and TLS, pinned to loopback so it cannot test DNS instead.
-    # A recreated Caddy serves only once its certificates are loaded, so the probe is
-    # retried: a single early attempt would fail a deploy that is merely still starting.
-    deadline = time.time() + 90
-    while True:
-        remaining = deadline - time.time()
-        if remaining <= 0:
-            die(7, "public routing check failed after reload",
-                stderr=((err or "") + (o or ""))[-300:])
-        # Round the budget up: a probe cut to the floor of the remaining window can drop
-        # a reply that would have arrived inside it, and the pause must never outlast it.
-        budget = min(20, max(1, math.ceil(remaining)))
-        rc, o, err = sh("curl -fsS --max-time " + str(budget) +
-                        " --resolve quest.pixelthis.app:443:127.0.0.1 "
-                        "https://quest.pixelthis.app/api/bootstrap", timeout=60)
-        if rc == 0:
-            break
-        time.sleep(max(0.0, min(2.0, deadline - time.time())))
+    return verify_public_routes()
 
 
-def do_deploy(sha):
+def do_deploy(sha, allow_reexec=True):
     rc, _, err = run(["/usr/bin/git", "-C", APP_DIR, "-c", "core.sshCommand=" + GIT_SSH,
                       "fetch", "origin", "master"], timeout=120)
     if rc != 0:
@@ -257,8 +334,14 @@ def do_deploy(sha):
     checked_out = current_sha()
     if checked_out != sha:
         die(4, f"checkout is at {checked_out} after deploying {sha}", sha=sha)
-    restore_volume_owner()
-    install_operator_helper(sha)
+    volume_mount = restore_volume_owner()
+    helper_changed = install_operator_helper(sha)
+    if allow_reexec and helper_changed and not os.environ.get("DQ_OPS_HELPER_REEXEC"):
+        # The process that started this deploy is the previously installed helper, so its
+        # own code cannot report the checks this commit adds. Restart from the installed
+        # copy and let that run take the backup, reload and report the evidence.
+        os.environ["DQ_OPS_HELPER_REEXEC"] = "1"
+        os.execv(sys.executable, [sys.executable, os.path.realpath(__file__), "deploy", sha])
     b_rc, b_out, b_err = run([BACKUP_SCRIPT], timeout=300)
     if b_rc != 0:
         die(8, "pre-deploy backup failed; deploy aborted",
@@ -269,10 +352,12 @@ def do_deploy(sha):
     rc, o, err = compose("up", "-d", timeout=420)
     if rc != 0:
         die(5, "compose up failed", stderr=((err or "") + (o or ""))[-800:])
-    reload_runtime()
+    routes = reload_runtime()
     stamp, history = write_stamp(sha)
     out({"op": "deploy", "deployed_sha": sha, "stamp": stamp,
-         "previous_deploy": history[0] if history else None})
+         "previous_deploy": history[0] if history else None,
+         "volume_mount": volume_mount, "volume_owner": "root:root",
+         "public_routes": routes})
 
 
 def do_recover():
@@ -470,12 +555,19 @@ def main():
         if head != sha:
             die(4, f"checkout is at {head} instead of {sha}", sha=sha)
         served = deployed_stamp()
+        mountpoint, owner = volume_state()
         if served.get("sha") == sha:
+            # A previous helper may have stamped this release without these checks, so
+            # the routes are verified even when no reload is needed.
+            routes = verify_public_routes()
             out({"op": op, "sha": sha, "reloaded": False,
-                 "deployed_at": served.get("at")})
-        reload_runtime()
+                 "deployed_at": served.get("at"), "volume_mount": mountpoint,
+                 "volume_owner": owner, "public_routes": routes})
+        routes = reload_runtime()
         stamp, _ = write_stamp(sha)
-        out({"op": op, "sha": sha, "reloaded": True, "stamp": stamp})
+        out({"op": op, "sha": sha, "reloaded": True, "stamp": stamp,
+             "volume_mount": mountpoint, "volume_owner": owner,
+             "public_routes": routes})
 
     elif op == "rollback":
         # The stamp names the release that last served, and a deploy that failed its
@@ -492,7 +584,9 @@ def main():
             prev = history[0]["sha"] if history else None
         if not prev:
             die(6, "no previous deploy recorded to roll back to", current=released)
-        do_deploy(prev)
+        # Never switch to the older helper mid-rollback: it may predate the reload that
+        # keeps a rolled-back checkout from being stamped while the newer API serves.
+        do_deploy(prev, allow_reexec=False)
 
     elif op == "recover":
         do_recover()
