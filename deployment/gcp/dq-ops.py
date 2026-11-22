@@ -320,7 +320,8 @@ def do_deploy(sha, allow_reexec=True):
     if checked_out != sha:
         die(4, f"checkout is at {checked_out} after deploying {sha}", sha=sha)
     volume_mount = restore_volume_owner()
-    if allow_reexec and install_operator_helper(sha) and not os.environ.get("DQ_OPS_HELPER_REEXEC"):
+    helper_changed = install_operator_helper(sha)
+    if allow_reexec and helper_changed and not os.environ.get("DQ_OPS_HELPER_REEXEC"):
         # The process that started this deploy is the previously installed helper, so its
         # own code cannot report the checks this commit adds. Restart from the installed
         # copy and let that run take the backup, reload and report the evidence.
@@ -547,9 +548,11 @@ def main():
             out({"op": op, "sha": sha, "reloaded": False,
                  "deployed_at": served.get("at"), "volume_mount": mountpoint,
                  "volume_owner": owner, "public_routes": routes})
-        reload_runtime()
+        routes = reload_runtime()
         stamp, _ = write_stamp(sha)
-        out({"op": op, "sha": sha, "reloaded": True, "stamp": stamp})
+        out({"op": op, "sha": sha, "reloaded": True, "stamp": stamp,
+             "volume_mount": mountpoint, "volume_owner": owner,
+             "public_routes": routes})
 
     elif op == "rollback":
         # The stamp names the release that last served, and a deploy that failed its

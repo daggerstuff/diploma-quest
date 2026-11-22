@@ -527,7 +527,12 @@ def test_ensure_serving_checks_the_routes_when_the_stamp_matches(monkeypatch, tm
 def test_rollback_does_not_switch_to_the_older_helper(monkeypatch, tmp_path):
     module, _, calls = _patched(monkeypatch, tmp_path)
     _recorded_history(tmp_path, "d" * 40)
-    monkeypatch.setitem(module["main"].__globals__, "install_operator_helper", lambda deployed_sha: True)
+    installed = []
+    monkeypatch.setitem(
+        module["main"].__globals__,
+        "install_operator_helper",
+        lambda deployed_sha: installed.append(deployed_sha) or True,
+    )
     monkeypatch.setattr(os, "execv", lambda *args: pytest.fail("rollback switched helpers"))
     monkeypatch.setattr(sys, "argv", ["dq-ops.py", "rollback"])
 
@@ -535,4 +540,22 @@ def test_rollback_does_not_switch_to_the_older_helper(monkeypatch, tmp_path):
         module["main"]()
 
     assert finished.value.code == 0
+    assert installed == ["d" * 40]
     assert _compose_calls(calls, "restart")
+
+
+def test_ensure_serving_reports_evidence_after_a_reload(monkeypatch, tmp_path, capsys):
+    module, sha, _ = _patched(monkeypatch, tmp_path)
+    _recorded_history(tmp_path, "d" * 40, served="e" * 40)
+    monkeypatch.setitem(module["main"].__globals__, "volume_state", lambda: ("/mnt/quest-data", "root:root"))
+    monkeypatch.setattr(sys, "argv", ["dq-ops.py", "ensure_serving", sha])
+
+    with pytest.raises(SystemExit) as finished:
+        module["main"]()
+
+    assert finished.value.code == 0
+    payload = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
+    assert payload["reloaded"] is True
+    assert payload["volume_mount"] == "/mnt/quest-data"
+    assert payload["volume_owner"] == "root:root"
+    assert payload["public_routes"]["/"]["status"] == 200

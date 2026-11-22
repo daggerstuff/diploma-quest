@@ -35,8 +35,21 @@ jobs:
           # carry a helper that predates ensure_serving. The fallback still ends the run
           # by reloading the checkout and gating on health, never by leaving the previous
           # API process serving the old source.
-          if ! sudo -n /usr/bin/python3 /opt/dq/bin/dq-ops.py ensure_serving "$REQUEST_SHA"; then
-            echo "::warning::installed helper predates ensure_serving; restarting and gating on health"
-            sudo -n /usr/bin/python3 /opt/dq/bin/dq-ops.py restart
-            sudo -n /usr/bin/python3 /opt/dq/bin/dq-ops.py health
+          set +e
+          verify=$(sudo -n /usr/bin/python3 /opt/dq/bin/dq-ops.py ensure_serving "$REQUEST_SHA" 2>&1)
+          verify_rc=$?
+          set -e
+          printf '%s\n' "$verify"
+          if [ "$verify_rc" -ne 0 ]; then
+            # Only an unknown operation means the installed helper predates
+            # ensure_serving. A real failure (for example a broken public route) must
+            # fail the run instead of being masked by the restart fallback.
+            if [ "$verify_rc" -eq 2 ] && printf '%s' "$verify" | grep -q 'unknown or missing operation'; then
+              echo "::warning::installed helper predates ensure_serving; restarting and gating on health"
+              sudo -n /usr/bin/python3 /opt/dq/bin/dq-ops.py restart
+              sudo -n /usr/bin/python3 /opt/dq/bin/dq-ops.py health
+            else
+              echo "::error::ensure_serving failed with exit $verify_rc"
+              exit 1
+            fi
           fi
