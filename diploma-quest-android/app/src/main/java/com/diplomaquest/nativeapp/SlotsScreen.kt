@@ -294,6 +294,7 @@ private val pixelShape = RoundedCornerShape(4.dp)
                             )
                         }
                         EllieArcadeRibbon(game, vm.birthday.optBoolean("eligible"), !reduceMotion && foreground)
+                        android.util.Log.e("CASINO_TREE", "busy=" + game.busy + " pendingSpin=" + game.pendingSpin + " pendingDig=" + game.pendingDig + " turn=" + game.turn?.label + " phase=" + game.phase)
                         if (!game.busy) {
                             game.turn?.let { turn ->
                                 Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
