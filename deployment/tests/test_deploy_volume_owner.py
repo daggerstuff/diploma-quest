@@ -635,6 +635,25 @@ def test_a_deploy_after_a_rollback_keeps_the_retained_helper(monkeypatch, tmp_pa
     assert target.stat().st_mtime_ns == before
 
 
+def test_reject_forgets_a_failed_release_and_returns_to_the_previous(monkeypatch, tmp_path):
+    module, _, _ = _patched(monkeypatch, tmp_path)
+    state = tmp_path / "state"
+    state.mkdir()
+    rejected = "c" * 40
+    previous = "d" * 40
+    (state / "deployed.json").write_text(json.dumps({"sha": rejected, "at": None}))
+    (state / "deploy_history.json").write_text(json.dumps([{"sha": previous, "at": None}]))
+    monkeypatch.setattr(sys, "argv", ["dq-ops.py", "reject", rejected])
+
+    with pytest.raises(SystemExit) as finished:
+        module["main"]()
+
+    assert finished.value.code == 0
+    assert _stamp(tmp_path)["sha"] == previous
+    history = json.loads((state / "deploy_history.json").read_text())
+    assert all(entry["sha"] != rejected for entry in history)
+
+
 def test_ensure_serving_reports_evidence_after_a_reload(monkeypatch, tmp_path, capsys):
     module, sha, _ = _patched(monkeypatch, tmp_path)
     _recorded_history(tmp_path, "d" * 40, served="e" * 40)

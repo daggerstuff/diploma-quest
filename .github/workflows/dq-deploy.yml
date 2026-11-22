@@ -59,7 +59,17 @@ jobs:
         run: |
           set -euo pipefail
           if [ "$OP" = "deploy" ]; then
-            sudo -n /usr/bin/python3 /opt/dq/bin/dq-ops.py deploy "$SHA" | tee /dev/stderr
+            set +e
+            deploy=$(sudo -n /usr/bin/python3 /opt/dq/bin/dq-ops.py deploy "$SHA" 2>&1)
+            deploy_rc=$?
+            set -e
+            printf '%s\n' "$deploy"
+            if [ "$deploy_rc" -ne 0 ]; then
+              echo "::error::deploy failed with exit $deploy_rc"
+              echo "::warning::rolling back to the last recorded release"
+              sudo -n /usr/bin/python3 /opt/dq/bin/dq-ops.py rollback || echo "::error::rollback also failed"
+              exit 1
+            fi
             # deploy installs the helper from the deployed commit, and a host that is
             # still serving an older release carries that release's helper. The
             # fallback keeps the dispatch ending on a reloaded stack under a health gate
@@ -73,16 +83,20 @@ jobs:
               # Only an unknown operation means the installed helper predates
               # ensure_serving. A real failure must fail the run instead of being
               # masked by the restart fallback.
-              if [ "$verify_rc" -eq 2 ] && printf '%s' "$verify" | grep -q 'unknown or missing operation'; then
+              if [ "$verify_rc" -eq 2 ] && grep -q 'unknown or missing operation' <<< "$verify"; then
                 echo "::warning::installed helper predates ensure_serving; restarting and gating on health"
-                sudo -n /usr/bin/python3 /opt/dq/bin/dq-ops.py restart
-                sudo -n /usr/bin/python3 /opt/dq/bin/dq-ops.py health
+                if ! sudo -n /usr/bin/python3 /opt/dq/bin/dq-ops.py restart ||
+                   ! sudo -n /usr/bin/python3 /opt/dq/bin/dq-ops.py health; then
+                  echo "::error::legacy reload failed; rejecting the stamped release"
+                  sudo -n /usr/bin/python3 /opt/dq/bin/dq-ops.py reject "$SHA" || echo "::error::reject also failed"
+                  exit 1
+                fi
               else
                 echo "::error::ensure_serving failed with exit $verify_rc"
                 # The release was stamped by the helper that ran before verification, so
                 # a failed check must not leave it recorded as the served release.
-                echo "::warning::verification failed after the stamp; rolling back"
-                sudo -n /usr/bin/python3 /opt/dq/bin/dq-ops.py rollback || echo "::error::rollback also failed"
+                echo "::warning::verification failed after the stamp; rejecting the release"
+                sudo -n /usr/bin/python3 /opt/dq/bin/dq-ops.py reject "$SHA" || echo "::error::reject also failed"
                 exit 1
               fi
             fi

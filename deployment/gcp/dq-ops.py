@@ -42,7 +42,7 @@ VERIFY_SCRIPT = "/opt/dq/bin/verify-backup.py"
 TUNNEL_UNIT = "cloudflared-dq.service"
 OPS = {
     "status", "diagnostics", "deploy", "restart", "health", "ensure_serving",
-    "rollback", "backup_check", "runner_check", "recover", "restore_check",
+    "rollback", "reject", "backup_check", "runner_check", "recover", "restore_check",
 }
 ALLOWED_SERVICES = {"api", "caddy"}
 SHA_OK = re.compile(r"^[0-9a-f]{40}$")
@@ -361,6 +361,34 @@ def do_deploy(sha, allow_reexec=True):
          "public_routes": routes})
 
 
+def do_reject(sha):
+    """Forget a release that failed verification and return to the newest other one.
+
+    The stamp is rewritten before the return deploy so write_stamp cannot record the
+    rejected release as the next rollback target.
+    """
+    history_path = os.path.join(STATE_DIR, "deploy_history.json")
+    history = [entry for entry in load_json(history_path, []) if entry.get("sha") != sha]
+    with open(history_path, "w") as f:
+        json.dump(history, f)
+    stamp = deployed_stamp()
+    if stamp.get("sha") == sha:
+        stamp_path = os.path.join(STATE_DIR, "deployed.json")
+        if history:
+            with open(stamp_path, "w") as f:
+                json.dump({"sha": history[0]["sha"], "at": history[0].get("at")}, f)
+        else:
+            try:
+                os.remove(stamp_path)
+            except OSError:
+                pass
+    if not history:
+        die(6, "no previous release to return to", rejected=sha)
+    previous = history[0]["sha"]
+    do_deploy(previous, allow_reexec=False)
+    out({"op": "reject", "rejected": sha, "deployed": previous})
+
+
 def do_recover():
     """Start missing services and verify the Quest stack after an interruption."""
     steps = []
@@ -569,6 +597,11 @@ def main():
         out({"op": op, "sha": sha, "reloaded": True, "stamp": stamp,
              "volume_mount": mountpoint, "volume_owner": owner,
              "public_routes": routes})
+
+    elif op == "reject":
+        if len(args) < 2 or not SHA_OK.match(args[1] or ""):
+            die(2, "reject requires a full 40-hex commit SHA argument")
+        do_reject(args[1])
 
     elif op == "rollback":
         # The stamp names the release that last served, and a deploy that failed its
