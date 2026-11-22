@@ -270,9 +270,9 @@ internal class ArcadePresentation(
         val freshRaid = ArcadeRaid.from(vm.casino.optJSONObject("raid"))
         if (freshRaid != null && (raid == null || raid?.digs != freshRaid.digs)) {
             raid = mergeAwards(freshRaid, raid)
-        } else if (raid?.complete == true && raid?.settled == false && (freshRaid == null || freshRaid.bank > 0)) {
-            // The server only keeps a raid while its loot is unsettled, so a banked amount means
-            // the choice was already taken; a spin may clear the board without losing anything.
+        } else if (raid?.complete == true && raid?.settled == false && freshRaid == null) {
+            // The server only keeps a raid while its loot is unsettled; once banking clears it, the
+            // board is settled locally so the player may spin again.
             raid = raid?.copy(settled = true)
         } else if (freshRaid == null && raid?.complete != true) {
             raid = null
