@@ -345,10 +345,15 @@ private val pixelShape = RoundedCornerShape(4.dp)
                     Surface(
                         color = ArcadePalette.panel,
                         contentColor = ArcadePalette.parchment,
-                        modifier = Modifier.fillMaxWidth()
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = (stageMaxHeight - stageHeight).coerceAtLeast(96.dp))
                     ) {
                         Column(
-                            Modifier.padding(12.dp),
+                            Modifier
+                                .verticalScroll(rememberScrollState())
+                                .padding(12.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             if (compact && wide) {
