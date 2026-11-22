@@ -239,12 +239,28 @@ internal class ArcadePresentation(
         coins = vm.state.optJSONObject("player")?.optInt("arcadeCoins") ?: coins
         val freshRaid = ArcadeRaid.from(vm.casino.optJSONObject("raid"))
         if (freshRaid != null && (raid == null || raid?.digs != freshRaid.digs)) {
-            raid = freshRaid
+            raid = mergeAwards(freshRaid, raid)
         } else if (raid?.complete == true && raid?.settled == false && freshRaid?.complete != true) {
             raid = raid?.copy(settled = true)
         } else if (freshRaid == null && raid?.complete != true) {
             raid = null
         }
+    }
+
+    // The server raid only carries dug flags; keep the loot the local reveal already
+    // showed so a bootstrap cannot turn "+2" back into "DUG".
+    private fun mergeAwards(
+        fresh: ArcadeRaid,
+        current: ArcadeRaid?
+    ): ArcadeRaid {
+        if (current == null) return fresh
+        return fresh.copy(
+            spots =
+                fresh.spots.mapIndexed { index, spot ->
+                    val awarded = current.spots.getOrNull(index)?.awarded
+                    if (spot.dug && awarded != null) spot.copy(awarded = awarded) else spot
+                }
+        )
     }
 
     fun failPending() {
