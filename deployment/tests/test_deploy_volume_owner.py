@@ -559,8 +559,8 @@ def test_rollback_installs_the_helper_from_the_restored_release(monkeypatch, tmp
     globals_ = module["main"].__globals__
     target = tmp_path / "bin" / "dq-ops.py"
     target.parent.mkdir()
-    target.write_text("# current helper\n")
-    content = "# restored helper\n"
+    target.write_text("HELPER_VERSION = 1\n# current helper\n")
+    content = "HELPER_VERSION = 1\n# restored helper\n"
     deployed = {"sha": "d" * 40}
 
     def host_run(command, cwd=None, timeout=180):
