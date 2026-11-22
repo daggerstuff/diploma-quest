@@ -294,8 +294,8 @@ class PlayerJourneyTest {
                 // an activity that is already starting; recreating re-reads it instead of
                 // failing the journey on that race. Only a timeout is retried, and a failed
                 // retry keeps the original timeout attached instead of replacing it.
-                requireNotNull(activity).recreate()
                 try {
+                    requireNotNull(activity).recreate()
                     ui.waitUntil(15_000) { kotlin.math.abs(appliedScale() - fontScale) < 0.05f }
                 } catch (retry: Throwable) {
                     retry.addSuppressed(scaleTimeout)
