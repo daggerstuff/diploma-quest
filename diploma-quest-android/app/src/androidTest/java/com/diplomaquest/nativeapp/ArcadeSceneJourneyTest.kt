@@ -122,7 +122,10 @@ class ArcadeSceneJourneyTest {
                 ui.mainClock.autoAdvance = false
                 try {
                     click(tile)
-                    advanceUntil { ui.onAllNodesWithContentDescription("Dug spot ${hole + 1}").fetchSemanticsNodes().isNotEmpty() }
+                    advanceUntil {
+                        ui.onAllNodesWithContentDescription("Dug spot ${hole + 1}").fetchSemanticsNodes().isNotEmpty() &&
+                            ui.onAllNodesWithText("+2").fetchSemanticsNodes().isNotEmpty()
+                    }
                     scene("Dug spot ${hole + 1}").assertTextContains("+2")
                     ui.onAllNodesWithText("+9").assertCountEquals(0)
                     capture("dig-${hole + 1}-reveal")
