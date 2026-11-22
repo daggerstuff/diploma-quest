@@ -282,14 +282,25 @@ class PlayerJourneyTest {
                 requireNotNull(activity).onActivity { configuredScale = it.resources.configuration.fontScale }
                 return configuredScale
             }
-            val scaleApplied =
-                runCatching { ui.waitUntil(15_000) { kotlin.math.abs(appliedScale() - fontScale) < 0.05f } }.isSuccess
-            if (!scaleApplied) {
+            val scaleTimeout =
+                try {
+                    ui.waitUntil(15_000) { kotlin.math.abs(appliedScale() - fontScale) < 0.05f }
+                    null
+                } catch (timeout: androidx.compose.ui.test.ComposeTimeoutException) {
+                    timeout
+                }
+            if (scaleTimeout != null) {
                 // A platform can take the settings write without pushing the configuration to
                 // an activity that is already starting; recreating re-reads it instead of
-                // failing the journey on that race.
+                // failing the journey on that race. Only a timeout is retried, and a failed
+                // retry keeps the original timeout attached instead of replacing it.
                 requireNotNull(activity).recreate()
-                ui.waitUntil(15_000) { kotlin.math.abs(appliedScale() - fontScale) < 0.05f }
+                try {
+                    ui.waitUntil(15_000) { kotlin.math.abs(appliedScale() - fontScale) < 0.05f }
+                } catch (retry: Throwable) {
+                    retry.addSuppressed(scaleTimeout)
+                    throw retry
+                }
             }
             activity.onActivity { org.junit.Assert.assertEquals(fontScale, it.resources.configuration.fontScale, 0.05f) }
             waitText("Have an invitation? Register")

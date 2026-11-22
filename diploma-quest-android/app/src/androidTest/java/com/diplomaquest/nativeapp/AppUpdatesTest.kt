@@ -85,12 +85,38 @@ class AppUpdatesTest {
             if (android.os.Build.VERSION.SDK_INT >= 33) {
                 val automation = instrumentation.uiAutomation
 
-                // The flag is written immediately before the app launches the request, so it
-                // is the app's own evidence that it prompted without being asked. Android 37
-                // renders the request dialog outside the windows this process can read, so
-                // the grant goes through the documented automation API instead of a click.
+                // The preference records intent, so it alone cannot prove the app asked.
+                // The platform's permission dialog owns a window while the request is live,
+                // which is independent of the app and of the accessibility tree: API 37
+                // renders the dialog where this process cannot enumerate its nodes.
+                fun permissionDialogShown(): Boolean {
+                    val fd = automation.executeShellCommand("dumpsys window windows")
+                    val dump =
+                        android.os.ParcelFileDescriptor
+                            .AutoCloseInputStream(fd)
+                            .use { it.readBytes().toString(Charsets.UTF_8) }
+                    return dump.contains("GrantPermissionsActivity")
+                }
+
+                fun allowNode(): android.view.accessibility.AccessibilityNodeInfo? =
+                    automation.windows
+                        .mapNotNull { it.root }
+                        .flatMap { root ->
+                            val byId = root.findAccessibilityNodeInfosByViewId("com.android.permissioncontroller:id/permission_allow_button") ?: emptyList()
+                            val byText = root.findAccessibilityNodeInfosByText("Allow") ?: emptyList()
+                            byId + byText
+                        }.firstOrNull { it.isClickable }
+
                 ui.waitUntil(30_000) { updates.getBoolean("notification_prompted", false) }
-                automation.grantRuntimePermission(context.packageName, android.Manifest.permission.POST_NOTIFICATIONS)
+                ui.waitUntil(30_000) { permissionDialogShown() }
+                val allow = allowNode()
+                if (allow != null) {
+                    allow.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK)
+                } else {
+                    // API 37 does not expose the dialog's controls to this process, so the
+                    // request is proven above and only the grant goes through automation.
+                    automation.grantRuntimePermission(context.packageName, android.Manifest.permission.POST_NOTIFICATIONS)
+                }
                 ui.waitUntil(15_000) { context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED }
                 activity.recreate()
                 ui.waitForIdle()
