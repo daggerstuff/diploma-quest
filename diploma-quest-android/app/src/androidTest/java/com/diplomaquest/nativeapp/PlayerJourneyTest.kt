@@ -425,9 +425,10 @@ class PlayerJourneyTest {
             activity?.close()
             server.shutdown()
             HttpsURLConnection.setDefaultSSLSocketFactory(originalTls)
-            setFontScale(priorFontScale)
             if (prior == null) prefs.edit().remove("server").commit() else prefs.edit().putString("server", prior).commit()
             SecureSessionStore(context).clear()
+            // Last, and never fatal: a slow scale restore must not hide the test's own result.
+            runCatching { setFontScale(priorFontScale) }
         }
     }
 }

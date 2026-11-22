@@ -410,8 +410,9 @@ class CasinoJourneyTest {
             HttpsURLConnection.setDefaultSSLSocketFactory(previousTls)
             prefs.edit().apply { if (previousServer == null) remove("server") else putString("server", previousServer) }.commit()
             arcadePrefs.edit().putBoolean("calm", previousCalm).commit()
-            font(previousFont)
             animator(previousAnimatorScale)
+            // Last, and never fatal: a slow scale restore must not skip the animator restore.
+            runCatching { font(previousFont) }
         }
     }
 }
