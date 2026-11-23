@@ -678,3 +678,27 @@ def test_sync_apk_directory_handles_missing_directories(tmp_path, monkeypatch):
     monkeypatch.setitem(module["sync_apk_directory"].__globals__, "APP_DIR", str(tmp_path))
     # Should not raise any error when directories are absent
     module["sync_apk_directory"]()
+
+
+def test_sync_apk_directory_cleans_up_and_fails_on_copy_error(tmp_path, monkeypatch):
+    module = _module()
+    monkeypatch.setitem(module["sync_apk_directory"].__globals__, "APP_DIR", str(tmp_path))
+    legacy_apk = tmp_path / "diploma-quest-v3" / "public" / "apk"
+    server_apk = tmp_path / "server" / "public" / "apk"
+    legacy_apk.mkdir(parents=True)
+    server_apk.mkdir(parents=True)
+
+    (legacy_apk / "diploma-quest-latest.apk").write_bytes(b"apk-content")
+
+    def broken_copy(src, dst):
+        Path(dst).write_bytes(b"partial")
+        raise OSError("disk full")
+
+    monkeypatch.setattr(module["sync_apk_directory"].__globals__["shutil"], "copy2", broken_copy)
+
+    with pytest.raises(SystemExit) as failure:
+        module["sync_apk_directory"]()
+
+    assert failure.value.code == 7
+    assert not (server_apk / "diploma-quest-latest.apk").exists()
+    assert list(server_apk.glob(".sync-*")) == []

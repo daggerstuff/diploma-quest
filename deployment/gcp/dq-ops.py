@@ -177,10 +177,20 @@ def sync_apk_directory():
                 if (item.suffix == ".apk" or item.name == "release.json") and item.is_file():
                     target = dst_dir / item.name
                     if not target.exists() or target.stat().st_size == 0:
+                        temp = None
                         try:
-                            shutil.copy2(item, target)
-                        except OSError:
-                            pass
+                            handle, temp = tempfile.mkstemp(dir=dst_dir, prefix=".sync-", suffix=".tmp")
+                            os.close(handle)
+                            shutil.copy2(item, temp)
+                            os.chmod(temp, 0o644)
+                            os.replace(temp, target)
+                        except OSError as e:
+                            if temp and os.path.exists(temp):
+                                try:
+                                    os.unlink(temp)
+                                except OSError:
+                                    pass
+                            die(7, f"failed to copy artifact {item.name}", stderr=str(e))
 
 
 def helper_version(content):
