@@ -670,7 +670,21 @@ class QuestViewModel(
                     reqPayload.put("message", message.trim())
                 }
                 reqPayload.put("history", history)
-                val reply = api.action("companion", reqPayload)
+                companionMessage = ""
+                val reply =
+                    api.streamAction("companion", reqPayload) { event ->
+                        val reset = event.optBoolean("reset")
+                        val chunk = event.optString("chunk", "")
+                        if (reset || chunk.isNotEmpty()) {
+                            withContext(Dispatchers.Main) {
+                                if (generation != sessionGeneration) return@withContext
+                                // A reset means the chunks already painted were not the answer:
+                                // drop them instead of letting the fallback contradict them.
+                                if (reset) companionMessage = ""
+                                if (chunk.isNotEmpty()) companionMessage += chunk
+                            }
+                        }
+                    }
                 if (generation != sessionGeneration) return@launch
                 val answer = reply.optString("answer", "Ready for adventure, Tay!")
                 val mood = reply.optString("mood", "guide")

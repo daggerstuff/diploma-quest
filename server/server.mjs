@@ -733,6 +733,7 @@ async function companionEllie(u,res,b={},req=null){
   const history=Array.isArray(b.history)?b.history.slice(-8).map(h=>({role:h?.role==='assistant'?'assistant':'user',content:String(h?.content||'').slice(0,1200)})).filter(h=>h.content):[];
   const isDebrief = b.action === 'debrief' || b.mode === 'debrief';
   let streamed=false;
+  let gooseAnswered=false;
   let userPrompt = message;
   if(!userPrompt){
     if(isDebrief){
@@ -750,7 +751,9 @@ async function companionEllie(u,res,b={},req=null){
   }
   const wantsSse = req && (req.headers.accept?.includes('text/event-stream') || new URL(req.url, 'http://localhost').searchParams.get('stream') === '1');
   const sseFail = (e) => {
-    res.write(`data: ${JSON.stringify({ error: e.message })}\n\n`);
+    // A client that painted the chunks above must discard them before showing the error:
+    // they are not the answer this turn is going to produce.
+    res.write(`data: ${JSON.stringify({ error: e.message, ...(streamed ? { reset: true } : {}) })}\n\n`);
     res.end();
   };
   if(wantsSse){
@@ -812,6 +815,7 @@ async function companionEllie(u,res,b={},req=null){
           });
           if(acpRes?.answer){
             answer=acpRes.answer;
+            gooseAnswered=true;
             // A local agent still spends the day's allowance; the ledger is shared, and it is
             // charged once here so the provider fallback below cannot bill the same turn again.
             const charge=ellieCharge(u,bucket,localDate());
@@ -857,7 +861,7 @@ async function companionEllie(u,res,b={},req=null){
     }
   }
   const mood=isDebrief?'celebrate':determineEllieMood(answer);
-  const payload={answer,reset:streamed,mood,student_context:context,quick_prompts:quickPrompts,recommended_action:recommendedAction,remaining,usage:{...usage,cap:STUDY_CAP}};
+  const payload={answer,reset:streamed&&!gooseAnswered,mood,student_context:context,quick_prompts:quickPrompts,recommended_action:recommendedAction,remaining,usage:{...usage,cap:STUDY_CAP}};
   if(wantsSse){
     res.write(`data: ${JSON.stringify({ done: true, ...payload })}\n\n`);
     return res.end();
