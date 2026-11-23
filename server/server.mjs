@@ -1,5 +1,5 @@
 import {validateSchedule} from './public/usci-schedule.js';
-import {checkScheduleIntegrity,computeProgressSummary,normalizePortalSummary} from './public/usci-verify.js';
+import {checkScheduleIntegrity,computeProgressSummary,normalizePortalSummary,gradeToGpa} from './public/usci-verify.js';
 import http from 'node:http';
 import {birthdayStatus} from './birthday.mjs';
 import {pdfVerdict} from './pdf-guard.mjs';
@@ -7,6 +7,7 @@ import {spinRound,HR_BET_OPTIONS,HR_LINES} from './high-roller.mjs';
 import {publishedRelease} from './app-release.mjs';
 import {defaultDataDir} from './data-dir.mjs';
 import fs from 'node:fs';
+import {inflateSync} from 'node:zlib';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import {fileURLToPath} from 'node:url';
@@ -40,6 +41,7 @@ CREATE TABLE IF NOT EXISTS milestone_claims(player_id TEXT NOT NULL REFERENCES p
 CREATE TABLE IF NOT EXISTS mystery_claims(player_id TEXT NOT NULL REFERENCES players(id),week TEXT NOT NULL,PRIMARY KEY(player_id,week));
 CREATE TABLE IF NOT EXISTS birthday_gift_claims(player_id TEXT NOT NULL REFERENCES players(id),gift_id TEXT NOT NULL,claim_id TEXT NOT NULL REFERENCES claims(id),PRIMARY KEY(player_id,gift_id));
 CREATE TABLE IF NOT EXISTS birthday_wishes(claim_id TEXT PRIMARY KEY REFERENCES claims(id) ON DELETE CASCADE,wish TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS evidence_audits(evidence_id TEXT PRIMARY KEY REFERENCES evidence(id) ON DELETE CASCADE,player_id TEXT NOT NULL REFERENCES players(id),confidence INTEGER NOT NULL,verdict TEXT NOT NULL,course_code TEXT,grade TEXT,gpa REAL,notes TEXT,flags TEXT,created TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS course_xp(player_id TEXT NOT NULL REFERENCES players(id),course_id TEXT NOT NULL,PRIMARY KEY(player_id,course_id));`);
 db.exec(`CREATE TABLE IF NOT EXISTS onboarding(user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, completed_at TEXT NOT NULL);`);
 db.exec(`CREATE TABLE IF NOT EXISTS birthday_events(
@@ -181,6 +183,11 @@ const run=(sql,...params)=>db.prepare(sql).run(...params);
 function pruneExpired(){const nowMs=Date.now();try{run('DELETE FROM sessions WHERE expires<=?',nowMs);run('DELETE FROM invites WHERE expires<=?',nowMs)}catch(e){console.error('prune failed',e)}}
 pruneExpired();
 if(process.env.DQ_TEST!=='1'){const pruneTimer=setInterval(pruneExpired,60*60*1000);pruneTimer.unref()}
+// Evidence rows that predate the audit table get their pre-screen once at boot; per-row
+// failures are swallowed so one bad file cannot keep the server from starting.
+for(const row of db.prepare('SELECT e.id,e.player_id FROM evidence e LEFT JOIN evidence_audits a ON a.evidence_id=e.id WHERE a.evidence_id IS NULL').all()){
+  try{ auditEvidenceRow(row.id,row.player_id); }catch{}
+}
 const err=(status,message)=>Object.assign(new Error(message),{status});
 // Registration rejects a second player inside tx(); master views resolve that sole player.
 function getPlayer(user){if(user.role==='player')return one('SELECT * FROM players WHERE user_id=?',user.id);return one('SELECT * FROM players ORDER BY rowid LIMIT 1')}
@@ -545,7 +552,7 @@ function verifiedSchoolSnapshot(playerId) {
   return formatSnapshot(row);
 }
 function summarize(user){return {...summarizeBase(user),week:weekId(),today:localDate()}}
-function summarizeBase(user){const p=getPlayer(user);if(!p)return {user:{role:user.role,username:user.username},birthday:birthdayFor(user),onboardingComplete:!!one('SELECT 1 FROM onboarding WHERE user_id=?',user.id),player:null,curriculum,rewards,milestones,modules:{},moduleSummary:{practiced:0,reviewed:0,mastered:0,total:CURRICULUM_MODULES},reviewQueue:[],studyNotes:[],dailyQuest:null};const a=account(p.id),modules=moduleStates(p.id);const claimed=schoolSnapshot(p.id),verified=verifiedSchoolSnapshot(p.id);return {user:{role:user.role,username:user.username},birthday:birthdayFor(user),onboardingComplete:!!one('SELECT 1 FROM onboarding WHERE user_id=?',user.id),player:{id:p.id,name:p.name,avatar:p.avatar,...a},schoolSnapshot:claimed,verifiedSnapshot:verified,verifiedSchoolSnapshot:verified,claimedProgress:claimed?.summary||null,verifiedProgress:verified?.summary||null,streak:streakView(p.id),curriculum,rewards,milestones,activities:all("SELECT kind,ref,xp,coins,week,created FROM activity WHERE player_id=? AND kind!='casino' ORDER BY created DESC LIMIT 300",p.id),evidence:all('SELECT id,course_id,status,grade,source,filename,state,reviewer,reviewed_at,created FROM evidence WHERE player_id=? ORDER BY created DESC LIMIT 100',p.id),claims:all('SELECT claims.*,birthday_wishes.wish AS birthday_wish FROM claims LEFT JOIN birthday_wishes ON birthday_wishes.claim_id=claims.id WHERE claims.player_id=? ORDER BY claims.created DESC LIMIT 100',p.id),funds:all('SELECT week,amount_cents FROM weekly_funds WHERE player_id=? ORDER BY week DESC LIMIT 52',p.id),ledger:all('SELECT kind,coins,amount_cents,detail,created FROM ledger WHERE player_id=? ORDER BY created DESC LIMIT 100',p.id),casino:casinoView(p.id),highRoller:highRollerView(p.id),dailyQuest:dailyQuestView(p.id),modules,moduleSummary:moduleSummary(modules),reviewQueue:reviewQueue(p.id,modules).slice(0,20),studyNotes:all('SELECT id,course_id,module_name,prompt,response,mode,created FROM study_notes WHERE player_id=? ORDER BY created DESC LIMIT 50',p.id)} }
+function summarizeBase(user){const p=getPlayer(user);if(!p)return {user:{role:user.role,username:user.username},birthday:birthdayFor(user),onboardingComplete:!!one('SELECT 1 FROM onboarding WHERE user_id=?',user.id),player:null,curriculum,rewards,milestones,modules:{},moduleSummary:{practiced:0,reviewed:0,mastered:0,total:CURRICULUM_MODULES},reviewQueue:[],studyNotes:[],dailyQuest:null};const a=account(p.id),modules=moduleStates(p.id);const claimed=schoolSnapshot(p.id),verified=verifiedSchoolSnapshot(p.id);return {user:{role:user.role,username:user.username},birthday:birthdayFor(user),onboardingComplete:!!one('SELECT 1 FROM onboarding WHERE user_id=?',user.id),player:{id:p.id,name:p.name,avatar:p.avatar,...a},schoolSnapshot:claimed,verifiedSnapshot:verified,verifiedSchoolSnapshot:verified,claimedProgress:claimed?.summary||null,verifiedProgress:verified?.summary||null,streak:streakView(p.id),curriculum,rewards,milestones,activities:all("SELECT kind,ref,xp,coins,week,created FROM activity WHERE player_id=? AND kind!='casino' ORDER BY created DESC LIMIT 300",p.id),evidence:all(`SELECT e.id,e.course_id,e.status,e.grade,e.source,e.filename,e.state,e.reviewer,e.reviewed_at,e.created,a.confidence,a.verdict,a.course_code AS audit_course_code,a.grade AS audit_grade,a.gpa AS audit_gpa,a.notes AS audit_notes,a.flags AS audit_flags FROM evidence e LEFT JOIN evidence_audits a ON a.evidence_id=e.id WHERE e.player_id=? ORDER BY e.created DESC LIMIT 100`,p.id).map(r=>({...r,audit_flags:r.audit_flags?(()=>{try{return JSON.parse(r.audit_flags)}catch{return []}})():[]})),claims:all('SELECT claims.*,birthday_wishes.wish AS birthday_wish FROM claims LEFT JOIN birthday_wishes ON birthday_wishes.claim_id=claims.id WHERE claims.player_id=? ORDER BY claims.created DESC LIMIT 100',p.id),funds:all('SELECT week,amount_cents FROM weekly_funds WHERE player_id=? ORDER BY week DESC LIMIT 52',p.id),ledger:all('SELECT kind,coins,amount_cents,detail,created FROM ledger WHERE player_id=? ORDER BY created DESC LIMIT 100',p.id),casino:casinoView(p.id),highRoller:highRollerView(p.id),dailyQuest:dailyQuestView(p.id),modules,moduleSummary:moduleSummary(modules),reviewQueue:reviewQueue(p.id,modules).slice(0,20),studyNotes:all('SELECT id,course_id,module_name,prompt,response,mode,created FROM study_notes WHERE player_id=? ORDER BY created DESC LIMIT 50',p.id)} }
 const STUDY_KEY=process.env.STUDY_API_KEY||process.env.CLOUDFLARE_AI_API_KEY||process.env.GEMINI_API_KEY||process.env.GOOGLE_API_KEY||'';
 const STUDY_URL=process.env.STUDY_API_URL||'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions';
 const STUDY_MODEL=process.env.STUDY_MODEL||'gemini-2.5-flash';
@@ -646,13 +653,29 @@ function companionStudentContext(u){
   if(!p)return 'Role: Game Master';
   if(u.role==='master'){
     const pendingEvidence=one("SELECT COUNT(*) n FROM evidence WHERE state='pending'")?.n||0;
+    const pendingEvidenceRows=all(`
+      SELECT e.id, e.course_id, e.grade, e.status, a.confidence, a.verdict, a.notes
+      FROM evidence e
+      LEFT JOIN evidence_audits a ON a.evidence_id=e.id
+      WHERE e.state='pending'
+      ORDER BY e.created ASC LIMIT 5
+    `);
     const pendingClaims=one("SELECT COUNT(*) n FROM claims WHERE fulfilled=0")?.n||0;
     const latestFund=one("SELECT week, amount_cents FROM weekly_funds ORDER BY week DESC LIMIT 1");
     const a=account(p.id);
+    // A grade is learner free text, so only a recognized numeric percentage reaches the
+    // briefing; anything else is reported as unrecognized and never quoted into the prompt.
+    const auditLines=pendingEvidenceRows.map(r=>{
+      const grade=briefGrade(r.grade);
+      return r.verdict
+        ? `  - ${r.course_id} (${r.status}, Grade: ${grade}): ${r.confidence}% confidence, ${r.verdict}. ${r.notes}`
+        : `  - ${r.course_id} (${r.status}, Grade: ${grade}): Audit pending`;
+    });
     return [
       `User Role: Game Master (Academic Evaluator & Vault Manager)`,
       `Student Supervised: ${p.name||'Tay'} (Level ${a.level||1}, ${a.credits||0}/24 verified credits)`,
       `Pending Evidence Submissions: ${pendingEvidence} waiting for review`,
+      auditLines.length ? `Pre-Screened Evidence Audits:\n${auditLines.join('\n')}` : null,
       `Pending Reward Claims: ${pendingClaims} waiting for fulfillment`,
       latestFund?`Latest Vault Funding: Week ${latestFund.week} ($${(latestFund.amount_cents/100).toFixed(2)})`:null
     ].filter(Boolean).join('\n');
@@ -700,9 +723,16 @@ function generateQuickPrompts(u,target,streak,dq){
 }
 function generateRecommendedAction(target,u){
   if(u?.role==='master'){
-    const pending=one("SELECT id, course_id FROM evidence WHERE state='pending' LIMIT 1");
+    const pending=one(`
+      SELECT e.id, e.course_id, a.verdict, a.confidence
+      FROM evidence e
+      LEFT JOIN evidence_audits a ON a.evidence_id=e.id
+      WHERE e.state='pending'
+      LIMIT 1
+    `);
     if(pending){
-      return {type:'evidence_review',id:pending.id,course_id:pending.course_id,title:`Review ${pending.course_id} Evidence`,action_label:'Review Evidence'};
+      const confText=pending.confidence!=null?` (${pending.confidence}% match)`:'';
+      return {type:'evidence_review',id:pending.id,course_id:pending.course_id,title:`Review ${pending.course_id} Evidence${confText}`,action_label:'Review Evidence',verdict:pending.verdict||'manual_review_required'};
     }
     return {type:'funding',title:'Weekly Vault Funding',action_label:'Manage Funds'};
   }
@@ -853,7 +883,12 @@ async function companionEllie(u,res,b={},req=null){
   }
   if(!answer){
     if(u.role==='master'){
-      answer=`Hi Game Master! Ellie is here to assist with student progress audits and evidence review.`;
+      const pendingAudited=one("SELECT COUNT(*) n FROM evidence e JOIN evidence_audits a ON a.evidence_id=e.id WHERE e.state='pending'")?.n||0;
+      const pendingRows=all("SELECT e.course_id, a.confidence, a.verdict FROM evidence e JOIN evidence_audits a ON a.evidence_id=e.id WHERE e.state='pending' LIMIT 3");
+      const auditBrief=pendingAudited
+        ? ` ${pendingAudited} pending submission${pendingAudited===1?'':'s'} pre-screened (${pendingRows.map(r=>`${r.course_id}: ${r.confidence+'% '+r.verdict.replaceAll('_',' ')}`).join(', ')}${pendingAudited>pendingRows.length?', …':''}).`
+        : '';
+      answer=`Hi Game Master! Ellie is here to assist with student progress audits and evidence review.${auditBrief}`;
     }else{
       const streakText=(streak&&streak.current>0)?` You have a ${streak.current}-day streak going!`:'';
       const targetText=isDebrief?(latestFocus?' Wonderful focus session, Tay! Keep that momentum going!':' Shall we start a focus session together?'):target?` How about we practice ${target.name} next?`:' Ready to tackle our next companion module together?';
@@ -880,8 +915,265 @@ function totalEvidenceBytes(pid){
   const sb=one('SELECT COALESCE(SUM(bytes),0) b FROM school_snapshot_bytes WHERE player_id=?',pid).b;
   return eb+sb;
 }
-function saveEvidence(pid,input){const {course,grade,source}=checkEvidence(input);let filename=null,sha=null,bytes=null,ext=null;
-if(input.file){if(typeof input.file!=='string'||input.file.length>7000000)throw err(413,'Evidence too large');bytes=Buffer.from(input.file,'base64');if(bytes.length>5*1024*1024||bytes.length<8)throw err(400,'Evidence must be 8 bytes to 5MB');const pdf=bytes.subarray(0,5).toString()==='%PDF-',png=bytes.subarray(0,8).equals(Buffer.from('89504e470d0a1a0a','hex')),jpg=bytes[0]===255&&bytes[1]===216&&bytes[2]===255;if(!pdf&&!png&&!jpg)throw err(400,'Only PDF, PNG, or JPEG evidence accepted');if(pdf){const verdict=pdfVerdict(bytes);if(!verdict.ok){console.log(JSON.stringify({event:'evidence_pdf_rejected',reason:verdict.reason,detail:verdict.detail,bytes:bytes.length}));if(verdict.reason==='damaged')throw err(400,'PDF is damaged');if(verdict.reason==='too-complex')throw err(400,'PDF is too complex to verify');throw err(400,'PDF contains active content; export it without JavaScript, launch actions, embedded files or additional actions')}}const used=totalEvidenceBytes(pid);if(used+bytes.length>EVIDENCE_QUOTA_BYTES)throw err(409,`Evidence storage is full (${evidenceSize(used)} of ${evidenceSize(EVIDENCE_QUOTA_BYTES)} used)`);ext=pdf?'.pdf':png?'.png':'.jpg';sha=hash(bytes);filename=uid()+ext}
+// A grade is learner free text. Only a plain numeric percentage is recognized, and that is
+// the only form ever quoted back into a prompt or converted to a GPA.
+function evidenceGradeNumber(value){
+  const match=String(value??'').trim().match(/^(\d{1,3}(?:\.\d+)?)\s*%?$/);
+  if(!match)return null;
+  const num=parseFloat(match[1]);
+  return num<=100?num:null;
+}
+function briefGrade(value){
+  const text=String(value??'').trim();
+  if(!text)return 'none';
+  const num=evidenceGradeNumber(text);
+  return num===null?'unrecognized':`${num}%`;
+}
+// A signature and a closing marker prove nothing about the pixels: a zero-filled buffer can
+// carry both. Walk the chunk list instead, requiring IHDR first, image data, then IEND. The
+// signature stays function-local because the boot backfill audits rows before the helpers
+// below are initialized.
+function pngStructureOk(bytes){
+  if(bytes.length<8||!bytes.subarray(0,8).equals(Buffer.from('89504e470d0a1a0a','hex')))return false;
+  let offset=8,header=false,imageData=false,palette=false;
+  let width=0,height=0,depth=0,color=0,interlace=0;
+  const parts=[];
+  while(offset+12<=bytes.length){
+    const length=bytes.readUInt32BE(offset);
+    const type=bytes.subarray(offset+4,offset+8).toString('latin1');
+    const dataStart=offset+8,next=dataStart+length+4;
+    if(next>bytes.length)return false;
+    if(!header){
+      if(type!=='IHDR'||length!==13)return false;
+      width=bytes.readUInt32BE(dataStart);height=bytes.readUInt32BE(dataStart+4);
+      depth=bytes[dataStart+8];color=bytes[dataStart+9];
+      const compression=bytes[dataStart+10],filter=bytes[dataStart+11];
+      interlace=bytes[dataStart+12];
+      if(width===0||height===0)return false;
+      if(![1,2,4,8,16].includes(depth)||![0,2,3,4,6].includes(color))return false;
+      if(compression!==0||filter!==0||interlace>1)return false;
+      header=true;
+    }else if(type==='PLTE'){
+      palette=true;
+    }else if(type==='IDAT'){
+      imageData=true;
+      parts.push(bytes.subarray(dataStart,dataStart+length));
+      if(parts.length>4096)return false;
+    }else if(type==='IEND'){
+      if(length!==0||!imageData||(color===3&&!palette))return false;
+      return pngDecodes(width,height,depth,color,interlace,parts);
+    }
+    offset=next;
+  }
+  return false;
+}
+function pngRawSize(width,height,depth,color,interlace){
+  const bits={0:1,2:3,3:1,4:2,6:4}[color]*depth;
+  if(!interlace)return height*(Math.ceil(width*bits/8)+1);
+  const passes=[[0,0,8,8],[4,0,8,8],[0,4,4,8],[2,0,4,4],[0,2,2,4],[1,0,2,2],[0,1,1,2]];
+  let total=0;
+  for(const [x0,y0,dx,dy] of passes){
+    if(width<=x0||height<=y0)continue;
+    const passWidth=Math.ceil((width-x0)/dx),passHeight=Math.ceil((height-y0)/dy);
+    total+=passHeight*(Math.ceil(passWidth*bits/8)+1);
+  }
+  return total;
+}
+// Chunk layout alone cannot tell a readable screenshot from one whose image data is
+// corrupt, so inflate the image data and require exactly the scanline size the header
+// promises, Adam7 passes included. A bitmap larger than the decode budget is inflated only
+// up to the bound; that outcome is reported as unverified rather than as a corrupt file.
+function pngDecodes(width,height,depth,color,interlace,parts){
+  const limit=32*1024*1024;
+  const expected=pngRawSize(width,height,depth,color,interlace);
+  if(expected<=0)return false;
+  const oversized=expected>limit;
+  try{
+    const raw=inflateSync(Buffer.concat(parts),{maxOutputLength:oversized?limit:expected});
+    return raw.length===expected;
+  }catch(error){
+    return oversized&&error?.code==='ERR_BUFFER_TOO_LARGE'?'oversized':false;
+  }
+}
+// A Motion Photo is a complete JPEG followed by video data, so its end-of-image marker
+// terminates the primary stream, not the file. Walk the marker segments rather than looking
+// for FFD9 in the last two bytes, which rejects a truncated still and misses nothing else.
+function jpegStructureOk(bytes){
+  if(bytes.length<4||bytes[0]!==0xff||bytes[1]!==0xd8)return false;
+  let offset=2,frame=false,scan=false;
+  while(offset+1<bytes.length){
+    if(bytes[offset]!==0xff)return false;
+    while(offset+1<bytes.length&&bytes[offset+1]===0xff)offset++;
+    if(offset+1>=bytes.length)return false;
+    const marker=bytes[offset+1];
+    offset+=2;
+    if(marker===0xd9)return frame&&scan;
+    if(marker===0x01||(marker>=0xd0&&marker<=0xd7))continue;
+    if(marker===0x00||marker===0xd8)return false;
+    if(offset+2>bytes.length)return false;
+    const length=bytes.readUInt16BE(offset);
+    if(length<2||offset+length>bytes.length)return false;
+    if(marker>=0xc0&&marker<=0xcf&&marker!==0xc4&&marker!==0xc8&&marker!==0xcc)frame=true;
+    offset+=length;
+    if(marker!==0xda)continue;
+    scan=true;
+    // Entropy-coded data runs to the next marker; FF00 is byte stuffing and FFD0-FFD7 restarts.
+    while(offset+1<bytes.length){
+      if(bytes[offset]!==0xff){offset++;continue}
+      const next=bytes[offset+1];
+      if(next===0x00||(next>=0xd0&&next<=0xd7)){offset+=2;continue}
+      if(next===0xff){offset++;continue}
+      break;
+    }
+  }
+  return false;
+}
+function evidenceFileFlag(bytes,filename){
+  if(filename.endsWith('.pdf'))return pdfVerdict(bytes).ok?'pdf_structure_valid':'pdf_integrity_failed';
+  const image=filename.endsWith('.png')?pngStructureOk(bytes):jpegStructureOk(bytes);
+  if(image===true)return 'image_structure_valid';
+  return image==='oversized'?'image_decode_unverified':'image_truncated_or_invalid';
+}
+function auditEvidenceRow(evidenceId,playerId,shared=null){
+  const e=one('SELECT * FROM evidence WHERE id=? AND player_id=?',evidenceId,playerId);
+  if(!e)return null;
+  const flags=[];
+  let confidence=100;
+  let verdict='manual_review_required';
+  let gpa=null;
+  const course=courseMap.get(e.course_id);
+  const courseCode=course?course.code:e.course_id;
+
+  if(!course){
+    flags.push('unknown_course');
+    confidence-=40;
+  }else if(e.course_id==='ELEC'||e.course_id.startsWith('FTXXX-')){
+    flags.push('generic_elective');
+    confidence-=25;
+  }else{
+    flags.push('curriculum_course_matched');
+  }
+
+  const alreadyOfficial=one('SELECT 1 FROM official WHERE player_id=? AND course_id=?',playerId,e.course_id);
+  if(alreadyOfficial){
+    flags.push('already_official_credit');
+    confidence-=20;
+  }
+
+  let bytes=null;
+  if(e.filename&&e.sha256){
+    const filePath=path.join(DIR,'evidence',path.basename(e.filename));
+    try{
+      bytes=fs.readFileSync(filePath);
+      const intact=hash(bytes)===e.sha256;
+      if(!intact){
+        flags.push('hash_mismatch');
+        confidence-=50;
+      }
+      // The cached verdict describes the uploaded bytes; a copy whose own file is missing
+      // or changed is judged on what is on disk now, not on the fresh upload.
+      const reusable=intact&&shared&&shared.sha256===e.sha256;
+      const fileFlag=reusable?shared.fileFlag:evidenceFileFlag(bytes,e.filename);
+      flags.push(fileFlag);
+      if(fileFlag==='pdf_integrity_failed'){
+        confidence-=60;
+      }else if(fileFlag==='image_truncated_or_invalid'){
+        confidence-=50;
+      }else if(fileFlag==='image_decode_unverified'){
+        confidence-=10;
+      }
+    }catch(err){
+      flags.push('file_missing_on_disk');
+      confidence-=50;
+    }
+
+    const dupe=one('SELECT id, course_id, state FROM evidence WHERE sha256=? AND id!=? LIMIT 1',e.sha256,e.id);
+    if(dupe){
+      flags.push('duplicate_evidence_hash');
+      confidence-=40;
+    }
+  }else{
+    if(e.status==='completed'){
+      flags.push('completed_missing_file');
+      confidence-=40;
+    }else{
+      flags.push('metadata_only');
+      confidence-=15;
+    }
+  }
+
+  // Grades are free text, so only a plain numeric percentage counts. "45/50", letter
+  // grades and blanks are flagged for the reviewer instead of being coerced into a GPA.
+  const gradeText=String(e.grade??'').trim();
+  const gradeNum=gradeText?evidenceGradeNumber(gradeText):null;
+  if(gradeText&&gradeNum===null){
+    flags.push('unrecognized_grade');
+    confidence-=20;
+  }else if(gradeNum!==null){
+    gpa=gradeToGpa(gradeNum);
+    if(gradeNum<60){
+      flags.push('failing_grade');
+      confidence-=50;
+    }else{
+      flags.push('passing_grade');
+    }
+  }else if(e.status==='completed'&&e.filename){
+    flags.push('grade_missing');
+    confidence-=15;
+  }
+
+  confidence=Math.max(0,Math.min(100,confidence));
+  const criticalReject=flags.some(f=>['pdf_integrity_failed','hash_mismatch','file_missing_on_disk','failing_grade','unknown_course','image_truncated_or_invalid'].includes(f));
+  const reviewRequired=flags.some(f=>['duplicate_evidence_hash','generic_elective','already_official_credit','completed_missing_file','metadata_only','unrecognized_grade','grade_missing','image_decode_unverified'].includes(f));
+
+  if(criticalReject){
+    verdict='reject_recommended';
+  }else if(!reviewRequired&&flags.includes('passing_grade')&&confidence>=85&&e.status==='completed'&&e.filename){
+    verdict='accept_recommended';
+  }else{
+    verdict='manual_review_required';
+  }
+
+  let notes='';
+  if(verdict==='accept_recommended'){
+    notes=`Verified ${course?.name||e.course_id} (${courseCode}). Valid original evidence attached with passing grade${gpa!==null?` (GPA: ${gpa.toFixed(1)})`:''}. No anomalies detected. Accept is recommended.`;
+  }else if(verdict==='reject_recommended'){
+    const reason=flags.find(f=>['pdf_integrity_failed','hash_mismatch','file_missing_on_disk','failing_grade','unknown_course','image_truncated_or_invalid'].includes(f))||'critical issues';
+    notes=`Pre-screening flagged: ${reason.replaceAll('_',' ')}. Rejection is recommended.`;
+  }else{
+    const reasons=flags.filter(f=>['duplicate_evidence_hash','generic_elective','already_official_credit','completed_missing_file','metadata_only','unrecognized_grade','grade_missing','image_decode_unverified'].includes(f));
+    notes=`Manual review required: ${reasons.map(r=>r.replaceAll('_',' ')).join(', ')||'inconclusive metadata'}.`;
+  }
+
+  const flagsJson=JSON.stringify(flags);
+  const created=now();
+
+  run(`INSERT INTO evidence_audits(evidence_id, player_id, confidence, verdict, course_code, grade, gpa, notes, flags, created)
+       VALUES(?,?,?,?,?,?,?,?,?,?)
+       ON CONFLICT(evidence_id) DO UPDATE SET
+         confidence=excluded.confidence,
+         verdict=excluded.verdict,
+         course_code=excluded.course_code,
+         grade=excluded.grade,
+         gpa=excluded.gpa,
+         notes=excluded.notes,
+         flags=excluded.flags,
+         created=excluded.created`,
+       e.id,playerId,confidence,verdict,courseCode,e.grade||null,gpa,notes,flagsJson,created);
+
+  return {
+    evidence_id:e.id,
+    confidence,
+    verdict,
+    course_code:courseCode,
+    grade:e.grade,
+    gpa,
+    notes,
+    flags
+  };
+}
+function saveEvidence(pid,input){const {course,grade,source}=checkEvidence(input);let filename=null,sha=null,bytes=null,ext=null,pdfFlag=null;
+if(input.file){if(typeof input.file!=='string'||input.file.length>7000000)throw err(413,'Evidence too large');bytes=Buffer.from(input.file,'base64');if(bytes.length>5*1024*1024||bytes.length<8)throw err(400,'Evidence must be 8 bytes to 5MB');const pdf=bytes.subarray(0,5).toString()==='%PDF-',png=bytes.subarray(0,8).equals(Buffer.from('89504e470d0a1a0a','hex')),jpg=bytes[0]===255&&bytes[1]===216&&bytes[2]===255;if(!pdf&&!png&&!jpg)throw err(400,'Only PDF, PNG, or JPEG evidence accepted');if(pdf){const verdict=pdfVerdict(bytes);pdfFlag=verdict.ok?'pdf_structure_valid':'pdf_integrity_failed';if(!verdict.ok){console.log(JSON.stringify({event:'evidence_pdf_rejected',reason:verdict.reason,detail:verdict.detail,bytes:bytes.length}));if(verdict.reason==='damaged')throw err(400,'PDF is damaged');if(verdict.reason==='too-complex')throw err(400,'PDF is too complex to verify');throw err(400,'PDF contains active content; export it without JavaScript, launch actions, embedded files or additional actions')}}const used=totalEvidenceBytes(pid);if(used+bytes.length>EVIDENCE_QUOTA_BYTES)throw err(409,`Evidence storage is full (${evidenceSize(used)} of ${evidenceSize(EVIDENCE_QUOTA_BYTES)} used)`);ext=pdf?'.pdf':png?'.png':'.jpg';sha=hash(bytes);filename=uid()+ext}
 const id=uid(),target=bytes?path.join(DIR,'evidence',filename):null;
 if(target)fs.writeFileSync(target,bytes,{flag:'wx',mode:0o600});
 try{
@@ -893,7 +1185,21 @@ try{
     if(bytes)run('INSERT INTO evidence_bytes VALUES(?,?,?)',id,pid,bytes.length);
   });
 }catch(e){if(target)try{fs.unlinkSync(target)}catch{};throw e}
-return {id,course:course.name,state:'pending',attached:!!bytes}}
+let audit=null;
+try{
+  // The bytes and their structure check are identical for every copy of this hash, so parse
+  // once per upload instead of once per stored row.
+  const shared=bytes?{sha256:sha,bytes,fileFlag:pdfFlag||evidenceFileFlag(bytes,filename)}:null;
+  audit=auditEvidenceRow(id,pid,shared);
+  // A re-upload makes every earlier row with the same bytes a duplicate; refresh their
+  // audits too so the queue does not keep advertising a stale clean verdict.
+  if(sha)for(const row of all('SELECT id,player_id FROM evidence WHERE sha256=? AND id!=?',sha,id)){
+    try{auditEvidenceRow(row.id,row.player_id,shared)}catch{}
+  }
+}catch(err){
+  console.log(JSON.stringify({event:'evidence_audit_failed',id,error:err.message}));
+}
+return {id,course:course.name,state:'pending',attached:!!bytes,audit}}
 function verifyEvidence(e){if(!e?.filename||!e.sha256)throw err(409,'Evidence file missing');let bytes;try{bytes=fs.readFileSync(path.join(DIR,'evidence',path.basename(e.filename)))}catch{throw err(409,'Evidence file missing')}if(hash(bytes)!==e.sha256)throw err(409,'Evidence file failed integrity check');return bytes}
 function route(req,res){return (async()=>{const url=new URL(req.url,'http://localhost');const pathname=url.pathname;
 if(req.method==='GET'&&pathname==='/api/bootstrap')return json(res,200,{initialized:!!one('SELECT 1 FROM users LIMIT 1'),authenticated:!!auth(req),...(auth(req)?summarize(auth(req)):{})});
@@ -1171,8 +1477,26 @@ if(req.method==='GET'&&scheduleFile){
   });
   return res.end(bytes);
 }
+if(req.method==='POST'&&pathname==='/api/evidence/audit'){
+  requireMaster(u);
+  const b=await body(req),p=requirePlayer(u);
+  if(!b.id)throw err(400,'Evidence id required');
+  const audit=auditEvidenceRow(b.id,p.id);
+  if(!audit)throw err(404,'Evidence not found');
+  return json(res,200,{ok:true,audit});
+}
+if(req.method==='POST'&&pathname==='/api/evidence/audit-all'){
+  requireMaster(u);
+  const p=requirePlayer(u);
+  const pending=all("SELECT id FROM evidence WHERE player_id=? AND state='pending'",p.id);
+  const audits=pending.map(row=>auditEvidenceRow(row.id,p.id)).filter(Boolean);
+  return json(res,200,{ok:true,count:audits.length,audits});
+}
 if(req.method==='POST'&&pathname==='/api/evidence/review'){requireMaster(u);const b=await body(req),p=requirePlayer(u);return tx(()=>{const e=one('SELECT * FROM evidence WHERE id=? AND player_id=?',b.id,p.id);if(!e||e.state!=='pending')throw err(409,'Evidence not pending');if(!['accept','reject'].includes(b.decision))throw err(400,'Invalid decision');if(b.decision==='accept'&&(!e.filename||e.status!=='completed'))throw err(409,'Completion requires original attached evidence and completed status');if(b.decision==='accept'&&(e.course_id==='ELEC'||e.course_id.startsWith('FTXXX-')))throw err(409,'Generic elective allocations must be mapped to actual selected courses before awarding credit');if(b.decision==='accept'){const bytes=verifyEvidence(e);if(e.filename.endsWith('.pdf')){const verdict=pdfVerdict(bytes);if(!verdict.ok){console.log(JSON.stringify({event:'evidence_pdf_rejected',reason:verdict.reason,detail:verdict.detail,bytes:bytes.length}));throw err(409,'Stored evidence failed verification')}}}run('UPDATE evidence SET state=?,reviewer=?,reviewed_at=? WHERE id=?',b.decision==='accept'?'accepted':'rejected',u.username,now(),e.id);let xp=0;if(b.decision==='accept'){
-run('INSERT INTO official VALUES(?,?,?,?) ON CONFLICT(player_id,course_id) DO UPDATE SET evidence_id=excluded.evidence_id,reviewed_at=excluded.reviewed_at',p.id,e.course_id,e.id,now());const prior=one('SELECT 1 FROM course_xp WHERE player_id=? AND course_id=?',p.id,e.course_id);if(!prior){run('INSERT INTO course_xp VALUES(?,?)',p.id,e.course_id);activity(p.id,'course',e.course_id,250,0,weekId());xp=250}}
+run('INSERT INTO official VALUES(?,?,?,?) ON CONFLICT(player_id,course_id) DO UPDATE SET evidence_id=excluded.evidence_id,reviewed_at=excluded.reviewed_at',p.id,e.course_id,e.id,now());const prior=one('SELECT 1 FROM course_xp WHERE player_id=? AND course_id=?',p.id,e.course_id);if(!prior){run('INSERT INTO course_xp VALUES(?,?)',p.id,e.course_id);activity(p.id,'course',e.course_id,250,0,weekId());xp=250}
+// Awarding credit changes what the pre-screen should say about every other pending row
+// for this course, so refresh them while still inside the transaction.
+for(const row of all("SELECT id,player_id FROM evidence WHERE course_id=? AND state='pending'",e.course_id))try{auditEvidenceRow(row.id,row.player_id)}catch{}}
 let spins=0;if(b.decision==='accept')spins=casinoGrantSpins(p.id,15);return json(res,200,{ok:true,xp,spins,method:'manual review; not independently USCI authenticated'})})}
 if(req.method==='POST'&&pathname==='/api/milestone'){requireMaster(u);const p=requirePlayer(u),b=await body(req),m=milestones.find(m=>m.id===b.id);if(!m)throw err(400,'Unknown milestone');return tx(()=>{const a=account(p.id);if(m.courses&&a.verified.length<m.courses||m.credits&&a.credits<m.credits)throw err(409,'Milestone not eligible');if(a.milestoneReserveCents<m.cents)throw err(409,'Milestone pool not yet funded');if(one('SELECT 1 FROM milestone_claims WHERE player_id=? AND milestone_id=?',p.id,m.id))throw err(409,'Milestone already claimed');run('INSERT INTO milestone_claims VALUES(?,?)',p.id,m.id);run('INSERT INTO claims VALUES(?,?,?,?,?,?,?)',uid(),p.id,'milestone:'+m.id,0,m.cents,0,now());ledger(p.id,'milestone',0,m.cents,m.name);json(res,201,{ok:true})})}
 if(req.method==='POST'&&pathname==='/api/fulfill'){requireMaster(u);const p=requirePlayer(u),b=await body(req);if(one("SELECT 1 FROM claims WHERE id=? AND player_id=? AND reward_id='birthday-wish-2026' AND NOT EXISTS(SELECT 1 FROM birthday_wishes WHERE claim_id=claims.id)",b.id,p.id))throw err(409,'Tay needs to choose her birthday wish before it can be fulfilled');const r=run('UPDATE claims SET fulfilled=1 WHERE id=? AND player_id=? AND fulfilled=0',b.id,p.id);if(!r.changes)throw err(404,'Pending claim not found');return json(res,200,{ok:true})}
