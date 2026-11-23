@@ -159,19 +159,25 @@ def test_recovery_accepts_the_legacy_app_mount(
     assert result["ok"] is True
 
 
+@pytest.mark.parametrize("mount_leaf", ["server", "diploma-quest-v3"])
 def test_recovery_rejects_a_mount_outside_the_snapshot(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
     tmp_path: Path,
+    mount_leaf: str,
 ) -> None:
-    """A container still mounted to the runner checkout must fail recovery."""
+    """A container mounted outside the verified snapshot must fail recovery.
+
+    Both layouts are covered: an implementation that accepted either leaf by
+    basename alone would still admit a mount from the runner checkout.
+    """
     recovery = runpy.run_path(str(CHECKOUT))["do_recover"]
     _recover(
         monkeypatch,
         recovery,
         _host_run([], head="a" * 40, tip=TIP, head_body="", master_body=""),
         tmp_path,
-        mount_leaf="diploma-quest-v3",
+        mount_leaf=mount_leaf,
     )
     previous = recovery.__globals__["run"]
 
@@ -179,7 +185,7 @@ def test_recovery_rejects_a_mount_outside_the_snapshot(
         if (command[:2] == ["/usr/bin/docker", "inspect"]
                 and any("Mounts" in part for part in command)):
             return 0, json.dumps([{"Type": "bind",
-                                   "Source": str(tmp_path / "checkout" / "server"),
+                                   "Source": str(tmp_path / "checkout" / mount_leaf),
                                    "Destination": "/app"}]), ""
         return previous(command, cwd=cwd, timeout=timeout, extra_env=extra_env)
 
