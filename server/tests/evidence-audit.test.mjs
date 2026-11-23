@@ -7,7 +7,7 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
-import {deflateSync} from 'node:zlib';
+import {crc32,deflateSync} from 'node:zlib';
 
 const ROOT=path.resolve(import.meta.dirname,'..');
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
@@ -40,7 +40,10 @@ function pngFixture(width,height,{depth=8,color=6,interlace=0,raw}){
   const chunk=(type,payload)=>{
     const length=Buffer.alloc(4);
     length.writeUInt32BE(payload.length);
-    return Buffer.concat([length,Buffer.from(type,'latin1'),payload,Buffer.alloc(4)]);
+    const body=Buffer.concat([Buffer.from(type,'latin1'),payload]);
+    const crc=Buffer.alloc(4);
+    crc.writeUInt32BE(crc32(body)>>>0);
+    return Buffer.concat([length,body,crc]);
   };
   const header=Buffer.alloc(13);
   header.writeUInt32BE(width,0);
