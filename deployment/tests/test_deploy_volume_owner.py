@@ -758,6 +758,12 @@ def test_sync_apk_directory_copies_from_server_to_legacy_on_rollback(tmp_path, m
     (legacy_apk / "release.json").write_text('{"versionCode": 13}')
     (server_apk / "diploma-quest-latest.apk").write_bytes(b"server-apk")
     (server_apk / "release.json").write_text('{"versionCode": 14}')
+    # The flat publication is newer; pin the timestamps instead of relying on the
+    # write order, which a coarse clock can collapse into a single tick.
+    for path in (legacy_apk / "diploma-quest-latest.apk", legacy_apk / "release.json"):
+        os.utime(path, (100.0, 100.0))
+    for path in (server_apk / "diploma-quest-latest.apk", server_apk / "release.json"):
+        os.utime(path, (200.0, 200.0))
 
     module["sync_apk_directory"]()
 
@@ -872,3 +878,30 @@ def test_sync_apk_directory_prefers_a_complete_layout_over_a_partial_mirror(tmp_
 
     assert (server_apk / "diploma-quest-latest.apk").read_bytes() == b"complete"
     assert (server_apk / "release.json").read_text() == '{"versionCode": 13}'
+
+
+def test_sync_apk_directory_recovers_a_mirror_interrupted_before_its_manifest(tmp_path, monkeypatch):
+    module = _module()
+    monkeypatch.setitem(module["sync_apk_directory"].__globals__, "APP_DIR", str(tmp_path))
+    legacy_apk = tmp_path / "diploma-quest-v3" / "public" / "apk"
+    server_apk = tmp_path / "server" / "public" / "apk"
+    legacy_apk.mkdir(parents=True)
+    server_apk.mkdir(parents=True)
+
+    # A legacy-to-flat mirror copied the installer and stopped, so the flat
+    # layout keeps a stale manifest from an older publication while the
+    # installers share a timestamp.
+    (legacy_apk / "diploma-quest-latest.apk").write_bytes(b"new-apk")
+    (legacy_apk / "release.json").write_text('{"versionCode": 14}')
+    (server_apk / "diploma-quest-latest.apk").write_bytes(b"new-apk")
+    (server_apk / "release.json").write_text('{"versionCode": 13}')
+    latest = 200.0
+    os.utime(legacy_apk / "diploma-quest-latest.apk", (latest, latest))
+    os.utime(server_apk / "diploma-quest-latest.apk", (latest, latest))
+    os.utime(legacy_apk / "release.json", (latest + 1, latest + 1))
+    os.utime(server_apk / "release.json", (100.0, 100.0))
+
+    module["sync_apk_directory"]()
+
+    assert (server_apk / "release.json").read_text() == '{"versionCode": 14}'
+    assert (legacy_apk / "release.json").read_text() == '{"versionCode": 14}'

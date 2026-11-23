@@ -207,7 +207,12 @@ def sync_apk_directory():
         latest = directory / "diploma-quest-latest.apk"
         if not _regular_file(latest):
             return -1.0, False
-        return latest.lstat().st_mtime, _regular_file(directory / "release.json")
+        manifest = directory / "release.json"
+        # The publisher writes release.json last, so a manifest that predates the
+        # latest installer is an interrupted mirror rather than an authority.
+        return (latest.lstat().st_mtime,
+                _regular_file(manifest)
+                and manifest.lstat().st_mtime >= latest.lstat().st_mtime)
 
     server_rank = ranked(server_apk)
     legacy_rank = ranked(legacy_apk)
