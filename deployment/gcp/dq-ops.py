@@ -180,19 +180,33 @@ def sync_apk_directory():
     if legacy_apk.is_symlink() or server_apk.is_symlink():
         die(7, "public APK directory is a symlink")
 
-    def latest_mtime(directory):
+    def ranked(directory):
         latest = directory / "diploma-quest-latest.apk"
-        return latest.lstat().st_mtime if _regular_file(latest) else -1.0
+        if not _regular_file(latest):
+            return -1.0, False
+        return latest.lstat().st_mtime, _regular_file(directory / "release.json")
 
-    source, target = ((server_apk, legacy_apk)
-                      if latest_mtime(server_apk) >= latest_mtime(legacy_apk)
-                      else (legacy_apk, server_apk))
-    if latest_mtime(source) < 0:
+    server_rank = ranked(server_apk)
+    legacy_rank = ranked(legacy_apk)
+    if server_rank[0] < 0 and legacy_rank[0] < 0:
         return
+    # A layout without release.json is a partial mirror; never let it win on the
+    # latest installer's timestamp alone.
+    if server_rank[1] != legacy_rank[1]:
+        source, target = ((server_apk, legacy_apk) if server_rank[1]
+                          else (legacy_apk, server_apk))
+    else:
+        source, target = ((server_apk, legacy_apk)
+                          if server_rank[0] >= legacy_rank[0]
+                          else (legacy_apk, server_apk))
 
     published = [item for item in source.iterdir()
                  if (item.suffix == ".apk" or item.name == "release.json")
                  and _regular_file(item)]
+    # Copy versioned installers first and release.json last, so an interrupted mirror
+    # never looks complete to the next run.
+    published.sort(key=lambda item: (item.name == "release.json",
+                                     item.name == "diploma-quest-latest.apk"))
     keep = {item.name for item in published}
     for item in published:
         destination = target / item.name
@@ -205,6 +219,7 @@ def sync_apk_directory():
             handle, temp = tempfile.mkstemp(dir=target, prefix=".sync-", suffix=".tmp")
             os.close(handle)
             shutil.copyfile(item, temp, follow_symlinks=False)
+            shutil.copystat(item, temp, follow_symlinks=False)
             os.chmod(temp, 0o644)
             os.replace(temp, destination)
         except OSError as e:

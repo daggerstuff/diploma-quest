@@ -742,3 +742,43 @@ def test_sync_apk_directory_never_copies_symlinks(tmp_path, monkeypatch):
 
     assert not (legacy_apk / "evil.apk").exists()
     assert (legacy_apk / "diploma-quest-latest.apk").read_bytes() == b"new"
+
+
+def test_sync_apk_directory_preserves_publication_times(tmp_path, monkeypatch):
+    module = _module()
+    monkeypatch.setitem(module["sync_apk_directory"].__globals__, "APP_DIR", str(tmp_path))
+    legacy_apk = tmp_path / "diploma-quest-v3" / "public" / "apk"
+    server_apk = tmp_path / "server" / "public" / "apk"
+    legacy_apk.mkdir(parents=True)
+    server_apk.mkdir(parents=True)
+
+    (server_apk / "diploma-quest-latest.apk").write_bytes(b"new")
+    older = server_apk / "diploma-quest-signed-older.apk"
+    older.write_bytes(b"older")
+    os.utime(older, (1000, 1000))
+    newer = server_apk / "diploma-quest-signed-newer.apk"
+    newer.write_bytes(b"newer")
+    os.utime(newer, (2000, 2000))
+
+    module["sync_apk_directory"]()
+
+    assert int((legacy_apk / "diploma-quest-signed-older.apk").stat().st_mtime) == 1000
+    assert int((legacy_apk / "diploma-quest-signed-newer.apk").stat().st_mtime) == 2000
+
+
+def test_sync_apk_directory_prefers_a_complete_layout_over_a_partial_mirror(tmp_path, monkeypatch):
+    module = _module()
+    monkeypatch.setitem(module["sync_apk_directory"].__globals__, "APP_DIR", str(tmp_path))
+    legacy_apk = tmp_path / "diploma-quest-v3" / "public" / "apk"
+    server_apk = tmp_path / "server" / "public" / "apk"
+    legacy_apk.mkdir(parents=True)
+    server_apk.mkdir(parents=True)
+
+    (legacy_apk / "diploma-quest-latest.apk").write_bytes(b"complete")
+    (legacy_apk / "release.json").write_text('{"versionCode": 13}')
+    (server_apk / "diploma-quest-latest.apk").write_bytes(b"partial")
+
+    module["sync_apk_directory"]()
+
+    assert (server_apk / "diploma-quest-latest.apk").read_bytes() == b"complete"
+    assert (server_apk / "release.json").read_text() == '{"versionCode": 13}'

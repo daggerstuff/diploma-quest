@@ -5,6 +5,7 @@ import {birthdayStatus} from './birthday.mjs';
 import {pdfVerdict} from './pdf-guard.mjs';
 import {spinRound,HR_BET_OPTIONS,HR_LINES} from './high-roller.mjs';
 import {publishedRelease} from './app-release.mjs';
+import {defaultDataDir} from './data-dir.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -12,16 +13,7 @@ import {fileURLToPath} from 'node:url';
 import {DatabaseSync} from 'node:sqlite';
 
 const ROOT=path.dirname(fileURLToPath(import.meta.url));
-function defaultDataDir(){
-const current=path.join(ROOT,'data');
-const legacy=path.join(ROOT,'..','diploma-quest-v3','data');
-// The flat-layout rename moved the source file but not the ignored database. A
-// checkout that still has progress under the old directory keeps using it until the
-// operator moves the data, instead of opening an empty database and first-time setup.
-if(!fs.existsSync(path.join(current,'quest.sqlite'))&&fs.existsSync(path.join(legacy,'quest.sqlite')))return legacy;
-return current;
-}
-const DIR=process.env.DQ_DATA_DIR||defaultDataDir();
+const DIR=process.env.DQ_DATA_DIR||defaultDataDir(ROOT);
 const PORT=Number(process.env.PORT||3000);
 const HOST=process.env.HOST||'127.0.0.1';
 const CSP="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
