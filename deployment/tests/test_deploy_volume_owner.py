@@ -21,7 +21,7 @@ def _restore_with(monkeypatch, responses):
     restore = _module()["restore_volume_owner"]
     calls = []
 
-    def host_run(command, cwd=None, timeout=180):
+    def host_run(command, cwd=None, timeout=180, extra_env=None):
         calls.append(command)
         return responses(command)
 
@@ -83,7 +83,7 @@ def _restore_repo_with(monkeypatch, tmp_path, responses):
     restore = module["restore_repo_owner"]
     calls = []
 
-    def host_run(command, cwd=None, timeout=180):
+    def host_run(command, cwd=None, timeout=180, extra_env=None):
         calls.append(command)
         return responses(command)
 
@@ -137,7 +137,7 @@ def _install_with(monkeypatch, tmp_path, content):
     target.write_text("# old helper\n")
     calls = []
 
-    def host_run(command, cwd=None, timeout=180):
+    def host_run(command, cwd=None, timeout=180, extra_env=None):
         calls.append(command)
         if "show" in command:
             return 0, content, ""
@@ -175,7 +175,8 @@ def test_deploy_reads_the_helper_from_the_deployed_commit(monkeypatch, tmp_path)
     show = [call for call in calls if "show" in call]
     assert show, calls
     assert show[0][-1] == "b" * 40 + ":deployment/gcp/dq-ops.py"
-    assert show[0][1:3] == ["-C", _module()["APP_DIR"]]
+    # Helper content is read from the trusted object store, never the checkout.
+    assert show[0][1] == "--git-dir=" + _module()["TRUSTED_GIT_DIR"]
 
 
 def test_deploy_keeps_the_helper_when_it_already_matches(monkeypatch, tmp_path):
@@ -227,7 +228,7 @@ def test_deploy_aborts_when_the_helper_cannot_be_read(monkeypatch, tmp_path):
     target = tmp_path / "dq-ops.py"
     target.write_text("# old helper\n")
 
-    def host_run(command, cwd=None, timeout=180):
+    def host_run(command, cwd=None, timeout=180, extra_env=None):
         if "cat-file" in command or "merge-base" in command:
             return 0, "", ""
         return 1, "", "bad object"
@@ -263,7 +264,7 @@ def _install_from(monkeypatch, tmp_path, contents):
     target.write_text("# old helper\n")
     calls = []
 
-    def host_run(command, cwd=None, timeout=180):
+    def host_run(command, cwd=None, timeout=180, extra_env=None):
         calls.append(command)
         if "show" in command:
             ref = command[-1].split(":", 1)[0]
@@ -336,15 +337,31 @@ def _patched(monkeypatch, tmp_path, fail_restart=False, fail_wait=False):
     module_globals = module["main"].__globals__
     deployed = {"sha": "c" * 40}
     calls = []
+    trusted_git_dir = tmp_path / "trusted.git"
+    trusted_git_dir.mkdir()
+    serve_dir = tmp_path / "serve"
 
-    def host_run(command, cwd=None, timeout=180):
+    def host_run(command, cwd=None, timeout=180, extra_env=None):
         calls.append(command)
         if fail_restart and "restart" in command:
             return 1, "", "Error: api did not restart"
         if fail_wait and "--wait-timeout" in command:
             return 1, "", "dependency failed to start: container deployment-api-1 is unhealthy"
+        if command[0] == "/usr/bin/git" and command[1].startswith("--git-dir=") and "-C" not in command:
+            # The trusted object store: fetch, ref reads, and verification all
+            # answer as the canonical remote would.
+            if "rev-parse" in command:
+                return 0, "f" * 40 + "\n", ""
+            return 0, "", ""
         if "reset" in command and "--hard" in command:
             deployed["sha"] = command[-1]
+            return 0, "", ""
+        if command[0] == "/bin/tar":
+            # Stand in for the archive extraction: the snapshot only needs the
+            # Compose file for the mocked docker calls to find it plausible.
+            compose_file = Path(command[-1]) / "deployment" / "compose.yaml"
+            compose_file.parent.mkdir(parents=True, exist_ok=True)
+            compose_file.write_text("services: {}\n")
             return 0, "", ""
         if command[1:2] == ["-C"]:
             return 0, deployed["sha"] + "\n", ""
@@ -362,6 +379,8 @@ def _patched(monkeypatch, tmp_path, fail_restart=False, fail_wait=False):
     monkeypatch.setitem(module_globals, "install_operator_helper", lambda deployed_sha, tip, fatal=True: None)
     monkeypatch.setitem(module_globals, "BACKUP_SCRIPT", "/bin/true")
     monkeypatch.setitem(module_globals, "STATE_DIR", str(tmp_path / "state"))
+    monkeypatch.setitem(module_globals, "TRUSTED_GIT_DIR", str(trusted_git_dir))
+    monkeypatch.setitem(module_globals, "SERVE_DIR", str(serve_dir))
     return module, deployed["sha"], calls
 
 
@@ -754,19 +773,30 @@ def test_rollback_installs_the_helper_from_the_restored_release(monkeypatch, tmp
     }
     deployed = {"sha": retained_sha}
     helper_revisions = []
+    trusted_git_dir = tmp_path / "trusted.git"
+    trusted_git_dir.mkdir()
 
-    def host_run(command, cwd=None, timeout=180):
-        if "ls-remote" in command:
-            return 0, restored_sha + "\trefs/heads/master\n", ""
-        if "show" in command:
+    def host_run(command, cwd=None, timeout=180, extra_env=None):
+        trusted = (command[0] == "/usr/bin/git" and command[1].startswith("--git-dir=")
+                   and "-C" not in command)
+        if trusted and "rev-parse" in command:
+            return 0, restored_sha + "\n", ""
+        if trusted and "show" in command:
             revision, path = command[-1].split(":", 1)
             assert path == "deployment/gcp/dq-ops.py", command
             helper_revisions.append(revision)
             body = helpers.get(revision)
             assert body is not None, f"helper read from unexpected revision {revision}"
             return 0, body, ""
+        if trusted:
+            return 0, "", ""
         if "reset" in command and "--hard" in command:
             deployed["sha"] = command[-1]
+            return 0, "", ""
+        if command[0] == "/bin/tar":
+            compose_file = Path(command[-1]) / "deployment" / "compose.yaml"
+            compose_file.parent.mkdir(parents=True, exist_ok=True)
+            compose_file.write_text("services: {}\n")
             return 0, "", ""
         if command[0] == "/bin/bash" and "curl" in command[-1]:
             path = command[-1].split("https://quest.pixelthis.app", 1)[1].split(" ", 1)[0]
@@ -785,6 +815,8 @@ def test_rollback_installs_the_helper_from_the_restored_release(monkeypatch, tmp
     monkeypatch.setitem(globals_, "restore_volume_owner", lambda: None)
     monkeypatch.setitem(globals_, "BACKUP_SCRIPT", "/bin/true")
     monkeypatch.setitem(globals_, "STATE_DIR", str(tmp_path / "state"))
+    monkeypatch.setitem(globals_, "TRUSTED_GIT_DIR", str(trusted_git_dir))
+    monkeypatch.setitem(globals_, "SERVE_DIR", str(tmp_path / "serve"))
     monkeypatch.setattr(os, "execv", lambda *args: pytest.fail("rollback switched helpers"))
     _recorded_history(tmp_path, retained_sha)
     monkeypatch.setattr(sys, "argv", ["dq-ops.py", "rollback"])

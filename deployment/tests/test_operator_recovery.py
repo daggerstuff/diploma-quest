@@ -1,4 +1,5 @@
 import json
+import os
 import runpy
 import subprocess
 import sys
@@ -25,37 +26,44 @@ def _installed_helper(tmp_path: Path) -> Path:
 
 
 def _host_run(calls, *, head, tip, head_body, master_body, reachable=True,
-              forged_master=True, ls_ok=True, fetch_ok=True, health_exit=0):
+              fetch_ok=True, health_exit=0):
     """Fake run() for a recovery whose checkout HEAD is `head`.
 
-    ls-remote advertises `tip` as the canonical master. reachable answers the
-    ancestry check against that advertised tip; forged_master answers it against
-    the runner-writable origin/master, so a trust check that fell back to the
-    local ref would pass exactly where the trusted tip refuses.
+    The trusted fetch advertises `tip` as the canonical master and every
+    verification read answers from that store: the checkout's own refs are never
+    consulted, so a forged origin/master cannot vouch for anything.
     """
 
-    def host_run(command, cwd=None, timeout=180):
+    def host_run(command, cwd=None, timeout=180, extra_env=None):
         calls.append(command)
-        if command[:1] == ["/usr/bin/git"] and "ls-remote" in command:
-            if not ls_ok:
-                return 1, "", "could not read from remote"
-            return 0, tip + "\trefs/heads/master\n", ""
-        if command[:1] == ["/usr/bin/git"] and "fetch" in command:
-            return (0 if fetch_ok else 1), "", ("" if fetch_ok else "could not read from remote")
-        if command[:1] == ["/usr/bin/git"] and "cat-file" in command:
+        is_git = command[:1] == ["/usr/bin/git"]
+        trusted = is_git and "-C" not in command
+        if is_git and "init" in command:
             return 0, "", ""
-        if command[:1] == ["/usr/bin/git"] and "merge-base" in command:
-            carried = reachable if command[-1] == tip else forged_master
-            return (0 if carried else 1), "", ""
-        if command[:1] == ["/usr/bin/git"] and "show" in command:
+        if trusted and "fetch" in command:
+            return (0 if fetch_ok else 1), "", ("" if fetch_ok else "could not read from remote")
+        if trusted and "rev-parse" in command:
+            return 0, tip + "\n", ""
+        if trusted and "cat-file" in command:
+            return 0, "", ""
+        if trusted and "merge-base" in command:
+            return (0 if reachable else 1), "", ""
+        if trusted and "show" in command:
             ref = command[-1].split(":", 1)[0]
             body = head_body if ref == head else master_body if ref == tip else None
             return (0, body, "") if body is not None else (1, "", "bad object")
-        if command[:1] == ["/usr/bin/git"] and "rev-parse" in command:
+        if is_git and "rev-parse" in command:
             return 0, head + "\n", ""
         if command[0] == sys.executable and "-c" in command:
             finished = subprocess.run(command, capture_output=True, text=True)
             return finished.returncode, finished.stdout, finished.stderr
+        if command[0] == "/bin/tar":
+            # Stand in for the archive extraction: the snapshot only needs the
+            # Compose file for the mocked compose call to find plausible.
+            compose_file = Path(command[-1]) / "deployment" / "compose.yaml"
+            compose_file.parent.mkdir(parents=True, exist_ok=True)
+            compose_file.write_text("services: {}\n")
+            return 0, "", ""
         if command[0] == "/usr/bin/docker":
             return health_exit, "", ""
         return 0, "disabled", ""
@@ -63,16 +71,24 @@ def _host_run(calls, *, head, tip, head_body, master_body, reachable=True,
     return host_run
 
 
-def _recover(monkeypatch, recovery, host_run):
+def _recover(monkeypatch, recovery, host_run, tmp_path):
     monkeypatch.setitem(recovery.__globals__, "run", host_run)
     monkeypatch.setitem(recovery.__globals__, "compose", lambda *args, timeout=180: (0, "", ""))
     monkeypatch.setitem(recovery.__globals__, "runner_units", list)
+    state = tmp_path / "state"
+    state.mkdir(exist_ok=True)
+    trusted = tmp_path / "trusted.git"
+    trusted.mkdir(exist_ok=True)
+    monkeypatch.setitem(recovery.__globals__, "STATE_DIR", str(state))
+    monkeypatch.setitem(recovery.__globals__, "TRUSTED_GIT_DIR", str(trusted))
+    monkeypatch.setitem(recovery.__globals__, "SERVE_DIR", str(tmp_path / "serve"))
 
 
 @pytest.mark.parametrize("health_exit", [0, 1])
 def test_recovery_exit_status_reports_bootstrap_failure(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
     health_exit: int,
 ) -> None:
     recovery = runpy.run_path(str(CHECKOUT))["do_recover"]
@@ -81,6 +97,7 @@ def test_recovery_exit_status_reports_bootstrap_failure(
         recovery,
         _host_run([], head="a" * 40, tip=TIP, head_body="", master_body="",
                   health_exit=health_exit),
+        tmp_path,
     )
     monkeypatch.setitem(recovery.__globals__, "install_operator_helper",
                         lambda sha, tip, fatal=True: False)
@@ -110,6 +127,7 @@ def test_installed_recovery_entry_point_converges_to_the_verified_master_helper(
         monkeypatch,
         recovery,
         _host_run(calls, head=head, tip=TIP, head_body=head_body, master_body=master_body),
+        tmp_path,
     )
 
     with pytest.raises(SystemExit) as finished:
@@ -135,7 +153,8 @@ def test_recovery_skips_the_helper_when_the_trusted_tip_refuses_the_checkout(
     The checkout HEAD carries a helper the runner wrote itself, and the local
     origin/master would answer every ancestry question in its favour. The trusted
     master tip refuses it: recovery reports the refusal, keeps the installed
-    helper, and still repairs ownership and starts the stack.
+    helper, and still repairs ownership and starts the stack from the trusted
+    tip's snapshot.
     """
     target = _installed_helper(tmp_path)
     before = target.read_text()
@@ -148,7 +167,8 @@ def test_recovery_skips_the_helper_when_the_trusted_tip_refuses_the_checkout(
         monkeypatch,
         recovery,
         _host_run(calls, head="b" * 40, tip=TIP, head_body=body, master_body=body,
-                  reachable=False, forged_master=True),
+                  reachable=False),
+        tmp_path,
     )
 
     with pytest.raises(SystemExit) as finished:
@@ -159,6 +179,7 @@ def test_recovery_skips_the_helper_when_the_trusted_tip_refuses_the_checkout(
     assert result["ok"] is True
     assert result["helper_changed"] is False
     assert "trusted master tip" in result["helper_install_error"]
+    assert result["serve_sha"] == TIP
     assert target.read_text() == before
     assert not any("show" in call for call in calls)
     # The forged local ref would have carried the checkout; it is never asked.
@@ -167,10 +188,14 @@ def test_recovery_skips_the_helper_when_the_trusted_tip_refuses_the_checkout(
     assert compose_step["rc"] == 0
 
 
-def test_recovery_installs_nothing_when_the_canonical_remote_is_unreachable(
+def test_recovery_serves_the_existing_snapshot_when_the_remote_is_unreachable(
     monkeypatch, tmp_path, capsys
 ):
-    """An ls-remote failure refuses the install; no local ref is consulted."""
+    """An ls-remote failure refuses the install; a verified snapshot still serves.
+
+    With no way to verify a new commit, recovery falls back to the snapshot an
+    earlier deploy already verified instead of composing the runner's checkout.
+    """
     target = _installed_helper(tmp_path)
     before = target.read_text()
     module = runpy.run_path(str(target))
@@ -181,8 +206,15 @@ def test_recovery_installs_nothing_when_the_canonical_remote_is_unreachable(
         monkeypatch,
         recovery,
         _host_run(calls, head="c" * 40, tip=TIP, head_body="", master_body="",
-                  ls_ok=False),
+                  fetch_ok=False),
+        tmp_path,
     )
+    serve_sha = "e" * 40
+    state = tmp_path / "state"
+    (state / "serve.json").write_text(json.dumps({"sha": serve_sha}))
+    compose_yaml = tmp_path / "serve" / "deployment" / "compose.yaml"
+    compose_yaml.parent.mkdir(parents=True)
+    compose_yaml.write_text("services: {}\n")
 
     with pytest.raises(SystemExit) as finished:
         recovery()
@@ -192,11 +224,40 @@ def test_recovery_installs_nothing_when_the_canonical_remote_is_unreachable(
     assert result["helper_changed"] is False
     assert result["helper_fetch_error"] == "could not read from remote"
     assert result["helper_install_error"] == "could not read from remote"
+    assert result["serve_sha"] == serve_sha
     assert target.read_text() == before
     git_calls = [call for call in calls if call[0] == "/usr/bin/git"]
-    assert len(git_calls) == 1 and "ls-remote" in git_calls[0]
+    assert len(git_calls) == 1 and "fetch" in git_calls[0]
     compose_step = next(step for step in result["steps"] if step["unit"] == "compose")
     assert compose_step["rc"] == 0
+
+
+def test_recovery_refuses_to_compose_without_any_verified_commit(
+    monkeypatch, tmp_path, capsys
+):
+    """No fetched tip and no earlier snapshot means no safe Compose source."""
+    target = _installed_helper(tmp_path)
+    module = runpy.run_path(str(target))
+    recovery = module["do_recover"]
+    calls = []
+
+    _recover(
+        monkeypatch,
+        recovery,
+        _host_run(calls, head="c" * 40, tip=TIP, head_body="", master_body="",
+                  fetch_ok=False),
+        tmp_path,
+    )
+
+    with pytest.raises(SystemExit) as finished:
+        recovery()
+
+    result = json.loads(capsys.readouterr().out)
+    assert finished.value.code == 9
+    assert result["ok"] is False
+    assert "no trusted commit" in result["error"]
+    assert not any(call[0] == "/usr/bin/docker" and "compose" in call
+                   for call in calls)
 
 
 def test_deploy_refuses_a_commit_reachable_only_from_the_forged_ref(
@@ -234,12 +295,24 @@ def test_deploy_refuses_a_commit_reachable_only_from_the_forged_ref(
 
 def _run_git(*args, cwd=None):
     subprocess.run(["git", *args], cwd=str(cwd) if cwd else None, check=True,
-                   capture_output=True, text=True)
+                   capture_output=True, text=True, env=_git_env())
 
 
-def _git_out(*args, cwd):
-    return subprocess.run(["git", *args], cwd=str(cwd), check=True,
-                           capture_output=True, text=True).stdout.strip()
+def _git_out(*args, cwd=None):
+    return subprocess.run(["git", *args], cwd=str(cwd) if cwd else None, check=True,
+                          capture_output=True, text=True,
+                          env=_git_env()).stdout.strip()
+
+
+def _git_env():
+    """A subprocess environment with inherited GIT_* variables removed.
+
+    A GIT_DIR or GIT_WORK_TREE leaking in from a surrounding hook would point
+    these commands at the caller's repository instead of the temporary one the
+    test selected with cwd.
+    """
+    return {key: value for key, value in os.environ.items()
+            if not key.startswith("GIT_")}
 
 
 def _plant_marker_hook(directory, marker):
@@ -250,27 +323,24 @@ def _plant_marker_hook(directory, marker):
     return hook
 
 
-def test_trusted_master_fetch_ignores_forged_refs_and_runner_hooks(
-    monkeypatch, tmp_path
-):
-    """Prove the trust anchor end to end against a real git checkout.
+def _trusted_fixture(tmp_path, monkeypatch):
+    """A canonical remote, a runner checkout that forges refs, and patched globals.
 
-    The canonical remote is a local bare repository named by trusted.json; the
-    checkout forges origin/master and plants a reference-transaction hook in every
-    channel the runner controls: the default hooks directory, core.hooksPath from
-    the repo config, and hooksPath from a global config under a fake HOME. The
-    trusted fetch must never run a hook, and both the forged tip and a commit
-    reachable only from the forged ref are refused.
+    Returns (module, tip, checkout, target): the module under test with its
+    trust-anchor paths pointed at tmp_path, the canonical master tip, the
+    forged checkout, and the installed-helper target.
     """
-    marker = tmp_path / "hook-ran"
     canonical = tmp_path / "canonical.git"
     _run_git("init", "--bare", "-b", "master", str(canonical))
     upstream = tmp_path / "upstream"
     _run_git("init", "-b", "master", str(upstream))
+    version = runpy.run_path(str(CHECKOUT))["HELPER_VERSION"]
     helper = upstream / "deployment" / "gcp" / "dq-ops.py"
     helper.parent.mkdir(parents=True)
-    version = runpy.run_path(str(CHECKOUT))["HELPER_VERSION"]
-    helper.write_text(f"HELPER_VERSION = {version}\n# canonical master helper\n")
+    helper_body = f"HELPER_VERSION = {version}\n# canonical master helper\n"
+    helper.write_text(helper_body)
+    compose = upstream / "deployment" / "compose.yaml"
+    compose.write_text("services: {}\n")
     _run_git("add", "deployment", cwd=upstream)
     _run_git("-c", "user.name=ops", "-c", "user.email=ops@localhost",
              "commit", "-m", "canonical helper", cwd=upstream)
@@ -290,6 +360,7 @@ def test_trusted_master_fetch_ignores_forged_refs_and_runner_hooks(
     forged_tip = _git_out("rev-parse", "HEAD", cwd=checkout)
     _run_git("update-ref", "refs/remotes/origin/master", forged_tip, cwd=checkout)
 
+    marker = tmp_path / "hook-ran"
     _plant_marker_hook(checkout / ".git" / "hooks", marker)
     alternate = _plant_marker_hook(tmp_path / "alternate-hooks", marker)
     global_hooks = _plant_marker_hook(tmp_path / "global-hooks", marker)
@@ -305,7 +376,7 @@ def test_trusted_master_fetch_ignores_forged_refs_and_runner_hooks(
     control = subprocess.run(
         ["git", "fetch", str(canonical),
          "+refs/heads/master:refs/remotes/dq-ops/control"],
-        cwd=str(checkout), capture_output=True, text=True)
+        cwd=str(checkout), capture_output=True, text=True, env=_git_env())
     assert control.returncode == 0, control.stderr
     assert marker.exists()
 
@@ -318,24 +389,47 @@ def test_trusted_master_fetch_ignores_forged_refs_and_runner_hooks(
     module = runpy.run_path(str(CHECKOUT))
     # run_path hands back a copy of the namespace; patch the live globals.
     globals_ = module["fetch_trusted_master"].__globals__
+    trusted_git_dir = tmp_path / "trusted.git"
     for name, value in (("APP_DIR", str(checkout)),
                         ("TRUSTED_CONFIG_FILE", str(trusted)),
+                        ("TRUSTED_GIT_DIR", str(trusted_git_dir)),
+                        ("STATE_DIR", str(tmp_path / "state")),
+                        ("SERVE_DIR", str(tmp_path / "serve")),
                         ("__file__", str(target))):
         monkeypatch.setitem(globals_, name, value)
+    return module, tip, checkout, target, forged_tip, only_from_forged, marker
+
+
+def test_trusted_master_fetch_ignores_forged_refs_and_runner_hooks(
+    monkeypatch, tmp_path
+):
+    """Prove the trust anchor end to end against a real git checkout.
+
+    The canonical remote is a local bare repository named by trusted.json; the
+    checkout forges origin/master and plants a reference-transaction hook in every
+    channel the runner controls: the default hooks directory, core.hooksPath from
+    the repo config, and hooksPath from a global config under a fake HOME. The
+    trusted fetch must never run a hook, and both the forged tip and a commit
+    reachable only from the forged ref are refused while the genuine tip
+    installs.
+    """
+    module, tip, checkout, target, forged_tip, only_from_forged, marker = (
+        _trusted_fixture(tmp_path, monkeypatch))
 
     fetched_tip, fetch_error = module["fetch_trusted_master"]()
     assert fetch_error is None
     assert fetched_tip == tip
-    # The fetch really updated a ref, so an enabled hook would have run.
-    assert _git_out("rev-parse", "refs/remotes/dq-ops/trusted-master",
-                    cwd=checkout) == tip
+    # The fetch really updated the trusted store's master ref.
+    trusted_git_dir = tmp_path / "trusted.git"
+    assert _git_out("--git-dir", str(trusted_git_dir), "rev-parse",
+                    "refs/heads/master") == tip
     assert not marker.exists()
 
     # The forged ref vouches for both candidates; only the trusted tip decides.
     vouched = subprocess.run(
         ["git", "merge-base", "--is-ancestor", only_from_forged,
          "refs/remotes/origin/master"],
-        cwd=str(checkout), capture_output=True)
+        cwd=str(checkout), capture_output=True, env=_git_env())
     assert vouched.returncode == 0
 
     install = module["install_operator_helper"]
@@ -343,6 +437,55 @@ def test_trusted_master_fetch_ignores_forged_refs_and_runner_hooks(
     for candidate in (forged_tip, only_from_forged):
         with pytest.raises(refused) as rejection:
             install(candidate, fetched_tip, fatal=False)
-        assert "trusted master tip" in str(rejection.value)
+        assert "trusted" in str(rejection.value)
     assert target.read_text() == "# installed helper\n"
+    assert not marker.exists()
+
+    # The accepted commit installs its helper through the same real object store.
+    assert install(tip, fetched_tip, fatal=False) is True
+    assert target.read_text() == (
+        f"HELPER_VERSION = {module['HELPER_VERSION']}\n# canonical master helper\n")
+    assert not marker.exists()
+
+
+def test_recovery_serves_the_verified_snapshot_with_real_git(
+    monkeypatch, tmp_path, capsys
+):
+    """Recovery fetches, verifies, snapshots, and reports with real git.
+
+    The checkout sits on a runner-forged tip the trusted master refuses, so the
+    helper stays put; recovery still serves the canonical tip's snapshot, which
+    the test reads back off the filesystem.
+    """
+    module, tip, checkout, target, forged_tip, _, marker = (
+        _trusted_fixture(tmp_path, monkeypatch))
+    recovery = module["do_recover"]
+    serve_dir = tmp_path / "serve"
+
+    def host_run(command, cwd=None, timeout=180, extra_env=None):
+        if command[0] in ("/usr/bin/git", "/bin/tar", sys.executable):
+            finished = subprocess.run(command, cwd=cwd, capture_output=True,
+                                      text=True, env=_git_env())
+            return finished.returncode, finished.stdout, finished.stderr
+        if command[0] in ("/bin/chown", "/usr/bin/systemctl", "/usr/bin/docker"):
+            return 0, "disabled", ""
+        return 0, "", ""
+
+    monkeypatch.setitem(recovery.__globals__, "run", host_run)
+    monkeypatch.setitem(recovery.__globals__, "compose",
+                        lambda *args, timeout=180: (0, "", ""))
+    monkeypatch.setitem(recovery.__globals__, "runner_units", list)
+
+    with pytest.raises(SystemExit) as finished:
+        recovery()
+
+    result = json.loads(capsys.readouterr().out)
+    assert finished.value.code == 0
+    assert result["serve_sha"] == tip
+    assert "trusted object store" in result["helper_install_error"]
+    assert target.read_text() == "# installed helper\n"
+    served_helper = serve_dir / "deployment" / "gcp" / "dq-ops.py"
+    assert served_helper.read_text() == (
+        f"HELPER_VERSION = {module['HELPER_VERSION']}\n# canonical master helper\n")
+    assert (serve_dir / "deployment" / "compose.yaml").read_text() == "services: {}\n"
     assert not marker.exists()

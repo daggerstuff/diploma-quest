@@ -28,8 +28,9 @@ APP_DIR = "/opt/dq/app/repo"
 GIT_SSH = ("ssh -i /opt/dq/secrets/dq-deploy.key -o IdentitiesOnly=yes "
            "-o UserKnownHostsFile=/opt/dq/secrets/deploy_known_hosts "
            "-o StrictHostKeyChecking=yes -o BatchMode=yes")
-COMPOSE_FILE = "/opt/dq/app/repo/deployment/compose.yaml"
-# Compose project name is the directory, so the data volume is deployment_quest-data.
+# Compose project name is the deployment/ directory basename, so the data
+# volume stays deployment_quest-data whether the file comes from the checkout
+# or the verified serve snapshot.
 VOLUME_NAME = "deployment_quest-data"
 # Public paths a deploy must serve after a reload; a broken Caddyfile passes the
 # container healthchecks, so the proxy is exercised through the production name.
@@ -62,12 +63,28 @@ HELPER_VERSION = 3
 # remote.origin.url lives in the runner-writable .git/config and is never read.
 CANONICAL_REPO_URL = "git@github.com:daggerstuff/diploma-quest.git"
 TRUSTED_CONFIG_FILE = "/etc/dq-ops/trusted.json"
+# The trust anchor for helper installs and serve snapshots is a bare repository
+# under /opt/dq/state, which dq-runner cannot write. Fetching, ancestry checks,
+# and file reads all run against it, so the runner-owned checkout's config,
+# hooks, refs, and replace refs never reach a root-run decision.
+TRUSTED_GIT_DIR = "/opt/dq/state/trusted.git"
+# Compose runs against an archive of a verified commit extracted here, so the
+# Compose configuration root applies is never the runner-writable checkout.
+SERVE_DIR = "/opt/dq/state/serve"
 
 
 class HelperRefused(Exception):
     """A helper the trusted master does not carry, or that cannot be read.
 
     A deploy exits on it; recovery reports it and keeps the installed copy.
+    """
+
+
+class SnapshotFailed(Exception):
+    """A verified serve snapshot could not be built.
+
+    A deploy exits on it; recovery reports it and falls back to the snapshot
+    that is already installed, if any.
     """
 
 
@@ -81,12 +98,14 @@ def out(data, code=0):
     sys.exit(code)
 
 
-def run(cmd, cwd=None, timeout=180):
+def run(cmd, cwd=None, timeout=180, extra_env=None):
     # The checkout is dq-runner-owned while dq-ops runs as root, so git takes no
     # configuration from anything the runner can write: inherited GIT_* env
     # (including GIT_CONFIG_PARAMETERS) is dropped, and the global and system
     # config files are pinned to /dev/null. The per-command flags in git() close
     # the hooks and fsmonitor channels the repo config could still open.
+    # GIT_NO_REPLACE_OBJECTS keeps refs/replace/* in the checkout from
+    # substituting the content a verified commit name resolves to.
     e = {key: value for key, value in os.environ.items()
          if not key.startswith("GIT_")}
     e["PATH"] = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
@@ -94,9 +113,12 @@ def run(cmd, cwd=None, timeout=180):
     e["GIT_CONFIG_NOSYSTEM"] = "1"
     e["GIT_CONFIG_SYSTEM"] = "/dev/null"
     e["GIT_CONFIG_GLOBAL"] = "/dev/null"
+    e["GIT_NO_REPLACE_OBJECTS"] = "1"
     e["GIT_CONFIG_COUNT"] = "1"
     e["GIT_CONFIG_KEY_0"] = "safe.directory"
     e["GIT_CONFIG_VALUE_0"] = APP_DIR
+    if extra_env:
+        e.update(extra_env)
     try:
         p = subprocess.run(cmd, cwd=cwd, env=e, capture_output=True,
                            text=True, timeout=timeout, check=False)
@@ -109,7 +131,7 @@ def sh(cmd_str, cwd=None, timeout=180):
     return run(["/bin/bash", "-c", cmd_str], cwd=cwd, timeout=timeout)
 
 
-def git(args, timeout=180):
+def git(args, timeout=180, extra_env=None):
     """Run git over the checkout with the runner's hook and config channels closed.
 
     dq-ops runs as root against a dq-runner-owned checkout, so refs, hooks, and
@@ -120,13 +142,50 @@ def git(args, timeout=180):
     return run(["/usr/bin/git", "-C", APP_DIR,
                 "--git-dir=" + APP_DIR + "/.git",
                 "-c", "core.hooksPath=/dev/null",
+                "-c", "core.fsmonitor=false", *args],
+               timeout=timeout, extra_env=extra_env)
+
+
+def trusted_git(args, timeout=180):
+    """Run git against the root-owned trusted object store.
+
+    TRUSTED_GIT_DIR lives under /opt/dq/state, which dq-runner cannot write, so
+    its config, hooks, refs, and replace refs are not runner-controlled. Every
+    commit a root-run decision trusts is authenticated here: the fetch that
+    fills it, the ancestry checks, and the file reads.
+    """
+    return run(["/usr/bin/git",
+                "--git-dir=" + TRUSTED_GIT_DIR,
+                "--no-replace-objects",
+                "-c", "core.hooksPath=/dev/null",
                 "-c", "core.fsmonitor=false", *args], timeout=timeout)
 
 
+def serve_stamp_path():
+    return os.path.join(STATE_DIR, "serve.json")
+
+
+def compose_root():
+    """The tree whose deployment/compose.yaml root applies.
+
+    Once a verified snapshot exists, Compose runs against it so the
+    configuration root applies is never the runner-writable checkout. Before
+    the first deploy the checkout is the only source; ops that apply
+    configuration always build the snapshot first.
+    """
+    if os.path.isfile(serve_stamp_path()):
+        return SERVE_DIR
+    return APP_DIR
+
+
 def compose(*args, timeout=180):
+    root = compose_root()
+    if root == SERVE_DIR:
+        sync_serve_apk()
     return run(["/usr/bin/docker", "compose",
                 "--env-file", ENV_FILE,
-                "-f", COMPOSE_FILE, *args], cwd=APP_DIR, timeout=timeout)
+                "-f", os.path.join(root, "deployment", "compose.yaml"), *args],
+               cwd=os.path.join(root, "deployment"), timeout=timeout)
 
 
 def runner_units():
@@ -320,11 +379,19 @@ def sync_apk_directory():
                           if server_rank[0] >= legacy_rank[0]
                           else (legacy_apk, server_apk))
 
+    _mirror_apk_files(source, target)
+
+
+def _mirror_apk_files(source, target):
+    """Copy the published APK set from source into target and prune the rest.
+
+    Copy versioned installers first and release.json last, so an interrupted
+    mirror never looks complete to the next run.
+    """
+    target.mkdir(parents=True, exist_ok=True)
     published = [item for item in source.iterdir()
                  if (item.suffix == ".apk" or item.name == "release.json")
                  and _regular_file(item)]
-    # Copy versioned installers first and release.json last, so an interrupted mirror
-    # never looks complete to the next run.
     published.sort(key=lambda item: (item.name == "release.json",
                                      item.name == "diploma-quest-latest.apk"))
     keep = {item.name for item in published}
@@ -359,6 +426,79 @@ def sync_apk_directory():
                     die(7, f"failed to remove stale artifact {item.name}", stderr=str(e))
 
 
+def sync_serve_apk():
+    """Mirror the published APK artifacts into the serve snapshot.
+
+    The API serves /apk/* from the mounted server tree, and the installers are
+    untracked runtime files a commit archive cannot carry. Both historical
+    layouts are mirrored so a rollback to either still serves the published
+    bytes; publication can land between deploys, so this runs on every Compose
+    call rather than only when the snapshot is rebuilt.
+    """
+    for rel in ("server/public/apk", "diploma-quest-v3/public/apk"):
+        source = Path(APP_DIR) / rel
+        if not source.is_dir() or source.is_symlink():
+            continue
+        _mirror_apk_files(source, Path(SERVE_DIR) / rel)
+
+
+def _snapshot_refuse(fatal, code, message, **extra):
+    """Exit a deploy on a failed snapshot; recovery receives SnapshotFailed."""
+    if fatal:
+        die(code, message, **extra)
+    raise SnapshotFailed(message)
+
+
+def ensure_serve_snapshot(sha, fatal=True):
+    """Extract a verified commit for the Compose configuration root applies.
+
+    The snapshot is rebuilt only when the served commit changes; the stamp
+    under STATE_DIR is root-owned, so the runner cannot point Compose at a
+    tree it controls. The published APK artifacts are untracked and are
+    mirrored in separately.
+    """
+    compose_yaml = os.path.join(SERVE_DIR, "deployment", "compose.yaml")
+    if (load_json(serve_stamp_path(), {}).get("sha") == sha
+            and os.path.isfile(compose_yaml) and not os.path.islink(compose_yaml)):
+        return SERVE_DIR
+    if os.path.islink(SERVE_DIR):
+        os.unlink(SERVE_DIR)
+    elif os.path.isdir(SERVE_DIR):
+        try:
+            shutil.rmtree(SERVE_DIR)
+        except OSError as e:
+            _snapshot_refuse(fatal, 7, "previous serve snapshot could not be removed",
+                             stderr=str(e))
+    os.makedirs(SERVE_DIR, exist_ok=True)
+    os.makedirs(STATE_DIR, exist_ok=True)
+    archive = os.path.join(STATE_DIR, "serve-snapshot.tar")
+    rc, _, err = trusted_git(["archive", "--output=" + archive, sha], timeout=300)
+    if rc != 0:
+        _snapshot_refuse(fatal, 7, "verified commit could not be archived for serving",
+                         stderr=(err or "")[-300:])
+    try:
+        rc, _, err = run(["/bin/tar", "-xf", archive, "-C", SERVE_DIR], timeout=300)
+    finally:
+        try:
+            os.unlink(archive)
+        except OSError:
+            pass
+    if rc != 0:
+        _snapshot_refuse(fatal, 7, "verified commit archive could not be extracted",
+                         stderr=(err or "")[-300:])
+    # A symlinked deployment/ or compose.yaml would let the archive point
+    # Compose at a tree outside the verified snapshot.
+    deployment_dir = os.path.join(SERVE_DIR, "deployment")
+    if (os.path.islink(deployment_dir) or not os.path.isdir(deployment_dir)
+            or os.path.islink(compose_yaml)
+            or not os.path.isfile(compose_yaml)):
+        _snapshot_refuse(fatal, 7, "verified commit has no deployment/compose.yaml to serve")
+    with open(serve_stamp_path(), "w") as f:
+        json.dump({"sha": sha,
+                   "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}, f)
+    return SERVE_DIR
+
+
 def helper_version(content):
     """Read the capability version a helper source declares; unversioned is 0."""
     match = re.search(r"^HELPER_VERSION = (\d+)$", content, re.MULTILINE)
@@ -381,27 +521,29 @@ def canonical_repo_url():
 def fetch_trusted_master():
     """Return (tip, error): the master tip the canonical remote advertises.
 
-    The checkout, its remotes, and every ref under its .git belong to the runner,
-    so none of them authenticates a commit. The tip is what ls-remote reports for
-    refs/heads/master on the canonical URL, and the objects it names are fetched
-    into the local object store so ancestry can be verified there. When the
-    remote cannot be reached the error is returned and no local ref is consulted.
+    The fetch runs against TRUSTED_GIT_DIR, a bare repository under /opt/dq/state
+    that dq-runner cannot write. Its config carries no url.insteadOf the runner
+    could plant, so the canonical URL cannot be redirected, and the fetched ref
+    is itself the authenticated tip: there is no second lookup that could
+    diverge from it. When the remote cannot be reached the error is returned
+    and no local ref is consulted.
     """
     url = canonical_repo_url()
-    rc, o, err = git(["-c", "core.sshCommand=" + GIT_SSH,
-                      "ls-remote", url, "refs/heads/master"], timeout=60)
-    if rc != 0 or not o.strip():
-        return None, (err or "ls-remote of the canonical repository failed")[-400:]
-    tip = o.split()[0]
-    if not SHA_OK.match(tip):
-        return None, "canonical master advertisement is not a full commit sha"
-    rc, _, err = git(["-c", "core.sshCommand=" + GIT_SSH,
-                      "fetch", url,
-                      "+refs/heads/master:refs/remotes/dq-ops/trusted-master"],
-                     timeout=120)
+    if not os.path.isdir(TRUSTED_GIT_DIR):
+        rc, _, err = run(["/usr/bin/git", "-c", "core.hooksPath=/dev/null",
+                          "init", "--bare", TRUSTED_GIT_DIR], timeout=60)
+        if rc != 0:
+            return None, (err or "cannot create the trusted object store")[-400:]
+    rc, _, err = trusted_git(["-c", "core.sshCommand=" + GIT_SSH,
+                              "fetch", url,
+                              "+refs/heads/master:refs/heads/master"],
+                             timeout=180)
     if rc != 0:
         return None, (err or "")[-400:]
-    run(["/bin/chown", "-R", "dq-runner:dq-runner", APP_DIR + "/.git"], timeout=60)
+    rc, tip, err = trusted_git(["rev-parse", "refs/heads/master"], timeout=60)
+    tip = tip.strip()
+    if rc != 0 or not SHA_OK.match(tip):
+        return None, "trusted master ref is not a full commit sha"
     return tip, None
 
 
@@ -409,15 +551,15 @@ def master_commit_refusal(sha, tip):
     """Return None when the trusted master carries sha, else the refusal.
 
     A candidate is accepted only as the advertised tip itself or as a verified
-    ancestor of it in the local object store. The refs under the checkout's .git
-    are runner-writable and never consulted.
+    ancestor of it in the trusted object store. The refs under the checkout's
+    .git are runner-writable and never consulted.
     """
     if sha == tip:
         return None
-    rc, _, _ = git(["cat-file", "-e", sha + "^{commit}"])
+    rc, _, _ = trusted_git(["cat-file", "-e", sha + "^{commit}"])
     if rc != 0:
-        return f"commit {sha} not found in the local object store"
-    rc, _, _ = git(["merge-base", "--is-ancestor", sha, tip])
+        return f"commit {sha} not found in the trusted object store"
+    rc, _, _ = trusted_git(["merge-base", "--is-ancestor", sha, tip])
     if rc != 0:
         return f"commit {sha} is not reachable from the trusted master tip {tip}"
     return None
@@ -469,9 +611,8 @@ def install_operator_helper(sha, tip, fatal=True):
     content = None
     readable = False
     for ref in (sha, tip):
-        rc, candidate, err = git(["-c", "core.sshCommand=" + GIT_SSH,
-                                  "show", ref + ":deployment/gcp/dq-ops.py"],
-                                 timeout=60)
+        rc, candidate, err = trusted_git(["show", ref + ":deployment/gcp/dq-ops.py"],
+                                         timeout=60)
         if rc != 0 or not candidate.strip():
             continue
         readable = True
@@ -629,7 +770,12 @@ def do_deploy(sha, allow_reexec=True, record_previous=True, skip_backup_if_down=
     # newer checkout in place, so the host would run one commit's files next to another
     # commit's helper. Resetting to the requested commit makes deploy and rollback the
     # same operation, and the assertion below refuses a checkout that did not move.
-    rc, _, err = git(["reset", "--hard", sha], timeout=120)
+    # The objects come from the trusted store through alternates: the checkout's
+    # own object database is runner-writable and is never asked to vouch for the
+    # commit, while content addressing keeps borrowed objects unforgeable.
+    rc, _, err = git(["reset", "--hard", sha], timeout=120,
+                     extra_env={"GIT_ALTERNATE_OBJECT_DIRECTORIES":
+                                os.path.join(TRUSTED_GIT_DIR, "objects")})
     if rc != 0:
         die(4, "checkout of the requested commit failed; repository in unexpected "
                "state", stderr=(err or "")[-400:])
@@ -654,6 +800,10 @@ def do_deploy(sha, allow_reexec=True, record_previous=True, skip_backup_if_down=
     # Recreate definitions without waiting: the health gate belongs after the reload,
     # so a commit whose API cannot start fails there - and can still be rolled back -
     # rather than blocking on an unhealthy container that is running old code.
+    # Compose runs against the verified snapshot, never the runner-writable
+    # checkout, so a process that rewrites files after the reset cannot change
+    # the configuration root applies.
+    ensure_serve_snapshot(sha)
     rc, o, err = compose("up", "-d", timeout=420)
     if rc != 0:
         die(5, "compose up failed", stderr=((err or "") + (o or ""))[-800:])
@@ -724,6 +874,8 @@ def do_recover():
     tip, fetch_error = fetch_trusted_master()
     helper_changed = False
     helper_install_error = fetch_error
+    serve_sha = None
+    serve_error = fetch_error
     if fetch_error is None:
         head = current_sha()
         if head:
@@ -731,7 +883,35 @@ def do_recover():
                 helper_changed = install_operator_helper(head, tip, fatal=False)
             except HelperRefused as refused:
                 helper_install_error = str(refused)
+        # Compose applies whatever tree it is pointed at, so recovery serves a
+        # commit the trusted master carries: the stamped release first, then
+        # the checkout, then the tip itself. A checkout the trusted master
+        # refuses never becomes the configuration root applies.
+        stamped = deployed_stamp().get("sha")
+        for candidate in (stamped, head, tip):
+            if candidate and master_commit_refusal(candidate, tip) is None:
+                serve_sha = candidate
+                break
+        else:
+            serve_error = "no commit reachable from the trusted master to serve"
     restore_repo_owner()
+    if serve_sha:
+        try:
+            ensure_serve_snapshot(serve_sha, fatal=False)
+        except SnapshotFailed as failed:
+            serve_error = str(failed)
+            serve_sha = None
+    if serve_sha is None:
+        # A snapshot an earlier deploy already verified can still serve, but
+        # only if its tree actually survived: a failed rebuild above may have
+        # removed it while leaving the stamp behind.
+        stamped_snapshot = os.path.join(SERVE_DIR, "deployment", "compose.yaml")
+        if not (os.path.isfile(stamped_snapshot)
+                and not os.path.islink(stamped_snapshot)):
+            steps.append({"unit": "compose", "rc": 1,
+                          "error": (serve_error or "no trusted commit to serve")[-300:]})
+            die(9, "recovery has no trusted commit to serve", steps=steps)
+        serve_sha = load_json(serve_stamp_path(), {}).get("sha")
     rc, o, err = compose("up", "-d", "--wait", "--wait-timeout", "180",
                          timeout=420)
     steps.append({"unit": "compose", "rc": rc,
@@ -746,6 +926,7 @@ def do_recover():
                          timeout=60)
     out({"op": "recover", "steps": steps, "helper_changed": helper_changed,
          "helper_fetch_error": fetch_error, "helper_install_error": helper_install_error,
+         "serve_sha": serve_sha, "serve_error": serve_error,
          "health_rc": h_rc, "health_ok": h_rc == 0}, code=h_rc)
 
 
@@ -914,6 +1095,14 @@ def main():
             out({"op": op, "sha": sha, "reloaded": False,
                  "deployed_at": served.get("at"), "volume_mount": mountpoint,
                  "volume_owner": owner, "public_routes": routes})
+        # The reload applies a Compose configuration, so the commit must be one
+        # the trusted master carries and Compose runs against its verified
+        # snapshot rather than the runner-writable checkout.
+        tip, fetch_error = fetch_trusted_master()
+        if fetch_error is not None:
+            die(3, "git fetch failed", stderr=fetch_error)
+        require_master_commit(sha, tip)
+        ensure_serve_snapshot(sha)
         routes = reload_runtime()
         stamp, _ = write_stamp(sha)
         out({"op": op, "sha": sha, "reloaded": True, "stamp": stamp,
