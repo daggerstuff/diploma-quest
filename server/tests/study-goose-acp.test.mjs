@@ -135,14 +135,20 @@ readline.createInterface({input: process.stdin}).on('line', line => {
 
   // The crossing turn is admitted before midnight and the stubbed agent holds its answer
   // until the test has rolled the frozen clock past New York midnight; the release file
-  // is what keeps the charge on the far side of the boundary.
-  const crossing = req('POST', 'companion', {message: 'MIDNIGHT CROSSING: hold the answer'});
+  // is what keeps the charge on the far side of the boundary. The request is in flight
+  // while the marker is polled below, so its rejection handler is attached here, at
+  // creation: a failure must surface as this test's own assertion, never as an
+  // unhandled rejection from a promise nobody is awaiting yet.
+  let crossingFailure = null;
+  const crossing = req('POST', 'companion', {message: 'MIDNIGHT CROSSING: hold the answer'})
+    .catch(error => { crossingFailure = error; return null; });
   let prompted = false;
   for (let i = 0; i < 250 && !prompted; i++) { prompted = fs.existsSync(marker); if (!prompted) await sleep(20); }
   assert.ok(prompted, 'the Goose ACP stub received the crossing prompt');
   mock.timers.tick(1000);
   fs.writeFileSync(release, '1');
   const answered = await crossing;
+  assert.ok(!crossingFailure, `the crossing turn rejected while the marker was polled: ${crossingFailure && crossingFailure.message}`);
   assert.equal(answered.status, 200);
   assert.equal(answered.body.answer, 'Answered past midnight.');
   assert.equal(answered.body.remaining, 3, 'the allowance is reported for the day the charge is written to, not the admission day');
