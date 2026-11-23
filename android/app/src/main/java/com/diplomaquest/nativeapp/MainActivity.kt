@@ -124,6 +124,12 @@ class MainActivity : ComponentActivity() {
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
     var tab by rememberSaveable { mutableStateOf("Home") }
+    LaunchedEffect(vm.pendingTab) {
+        vm.pendingTab?.let {
+            tab = it
+            vm.consumeTabRequest()
+        }
+    }
     var showServerSettings by remember { mutableStateOf(false) }
     // Server settings is a layer over the main app: system back closes it instead of leaving the program.
     BackHandler(enabled = showServerSettings) { showServerSettings = false }

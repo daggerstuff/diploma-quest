@@ -1,9 +1,15 @@
 /**
  * Diploma Quest - Goose ACP (Agent Client Protocol) Companion Bridge
- * 
+ *
  * Provides an asynchronous JSON-RPC 2.0 interface over stdio to `goose acp`.
  * Implements protocol version 1, session lifecycle, streaming chunk aggregation,
  * and graceful fallback.
+ *
+ * TRUST BOUNDARY: player-controlled prompts are forwarded to a local Goose
+ * agent that keeps its own filesystem and tool access. Only enable
+ * USE_GOOSE_ACP=1 when Goose is configured as a trusted, least-privilege
+ * companion (no production secrets in its environment or reachable files).
+ * The child env below is an allowlist so API keys never reach the agent.
  */
 
 import { spawn } from 'node:child_process';
@@ -11,6 +17,26 @@ import readline from 'node:readline';
 
 const GOOSE_BIN = process.env.GOOSE_PATH || '/home/chad/.local/bin/goose';
 const DEFAULT_TIMEOUT_MS = 25000;
+
+// Env vars Goose legitimately needs; everything else (API keys, tokens,
+// DQ_* settings) stays out of the agent's process environment.
+const GOOSE_ENV_ALLOWLIST = [
+  'PATH', 'HOME', 'SHELL', 'USER', 'LOGNAME', 'HOSTNAME',
+  'LANG', 'LANGUAGE', 'LC_ALL', 'LC_CTYPE', 'TZ',
+  'TMPDIR', 'TEMP', 'TMP', 'TERM', 'COLORTERM',
+  'XDG_CONFIG_HOME', 'XDG_DATA_HOME', 'XDG_CACHE_HOME', 'XDG_RUNTIME_DIR', 'XDG_STATE_HOME'
+];
+
+function gooseEnv() {
+  const env = {};
+  for (const key of GOOSE_ENV_ALLOWLIST) {
+    if (process.env[key] !== undefined) env[key] = process.env[key];
+  }
+  for (const key of Object.keys(process.env)) {
+    if (key.startsWith('XDG_') && env[key] === undefined) env[key] = process.env[key];
+  }
+  return env;
+}
 
 export class GooseAcpClient {
   constructor(options = {}) {
@@ -36,7 +62,7 @@ export class GooseAcpClient {
         proc = spawn(this.bin, ['acp'], {
           cwd: this.cwd,
           stdio: ['pipe', 'pipe', 'pipe'],
-          env: { ...process.env }
+          env: gooseEnv()
         });
       } catch (err) {
         return reject(new Error(`Failed to spawn Goose ACP: ${err.message}`));
@@ -74,6 +100,13 @@ export class GooseAcpClient {
         reject(err);
       });
 
+      // A child that exits mid-handshake closes stdin; without a listener the
+      // resulting EPIPE is an uncaught stream error and takes the API down.
+      proc.stdin.on('error', (err) => {
+        cleanup();
+        reject(err);
+      });
+
       proc.on('exit', (code) => {
         if (agentText.trim()) {
           resolve({
@@ -82,8 +115,8 @@ export class GooseAcpClient {
             usage: finalUsage,
             stopReason
           });
-        } else if (code !== 0) {
-          reject(new Error(`Goose ACP exited with code ${code}`));
+        } else {
+          reject(new Error(`Goose ACP exited with code ${code} before answering`));
         }
       });
 

@@ -646,7 +646,9 @@ body{background:#131127;image-rendering:auto}
 .dq-brand-crest>svg{height:32px;width:32px}
 .dq-brand-title{font-size:17px}
 .dq-brand-crest small{font-size:6px;padding:7px}
-.dq-side-banner,.dq-adventure .sidefoot{display:none}
+.dq-side-banner{display:none}
+.dq-adventure .sidefoot{display:block;border-top:0;padding-top:0}
+.dq-adventure .sidefoot>*:not(.dq-lockscreen-link){display:none}
 .dq-adventure .nav{font-size:14px;min-height:38px;padding:8px;white-space:nowrap}
 .dq-adventure .nav svg{width:17px;height:17px}
 .dq-adventure .main{padding:0 12px 25px}

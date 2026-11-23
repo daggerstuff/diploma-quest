@@ -298,7 +298,7 @@
       bottom: 0;
       height: 52vh;
       min-height: 300px;
-      background: url('assets/command-center-far.svg') center bottom / cover no-repeat;
+      background: url('../server/public/art/command-center-far.svg') center bottom / cover no-repeat;
       opacity: 0.28;
       filter: blur(0.6px) saturate(1.3);
       mask-image: linear-gradient(to top, rgba(0, 0, 0, 0.95) 0%, rgba(0, 0, 0, 0.45) 55%, transparent 100%);
@@ -767,7 +767,7 @@
   <!-- Top Navigation Bar (Lapse style) -->
   <header class="top-nav">
     <div class="brand">
-      <img src="assets/ellie-welcome.webp" class="brand-icon" alt="Ellie">
+      <img src="../server/public/art/ellie-welcome.webp" class="brand-icon" alt="Ellie">
       <span class="brand-title">Quest to the Cap</span>
     </div>
     <div class="nav-actions">
@@ -874,7 +874,7 @@
       <!-- Mascot Ellie Section -->
       <div class="mascot-area">
         <div class="mascot-img-wrap" onclick="pokeEllie()" title="Click Ellie!">
-          <img src="assets/ellie-welcome.webp" class="mascot-img" id="ellie-img" alt="Ellie the Mascot">
+          <img src="../server/public/art/ellie-welcome.webp" class="mascot-img" id="ellie-img" alt="Ellie the Mascot">
         </div>
 
         <div class="speech-bubble" id="speech-bubble" onclick="pokeEllie()" title="Click to hear Ellie's tips!">
@@ -966,15 +966,25 @@
       } catch (e) {}
 
       // Set input defaults
+      syncFormFromState();
+
+      applyStateToUI();
+      updateClock();
+      setEllieSpeech(`${curDays} days left!\nYou got this,\nScholar!`);
+    }
+
+    function persistState() {
+      try {
+        localStorage.setItem('quest_to_the_cap_state', JSON.stringify(state));
+      } catch(e) {}
+    }
+
+    function syncFormFromState() {
       document.getElementById('input-goal').value = state.goalTitle;
       document.getElementById('input-date').value = state.targetDateStr.split('T')[0];
       document.getElementById('input-sprint').value = state.sprintTitle;
       document.getElementById('input-credits').value = state.credits;
       document.getElementById('input-total-credits').value = state.totalCredits;
-
-      applyStateToUI();
-      updateClock();
-      setEllieSpeech(`${curDays} days left!\nYou got this,\nScholar!`);
     }
 
     function saveSettings(andDownload = false) {
@@ -987,9 +997,7 @@
       state.credits = Math.max(0, parseInt(document.getElementById('input-credits').value) || 0);
       state.totalCredits = Math.max(1, parseInt(document.getElementById('input-total-credits').value) || 24);
 
-      try {
-        localStorage.setItem('quest_to_the_cap_state', JSON.stringify(state));
-      } catch(e) {}
+      persistState();
 
       applyStateToUI();
       closeSettings();
@@ -1014,11 +1022,7 @@
         totalCredits: 24
       };
       localStorage.removeItem('quest_to_the_cap_state');
-      document.getElementById('input-goal').value = state.goalTitle;
-      document.getElementById('input-date').value = state.targetDateStr.split('T')[0];
-      document.getElementById('input-sprint').value = state.sprintTitle;
-      document.getElementById('input-credits').value = state.credits;
-      document.getElementById('input-total-credits').value = state.totalCredits;
+      syncFormFromState();
       applyStateToUI();
       closeSettings();
       soundPop();
@@ -1033,6 +1037,7 @@
 
     function openSettings() {
       soundPop();
+      syncFormFromState();
       document.getElementById('settings-modal').classList.add('open');
     }
     function closeSettings() {
@@ -1141,9 +1146,9 @@
 
     // --- 4. MASCOT & PROGRESS LOGIC ---
     const ellieSprites = [
-      'assets/ellie-welcome.webp',
-      'assets/ellie-encourage.webp',
-      'assets/ellie-celebrate.webp'
+      '../server/public/art/ellie-welcome.webp',
+      '../server/public/art/ellie-encourage.webp',
+      '../server/public/art/ellie-celebrate.webp'
     ];
     let quoteIndex = 0;
     let spriteIndex = 0;
@@ -1173,15 +1178,17 @@
         soundChime();
         spawnConfetti(28);
         updateProgress();
+        persistState();
         if (state.credits === state.totalCredits) {
           soundVictory();
           spawnConfetti(120);
           setEllieSpeech(`CONGRATULATIONS!\n${state.goalTitle}\nCONFERRED!`);
-          document.getElementById('ellie-img').src = 'assets/ellie-celebrate.webp';
+          document.getElementById('ellie-img').src = '../server/public/art/ellie-celebrate.webp';
         }
       } else {
         state.credits = Math.floor(state.totalCredits * 0.5);
         updateProgress();
+        persistState();
       }
     }
 
@@ -1371,9 +1378,11 @@
       const ellieImg = new Image();
       ellieImg.crossOrigin = 'anonymous';
 
-      ellieImg.onload = () => {
-        // Ellie on the lower left
-        ex.drawImage(ellieImg, 80, 1170, 420, 490);
+      const finishExport = (withMascot) => {
+        if (withMascot) {
+          // Ellie on the lower left
+          ex.drawImage(ellieImg, 80, 1170, 420, 490);
+        }
 
         // Translucent frosted glass speech bubble on the right
         ex.save();
@@ -1416,7 +1425,9 @@
         link.click();
       };
 
-      ellieImg.src = 'assets/ellie-welcome.webp';
+      ellieImg.onload = () => finishExport(true);
+      ellieImg.onerror = () => finishExport(false);
+      ellieImg.src = '../server/public/art/ellie-welcome.webp';
     }
 
     // Initialize on load

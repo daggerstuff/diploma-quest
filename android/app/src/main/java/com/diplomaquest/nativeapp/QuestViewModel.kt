@@ -585,6 +585,19 @@ class QuestViewModel(
     var companionRecommendation by androidx.compose.runtime.mutableStateOf<JSONObject?>(null)
         private set
 
+    // Tab navigation requests are consumed by the activity shell; the ViewModel
+    // cannot reach the Compose `tab` state directly.
+    var pendingTab by androidx.compose.runtime.mutableStateOf<String?>(null)
+        private set
+
+    fun requestTab(target: String) {
+        pendingTab = target
+    }
+
+    fun consumeTabRequest() {
+        pendingTab = null
+    }
+
     fun openCompanionDialog() {
         companionDialogOpen = true
         if (companionMessage.isBlank()) {
@@ -601,6 +614,7 @@ class QuestViewModel(
         val type = rec.optString("type")
         if (type == "focus") {
             selectFocusPreset(FocusPreset.CLASSIC_25)
+            requestTab("Quests")
             dismissCompanionDialog()
         } else if (type == "module") {
             val courseId = rec.optString("course_id")
@@ -609,6 +623,7 @@ class QuestViewModel(
             val module = course?.optJSONArray("modules")?.objects()?.getOrNull(index)
             if (course != null && module != null) {
                 openStudy(course, module, index)
+                requestTab("Worlds")
                 dismissCompanionDialog()
             }
         }
@@ -618,6 +633,7 @@ class QuestViewModel(
         if (companionBusy) return
         companionBusy = true
         companionError = ""
+        val requestSession = sessionGeneration
         viewModelScope.launch {
             try {
                 val history = JSONArray()
@@ -628,6 +644,9 @@ class QuestViewModel(
                 }
                 reqPayload.put("history", history)
                 val reply = api.action("companion", reqPayload)
+                // A server or player switch mid-flight must not leak the old
+                // conversation into the new session.
+                if (requestSession != sessionGeneration) return@launch
                 val answer = reply.optString("answer", "Ready for adventure, Tay!")
                 val mood = reply.optString("mood", "guide")
                 companionMessage = answer
@@ -648,12 +667,13 @@ class QuestViewModel(
                         ).takeLast(6)
                 }
             } catch (e: Exception) {
+                if (requestSession != sessionGeneration) return@launch
                 companionError = e.message ?: "Ellie is resting right now"
                 if (companionMessage.isBlank()) {
                     companionMessage = "Ready to quest together, Tay!"
                 }
             } finally {
-                companionBusy = false
+                if (requestSession == sessionGeneration) companionBusy = false
             }
         }
     }
@@ -662,6 +682,11 @@ class QuestViewModel(
         companionMessage = ""
         companionError = ""
         companionMood = "welcome"
+        companionDialogOpen = false
+        companionHistory = emptyList()
+        companionQuickPrompts = emptyList()
+        companionRecommendation = null
+        companionBusy = false
     }
 
     var studyModule by androidx.compose.runtime.mutableStateOf<JSONObject?>(null)
@@ -843,6 +868,7 @@ class QuestViewModel(
         runOperation({
             api.configure(url)
             sessionGeneration++
+            clearCompanion()
             api.call("bootstrap")
         }, "Server connected")
     }
@@ -856,7 +882,10 @@ class QuestViewModel(
         trackLevelUp: Boolean = false
     ) {
         runOperation({
-            if (path in setOf("setup", "register", "login", "logout")) sessionGeneration++
+            if (path in setOf("setup", "register", "login", "logout")) {
+                sessionGeneration++
+                clearCompanion()
+            }
             val result = api.action(path, payload)
             toast = if (path == "weekly") result.optString("prize", message) else message
             api.call("bootstrap")

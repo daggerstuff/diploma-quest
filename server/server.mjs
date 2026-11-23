@@ -543,7 +543,7 @@ const STUDY_URL=process.env.STUDY_API_URL||'https://generativelanguage.googleapi
 const STUDY_MODEL=process.env.STUDY_MODEL||'gemini-2.5-flash';
 const STUDY_CAP=Number(process.env.STUDY_DAILY_CAP||20);
 const STUDY_SYSTEM='You are Ellie, the pixel-elephant study guide in Diploma Quest, helping a high-school student work through their U.S. Career Institute coursework. Answer in at most 180 words: plain language, one concrete example, and end with one small next step they can take today. Never invent school policy, grades or credit decisions, and never claim that practice in this app counts as official credit - real credit requires a Game Master reviewing their actual school evidence. Do not ask for or repeat personal information.';
-async function ellieComplete(u,messages){
+async function ellieComplete(u,messages,{counted=true}={}){
   if(!STUDY_KEY)throw err(503,'Ellie needs a study key on the server');
   const day=localDate();
   const used=one('SELECT count FROM study_questions WHERE player_id=? AND day=?',u.id,day)?.count||0;
@@ -553,8 +553,8 @@ async function ellieComplete(u,messages){
   const data=await reply.json();
   const answer=String(data.choices?.[0]?.message?.content||'').trim();
   if(!answer)throw err(502,'Ellie could not answer right now');
-  run('INSERT INTO study_questions(player_id,day,count) VALUES(?,?,1) ON CONFLICT(player_id,day) DO UPDATE SET count=count+1',u.id,day);
-  return {answer,remaining:Math.max(0,STUDY_CAP-used-1)};
+  if(counted)run('INSERT INTO study_questions(player_id,day,count) VALUES(?,?,1) ON CONFLICT(player_id,day) DO UPDATE SET count=count+1',u.id,day);
+  return {answer,remaining:Math.max(0,STUDY_CAP-used-(counted?1:0))};
 }
 function studyContext(b){return [b.course&&`Course: ${String(b.course).slice(0,80)}`,b.module&&`Module: ${String(b.module).slice(0,120)}`,b.learn&&`Lesson focus: ${String(b.learn).slice(0,400)}`,b.mastery&&`Mastery goal: ${String(b.mastery).slice(0,200)}`].filter(Boolean).join('\n')}
 function studyLesson(b){const course=courseMap.get(String(b.course_id||''));if(!course||!Number.isInteger(b.index)||b.index<0||b.index>=course.modules.length)throw err(400,'Invalid module');return {course,module:course.modules[b.index]}}
@@ -670,11 +670,11 @@ async function companionEllie(u,res,b={}){
       {role:'user',content:userPrompt}
     ];
     try{
-      const resData=await ellieComplete(u,messages);
+      const resData=await ellieComplete(u,messages,{counted:!!message});
       answer=resData.answer;
       remaining=resData.remaining;
     }catch(e){
-      if(e.status===429)throw e;
+      if(e.status===429&&message)throw e;
     }
   }
   if(!answer){
