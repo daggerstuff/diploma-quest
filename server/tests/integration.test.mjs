@@ -41,13 +41,14 @@ test('end-to-end authorization, ledger, deduplication, and evidence',async t=>{
   assert.equal(manifestData.display,'standalone');
   assert.equal(manifestData.name,'Diploma Quest');
   assert.ok(manifestData.icons.length>=2);
+  assert.match(String(manifestData.start_url),/^\//,'manifest declares a site-relative start_url');
   const manifestJson=await fetch(base+'/manifest.json');
   assert.equal(manifestJson.status,200);
   assert.match(manifestJson.headers.get('content-type'),/application\/manifest\+json/);
   const icon192=await fetch(base+'/icon-192.png');
   assert.equal(icon192.status,200);
   assert.match(icon192.headers.get('content-type'),/image\/png/);
-  const webAppDoc=await fetch(base+'/?web=1');
+  const webAppDoc=await fetch(base+manifestData.start_url);
   assert.equal(webAppDoc.status,200);
   const webAppHtml=await webAppDoc.text();
   assert.match(webAppHtml,/apple-mobile-web-app-capable/);
