@@ -204,12 +204,36 @@ def ensure_apk_host_dir():
     """
     if not os.path.isdir(os.path.join(APP_DIR, ".git")):
         return
-    host_dir = os.path.join(APP_DIR, "server", "public", "apk")
-    try:
-        os.makedirs(host_dir, exist_ok=True)
-    except OSError:
+    host_dir = _confined_apk_dir(APP_DIR, "server/public/apk")
+    if host_dir is None:
         return
     run(["/bin/chown", "dq-runner:dq-runner", host_dir], timeout=30)
+
+
+def _confined_apk_dir(root, rel):
+    """Create rel under root component by component, refusing symlinks.
+
+    The deploy runner controls the checkout, so a symlinked component here
+    would aim a root chown at whatever it points to - including a protected
+    host directory. Each level is lstat'ed before it is used, and only a real
+    directory chain rooted inside the checkout is ever returned.
+    """
+    base = os.path.realpath(root)
+    current = base
+    for part in rel.split("/"):
+        current = os.path.join(current, part)
+        if os.path.islink(current):
+            return None
+        try:
+            os.mkdir(current)
+        except FileExistsError:
+            if not os.path.isdir(current):
+                return None
+        except OSError:
+            return None
+    if os.path.realpath(current) != current or not current.startswith(base + os.sep):
+        return None
+    return current
 
 
 def compose(*args, timeout=180):
@@ -1058,13 +1082,19 @@ def do_recover():
     # Compose reuses a running container while its configuration is unchanged,
     # so a container can still be mounted to a directory a snapshot rebuild
     # replaced. The mount source must be the verified snapshot's server tree.
-    expected_mount = os.path.join(compose_root(), "server")
+    # A release predating the server split mounts the nested app tree at /app,
+    # and recovery must accept either layout rather than rejecting a healthy
+    # older release. Only a source directly under the compose root counts.
+    root = compose_root()
+    expected_mounts = {os.path.join(root, "server"),
+                       os.path.join(root, "diploma-quest-v3")}
+    expected_mount = " or ".join(sorted(expected_mounts))
     rc, mounts, _ = run(["/usr/bin/docker", "inspect", "deployment-api-1",
                          "--format", "{{json .Mounts}}"], timeout=30)
     mount_ok = False
     if rc == 0:
         try:
-            mount_ok = any(entry.get("Source") == expected_mount
+            mount_ok = any(os.path.realpath(entry.get("Source") or "") in expected_mounts
                            for entry in json.loads(mounts))
         except (ValueError, AttributeError):
             mount_ok = False
