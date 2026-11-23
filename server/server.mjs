@@ -929,11 +929,12 @@ function briefGrade(value){
   const num=evidenceGradeNumber(text);
   return num===null?'unrecognized':`${num}%`;
 }
-const PNG_SIGNATURE=Buffer.from('89504e470d0a1a0a','hex');
 // A signature and a closing marker prove nothing about the pixels: a zero-filled buffer can
-// carry both. Walk the chunk list instead, requiring IHDR first, image data, then IEND.
+// carry both. Walk the chunk list instead, requiring IHDR first, image data, then IEND. The
+// signature stays function-local because the boot backfill audits rows before the helpers
+// below are initialized.
 function pngStructureOk(bytes){
-  if(bytes.length<8||!bytes.subarray(0,8).equals(PNG_SIGNATURE))return false;
+  if(bytes.length<8||!bytes.subarray(0,8).equals(Buffer.from('89504e470d0a1a0a','hex')))return false;
   let offset=8,header=false,imageData=false,palette=false;
   let width=0,height=0,depth=0,color=0,interlace=0;
   const parts=[];
@@ -966,18 +967,18 @@ function pngStructureOk(bytes){
   }
   return false;
 }
-const PNG_DECODE_LIMIT=32*1024*1024;
 // Chunk layout alone cannot tell a readable screenshot from one whose image data is
 // corrupt, so inflate the image data and, for a non-interlaced file, require exactly the
 // scanline size the header promises. A larger bitmap is inflated only up to the bound
 // rather than allocated whole in the server process.
 function pngDecodes(width,height,depth,color,interlace,parts){
+  const limit=32*1024*1024;
   const channels={0:1,2:3,3:1,4:2,6:4}[color];
   const expected=interlace===0?height*(Math.ceil(width*channels*depth/8)+1):0;
-  const cap=expected>0&&expected<=PNG_DECODE_LIMIT?expected:PNG_DECODE_LIMIT;
+  const cap=expected>0&&expected<=limit?expected:limit;
   try{
     const raw=inflateSync(Buffer.concat(parts),{maxOutputLength:cap});
-    return raw.length>0&&(expected===0||expected>PNG_DECODE_LIMIT||raw.length===expected);
+    return raw.length>0&&(expected===0||expected>limit||raw.length===expected);
   }catch{
     return false;
   }

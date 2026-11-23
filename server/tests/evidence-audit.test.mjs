@@ -54,23 +54,26 @@ function validPdf(){
 async function harness(t,extraEnv={}){
   const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'dq-evidence-audit-'));
   const port=await freePort();
-  const child=spawn(process.execPath,['server.mjs'],{
-    cwd:ROOT,
-    env:{...process.env,PORT:String(port),DQ_DATA_DIR:tmp,...extraEnv},
-    stdio:'pipe'
-  });
-  t.after(()=>{
-    child.kill();
-    fs.rmSync(tmp,{recursive:true,force:true});
-  });
+  const env={...process.env,PORT:String(port),DQ_DATA_DIR:tmp,DQ_TEST:'0',...extraEnv};
   const base='http://127.0.0.1:'+port;
   const cookies={master:'',player:''};
-  let started=false;
-  for(let i=0;i<100;i++){
-    try{const r=await fetch(base+'/api/bootstrap');if(r.ok){started=true;break}}catch{}
-    await sleep(35);
-  }
-  assert.ok(started,'server started');
+  let child=null;
+  const waitStarted=async()=>{
+    for(let i=0;i<100;i++){
+      try{const r=await fetch(base+'/api/bootstrap');if(r.ok)return}catch{}
+      await sleep(35);
+    }
+    assert.fail('server started');
+  };
+  const startChild=async()=>{
+    child=spawn(process.execPath,['server.mjs'],{cwd:ROOT,env,stdio:'pipe'});
+    await waitStarted();
+  };
+  t.after(()=>{
+    if(child)child.kill();
+    fs.rmSync(tmp,{recursive:true,force:true});
+  });
+  await startChild();
   async function req(method,route,payload,who='master'){
     const r=await fetch(base+'/api/'+route,{
       method,
@@ -88,7 +91,16 @@ async function harness(t,extraEnv={}){
   const invite=(await req('POST','invite',{})).body.invite;
   assert.equal((await req('POST','register',{invite,name:'Tay',username:'tailer',password:'player-strong-password'},'player')).status,201);
   const upload=(file,grade='90%')=>req('POST','evidence',{course_id:'HS002',status:'completed',grade,source:'portal_screenshot',file:file.toString('base64')},'player');
-  return {tmp,req,upload};
+  const restart=async()=>{
+    const proc=child;
+    if(proc)await new Promise(resolve=>{
+      if(proc.exitCode!==null||proc.signalCode!==null){resolve();return}
+      proc.once('exit',resolve);
+      proc.kill();
+    });
+    await startChild();
+  };
+  return {tmp,req,upload,restart};
 }
 
 test('evidence pre-screening walks image structure instead of trusting the markers',async t=>{
@@ -188,4 +200,21 @@ test('learner grade text is never quoted into the companion prompt',async t=>{
   assert.equal(second.status,200);
   const secondSystem=provider.seen[0]?.messages?.[0]?.content||'';
   assert.ok(secondSystem.includes('Grade: 88%'),'a recognized numeric grade is still quoted');
+});
+
+test('the boot backfill applies the same image checks as an upload',async t=>{
+  const {tmp,upload,restart}=await harness(t);
+  const png=fs.readFileSync(path.join(ROOT,'public','icon-192.png'));
+  assert.equal((await upload(png)).status,201);
+  const db=new DatabaseSync(path.join(tmp,'quest.sqlite'));
+  db.prepare('DELETE FROM evidence_audits').run();
+  db.close();
+  await restart();
+  const after=new DatabaseSync(path.join(tmp,'quest.sqlite'));
+  const row=after.prepare('SELECT flags FROM evidence_audits').get();
+  after.close();
+  assert.ok(row,'the boot backfill audited the row');
+  const flags=JSON.parse(row.flags);
+  assert.ok(flags.includes('image_structure_valid'),'a stored PNG is audited as a valid image');
+  assert.ok(!flags.includes('file_missing_on_disk'),'the boot path does not misreport the file as missing');
 });
