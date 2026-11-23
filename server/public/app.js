@@ -180,14 +180,17 @@ function dashboard(){
 }
 function profileScreen(){
  const p=model.player;
- if(!p)return '<section class="panel"><h2>Character not ready</h2><p>The adventurer has not joined yet.</p></section>';
+ // The wallpaper generator is a public external page, so it stays reachable before the
+ // adventurer registers - the Game Master sets a lock screen up from the web app too.
+ if(!p)return `<div class="dq-profile-settings"><section class="panel"><h2>Character not ready</h2><p>The adventurer has not joined yet.</p></section><section class="panel dq-lockscreen-panel"><h2>Lock Screen Wallpaper</h2><p>Take your streak to your phone: the wallpaper keeps today's countdown and Ellie's encouragement in sight.</p>
+   <a href="https://lock.pixelthis.app/" target="_blank" rel="noopener" class="dq-lockscreen-link" title="Generate your personalized 1080×1920 mobile countdown lock screen">✦ Lock Screen Wallpaper ↗</a></section></div>`;
  const avatars=[['🦊','Fox'],['🐉','Dragon'],['🐈','Cat'],['🦄','Unicorn'],['🦉','Owl'],['🐼','Panda'],['🐺','Wolf'],['🦋','Butterfly'],['🐘','Ellie']];
  return `<div class="dq-profile-settings">
    <section class="panel dq-profile-hero">
      <div class="dq-profile-portrait">${avatarSvg(p.avatar)}</div>
      <div><h2>${esc(p.name)}</h2><p class="level">Level ${p.level} · ${esc(p.rank)}</p>
        <p class="muted">${p.xp%300} / 300 XP toward the next level</p>
-       <div class="progress"><i style="width:${Math.floor((p.xp%300)/3)}%"></i></div>
+       <div class="progress goal"><i style="width:${Math.floor((p.xp%300)/3)}%"></i></div>
      </div>
    </section>
    <section class="panel">
@@ -209,6 +212,8 @@ function profileScreen(){
    </section>
    <section class="panel dq-tour-again"><h2>Ellie's Field Guide</h2><p>Want to revisit the controls and your first steps? Ellie will walk you through the adventure again.</p>
    <button type="button" class="btn gold" data-intro-replay>Replay walkthrough</button></section>
+   <section class="panel dq-lockscreen-panel"><h2>Lock Screen Wallpaper</h2><p>Take your streak to your phone: the wallpaper keeps today's countdown and Ellie's encouragement in sight.</p>
+   <a href="https://lock.pixelthis.app/" target="_blank" rel="noopener" class="dq-lockscreen-link" title="Generate your personalized 1080×1920 mobile countdown lock screen">✦ Lock Screen Wallpaper ↗</a></section>
    <section class="panel"><h2>Privacy & Learning</h2><p>Academic records are manually reviewed in this companion app. USCI remains the authority for official course credits.</p><button class="btn" data-nav="import">Review evidence</button></section>
  </div>`;
 }
@@ -234,7 +239,7 @@ function quests(){
     </section>
     ${(model.reviewQueue||[]).length?`<section class="panel quest-review"><span class="eyebrow">SPACED REVIEW</span><h3>${model.reviewQueue.length} module${model.reviewQueue.length===1?'':'s'} due</h3><p class="muted small">A short review after seven days keeps it in memory. Reviews pay +15 XP.</p>${model.reviewQueue.slice(0,3).map(q=>`<div class="row between"><span>${esc(q.course_id)} · ${esc(q.name)} <span class="muted small">${q.days_since}d</span></span><button class="btn small" data-module="${q.course_id}:${q.index}">Review</button></div>`).join('')}</section>`:''}
     <section class="quest-next" aria-label="Other things to explore">
-      <div class="quest-progress"><span class="eyebrow">THIS WEEK</span><strong>${days.size} of 4 study days</strong><div class="progress"><i style="width:${Math.min(100,days.size/4*100)}%"></i></div><span class="muted small">A mystery reward unlocks after four separate study days.</span><button class="btn small" data-action="weekly" ${days.size<4?'disabled':''}>Open weekly vault</button></div>
+      <div class="quest-progress"><span class="eyebrow">THIS WEEK</span><strong>${days.size} of 4 study days</strong><div class="progress goal"><i style="width:${Math.min(100,days.size/4*100)}%"></i></div><span class="muted small">A mystery reward unlocks after four separate study days.</span><button class="btn small" data-action="weekly" ${days.size<4?'disabled':''}>Open weekly vault</button></div>
       <div class="quest-explore"><span class="eyebrow">WHEN YOU'RE READY</span><h3>Explore your chapters</h3><p>Pick a companion module without changing anything in your school portal.</p><button class="btn small" data-nav="map">See the Adventure Map</button></div>
     </section>
   </div>`;
@@ -242,7 +247,7 @@ function quests(){
 function dailyQuestCard(){
   const q=model.dailyQuest;if(!q)return '';
   const pct=Math.round(Math.min(1,q.progress/q.target)*100);
-  return `<section class="panel quest-daily" aria-labelledby="dq-daily-title"><div class="row between"><div><span class="eyebrow">DAILY QUEST</span><h3 id="dq-daily-title">${esc(q.label)}</h3><p class="muted small">A fresh objective every day. 20 XP and no coins, so it never touches the weekly budget.</p></div><span class="pill ${q.claimed?'good':''}">${q.claimed?'✓ Claimed':'+20 XP'}</span></div><div class="progress" role="progressbar" aria-label="Daily quest progress" aria-valuemin="0" aria-valuemax="${q.target}" aria-valuenow="${q.progress}"><i style="width:${pct}%"></i></div><div class="row between"><span class="pill">${q.progress}/${q.target}</span>${q.claimed?'<span class="muted small">Come back tomorrow for a new one.</span>':`<button class="btn primary small" data-daily-claim ${q.progress<q.target?'disabled':''}>Claim +20 XP</button>`}</div></section>`;
+  return `<section class="panel quest-daily" aria-labelledby="dq-daily-title"><div class="row between"><div><span class="eyebrow">DAILY QUEST</span><h3 id="dq-daily-title">${esc(q.label)}</h3><p class="muted small">A fresh objective every day. 20 XP and no coins, so it never touches the weekly budget.</p></div><span class="pill ${q.claimed?'good':''}">${q.claimed?'✓ Claimed':'+20 XP'}</span></div><div class="progress goal" role="progressbar" aria-label="Daily quest progress" aria-valuemin="0" aria-valuemax="${q.target}" aria-valuenow="${q.progress}"><i style="width:${pct}%"></i></div><div class="row between"><span class="pill">${q.progress}/${q.target}</span>${q.claimed?'<span class="muted small">Come back tomorrow for a new one.</span>':`<button class="btn primary small" data-daily-claim ${q.progress<q.target?'disabled':''}>Claim +20 XP</button>`}</div></section>`;
 }
 function focusRemaining(){return focusSession?Math.max(0,Math.ceil((Date.parse(focusSession.endsAt)-Date.now())/1000)):0}
 function focusRemainingLabel(){const left=focusRemaining();if(!left)return 'Ready to finish';const m=Math.floor(left/60),s=left%60;return `${m}:${String(s).padStart(2,'0')} left`}

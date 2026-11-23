@@ -36,6 +36,18 @@ class QuestApi(
         sessions.clear()
     }
 
+    private fun rememberSession(setCookie: String) {
+        if (setCookie.contains("Max-Age=0", ignoreCase = true)) {
+            sessions.clear()
+            return
+        }
+        Regex("(?:^|\\s)(dq_session=[A-Za-z0-9_-]+)")
+            .find(setCookie)
+            ?.groupValues
+            ?.get(1)
+            ?.let(sessions::save)
+    }
+
     suspend fun call(
         path: String,
         method: String = "GET",
@@ -59,17 +71,7 @@ class QuestApi(
                     connection.outputStream.use { it.write(json.toString().toByteArray(Charsets.UTF_8)) }
                 }
                 val status = connection.responseCode
-                connection.getHeaderField("Set-Cookie")?.let { setCookie ->
-                    if (setCookie.contains("Max-Age=0", ignoreCase = true)) {
-                        sessions.clear()
-                    } else {
-                        Regex("(?:^|\\\\s)(dq_session=[A-Za-z0-9_-]+)")
-                            .find(setCookie)
-                            ?.groupValues
-                            ?.get(1)
-                            ?.let(sessions::save)
-                    }
-                }
+                connection.getHeaderField("Set-Cookie")?.let(::rememberSession)
                 if (status == 401 && path != "login") sessions.clear()
                 val body =
                     (if (status in 200..299) connection.inputStream else connection.errorStream)
@@ -89,6 +91,60 @@ class QuestApi(
         path: String,
         json: JSONObject = JSONObject()
     ): JSONObject = call(path, "POST", json)
+
+    /**
+     * POST a companion turn and consume its Server-Sent Events. Every event is handed to
+     * [onEvent] in order so the caller can paint streamed chunks and honour a reset before
+     * the final done payload is returned. A server that answers with plain JSON is returned
+     * directly, so the app keeps working against an older deployment.
+     */
+    suspend fun streamAction(
+        path: String,
+        json: JSONObject,
+        onEvent: suspend (JSONObject) -> Unit
+    ): JSONObject =
+        withContext(Dispatchers.IO) {
+            if (baseUrl.isEmpty()) throw IOException("Configure your HTTPS server first")
+            require(path.matches(Regex("[a-zA-Z0-9_/-]+"))) { "Invalid API route" }
+            val connection = (URL("$baseUrl/api/$path").openConnection() as HttpURLConnection)
+            try {
+                connection.connectTimeout = 15000
+                connection.readTimeout = 30000
+                connection.instanceFollowRedirects = false
+                connection.requestMethod = "POST"
+                connection.setRequestProperty("Accept", "text/event-stream")
+                sessions.load()?.let { connection.setRequestProperty("Cookie", it) }
+                connection.setRequestProperty("X-Diploma-Quest-Client", "android-native")
+                connection.setRequestProperty("Content-Type", "application/json")
+                connection.doOutput = true
+                connection.outputStream.use { it.write(json.toString().toByteArray(Charsets.UTF_8)) }
+                val status = connection.responseCode
+                connection.getHeaderField("Set-Cookie")?.let(::rememberSession)
+                if (status == 401) sessions.clear()
+                if (status !in 200..299) {
+                    val body = connection.errorStream?.bufferedReader()?.use { it.readText() } ?: ""
+                    val reason = runCatching { JSONObject(body).optString("error", "HTTP $status") }.getOrDefault("HTTP $status")
+                    throw IOException(reason)
+                }
+                if (connection.contentType?.startsWith("text/event-stream") != true) {
+                    val body = connection.inputStream.bufferedReader().use { it.readText() }
+                    return@withContext JSONObject(body)
+                }
+                val reader = connection.inputStream.bufferedReader()
+                var done: JSONObject? = null
+                while (true) {
+                    val line = reader.readLine() ?: break
+                    if (!line.startsWith("data:")) continue
+                    val event = runCatching { JSONObject(line.substring(5).trim()) }.getOrNull() ?: continue
+                    onEvent(event)
+                    if (event.has("error")) throw IOException(event.optString("error", "Ellie is resting right now"))
+                    if (event.optBoolean("done")) done = event
+                }
+                done ?: throw IOException("Ellie stopped before finishing her reply")
+            } finally {
+                connection.disconnect()
+            }
+        }
 
     suspend fun uploadEvidence(
         uri: Uri,

@@ -63,17 +63,30 @@ jobs:
           print('WorldMappingTest: all six expected unique cases passed')
           PYUNIT
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        if: always()
+        continue-on-error: true
+        if: always() && vars.DQ_SAVE_ARTIFACTS == 'true'
         with:
           name: android-unit-test-reports
           path: |
             android/app/build/test-results/testDebugUnitTest/
             android/app/build/reports/tests/testDebugUnitTest/
           if-no-files-found: ignore
-          retention-days: 7
+          retention-days: 1
+      - name: Publish debug APK to the runner
+        if: vars.DQ_SAVE_ARTIFACTS != 'true'
+        run: |
+          base="${RUNNER_WORKSPACE}/dq-artifacts"
+          mkdir -p "$base"
+          find "$base" -maxdepth 1 -mindepth 1 -type d -mtime +7 -exec rm -rf {} + 2>/dev/null || true
+          dest="$base/${GITHUB_RUN_ID}"
+          mkdir -p "$dest"
+          cp android/app/build/outputs/apk/debug/*.apk "$dest"/
+          echo "Debug APK: $dest" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: vars.DQ_SAVE_ARTIFACTS == 'true'
+        continue-on-error: true
         with:
           name: ${{ github.event_name == 'pull_request' && 'diploma-quest-android-pr' || 'diploma-quest-android-debug' }}
           path: android/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 1

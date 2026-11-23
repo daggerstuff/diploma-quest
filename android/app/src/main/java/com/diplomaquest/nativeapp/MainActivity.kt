@@ -48,6 +48,7 @@ import com.diplomaquest.nativeapp.ui.theme.DiplomaQuestTheme
 import com.diplomaquest.nativeapp.ui.theme.EllieClues
 import com.diplomaquest.nativeapp.ui.theme.EllieMascot
 import com.diplomaquest.nativeapp.ui.theme.Header
+import com.diplomaquest.nativeapp.ui.theme.PixelFontFamily
 import com.diplomaquest.nativeapp.ui.theme.QuestCard
 import com.diplomaquest.nativeapp.ui.theme.QuestColors
 import com.diplomaquest.nativeapp.ui.theme.StatCard
@@ -166,6 +167,13 @@ class MainActivity : ComponentActivity() {
             Login(vm)
         } else {
             val tabs = if (vm.master) listOf("Home", "Worlds", "Rewards", "Records", "Master") else listOf("Home", "Worlds", "Quests", "Arcade", "Rewards", "Records")
+            // Home can launch the focus timer from Ellie's recommendation; the shell follows that
+            // request once so the running timer is on screen instead of on a tab nobody opened.
+            val requestedTab = vm.requestedTab
+            LaunchedEffect(requestedTab) {
+                if (requestedTab != null && requestedTab in tabs) tab = requestedTab
+                vm.consumeRequestedTab()
+            }
             // Phones keep the bottom bar; wide screens (tablet, foldable, landscape) get a rail so the
             // content column is not squeezed under a full-width bar.
             BoxWithConstraints(Modifier.weight(1f)) {
@@ -332,6 +340,125 @@ class MainActivity : ComponentActivity() {
             dismissButton = { TextButton(onClick = { eggOpen = false }) { Text("Keep exploring") } }
         )
     }
+    if (vm.companionDialogOpen) {
+        EllieCompanionDialog(vm = vm, onDismiss = vm::dismissCompanionDialog)
+    }
+    // The lesson dialog belongs to the shell, not to one screen: Ellie recommends a lesson while
+    // Home is visible, so hosting it inside Worlds meant the recommendation set state nobody drew.
+    if (vm.studyModule != null) {
+        EllieStudyDialog(vm)
+    }
+}
+
+@Composable
+internal fun EllieCompanionDialog(
+    vm: QuestViewModel,
+    onDismiss: () -> Unit
+) {
+    var userPrompt by rememberSaveable { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(4.dp),
+        containerColor = QuestColors.Panel,
+        title = {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+                EllieMascot(
+                    mood = vm.companionMood,
+                    modifier = Modifier.size(96.dp),
+                    contentDescription = "Ellie the elephant, your quest companion"
+                )
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "ELLIE COMPANION",
+                    color = QuestColors.Gold,
+                    fontFamily = PixelFontFamily,
+                    fontSize = 14.sp,
+                    textAlign = TextAlign.Center
+                )
+            }
+        },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                if (vm.companionBusy) {
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = QuestColors.Gold)
+                    Text("Ellie is thinking…", color = QuestColors.Muted, fontSize = 13.sp)
+                } else if (vm.companionMessage.isNotBlank()) {
+                    Text(
+                        vm.companionMessage,
+                        color = QuestColors.Cream,
+                        fontSize = 15.sp,
+                        lineHeight = 21.sp
+                    )
+                }
+                if (vm.companionError.isNotBlank()) {
+                    Text(vm.companionError, color = QuestColors.ErrorRose, fontSize = 12.sp)
+                }
+                val rec = vm.companionRecommendation
+                if (rec != null) {
+                    val actionLabel = rec.optString("action_label", "Open Target")
+                    val title = rec.optString("title", "Next Quest Goal")
+                    Button(
+                        onClick = vm::executeCompanionRecommendation,
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.buttonColors(containerColor = QuestColors.Gold, contentColor = QuestColors.InkBg)
+                    ) {
+                        Text("✦ $actionLabel: $title", fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+                if (vm.companionQuickPrompts.isNotEmpty()) {
+                    androidx.compose.foundation.lazy.LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        items(vm.companionQuickPrompts) { prompt ->
+                            SuggestionChip(
+                                onClick = { vm.askCompanion(prompt) },
+                                label = { Text(prompt, fontSize = 11.sp, color = QuestColors.Gold) }
+                            )
+                        }
+                    }
+                }
+                OutlinedTextField(
+                    value = userPrompt,
+                    onValueChange = { userPrompt = it },
+                    placeholder = { Text("Ask Ellie anything about your quest…", color = QuestColors.Muted, fontSize = 13.sp) },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = false,
+                    maxLines = 3
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Button(
+                        enabled = !vm.companionBusy && userPrompt.isNotBlank(),
+                        onClick = {
+                            val q = userPrompt
+                            userPrompt = ""
+                            vm.askCompanion(q)
+                        },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text("Ask")
+                    }
+                    OutlinedButton(
+                        enabled = !vm.companionBusy,
+                        onClick = { vm.askCompanion() }
+                    ) {
+                        Text("Check in")
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Close")
+            }
+        }
+    )
 }
 
 private fun tabIcon(item: String) =
