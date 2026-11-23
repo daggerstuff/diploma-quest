@@ -140,12 +140,16 @@ internal fun EllieCompanionCard(vm: QuestViewModel) {
         if (rec != null) {
             val actionLabel = rec.optString("action_label", "Open Target")
             val title = rec.optString("title", "Next Quest Goal")
+            val verdict = rec.optString("verdict").replace('_', ' ')
             Button(
                 onClick = vm::executeCompanionRecommendation,
                 modifier = Modifier.fillMaxWidth(),
                 colors = ButtonDefaults.buttonColors(containerColor = QuestColors.Gold, contentColor = QuestColors.InkBg)
             ) {
-                Text("✦ $actionLabel: $title", fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    "✦ $actionLabel: $title" + if (verdict.isNotBlank()) " · $verdict" else "",
+                    fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis
+                )
             }
         }
         Row(

@@ -662,10 +662,13 @@ function companionStudentContext(u){
     const pendingClaims=one("SELECT COUNT(*) n FROM claims WHERE fulfilled=0")?.n||0;
     const latestFund=one("SELECT week, amount_cents FROM weekly_funds ORDER BY week DESC LIMIT 1");
     const a=account(p.id);
+    // Grade is learner free text; flatten it to one safe line so it cannot inject
+    // instructions into the Game Master's briefing prompt.
+    const safeField=v=>String(v??'').replace(/[\x00-\x1f\x7f]/g,' ').slice(0,40);
     const auditLines=pendingEvidenceRows.map(r=>
       r.verdict
-        ? `  - ${r.course_id} (${r.status}, Grade: ${r.grade||'none'}): ${r.confidence}% confidence, ${r.verdict}. ${r.notes}`
-        : `  - ${r.course_id} (${r.status}, Grade: ${r.grade||'none'}): Audit pending`
+        ? `  - ${r.course_id} (${r.status}, Grade: ${safeField(r.grade)||'none'}): ${r.confidence}% confidence, ${r.verdict}. ${r.notes}`
+        : `  - ${r.course_id} (${r.status}, Grade: ${safeField(r.grade)||'none'}): Audit pending`
     );
     return [
       `User Role: Game Master (Academic Evaluator & Vault Manager)`,
@@ -879,9 +882,10 @@ async function companionEllie(u,res,b={},req=null){
   }
   if(!answer){
     if(u.role==='master'){
-      const pendingRows=all("SELECT e.course_id, a.confidence, a.verdict FROM evidence e LEFT JOIN evidence_audits a ON a.evidence_id=e.id WHERE e.state='pending' LIMIT 3");
-      const auditBrief=pendingRows.length
-        ? ` ${pendingRows.length} pending submission${pendingRows.length===1?'':'s'} pre-screened (${pendingRows.map(r=>`${r.course_id}: ${r.confidence!=null?r.confidence+'% '+r.verdict.replaceAll('_',' '):'pending'}`).join(', ')}).`
+      const pendingAudited=one("SELECT COUNT(*) n FROM evidence e JOIN evidence_audits a ON a.evidence_id=e.id WHERE e.state='pending'")?.n||0;
+      const pendingRows=all("SELECT e.course_id, a.confidence, a.verdict FROM evidence e JOIN evidence_audits a ON a.evidence_id=e.id WHERE e.state='pending' LIMIT 3");
+      const auditBrief=pendingAudited
+        ? ` ${pendingAudited} pending submission${pendingAudited===1?'':'s'} pre-screened (${pendingRows.map(r=>`${r.course_id}: ${r.confidence+'% '+r.verdict.replaceAll('_',' ')}`).join(', ')}${pendingAudited>pendingRows.length?', …':''}).`
         : '';
       answer=`Hi Game Master! Ellie is here to assist with student progress audits and evidence review.${auditBrief}`;
     }else{
@@ -954,7 +958,17 @@ function auditEvidenceRow(evidenceId,playerId){
           flags.push('pdf_structure_valid');
         }
       }else{
-        flags.push('image_format_valid');
+        // Magic bytes alone prove nothing: a truncated upload still carries the signature.
+        // PNG must end in an IEND chunk; JPEG must carry the FFD9 end marker.
+        const imgOk=e.filename.endsWith('.png')
+          ?bytes.length>=45&&bytes.subarray(0,8).equals(Buffer.from('89504e470d0a1a0a','hex'))&&bytes.subarray(bytes.length-8,bytes.length-4).toString('latin1')==='IEND'
+          :bytes.length>4&&bytes[0]===255&&bytes[1]===216&&bytes[bytes.length-2]===255&&bytes[bytes.length-1]===217;
+        if(imgOk){
+          flags.push('image_structure_valid');
+        }else{
+          flags.push('image_truncated_or_invalid');
+          confidence-=50;
+        }
       }
     }catch(err){
       flags.push('file_missing_on_disk');
@@ -976,9 +990,19 @@ function auditEvidenceRow(evidenceId,playerId){
     }
   }
 
-  if(e.grade){
-    const num=parseFloat(String(e.grade).replace(/[^\d.]/g,''));
-    if(!isNaN(num)&&Number.isFinite(num)){
+  // Grades are free text, so only a plain numeric percentage counts. "45/50", letter
+  // grades and blanks are flagged for the reviewer instead of being coerced into a GPA.
+  const gradeText=String(e.grade??'').trim();
+  const gradeNum=gradeText.match(/^(\d{1,3}(?:\.\d+)?)\s*%?$/);
+  if(gradeText&&!gradeNum){
+    flags.push('unrecognized_grade');
+    confidence-=20;
+  }else if(gradeNum){
+    const num=parseFloat(gradeNum[1]);
+    if(num>100){
+      flags.push('unrecognized_grade');
+      confidence-=20;
+    }else{
       gpa=gradeToGpa(num);
       if(num<60){
         flags.push('failing_grade');
@@ -987,15 +1011,18 @@ function auditEvidenceRow(evidenceId,playerId){
         flags.push('passing_grade');
       }
     }
+  }else if(e.status==='completed'&&e.filename){
+    flags.push('grade_missing');
+    confidence-=15;
   }
 
   confidence=Math.max(0,Math.min(100,confidence));
-  const criticalReject=flags.some(f=>['pdf_integrity_failed','hash_mismatch','file_missing_on_disk','failing_grade','unknown_course'].includes(f));
-  const reviewRequired=flags.some(f=>['duplicate_evidence_hash','generic_elective','already_official_credit','completed_missing_file','metadata_only'].includes(f));
+  const criticalReject=flags.some(f=>['pdf_integrity_failed','hash_mismatch','file_missing_on_disk','failing_grade','unknown_course','image_truncated_or_invalid'].includes(f));
+  const reviewRequired=flags.some(f=>['duplicate_evidence_hash','generic_elective','already_official_credit','completed_missing_file','metadata_only','unrecognized_grade','grade_missing'].includes(f));
 
   if(criticalReject){
     verdict='reject_recommended';
-  }else if(!reviewRequired&&confidence>=85&&e.status==='completed'&&e.filename){
+  }else if(!reviewRequired&&flags.includes('passing_grade')&&confidence>=85&&e.status==='completed'&&e.filename){
     verdict='accept_recommended';
   }else{
     verdict='manual_review_required';
@@ -1005,10 +1032,10 @@ function auditEvidenceRow(evidenceId,playerId){
   if(verdict==='accept_recommended'){
     notes=`Verified ${course?.name||e.course_id} (${courseCode}). Valid original evidence attached with passing grade${gpa!==null?` (GPA: ${gpa.toFixed(1)})`:''}. No anomalies detected. Accept is recommended.`;
   }else if(verdict==='reject_recommended'){
-    const reason=flags.find(f=>['pdf_integrity_failed','hash_mismatch','file_missing_on_disk','failing_grade','unknown_course'].includes(f))||'critical issues';
+    const reason=flags.find(f=>['pdf_integrity_failed','hash_mismatch','file_missing_on_disk','failing_grade','unknown_course','image_truncated_or_invalid'].includes(f))||'critical issues';
     notes=`Pre-screening flagged: ${reason.replaceAll('_',' ')}. Rejection is recommended.`;
   }else{
-    const reasons=flags.filter(f=>['duplicate_evidence_hash','generic_elective','already_official_credit','completed_missing_file','metadata_only'].includes(f));
+    const reasons=flags.filter(f=>['duplicate_evidence_hash','generic_elective','already_official_credit','completed_missing_file','metadata_only','unrecognized_grade','grade_missing'].includes(f));
     notes=`Manual review required: ${reasons.map(r=>r.replaceAll('_',' ')).join(', ')||'inconclusive metadata'}.`;
   }
 
@@ -1055,6 +1082,11 @@ try{
 let audit=null;
 try{
   audit=auditEvidenceRow(id,pid);
+  // A re-upload makes every earlier row with the same bytes a duplicate; refresh their
+  // audits too so the queue does not keep advertising a stale clean verdict.
+  if(sha)for(const row of all('SELECT id,player_id FROM evidence WHERE sha256=? AND id!=?',sha,id)){
+    try{auditEvidenceRow(row.id,row.player_id)}catch{}
+  }
 }catch(err){
   console.log(JSON.stringify({event:'evidence_audit_failed',id,error:err.message}));
 }
@@ -1352,7 +1384,10 @@ if(req.method==='POST'&&pathname==='/api/evidence/audit-all'){
   return json(res,200,{ok:true,count:audits.length,audits});
 }
 if(req.method==='POST'&&pathname==='/api/evidence/review'){requireMaster(u);const b=await body(req),p=requirePlayer(u);return tx(()=>{const e=one('SELECT * FROM evidence WHERE id=? AND player_id=?',b.id,p.id);if(!e||e.state!=='pending')throw err(409,'Evidence not pending');if(!['accept','reject'].includes(b.decision))throw err(400,'Invalid decision');if(b.decision==='accept'&&(!e.filename||e.status!=='completed'))throw err(409,'Completion requires original attached evidence and completed status');if(b.decision==='accept'&&(e.course_id==='ELEC'||e.course_id.startsWith('FTXXX-')))throw err(409,'Generic elective allocations must be mapped to actual selected courses before awarding credit');if(b.decision==='accept'){const bytes=verifyEvidence(e);if(e.filename.endsWith('.pdf')){const verdict=pdfVerdict(bytes);if(!verdict.ok){console.log(JSON.stringify({event:'evidence_pdf_rejected',reason:verdict.reason,detail:verdict.detail,bytes:bytes.length}));throw err(409,'Stored evidence failed verification')}}}run('UPDATE evidence SET state=?,reviewer=?,reviewed_at=? WHERE id=?',b.decision==='accept'?'accepted':'rejected',u.username,now(),e.id);let xp=0;if(b.decision==='accept'){
-run('INSERT INTO official VALUES(?,?,?,?) ON CONFLICT(player_id,course_id) DO UPDATE SET evidence_id=excluded.evidence_id,reviewed_at=excluded.reviewed_at',p.id,e.course_id,e.id,now());const prior=one('SELECT 1 FROM course_xp WHERE player_id=? AND course_id=?',p.id,e.course_id);if(!prior){run('INSERT INTO course_xp VALUES(?,?)',p.id,e.course_id);activity(p.id,'course',e.course_id,250,0,weekId());xp=250}}
+run('INSERT INTO official VALUES(?,?,?,?) ON CONFLICT(player_id,course_id) DO UPDATE SET evidence_id=excluded.evidence_id,reviewed_at=excluded.reviewed_at',p.id,e.course_id,e.id,now());const prior=one('SELECT 1 FROM course_xp WHERE player_id=? AND course_id=?',p.id,e.course_id);if(!prior){run('INSERT INTO course_xp VALUES(?,?)',p.id,e.course_id);activity(p.id,'course',e.course_id,250,0,weekId());xp=250}
+// Awarding credit changes what the pre-screen should say about every other pending row
+// for this course, so refresh them while still inside the transaction.
+for(const row of all("SELECT id,player_id FROM evidence WHERE course_id=? AND state='pending'",e.course_id))try{auditEvidenceRow(row.id,row.player_id)}catch{}}
 let spins=0;if(b.decision==='accept')spins=casinoGrantSpins(p.id,15);return json(res,200,{ok:true,xp,spins,method:'manual review; not independently USCI authenticated'})})}
 if(req.method==='POST'&&pathname==='/api/milestone'){requireMaster(u);const p=requirePlayer(u),b=await body(req),m=milestones.find(m=>m.id===b.id);if(!m)throw err(400,'Unknown milestone');return tx(()=>{const a=account(p.id);if(m.courses&&a.verified.length<m.courses||m.credits&&a.credits<m.credits)throw err(409,'Milestone not eligible');if(a.milestoneReserveCents<m.cents)throw err(409,'Milestone pool not yet funded');if(one('SELECT 1 FROM milestone_claims WHERE player_id=? AND milestone_id=?',p.id,m.id))throw err(409,'Milestone already claimed');run('INSERT INTO milestone_claims VALUES(?,?)',p.id,m.id);run('INSERT INTO claims VALUES(?,?,?,?,?,?,?)',uid(),p.id,'milestone:'+m.id,0,m.cents,0,now());ledger(p.id,'milestone',0,m.cents,m.name);json(res,201,{ok:true})})}
 if(req.method==='POST'&&pathname==='/api/fulfill'){requireMaster(u);const p=requirePlayer(u),b=await body(req);if(one("SELECT 1 FROM claims WHERE id=? AND player_id=? AND reward_id='birthday-wish-2026' AND NOT EXISTS(SELECT 1 FROM birthday_wishes WHERE claim_id=claims.id)",b.id,p.id))throw err(409,'Tay needs to choose her birthday wish before it can be fulfilled');const r=run('UPDATE claims SET fulfilled=1 WHERE id=? AND player_id=? AND fulfilled=0',b.id,p.id);if(!r.changes)throw err(404,'Pending claim not found');return json(res,200,{ok:true})}
