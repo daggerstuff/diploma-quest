@@ -271,6 +271,9 @@ def test_recovery_refuses_to_compose_without_any_verified_commit(
                   fetch_ok=False),
         tmp_path,
     )
+    monkeypatch.setitem(
+        recovery.__globals__, "compose",
+        lambda *args, timeout=180: pytest.fail("recovery must not compose"))
 
     with pytest.raises(SystemExit) as finished:
         recovery()
@@ -279,8 +282,6 @@ def test_recovery_refuses_to_compose_without_any_verified_commit(
     assert finished.value.code == 9
     assert result["ok"] is False
     assert "no trusted commit" in result["error"]
-    assert not any(call[0] == "/usr/bin/docker" and "compose" in call
-                   for call in calls)
 
 
 def test_recovery_never_serves_the_rejected_release(

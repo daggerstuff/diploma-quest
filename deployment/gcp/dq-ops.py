@@ -1023,6 +1023,26 @@ def do_recover():
         previous_stamp = load_json(serve_stamp_path(), {}).get("sha")
         _write_serve_stamp(serve_sha)
         _prune_serve_snapshots({serve_sha, previous_stamp} if previous_stamp else {serve_sha})
+    # Compose reuses a running container while its definition is unchanged, so
+    # a release that differs only in bind-mounted files keeps the code and
+    # Caddyfile it started with. Reload the way a deploy does: restart the API
+    # for its process and mounts, recreate Caddy for its single-file bind, and
+    # only then take the health-gated compose up.
+    rc, o, err = compose("up", "-d", timeout=420)
+    steps.append({"unit": "compose-up", "rc": rc,
+                  "error": ((err or "") + (o or "")).strip()[-300:]})
+    if rc != 0:
+        die(9, "compose up failed during recovery", steps=steps)
+    rc, o, err = compose("restart", "api", timeout=180)
+    steps.append({"unit": "api-restart", "rc": rc,
+                  "error": ((err or "") + (o or "")).strip()[-300:]})
+    if rc != 0:
+        die(9, "api restart failed during recovery", steps=steps)
+    rc, o, err = compose("up", "-d", "--force-recreate", "caddy", timeout=420)
+    steps.append({"unit": "caddy-recreate", "rc": rc,
+                  "error": ((err or "") + (o or "")).strip()[-300:]})
+    if rc != 0:
+        die(9, "caddy recreate failed during recovery", steps=steps)
     rc, o, err = compose("up", "-d", "--wait", "--wait-timeout", "180",
                          timeout=420)
     steps.append({"unit": "compose", "rc": rc,
