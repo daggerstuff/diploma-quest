@@ -670,6 +670,8 @@ class QuestViewModel(
                     reqPayload.put("message", message.trim())
                 }
                 reqPayload.put("history", history)
+                val previousMessage = companionMessage
+                val previousMood = companionMood
                 companionMessage = ""
                 val reply =
                     api.streamAction("companion", reqPayload) { event ->
@@ -718,9 +720,10 @@ class QuestViewModel(
                 // whoever - is on the screen now.
                 if (generation != sessionGeneration) return@launch
                 companionError = e.message ?: "Ellie is resting right now"
-                if (companionMessage.isBlank()) {
-                    companionMessage = "Ready to quest together, Tay!"
-                }
+                // A rejected question or a stream cut mid-answer must not eat the reply the
+                // player was reading, and must not leave the half-painted one behind.
+                companionMessage = previousMessage.ifBlank { "Ready to quest together, Tay!" }
+                companionMood = previousMood
             } finally {
                 // A new session may already be running its own turn; clearCompanion() reset
                 // the busy flag for this one.
