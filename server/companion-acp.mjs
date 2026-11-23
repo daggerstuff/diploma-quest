@@ -125,16 +125,13 @@ export class GooseAcpClient {
 
       proc.on('error', (err) => fail(err));
 
-      proc.on('exit', (code, signal) => {
-        if (promptAnswered) {
-          settle(resolve, {
-            answer: agentText.trim(),
-            toolCalls,
-            usage: finalUsage,
-            stopReason
-          });
-          return;
-        }
+      // The incomplete-response verdict waits for `close`, which fires only after the stdio
+      // streams have drained, so a final response written just before exit still reaches
+      // readline first. The `exit` event can fire while stdout is still in flight, and
+      // rejecting there would throw away a completed answer. A complete id:3 response
+      // settles the promise in the readline handler above; by `close` it is already done.
+      proc.on('close', (code, signal) => {
+        if (promptAnswered) return;
         if (agentText.trim()) {
           fail(
             new Error(
@@ -244,6 +241,9 @@ export class GooseAcpClient {
           }
           // Handle final response to session/prompt (id: 3)
           else if (data.id === 3 && !data.method) {
+            if (data.error) {
+              return fail(new Error(`Goose ACP prompt failed: ${JSON.stringify(data.error)}`));
+            }
             promptAnswered = true;
             finalUsage = data.result?.usage || null;
             stopReason = data.result?.stopReason || 'end_turn';

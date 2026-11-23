@@ -139,3 +139,33 @@ readline.createInterface({input: process.stdin}).on('line', line => {
     fs.rmSync(tmp, {recursive: true, force: true});
   }
 });
+
+test('an error response to session/prompt rejects instead of returning the partial text', async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'dq-acp-err-'));
+  const wrapper = fakeGoose(
+    tmp,
+    `
+import readline from 'node:readline';
+const out = msg => process.stdout.write(JSON.stringify(msg) + '\\n');
+readline.createInterface({input: process.stdin}).on('line', line => {
+  const msg = JSON.parse(line);
+  if (msg.method === 'initialize') return out({jsonrpc: '2.0', id: msg.id, result: {}});
+  if (msg.method === 'session/new') return out({jsonrpc: '2.0', id: msg.id, result: {sessionId: 's1'}});
+  if (msg.method === 'session/prompt') {
+    out({jsonrpc: '2.0', method: 'session/update', params: {update: {sessionUpdate: 'agent_message_chunk', content: {text: 'half an ans'}}}});
+    return out({jsonrpc: '2.0', id: msg.id, error: {code: -32000, message: 'provider exploded'}});
+  }
+});
+`
+  );
+  try {
+    // The old handler treated an error response like a result: it resolved with the
+    // streamed partial text, so the server charged the turn for a failed answer.
+    await assert.rejects(
+      clientFor(wrapper, tmp).prompt({prompt: 'hello', systemPrompt: 'be kind'}),
+      /prompt failed/
+    );
+  } finally {
+    fs.rmSync(tmp, {recursive: true, force: true});
+  }
+});

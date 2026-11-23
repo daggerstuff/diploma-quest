@@ -562,9 +562,11 @@ function ellieUsage(u,day){
   };
 }
 // Every funded answer - the hosted provider or a local Goose agent - is charged through this
-// one function, so the two dispatch paths cannot drift or bill the same turn twice. The
-// charge lands on the day the request was admitted, not on whenever the provider happens to
-// answer: a reply that crosses midnight debits the day whose allowance was actually spent.
+// one function, so the two dispatch paths cannot drift or bill the same turn twice. The row
+// is charged on the day the answer completes, so a reply that crosses midnight credits the
+// fresh day's ledger - and the daily "Ask Ellie one question" quest that reads it - instead
+// of stranding progress on a day whose claim window has already closed. Admission itself
+// stays capped on the day the request was admitted; only the charge follows the answer.
 function ellieCharge(u,bucket,day,usage){
   const table=ELLIE_BUCKETS[bucket]||ELLIE_BUCKETS.question;
   run(`INSERT INTO ${table}(player_id,day,count) VALUES(?,?,1) ON CONFLICT(player_id,day) DO UPDATE SET count=count+1`,u.id,day);
@@ -593,7 +595,9 @@ async function ellieComplete(u,messages,bucket='question',timeoutMs=25000,admiss
   const data=await reply.json();
   const answer=String(data.choices?.[0]?.message?.content||'').trim();
   if(!answer)throw err(502,'Ellie could not answer right now');
-  const charge=ellieCharge(u,bucket,day,usage);
+  // The row records the day the answer completes, not the day it was admitted, so a
+  // midnight-crossing reply credits the fresh day's ledger and its daily quest.
+  const charge=ellieCharge(u,bucket,localDate(),usage);
   return {answer,remaining:charge.remaining,usage:{...charge.usage,cap:STUDY_CAP}};
 }
 function studyContext(b){return [b.course&&`Course: ${String(b.course).slice(0,80)}`,b.module&&`Module: ${String(b.module).slice(0,120)}`,b.learn&&`Lesson focus: ${String(b.learn).slice(0,400)}`,b.mastery&&`Mastery goal: ${String(b.mastery).slice(0,200)}`].filter(Boolean).join('\n')}
@@ -702,8 +706,8 @@ async function companionEllie(u,res,b={}){
   // A check-in is a greeting the app asks for on its own; only a player-typed message
   // counts as a question for the daily quest and the question ledger.
   const bucket=message?'question':'checkin';
-  // The day a request is admitted owns the turn: an answer that crosses midnight is
-  // charged to the allowance the player actually had, not to the fresh one.
+  // Admission is capped on the day the request arrives; the charge itself lands on the
+  // completion day, so a midnight-crossing answer credits the fresh day's ledger.
   const day=localDate();
   let usage=ellieUsage(u,day);
   let remaining=Math.max(0,STUDY_CAP-usage.questions-usage.checkins);
@@ -732,7 +736,7 @@ async function companionEllie(u,res,b={}){
             answer=acpRes.answer;
             // A local agent still spends the day's allowance; the ledger is shared, and it is
             // charged once here so the provider fallback below cannot bill the same turn again.
-            const charge=ellieCharge(u,bucket,day,usage);
+            const charge=ellieCharge(u,bucket,localDate(),usage);
             usage=charge.usage;
             remaining=charge.remaining;
           }
@@ -1092,5 +1096,5 @@ if(req.method==='GET'&&/^\/manifest\.(?:webmanifest|json)$/.test(pathname)){cons
 if(req.method==='GET'&&(pathname==='/app.js'||pathname==='/usci-schedule.js'||pathname==='/usci-verify.js'||pathname==='/landing.js'||pathname==='/intro.js'||pathname==='/icons.js'||pathname==='/birthday.js'||pathname==='/style.css'||pathname==='/favicon.png'||pathname==='/apple-touch-icon.png'||pathname==='/icon-192.png'||pathname==='/icon-512.png'||pathname.startsWith('/fonts/')||pathname.startsWith('/apk/')||pathname.startsWith('/art/'))){const safe=pathname.slice(1);if(safe.startsWith('fonts/')&&!/^fonts\/[\w.-]+\.woff2$/.test(safe)||safe.startsWith('apk/')&&!/^apk\/[\w.-]+\.apk$/.test(safe)||safe.startsWith('art/')&&!/^art\/[a-z0-9-]+\.(?:svg|webp)$/.test(safe)){res.writeHead(404,{'Content-Type':'text/plain'});return res.end('not found')}const file=path.join(ROOT,'public',safe);if(!fs.existsSync(file)||!fs.statSync(file).isFile())throw err(404,'Not found');const mime=file.endsWith('.html')?'text/html; charset=utf-8':file.endsWith('.js')?'text/javascript; charset=utf-8':file.endsWith('.svg')?'image/svg+xml; charset=utf-8':file.endsWith('.webp')?'image/webp':file.endsWith('.png')?'image/png':file.endsWith('.woff2')?'font/woff2':file.endsWith('.apk')?'application/vnd.android.package-archive':(file.endsWith('.json')||file.endsWith('.webmanifest'))?'application/manifest+json; charset=utf-8':'text/css; charset=utf-8';res.writeHead(200,{'Content-Type':mime,'X-Content-Type-Options':'nosniff','Cache-Control':'no-store','Referrer-Policy':'no-referrer','Content-Security-Policy':CSP});return fs.createReadStream(file).pipe(res)}
 throw err(404,'Not found')})().catch(e=>{const status=e.status||(e.code==='ERR_SQLITE_ERROR'&&[2067,1555].includes(e.errcode)?409:500);if(status>=500)console.error(e);if(!res.headersSent){if(e.retryAfter)res.setHeader('Retry-After',String(e.retryAfter));json(res,status,{error:status>=500?'Internal server error':e.message})}})}
 if(process.env.DQ_TEST!=='1')http.createServer(route).listen(PORT,HOST,()=>console.log(`Diploma Quest v3 http://${HOST}:${PORT}`));
-export {route,db,parseCSV,weekId,account,regularEarn,dailyQuestFor,ROOT};
+export {route,db,parseCSV,weekId,account,regularEarn,dailyQuestFor,dailyQuestProgress,ROOT};
 

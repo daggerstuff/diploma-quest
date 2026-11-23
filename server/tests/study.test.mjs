@@ -1,4 +1,4 @@
-import {test} from 'node:test';
+import {test, mock} from 'node:test';
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import fs from 'node:fs';
@@ -413,6 +413,13 @@ test('one in-flight Ellie turn per account: a concurrent request cannot double-s
   assert.ok(greeting.body.answer.includes('Ellie is by your side'), 'a concurrent check-in falls back to the local greeting');
   assert.ok(greeting.body.answer.includes('Turner'), 'the local greeting is for the signed-in player');
 
+  // The reservation is shared with the lesson study routes, not just the companion one.
+  const state = await req('GET', 'state');
+  const course = state.body.curriculum[0];
+  const lesson = await req('POST', 'study/explain', {course_id: course.id, index: 0});
+  assert.equal(lesson.status, 429, 'a concurrent lesson request is refused rather than double-spent');
+  assert.ok((lesson.body.error || '').includes('still answering'), 'the refusal names the in-flight turn');
+
   const second = await req('POST', 'companion', {message: 'And what else?'});
   assert.equal(second.status, 429, 'a concurrent typed message is refused rather than double-spent');
 
@@ -421,4 +428,175 @@ test('one in-flight Ellie turn per account: a concurrent request cannot double-s
   assert.equal(done.status, 200);
   assert.equal(done.body.remaining, 0, 'the one slot is spent exactly once');
   assert.equal(seen.length, 1, 'the refused request never reached the provider');
+});
+
+test('the one in-flight Ellie turn is shared by the companion and the lesson study routes', async t => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'dq-study-slot-'));
+  const seen = [];
+  const held = [];
+  const hold = http.createServer((req, res) => {
+    let body = '';
+    req.on('data', chunk => { body += chunk; });
+    req.on('end', () => {
+      seen.push(JSON.parse(body || '{}'));
+      held.push(() => {
+        res.writeHead(200, {'Content-Type': 'application/json'});
+        res.end(JSON.stringify({choices: [{message: {role: "assistant", content: 'One turn at a time.'}}]}));
+      });
+    });
+  });
+  const provider = await new Promise(resolve => hold.listen(0, '127.0.0.1', () => resolve(hold)));
+  const port = await freePort();
+  const child = spawn(process.execPath, ['server.mjs'], {
+    cwd: ROOT,
+    env: {
+      ...process.env,
+      PORT: String(port),
+      DQ_DATA_DIR: tmp,
+      STUDY_API_URL: `http://127.0.0.1:${hold.address().port}/generate`,
+      STUDY_API_KEY: 'test-key',
+      STUDY_DAILY_CAP: '3',
+    },
+    stdio: 'pipe',
+  });
+  t.after(() => { child.kill(); provider.close(); fs.rmSync(tmp, {recursive: true, force: true}); });
+
+  const base = `http://127.0.0.1:${port}`;
+  let cookie = '';
+  async function req(method, route, payload) {
+    const r = await fetch(base + '/api/' + route, {
+      method,
+      headers: {
+        ...(payload === undefined ? {} : {'Content-Type': 'application/json'}),
+        ...(cookie ? {Cookie: cookie} : {}),
+      },
+      body: payload === undefined ? undefined : JSON.stringify(payload),
+    });
+    const set = r.headers.get('set-cookie');
+    if (set) cookie = set.split(';')[0];
+    return {status: r.status, body: await r.json()};
+  }
+  let started = false;
+  for (let i = 0; i < 100; i++) { try { const r = await fetch(base + '/api/bootstrap'); if (r.ok) { started = true; break; } } catch {} await sleep(35); }
+  assert.ok(started, 'server started');
+  assert.equal((await req('POST', 'setup', {username: 'gmslot', password: 'master-password-1234'})).status, 201);
+  const invite = (await req('POST', 'invite', {})).body.invite;
+  assert.equal((await req('POST', 'register', {invite, name: 'Slotter', username: 'slotter', password: 'player-password-1234'})).status, 201);
+  const state = await req('GET', 'state');
+  const course = state.body.curriculum[0];
+
+  // An admitted companion turn holds the one slot across routes: the lesson study
+  // request made while it is in flight is refused, not double-spent.
+  const companion = req('POST', 'companion', {message: 'What should I focus on today?'});
+  for (let i = 0; i < 100 && held.length === 0; i++) await sleep(20);
+  assert.equal(seen.length, 1, 'the admitted companion turn reached the provider');
+  const lesson = await req('POST', 'study/explain', {course_id: course.id, index: 0});
+  assert.equal(lesson.status, 429, 'a concurrent lesson request is refused rather than double-spent');
+  assert.ok((lesson.body.error || '').includes('still answering'), 'the refusal names the in-flight turn');
+  assert.equal(seen.length, 1, 'the refused lesson request never reached the provider');
+  held.shift()();
+  const admitted = await companion;
+  assert.equal(admitted.status, 200, 'exactly one of the contending turns is admitted');
+  assert.equal(admitted.body.remaining, 2, 'the cap spent one of the three allowed turns');
+
+  // The same slot in the other direction: an admitted lesson study turn refuses
+  // the companion route typed message while it is in flight.
+  const explain = req('POST', 'study/explain', {course_id: course.id, index: 0});
+  for (let i = 0; i < 100 && held.length === 0; i++) await sleep(20);
+  assert.equal(seen.length, 2, 'the admitted lesson turn reached the provider');
+  const typed = await req('POST', 'companion', {message: 'And what about tomorrow?'});
+  assert.equal(typed.status, 429, 'a concurrent typed message is refused rather than double-spent');
+  assert.ok((typed.body.error || '').includes('still answering'), 'the refusal names the in-flight turn');
+  assert.equal(seen.length, 2, 'the refused companion request never reached the provider');
+  held.shift()();
+  const explained = await explain;
+  assert.equal(explained.status, 200, 'exactly one of the contending turns is admitted');
+  assert.equal(explained.body.remaining, 1, 'the cap spent a second of the three allowed turns');
+
+  // The reservation is released when the turn is charged, so the last allowed turn
+  // is admitted - and the refusal that follows is the daily cap, not a stuck slot.
+  const last = req('POST', 'study/ask', {question: 'Is the slot free again?'});
+  for (let i = 0; i < 100 && seen.length < 3; i++) await sleep(20);
+  assert.equal(seen.length, 3, 'the freed slot admits the last allowed turn to the provider');
+  held.shift()();
+  const final = await last;
+  assert.equal(final.status, 200, 'the freed slot admits the last allowed turn');
+  assert.equal(final.body.remaining, 0, 'the last allowed turn is spent exactly once');
+  const capped = await req('POST', 'study/ask', {question: 'One more?'});
+  assert.equal(capped.status, 429);
+  assert.match(capped.body.error, /tomorrow/i, 'a refusal after the slot is free is the daily cap, not the reservation');
+});
+
+test('a midnight-crossing answer is charged to the day the answer completes', async t => {
+  const unit = fs.mkdtempSync(path.join(os.tmpdir(), 'dq-study-day-'));
+  const saved = ['DQ_TEST', 'DQ_DATA_DIR', 'STUDY_API_KEY', 'STUDY_DAILY_CAP', 'STUDY_API_URL']
+    .map(key => [key, process.env[key]]);
+  process.env.DQ_TEST = '1';
+  process.env.DQ_DATA_DIR = unit;
+  process.env.STUDY_API_KEY = 'test-key';
+  process.env.STUDY_DAILY_CAP = '3';
+  process.env.STUDY_API_URL = 'http://study.day.invalid/generate';
+  t.after(() => {
+    for (const [key, value] of saved) { if (value === undefined) delete process.env[key]; else process.env[key] = value; }
+    fs.rmSync(unit, {recursive: true, force: true});
+  });
+  const srv = await import('../server.mjs');
+  const server = http.createServer(srv.route);
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => server.close());
+
+  const nyDay = d => new Intl.DateTimeFormat('en-CA', {timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit'}).format(d);
+  const admitted = new Date('2026-11-23T04:59:59.500Z');
+  const dayBefore = nyDay(admitted);
+  const dayAfter = nyDay(new Date(admitted.getTime() + 1000));
+  assert.notEqual(dayAfter, dayBefore, 'the one-second provider delay crosses the New York midnight');
+
+  // The in-process server sees the frozen clock: admission happens just before New
+  // York midnight, and the stub provider answers only once the day has rolled over.
+  mock.timers.enable({apis: ['Date'], now: admitted});
+  t.after(() => mock.timers.reset());
+  const realFetch = globalThis.fetch;
+  t.mock.method(globalThis, 'fetch', async (input, init) => {
+    if (String(input).includes('study.day.invalid')) {
+      mock.timers.tick(1000);
+      return new Response(JSON.stringify({choices: [{message: {role: 'assistant', content: 'Answered past midnight.'}}]}),
+        {status: 200, headers: {'Content-Type': 'application/json'}});
+    }
+    return realFetch(input, init);
+  });
+
+  const base = `http://127.0.0.1:${server.address().port}`;
+  let cookie = '';
+  async function req(method, route, payload) {
+    const r = await fetch(base + '/api/' + route, {
+      method,
+      headers: {
+        ...(payload === undefined ? {} : {'Content-Type': 'application/json'}),
+        ...(cookie ? {Cookie: cookie} : {}),
+      },
+      body: payload === undefined ? undefined : JSON.stringify(payload),
+    });
+    const set = r.headers.get('set-cookie');
+    if (set) cookie = set.split(';')[0];
+    return {status: r.status, body: await r.json()};
+  }
+  let started = false;
+  for (let i = 0; i < 100; i++) { try { const r = await fetch(base + '/api/bootstrap'); if (r.ok) { started = true; break; } } catch {} await sleep(35); }
+  assert.ok(started, 'server started');
+  assert.equal((await req('POST', 'setup', {username: 'daymaster', password: 'master-password-1234'})).status, 201);
+  const invite = (await req('POST', 'invite', {})).body.invite;
+  assert.equal((await req('POST', 'register', {invite, name: 'Dayla', username: 'dayla', password: 'player-password-1234'})).status, 201);
+
+  const question = await req('POST', 'study/ask', {question: 'How do I start an essay?'});
+  assert.equal(question.status, 200);
+  assert.equal(question.body.answer, 'Answered past midnight.');
+  assert.equal(question.body.remaining, 2, 'the cap spent the admission-day allowance');
+
+  const rows = srv.db.prepare('SELECT day, count FROM study_questions').all();
+  assert.equal(rows.length, 1, 'exactly one question ledger row');
+  assert.equal(rows[0].day, dayAfter, 'the row is charged to the day the answer completed');
+  assert.equal(rows[0].count, 1);
+  const pid = (await req('GET', 'state')).body.player.id;
+  assert.equal(srv.dailyQuestProgress(pid, dayAfter, 'ask'), 1, 'the fresh day quest counts the answer');
+  assert.equal(srv.dailyQuestProgress(pid, dayBefore, 'ask'), 0, 'the admission day quest does not');
 });
