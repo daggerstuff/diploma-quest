@@ -730,3 +730,56 @@ def test_sync_apk_directory_does_not_abort_when_inactive_copy_fails(tmp_path, mo
     module["sync_apk_directory"]()
     assert (server_apk / "diploma-quest-latest.apk").read_bytes() == b"server-apk"
     assert list(legacy_apk.glob(".sync-*")) == []
+
+
+def test_sync_apk_directory_blocks_rollback_when_active_legacy_copy_fails(tmp_path, monkeypatch):
+    module = _module()
+    monkeypatch.setitem(module["sync_apk_directory"].__globals__, "APP_DIR", str(tmp_path))
+    legacy_apk = tmp_path / "diploma-quest-v3" / "public" / "apk"
+    server_apk = tmp_path / "server" / "public" / "apk"
+    legacy_apk.mkdir(parents=True)
+    server_apk.mkdir(parents=True)
+    # Legacy layout is active during rollback
+    (tmp_path / "diploma-quest-v3" / "package.json").write_text("{}")
+
+    (server_apk / "diploma-quest-latest.apk").write_bytes(b"server-apk")
+
+    def broken_copy(src, dst):
+        Path(dst).write_bytes(b"partial")
+        raise OSError("disk full on legacy rollback")
+
+    monkeypatch.setattr(module["sync_apk_directory"].__globals__["shutil"], "copy2", broken_copy)
+
+    with pytest.raises(SystemExit) as failure:
+        module["sync_apk_directory"]()
+
+    assert failure.value.code == 7
+    assert not (legacy_apk / "diploma-quest-latest.apk").exists()
+    assert list(legacy_apk.glob(".sync-*")) == []
+
+
+def test_sync_apk_directory_does_not_block_rollback_when_inactive_server_copy_fails(tmp_path, monkeypatch):
+    module = _module()
+    monkeypatch.setitem(module["sync_apk_directory"].__globals__, "APP_DIR", str(tmp_path))
+    legacy_apk = tmp_path / "diploma-quest-v3" / "public" / "apk"
+    server_apk = tmp_path / "server" / "public" / "apk"
+    legacy_apk.mkdir(parents=True)
+    server_apk.mkdir(parents=True)
+    # Legacy layout is active during rollback
+    (tmp_path / "diploma-quest-v3" / "package.json").write_text("{}")
+
+    (legacy_apk / "diploma-quest-latest.apk").write_bytes(b"legacy-apk")
+
+    def broken_copy(src, dst):
+        # Fail only when copying to inactive server layout
+        if "/server/" in str(dst) or str(dst).endswith("/server"):
+            Path(dst).write_bytes(b"partial")
+            raise OSError("permission denied on server")
+        Path(dst).write_bytes(Path(src).read_bytes())
+
+    monkeypatch.setattr(module["sync_apk_directory"].__globals__["shutil"], "copy2", broken_copy)
+
+    # Should succeed without aborting because legacy is already active and healthy
+    module["sync_apk_directory"]()
+    assert (legacy_apk / "diploma-quest-latest.apk").read_bytes() == b"legacy-apk"
+    assert list(server_apk.glob(".sync-*")) == []
