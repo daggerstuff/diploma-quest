@@ -7,6 +7,7 @@ import {spinRound,HR_BET_OPTIONS,HR_LINES} from './high-roller.mjs';
 import {publishedRelease} from './app-release.mjs';
 import {defaultDataDir} from './data-dir.mjs';
 import fs from 'node:fs';
+import {inflateSync} from 'node:zlib';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import {fileURLToPath} from 'node:url';
@@ -933,7 +934,9 @@ const PNG_SIGNATURE=Buffer.from('89504e470d0a1a0a','hex');
 // carry both. Walk the chunk list instead, requiring IHDR first, image data, then IEND.
 function pngStructureOk(bytes){
   if(bytes.length<8||!bytes.subarray(0,8).equals(PNG_SIGNATURE))return false;
-  let offset=8,header=false,imageData=false;
+  let offset=8,header=false,imageData=false,palette=false;
+  let width=0,height=0,depth=0,color=0,interlace=0;
+  const parts=[];
   while(offset+12<=bytes.length){
     const length=bytes.readUInt32BE(offset);
     const type=bytes.subarray(offset+4,offset+8).toString('latin1');
@@ -941,21 +944,43 @@ function pngStructureOk(bytes){
     if(next>bytes.length)return false;
     if(!header){
       if(type!=='IHDR'||length!==13)return false;
-      const width=bytes.readUInt32BE(dataStart),height=bytes.readUInt32BE(dataStart+4);
-      const depth=bytes[dataStart+8],color=bytes[dataStart+9];
-      const compression=bytes[dataStart+10],filter=bytes[dataStart+11],interlace=bytes[dataStart+12];
+      width=bytes.readUInt32BE(dataStart);height=bytes.readUInt32BE(dataStart+4);
+      depth=bytes[dataStart+8];color=bytes[dataStart+9];
+      const compression=bytes[dataStart+10],filter=bytes[dataStart+11];
+      interlace=bytes[dataStart+12];
       if(width===0||height===0)return false;
       if(![1,2,4,8,16].includes(depth)||![0,2,3,4,6].includes(color))return false;
       if(compression!==0||filter!==0||interlace>1)return false;
       header=true;
+    }else if(type==='PLTE'){
+      palette=true;
     }else if(type==='IDAT'){
       imageData=true;
+      parts.push(bytes.subarray(dataStart,dataStart+length));
+      if(parts.length>4096)return false;
     }else if(type==='IEND'){
-      return length===0&&imageData;
+      if(length!==0||!imageData||(color===3&&!palette))return false;
+      return pngDecodes(width,height,depth,color,interlace,parts);
     }
     offset=next;
   }
   return false;
+}
+const PNG_DECODE_LIMIT=32*1024*1024;
+// Chunk layout alone cannot tell a readable screenshot from one whose image data is
+// corrupt, so inflate the image data and, for a non-interlaced file, require exactly the
+// scanline size the header promises. A larger bitmap is inflated only up to the bound
+// rather than allocated whole in the server process.
+function pngDecodes(width,height,depth,color,interlace,parts){
+  const channels={0:1,2:3,3:1,4:2,6:4}[color];
+  const expected=interlace===0?height*(Math.ceil(width*channels*depth/8)+1):0;
+  const cap=expected>0&&expected<=PNG_DECODE_LIMIT?expected:PNG_DECODE_LIMIT;
+  try{
+    const raw=inflateSync(Buffer.concat(parts),{maxOutputLength:cap});
+    return raw.length>0&&(expected===0||expected>PNG_DECODE_LIMIT||raw.length===expected);
+  }catch{
+    return false;
+  }
 }
 // A Motion Photo is a complete JPEG followed by video data, so its end-of-image marker
 // terminates the primary stream, not the file. Walk the marker segments rather than looking
@@ -1024,12 +1049,15 @@ function auditEvidenceRow(evidenceId,playerId,shared=null){
   if(e.filename&&e.sha256){
     const filePath=path.join(DIR,'evidence',path.basename(e.filename));
     try{
-      const reusable=shared&&shared.sha256===e.sha256;
-      bytes=reusable?shared.bytes:fs.readFileSync(filePath);
-      if(hash(bytes)!==e.sha256){
+      bytes=fs.readFileSync(filePath);
+      const intact=hash(bytes)===e.sha256;
+      if(!intact){
         flags.push('hash_mismatch');
         confidence-=50;
       }
+      // The cached verdict describes the uploaded bytes; a copy whose own file is missing
+      // or changed is judged on what is on disk now, not on the fresh upload.
+      const reusable=intact&&shared&&shared.sha256===e.sha256;
       const fileFlag=reusable?shared.fileFlag:evidenceFileFlag(bytes,e.filename);
       flags.push(fileFlag);
       if(fileFlag==='pdf_integrity_failed'){
@@ -1127,8 +1155,8 @@ function auditEvidenceRow(evidenceId,playerId,shared=null){
     flags
   };
 }
-function saveEvidence(pid,input){const {course,grade,source}=checkEvidence(input);let filename=null,sha=null,bytes=null,ext=null;
-if(input.file){if(typeof input.file!=='string'||input.file.length>7000000)throw err(413,'Evidence too large');bytes=Buffer.from(input.file,'base64');if(bytes.length>5*1024*1024||bytes.length<8)throw err(400,'Evidence must be 8 bytes to 5MB');const pdf=bytes.subarray(0,5).toString()==='%PDF-',png=bytes.subarray(0,8).equals(Buffer.from('89504e470d0a1a0a','hex')),jpg=bytes[0]===255&&bytes[1]===216&&bytes[2]===255;if(!pdf&&!png&&!jpg)throw err(400,'Only PDF, PNG, or JPEG evidence accepted');if(pdf){const verdict=pdfVerdict(bytes);if(!verdict.ok){console.log(JSON.stringify({event:'evidence_pdf_rejected',reason:verdict.reason,detail:verdict.detail,bytes:bytes.length}));if(verdict.reason==='damaged')throw err(400,'PDF is damaged');if(verdict.reason==='too-complex')throw err(400,'PDF is too complex to verify');throw err(400,'PDF contains active content; export it without JavaScript, launch actions, embedded files or additional actions')}}const used=totalEvidenceBytes(pid);if(used+bytes.length>EVIDENCE_QUOTA_BYTES)throw err(409,`Evidence storage is full (${evidenceSize(used)} of ${evidenceSize(EVIDENCE_QUOTA_BYTES)} used)`);ext=pdf?'.pdf':png?'.png':'.jpg';sha=hash(bytes);filename=uid()+ext}
+function saveEvidence(pid,input){const {course,grade,source}=checkEvidence(input);let filename=null,sha=null,bytes=null,ext=null,pdfFlag=null;
+if(input.file){if(typeof input.file!=='string'||input.file.length>7000000)throw err(413,'Evidence too large');bytes=Buffer.from(input.file,'base64');if(bytes.length>5*1024*1024||bytes.length<8)throw err(400,'Evidence must be 8 bytes to 5MB');const pdf=bytes.subarray(0,5).toString()==='%PDF-',png=bytes.subarray(0,8).equals(Buffer.from('89504e470d0a1a0a','hex')),jpg=bytes[0]===255&&bytes[1]===216&&bytes[2]===255;if(!pdf&&!png&&!jpg)throw err(400,'Only PDF, PNG, or JPEG evidence accepted');if(pdf){const verdict=pdfVerdict(bytes);pdfFlag=verdict.ok?'pdf_structure_valid':'pdf_integrity_failed';if(!verdict.ok){console.log(JSON.stringify({event:'evidence_pdf_rejected',reason:verdict.reason,detail:verdict.detail,bytes:bytes.length}));if(verdict.reason==='damaged')throw err(400,'PDF is damaged');if(verdict.reason==='too-complex')throw err(400,'PDF is too complex to verify');throw err(400,'PDF contains active content; export it without JavaScript, launch actions, embedded files or additional actions')}}const used=totalEvidenceBytes(pid);if(used+bytes.length>EVIDENCE_QUOTA_BYTES)throw err(409,`Evidence storage is full (${evidenceSize(used)} of ${evidenceSize(EVIDENCE_QUOTA_BYTES)} used)`);ext=pdf?'.pdf':png?'.png':'.jpg';sha=hash(bytes);filename=uid()+ext}
 const id=uid(),target=bytes?path.join(DIR,'evidence',filename):null;
 if(target)fs.writeFileSync(target,bytes,{flag:'wx',mode:0o600});
 try{
@@ -1144,7 +1172,7 @@ let audit=null;
 try{
   // The bytes and their structure check are identical for every copy of this hash, so parse
   // once per upload instead of once per stored row.
-  const shared=bytes?{sha256:sha,bytes,fileFlag:evidenceFileFlag(bytes,filename)}:null;
+  const shared=bytes?{sha256:sha,bytes,fileFlag:pdfFlag||evidenceFileFlag(bytes,filename)}:null;
   audit=auditEvidenceRow(id,pid,shared);
   // A re-upload makes every earlier row with the same bytes a duplicate; refresh their
   // audits too so the queue does not keep advertising a stale clean verdict.

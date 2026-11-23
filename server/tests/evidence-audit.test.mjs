@@ -121,6 +121,13 @@ test('evidence pre-screening walks image structure instead of trusting the marke
   const cut=await upload(truncated);
   assert.ok(cut.body.audit.flags.includes('image_truncated_or_invalid'),'a JPEG that lost its end marker is truncated');
   assert.equal(cut.body.audit.verdict,'reject_recommended');
+
+  const corrupt=Buffer.from(validPng);
+  const idat=corrupt.indexOf(Buffer.from('IDAT','latin1'));
+  corrupt[idat+9]^=0xff;
+  const broken=await upload(corrupt);
+  assert.ok(broken.body.audit.flags.includes('image_truncated_or_invalid'),'a PNG whose image data does not inflate is rejected');
+  assert.equal(broken.body.audit.verdict,'reject_recommended');
 });
 
 test('a re-upload refreshes the stored audit of every copy',async t=>{
@@ -133,12 +140,28 @@ test('a re-upload refreshes the stored audit of every copy',async t=>{
   assert.equal(second.status,201);
   assert.ok(second.body.audit.flags.includes('duplicate_evidence_hash'),'the second copy is flagged');
   const db=new DatabaseSync(path.join(tmp,'quest.sqlite'));
-  const rows=db.prepare('SELECT flags FROM evidence_audits').all();
+  const rows=db.prepare('SELECT id, filename FROM evidence ORDER BY rowid').all();
+  const audits=db.prepare('SELECT flags FROM evidence_audits').all();
   db.close();
   assert.equal(rows.length,2);
-  for(const row of rows){
+  assert.equal(audits.length,2);
+  for(const row of audits){
     assert.ok(JSON.parse(row.flags).includes('duplicate_evidence_hash'),'the earlier copy was re-audited too');
   }
+
+  fs.unlinkSync(path.join(tmp,'evidence',rows[0].filename));
+  assert.equal((await upload(pdf)).status,201);
+  const lost=new DatabaseSync(path.join(tmp,'quest.sqlite'));
+  const lostFlags=JSON.parse(lost.prepare('SELECT flags FROM evidence_audits WHERE evidence_id=?').get(rows[0].id).flags);
+  lost.close();
+  assert.ok(lostFlags.includes('file_missing_on_disk'),'a lost attachment is not masked by a re-upload');
+
+  fs.writeFileSync(path.join(tmp,'evidence',rows[1].filename),Buffer.from('%PDF-1.4 tampered copy'));
+  assert.equal((await upload(pdf)).status,201);
+  const changed=new DatabaseSync(path.join(tmp,'quest.sqlite'));
+  const changedFlags=JSON.parse(changed.prepare('SELECT flags FROM evidence_audits WHERE evidence_id=?').get(rows[1].id).flags);
+  changed.close();
+  assert.ok(changedFlags.includes('hash_mismatch'),'a changed attachment is not masked by a re-upload');
 });
 
 test('learner grade text is never quoted into the companion prompt',async t=>{
