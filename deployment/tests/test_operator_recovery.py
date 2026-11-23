@@ -75,22 +75,22 @@ def _host_run(calls, *, head, tip, head_body, master_body, reachable=True,
     return host_run
 
 
-def _recover(monkeypatch, recovery, host_run, tmp_path):
+def _recover(monkeypatch, recovery, host_run, tmp_path, mount_leaf="server"):
     inner = host_run
     serve_root = tmp_path / "serve"
     state_dir = tmp_path / "state"
 
     def wrapped(command, cwd=None, timeout=180, extra_env=None):
         # Recovery verifies the API container is actually mounted to the
-        # verified snapshot's server tree, so answer docker inspect with the
+        # verified snapshot's app tree, so answer docker inspect with the
         # mount the stamped snapshot implies.
         if (command[:2] == ["/usr/bin/docker", "inspect"]
                 and any("Mounts" in part for part in command)):
             stamp_path = state_dir / "serve.json"
             sha = (json.loads(stamp_path.read_text()).get("sha")
                    if stamp_path.exists() else None)
-            source = (str(serve_root / sha / "server") if sha
-                      else str(tmp_path / "checkout" / "server"))
+            source = (str(serve_root / sha / mount_leaf) if sha
+                      else str(tmp_path / "checkout" / mount_leaf))
             return 0, json.dumps([{"Type": "bind", "Source": source,
                                    "Destination": "/app"}]), ""
         return inner(command, cwd=cwd, timeout=timeout, extra_env=extra_env)
@@ -132,6 +132,31 @@ def test_recovery_exit_status_reports_bootstrap_failure(
     assert stopped.value.code == health_exit
     assert result["ok"] == (health_exit == 0)
     assert result["health_ok"] == (health_exit == 0)
+
+
+def test_recovery_accepts_the_legacy_app_mount(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
+) -> None:
+    """Pre-restructure snapshots mount diploma-quest-v3, not server."""
+    recovery = runpy.run_path(str(CHECKOUT))["do_recover"]
+    _recover(
+        monkeypatch,
+        recovery,
+        _host_run([], head="a" * 40, tip=TIP, head_body="", master_body=""),
+        tmp_path,
+        mount_leaf="diploma-quest-v3",
+    )
+    monkeypatch.setitem(recovery.__globals__, "install_operator_helper",
+                        lambda sha, tip, fatal=True: False)
+
+    with pytest.raises(SystemExit) as stopped:
+        recovery()
+
+    result = json.loads(capsys.readouterr().out)
+    assert stopped.value.code == 0
+    assert result["ok"] is True
 
 
 def test_installed_recovery_entry_point_converges_to_the_verified_master_helper(
