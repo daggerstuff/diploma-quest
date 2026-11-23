@@ -8,6 +8,10 @@ services:
     # To drop privileges: `sudo chown -R 1000:1000 <docker volume>` once, then set `user: "node"`.
     volumes:
       - ../server:/app:ro
+      # The dq-runner APK publisher writes signed installers into the checkout;
+      # mounting that stable directory keeps /apk/* served across serve
+      # snapshot replacement.
+      - /opt/dq/app/repo/server/public/apk:/app/public/apk:ro
       - quest-data:/data
     environment:
       HOST: 0.0.0.0
