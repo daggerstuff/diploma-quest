@@ -856,11 +856,11 @@ async function companionEllie(u,res,b={},req=null){
       answer=`Hi Game Master! Ellie is here to assist with student progress audits and evidence review.`;
     }else{
       const streakText=(streak&&streak.current>0)?` You have a ${streak.current}-day streak going!`:'';
-      const targetText=isDebrief?' Wonderful focus session, Tay! Keep that momentum going!':target?` How about we practice ${target.name} next?`:' Ready to tackle our next companion module together?';
+      const targetText=isDebrief?(latestFocus?' Wonderful focus session, Tay! Keep that momentum going!':' Shall we start a focus session together?'):target?` How about we practice ${target.name} next?`:' Ready to tackle our next companion module together?';
       answer=`Hi ${p?.name||'Tay'}! Ellie is by your side.${streakText}${targetText}`;
     }
   }
-  const mood=isDebrief?'celebrate':determineEllieMood(answer);
+  const mood=isDebrief&&latestFocus?'celebrate':determineEllieMood(answer);
   const payload={answer,reset:streamed&&!gooseAnswered,mood,student_context:context,quick_prompts:quickPrompts,recommended_action:recommendedAction,remaining,usage:{...usage,cap:STUDY_CAP}};
   if(wantsSse){
     res.write(`data: ${JSON.stringify({ done: true, ...payload })}\n\n`);
