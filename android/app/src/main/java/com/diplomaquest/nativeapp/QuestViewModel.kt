@@ -568,6 +568,102 @@ class QuestViewModel(
         slotsHowToSeen = true
     }
 
+    var companionMessage by androidx.compose.runtime.mutableStateOf("")
+        private set
+    var companionMood by androidx.compose.runtime.mutableStateOf("welcome")
+        private set
+    var companionBusy by androidx.compose.runtime.mutableStateOf(false)
+        private set
+    var companionError by androidx.compose.runtime.mutableStateOf("")
+        private set
+    var companionDialogOpen by androidx.compose.runtime.mutableStateOf(false)
+        private set
+    var companionHistory by androidx.compose.runtime.mutableStateOf<List<JSONObject>>(emptyList())
+        private set
+    var companionQuickPrompts by androidx.compose.runtime.mutableStateOf<List<String>>(emptyList())
+        private set
+    var companionRecommendation by androidx.compose.runtime.mutableStateOf<JSONObject?>(null)
+        private set
+
+    fun openCompanionDialog() {
+        companionDialogOpen = true
+        if (companionMessage.isBlank()) {
+            askCompanion()
+        }
+    }
+
+    fun dismissCompanionDialog() {
+        companionDialogOpen = false
+    }
+
+    fun executeCompanionRecommendation() {
+        val rec = companionRecommendation ?: return
+        val type = rec.optString("type")
+        if (type == "focus") {
+            selectFocusPreset(FocusPreset.CLASSIC_25)
+            dismissCompanionDialog()
+        } else if (type == "module") {
+            val courseId = rec.optString("course_id")
+            val index = rec.optInt("index", 0)
+            val course = state.optJSONArray("curriculum")?.objects()?.find { it.string("id") == courseId }
+            val module = course?.optJSONArray("modules")?.objects()?.getOrNull(index)
+            if (course != null && module != null) {
+                openStudy(course, module, index)
+                dismissCompanionDialog()
+            }
+        }
+    }
+
+    fun askCompanion(message: String = "") {
+        if (companionBusy) return
+        companionBusy = true
+        companionError = ""
+        viewModelScope.launch {
+            try {
+                val history = JSONArray()
+                companionHistory.takeLast(6).forEach { history.put(it) }
+                val reqPayload = JSONObject()
+                if (message.isNotBlank()) {
+                    reqPayload.put("message", message.trim())
+                }
+                reqPayload.put("history", history)
+                val reply = api.action("companion", reqPayload)
+                val answer = reply.optString("answer", "Ready for adventure, Tay!")
+                val mood = reply.optString("mood", "guide")
+                companionMessage = answer
+                companionMood = mood
+                val promptsArr = reply.optJSONArray("quick_prompts")
+                if (promptsArr != null) {
+                    companionQuickPrompts = (0 until promptsArr.length()).map { promptsArr.optString(it) }.filter { it.isNotBlank() }
+                }
+                companionRecommendation = reply.optJSONObject("recommended_action")
+                if (message.isNotBlank()) {
+                    companionHistory =
+                        (
+                            companionHistory +
+                                listOf(
+                                    JSONObject().put("role", "user").put("content", message.trim()),
+                                    JSONObject().put("role", "assistant").put("content", answer)
+                                )
+                        ).takeLast(6)
+                }
+            } catch (e: Exception) {
+                companionError = e.message ?: "Ellie is resting right now"
+                if (companionMessage.isBlank()) {
+                    companionMessage = "Ready to quest together, Tay!"
+                }
+            } finally {
+                companionBusy = false
+            }
+        }
+    }
+
+    fun clearCompanion() {
+        companionMessage = ""
+        companionError = ""
+        companionMood = "welcome"
+    }
+
     var studyModule by androidx.compose.runtime.mutableStateOf<JSONObject?>(null)
         private set
     var studyBusy by androidx.compose.runtime.mutableStateOf(false)

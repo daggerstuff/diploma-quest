@@ -41,6 +41,7 @@ import com.diplomaquest.nativeapp.R
 import org.json.JSONArray
 
 object QuestColors {
+    val InkOled = Color(0xFF080614)
     val InkBg = Color(0xFF11162C)
     val InkDeep = Color(0xFF0B1025)
     val Panel = Color(0xFF272043)
@@ -54,6 +55,7 @@ object QuestColors {
     val Muted = Color(0xFFE4D6BC)
     val Subtitle = Color(0xFFE5D5E5)
     val Mint = Color(0xFF65D7AF)
+    val MintGlow = Color(0xFF65D7AF)
     val Sky = Color(0xFF5FE0DB)
     val ErrorRose = Color(0xFFFF9999)
     val ArcadePlum = Color(0xFF8363AB)

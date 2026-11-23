@@ -25,11 +25,13 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.diplomaquest.nativeapp.ui.theme.EllieClues
 import com.diplomaquest.nativeapp.ui.theme.EllieMascot
 import com.diplomaquest.nativeapp.ui.theme.Header
+import com.diplomaquest.nativeapp.ui.theme.PixelFontFamily
 import com.diplomaquest.nativeapp.ui.theme.QuestCard
 import com.diplomaquest.nativeapp.ui.theme.QuestColors
 import com.diplomaquest.nativeapp.ui.theme.StatCard
@@ -44,6 +46,9 @@ import org.json.JSONObject
     var hintIndex by rememberSaveable { mutableIntStateOf(0) }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         item { Header("COMMAND CENTER", "Your next chapter starts here.") }
+        if (!vm.master && vm.state.optBoolean("onboardingComplete")) {
+            item { EllieCompanionCard(vm) }
+        }
         if (!vm.master && vm.state.optBoolean("onboardingComplete") && hints != null && hints.length() > 0) {
             item { EllieClues(hints, hintIndex) { hintIndex = (hintIndex + 1) % hints.length() } }
         }
@@ -83,6 +88,80 @@ import org.json.JSONObject
             }
         }
         item { TextButton(onClick = { vm.execute("logout", message = "Signed out") }) { Text("Sign out") } }
+    }
+}
+
+@Composable
+internal fun EllieCompanionCard(vm: QuestViewModel) {
+    QuestCard {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            EllieMascot(
+                mood = vm.companionMood,
+                modifier = Modifier.size(64.dp),
+                contentDescription = "Ellie the elephant, your quest companion"
+            )
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    "ELLIE COMPANION",
+                    fontFamily = PixelFontFamily,
+                    fontSize = 10.sp,
+                    color = QuestColors.Gold
+                )
+                Text(
+                    if (vm.companionMessage.isNotBlank()) vm.companionMessage else "I'm ready for today's adventure! Tap to talk with me.",
+                    color = QuestColors.Cream,
+                    fontSize = 14.sp,
+                    lineHeight = 19.sp,
+                    maxLines = 4,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+        if (vm.companionQuickPrompts.isNotEmpty()) {
+            androidx.compose.foundation.lazy.LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                items(vm.companionQuickPrompts) { prompt ->
+                    SuggestionChip(
+                        onClick = { vm.askCompanion(prompt) },
+                        label = { Text(prompt, fontSize = 11.sp, color = QuestColors.Gold) }
+                    )
+                }
+            }
+        }
+        val rec = vm.companionRecommendation
+        if (rec != null) {
+            val actionLabel = rec.optString("action_label", "Open Target")
+            val title = rec.optString("title", "Next Quest Goal")
+            Button(
+                onClick = vm::executeCompanionRecommendation,
+                modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.buttonColors(containerColor = QuestColors.Gold, contentColor = QuestColors.InkBg)
+            ) {
+                Text("✦ $actionLabel: $title", fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (vm.companionBusy) {
+                Text("Ellie is thinking…", color = QuestColors.Muted, fontSize = 12.sp, modifier = Modifier.weight(1f))
+            } else {
+                TextButton(onClick = { vm.askCompanion() }) {
+                    Text(if (vm.companionMessage.isBlank()) "Check in" else "New tip")
+                }
+                Spacer(Modifier.width(4.dp))
+                Button(onClick = vm::openCompanionDialog) {
+                    Text("Chat")
+                }
+            }
+        }
     }
 }
 

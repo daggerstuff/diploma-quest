@@ -206,4 +206,28 @@ test('Ellie study suite: explain, quiz, chat, and notes stay server-owned', asyn
   assert.equal((await req('POST', 'study/notes/delete', {id: boot.studyNotes[0].id})).status, 200);
   boot = (await req('GET', 'bootstrap')).body;
   assert.equal(boot.studyNotes.length, 0);
+
+  // Companion endpoint tests
+  const companion = await req('POST', 'companion', {
+    message: 'What should I do today?',
+    history: [{role: 'user', content: 'hello'}, {role: 'assistant', content: 'Hi Tay!'}]
+  });
+  assert.equal(companion.status, 200);
+  assert.ok(companion.body.answer);
+  assert.ok(companion.body.student_context);
+  assert.match(companion.body.student_context, /Learner: (?:Tailer|Tay)/);
+  assert.match(companion.body.student_context, /Level: 1/);
+  assert.ok(companion.body.mood);
+  assert.ok(Array.isArray(companion.body.quick_prompts));
+  assert.ok(companion.body.quick_prompts.length > 0);
+  assert.ok(companion.body.recommended_action);
+  assert.ok(companion.body.recommended_action.action_label);
+
+  // Companion ambient check-in (GET request / default prompt)
+  const ambient = await req('GET', 'companion');
+  assert.equal(ambient.status, 200);
+  assert.ok(ambient.body.answer);
+  assert.ok(ambient.body.mood);
+  assert.ok(Array.isArray(ambient.body.quick_prompts));
+  assert.ok(ambient.body.recommended_action);
 });

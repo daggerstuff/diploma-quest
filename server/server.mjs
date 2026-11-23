@@ -574,6 +574,117 @@ async function chatEllie(u,res,b){const question=String(b.question||'').trim().s
 function noteInput(b){const mode=['explain','quiz','chat'].includes(b.mode)?b.mode:'chat';const courseId=String(b.course_id||'GENERAL').trim().slice(0,24)||'GENERAL';const moduleName=String(b.module_name||'Study note').trim().slice(0,120)||'Study note';const prompt=String(b.prompt||'').trim().slice(0,600);const response=String(b.response||'').trim().slice(0,12000);if(!prompt||!response)throw err(400,'Note needs a prompt and response');return {mode,courseId,moduleName,prompt,response}}
 function saveNote(u,res,b){const p=requirePlayer(u),n=noteInput(b);run('INSERT INTO study_notes VALUES(?,?,?,?,?,?,?,?)',uid(),p.id,n.courseId,n.moduleName,n.prompt,n.response,n.mode,now());run('DELETE FROM study_notes WHERE player_id=? AND id NOT IN (SELECT id FROM study_notes WHERE player_id=? ORDER BY created DESC LIMIT 100)',p.id,p.id);return json(res,201,{ok:true})}
 function deleteNote(u,res,b){const p=requirePlayer(u);run('DELETE FROM study_notes WHERE id=? AND player_id=?',String(b.id||''),p.id);return json(res,200,{ok:true})}
+function nextStudyTarget(pid,states=moduleStates(pid)){
+  const reviews=reviewQueue(pid,states);
+  if(reviews.length>0){
+    return {type:'review',course_id:reviews[0].course_id,index:reviews[0].index,name:reviews[0].name,course_name:reviews[0].course_name,reason:`Due for spaced-repetition review (${reviews[0].days_since}d ago)`};
+  }
+  for(const c of curriculum){
+    if(!c.modules?.length)continue;
+    for(let i=0;i<c.modules.length;i++){
+      const key=`${c.id}::${i}`;
+      if(!states[key]){
+        return {type:'next_module',course_id:c.id,index:i,name:c.modules[i].name,course_name:c.name,reason:'Next companion module in curriculum'};
+      }
+    }
+  }
+  return null;
+}
+function companionStudentContext(u){
+  const p=getPlayer(u);
+  if(!p)return 'Role: Game Master';
+  const a=account(p.id);
+  const streak=streakView(p.id);
+  const dq=dailyQuestView(p.id);
+  const mStates=moduleStates(p.id);
+  const mSum=moduleSummary(mStates);
+  const target=nextStudyTarget(p.id,mStates);
+  const verifiedList=(a.verified||[]).slice(0,10).join(', ');
+  const today=localDate();
+  const focusToday=all("SELECT created FROM activity WHERE player_id=? AND kind='focus'",p.id).filter(r=>localDate(new Date(r.created))===today).length;
+  return [
+    `Learner: ${p.name||'Tay'}`,
+    `Level: ${a.level||1} (${a.xp||0} XP)`,
+    `Credits: ${a.credits||0}/24 (${(a.verified||[]).length} courses verified${verifiedList?': '+verifiedList:''})`,
+    streak?`Study Streak: ${streak.current} day${streak.current===1?'':'s'}${streak.studiedToday?' (Studied today!)':(streak.streakAtRisk?' (Streak at risk!)':'')}`:null,
+    focusToday?`Focus Sessions Today: ${focusToday}`:null,
+    `Curriculum: ${mSum.mastered} mastered, ${mSum.practiced} practiced of ${mSum.total} companion modules`,
+    target?`Next Study Target: ${target.course_id} ${target.course_name} — Module ${target.index+1}: "${target.name}" (${target.reason})`:null,
+    dq?`Today's Quest: "${dq.label}" (${dq.progress}/${dq.target}${dq.claimed?' - Completed!':''})`:null,
+    a.studyCoins?`Vault Coins: ${a.studyCoins} study coins`:null
+  ].filter(Boolean).join('\n');
+}
+function generateQuickPrompts(u,target,streak,dq){
+  const prompts=[];
+  if(streak?.streakAtRisk)prompts.push('Protect my study streak!');
+  if(target)prompts.push(`Walk me through ${target.name}`);
+  if(dq&&!dq.claimed)prompts.push('Tips for today’s quest');
+  prompts.push('Give me a 5-minute study boost');
+  prompts.push('What should I focus on next?');
+  return prompts.slice(0,4);
+}
+function generateRecommendedAction(target){
+  if(target){
+    return {type:'module',course_id:target.course_id,index:target.index,title:target.name,course_name:target.course_name,action_label:target.type==='review'?'Review Lesson':'Start Module'};
+  }
+  return {type:'focus',preset:'POMODORO_25',title:'Focus 25m',action_label:'Start Timer'};
+}
+const COMPANION_SYSTEM='You are Ellie, the pixel-elephant mascot and encouraging study companion in Diploma Quest. You guide Tay on her journey to earn her high school diploma. Speak in a warm, encouraging, retro RPG companion voice (2-4 sentences, max 100 words). Incorporate her actual quest progress, streak, or current level naturally. Never invent school grades or official credit decisions (official credit requires Game Master review of school evidence). Never ask for or repeat personal secrets.';
+function determineEllieMood(text){
+  const lower=String(text||'').toLowerCase();
+  if(/congrat|level|yay|celebrat|star|hooray|awesome|master|unlocked|amazing|woo/.test(lower))return 'celebrate';
+  if(/think|ponder|analyz|focus|quiz|question|consider|lesson|concept/.test(lower))return 'thinking';
+  if(/step|guide|path|map|next|curriculum|module|course|world/.test(lower))return 'guide';
+  if(/keep going|you can|proud|strong|brave|push|streak|momentum/.test(lower))return 'encourage';
+  return 'welcome';
+}
+async function companionEllie(u,res,b={}){
+  const message=String(b.message||b.question||'').trim().slice(0,600);
+  const context=companionStudentContext(u);
+  const p=getPlayer(u);
+  const mStates=p?moduleStates(p.id):{};
+  const target=p?nextStudyTarget(p.id,mStates):null;
+  const streak=p?streakView(p.id):null;
+  const dq=p?dailyQuestView(p.id):null;
+  const quickPrompts=generateQuickPrompts(u,target,streak,dq);
+  const recommendedAction=generateRecommendedAction(target);
+  const history=Array.isArray(b.history)?b.history.slice(-8).map(h=>({role:h?.role==='assistant'?'assistant':'user',content:String(h?.content||'').slice(0,1200)})).filter(h=>h.content):[];
+  const defaultPrompt='Give Tay a warm, encouraging check-in greeting based on her current quest stats and suggest one small, positive action for today.';
+  const userPrompt=message||defaultPrompt;
+  let answer='';
+  let remaining=20;
+  if(process.env.USE_GOOSE_ACP==='1'){
+    try{
+      const {GooseAcpClient}=await import('./companion-acp.mjs');
+      const acp=new GooseAcpClient({timeoutMs:15000});
+      const acpRes=await acp.prompt({prompt:userPrompt,systemPrompt:COMPANION_SYSTEM,context,history});
+      if(acpRes?.answer)answer=acpRes.answer;
+    }catch(e){
+      console.warn('Goose ACP dispatch fallback:',e.message);
+    }
+  }
+  if(!answer&&STUDY_KEY){
+    const messages=[
+      {role:'system',content:COMPANION_SYSTEM+'\n\n[Student Quest Status]\n'+context},
+      ...history,
+      {role:'user',content:userPrompt}
+    ];
+    try{
+      const resData=await ellieComplete(u,messages);
+      answer=resData.answer;
+      remaining=resData.remaining;
+    }catch(e){
+      if(e.status===429)throw e;
+    }
+  }
+  if(!answer){
+    const streakText=(streak&&streak.current>0)?` You have a ${streak.current}-day streak going!`:'';
+    const targetText=target?` How about we practice ${target.name} next?`:' Ready to tackle our next companion module together?';
+    answer=`Hi ${p?.name||'Tay'}! Ellie is by your side.${streakText}${targetText}`;
+  }
+  const mood=determineEllieMood(answer);
+  return json(res,200,{answer,mood,student_context:context,quick_prompts:quickPrompts,recommended_action:recommendedAction,remaining});
+}
 function requireUser(req,user){const u=user||auth(req);if(!u)throw err(401,'Sign in required');return u}
 function requireMaster(u){if(u.role!=='master')throw err(403,'Game Master access required')}
 function requirePlayer(u){const p=getPlayer(u);if(!p)throw err(409,'No player account yet');return p}
@@ -889,6 +1000,7 @@ if(req.method==='POST'&&pathname==='/api/study/quiz/score')return quizScore(u,re
 if(req.method==='POST'&&pathname==='/api/study/chat')return chatEllie(u,res,await body(req));
 if(req.method==='POST'&&pathname==='/api/study/notes')return saveNote(u,res,await body(req));
 if(req.method==='POST'&&pathname==='/api/study/notes/delete')return deleteNote(u,res,await body(req));
+if((req.method==='POST'||req.method==='GET')&&pathname==='/api/companion')return companionEllie(u,res,req.method==='POST'?await body(req):{});
 throw err(404,'Endpoint not found')}
 if(req.method==='GET'&&pathname==='/'){const wantsWeb=new URL(req.url,'http://x').searchParams.has('web')||(req.headers.cookie||'').includes('dq_web=1');if(wantsWeb){res.setHeader('Set-Cookie','dq_web=1; Path=/; Max-Age=31536000; SameSite=Lax');const file=path.join(ROOT,'public','index.html');res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','Content-Security-Policy':CSP});return fs.createReadStream(file).pipe(res)}const file=path.join(ROOT,'public','landing.html');res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','Content-Security-Policy':CSP});return fs.createReadStream(file).pipe(res)}
 if(req.method==='GET'&&/^\/manifest\.(?:webmanifest|json)$/.test(pathname)){const file=path.join(ROOT,'public',pathname.slice(1));if(!fs.existsSync(file)||!fs.statSync(file).isFile())throw err(404,'Not found');res.writeHead(200,{'Content-Type':'application/manifest+json; charset=utf-8','X-Content-Type-Options':'nosniff','Cache-Control':'no-store','Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'none'"});return fs.createReadStream(file).pipe(res)}
