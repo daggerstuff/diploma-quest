@@ -168,11 +168,13 @@ def sync_apk_directory():
     legacy_apk = repo / "diploma-quest-v3" / "public" / "apk"
     server_apk = repo / "server" / "public" / "apk"
     if legacy_apk.is_dir() and server_apk.is_dir():
+        active_target = server_apk if (repo / "server" / "package.json").is_file() else legacy_apk
         for src_dir, dst_dir in [(legacy_apk, server_apk), (server_apk, legacy_apk)]:
             try:
                 entries = list(src_dir.iterdir())
             except OSError:
                 continue
+            is_active = (dst_dir == active_target)
             for item in entries:
                 if (item.suffix == ".apk" or item.name == "release.json") and item.is_file():
                     target = dst_dir / item.name
@@ -190,7 +192,8 @@ def sync_apk_directory():
                                     os.unlink(temp)
                                 except OSError:
                                     pass
-                            die(7, f"failed to copy artifact {item.name}", stderr=str(e))
+                            if is_active:
+                                die(7, f"failed to copy artifact {item.name}", stderr=str(e))
 
 
 def helper_version(content):

@@ -687,6 +687,7 @@ def test_sync_apk_directory_cleans_up_and_fails_on_copy_error(tmp_path, monkeypa
     server_apk = tmp_path / "server" / "public" / "apk"
     legacy_apk.mkdir(parents=True)
     server_apk.mkdir(parents=True)
+    (tmp_path / "server" / "package.json").write_text("{}")
 
     (legacy_apk / "diploma-quest-latest.apk").write_bytes(b"apk-content")
 
@@ -702,3 +703,30 @@ def test_sync_apk_directory_cleans_up_and_fails_on_copy_error(tmp_path, monkeypa
     assert failure.value.code == 7
     assert not (server_apk / "diploma-quest-latest.apk").exists()
     assert list(server_apk.glob(".sync-*")) == []
+
+
+def test_sync_apk_directory_does_not_abort_when_inactive_copy_fails(tmp_path, monkeypatch):
+    module = _module()
+    monkeypatch.setitem(module["sync_apk_directory"].__globals__, "APP_DIR", str(tmp_path))
+    legacy_apk = tmp_path / "diploma-quest-v3" / "public" / "apk"
+    server_apk = tmp_path / "server" / "public" / "apk"
+    legacy_apk.mkdir(parents=True)
+    server_apk.mkdir(parents=True)
+    # Server is active
+    (tmp_path / "server" / "package.json").write_text("{}")
+
+    (server_apk / "diploma-quest-latest.apk").write_bytes(b"server-apk")
+
+    def broken_copy(src, dst):
+        # Fail only when copying to legacy (inactive) layout
+        if "diploma-quest-v3" in str(dst):
+            Path(dst).write_bytes(b"partial")
+            raise OSError("permission denied on legacy")
+        Path(dst).write_bytes(Path(src).read_bytes())
+
+    monkeypatch.setattr(module["sync_apk_directory"].__globals__["shutil"], "copy2", broken_copy)
+
+    # Should succeed without aborting because server is already active and healthy
+    module["sync_apk_directory"]()
+    assert (server_apk / "diploma-quest-latest.apk").read_bytes() == b"server-apk"
+    assert list(legacy_apk.glob(".sync-*")) == []
