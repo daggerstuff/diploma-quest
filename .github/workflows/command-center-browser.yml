@@ -70,6 +70,7 @@ jobs:
           node tests/command-center.browser.mjs
           node tests/birthday.browser.mjs
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        continue-on-error: true
         if: always() && steps.scope.outputs.run == 'true'
         with:
           name: command-center-desktop-and-mobile
@@ -77,5 +78,5 @@ jobs:
             /tmp/dq-command-center-*.png
             /tmp/dq-birthday-*.png
           if-no-files-found: ignore
-          retention-days: 7
+          retention-days: 1
 
