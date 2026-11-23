@@ -143,7 +143,8 @@ readline.createInterface({input: process.stdin}).on('line', line => {
   const crossing = req('POST', 'companion', {message: 'MIDNIGHT CROSSING: hold the answer'})
     .catch(error => { crossingFailure = error; return null; });
   let prompted = false;
-  for (let i = 0; i < 250 && !prompted; i++) { prompted = fs.existsSync(marker); if (!prompted) await sleep(20); }
+  for (let i = 0; i < 250 && !prompted && !crossingFailure; i++) { prompted = fs.existsSync(marker); if (!prompted) await sleep(20); }
+  assert.ok(!crossingFailure, 'the crossing turn rejected before the stub saw the prompt: ' + (crossingFailure && crossingFailure.message));
   assert.ok(prompted, 'the Goose ACP stub received the crossing prompt');
   mock.timers.tick(1000);
   fs.writeFileSync(release, '1');
