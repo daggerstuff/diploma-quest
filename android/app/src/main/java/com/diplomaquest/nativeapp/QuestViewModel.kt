@@ -596,6 +596,10 @@ class QuestViewModel(
     var companionRecommendation by androidx.compose.runtime.mutableStateOf<JSONObject?>(null)
         private set
 
+    // The prompt of the companion turn currently in flight or last failed. Retry replays it
+    // instead of falling back to a check-in; it clears on success and on session change.
+    private var lastCompanionPrompt: String = ""
+
     fun openCompanionDialog() {
         companionDialogOpen = true
         if (companionMessage.isBlank()) {
@@ -647,6 +651,9 @@ class QuestViewModel(
         if (companionBusy) return
         companionBusy = true
         companionError = ""
+        // Retry replays what this turn actually asked for rather than falling back to a
+        // check-in, so remember the prompt until the turn succeeds or the session ends.
+        lastCompanionPrompt = message.trim()
         // A reply belongs to the account and server that asked for it. A server switch or sign
         // out during the request bumps the generation, and the late answer is dropped rather
         // than shown on the next player's Home screen.
@@ -681,24 +688,36 @@ class QuestViewModel(
                                 )
                         ).takeLast(6)
                 }
-                // Answering Ellie ticks the "Ask Ellie one question" daily quest on the server.
-                // Pull the fresh bootstrap so the quest row updates now, and keep the answer if
-                // that refresh fails.
-                runCatching { api.call("bootstrap") }.onSuccess { state = it }
+                lastCompanionPrompt = ""
+                // Answering Ellie ticks the "Ask Ellie one question" daily quest on the
+                // server. Pull the fresh bootstrap so the quest row updates now, and keep
+                // the answer if that refresh fails. A sign-out during the refresh bumps the
+                // generation: restoring the old player's bootstrap then would put private
+                // records back on the signed-out screen, so the refresh is dropped.
+                runCatching { api.call("bootstrap") }.onSuccess { if (generation == sessionGeneration) state = it }
             } catch (e: Exception) {
+                // The session this failure belongs to is gone: clearCompanion() already reset
+                // the companion surface, and the stale error must not land on whatever - or
+                // whoever - is on the screen now.
+                if (generation != sessionGeneration) return@launch
                 companionError = e.message ?: "Ellie is resting right now"
                 if (companionMessage.isBlank()) {
                     companionMessage = "Ready to quest together, Tay!"
                 }
             } finally {
-                companionBusy = false
+                // A new session may already be running its own turn; clearCompanion() reset
+                // the busy flag for this one.
+                if (generation == sessionGeneration) companionBusy = false
             }
         }
     }
 
+    fun retryCompanion() = askCompanion(lastCompanionPrompt)
+
     fun clearCompanion() {
         companionMessage = ""
         companionError = ""
+        lastCompanionPrompt = ""
         companionMood = "welcome"
         // The transcript and the last recommendation are per-player too: leaving them behind
         // lets the next sign-in open onto someone else's conversation.

@@ -29,10 +29,15 @@ export function gooseEnv(source = process.env) {
     if (typeof source[key] === 'string') env[key] = source[key];
   }
   for (const [key, value] of Object.entries(source)) {
-    // Goose's own configuration is safe to pass through; anything else that
+    // Goose's own configuration and its XDG directory layout are safe to pass through -
+    // the agent needs them to find its configuration and providers; anything else that
     // looks like a secret is not.
-    if (key.startsWith('GOOSE_') && typeof value === 'string') env[key] = value;
+    if ((key.startsWith('GOOSE_') || key.startsWith('XDG_')) && typeof value === 'string') env[key] = value;
   }
+  // Ellie only talks. The bridge refuses every permission request below, but a Goose in
+  // `auto` mode runs tools without asking at all, so the mode is pinned here where neither
+  // the API environment nor an inherited shell profile can relax it.
+  env.GOOSE_MODE = 'chat';
   return env;
 }
 

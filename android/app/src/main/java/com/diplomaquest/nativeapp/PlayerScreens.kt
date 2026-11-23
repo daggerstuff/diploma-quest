@@ -156,7 +156,7 @@ internal fun EllieCompanionCard(vm: QuestViewModel) {
             if (vm.companionBusy) {
                 Text("Ellie is thinking…", color = QuestColors.Muted, fontSize = 12.sp, modifier = Modifier.weight(1f))
             } else {
-                TextButton(onClick = { vm.askCompanion() }) {
+                TextButton(onClick = { vm.retryCompanion() }) {
                     Text(
                         when {
                             vm.companionError.isNotBlank() -> "Retry"

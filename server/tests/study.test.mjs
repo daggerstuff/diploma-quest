@@ -339,3 +339,86 @@ readline.createInterface({input: process.stdin}).on('line', line => {
   assert.equal(greeting.body.usage.questions, 1, 'a check-in is not a question');
   assert.equal(greeting.body.remaining, 2);
 });
+
+test('one in-flight Ellie turn per account: a concurrent request cannot double-spend the last slot', async t => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'dq-study-turn-'));
+  const seen = [];
+  let releaseFirst;
+  const firstAnswer = new Promise(r => { releaseFirst = r; });
+  // The provider parks the first answer so the concurrent requests are judged while the
+  // first turn is still in flight - the exact window that used to admit both.
+  const hold = http.createServer((req, res) => {
+    let body = '';
+    req.on('data', chunk => { body += chunk; });
+    req.on('end', () => {
+      seen.push(JSON.parse(body || '{}'));
+      if (seen.length === 1) {
+        firstAnswer.then(() => {
+          res.writeHead(200, {'Content-Type': 'application/json'});
+          res.end(JSON.stringify({choices: [{message: {role: "assistant", content: 'Slow but sure.'}}]}));
+        });
+      } else {
+        res.writeHead(200, {'Content-Type': 'application/json'});
+        res.end(JSON.stringify({choices: [{message: {role: "assistant", content: 'Never reached.'}}]}));
+      }
+    });
+  });
+  const provider = await new Promise(resolve => hold.listen(0, '127.0.0.1', () => resolve(hold)));
+  const port = await freePort();
+  const child = spawn(process.execPath, ['server.mjs'], {
+    cwd: ROOT,
+    env: {
+      ...process.env,
+      PORT: String(port),
+      DQ_DATA_DIR: tmp,
+      STUDY_API_URL: `http://127.0.0.1:${hold.address().port}/generate`,
+      STUDY_API_KEY: 'test-key',
+      STUDY_DAILY_CAP: '1',
+    },
+    stdio: 'pipe',
+  });
+  t.after(() => { child.kill(); provider.close(); fs.rmSync(tmp, {recursive: true, force: true}); });
+
+  const base = `http://127.0.0.1:${port}`;
+  let cookie = '';
+  async function req(method, route, payload) {
+    const r = await fetch(base + '/api/' + route, {
+      method,
+      headers: {
+        ...(payload === undefined ? {} : {'Content-Type': 'application/json'}),
+        ...(cookie ? {Cookie: cookie} : {}),
+      },
+      body: payload === undefined ? undefined : JSON.stringify(payload),
+    });
+    const set = r.headers.get('set-cookie');
+    if (set) cookie = set.split(';')[0];
+    return {status: r.status, body: await r.json()};
+  }
+  let started = false;
+  for (let i = 0; i < 100; i++) {
+    try { const r = await fetch(base + '/api/bootstrap'); if (r.ok) { started = true; break; } } catch {}
+    await sleep(35);
+  }
+  assert.ok(started, 'server started');
+  assert.equal((await req('POST', 'setup', {username: 'gmturn', password: 'master-password-1234'})).status, 201);
+  const invite = (await req('POST', 'invite', {})).body.invite;
+  assert.equal((await req('POST', 'register', {invite, name: 'Turner', username: 'turner', password: 'player-password-1234'})).status, 201);
+
+  const first = req('POST', 'companion', {message: 'What should I focus on today?'});
+  for (let i = 0; i < 100 && seen.length === 0; i++) await sleep(20);
+  assert.equal(seen.length, 1, 'the first turn reached the provider');
+
+  const greeting = await req('GET', 'companion');
+  assert.equal(greeting.status, 200);
+  assert.ok(greeting.body.answer.includes('Ellie is by your side'), 'a concurrent check-in falls back to the local greeting');
+  assert.ok(greeting.body.answer.includes('Turner'), 'the local greeting is for the signed-in player');
+
+  const second = await req('POST', 'companion', {message: 'And what else?'});
+  assert.equal(second.status, 429, 'a concurrent typed message is refused rather than double-spent');
+
+  releaseFirst();
+  const done = await first;
+  assert.equal(done.status, 200);
+  assert.equal(done.body.remaining, 0, 'the one slot is spent exactly once');
+  assert.equal(seen.length, 1, 'the refused request never reached the provider');
+});

@@ -180,7 +180,10 @@ function dashboard(){
 }
 function profileScreen(){
  const p=model.player;
- if(!p)return '<section class="panel"><h2>Character not ready</h2><p>The adventurer has not joined yet.</p></section>';
+ // The wallpaper generator is a public external page, so it stays reachable before the
+ // adventurer registers - the Game Master sets a lock screen up from the web app too.
+ if(!p)return '<div class="dq-profile-settings"><section class="panel"><h2>Character not ready</h2><p>The adventurer has not joined yet.</p></section><section class="panel dq-lockscreen-panel"><h2>Lock Screen Wallpaper</h2><p>Take your streak to your phone: the wallpaper keeps today's countdown and Ellie's encouragement in sight.</p>
+   <a href="https://lock.pixelthis.app/" target="_blank" rel="noopener" class="dq-lockscreen-link" title="Generate your personalized 1080×1920 mobile countdown lock screen">✦ Lock Screen Wallpaper ↗</a></section></div>';
  const avatars=[['🦊','Fox'],['🐉','Dragon'],['🐈','Cat'],['🦄','Unicorn'],['🦉','Owl'],['🐼','Panda'],['🐺','Wolf'],['🦋','Butterfly'],['🐘','Ellie']];
  return `<div class="dq-profile-settings">
    <section class="panel dq-profile-hero">

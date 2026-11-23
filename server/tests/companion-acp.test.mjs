@@ -34,6 +34,26 @@ test('gooseEnv drops provider credentials and keeps the agent rudiments', () => 
   assert.equal(env.STUDY_API_KEY, undefined);
   assert.equal(env.DQ_SESSION_SECRET, undefined);
   assert.equal(env.GITHUB_TOKEN, undefined);
+  assert.equal(env.XDG_CONFIG_HOME, undefined, 'an unset XDG_ key is not invented');
+});
+
+test('gooseEnv keeps the agent on its own XDG directories and pins a talk-only mode', () => {
+  const env = gooseEnv({
+    PATH: '/usr/bin',
+    HOME: '/home/student',
+    XDG_CONFIG_HOME: '/custom/config',
+    XDG_DATA_HOME: '/custom/data',
+    XDG_CACHE_HOME: '/custom/cache',
+    GOOSE_MODE: 'auto',
+  });
+  // Goose reads its configuration and providers from the XDG directories; dropping them
+  // would silently point the agent at a different configuration location.
+  assert.equal(env.XDG_CONFIG_HOME, '/custom/config');
+  assert.equal(env.XDG_DATA_HOME, '/custom/data');
+  assert.equal(env.XDG_CACHE_HOME, '/custom/cache');
+  // The bridge denies tool permission requests, but `auto` runs tools without asking, so
+  // the mode itself is pinned and cannot be inherited from the API environment.
+  assert.equal(env.GOOSE_MODE, 'chat');
 });
 
 test('a child that exits before reading stdin rejects the prompt instead of crashing', async () => {

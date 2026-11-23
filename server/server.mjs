@@ -309,6 +309,10 @@ function reviewQueue(pid,states=moduleStates(pid)){
 const queue=[];
 for(const [key,state] of Object.entries(states)){if(state.state==='mastered'||state.daysSince==null||state.daysSince<REVIEW_AFTER_DAYS)continue;const [courseId,indexText]=key.split('::'),course=courseMap.get(courseId),module=course?.modules[Number(indexText)];if(!module)continue;queue.push({course_id:courseId,index:Number(indexText),name:module.name,course_name:course.name,learn:module.learn,mastery:module.mastery,last_practiced:state.lastPracticed,days_since:state.daysSince})}
 return queue.sort((a,b)=>b.days_since-a.days_since)}
+// `total` is the size of the whole companion curriculum - the denominator - while the
+// three buckets count only the modules this player has actually touched, so `total` is
+// intentionally not their sum: a learner who has touched one module is still working
+// toward every module in the companion curriculum.
 function moduleSummary(states){const counts={practiced:0,reviewed:0,mastered:0};for(const state of Object.values(states))counts[state.state]=(counts[state.state]||0)+1;return {...counts,total:CURRICULUM_MODULES}}
 // The ledger carries one kind per row, so the funded study wallet and the arcade play wallet are
 // two sums over the same table. `coins` stays the display total for older clients.
@@ -558,16 +562,27 @@ function ellieUsage(u,day){
   };
 }
 // Every funded answer - the hosted provider or a local Goose agent - is charged through this
-// one function, so the two dispatch paths cannot drift or bill the same turn twice.
-function ellieCharge(u,bucket,usage=ellieUsage(u,localDate())){
+// one function, so the two dispatch paths cannot drift or bill the same turn twice. The
+// charge lands on the day the request was admitted, not on whenever the provider happens to
+// answer: a reply that crosses midnight debits the day whose allowance was actually spent.
+function ellieCharge(u,bucket,day,usage){
   const table=ELLIE_BUCKETS[bucket]||ELLIE_BUCKETS.question;
-  run(`INSERT INTO ${table}(player_id,day,count) VALUES(?,?,1) ON CONFLICT(player_id,day) DO UPDATE SET count=count+1`,u.id,localDate());
+  run(`INSERT INTO ${table}(player_id,day,count) VALUES(?,?,1) ON CONFLICT(player_id,day) DO UPDATE SET count=count+1`,u.id,day);
   const nextUsage={questions:usage.questions+(table===ELLIE_BUCKETS.question?1:0),checkins:usage.checkins+(table===ELLIE_BUCKETS.checkin?1:0)};
   return {usage:nextUsage,remaining:Math.max(0,STUDY_CAP-nextUsage.questions-nextUsage.checkins)};
 }
-async function ellieComplete(u,messages,bucket='question',timeoutMs=25000){
+// One Ellie turn runs at a time per account. A turn is reserved before any dispatch so two
+// requests that both pass admission cannot both spend the last slot of the day; the
+// reservation is released when the answer is charged or the dispatch fails.
+const ellieInFlight=new Set();
+async function withEllieTurn(u,fn){
+  if(ellieInFlight.has(u.id))throw err(429,'Ellie is still answering your last message.');
+  ellieInFlight.add(u.id);
+  try{return await fn()}finally{ellieInFlight.delete(u.id)}
+}
+async function ellieComplete(u,messages,bucket='question',timeoutMs=25000,admissionDay=localDate()){
   if(!STUDY_KEY)throw err(503,'Ellie needs a study key on the server');
-  const day=localDate();
+  const day=admissionDay;
   const usage=ellieUsage(u,day);
   const used=usage.questions+usage.checkins;
   if(used>=STUDY_CAP)throw err(429,'Ellie has answered a lot today. Ask again tomorrow.');
@@ -578,7 +593,7 @@ async function ellieComplete(u,messages,bucket='question',timeoutMs=25000){
   const data=await reply.json();
   const answer=String(data.choices?.[0]?.message?.content||'').trim();
   if(!answer)throw err(502,'Ellie could not answer right now');
-  const charge=ellieCharge(u,bucket,usage);
+  const charge=ellieCharge(u,bucket,day,usage);
   return {answer,remaining:charge.remaining,usage:{...charge.usage,cap:STUDY_CAP}};
 }
 function studyContext(b){return [b.course&&`Course: ${String(b.course).slice(0,80)}`,b.module&&`Module: ${String(b.module).slice(0,120)}`,b.learn&&`Lesson focus: ${String(b.learn).slice(0,400)}`,b.mastery&&`Mastery goal: ${String(b.mastery).slice(0,200)}`].filter(Boolean).join('\n')}
@@ -589,13 +604,13 @@ async function askEllie(u,res,b){
   if(!question)throw err(400,'Ask Ellie a question first');
   const context=studyContext(b);
   const prompt=(context?context+'\n\n':'')+'Student question: '+question;
-  return json(res,200,await ellieComplete(u,[{role:'system',content:STUDY_SYSTEM},{role:'user',content:prompt}]))
+  return json(res,200,await withEllieTurn(u,()=>ellieComplete(u,[{role:'system',content:STUDY_SYSTEM},{role:'user',content:prompt}])))
 }
-async function explainEllie(u,res,b){requirePlayer(u);const {course,module}=studyLesson(b);const result=await ellieComplete(u,[{role:'system',content:STUDY_SYSTEM},{role:'user',content:moduleContext(course,module)+'\n\nWalk me through this module clearly: 1) Core concept breakdown, 2) One concrete worked example, 3) A two-minute check I can use to prove mastery.'}]);return json(res,200,{...result,course_id:course.id,index:b.index,module:module.name})}
+async function explainEllie(u,res,b){requirePlayer(u);const {course,module}=studyLesson(b);const result=await withEllieTurn(u,()=>ellieComplete(u,[{role:'system',content:STUDY_SYSTEM},{role:'user',content:moduleContext(course,module)+'\n\nWalk me through this module clearly: 1) Core concept breakdown, 2) One concrete worked example, 3) A two-minute check I can use to prove mastery.'}]));return json(res,200,{...result,course_id:course.id,index:b.index,module:module.name})}
 function parseQuiz(text){const start=text.indexOf('{'),end=text.lastIndexOf('}');if(start<0||end<=start)throw err(502,'Ellie returned an unreadable quiz');let data;try{data=JSON.parse(text.slice(start,end+1))}catch{throw err(502,'Ellie returned an unreadable quiz')}const arr=Array.isArray(data.questions)?data.questions:[];if(!arr.length||arr.length>5)throw err(502,'Ellie returned an unreadable quiz');return arr.map(q=>{const options=Array.isArray(q.options)?q.options.map(o=>String(o||'').trim()).filter(Boolean):[];const correctIndex=Number(q.correctIndex);if(!String(q.question||'').trim()||options.length<2||options.length>6||!Number.isInteger(correctIndex)||correctIndex<0||correctIndex>=options.length)throw err(502,'Ellie returned an unreadable quiz');return {question:String(q.question).trim().slice(0,300),options:options.map(o=>o.slice(0,160)),correctIndex,explanation:String(q.explanation||'').trim().slice(0,400)}})}
-async function quizEllie(u,res,b){requirePlayer(u);const {course,module}=studyLesson(b);const prompt=moduleContext(course,module)+'\n\nCreate exactly 3 multiple-choice mastery-check questions for this module. Return ONLY JSON shaped {"questions":[{"question":"...","options":["...","...","...","..."],"correctIndex":0,"explanation":"..."}]}. Use four options per question, correctIndex from 0 to 3, and keep every option plausible.';const result=await ellieComplete(u,[{role:'system',content:STUDY_SYSTEM},{role:'user',content:prompt}]);const questions=parseQuiz(result.answer);const id=uid(),payload=JSON.stringify({questions});run('INSERT INTO study_quizzes(id,user_id,course_id,module_index,payload,claimed,created) VALUES(?,?,?,?,?,0,?)',id,u.id,course.id,b.index,payload,now());return json(res,201,{quiz_id:id,total:questions.length,questions:questions.map(q=>({question:q.question,options:q.options})),remaining:result.remaining})}
+async function quizEllie(u,res,b){requirePlayer(u);const {course,module}=studyLesson(b);const prompt=moduleContext(course,module)+'\n\nCreate exactly 3 multiple-choice mastery-check questions for this module. Return ONLY JSON shaped {"questions":[{"question":"...","options":["...","...","...","..."],"correctIndex":0,"explanation":"..."}]}. Use four options per question, correctIndex from 0 to 3, and keep every option plausible.';const result=await withEllieTurn(u,()=>ellieComplete(u,[{role:'system',content:STUDY_SYSTEM},{role:'user',content:prompt}]));const questions=parseQuiz(result.answer);const id=uid(),payload=JSON.stringify({questions});run('INSERT INTO study_quizzes(id,user_id,course_id,module_index,payload,claimed,created) VALUES(?,?,?,?,?,0,?)',id,u.id,course.id,b.index,payload,now());return json(res,201,{quiz_id:id,total:questions.length,questions:questions.map(q=>({question:q.question,options:q.options})),remaining:result.remaining})}
 function quizScore(u,res,b){const p=requirePlayer(u);return tx(()=>{const q=one('SELECT * FROM study_quizzes WHERE id=? AND user_id=? AND claimed=0',String(b.quiz_id||''),u.id);if(!q)throw err(404,'Quiz not found or already scored');const questions=JSON.parse(q.payload).questions||[];const answers=Array.isArray(b.answers)?b.answers:[];if(answers.length!==questions.length)throw err(400,'Answer every question');const results=questions.map((question,i)=>{const chosen=Number(answers[i]);return {correct:Number.isInteger(chosen)&&chosen===question.correctIndex,explanation:question.explanation||''}});const score=results.filter(r=>r.correct).length,total=questions.length;const baseXp=score===total||(total>1&&score>=total-1)?25:15;const coinWanted=score===total&&total>0?2:1;const day=localDate(),ref=`quiz:${day}:${q.course_id}::${q.module_index}:${q.id}`;if(one("SELECT 1 FROM activity WHERE player_id=? AND kind='quiz' AND ref LIKE ?",p.id,`quiz:${day}:${q.course_id}::${q.module_index}:%`))throw err(409,'Module quiz already scored today');const streak=touchStreak(p.id);const xp=baseXp+streak.bonusXp;const coins=regularEarn(p.id,coinWanted+streak.bonusCoins,weekId());const r=activity(p.id,'quiz',ref,xp,coins,weekId());run('UPDATE study_quizzes SET claimed=1, score=?, scored=? WHERE id=?',score,day,q.id);return json(res,201,{...r,score,total,results,quiz_id:q.id,mastered:score>=3,streak:streakView(p.id)})})}
-async function chatEllie(u,res,b){const question=String(b.question||'').trim().slice(0,600);if(!question)throw err(400,'Ask Ellie a question first');const context=studyContext(b);const history=Array.isArray(b.history)?b.history.slice(-8).map(h=>({role:h?.role==='assistant'?'assistant':'user',content:String(h?.content||'').slice(0,1200)})).filter(h=>h.content):[];return json(res,200,await ellieComplete(u,[{role:'system',content:STUDY_SYSTEM+(context?'\n\n'+context:'')},...history,{role:'user',content:question}]))}
+async function chatEllie(u,res,b){const question=String(b.question||'').trim().slice(0,600);if(!question)throw err(400,'Ask Ellie a question first');const context=studyContext(b);const history=Array.isArray(b.history)?b.history.slice(-8).map(h=>({role:h?.role==='assistant'?'assistant':'user',content:String(h?.content||'').slice(0,1200)})).filter(h=>h.content):[];return json(res,200,await withEllieTurn(u,()=>ellieComplete(u,[{role:'system',content:STUDY_SYSTEM+(context?'\n\n'+context:'')},...history,{role:'user',content:question}])))}
 function noteInput(b){const mode=['explain','quiz','chat'].includes(b.mode)?b.mode:'chat';const courseId=String(b.course_id||'GENERAL').trim().slice(0,24)||'GENERAL';const moduleName=String(b.module_name||'Study note').trim().slice(0,120)||'Study note';const prompt=String(b.prompt||'').trim().slice(0,600);const response=String(b.response||'').trim().slice(0,12000);if(!prompt||!response)throw err(400,'Note needs a prompt and response');return {mode,courseId,moduleName,prompt,response}}
 function saveNote(u,res,b){const p=requirePlayer(u),n=noteInput(b);run('INSERT INTO study_notes VALUES(?,?,?,?,?,?,?,?)',uid(),p.id,n.courseId,n.moduleName,n.prompt,n.response,n.mode,now());run('DELETE FROM study_notes WHERE player_id=? AND id NOT IN (SELECT id FROM study_notes WHERE player_id=? ORDER BY created DESC LIMIT 100)',p.id,p.id);return json(res,201,{ok:true})}
 function deleteNote(u,res,b){const p=requirePlayer(u);run('DELETE FROM study_notes WHERE id=? AND player_id=?',String(b.id||''),p.id);return json(res,200,{ok:true})}
@@ -687,46 +702,64 @@ async function companionEllie(u,res,b={}){
   // A check-in is a greeting the app asks for on its own; only a player-typed message
   // counts as a question for the daily quest and the question ledger.
   const bucket=message?'question':'checkin';
-  let usage=ellieUsage(u,localDate());
+  // The day a request is admitted owns the turn: an answer that crosses midnight is
+  // charged to the allowance the player actually had, not to the fresh one.
+  const day=localDate();
+  let usage=ellieUsage(u,day);
   let remaining=Math.max(0,STUDY_CAP-usage.questions-usage.checkins);
   let answer='';
   if(remaining===0){
     // The allowance is spent, so nothing is dispatched. A typed question is told so; the
     // greeting the app asks for on its own still falls through to the local greeting.
     if(message)throw err(429,'Ellie has answered a lot today. Ask again tomorrow.');
-  }else if(process.env.USE_GOOSE_ACP==='1'){
+  }else if(ellieInFlight.has(u.id)){
+    // Another turn is already running for this account, so admitting this one would let the
+    // two of them spend the same remaining allowance. A typed question is told to wait; the
+    // greeting the app asks for on its own still falls through to the local greeting.
+    if(message)throw err(429,'Ellie is still answering your last message.');
+  }else{
+    // The reservation is what makes the cap atomic: it is taken before any dispatch, so
+    // the local agent and the hosted provider below share one slot for one turn, and a
+    // failed dispatch releases the slot for the next request.
+    ellieInFlight.add(u.id);
     try{
-      const {GooseAcpClient}=await import('./companion-acp.mjs');
-      const acp=new GooseAcpClient({timeoutMs:Math.max(1000,Math.min(15000,budgetLeft()))});
-      const acpRes=await acp.prompt({prompt:userPrompt,systemPrompt:COMPANION_SYSTEM,context,history});
-      if(acpRes?.answer){
-        answer=acpRes.answer;
-        // A local agent still spends the day's allowance; the ledger is shared, and it is
-        // charged once here so the provider fallback below cannot bill the same turn again.
-        const charge=ellieCharge(u,bucket,usage);
-        usage=charge.usage;
-        remaining=charge.remaining;
+      if(process.env.USE_GOOSE_ACP==='1'){
+        try{
+          const {GooseAcpClient}=await import('./companion-acp.mjs');
+          const acp=new GooseAcpClient({timeoutMs:Math.max(1000,Math.min(15000,budgetLeft()))});
+          const acpRes=await acp.prompt({prompt:userPrompt,systemPrompt:COMPANION_SYSTEM,context,history});
+          if(acpRes?.answer){
+            answer=acpRes.answer;
+            // A local agent still spends the day's allowance; the ledger is shared, and it is
+            // charged once here so the provider fallback below cannot bill the same turn again.
+            const charge=ellieCharge(u,bucket,day,usage);
+            usage=charge.usage;
+            remaining=charge.remaining;
+          }
+        }catch(e){
+          console.warn('Goose ACP dispatch fallback:',e.message);
+        }
       }
-    }catch(e){
-      console.warn('Goose ACP dispatch fallback:',e.message);
-    }
-  }
-  if(!answer&&remaining>0&&STUDY_KEY&&budgetLeft()>2000){
-    const messages=[
-      {role:'system',content:COMPANION_SYSTEM+'\n\n[Student Quest Status]\n'+context},
-      ...history,
-      {role:'user',content:userPrompt}
-    ];
-    try{
-      const resData=await ellieComplete(u,messages,bucket,budgetLeft());
-      answer=resData.answer;
-      remaining=resData.remaining;
-      usage=resData.usage;
-    }catch(e){
-      if(e.status===429){
-        remaining=0;
-        if(message)throw e;
+      if(!answer&&remaining>0&&STUDY_KEY&&budgetLeft()>2000){
+        const messages=[
+          {role:'system',content:COMPANION_SYSTEM+'\n\n[Student Quest Status]\n'+context},
+          ...history,
+          {role:'user',content:userPrompt}
+        ];
+        try{
+          const resData=await ellieComplete(u,messages,bucket,budgetLeft(),day);
+          answer=resData.answer;
+          remaining=resData.remaining;
+          usage=resData.usage;
+        }catch(e){
+          if(e.status===429){
+            remaining=0;
+            if(message)throw e;
+          }
+        }
       }
+    }finally{
+      ellieInFlight.delete(u.id);
     }
   }
   if(!answer){
