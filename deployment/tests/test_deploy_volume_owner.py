@@ -74,6 +74,58 @@ def test_deploy_aborts_when_ownership_cannot_be_repaired(monkeypatch):
     assert failure.value.code == 7
 
 
+def _restore_repo_with(monkeypatch, tmp_path, responses):
+    module = _module()
+    restore = module["restore_repo_owner"]
+    calls = []
+
+    def host_run(command, cwd=None, timeout=180):
+        calls.append(command)
+        return responses(command)
+
+    monkeypatch.setitem(restore.__globals__, "run", host_run)
+    monkeypatch.setitem(restore.__globals__, "APP_DIR", str(tmp_path))
+    return restore, calls
+
+
+def test_deploy_chowns_the_repo_to_the_runner_user(monkeypatch, tmp_path):
+    restore, calls = _restore_repo_with(
+        monkeypatch,
+        tmp_path,
+        lambda command: (0, "", ""),
+    )
+
+    restore()
+
+    assert ["/bin/chown", "-R", "dq-runner:dq-runner", str(tmp_path)] in calls
+
+
+def test_deploy_skips_repo_chown_when_app_dir_is_absent(monkeypatch, tmp_path):
+    absent = tmp_path / "absent"
+    restore, calls = _restore_repo_with(
+        monkeypatch,
+        absent,
+        lambda command: (0, "", ""),
+    )
+
+    restore()
+
+    assert not any(call[0] == "/bin/chown" for call in calls)
+
+
+def test_deploy_aborts_when_repo_ownership_cannot_be_repaired(monkeypatch, tmp_path):
+    restore, _ = _restore_repo_with(
+        monkeypatch,
+        tmp_path,
+        lambda command: (1, "", "chown: Operation not permitted"),
+    )
+
+    with pytest.raises(SystemExit) as failure:
+        restore()
+
+    assert failure.value.code == 7
+
+
 def _install_with(monkeypatch, tmp_path, content):
     install = _module()["install_operator_helper"]
     target = tmp_path / "bin" / "dq-ops.py"
