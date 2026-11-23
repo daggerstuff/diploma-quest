@@ -46,7 +46,7 @@ import org.json.JSONObject
     var hintIndex by rememberSaveable { mutableIntStateOf(0) }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         item { Header("COMMAND CENTER", "Your next chapter starts here.") }
-        if (vm.state.optBoolean("onboardingComplete")) {
+        if (vm.master || vm.state.optBoolean("onboardingComplete")) {
             item { EllieCompanionCard(vm) }
         }
         if (!vm.master && vm.state.optBoolean("onboardingComplete") && hints != null && hints.length() > 0) {

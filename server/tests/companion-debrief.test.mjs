@@ -40,7 +40,8 @@ function stubProvider(answer) {
 
 test('companion debrief: only a focus session from today is celebrated', async t => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'dq-companion-debrief-'));
-  const provider = await stubProvider('Chat answer');
+  // An empty completion forces the local fallback, which is what the mood assertions cover.
+  const provider = await stubProvider('');
   const port = await freePort();
   const child = spawn(process.execPath, ['server.mjs'], {
     cwd: ROOT,
@@ -102,21 +103,27 @@ test('companion debrief: only a focus session from today is celebrated', async t
   const yesterday = nyDay(new Date(Date.now() - 86400000));
 
   // No focus row at all: the prompt must not claim a session happened today.
-  assert.equal((await req('POST', 'companion', {action: 'debrief'}, 'player')).status, 200);
+  const empty = await req('POST', 'companion', {action: 'debrief'}, 'player');
+  assert.equal(empty.status, 200);
+  assert.notEqual(empty.body.mood, 'celebrate', 'a debrief with no session behind it is not congratulated');
   const emptyPrompt = lastPrompt();
   assert.ok(!/finishing her study session today/i.test(emptyPrompt), 'the no-session prompt does not claim a session today');
   assert.ok(!/finished focus session/i.test(emptyPrompt), 'the no-session prompt does not describe a finished session');
 
   // A session from yesterday must not be celebrated today.
   insertFocus('focus-yesterday', yesterday, new Date(Date.now() - 86400000).toISOString());
-  assert.equal((await req('POST', 'companion', {action: 'debrief'}, 'player')).status, 200);
+  const stale = await req('POST', 'companion', {action: 'debrief'}, 'player');
+  assert.equal(stale.status, 200);
+  assert.notEqual(stale.body.mood, 'celebrate', 'yesterday\'s session is not celebrated today');
   const stalePrompt = lastPrompt();
   assert.ok(!stalePrompt.includes(yesterday + '#1:classic'), 'a session from another day is not celebrated');
   assert.ok(!/finished focus session/i.test(stalePrompt), 'the stale row is treated as no session today');
 
   // A session logged today is still celebrated.
   insertFocus('focus-today', today, new Date().toISOString());
-  assert.equal((await req('POST', 'companion', {action: 'debrief'}, 'player')).status, 200);
+  const fresh = await req('POST', 'companion', {action: 'debrief'}, 'player');
+  assert.equal(fresh.status, 200);
+  assert.equal(fresh.body.mood, 'celebrate', 'today\'s session is celebrated by the fallback too');
   const todayPrompt = lastPrompt();
   assert.ok(todayPrompt.includes(today + '#1:classic'), 'the current session is celebrated');
 });
