@@ -159,6 +159,43 @@ def test_recovery_accepts_the_legacy_app_mount(
     assert result["ok"] is True
 
 
+def test_recovery_rejects_a_mount_outside_the_snapshot(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
+) -> None:
+    """A container still mounted to the runner checkout must fail recovery."""
+    recovery = runpy.run_path(str(CHECKOUT))["do_recover"]
+    _recover(
+        monkeypatch,
+        recovery,
+        _host_run([], head="a" * 40, tip=TIP, head_body="", master_body=""),
+        tmp_path,
+        mount_leaf="diploma-quest-v3",
+    )
+    previous = recovery.__globals__["run"]
+
+    def checkout_mount(command, cwd=None, timeout=180, extra_env=None):
+        if (command[:2] == ["/usr/bin/docker", "inspect"]
+                and any("Mounts" in part for part in command)):
+            return 0, json.dumps([{"Type": "bind",
+                                   "Source": str(tmp_path / "checkout" / "server"),
+                                   "Destination": "/app"}]), ""
+        return previous(command, cwd=cwd, timeout=timeout, extra_env=extra_env)
+
+    monkeypatch.setitem(recovery.__globals__, "run", checkout_mount)
+    monkeypatch.setitem(recovery.__globals__, "install_operator_helper",
+                        lambda sha, tip, fatal=True: False)
+
+    with pytest.raises(SystemExit) as stopped:
+        recovery()
+
+    result = json.loads(capsys.readouterr().out)
+    assert stopped.value.code == 9
+    assert result["ok"] is False
+    assert "not mounted to the verified serve snapshot" in result["error"]
+
+
 def test_installed_recovery_entry_point_converges_to_the_verified_master_helper(
     monkeypatch, tmp_path, capsys
 ):
