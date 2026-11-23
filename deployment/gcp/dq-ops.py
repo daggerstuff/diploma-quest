@@ -57,6 +57,18 @@ ARCHIVE_OK = re.compile(r"^/opt/dq/backups/dq-data-[0-9]{8}T[0-9]{6}Z\.tar\.gz$"
 # ownership, install the next release, or verify its public routes. Version 3 added
 # repair_permissions and the checkout ownership repair that recovery runs.
 HELPER_VERSION = 3
+# The canonical repository is the trust anchor for helper installs: compiled in
+# here, or named by the root-owned /etc/dq-ops/trusted.json when that file exists.
+# remote.origin.url lives in the runner-writable .git/config and is never read.
+CANONICAL_REPO_URL = "git@github.com:daggerstuff/diploma-quest.git"
+TRUSTED_CONFIG_FILE = "/etc/dq-ops/trusted.json"
+
+
+class HelperRefused(Exception):
+    """A helper the trusted master does not carry, or that cannot be read.
+
+    A deploy exits on it; recovery reports it and keeps the installed copy.
+    """
 
 
 def die(code, msg, **extra):
@@ -70,10 +82,18 @@ def out(data, code=0):
 
 
 def run(cmd, cwd=None, timeout=180):
-    e = dict(os.environ)
+    # The checkout is dq-runner-owned while dq-ops runs as root, so git takes no
+    # configuration from anything the runner can write: inherited GIT_* env
+    # (including GIT_CONFIG_PARAMETERS) is dropped, and the global and system
+    # config files are pinned to /dev/null. The per-command flags in git() close
+    # the hooks and fsmonitor channels the repo config could still open.
+    e = {key: value for key, value in os.environ.items()
+         if not key.startswith("GIT_")}
     e["PATH"] = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
     e["DEBIAN_FRONTEND"] = "noninteractive"
-    # The checkout is dq-runner-owned while dq-ops runs as root.
+    e["GIT_CONFIG_NOSYSTEM"] = "1"
+    e["GIT_CONFIG_SYSTEM"] = "/dev/null"
+    e["GIT_CONFIG_GLOBAL"] = "/dev/null"
     e["GIT_CONFIG_COUNT"] = "1"
     e["GIT_CONFIG_KEY_0"] = "safe.directory"
     e["GIT_CONFIG_VALUE_0"] = APP_DIR
@@ -87,6 +107,20 @@ def run(cmd, cwd=None, timeout=180):
 
 def sh(cmd_str, cwd=None, timeout=180):
     return run(["/bin/bash", "-c", cmd_str], cwd=cwd, timeout=timeout)
+
+
+def git(args, timeout=180):
+    """Run git over the checkout with the runner's hook and config channels closed.
+
+    dq-ops runs as root against a dq-runner-owned checkout, so refs, hooks, and
+    config under APP_DIR/.git are attacker-controlled. Every invocation pins the
+    git directory explicitly and disables hooks and fsmonitor on the command
+    line, where nothing under the checkout can override them.
+    """
+    return run(["/usr/bin/git", "-C", APP_DIR,
+                "--git-dir=" + APP_DIR + "/.git",
+                "-c", "core.hooksPath=/dev/null",
+                "-c", "core.fsmonitor=false", *args], timeout=timeout)
 
 
 def compose(*args, timeout=180):
@@ -104,7 +138,7 @@ def runner_units():
 
 
 def current_sha():
-    rc, stdout, _ = run(["/usr/bin/git", "-C", APP_DIR, "rev-parse", "HEAD"])
+    rc, stdout, _ = git(["rev-parse", "HEAD"])
     return stdout.strip() if rc == 0 else None
 
 
@@ -331,37 +365,84 @@ def helper_version(content):
     return int(match.group(1)) if match else 0
 
 
-def fetch_master():
-    """Refresh origin/master and return the fetch error, or None on success.
+def canonical_repo_url():
+    """The repository a helper install trusts: root-owned config or the constant.
 
-    The checkout belongs to the runner, so the helper that runs as root is resolved
-    against this freshly fetched ref rather than the working tree. A caller decides
-    whether a failed refresh aborts the operation or leaves the installed copy alone.
+    remote.origin.url lives in the runner-writable .git/config, so it cannot name
+    the trusted source; the compiled-in URL is the default and only a file root
+    controls can replace it.
     """
-    rc, _, err = run(["/usr/bin/git", "-C", APP_DIR, "-c", "core.sshCommand=" + GIT_SSH,
-                      "fetch", "origin", "master"], timeout=120)
+    trusted = load_json(TRUSTED_CONFIG_FILE, {})
+    if isinstance(trusted, dict) and trusted.get("repo_url"):
+        return trusted["repo_url"]
+    return CANONICAL_REPO_URL
+
+
+def fetch_trusted_master():
+    """Return (tip, error): the master tip the canonical remote advertises.
+
+    The checkout, its remotes, and every ref under its .git belong to the runner,
+    so none of them authenticates a commit. The tip is what ls-remote reports for
+    refs/heads/master on the canonical URL, and the objects it names are fetched
+    into the local object store so ancestry can be verified there. When the
+    remote cannot be reached the error is returned and no local ref is consulted.
+    """
+    url = canonical_repo_url()
+    rc, o, err = git(["-c", "core.sshCommand=" + GIT_SSH,
+                      "ls-remote", url, "refs/heads/master"], timeout=60)
+    if rc != 0 or not o.strip():
+        return None, (err or "ls-remote of the canonical repository failed")[-400:]
+    tip = o.split()[0]
+    if not SHA_OK.match(tip):
+        return None, "canonical master advertisement is not a full commit sha"
+    rc, _, err = git(["-c", "core.sshCommand=" + GIT_SSH,
+                      "fetch", url,
+                      "+refs/heads/master:refs/remotes/dq-ops/trusted-master"],
+                     timeout=120)
     if rc != 0:
-        return (err or "")[-400:]
+        return None, (err or "")[-400:]
     run(["/bin/chown", "-R", "dq-runner:dq-runner", APP_DIR + "/.git"], timeout=60)
+    return tip, None
+
+
+def master_commit_refusal(sha, tip):
+    """Return None when the trusted master carries sha, else the refusal.
+
+    A candidate is accepted only as the advertised tip itself or as a verified
+    ancestor of it in the local object store. The refs under the checkout's .git
+    are runner-writable and never consulted.
+    """
+    if sha == tip:
+        return None
+    rc, _, _ = git(["cat-file", "-e", sha + "^{commit}"])
+    if rc != 0:
+        return f"commit {sha} not found in the local object store"
+    rc, _, _ = git(["merge-base", "--is-ancestor", sha, tip])
+    if rc != 0:
+        return f"commit {sha} is not reachable from the trusted master tip {tip}"
     return None
 
 
-def require_master_commit(sha):
-    """Refuse a commit the fetched origin/master does not carry.
+def _refuse(fatal, code, message, **extra):
+    """Exit a deploy on a refused helper; recovery receives HelperRefused."""
+    if fatal:
+        die(code, message, **extra)
+    raise HelperRefused(message)
+
+
+def require_master_commit(sha, tip):
+    """Refuse a commit the trusted master tip does not carry.
 
     Deploy names a release and recovery reads HEAD from the runner-owned checkout;
-    neither may become the root-run helper unless master contains it.
+    neither may become the root-run helper unless the canonical remote's advertised
+    master tip contains it.
     """
-    rc, _, _ = run(["/usr/bin/git", "-C", APP_DIR, "cat-file", "-e", sha + "^{commit}"])
-    if rc != 0:
-        die(3, f"commit {sha} not found on origin/master after fetch", sha=sha)
-    rc, _, _ = run(["/usr/bin/git", "-C", APP_DIR, "merge-base", "--is-ancestor",
-                    sha, "origin/master"])
-    if rc != 0:
-        die(3, f"commit {sha} is not reachable from origin/master", sha=sha)
+    refusal = master_commit_refusal(sha, tip)
+    if refusal:
+        die(3, refusal, sha=sha)
 
 
-def install_operator_helper(sha):
+def install_operator_helper(sha, tip, fatal=True):
     """Keep the installed helper at the capability the host requires.
 
     The release workflow runs /opt/dq/bin/dq-ops.py, which nothing refreshed, so a
@@ -372,19 +453,23 @@ def install_operator_helper(sha):
 
     A deploy of a release older than the installed capability must not lower the copy
     and must not leave it missing or stale: when the deployed commit's helper predates
-    HELPER_VERSION, the newest master helper is installed instead. A helper below
-    HELPER_VERSION is never installed, so a rollback cannot downgrade the host.
+    HELPER_VERSION, the newest trusted-master helper is installed instead. A helper
+    below HELPER_VERSION is never installed, so a rollback cannot downgrade the host.
 
-    The source commit is checked against the fetched origin/master before anything is
-    read, so a runner-owned checkout cannot hand root a helper master does not carry.
+    The source commit is checked against the master tip the canonical remote
+    advertised before anything is read, so a runner-owned checkout cannot hand root a
+    helper the trusted master does not carry. A refused, missing, or uncompilable
+    helper is fatal for a deploy; recovery passes fatal=False and receives
+    HelperRefused, so the installed copy stays and service recovery continues.
     """
-    require_master_commit(sha)
+    refusal = master_commit_refusal(sha, tip)
+    if refusal:
+        _refuse(fatal, 3, refusal, sha=sha)
     target = os.path.realpath(__file__)
     content = None
     readable = False
-    for ref in (sha, "origin/master"):
-        rc, candidate, err = run(["/usr/bin/git", "-C", APP_DIR,
-                                  "-c", "core.sshCommand=" + GIT_SSH,
+    for ref in (sha, tip):
+        rc, candidate, err = git(["-c", "core.sshCommand=" + GIT_SSH,
                                   "show", ref + ":deployment/gcp/dq-ops.py"],
                                  timeout=60)
         if rc != 0 or not candidate.strip():
@@ -395,7 +480,8 @@ def install_operator_helper(sha):
             break
     if content is None:
         if not readable:
-            die(10, "helper missing from the deployed commit", stderr=(err or "")[-300:])
+            _refuse(fatal, 10, "helper missing from the deployed commit",
+                    stderr=(err or "")[-300:])
         return False
     try:
         with open(target) as current:
@@ -412,7 +498,7 @@ def install_operator_helper(sha):
                           "import sys;compile(open(sys.argv[1]).read(),sys.argv[1],'exec')",
                           temp], timeout=60)
         if rc != 0:
-            die(10, "staged helper does not compile", stderr=(err or "")[-300:])
+            _refuse(fatal, 10, "staged helper does not compile", stderr=(err or "")[-300:])
         os.replace(temp, target)
     except BaseException:
         if os.path.exists(temp):
@@ -530,22 +616,20 @@ def api_running():
 
 
 def do_deploy(sha, allow_reexec=True, record_previous=True, skip_backup_if_down=False):
-    fetch_error = fetch_master()
+    tip, fetch_error = fetch_trusted_master()
     if fetch_error is not None:
         die(3, "git fetch failed", stderr=fetch_error)
-    require_master_commit(sha)
-    rc, _, err = run(["/usr/bin/git", "-C", APP_DIR, "clean", "-fdx",
-                      "deployment"], timeout=60)
+    require_master_commit(sha, tip)
+    rc, _, err = git(["clean", "-fdx", "deployment"], timeout=60)
     if rc != 0:
         die(4, "git clean of deployment/ failed", stderr=(err or "")[-300:])
-    run(["/usr/bin/git", "-C", APP_DIR, "checkout", "--", "."], timeout=60)
+    git(["checkout", "--", "."], timeout=60)
     # Deploy names the commit that must run, and a rollback names an ancestor of it. A
     # forward-only merge answers "Already up to date" for that ancestor and leaves the
     # newer checkout in place, so the host would run one commit's files next to another
     # commit's helper. Resetting to the requested commit makes deploy and rollback the
     # same operation, and the assertion below refuses a checkout that did not move.
-    rc, _, err = run(["/usr/bin/git", "-C", APP_DIR, "reset", "--hard", sha],
-                     timeout=120)
+    rc, _, err = git(["reset", "--hard", sha], timeout=120)
     if rc != 0:
         die(4, "checkout of the requested commit failed; repository in unexpected "
                "state", stderr=(err or "")[-400:])
@@ -555,7 +639,7 @@ def do_deploy(sha, allow_reexec=True, record_previous=True, skip_backup_if_down=
     volume_mount = restore_volume_owner()
     sync_apk_directory()
     restore_repo_owner()
-    helper_changed = install_operator_helper(sha)
+    helper_changed = install_operator_helper(sha, tip)
     if allow_reexec and helper_changed and not os.environ.get("DQ_OPS_HELPER_REEXEC"):
         # The process that started this deploy is the previously installed helper, so its
         # own code cannot report the checks this commit adds. Restart from the installed
@@ -633,12 +717,20 @@ def do_recover():
             continue
         rc, _, err = run(["/usr/bin/systemctl", "start", unit], timeout=120)
         steps.append({"unit": unit, "rc": rc, "error": (err or "").strip()[-200:]})
-    # The recovery workflow runs the installed helper, so refresh the ref its fallback
-    # resolves from before deciding what to install. A failed refresh leaves the
-    # installed copy alone and is reported on its own, not as a service failure.
-    fetch_error = fetch_master()
-    sha = current_sha() if fetch_error is None else None
-    helper_changed = install_operator_helper(sha) if sha else False
+    # The recovery workflow runs the installed helper, so the helper update is
+    # best-effort: the master tip the canonical remote advertises decides what may
+    # be installed, and an unreachable remote or a refused candidate is reported on
+    # its own while the ownership repair and service startup below always run.
+    tip, fetch_error = fetch_trusted_master()
+    helper_changed = False
+    helper_install_error = fetch_error
+    if fetch_error is None:
+        head = current_sha()
+        if head:
+            try:
+                helper_changed = install_operator_helper(head, tip, fatal=False)
+            except HelperRefused as refused:
+                helper_install_error = str(refused)
     restore_repo_owner()
     rc, o, err = compose("up", "-d", "--wait", "--wait-timeout", "180",
                          timeout=420)
@@ -653,8 +745,8 @@ def do_recover():
                           ".catch(err=>{console.error(err.message);process.exit(1)})")],
                          timeout=60)
     out({"op": "recover", "steps": steps, "helper_changed": helper_changed,
-         "helper_fetch_error": fetch_error, "health_rc": h_rc,
-         "health_ok": h_rc == 0}, code=h_rc)
+         "helper_fetch_error": fetch_error, "helper_install_error": helper_install_error,
+         "health_rc": h_rc, "health_ok": h_rc == 0}, code=h_rc)
 
 
 def do_restore_check(archive):

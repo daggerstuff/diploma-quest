@@ -158,7 +158,7 @@ def test_deploy_installs_the_helper_from_the_deployed_commit(monkeypatch, tmp_pa
     content = f"HELPER_VERSION = {_helper_version()}\n# new helper\n"
     install, target, _ = _install_with(monkeypatch, tmp_path, content)
 
-    install("a" * 40)
+    install("a" * 40, "f" * 40)
 
     assert target.read_text() == content
     assert os.stat(target).st_mode & 0o777 == 0o644
@@ -170,7 +170,7 @@ def test_deploy_reads_the_helper_from_the_deployed_commit(monkeypatch, tmp_path)
         monkeypatch, tmp_path, f"HELPER_VERSION = {_helper_version()}\n# new helper\n"
     )
 
-    install("b" * 40)
+    install("b" * 40, "f" * 40)
 
     show = [call for call in calls if "show" in call]
     assert show, calls
@@ -184,7 +184,7 @@ def test_deploy_keeps_the_helper_when_it_already_matches(monkeypatch, tmp_path):
     target.write_text(content)
     before = target.stat().st_mtime_ns
 
-    install("a" * 40)
+    install("a" * 40, "f" * 40)
 
     assert target.stat().st_mtime_ns == before
 
@@ -193,7 +193,7 @@ def test_deploy_keeps_a_newer_helper_than_the_target_declares(monkeypatch, tmp_p
     install, target, _ = _install_with(monkeypatch, tmp_path, "# helper without a version\n")
     before = target.stat().st_mtime_ns
 
-    assert install("a" * 40) is False
+    assert install("a" * 40, "f" * 40) is False
     assert target.read_text() == "# old helper\n"
     assert target.stat().st_mtime_ns == before
 
@@ -202,7 +202,7 @@ def test_deploy_keeps_a_helper_that_predates_rejection_markers(monkeypatch, tmp_
     install, target, _ = _install_with(monkeypatch, tmp_path, "HELPER_VERSION = 1\n# older helper\n")
     before = target.stat().st_mtime_ns
 
-    assert install("a" * 40) is False
+    assert install("a" * 40, "f" * 40) is False
     assert target.read_text() == "# old helper\n"
     assert target.stat().st_mtime_ns == before
 
@@ -217,7 +217,7 @@ def test_deploy_keeps_a_helper_from_before_the_ownership_repair(monkeypatch, tmp
     )
     before = target.stat().st_mtime_ns
 
-    assert install("a" * 40) is False
+    assert install("a" * 40, "f" * 40) is False
     assert target.read_text() == "# old helper\n"
     assert target.stat().st_mtime_ns == before
 
@@ -236,7 +236,7 @@ def test_deploy_aborts_when_the_helper_cannot_be_read(monkeypatch, tmp_path):
     monkeypatch.setitem(install.__globals__, "__file__", str(target))
 
     with pytest.raises(SystemExit) as failure:
-        install("a" * 40)
+        install("a" * 40, "f" * 40)
 
     assert failure.value.code == 10
     assert target.read_text() == "# old helper\n"
@@ -248,7 +248,7 @@ def test_deploy_aborts_before_replacing_an_uncompilable_helper(monkeypatch, tmp_
     )
 
     with pytest.raises(SystemExit) as failure:
-        install("a" * 40)
+        install("a" * 40, "f" * 40)
 
     assert failure.value.code == 10
     assert target.read_text() == "# old helper\n"
@@ -291,14 +291,14 @@ def test_deploy_installs_the_required_helper_when_the_release_predates_it(
     master = f"HELPER_VERSION = {version}\n# master helper\n"
     install, target, _ = _install_from(monkeypatch, tmp_path, {
         "a" * 40: f"HELPER_VERSION = {version - 1}\n# release before the capability\n",
-        "origin/master": master,
+        "f" * 40: master,
     })
     if installed is None:
         target.unlink()
     else:
         target.write_text(installed)
 
-    install("a" * 40)
+    install("a" * 40, "f" * 40)
 
     assert target.read_text() == master
 
@@ -308,12 +308,12 @@ def test_deploy_keeps_an_installed_helper_at_the_required_version(monkeypatch, t
     master = f"HELPER_VERSION = {version}\n# master helper\n"
     install, target, _ = _install_from(monkeypatch, tmp_path, {
         "a" * 40: f"HELPER_VERSION = {version - 1}\n# release before the capability\n",
-        "origin/master": master,
+        "f" * 40: master,
     })
     target.write_text(master)
     before = target.stat().st_mtime_ns
 
-    assert install("a" * 40) is False
+    assert install("a" * 40, "f" * 40) is False
     assert target.read_text() == master
     assert target.stat().st_mtime_ns == before
 
@@ -322,11 +322,11 @@ def test_deploy_refuses_a_helper_below_the_required_version(monkeypatch, tmp_pat
     version = _helper_version()
     install, target, _ = _install_from(monkeypatch, tmp_path, {
         "a" * 40: f"HELPER_VERSION = {version - 1}\n# old release\n",
-        "origin/master": f"HELPER_VERSION = {version - 1}\n# old master\n",
+        "f" * 40: f"HELPER_VERSION = {version - 1}\n# old master\n",
     })
     before = target.stat().st_mtime_ns
 
-    assert install("a" * 40) is False
+    assert install("a" * 40, "f" * 40) is False
     assert target.read_text() == "# old helper\n"
     assert target.stat().st_mtime_ns == before
 
@@ -359,7 +359,7 @@ def _patched(monkeypatch, tmp_path, fail_restart=False, fail_wait=False):
 
     monkeypatch.setitem(module_globals, "run", host_run)
     monkeypatch.setitem(module_globals, "restore_volume_owner", lambda: None)
-    monkeypatch.setitem(module_globals, "install_operator_helper", lambda deployed_sha: None)
+    monkeypatch.setitem(module_globals, "install_operator_helper", lambda deployed_sha, tip, fatal=True: None)
     monkeypatch.setitem(module_globals, "BACKUP_SCRIPT", "/bin/true")
     monkeypatch.setitem(module_globals, "STATE_DIR", str(tmp_path / "state"))
     return module, deployed["sha"], calls
@@ -655,7 +655,7 @@ def test_deploy_reports_the_validated_public_routes(monkeypatch, tmp_path, capsy
 def test_deploy_restarts_itself_when_the_installed_helper_changed(monkeypatch, tmp_path):
     module, sha, _ = _patched(monkeypatch, tmp_path)
     monkeypatch.delenv("DQ_OPS_HELPER_REEXEC", raising=False)
-    monkeypatch.setitem(module["main"].__globals__, "install_operator_helper", lambda deployed_sha: True)
+    monkeypatch.setitem(module["main"].__globals__, "install_operator_helper", lambda deployed_sha, tip, fatal=True: True)
     seen = {}
 
     def fake_execv(executable, argv):
@@ -675,7 +675,7 @@ def test_deploy_restarts_itself_when_the_installed_helper_changed(monkeypatch, t
 def test_deploy_does_not_restart_itself_when_the_helper_matches(monkeypatch, tmp_path):
     module, sha, _ = _patched(monkeypatch, tmp_path)
     monkeypatch.delenv("DQ_OPS_HELPER_REEXEC", raising=False)
-    monkeypatch.setitem(module["main"].__globals__, "install_operator_helper", lambda deployed_sha: False)
+    monkeypatch.setitem(module["main"].__globals__, "install_operator_helper", lambda deployed_sha, tip, fatal=True: False)
     monkeypatch.setattr(os, "execv", lambda *args: pytest.fail("deploy restarted with an unchanged helper"))
 
     with pytest.raises(SystemExit) as finished:
@@ -687,7 +687,7 @@ def test_deploy_does_not_restart_itself_when_the_helper_matches(monkeypatch, tmp
 def test_deploy_does_not_restart_itself_twice(monkeypatch, tmp_path):
     module, sha, _ = _patched(monkeypatch, tmp_path)
     monkeypatch.setenv("DQ_OPS_HELPER_REEXEC", "1")
-    monkeypatch.setitem(module["main"].__globals__, "install_operator_helper", lambda deployed_sha: True)
+    monkeypatch.setitem(module["main"].__globals__, "install_operator_helper", lambda deployed_sha, tip, fatal=True: True)
     monkeypatch.setattr(os, "execv", lambda *args: pytest.fail("deploy restarted twice"))
 
     with pytest.raises(SystemExit) as finished:
@@ -724,7 +724,7 @@ def test_rollback_does_not_switch_to_the_older_helper(monkeypatch, tmp_path):
     monkeypatch.setitem(
         module["main"].__globals__,
         "install_operator_helper",
-        lambda deployed_sha: installed.append(deployed_sha) or True,
+        lambda deployed_sha, tip, fatal=True: installed.append(deployed_sha) or True,
     )
     monkeypatch.setattr(os, "execv", lambda *args: pytest.fail("rollback switched helpers"))
     monkeypatch.setattr(sys, "argv", ["dq-ops.py", "rollback"])
@@ -756,6 +756,8 @@ def test_rollback_installs_the_helper_from_the_restored_release(monkeypatch, tmp
     helper_revisions = []
 
     def host_run(command, cwd=None, timeout=180):
+        if "ls-remote" in command:
+            return 0, restored_sha + "\trefs/heads/master\n", ""
         if "show" in command:
             revision, path = command[-1].split(":", 1)
             assert path == "deployment/gcp/dq-ops.py", command
@@ -800,8 +802,8 @@ def test_a_deploy_after_a_rollback_keeps_the_retained_helper(monkeypatch, tmp_pa
     install, target, _ = _install_with(monkeypatch, tmp_path, "# helper without a version\n")
     before = target.stat().st_mtime_ns
 
-    assert install("a" * 40) is False
-    assert install("b" * 40) is False
+    assert install("a" * 40, "f" * 40) is False
+    assert install("b" * 40, "f" * 40) is False
     assert target.read_text() == "# old helper\n"
     assert target.stat().st_mtime_ns == before
 
