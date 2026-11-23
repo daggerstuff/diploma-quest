@@ -644,6 +644,9 @@ class QuestViewModel(
                 openStudy(course, module, index)
                 dismissCompanionDialog()
             }
+        } else if (type == "evidence_review" || type == "funding") {
+            requestedTab = "Master"
+            dismissCompanionDialog()
         }
     }
 
