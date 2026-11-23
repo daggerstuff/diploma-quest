@@ -41,7 +41,10 @@ function stubProvider(answer) {
 test('companion debrief: only a focus session from today is celebrated', async t => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'dq-companion-debrief-'));
   // An empty completion forces the local fallback, which is what the mood assertions cover.
-  const provider = await stubProvider('');
+  let cheer = false;
+  const provider = await stubProvider(() => (cheer
+    ? 'Amazing work - you crushed it! Let us celebrate your win and go again!'
+    : ''));
   const port = await freePort();
   const child = spawn(process.execPath, ['server.mjs'], {
     cwd: ROOT,
@@ -118,6 +121,13 @@ test('companion debrief: only a focus session from today is celebrated', async t
   const stalePrompt = lastPrompt();
   assert.ok(!stalePrompt.includes(yesterday + '#1:classic'), 'a session from another day is not celebrated');
   assert.ok(!/finished focus session/i.test(stalePrompt), 'the stale row is treated as no session today');
+
+  // An upbeat reply is not a session: the mood rule follows the focus row, not the wording.
+  cheer = true;
+  const upbeat = await req('POST', 'companion', {action: 'debrief'}, 'player');
+  cheer = false;
+  assert.equal(upbeat.status, 200);
+  assert.notEqual(upbeat.body.mood, 'celebrate', 'an upbeat reply with no session today is not celebrated');
 
   // A session logged today is still celebrated.
   insertFocus('focus-today', today, new Date().toISOString());
