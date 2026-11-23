@@ -860,7 +860,7 @@ async function companionEllie(u,res,b={},req=null){
       answer=`Hi ${p?.name||'Tay'}! Ellie is by your side.${streakText}${targetText}`;
     }
   }
-  const mood=isDebrief&&latestFocus?'celebrate':determineEllieMood(answer);
+  const mood=isDebrief?(latestFocus?'celebrate':'guide'):determineEllieMood(answer);
   const payload={answer,reset:streamed&&!gooseAnswered,mood,student_context:context,quick_prompts:quickPrompts,recommended_action:recommendedAction,remaining,usage:{...usage,cap:STUDY_CAP}};
   if(wantsSse){
     res.write(`data: ${JSON.stringify({ done: true, ...payload })}\n\n`);

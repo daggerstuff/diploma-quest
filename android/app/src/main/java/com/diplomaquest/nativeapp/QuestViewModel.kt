@@ -660,6 +660,8 @@ class QuestViewModel(
         // A reply belongs to the account and server that asked for it. A server switch or sign
         // out during the request bumps the generation, and the late answer is dropped rather
         // than shown on the next player's Home screen.
+        val previousMessage = companionMessage
+        val previousMood = companionMood
         val generation = sessionGeneration
         viewModelScope.launch {
             try {
@@ -670,8 +672,6 @@ class QuestViewModel(
                     reqPayload.put("message", message.trim())
                 }
                 reqPayload.put("history", history)
-                val previousMessage = companionMessage
-                val previousMood = companionMood
                 companionMessage = ""
                 val reply =
                     api.streamAction("companion", reqPayload) { event ->
