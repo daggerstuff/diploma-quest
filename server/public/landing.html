@@ -1,8 +1,11 @@
 <!doctype html>
 <html lang="en"><head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#11162c"><meta name="description" content="Diploma Quest: a private study adventure, guided by Ellie.">
-<title>Diploma Quest | Begin Your Adventure</title><link rel="icon" type="image/png" sizes="32x32" href="/favicon.png"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><link rel="stylesheet" href="/style.css">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Diploma Quest">
+<meta name="application-name" content="Diploma Quest">
+<title>Diploma Quest | Begin Your Adventure</title><link rel="manifest" href="/manifest.webmanifest"><link rel="icon" type="image/png" sizes="32x32" href="/favicon.png"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><link rel="stylesheet" href="/style.css">
 </head><body>
 <main class="landing">
   <section class="landing-card" aria-labelledby="entry-title">
@@ -19,9 +22,9 @@
         <a id="badge-play" class="store-badge" href="/apk/diploma-quest-latest.apk" download="diploma-quest-latest.apk">
           <span class="badge-art" id="badge-art-play"></span><span class="badge-text"><span class="badge-kicker">Install the Android test build</span><span class="badge-name">Android APK</span></span>
         </a>
-        <span id="badge-ios" class="store-badge" aria-label="iOS app coming soon">
-          <span class="badge-art" id="badge-art-ios"></span><span class="badge-text"><span class="badge-kicker">iOS version</span><span class="badge-name">Coming soon</span></span>
-        </span>
+        <a id="badge-ios" class="store-badge" href="/?web=1" aria-label="Play on iOS: Add to Home Screen in Safari">
+          <span class="badge-art" id="badge-art-ios"></span><span class="badge-text"><span class="badge-kicker">Play on iPhone / iPad</span><span class="badge-name">Add to Home Screen</span></span>
+        </a>
       </div>
       <div class="landing-web">
         <span class="landing-web-label">PLAY IN YOUR BROWSER</span>
@@ -33,4 +36,3 @@
 </main>
 <script type="module" src="/landing.js"></script>
 </body></html>
-

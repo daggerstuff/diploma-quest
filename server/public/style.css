@@ -27,7 +27,7 @@
 }
 
 *{box-sizing:border-box;margin:0;padding:0}
-body{margin:0;min-height:100vh}
+body{margin:0;min-height:100vh;min-height:100dvh;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);padding-left:env(safe-area-inset-left,0px);padding-right:env(safe-area-inset-right,0px)}
 button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer}
 button:disabled{cursor:not-allowed;opacity:.42}
@@ -224,7 +224,7 @@ a{color:var(--sky)}
 
 /* ── toast (bottom speech box) ── */
 .toast{
-  position:fixed;bottom:24px;right:24px;z-index:20;
+  position:fixed;bottom:max(24px,env(safe-area-inset-bottom,0px));right:max(24px,env(safe-area-inset-right,0px));z-index:20;
   font-family:var(--font-pixel);font-size:8px;line-height:1.6;
   background:var(--ink-2);color:var(--cream);border:3px solid var(--gold);
   outline:3px solid var(--ink-4);outline-offset:2px;
@@ -234,7 +234,7 @@ a{color:var(--sky)}
 @keyframes toast-in{from{transform:translateY(12px);opacity:0}to{transform:none;opacity:1}}
 
 /* ── modal (full RPG dialog) ── */
-.overlay{position:fixed;inset:0;background:#0d0f1fd9;display:grid;place-items:center;z-index:30;padding:20px}
+.overlay{position:fixed;inset:0;background:#0d0f1fd9;display:grid;place-items:center;z-index:30;padding:max(20px,env(safe-area-inset-top,0px)) max(20px,env(safe-area-inset-right,0px)) max(20px,env(safe-area-inset-bottom,0px)) max(20px,env(safe-area-inset-left,0px))}
 .modal{
   background:var(--ink-2);border:3px solid var(--cream);outline:3px solid var(--ink-4);
   outline-offset:3px;padding:26px;max-width:620px;width:100%;max-height:88vh;overflow:auto;
@@ -454,7 +454,7 @@ body{background-color:var(--ink);background-image:repeating-linear-gradient(0deg
 .quest-explore p{color:var(--slate);line-height:1.55}
 
 /* Ellie walks onto the current page. The tour can be skipped or replayed. */
-.ellie-tour-backdrop{position:fixed;z-index:100;inset:0;background:#0b1025c9;display:grid;place-items:center;padding:20px;overflow:auto}
+.ellie-tour-backdrop{position:fixed;z-index:100;inset:0;background:#0b1025c9;display:grid;place-items:center;padding:max(20px,env(safe-area-inset-top,0px)) max(20px,env(safe-area-inset-right,0px)) max(20px,env(safe-area-inset-bottom,0px)) max(20px,env(safe-area-inset-left,0px));overflow:auto}
 .ellie-tour{width:min(790px,100%);background:#241d41;border:4px solid var(--gold);outline:4px solid #090c21;box-shadow:0 24px 80px #000b;display:grid;grid-template-columns:minmax(165px,37%) minmax(0,1fr);min-height:420px;position:relative}
 .tour-scene{background:radial-gradient(circle at 50% 40%,#7651a1 0,#392654 55%,#1c203c 100%);display:grid;place-items:center;padding:16px;position:relative;overflow:hidden;border-right:3px solid var(--gold-deep)}
 .tour-scene::before,.tour-scene::after{content:'✦';position:absolute;color:var(--gold);font-size:40px;top:10%;left:15%}
@@ -1266,7 +1266,7 @@ body{background:#131127;image-rendering:auto}
 
 
 /* Date-gated special event. Artwork is shared with Ellie's achievement state. */
-.dq-birthday-backdrop{position:fixed;inset:0;z-index:2000;display:grid;place-items:center;padding:20px;background:#0b071ce8;overflow:auto;backdrop-filter:blur(8px)}
+.dq-birthday-backdrop{position:fixed;inset:0;z-index:2000;display:grid;place-items:center;padding:max(20px,env(safe-area-inset-top,0px)) max(20px,env(safe-area-inset-right,0px)) max(20px,env(safe-area-inset-bottom,0px)) max(20px,env(safe-area-inset-left,0px));background:#0b071ce8;overflow:auto;backdrop-filter:blur(8px)}
 .dq-birthday{width:min(100%,560px);max-height:calc(100dvh - 40px);overflow:auto;text-align:center;padding:clamp(20px,5vw,40px);border:2px solid #ffd46c;border-radius:24px;color:#f7e9d7;background:radial-gradient(ellipse at top,#61418a,#211535 70%);box-shadow:0 0 60px #9c71ce55;animation:dq-birthday-arrive .6s ease-out}
 .dq-birthday h1{color:#ffe7a0;font:700 clamp(24px,6vw,36px)/1.2 Georgia,serif;margin:12px 0}
 .dq-birthday p{line-height:1.6}
