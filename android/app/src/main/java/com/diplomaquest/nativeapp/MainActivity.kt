@@ -124,12 +124,6 @@ class MainActivity : ComponentActivity() {
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
     var tab by rememberSaveable { mutableStateOf("Home") }
-    LaunchedEffect(vm.pendingTab) {
-        vm.pendingTab?.let {
-            tab = it
-            vm.consumeTabRequest()
-        }
-    }
     var showServerSettings by remember { mutableStateOf(false) }
     // Server settings is a layer over the main app: system back closes it instead of leaving the program.
     BackHandler(enabled = showServerSettings) { showServerSettings = false }
@@ -173,6 +167,13 @@ class MainActivity : ComponentActivity() {
             Login(vm)
         } else {
             val tabs = if (vm.master) listOf("Home", "Worlds", "Rewards", "Records", "Master") else listOf("Home", "Worlds", "Quests", "Arcade", "Rewards", "Records")
+            // Home can launch the focus timer from Ellie's recommendation; the shell follows that
+            // request once so the running timer is on screen instead of on a tab nobody opened.
+            val requestedTab = vm.requestedTab
+            LaunchedEffect(requestedTab) {
+                if (requestedTab != null && requestedTab in tabs) tab = requestedTab
+                vm.consumeRequestedTab()
+            }
             // Phones keep the bottom bar; wide screens (tablet, foldable, landscape) get a rail so the
             // content column is not squeezed under a full-width bar.
             BoxWithConstraints(Modifier.weight(1f)) {
@@ -341,6 +342,11 @@ class MainActivity : ComponentActivity() {
     }
     if (vm.companionDialogOpen) {
         EllieCompanionDialog(vm = vm, onDismiss = vm::dismissCompanionDialog)
+    }
+    // The lesson dialog belongs to the shell, not to one screen: Ellie recommends a lesson while
+    // Home is visible, so hosting it inside Worlds meant the recommendation set state nobody drew.
+    if (vm.studyModule != null) {
+        EllieStudyDialog(vm)
     }
 }
 

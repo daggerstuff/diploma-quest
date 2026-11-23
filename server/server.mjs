@@ -76,6 +76,7 @@ started TEXT NOT NULL,
 ends_at TEXT NOT NULL,
 course_id TEXT NOT NULL DEFAULT '');`);
 db.exec(`CREATE TABLE IF NOT EXISTS study_questions(player_id TEXT NOT NULL REFERENCES users(id),day TEXT NOT NULL,count INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(player_id,day));
+CREATE TABLE IF NOT EXISTS study_checkins(player_id TEXT NOT NULL REFERENCES users(id),day TEXT NOT NULL,count INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(player_id,day));
 CREATE TABLE IF NOT EXISTS study_streaks(player_id TEXT PRIMARY KEY REFERENCES players(id),current INTEGER NOT NULL DEFAULT 0,best INTEGER NOT NULL DEFAULT 0,last_date TEXT NOT NULL DEFAULT '');
 CREATE TABLE IF NOT EXISTS study_quizzes(id TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id),course_id TEXT NOT NULL,module_index INTEGER NOT NULL,payload TEXT NOT NULL,claimed INTEGER NOT NULL DEFAULT 0,created TEXT NOT NULL,score INTEGER,scored TEXT);
 CREATE TABLE IF NOT EXISTS study_notes(id TEXT PRIMARY KEY,player_id TEXT NOT NULL REFERENCES players(id),course_id TEXT NOT NULL,module_name TEXT NOT NULL,prompt TEXT NOT NULL,response TEXT NOT NULL,mode TEXT NOT NULL,created TEXT NOT NULL);`);
@@ -156,6 +157,9 @@ function birthdayFor(user) {
 }
 const curriculum=JSON.parse(fs.readFileSync(path.join(ROOT,'curriculum.json'),'utf8'));
 const courseMap=new Map(curriculum.map(c=>[c.id,c]));
+// Every module the curriculum ships, whether or not the learner has touched it yet: a summary
+// denominator of "touched" reads as "0 modules" to a new player and understates the plan.
+const CURRICULUM_MODULES=curriculum.reduce((sum,c)=>sum+(c.modules?.length||0),0);
 const rewards=[{id:'treat',name:'Little Treat',coins:10},{id:'shopping',name:'Shopping Credit',coins:20},{id:'food',name:'Food or Fun',coins:40},{id:'special',name:'Something Special',coins:60},{id:'saving',name:'Big Reward',coins:200}];
 const milestones=[{id:'first',name:'First course completed',courses:1,cents:750},{id:'second',name:'Second course completed',courses:2,cents:1000},{id:'third',name:'Third course completed',courses:3,cents:2000},...[6,9,12,15,18,21,24,27].map(n=>({id:'courses-'+n,name:n+' courses completed',courses:n,cents:2000})),{id:'half',name:'Halfway to diploma',credits:12,cents:3000}];
 const now=()=>new Date().toISOString();
@@ -305,7 +309,7 @@ function reviewQueue(pid,states=moduleStates(pid)){
 const queue=[];
 for(const [key,state] of Object.entries(states)){if(state.state==='mastered'||state.daysSince==null||state.daysSince<REVIEW_AFTER_DAYS)continue;const [courseId,indexText]=key.split('::'),course=courseMap.get(courseId),module=course?.modules[Number(indexText)];if(!module)continue;queue.push({course_id:courseId,index:Number(indexText),name:module.name,course_name:course.name,learn:module.learn,mastery:module.mastery,last_practiced:state.lastPracticed,days_since:state.daysSince})}
 return queue.sort((a,b)=>b.days_since-a.days_since)}
-function moduleSummary(states){const counts={practiced:0,reviewed:0,mastered:0};for(const state of Object.values(states))counts[state.state]=(counts[state.state]||0)+1;return {...counts,total:Object.keys(states).length}}
+function moduleSummary(states){const counts={practiced:0,reviewed:0,mastered:0};for(const state of Object.values(states))counts[state.state]=(counts[state.state]||0)+1;return {...counts,total:CURRICULUM_MODULES}}
 // The ledger carries one kind per row, so the funded study wallet and the arcade play wallet are
 // two sums over the same table. `coins` stays the display total for older clients.
 // A legacy redemption could leave the study wallet negative; the migration above froze that hole
@@ -537,24 +541,45 @@ function verifiedSchoolSnapshot(playerId) {
   return formatSnapshot(row);
 }
 function summarize(user){return {...summarizeBase(user),week:weekId(),today:localDate()}}
-function summarizeBase(user){const p=getPlayer(user);if(!p)return {user:{role:user.role,username:user.username},birthday:birthdayFor(user),onboardingComplete:!!one('SELECT 1 FROM onboarding WHERE user_id=?',user.id),player:null,curriculum,rewards,milestones,modules:{},moduleSummary:{practiced:0,reviewed:0,mastered:0,total:0},reviewQueue:[],studyNotes:[],dailyQuest:null};const a=account(p.id),modules=moduleStates(p.id);const claimed=schoolSnapshot(p.id),verified=verifiedSchoolSnapshot(p.id);return {user:{role:user.role,username:user.username},birthday:birthdayFor(user),onboardingComplete:!!one('SELECT 1 FROM onboarding WHERE user_id=?',user.id),player:{id:p.id,name:p.name,avatar:p.avatar,...a},schoolSnapshot:claimed,verifiedSnapshot:verified,verifiedSchoolSnapshot:verified,claimedProgress:claimed?.summary||null,verifiedProgress:verified?.summary||null,streak:streakView(p.id),curriculum,rewards,milestones,activities:all("SELECT kind,ref,xp,coins,week,created FROM activity WHERE player_id=? AND kind!='casino' ORDER BY created DESC LIMIT 300",p.id),evidence:all('SELECT id,course_id,status,grade,source,filename,state,reviewer,reviewed_at,created FROM evidence WHERE player_id=? ORDER BY created DESC LIMIT 100',p.id),claims:all('SELECT claims.*,birthday_wishes.wish AS birthday_wish FROM claims LEFT JOIN birthday_wishes ON birthday_wishes.claim_id=claims.id WHERE claims.player_id=? ORDER BY claims.created DESC LIMIT 100',p.id),funds:all('SELECT week,amount_cents FROM weekly_funds WHERE player_id=? ORDER BY week DESC LIMIT 52',p.id),ledger:all('SELECT kind,coins,amount_cents,detail,created FROM ledger WHERE player_id=? ORDER BY created DESC LIMIT 100',p.id),casino:casinoView(p.id),highRoller:highRollerView(p.id),dailyQuest:dailyQuestView(p.id),modules,moduleSummary:moduleSummary(modules),reviewQueue:reviewQueue(p.id,modules).slice(0,20),studyNotes:all('SELECT id,course_id,module_name,prompt,response,mode,created FROM study_notes WHERE player_id=? ORDER BY created DESC LIMIT 50',p.id)} }
+function summarizeBase(user){const p=getPlayer(user);if(!p)return {user:{role:user.role,username:user.username},birthday:birthdayFor(user),onboardingComplete:!!one('SELECT 1 FROM onboarding WHERE user_id=?',user.id),player:null,curriculum,rewards,milestones,modules:{},moduleSummary:{practiced:0,reviewed:0,mastered:0,total:CURRICULUM_MODULES},reviewQueue:[],studyNotes:[],dailyQuest:null};const a=account(p.id),modules=moduleStates(p.id);const claimed=schoolSnapshot(p.id),verified=verifiedSchoolSnapshot(p.id);return {user:{role:user.role,username:user.username},birthday:birthdayFor(user),onboardingComplete:!!one('SELECT 1 FROM onboarding WHERE user_id=?',user.id),player:{id:p.id,name:p.name,avatar:p.avatar,...a},schoolSnapshot:claimed,verifiedSnapshot:verified,verifiedSchoolSnapshot:verified,claimedProgress:claimed?.summary||null,verifiedProgress:verified?.summary||null,streak:streakView(p.id),curriculum,rewards,milestones,activities:all("SELECT kind,ref,xp,coins,week,created FROM activity WHERE player_id=? AND kind!='casino' ORDER BY created DESC LIMIT 300",p.id),evidence:all('SELECT id,course_id,status,grade,source,filename,state,reviewer,reviewed_at,created FROM evidence WHERE player_id=? ORDER BY created DESC LIMIT 100',p.id),claims:all('SELECT claims.*,birthday_wishes.wish AS birthday_wish FROM claims LEFT JOIN birthday_wishes ON birthday_wishes.claim_id=claims.id WHERE claims.player_id=? ORDER BY claims.created DESC LIMIT 100',p.id),funds:all('SELECT week,amount_cents FROM weekly_funds WHERE player_id=? ORDER BY week DESC LIMIT 52',p.id),ledger:all('SELECT kind,coins,amount_cents,detail,created FROM ledger WHERE player_id=? ORDER BY created DESC LIMIT 100',p.id),casino:casinoView(p.id),highRoller:highRollerView(p.id),dailyQuest:dailyQuestView(p.id),modules,moduleSummary:moduleSummary(modules),reviewQueue:reviewQueue(p.id,modules).slice(0,20),studyNotes:all('SELECT id,course_id,module_name,prompt,response,mode,created FROM study_notes WHERE player_id=? ORDER BY created DESC LIMIT 50',p.id)} }
 const STUDY_KEY=process.env.STUDY_API_KEY||process.env.CLOUDFLARE_AI_API_KEY||process.env.GEMINI_API_KEY||process.env.GOOGLE_API_KEY||'';
 const STUDY_URL=process.env.STUDY_API_URL||'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions';
 const STUDY_MODEL=process.env.STUDY_MODEL||'gemini-2.5-flash';
 const STUDY_CAP=Number(process.env.STUDY_DAILY_CAP||20);
 const STUDY_SYSTEM='You are Ellie, the pixel-elephant study guide in Diploma Quest, helping a high-school student work through their U.S. Career Institute coursework. Answer in at most 180 words: plain language, one concrete example, and end with one small next step they can take today. Never invent school policy, grades or credit decisions, and never claim that practice in this app counts as official credit - real credit requires a Game Master reviewing their actual school evidence. Do not ask for or repeat personal information.';
-async function ellieComplete(u,messages,{counted=true}={}){
+// Ambient check-ins and player questions draw on the same provider budget but keep separate
+// ledgers: a greeting must not consume the question allowance, and the "Ask Ellie one
+// question" daily quest must only advance for a question the player actually asked.
+const ELLIE_BUCKETS={question:'study_questions',checkin:'study_checkins'};
+function ellieUsage(u,day){
+  return {
+    questions:one('SELECT count FROM study_questions WHERE player_id=? AND day=?',u.id,day)?.count||0,
+    checkins:one('SELECT count FROM study_checkins WHERE player_id=? AND day=?',u.id,day)?.count||0
+  };
+}
+// Every funded answer - the hosted provider or a local Goose agent - is charged through this
+// one function, so the two dispatch paths cannot drift or bill the same turn twice.
+function ellieCharge(u,bucket,usage=ellieUsage(u,localDate())){
+  const table=ELLIE_BUCKETS[bucket]||ELLIE_BUCKETS.question;
+  run(`INSERT INTO ${table}(player_id,day,count) VALUES(?,?,1) ON CONFLICT(player_id,day) DO UPDATE SET count=count+1`,u.id,localDate());
+  const nextUsage={questions:usage.questions+(table===ELLIE_BUCKETS.question?1:0),checkins:usage.checkins+(table===ELLIE_BUCKETS.checkin?1:0)};
+  return {usage:nextUsage,remaining:Math.max(0,STUDY_CAP-nextUsage.questions-nextUsage.checkins)};
+}
+async function ellieComplete(u,messages,bucket='question',timeoutMs=25000){
   if(!STUDY_KEY)throw err(503,'Ellie needs a study key on the server');
   const day=localDate();
-  const used=one('SELECT count FROM study_questions WHERE player_id=? AND day=?',u.id,day)?.count||0;
+  const usage=ellieUsage(u,day);
+  const used=usage.questions+usage.checkins;
   if(used>=STUDY_CAP)throw err(429,'Ellie has answered a lot today. Ask again tomorrow.');
-  const reply=await fetch(STUDY_URL,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+STUDY_KEY},body:JSON.stringify({model:STUDY_MODEL,messages,max_tokens:900,temperature:0.5}),signal:AbortSignal.timeout(25000)});
+  // The caller's remaining budget, never longer than the provider's own ceiling.
+  const timeout=Math.min(25000,Math.max(2000,Number(timeoutMs)||25000));
+  const reply=await fetch(STUDY_URL,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+STUDY_KEY},body:JSON.stringify({model:STUDY_MODEL,messages,max_tokens:900,temperature:0.5}),signal:AbortSignal.timeout(timeout)});
   if(!reply.ok)throw err(502,'Ellie could not answer right now');
   const data=await reply.json();
   const answer=String(data.choices?.[0]?.message?.content||'').trim();
   if(!answer)throw err(502,'Ellie could not answer right now');
-  if(counted)run('INSERT INTO study_questions(player_id,day,count) VALUES(?,?,1) ON CONFLICT(player_id,day) DO UPDATE SET count=count+1',u.id,day);
-  return {answer,remaining:Math.max(0,STUDY_CAP-used-(counted?1:0))};
+  const charge=ellieCharge(u,bucket,usage);
+  return {answer,remaining:charge.remaining,usage:{...charge.usage,cap:STUDY_CAP}};
 }
 function studyContext(b){return [b.course&&`Course: ${String(b.course).slice(0,80)}`,b.module&&`Module: ${String(b.module).slice(0,120)}`,b.learn&&`Lesson focus: ${String(b.learn).slice(0,400)}`,b.mastery&&`Mastery goal: ${String(b.mastery).slice(0,200)}`].filter(Boolean).join('\n')}
 function studyLesson(b){const course=courseMap.get(String(b.course_id||''));if(!course||!Number.isInteger(b.index)||b.index<0||b.index>=course.modules.length)throw err(400,'Invalid module');return {course,module:course.modules[b.index]}}
@@ -598,6 +623,9 @@ function companionStudentContext(u){
   const dq=dailyQuestView(p.id);
   const mStates=moduleStates(p.id);
   const mSum=moduleSummary(mStates);
+  // A learner who has touched one module is still on a curriculum of every module, so the
+  // denominator comes from the curriculum itself rather than from the touched subset.
+  const curriculumModules=CURRICULUM_MODULES;
   const target=nextStudyTarget(p.id,mStates);
   const verifiedList=(a.verified||[]).slice(0,10).join(', ');
   const today=localDate();
@@ -608,7 +636,7 @@ function companionStudentContext(u){
     `Credits: ${a.credits||0}/24 (${(a.verified||[]).length} courses verified${verifiedList?': '+verifiedList:''})`,
     streak?`Study Streak: ${streak.current} day${streak.current===1?'':'s'}${streak.studiedToday?' (Studied today!)':(streak.streakAtRisk?' (Streak at risk!)':'')}`:null,
     focusToday?`Focus Sessions Today: ${focusToday}`:null,
-    `Curriculum: ${mSum.mastered} mastered, ${mSum.practiced} practiced of ${mSum.total} companion modules`,
+    `Curriculum: ${mSum.mastered} mastered, ${mSum.reviewed} reviewed, ${mSum.practiced} practiced of ${curriculumModules} companion modules`,
     target?`Next Study Target: ${target.course_id} ${target.course_name} — Module ${target.index+1}: "${target.name}" (${target.reason})`:null,
     dq?`Today's Quest: "${dq.label}" (${dq.progress}/${dq.target}${dq.claimed?' - Completed!':''})`:null,
     a.studyCoins?`Vault Coins: ${a.studyCoins} study coins`:null
@@ -627,7 +655,7 @@ function generateRecommendedAction(target){
   if(target){
     return {type:'module',course_id:target.course_id,index:target.index,title:target.name,course_name:target.course_name,action_label:target.type==='review'?'Review Lesson':'Start Module'};
   }
-  return {type:'focus',preset:'POMODORO_25',title:'Focus 25m',action_label:'Start Timer'};
+  return {type:'focus',preset:'classic',title:'Focus 25m',action_label:'Start Timer'};
 }
 const COMPANION_SYSTEM='You are Ellie, the pixel-elephant mascot and encouraging study companion in Diploma Quest. You guide Tay on her journey to earn her high school diploma. Speak in a warm, encouraging, retro RPG companion voice (2-4 sentences, max 100 words). Incorporate her actual quest progress, streak, or current level naturally. Never invent school grades or official credit decisions (official credit requires Game Master review of school evidence). Never ask for or repeat personal secrets.';
 function determineEllieMood(text){
@@ -651,30 +679,54 @@ async function companionEllie(u,res,b={}){
   const history=Array.isArray(b.history)?b.history.slice(-8).map(h=>({role:h?.role==='assistant'?'assistant':'user',content:String(h?.content||'').slice(0,1200)})).filter(h=>h.content):[];
   const defaultPrompt='Give Tay a warm, encouraging check-in greeting based on her current quest stats and suggest one small, positive action for today.';
   const userPrompt=message||defaultPrompt;
+  // One deadline covers the whole turn: the app gives up at 30 s, so the local agent and the
+  // hosted provider share what is left instead of each spending a full timeout.
+  const budgetMs=Math.min(25000,Math.max(5000,Number(process.env.COMPANION_BUDGET_MS)||22000));
+  const deadline=Date.now()+budgetMs;
+  const budgetLeft=()=>Math.max(0,deadline-Date.now()-500);
+  // A check-in is a greeting the app asks for on its own; only a player-typed message
+  // counts as a question for the daily quest and the question ledger.
+  const bucket=message?'question':'checkin';
+  let usage=ellieUsage(u,localDate());
+  let remaining=Math.max(0,STUDY_CAP-usage.questions-usage.checkins);
   let answer='';
-  let remaining=20;
-  if(process.env.USE_GOOSE_ACP==='1'){
+  if(remaining===0){
+    // The allowance is spent, so nothing is dispatched. A typed question is told so; the
+    // greeting the app asks for on its own still falls through to the local greeting.
+    if(message)throw err(429,'Ellie has answered a lot today. Ask again tomorrow.');
+  }else if(process.env.USE_GOOSE_ACP==='1'){
     try{
       const {GooseAcpClient}=await import('./companion-acp.mjs');
-      const acp=new GooseAcpClient({timeoutMs:15000});
+      const acp=new GooseAcpClient({timeoutMs:Math.max(1000,Math.min(15000,budgetLeft()))});
       const acpRes=await acp.prompt({prompt:userPrompt,systemPrompt:COMPANION_SYSTEM,context,history});
-      if(acpRes?.answer)answer=acpRes.answer;
+      if(acpRes?.answer){
+        answer=acpRes.answer;
+        // A local agent still spends the day's allowance; the ledger is shared, and it is
+        // charged once here so the provider fallback below cannot bill the same turn again.
+        const charge=ellieCharge(u,bucket,usage);
+        usage=charge.usage;
+        remaining=charge.remaining;
+      }
     }catch(e){
       console.warn('Goose ACP dispatch fallback:',e.message);
     }
   }
-  if(!answer&&STUDY_KEY){
+  if(!answer&&remaining>0&&STUDY_KEY&&budgetLeft()>2000){
     const messages=[
       {role:'system',content:COMPANION_SYSTEM+'\n\n[Student Quest Status]\n'+context},
       ...history,
       {role:'user',content:userPrompt}
     ];
     try{
-      const resData=await ellieComplete(u,messages,{counted:!!message});
+      const resData=await ellieComplete(u,messages,bucket,budgetLeft());
       answer=resData.answer;
       remaining=resData.remaining;
+      usage=resData.usage;
     }catch(e){
-      if(e.status===429&&message)throw e;
+      if(e.status===429){
+        remaining=0;
+        if(message)throw e;
+      }
     }
   }
   if(!answer){
@@ -683,7 +735,7 @@ async function companionEllie(u,res,b={}){
     answer=`Hi ${p?.name||'Tay'}! Ellie is by your side.${streakText}${targetText}`;
   }
   const mood=determineEllieMood(answer);
-  return json(res,200,{answer,mood,student_context:context,quick_prompts:quickPrompts,recommended_action:recommendedAction,remaining});
+  return json(res,200,{answer,mood,student_context:context,quick_prompts:quickPrompts,recommended_action:recommendedAction,remaining,usage:{...usage,cap:STUDY_CAP}});
 }
 function requireUser(req,user){const u=user||auth(req);if(!u)throw err(401,'Sign in required');return u}
 function requireMaster(u){if(u.role!=='master')throw err(403,'Game Master access required')}

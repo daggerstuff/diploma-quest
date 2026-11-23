@@ -5,11 +5,10 @@
  * Implements protocol version 1, session lifecycle, streaming chunk aggregation,
  * and graceful fallback.
  *
- * TRUST BOUNDARY: player-controlled prompts are forwarded to a local Goose
- * agent that keeps its own filesystem and tool access. Only enable
- * USE_GOOSE_ACP=1 when Goose is configured as a trusted, least-privilege
- * companion (no production secrets in its environment or reachable files).
- * The child env below is an allowlist so API keys never reach the agent.
+ * The bridge is a child of the API process, so it runs Goose with a scrubbed
+ * environment and refuses every permission request the agent raises: an
+ * ambient check-in must never be able to read the study key, the session
+ * secret, or the student's evidence directory on its own initiative.
  */
 
 import { spawn } from 'node:child_process';
@@ -18,22 +17,21 @@ import readline from 'node:readline';
 const GOOSE_BIN = process.env.GOOSE_PATH || '/home/chad/.local/bin/goose';
 const DEFAULT_TIMEOUT_MS = 25000;
 
-// Env vars Goose legitimately needs; everything else (API keys, tokens,
-// DQ_* settings) stays out of the agent's process environment.
-const GOOSE_ENV_ALLOWLIST = [
-  'PATH', 'HOME', 'SHELL', 'USER', 'LOGNAME', 'HOSTNAME',
-  'LANG', 'LANGUAGE', 'LC_ALL', 'LC_CTYPE', 'TZ',
-  'TMPDIR', 'TEMP', 'TMP', 'TERM', 'COLORTERM',
-  'XDG_CONFIG_HOME', 'XDG_DATA_HOME', 'XDG_CACHE_HOME', 'XDG_RUNTIME_DIR', 'XDG_STATE_HOME'
-];
+// Variables the agent needs to run at all. Everything else in the API's
+// environment (STUDY_API_KEY, DQ_SESSION_SECRET, provider tokens, database
+// paths) stays behind, so a tool call cannot lift a credential out of the
+// child process.
+const CHILD_ENV_KEYS = ['PATH', 'HOME', 'LANG', 'LC_ALL', 'TMPDIR', 'TEMP', 'TMP', 'SHELL', 'USER', 'TERM'];
 
-function gooseEnv() {
+export function gooseEnv(source = process.env) {
   const env = {};
-  for (const key of GOOSE_ENV_ALLOWLIST) {
-    if (process.env[key] !== undefined) env[key] = process.env[key];
+  for (const key of CHILD_ENV_KEYS) {
+    if (typeof source[key] === 'string') env[key] = source[key];
   }
-  for (const key of Object.keys(process.env)) {
-    if (key.startsWith('XDG_') && env[key] === undefined) env[key] = process.env[key];
+  for (const [key, value] of Object.entries(source)) {
+    // Goose's own configuration is safe to pass through; anything else that
+    // looks like a secret is not.
+    if (key.startsWith('GOOSE_') && typeof value === 'string') env[key] = value;
   }
   return env;
 }
@@ -43,6 +41,7 @@ export class GooseAcpClient {
     this.bin = options.bin || GOOSE_BIN;
     this.cwd = options.cwd || process.cwd();
     this.timeoutMs = options.timeoutMs || DEFAULT_TIMEOUT_MS;
+    this.env = options.env || gooseEnv();
   }
 
   /**
@@ -58,66 +57,92 @@ export class GooseAcpClient {
     return new Promise((resolve, reject) => {
       let proc;
       let timer;
-      try {
-        proc = spawn(this.bin, ['acp'], {
-          cwd: this.cwd,
-          stdio: ['pipe', 'pipe', 'pipe'],
-          env: gooseEnv()
-        });
-      } catch (err) {
-        return reject(new Error(`Failed to spawn Goose ACP: ${err.message}`));
-      }
-
-      const rl = readline.createInterface({ input: proc.stdout });
-      let nextId = 1;
+      let settled = false;
       let sessionId = null;
+      let nextId = 1;
       let agentText = '';
       const toolCalls = [];
       let finalUsage = null;
       let stopReason = 'end_turn';
+      let promptAnswered = false;
 
       const cleanup = () => {
         if (timer) clearTimeout(timer);
-        try { proc.kill(); } catch {}
+        timer = null;
+        try { proc?.kill(); } catch {}
       };
 
-      timer = setTimeout(() => {
+      // Every terminal path goes through here. The first outcome wins, so a
+      // late exit after a timeout (or a second error event) cannot reject a
+      // promise that already resolved, and cannot double-resolve either.
+      const settle = (fn, value) => {
+        if (settled) return;
+        settled = true;
         cleanup();
-        reject(new Error(`Goose ACP timed out after ${this.timeoutMs}ms`));
+        fn(value);
+      };
+      const fail = (error) => settle(reject, error instanceof Error ? error : new Error(String(error)));
+
+      try {
+        proc = spawn(this.bin, ['acp'], {
+          cwd: this.cwd,
+          stdio: ['pipe', 'pipe', 'pipe'],
+          env: this.env
+        });
+      } catch (err) {
+        return fail(new Error(`Failed to spawn Goose ACP: ${err.message}`));
+      }
+
+      timer = setTimeout(() => {
+        fail(new Error(`Goose ACP timed out after ${this.timeoutMs}ms`));
       }, this.timeoutMs);
+
+      // A child that dies early closes its pipes. Writing to a closed stdin
+      // emits EPIPE asynchronously on the stream, which the try/catch around
+      // write() never sees, so each stream gets its own error listener.
+      proc.stdin?.on('error', (err) => {
+        if (agentText.trim()) return;
+        fail(new Error(`Goose ACP stdin failed: ${err.message}`));
+      });
+      proc.stdout?.on('error', (err) => fail(new Error(`Goose ACP stdout failed: ${err.message}`)));
+      proc.stderr?.on('error', (err) => fail(new Error(`Goose ACP stderr failed: ${err.message}`)));
+      proc.stderr?.on('data', () => {});
+
+      const rl = readline.createInterface({ input: proc.stdout });
 
       const send = (msg) => {
         try {
           proc.stdin.write(JSON.stringify(msg) + '\n');
         } catch (e) {
-          cleanup();
-          reject(e);
+          fail(e);
         }
       };
 
-      proc.on('error', (err) => {
-        cleanup();
-        reject(err);
-      });
+      proc.on('error', (err) => fail(err));
 
-      // A child that exits mid-handshake closes stdin; without a listener the
-      // resulting EPIPE is an uncaught stream error and takes the API down.
-      proc.stdin.on('error', (err) => {
-        cleanup();
-        reject(err);
-      });
-
-      proc.on('exit', (code) => {
-        if (agentText.trim()) {
-          resolve({
+      proc.on('exit', (code, signal) => {
+        if (promptAnswered) {
+          settle(resolve, {
             answer: agentText.trim(),
             toolCalls,
             usage: finalUsage,
             stopReason
           });
-        } else {
-          reject(new Error(`Goose ACP exited with code ${code} before answering`));
+          return;
         }
+        if (agentText.trim()) {
+          fail(
+            new Error(
+              `Goose ACP exited before the prompt response completed${signal ? ` (${signal})` : ''}`
+            )
+          );
+          return;
+        }
+        fail(
+          code === 0 || code === null
+            ? new Error(`Goose ACP exited without an answer${signal ? ` (${signal})` : ''}`)
+            : new Error(`Goose ACP exited with code ${code}`)
+        );
       });
 
       // Prepare prompt content with injected system persona and student context
@@ -128,15 +153,38 @@ export class GooseAcpClient {
         `[USER REQUEST]\n${prompt}`
       ].filter(Boolean).join('\n\n');
 
+      // The agent asks the client for permission before it touches tools,
+      // files or terminals. Ellie only needs to talk, so every request is
+      // answered with a reject option when the agent offers one.
+      const denyPermission = (id, options) => {
+        const rejectOption = (Array.isArray(options) ? options : []).find(
+          option => typeof option?.kind === 'string' && option.kind.startsWith('reject')
+        );
+        send({
+          jsonrpc: '2.0',
+          id,
+          result: rejectOption
+            ? { outcome: { outcome: 'selected', optionId: rejectOption.optionId } }
+            : { outcome: { outcome: 'cancelled' } }
+        });
+      };
+
+      const refuseClientMethod = (id, method) => {
+        send({
+          jsonrpc: '2.0',
+          id,
+          error: { code: -32601, message: `Diploma Quest denies client method ${method}` }
+        });
+      };
+
       rl.on('line', (line) => {
         try {
           const data = JSON.parse(line);
 
           // Handle response to initialize (id: 1)
-          if (data.id === 1) {
+          if (data.id === 1 && !data.method) {
             if (data.error) {
-              cleanup();
-              return reject(new Error(`ACP initialize failed: ${JSON.stringify(data.error)}`));
+              return fail(new Error(`ACP initialize failed: ${JSON.stringify(data.error)}`));
             }
             // Send session/new
             nextId = 2;
@@ -151,10 +199,9 @@ export class GooseAcpClient {
             });
           }
           // Handle response to session/new (id: 2)
-          else if (data.id === 2) {
+          else if (data.id === 2 && !data.method) {
             if (data.error) {
-              cleanup();
-              return reject(new Error(`ACP session/new failed: ${JSON.stringify(data.error)}`));
+              return fail(new Error(`ACP session/new failed: ${JSON.stringify(data.error)}`));
             }
             sessionId = data.result?.sessionId || data.result?.id;
             nextId = 3;
@@ -173,6 +220,14 @@ export class GooseAcpClient {
               }
             });
           }
+          // The agent asking the client for permission or a filesystem/terminal
+          // service. Answer, never grant.
+          else if (data.method === 'session/request_permission') {
+            denyPermission(data.id, data.params?.options);
+          }
+          else if (typeof data.method === 'string' && /^(fs|terminal)\//.test(data.method)) {
+            refuseClientMethod(data.id, data.method);
+          }
           // Handle streaming updates
           else if (data.method === 'session/update') {
             const update = data.params?.update;
@@ -183,11 +238,11 @@ export class GooseAcpClient {
             }
           }
           // Handle final response to session/prompt (id: 3)
-          else if (data.id === 3) {
-            cleanup();
+          else if (data.id === 3 && !data.method) {
+            promptAnswered = true;
             finalUsage = data.result?.usage || null;
             stopReason = data.result?.stopReason || 'end_turn';
-            resolve({
+            settle(resolve, {
               answer: agentText.trim(),
               toolCalls,
               usage: finalUsage,

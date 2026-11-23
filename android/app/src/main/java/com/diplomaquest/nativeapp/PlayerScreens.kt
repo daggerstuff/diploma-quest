@@ -120,6 +120,9 @@ internal fun EllieCompanionCard(vm: QuestViewModel) {
                 )
             }
         }
+        if (vm.companionError.isNotBlank()) {
+            Text(vm.companionError, color = QuestColors.ErrorRose, fontSize = 12.sp)
+        }
         if (vm.companionQuickPrompts.isNotEmpty()) {
             androidx.compose.foundation.lazy.LazyRow(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -154,7 +157,13 @@ internal fun EllieCompanionCard(vm: QuestViewModel) {
                 Text("Ellie is thinking…", color = QuestColors.Muted, fontSize = 12.sp, modifier = Modifier.weight(1f))
             } else {
                 TextButton(onClick = { vm.askCompanion() }) {
-                    Text(if (vm.companionMessage.isBlank()) "Check in" else "New tip")
+                    Text(
+                        when {
+                            vm.companionError.isNotBlank() -> "Retry"
+                            vm.companionMessage.isBlank() -> "Check in"
+                            else -> "New tip"
+                        }
+                    )
                 }
                 Spacer(Modifier.width(4.dp))
                 Button(onClick = vm::openCompanionDialog) {
@@ -224,7 +233,6 @@ internal fun EllieCompanionCard(vm: QuestViewModel) {
         }
         items(filtered, key = { it.string("id") }) { course -> CourseCard(vm, course, practiced, course.string("id") in verified) }
     }
-    if (vm.studyModule != null) EllieStudyDialog(vm)
 }
 
 @Composable internal fun CourseCard(

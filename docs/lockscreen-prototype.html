@@ -5,24 +5,34 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>Quest to the Cap: Modern Graduation Countdown Lock Screen</title>
   
-  <meta name="description" content="Working backward from graduation day: modern glassmorphic countdown lock screen with customizable milestones, companion Ellie, and instant wallpaper export.">
+  <meta name="description" content="Working backward from graduation day: a 16-bit cartridge countdown lock screen with customizable milestones, companion Ellie, and instant wallpaper export.">
   <meta property="og:title" content="Quest to the Cap: Modern Graduation Countdown Lock Screen">
-  <meta property="og:description" content="Working backward from graduation day: modern glassmorphic countdown lock screen with customizable milestones and companion Ellie.">
+  <meta property="og:description" content="Working backward from graduation day: a 16-bit cartridge countdown lock screen with customizable milestones and companion Ellie.">
   <meta property="og:image" content="https://lock.pixelthis.app/assets/quest_to_the_cap_showcase.jpg">
   <meta property="og:url" content="https://lock.pixelthis.app/">
   <meta name="twitter:card" content="summary_large_image">
 
-  <!-- Modern Typography: Plus Jakarta Sans & Outfit -->
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <!-- Self-hosted pixel type: the same Press Start 2P + Pixelify Sans woff2 files the game serves -->
   
   <style>
+    @font-face {
+      font-family: 'Press Start 2P';
+      src: url('../server/public/fonts/press-start-2p-latin.woff2') format('woff2');
+      font-display: swap;
+      unicode-range: U+0000-00FF, U+0131, U+2013-2014, U+2018-201A, U+201C-201E, U+2022;
+    }
+    @font-face {
+      font-family: 'Pixelify Sans';
+      src: url('../server/public/fonts/pixelify-sans-latin.woff2') format('woff2');
+      font-weight: 400 700;
+      font-display: swap;
+      unicode-range: U+0000-00FF, U+0131, U+2013-2014, U+2018-201A, U+201C-201E, U+2022;
+    }
     :root {
       --bg: #0b0918;
-      --surface: rgba(26, 22, 53, 0.75);
-      --surface-border: rgba(255, 212, 108, 0.25);
-      --surface-card: rgba(16, 13, 34, 0.65);
+      --surface: #1a1635;
+      --surface-border: #6b5aa8;
+      --surface-card: #100d22;
       --fg: #ffffff;
       --fg-dim: #f3efff;
       --muted: #a69ebd;
@@ -30,8 +40,8 @@
       --gold-deep: #e0a838;
       --grass: #65d7af;
       --sky: #5fe0db;
-      --font-display: "Outfit", -apple-system, BlinkMacSystemFont, sans-serif;
-      --font-body: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+      --font-display: "Press Start 2P", monospace;
+      --font-body: "Pixelify Sans", sans-serif;
     }
 
     * {
@@ -79,7 +89,7 @@
     .brand-icon {
       width: 26px;
       height: 26px;
-      border-radius: 7px;
+      border-radius: 2px;
       object-fit: contain;
       background: rgba(255, 212, 108, 0.12);
       border: 1px solid rgba(255, 212, 108, 0.3);
@@ -107,7 +117,7 @@
       padding: 3px 10px;
       font-size: 10px;
       font-weight: 500;
-      border-radius: 999px;
+      border-radius: 2px;
       letter-spacing: 0.2px;
     }
     .nav-btn {
@@ -117,7 +127,7 @@
       padding: 4px 10px;
       font-size: 10.5px;
       font-weight: 600;
-      border-radius: 999px;
+      border-radius: 2px;
       cursor: pointer;
       text-decoration: none;
       display: inline-flex;
@@ -181,20 +191,21 @@
       font-family: var(--font-body);
       font-size: 12px;
       font-weight: 700;
-      border-radius: 999px;
+      border-radius: 2px;
       cursor: pointer;
       display: inline-flex;
       align-items: center;
       gap: 7px;
-      box-shadow: 0 4px 16px rgba(255, 212, 108, 0.35);
+      box-shadow: 4px 4px 0 rgba(0, 0, 0, 0.55);
       transition: all 0.2s;
     }
     .btn-hero-primary:hover {
       background: linear-gradient(135deg, #ffe08f 0%, #ebb54c 100%);
       transform: translateY(-1px);
-      box-shadow: 0 6px 22px rgba(255, 212, 108, 0.5);
+      box-shadow: 6px 6px 0 rgba(0, 0, 0, 0.6);
     }
     .btn-hero-secondary {
+      box-shadow: 2px 2px 0 rgba(0, 0, 0, 0.5);
       background: rgba(255, 255, 255, 0.08);
       color: #ffffff;
       border: 1px solid rgba(255, 255, 255, 0.2);
@@ -202,12 +213,11 @@
       font-family: var(--font-body);
       font-size: 12px;
       font-weight: 600;
-      border-radius: 999px;
+      border-radius: 2px;
       cursor: pointer;
       display: inline-flex;
       align-items: center;
       gap: 7px;
-      backdrop-filter: blur(10px);
       transition: all 0.2s;
     }
     .btn-hero-secondary:hover {
@@ -230,12 +240,9 @@
       width: 320px;
       height: 590px;
       background: linear-gradient(180deg, #120e28 0%, #0d0a1f 50%, #080614 100%);
-      border-radius: 44px;
+      border-radius: 6px;
       border: 8px solid #231d3f;
-      box-shadow: 
-        0 0 0 2px rgba(255, 255, 255, 0.08),
-        0 20px 60px rgba(0, 0, 0, 0.85),
-        inset 0 0 16px rgba(0, 0, 0, 0.5);
+      box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.08), 8px 8px 0 rgba(0, 0, 0, 0.85), inset 3px 3px 0 rgba(255, 255, 255, 0.05), inset -3px -3px 0 rgba(0, 0, 0, 0.5);
       display: flex;
       flex-direction: column;
       overflow: hidden;
@@ -245,6 +252,8 @@
     /* Responsive scaling for shorter laptop displays */
     @media (max-height: 750px) {
       .phone-wrapper {
+      box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.08), 8px 8px 0 rgba(0, 0, 0, 0.85), inset 3px 3px 0 rgba(255, 255, 255, 0.05), inset -3px -3px 0 rgba(0, 0, 0, 0.5);
+      border-radius: 6px;
         transform: scale(0.92);
         transform-origin: top center;
         margin-bottom: -45px;
@@ -252,6 +261,8 @@
     }
     @media (max-height: 680px) {
       .phone-wrapper {
+      box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.08), 8px 8px 0 rgba(0, 0, 0, 0.85), inset 3px 3px 0 rgba(255, 255, 255, 0.05), inset -3px -3px 0 rgba(0, 0, 0, 0.5);
+      border-radius: 6px;
         transform: scale(0.85);
         transform-origin: top center;
         margin-bottom: -80px;
@@ -262,6 +273,8 @@
         padding: 8px 4px 16px;
       }
       .phone-wrapper {
+      box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.08), 8px 8px 0 rgba(0, 0, 0, 0.85), inset 3px 3px 0 rgba(255, 255, 255, 0.05), inset -3px -3px 0 rgba(0, 0, 0, 0.5);
+      border-radius: 6px;
         width: 100%;
         max-width: 320px;
         height: 590px;
@@ -298,9 +311,9 @@
       bottom: 0;
       height: 52vh;
       min-height: 300px;
-      background: url('../server/public/art/command-center-far.svg') center bottom / cover no-repeat;
+      background: url('assets/command-center-far.svg') center bottom / cover no-repeat;
       opacity: 0.28;
-      filter: blur(0.6px) saturate(1.3);
+      filter: saturate(1.3);
       mask-image: linear-gradient(to top, rgba(0, 0, 0, 0.95) 0%, rgba(0, 0, 0, 0.45) 55%, transparent 100%);
       -webkit-mask-image: linear-gradient(to top, rgba(0, 0, 0, 0.95) 0%, rgba(0, 0, 0, 0.45) 55%, transparent 100%);
     }
@@ -323,7 +336,7 @@
       width: 90px;
       height: 22px;
       background: #000000;
-      border-radius: 14px;
+      border-radius: 2px;
       z-index: 25;
       display: flex;
       align-items: center;
@@ -332,12 +345,12 @@
       font-size: 8px;
       font-weight: 600;
       color: var(--gold);
-      box-shadow: 0 2px 8px rgba(0,0,0,0.6);
+      box-shadow: 0 2px 0 rgba(0, 0, 0, 0.6);
     }
     .island-dot {
       width: 6px;
       height: 6px;
-      border-radius: 50%;
+      border-radius: 2px;
       background: #110e20;
     }
 
@@ -402,7 +415,7 @@
       color: #ffffff;
       letter-spacing: -2px;
       line-height: 1.0;
-      text-shadow: 0 4px 24px rgba(0, 0, 0, 0.6);
+      text-shadow: 2px 2px 0 rgba(0, 0, 0, 0.6);
     }
     .lock-date {
       font-size: 11px;
@@ -410,20 +423,16 @@
       color: rgba(255, 255, 255, 0.78);
       letter-spacing: 0.2px;
       margin-top: 3px;
-      text-shadow: 0 2px 10px rgba(0, 0, 0, 0.8);
+      text-shadow: 1px 1px 0 rgba(0, 0, 0, 0.7);
     }
 
-    /* Modern Frosted Glass Capsule (Unified Live Activity Card) */
-    .glass-card {
+    /* Cartridge capsule: solid panel, hard gold edge, blocky drop shadow */
+    .cartridge-card {
       margin: 8px 14px 0;
-      background: rgba(35, 30, 62, 0.42);
-      backdrop-filter: blur(28px) saturate(180%);
-      -webkit-backdrop-filter: blur(28px) saturate(180%);
-      border: 1px solid rgba(255, 255, 255, 0.16);
-      border-radius: 24px;
-      box-shadow: 
-        0 16px 36px rgba(0, 0, 0, 0.5),
-        inset 0 1px 1px rgba(255, 255, 255, 0.2);
+      background: #231e3e;
+      border: 2px solid var(--gold);
+      border-radius: 4px;
+      box-shadow: 4px 4px 0 rgba(0, 0, 0, 0.6), inset 2px 2px 0 rgba(255, 255, 255, 0.08), inset -2px -2px 0 rgba(0, 0, 0, 0.45);
       padding: 12px 14px 10px;
       z-index: 10;
       position: relative;
@@ -439,21 +448,20 @@
       display: inline-flex;
       align-items: center;
       gap: 6px;
-      background: rgba(255, 255, 255, 0.10);
-      border: 1px solid rgba(255, 255, 255, 0.16);
+      background: #3a3163;
+      border: 2px solid var(--gold);
       color: #ffffff;
       padding: 3px 12px;
-      border-radius: 999px;
+      border-radius: 2px;
       font-size: 8.5px;
       font-weight: 700;
       letter-spacing: 0.6px;
       cursor: pointer;
-      transition: all 0.2s;
+      transition: background 0.15s;
       text-transform: uppercase;
     }
     .deadline-pill:hover {
-      background: rgba(255, 255, 255, 0.2);
-      transform: scale(1.02);
+      background: #4a3f78;
     }
 
     /* Inline Countdown Numbers (Precise Column Alignment) */
@@ -508,19 +516,18 @@
     .bar-track {
       height: 8px;
       background: rgba(0, 0, 0, 0.45);
-      border-radius: 999px;
+      border-radius: 2px;
       padding: 1px;
       position: relative;
       border: 1px solid rgba(255, 255, 255, 0.1);
       overflow: hidden;
-      box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.5);
+      box-shadow: inset 0 2px 0 rgba(0, 0, 0, 0.5);
     }
     .bar-fill {
       height: 100%;
       background: linear-gradient(90deg, #65d7af 0%, #ffd46c 100%);
       width: 75%;
-      border-radius: 999px;
-      box-shadow: 0 0 12px rgba(101, 215, 175, 0.6);
+      border-radius: 2px;
       transition: width 0.4s cubic-bezier(0.2, 0.8, 0.2, 1);
     }
     .progress-text {
@@ -536,7 +543,7 @@
     .gate-chip {
       background: rgba(95, 224, 219, 0.08);
       border: 1px solid rgba(95, 224, 219, 0.25);
-      border-radius: 999px;
+      border-radius: 2px;
       padding: 5px 12px;
       display: flex;
       align-items: center;
@@ -593,15 +600,13 @@
       filter: drop-shadow(0 12px 24px rgba(0,0,0,0.65));
     }
 
-    /* Frosted Glass Speech Bubble matching showcase render */
+    /* Speech bubble: hard-edged cartridge panel, no glass */
     .speech-bubble {
       background: rgba(35, 30, 60, 0.68);
-      backdrop-filter: blur(20px) saturate(180%);
-      -webkit-backdrop-filter: blur(20px) saturate(180%);
       border: 1px solid rgba(255, 255, 255, 0.22);
-      border-radius: 16px;
+      border-radius: 4px;
       padding: 10px 14px;
-      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.5), inset 0 1px 1px rgba(255, 255, 255, 0.15);
+      box-shadow: 4px 4px 0 rgba(0, 0, 0, 0.75);
       margin-bottom: 26px;
       flex: 1;
       cursor: pointer;
@@ -644,7 +649,7 @@
       width: 95px;
       height: 3.5px;
       background: rgba(255, 255, 255, 0.55);
-      border-radius: 999px;
+      border-radius: 2px;
       z-index: 10;
     }
 
@@ -654,8 +659,6 @@
       position: fixed;
       top: 0; left: 0; right: 0; bottom: 0;
       background: rgba(0, 0, 0, 0.7);
-      backdrop-filter: blur(8px);
-      -webkit-backdrop-filter: blur(8px);
       z-index: 100;
       align-items: center;
       justify-content: center;
@@ -667,11 +670,13 @@
     .modal-box {
       background: #161230;
       border: 1px solid rgba(255, 212, 108, 0.35);
-      border-radius: 24px;
+      border-radius: 4px;
       padding: 22px 24px;
       width: 100%;
       max-width: 440px;
-      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.85);
+      max-height: calc(100vh - 32px);
+      overflow-y: auto;
+      box-shadow: 8px 8px 0 rgba(0, 0, 0, 0.85);
       position: relative;
     }
     .modal-header {
@@ -699,7 +704,7 @@
       color: #ffffff;
       width: 28px;
       height: 28px;
-      border-radius: 50%;
+      border-radius: 2px;
       cursor: pointer;
       display: flex;
       align-items: center;
@@ -729,7 +734,7 @@
       box-sizing: border-box;
       background: rgba(0, 0, 0, 0.4);
       border: 1px solid rgba(255, 255, 255, 0.15);
-      border-radius: 10px;
+      border-radius: 2px;
       color: #ffffff;
       font-family: var(--font-body);
       font-size: 12.5px;
@@ -758,9 +763,16 @@
       padding: 10px 14px;
       font-size: 12.5px;
     }
+    [role="button"]:focus-visible {
+      outline: 3px solid var(--gold);
+      outline-offset: 3px;
+    }
   </style>
 </head>
 <body>
+  <!-- Art resolves from this document into ../server/public/art, the copies the game itself
+       serves, so the page reads them from a checkout without a second asset tree. Opened over
+       file:// the anonymous load is refused, so the export falls back to the drawn mascot. -->
   <!-- Ambient Homeworld Backdrop (Diploma Quest Overworld Skyline) -->
   <div class="site-backdrop" aria-hidden="true"></div>
 
@@ -774,7 +786,7 @@
       <div class="nav-badge">
         <span>Handshake × Google AI</span>
       </div>
-      <button class="nav-btn" onclick="toggleAudio()" id="audio-btn">🔊 Sound</button>
+      <button class="nav-btn" onclick="toggleAudio()" id="audio-btn">Sound</button>
       <a class="nav-btn" href="https://github.com/daggerstuff/quest-to-the-cap" target="_blank" rel="noopener">
         <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0024 12c0-6.63-5.37-12-12-12z"/></svg>
         GitHub
@@ -790,10 +802,10 @@
 
     <div class="hero-ctas">
       <button class="btn-hero-primary" onclick="openSettings()" title="Customize Goal, Date, Milestone, and Credits">
-        ⚙️ Customize Lock Screen
+        Customize Lock Screen
       </button>
       <button class="btn-hero-secondary" onclick="exportWallpaper()" title="Download high-resolution 1080×1920 wallpaper">
-        📥 Save Wallpaper (1080×1920)
+        Save Wallpaper (1080×1920)
       </button>
     </div>
   </section>
@@ -806,7 +818,7 @@
 
       <div class="dynamic-island">
         <span class="island-dot"></span>
-        <span id="island-text">🎓 T-142D</span>
+        <span id="island-text">T-142D</span>
         <span class="island-dot"></span>
       </div>
 
@@ -828,11 +840,11 @@
       </div>
 
       <!-- Single Unified Frosted Glass Live Activity Card -->
-      <div class="glass-card">
+      <div class="cartridge-card">
         <!-- Top Pill / Badge -->
         <div class="card-header-badge">
           <div class="deadline-pill" onclick="openSettings()" title="Click to customize goal!">
-            <span id="card-goal-title">🎓 GRADUATION DAY - MAY 15</span>
+            <span id="card-goal-title">GRADUATION DAY - MAY 15</span>
           </div>
         </div>
 
@@ -855,7 +867,7 @@
         </div>
 
         <!-- Interactive Progress Section -->
-        <div class="progress-section" onclick="addCredit()" title="Click to log credit!">
+        <div class="progress-section" role="button" tabindex="0" aria-label="Log a study credit" onclick="addCredit()" title="Click to log credit!">
           <div class="bar-track">
             <div class="bar-fill" id="xp-bar" style="width: 75%;"></div>
           </div>
@@ -865,19 +877,19 @@
         </div>
 
         <!-- Integrated Active Goal / Next Gate Chip -->
-        <div class="gate-chip" onclick="openSettings()" title="Click to edit milestone goal!">
-          <span class="gate-chip-icon">⚔️</span>
+        <div class="gate-chip" role="button" tabindex="0" aria-label="Edit your next gate" onclick="openSettings()" title="Click to edit milestone goal!">
+          <span class="gate-chip-icon" aria-hidden="true">▸</span>
           <span class="gate-chip-text" id="gate-title-text">Next Gate: Module 4 Calculus Capstone</span>
         </div>
       </div>
 
       <!-- Mascot Ellie Section -->
       <div class="mascot-area">
-        <div class="mascot-img-wrap" onclick="pokeEllie()" title="Click Ellie!">
+        <div class="mascot-img-wrap" role="button" tabindex="0" aria-label="Meet Ellie" onclick="pokeEllie()" title="Click Ellie!">
           <img src="../server/public/art/ellie-welcome.webp" class="mascot-img" id="ellie-img" alt="Ellie the Mascot">
         </div>
 
-        <div class="speech-bubble" id="speech-bubble" onclick="pokeEllie()" title="Click to hear Ellie's tips!">
+        <div class="speech-bubble" id="speech-bubble" role="button" tabindex="0" aria-label="Hear Ellie's study tip" onclick="pokeEllie()" title="Click to hear Ellie's tips!">
           <div class="bubble-arrow"></div>
           <span class="speech-text" id="speech-text">142 days left!<br>You got this,<br>Scholar!</span>
         </div>
@@ -892,10 +904,10 @@
     <div class="modal-box">
       <div class="modal-header">
         <div>
-          <h2 class="modal-title">⚙️ Personalize Your Lock Screen</h2>
+          <h2 class="modal-title">Personalize Your Lock Screen</h2>
           <p class="modal-desc">Set your goal, deadline, milestones & credits to generate your personal 1080×1920 mobile wallpaper.</p>
         </div>
-        <button class="modal-close" onclick="closeSettings()">✕</button>
+        <button class="modal-close" onclick="closeSettings()" aria-label="Close settings">×</button>
       </div>
 
       <div class="form-group">
@@ -926,10 +938,10 @@
 
       <div class="modal-actions">
         <button class="btn hero-cta modal-save-btn" onclick="saveSettings(true)">
-          📥 Save & Download Custom Wallpaper (1080×1920)
+          Save & Download Custom Wallpaper (1080×1920)
         </button>
         <div style="display:flex; gap:8px; width:100%;">
-          <button class="btn" style="flex:1; justify-content:center;" onclick="saveSettings(false)">👁️ Apply & Preview</button>
+          <button class="btn" style="flex:1; justify-content:center;" onclick="saveSettings(false)">Apply &amp; Preview</button>
           <button class="btn" style="justify-content:center;" onclick="resetDefaults()">↺ Reset</button>
         </div>
       </div>
@@ -957,6 +969,20 @@
       }
     }
 
+    function persistState() {
+      try {
+        localStorage.setItem('quest_to_the_cap_state', JSON.stringify(state));
+      } catch (e) {}
+    }
+
+    function syncFormFields() {
+      document.getElementById('input-goal').value = state.goalTitle;
+      document.getElementById('input-date').value = state.targetDateStr.split('T')[0];
+      document.getElementById('input-sprint').value = state.sprintTitle;
+      document.getElementById('input-credits').value = state.credits;
+      document.getElementById('input-total-credits').value = state.totalCredits;
+    }
+
     function loadState() {
       try {
         const saved = localStorage.getItem('quest_to_the_cap_state');
@@ -965,26 +991,11 @@
         }
       } catch (e) {}
 
-      // Set input defaults
-      syncFormFromState();
+      syncFormFields();
 
       applyStateToUI();
       updateClock();
       setEllieSpeech(`${curDays} days left!\nYou got this,\nScholar!`);
-    }
-
-    function persistState() {
-      try {
-        localStorage.setItem('quest_to_the_cap_state', JSON.stringify(state));
-      } catch(e) {}
-    }
-
-    function syncFormFromState() {
-      document.getElementById('input-goal').value = state.goalTitle;
-      document.getElementById('input-date').value = state.targetDateStr.split('T')[0];
-      document.getElementById('input-sprint').value = state.sprintTitle;
-      document.getElementById('input-credits').value = state.credits;
-      document.getElementById('input-total-credits').value = state.totalCredits;
     }
 
     function saveSettings(andDownload = false) {
@@ -1022,14 +1033,14 @@
         totalCredits: 24
       };
       localStorage.removeItem('quest_to_the_cap_state');
-      syncFormFromState();
+      syncFormFields();
       applyStateToUI();
       closeSettings();
       soundPop();
     }
 
     function applyStateToUI() {
-      document.getElementById('card-goal-title').innerText = `🎓 ${state.goalTitle.toUpperCase()}`;
+      document.getElementById('card-goal-title').innerText = `${state.goalTitle.toUpperCase()}`;
       document.getElementById('gate-title-text').innerText = `Next Gate: ${state.sprintTitle}`;
       updateProgress();
       updateClock();
@@ -1037,8 +1048,9 @@
 
     function openSettings() {
       soundPop();
-      syncFormFromState();
+      syncFormFields();
       document.getElementById('settings-modal').classList.add('open');
+      document.getElementById('input-goal').focus();
     }
     function closeSettings() {
       document.getElementById('settings-modal').classList.remove('open');
@@ -1092,7 +1104,7 @@
 
     function toggleAudio() {
       audioEnabled = !audioEnabled;
-      document.getElementById('audio-btn').innerText = audioEnabled ? '🔊 Sound' : '🔇 Muted';
+      document.getElementById('audio-btn').innerText = audioEnabled ? 'Sound' : 'Muted';
       if (audioEnabled) soundPop();
     }
 
@@ -1130,8 +1142,9 @@
         if (mEl) mEl.innerText = String(curMins).padStart(2, '0');
 
         const islandEl = document.getElementById('island-text');
-        if (islandEl) islandEl.innerText = `🎓 T-${curDays}D`;
+        if (islandEl) islandEl.innerText = `T-${curDays}D`;
       } else {
+        curDays = 0; curHours = 0; curMins = 0; curSecs = 0;
         const dEl = document.getElementById('cd-days');
         const hEl = document.getElementById('cd-hours');
         const mEl = document.getElementById('cd-mins');
@@ -1139,7 +1152,7 @@
         if (hEl) hEl.innerText = "00";
         if (mEl) mEl.innerText = "00";
         const islandEl = document.getElementById('island-text');
-        if (islandEl) islandEl.innerText = `🎓 REACHED!`;
+        if (islandEl) islandEl.innerText = `REACHED!`;
       }
     }
     setInterval(updateClock, 1000);
@@ -1177,8 +1190,9 @@
         state.credits++;
         soundChime();
         spawnConfetti(28);
-        updateProgress();
         persistState();
+        syncFormFields();
+        updateProgress();
         if (state.credits === state.totalCredits) {
           soundVictory();
           spawnConfetti(120);
@@ -1186,10 +1200,17 @@
           document.getElementById('ellie-img').src = '../server/public/art/ellie-celebrate.webp';
         }
       } else {
-        state.credits = Math.floor(state.totalCredits * 0.5);
-        updateProgress();
-        persistState();
+        // Logging a credit after the goal used to halve the saved total, so a reload threw
+        // away credits the player had already earned. The goal is simply reached.
+        soundChime();
+        setEllieSpeech(`EVERY CREDIT COUNTS!\n${state.goalTitle}\nALREADY CONFERRED!`);
       }
+    }
+
+    function progressRatio() {
+      const total = Number(state.totalCredits) || 0;
+      if (total <= 0) return 0;
+      return Math.min(1, Math.max(0, Number(state.credits) / total));
     }
 
     function updateProgress() {
@@ -1200,7 +1221,7 @@
       }
       const barEl = document.getElementById('xp-bar');
       if (barEl) {
-        barEl.style.width = `${pct}%`;
+        barEl.style.width = `${progressRatio() * 100}%`;
       }
     }
 
@@ -1302,50 +1323,50 @@
       }
       ex.globalAlpha = 1.0;
 
-      // Clock (Outfit font, large) & Date below
+      // Clock (pixel display face, large) & Date below
       ex.fillStyle = '#ffffff';
-      ex.font = '300 160px "Outfit", sans-serif';
+      ex.font = '300 160px "Press Start 2P", monospace';
       ex.textAlign = 'center';
       ex.fillText(curTimeStr, 540, 340);
 
       ex.fillStyle = 'rgba(255, 255, 255, 0.78)';
-      ex.font = '500 34px "Plus Jakarta Sans", sans-serif';
+      ex.font = '500 34px "Pixelify Sans", sans-serif';
       ex.fillText(curDateStr, 540, 405);
 
-      // Single Unified Frosted Glass Capsule
-      ex.fillStyle = 'rgba(35, 30, 62, 0.55)';
+      // Unified cartridge capsule: solid panel with a hard gold edge
+      ex.fillStyle = '#231e3e';
       ex.beginPath();
-      ex.roundRect(80, 470, 920, 630, [40]);
+      ex.roundRect(80, 470, 920, 630, [4]);
       ex.fill();
-      ex.lineWidth = 2.5;
-      ex.strokeStyle = 'rgba(255, 255, 255, 0.18)';
+      ex.lineWidth = 3;
+      ex.strokeStyle = '#ffd46c';
       ex.stroke();
 
       // Top Header Pill
-      ex.fillStyle = 'rgba(255, 255, 255, 0.12)';
+      ex.fillStyle = '#3a3163';
       ex.beginPath();
-      ex.roundRect(260, 515, 560, 56, [28]);
+      ex.roundRect(260, 515, 560, 56, [4]);
       ex.fill();
       ex.fillStyle = '#ffffff';
-      ex.font = '700 22px "Plus Jakarta Sans", sans-serif';
-      ex.fillText(`🎓 ${state.goalTitle.toUpperCase()}`, 540, 552);
+      ex.font = '700 22px "Pixelify Sans", sans-serif';
+      ex.fillText(`${state.goalTitle.toUpperCase()}`, 540, 552);
 
       // Inline Countdown Numbers
       const cdText = `${String(curDays).padStart(3, '0')}  :  ${String(curHours).padStart(2, '0')}  :  ${String(curMins).padStart(2, '0')}`;
       ex.fillStyle = '#ffffff';
-      ex.font = '700 90px "Outfit", sans-serif';
+      ex.font = '700 90px "Press Start 2P", monospace';
       ex.fillText(cdText, 540, 690);
 
       // Sublabels under numbers
       ex.fillStyle = 'rgba(255, 255, 255, 0.55)';
-      ex.font = '600 20px "Plus Jakarta Sans", sans-serif';
+      ex.font = '600 20px "Pixelify Sans", sans-serif';
       ex.fillText('DAYS                HRS                MIN', 540, 735);
 
       // Progress Bar
       const pct = Math.round((state.credits / state.totalCredits) * 100);
       ex.fillStyle = 'rgba(0, 0, 0, 0.45)';
       ex.beginPath();
-      ex.roundRect(140, 810, 800, 34, [17]);
+      ex.roundRect(140, 810, 800, 34, [2]);
       ex.fill();
 
       const barGrad = ex.createLinearGradient(140, 0, 940, 0);
@@ -1353,49 +1374,63 @@
       barGrad.addColorStop(1, '#ffd46c');
       ex.fillStyle = barGrad;
       ex.beginPath();
-      ex.roundRect(140, 810, 800 * (state.credits / state.totalCredits), 34, [17]);
+      ex.roundRect(140, 810, 800 * progressRatio(), 34, [2]);
       ex.fill();
 
       // Progress text below bar
       ex.fillStyle = 'rgba(255, 255, 255, 0.88)';
-      ex.font = '600 24px "Plus Jakarta Sans", sans-serif';
+      ex.font = '600 24px "Pixelify Sans", sans-serif';
       ex.fillText(`${state.credits} / ${state.totalCredits} Credits Earned • ${pct}%`, 540, 885);
 
       // Integrated Next Gate Chip inside card
-      ex.fillStyle = 'rgba(95, 224, 219, 0.1)';
+      ex.fillStyle = '#1a1635';
       ex.beginPath();
-      ex.roundRect(140, 945, 800, 85, [42]);
+      ex.roundRect(140, 945, 800, 85, [4]);
       ex.fill();
       ex.lineWidth = 2;
-      ex.strokeStyle = 'rgba(95, 224, 219, 0.3)';
+      ex.strokeStyle = '#5fe0db';
       ex.stroke();
 
       ex.fillStyle = '#8beee9';
-      ex.font = '700 24px "Plus Jakarta Sans", sans-serif';
-      ex.fillText(`⚔️ Next Gate: ${state.sprintTitle}`, 540, 998);
+      ex.font = '700 24px "Pixelify Sans", sans-serif';
+      ex.fillText(`Next Gate: ${state.sprintTitle}`, 540, 998);
 
-      // Bottom Area: Ellie Mascot and Frosted Glass Speech Bubble
-      const ellieImg = new Image();
-      ellieImg.crossOrigin = 'anonymous';
-
-      const finishExport = (withMascot) => {
-        if (withMascot) {
-          // Ellie on the lower left
-          ex.drawImage(ellieImg, 80, 1170, 420, 490);
-        }
-
-        // Translucent frosted glass speech bubble on the right
+      // Bottom Area: Ellie mascot and her cartridge speech panel
+      // The mascot is a separate file, so a local-file export (file:// blocks the load) or a
+      // missing sprite would otherwise ship a wallpaper with an empty corner. Draw her.
+      const drawEllieArt = () => {
         ex.save();
-        ex.fillStyle = 'rgba(35, 30, 62, 0.72)';
+        ex.fillStyle = '#8ecae6';
+        ex.fillRect(150, 1300, 280, 300);
+        ex.fillRect(90, 1350, 90, 120);
+        ex.fillRect(400, 1350, 90, 120);
+        ex.fillRect(130, 1600, 70, 60);
+        ex.fillRect(380, 1600, 70, 60);
+        ex.fillStyle = '#5aa9c9';
+        ex.fillRect(150, 1560, 280, 60);
+        ex.fillStyle = '#231e3e';
+        ex.fillRect(230, 1380, 30, 30);
+        ex.fillRect(330, 1380, 30, 30);
+        ex.fillStyle = '#ffd6e0';
+        ex.fillRect(285, 1440, 20, 60);
+        ex.restore();
+      };
+      const drawBottom = (ellieImg) => {
+        if (ellieImg) ex.drawImage(ellieImg, 80, 1170, 420, 490);
+        else drawEllieArt();
+
+        // Cartridge speech panel on the right: solid fill, hard gold edge
+        ex.save();
+        ex.fillStyle = '#231e3e';
         ex.beginPath();
-        ex.roundRect(510, 1260, 490, 220, [32]);
+        ex.roundRect(510, 1260, 490, 220, [4]);
         ex.fill();
-        ex.lineWidth = 2.5;
-        ex.strokeStyle = 'rgba(255, 255, 255, 0.25)';
+        ex.lineWidth = 3;
+        ex.strokeStyle = '#ffd46c';
         ex.stroke();
 
-        // Speech bubble pointer arrow pointing to Ellie
-        ex.fillStyle = 'rgba(35, 30, 62, 0.72)';
+        // Speech panel pointer arrow pointing to Ellie
+        ex.fillStyle = '#231e3e';
         ex.beginPath();
         ex.moveTo(512, 1370);
         ex.lineTo(470, 1395);
@@ -1406,7 +1441,7 @@
 
         // Dialogue text inside bubble
         ex.fillStyle = '#ffffff';
-        ex.font = '700 32px "Plus Jakarta Sans", sans-serif';
+        ex.font = '700 32px "Pixelify Sans", sans-serif';
         ex.textAlign = 'left';
         ex.fillText(`${curDays} days left!`, 550, 1335);
         ex.fillText('You got this,', 550, 1385);
@@ -1416,7 +1451,7 @@
         // Home indicator bar
         ex.fillStyle = 'rgba(255, 255, 255, 0.6)';
         ex.beginPath();
-        ex.roundRect(390, 1845, 300, 10, [5]);
+        ex.roundRect(390, 1845, 300, 10, [2]);
         ex.fill();
 
         const link = document.createElement('a');
@@ -1425,10 +1460,27 @@
         link.click();
       };
 
-      ellieImg.onload = () => finishExport(true);
-      ellieImg.onerror = () => finishExport(false);
-      ellieImg.src = '../server/public/art/ellie-welcome.webp';
+      loadSprite('../server/public/art/ellie-welcome.webp').then(drawBottom);
     }
+
+    function loadSprite(src) {
+      return new Promise((resolve) => {
+        const sprite = new Image();
+        sprite.crossOrigin = 'anonymous';
+        sprite.onload = () => resolve(sprite);
+        sprite.onerror = () => resolve(null);
+        setTimeout(() => resolve(null), 4000);
+        sprite.src = src;
+      });
+    }
+
+    document.addEventListener('keydown', (event) => {
+      if (event.key !== 'Enter' && event.key !== ' ') return;
+      const control = event.target.closest('[role="button"]');
+      if (!control) return;
+      event.preventDefault();
+      control.click();
+    });
 
     // Initialize on load
     loadState();

@@ -121,6 +121,14 @@ test('Ellie study endpoint: auth, validation, provider call, and daily cap', asy
   const capped = await req('POST', 'study/ask', {question: 'One more?'});
   assert.equal(capped.status, 429, 'daily cap is enforced');
   assert.match(capped.body.error, /tomorrow/i);
+
+  // A greeting past the allowance is not an error - the app asks for it on its own - but it
+  // must report an empty allowance instead of handing back a full one it will never honour.
+  const ambientCapped = await req('GET', 'companion');
+  assert.equal(ambientCapped.status, 200, 'a check-in past the cap still answers');
+  assert.equal(ambientCapped.body.remaining, 0, 'the exhausted allowance is reported as zero');
+  assert.match(ambientCapped.body.answer, /^Hi /, 'the local greeting answers when nothing can be dispatched');
+  assert.equal(provider.seen.length, 2, 'no provider call is spent past the cap');
 });
 
 test('Ellie study suite: explain, quiz, chat, and notes stay server-owned', async t => {
@@ -207,27 +215,127 @@ test('Ellie study suite: explain, quiz, chat, and notes stay server-owned', asyn
   boot = (await req('GET', 'bootstrap')).body;
   assert.equal(boot.studyNotes.length, 0);
 
-  // Companion endpoint tests
+  // Companion endpoint: a player question reaches the provider with her live status and history.
+  const beforeUsage = chat.body.usage;
+  assert.ok(beforeUsage && typeof beforeUsage.questions === 'number');
   const companion = await req('POST', 'companion', {
     message: 'What should I do today?',
     history: [{role: 'user', content: 'hello'}, {role: 'assistant', content: 'Hi Tay!'}]
   });
   assert.equal(companion.status, 200);
-  assert.ok(companion.body.answer);
+  assert.equal(companion.body.answer, 'Chat answer', 'the provider answer is used, not the fallback greeting');
   assert.ok(companion.body.student_context);
   assert.match(companion.body.student_context, /Learner: (?:Tailer|Tay)/);
   assert.match(companion.body.student_context, /Level: 1/);
+  // The curriculum is the denominator, not the handful of modules this learner touched.
+  const curriculum = JSON.parse(fs.readFileSync(path.join(ROOT, 'curriculum.json'), 'utf8'));
+  const curriculumModules = curriculum.reduce((sum, c) => sum + (c.modules?.length || 0), 0);
+  assert.ok(curriculumModules > 0);
+  assert.match(companion.body.student_context, new RegExp(`of ${curriculumModules} companion modules`));
   assert.ok(companion.body.mood);
   assert.ok(Array.isArray(companion.body.quick_prompts));
   assert.ok(companion.body.quick_prompts.length > 0);
   assert.ok(companion.body.recommended_action);
   assert.ok(companion.body.recommended_action.action_label);
 
-  // Companion ambient check-in (GET request / default prompt)
+  const companionSent = provider.seen.at(-1).body.messages;
+  assert.equal(companionSent[0].role, 'system', 'companion ships a system prompt');
+  assert.match(companionSent[0].content, /\[Student Quest Status\]/);
+  assert.match(companionSent[0].content, /Learner: /);
+  assert.deepEqual(companionSent.slice(1, 3).map(m => m.role), ['user', 'assistant'], 'history is forwarded');
+  assert.equal(companionSent[1].content, 'hello');
+  assert.equal(companionSent.at(-1).content, 'What should I do today?');
+  assert.equal(companion.body.usage.questions, beforeUsage.questions + 1, 'a question is charged to the question ledger');
+  assert.equal(companion.body.usage.checkins, beforeUsage.checkins, 'a question leaves the check-in ledger alone');
+  assert.equal(companion.body.remaining, 10 - (companion.body.usage.questions + companion.body.usage.checkins));
+
+  // Companion ambient check-in: the app's own greeting costs the check-in allowance, so it
+  // never advances the "Ask Ellie one question" quest credit.
   const ambient = await req('GET', 'companion');
   assert.equal(ambient.status, 200);
-  assert.ok(ambient.body.answer);
+  assert.equal(ambient.body.answer, 'Chat answer');
   assert.ok(ambient.body.mood);
   assert.ok(Array.isArray(ambient.body.quick_prompts));
   assert.ok(ambient.body.recommended_action);
+  const ambientSent = provider.seen.at(-1).body.messages;
+  assert.equal(ambientSent[0].role, 'system');
+  assert.match(ambientSent.at(-1).content, /warm, encouraging check-in greeting/);
+  assert.equal(ambient.body.usage.questions, companion.body.usage.questions, 'a check-in is not a question');
+  assert.equal(ambient.body.usage.checkins, companion.body.usage.checkins + 1);
+  assert.equal(ambient.body.remaining, 10 - (ambient.body.usage.questions + ambient.body.usage.checkins));
+});
+
+test('Ellie companion: a local Goose agent spends the same allowance as the provider', async t => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'dq-companion-acp-'));
+  const acpScript = path.join(tmp, 'fake-goose.mjs');
+  fs.writeFileSync(acpScript, `
+import readline from 'node:readline';
+const out = msg => process.stdout.write(JSON.stringify(msg) + '\\n');
+readline.createInterface({input: process.stdin}).on('line', line => {
+  const msg = JSON.parse(line);
+  if (msg.method === 'initialize') return out({jsonrpc: '2.0', id: msg.id, result: {}});
+  if (msg.method === 'session/new') return out({jsonrpc: '2.0', id: msg.id, result: {sessionId: 's1'}});
+  if (msg.method === 'session/prompt') {
+    out({jsonrpc: '2.0', method: 'session/update', params: {update: {sessionUpdate: 'agent_message_chunk', content: {text: 'Agent answer for Tay'}}}});
+    return out({jsonrpc: '2.0', id: msg.id, result: {stopReason: 'end_turn'}});
+  }
+});
+`);
+  const goose = path.join(tmp, 'goose');
+  fs.writeFileSync(goose, `#!/bin/sh\nexec "${process.execPath}" "${acpScript}" "$@"\n`, {mode: 0o755});
+  const provider = await stubProvider('Provider answer');
+  const port = await freePort();
+  const child = spawn(process.execPath, ['server.mjs'], {
+    cwd: ROOT,
+    env: {
+      ...process.env,
+      PORT: String(port),
+      DQ_DATA_DIR: tmp,
+      STUDY_API_URL: `http://127.0.0.1:${provider.port}/generate`,
+      STUDY_API_KEY: 'test-key',
+      STUDY_DAILY_CAP: '4',
+      USE_GOOSE_ACP: '1',
+      GOOSE_PATH: goose,
+    },
+    stdio: 'pipe',
+  });
+  t.after(() => { child.kill(); provider.server.close(); fs.rmSync(tmp, {recursive: true, force: true}); });
+
+  const base = `http://127.0.0.1:${port}`;
+  const cookies = {master: '', player: ''};
+  async function req(method, route, payload, who = 'player') {
+    const r = await fetch(base + '/api/' + route, {
+      method,
+      headers: {...(payload === undefined ? {} : {'Content-Type': 'application/json'}), ...(cookies[who] ? {Cookie: cookies[who]} : {})},
+      body: payload === undefined ? undefined : JSON.stringify(payload),
+    });
+    const set = r.headers.get('set-cookie');
+    if (set) cookies[who] = set.split(';')[0];
+    return {status: r.status, body: await r.json()};
+  }
+  let started = false;
+  for (let i = 0; i < 100; i++) {
+    try { const r = await fetch(base + '/api/bootstrap'); if (r.ok) { started = true; break; } } catch {}
+    await sleep(35);
+  }
+  assert.ok(started, 'server started');
+
+  assert.equal((await req('POST', 'setup', {username: 'gmster', password: 'master-password-1234'}, 'master')).status, 201);
+  const invite = (await req('POST', 'invite', {}, 'master')).body.invite;
+  assert.equal((await req('POST', 'register', {invite, name: 'Tailer', username: 'tailer', password: 'player-password-1234'})).status, 201);
+  assert.equal((await req('POST', 'fund', {}, 'master')).status, 201);
+
+  const asked = await req('POST', 'companion', {message: 'What should I do today?'});
+  assert.equal(asked.status, 200);
+  assert.equal(asked.body.answer, 'Agent answer for Tay', 'the local agent answer is used');
+  assert.equal(asked.body.usage.questions, 1, 'the agent answer is charged to the question ledger');
+  assert.equal(asked.body.remaining, 3, 'the agent answer spends the day allowance');
+  assert.equal(provider.seen.length, 0, 'a successful agent turn never also bills the provider');
+
+  const greeting = await req('GET', 'companion');
+  assert.equal(greeting.status, 200);
+  assert.equal(greeting.body.answer, 'Agent answer for Tay');
+  assert.equal(greeting.body.usage.checkins, 1, 'a check-in is charged to the check-in ledger');
+  assert.equal(greeting.body.usage.questions, 1, 'a check-in is not a question');
+  assert.equal(greeting.body.remaining, 2);
 });

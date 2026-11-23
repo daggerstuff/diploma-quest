@@ -57,39 +57,50 @@ class QuestViewModel(
 
     fun startFocus() {
         if (working || focusState.phase != FocusPhase.IDLE) return
+        viewModelScope.launch { startFocusSession() }
+    }
+
+    /** Starts the server-owned session and reports whether the server accepted it. */
+    private suspend fun startFocusSession(): Boolean {
+        if (working || focusState.phase != FocusPhase.IDLE) {
+            error = "Finish the running timer first"
+            return false
+        }
         // The server issues the session and owns the clock; the local timer only shows it.
-        viewModelScope.launch {
-            working = true
-            error = ""
-            try {
-                // A failed reset keeps its token; release that session before opening a new one.
-                focusSessionId?.let { stale ->
-                    if (runCatching { api.action("focus/cancel", payload("sessionId" to stale)) }.isSuccess) {
-                        focusSessionId = null
-                    }
-                }
-                val payload = JSONObject().put("preset", focusState.preset.serverPreset)
-                if (focusState.selectedCourseId.isNotBlank()) payload.put("course_id", focusState.selectedCourseId)
-                val session = api.action("focus/start", payload)
-                val id = session.optString("sessionId")
-                if (id.isBlank()) throw IllegalStateException("The server did not start the timer")
-                focusSessionId = id
-                accumulatedPhaseMs = 0L
-                activeSegmentStartMs = SystemClock.elapsedRealtime()
-                focusState =
-                    focusState.copy(
-                        phase = FocusPhase.FOCUS_RUNNING,
-                        remainingMs = focusState.preset.durationMs,
-                        totalPhaseMs = focusState.preset.durationMs,
-                        elapsedStudyMs = 0L,
-                        completedPomodoros = 0
-                    )
-                startFocusTicker()
-            } catch (e: Exception) {
-                error = e.message ?: "Could not start focus session"
-            } finally {
-                working = false
+        working = true
+        error = ""
+        return try {
+            // A failed reset keeps its token; release that session before opening a new one.
+            focusSessionId?.let { stale ->
+                val cancelled =
+                    runCatching { api.action("focus/cancel", payload("sessionId" to stale)) }.isSuccess
+                if (cancelled) focusSessionId = null
             }
+            val payload = JSONObject().put("preset", focusState.preset.serverPreset)
+            if (focusState.selectedCourseId.isNotBlank()) {
+                payload.put("course_id", focusState.selectedCourseId)
+            }
+            val session = api.action("focus/start", payload)
+            val id = session.optString("sessionId")
+            if (id.isBlank()) throw IllegalStateException("The server did not start the timer")
+            focusSessionId = id
+            accumulatedPhaseMs = 0L
+            activeSegmentStartMs = SystemClock.elapsedRealtime()
+            focusState =
+                focusState.copy(
+                    phase = FocusPhase.FOCUS_RUNNING,
+                    remainingMs = focusState.preset.durationMs,
+                    totalPhaseMs = focusState.preset.durationMs,
+                    elapsedStudyMs = 0L,
+                    completedPomodoros = 0
+                )
+            startFocusTicker()
+            true
+        } catch (e: Exception) {
+            error = e.message ?: "Could not start focus session"
+            false
+        } finally {
+            working = false
         }
     }
 
@@ -585,19 +596,6 @@ class QuestViewModel(
     var companionRecommendation by androidx.compose.runtime.mutableStateOf<JSONObject?>(null)
         private set
 
-    // Tab navigation requests are consumed by the activity shell; the ViewModel
-    // cannot reach the Compose `tab` state directly.
-    var pendingTab by androidx.compose.runtime.mutableStateOf<String?>(null)
-        private set
-
-    fun requestTab(target: String) {
-        pendingTab = target
-    }
-
-    fun consumeTabRequest() {
-        pendingTab = null
-    }
-
     fun openCompanionDialog() {
         companionDialogOpen = true
         if (companionMessage.isBlank()) {
@@ -613,9 +611,26 @@ class QuestViewModel(
         val rec = companionRecommendation ?: return
         val type = rec.optString("type")
         if (type == "focus") {
-            selectFocusPreset(FocusPreset.CLASSIC_25)
-            requestTab("Quests")
-            dismissCompanionDialog()
+            // The server names the preset it wants ("classic"); map it onto the local enum so
+            // the timer that starts is the one the card promised.
+            val wanted = rec.optString("preset")
+            val preset =
+                FocusPreset.values().firstOrNull { it.serverPreset.equals(wanted, ignoreCase = true) }
+                    ?: FocusPreset.CLASSIC_25
+            // "Start Timer" has to start one, and the card only closes once the server has
+            // accepted the session, so a rejection keeps it open with the reason on it.
+            viewModelScope.launch {
+                selectFocusPreset(preset)
+                companionBusy = true
+                val started = startFocusSession()
+                companionBusy = false
+                if (started) {
+                    requestedTab = "Quests"
+                    dismissCompanionDialog()
+                } else {
+                    companionError = error.ifBlank { "Could not start the timer" }
+                }
+            }
         } else if (type == "module") {
             val courseId = rec.optString("course_id")
             val index = rec.optInt("index", 0)
@@ -623,7 +638,6 @@ class QuestViewModel(
             val module = course?.optJSONArray("modules")?.objects()?.getOrNull(index)
             if (course != null && module != null) {
                 openStudy(course, module, index)
-                requestTab("Worlds")
                 dismissCompanionDialog()
             }
         }
@@ -633,7 +647,10 @@ class QuestViewModel(
         if (companionBusy) return
         companionBusy = true
         companionError = ""
-        val requestSession = sessionGeneration
+        // A reply belongs to the account and server that asked for it. A server switch or sign
+        // out during the request bumps the generation, and the late answer is dropped rather
+        // than shown on the next player's Home screen.
+        val generation = sessionGeneration
         viewModelScope.launch {
             try {
                 val history = JSONArray()
@@ -644,9 +661,7 @@ class QuestViewModel(
                 }
                 reqPayload.put("history", history)
                 val reply = api.action("companion", reqPayload)
-                // A server or player switch mid-flight must not leak the old
-                // conversation into the new session.
-                if (requestSession != sessionGeneration) return@launch
+                if (generation != sessionGeneration) return@launch
                 val answer = reply.optString("answer", "Ready for adventure, Tay!")
                 val mood = reply.optString("mood", "guide")
                 companionMessage = answer
@@ -666,14 +681,17 @@ class QuestViewModel(
                                 )
                         ).takeLast(6)
                 }
+                // Answering Ellie ticks the "Ask Ellie one question" daily quest on the server.
+                // Pull the fresh bootstrap so the quest row updates now, and keep the answer if
+                // that refresh fails.
+                runCatching { api.call("bootstrap") }.onSuccess { state = it }
             } catch (e: Exception) {
-                if (requestSession != sessionGeneration) return@launch
                 companionError = e.message ?: "Ellie is resting right now"
                 if (companionMessage.isBlank()) {
                     companionMessage = "Ready to quest together, Tay!"
                 }
             } finally {
-                if (requestSession == sessionGeneration) companionBusy = false
+                companionBusy = false
             }
         }
     }
@@ -682,11 +700,22 @@ class QuestViewModel(
         companionMessage = ""
         companionError = ""
         companionMood = "welcome"
-        companionDialogOpen = false
+        // The transcript and the last recommendation are per-player too: leaving them behind
+        // lets the next sign-in open onto someone else's conversation.
         companionHistory = emptyList()
         companionQuickPrompts = emptyList()
         companionRecommendation = null
+        companionDialogOpen = false
         companionBusy = false
+    }
+
+    // A recommendation can ask the shell to switch to the tab its action belongs to. The shell
+    // consumes it once, so a dismissed action cannot keep pulling the player off their tab.
+    var requestedTab by androidx.compose.runtime.mutableStateOf<String?>(null)
+        private set
+
+    fun consumeRequestedTab() {
+        requestedTab = null
     }
 
     var studyModule by androidx.compose.runtime.mutableStateOf<JSONObject?>(null)
@@ -867,13 +896,19 @@ class QuestViewModel(
     fun changeServer(url: String) {
         runOperation({
             api.configure(url)
-            sessionGeneration++
-            clearCompanion()
+            invalidateSession()
             api.call("bootstrap")
         }, "Server connected")
     }
 
     fun refresh() = runOperation({ api.call("bootstrap") })
+
+    // Anyone signing in, signing out, or pointing the app at another server leaves the previous
+    // player's in-flight requests and companion conversation behind.
+    private fun invalidateSession() {
+        sessionGeneration++
+        clearCompanion()
+    }
 
     fun execute(
         path: String,
@@ -882,10 +917,7 @@ class QuestViewModel(
         trackLevelUp: Boolean = false
     ) {
         runOperation({
-            if (path in setOf("setup", "register", "login", "logout")) {
-                sessionGeneration++
-                clearCompanion()
-            }
+            if (path in setOf("setup", "register", "login", "logout")) invalidateSession()
             val result = api.action(path, payload)
             toast = if (path == "weekly") result.optString("prize", message) else message
             api.call("bootstrap")

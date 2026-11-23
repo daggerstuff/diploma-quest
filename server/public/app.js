@@ -142,7 +142,6 @@ function shell(content){
      <div class="dq-side-banner" aria-hidden="true">${icon('scroll')}<span>✦</span></div>
      <div class="spacer"></div>
      <div class="sidefoot"><button class="btn small" data-intro-replay>Ellie's walkthrough</button>
-       <a href="https://lock.pixelthis.app/" target="_blank" rel="noopener" class="dq-lockscreen-link" title="Generate your personalized 1080×1920 mobile countdown lock screen">✦ Lock Screen Wallpaper ↗</a>
        <p>Private progress. School credits require evidence review.</p>
        <button class="btn small" data-action="logout">Sign out</button>
      </div>
@@ -210,6 +209,8 @@ function profileScreen(){
    </section>
    <section class="panel dq-tour-again"><h2>Ellie's Field Guide</h2><p>Want to revisit the controls and your first steps? Ellie will walk you through the adventure again.</p>
    <button type="button" class="btn gold" data-intro-replay>Replay walkthrough</button></section>
+   <section class="panel dq-lockscreen-panel"><h2>Lock Screen Wallpaper</h2><p>Take your streak to your phone: the wallpaper keeps today's countdown and Ellie's encouragement in sight.</p>
+   <a href="https://lock.pixelthis.app/" target="_blank" rel="noopener" class="dq-lockscreen-link" title="Generate your personalized 1080×1920 mobile countdown lock screen">✦ Lock Screen Wallpaper ↗</a></section>
    <section class="panel"><h2>Privacy & Learning</h2><p>Academic records are manually reviewed in this companion app. USCI remains the authority for official course credits.</p><button class="btn" data-nav="import">Review evidence</button></section>
  </div>`;
 }
