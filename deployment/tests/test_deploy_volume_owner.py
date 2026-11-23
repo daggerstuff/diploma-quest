@@ -141,6 +141,8 @@ def _install_with(monkeypatch, tmp_path, content):
         calls.append(command)
         if "show" in command:
             return 0, content, ""
+        if "cat-file" in command or "merge-base" in command:
+            return 0, "", ""
         # The compile guard is part of what these tests are about, so the staged file is
         # compiled for real. Answering it with a canned success let a fixture that is not
         # Python install cleanly, which is exactly what the guard exists to refuse.
@@ -225,7 +227,12 @@ def test_deploy_aborts_when_the_helper_cannot_be_read(monkeypatch, tmp_path):
     target = tmp_path / "dq-ops.py"
     target.write_text("# old helper\n")
 
-    monkeypatch.setitem(install.__globals__, "run", lambda command, cwd=None, timeout=180: (1, "", "bad object"))
+    def host_run(command, cwd=None, timeout=180):
+        if "cat-file" in command or "merge-base" in command:
+            return 0, "", ""
+        return 1, "", "bad object"
+
+    monkeypatch.setitem(install.__globals__, "run", host_run)
     monkeypatch.setitem(install.__globals__, "__file__", str(target))
 
     with pytest.raises(SystemExit) as failure:
@@ -264,6 +271,8 @@ def _install_from(monkeypatch, tmp_path, contents):
             if body is None:
                 return 1, "", "bad object"
             return 0, body, ""
+        if "cat-file" in command or "merge-base" in command:
+            return 0, "", ""
         finished = subprocess.run(command, capture_output=True, text=True)
         return finished.returncode, finished.stdout, finished.stderr
 

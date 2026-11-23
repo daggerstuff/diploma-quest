@@ -331,6 +331,36 @@ def helper_version(content):
     return int(match.group(1)) if match else 0
 
 
+def fetch_master():
+    """Refresh origin/master and return the fetch error, or None on success.
+
+    The checkout belongs to the runner, so the helper that runs as root is resolved
+    against this freshly fetched ref rather than the working tree. A caller decides
+    whether a failed refresh aborts the operation or leaves the installed copy alone.
+    """
+    rc, _, err = run(["/usr/bin/git", "-C", APP_DIR, "-c", "core.sshCommand=" + GIT_SSH,
+                      "fetch", "origin", "master"], timeout=120)
+    if rc != 0:
+        return (err or "")[-400:]
+    run(["/bin/chown", "-R", "dq-runner:dq-runner", APP_DIR + "/.git"], timeout=60)
+    return None
+
+
+def require_master_commit(sha):
+    """Refuse a commit the fetched origin/master does not carry.
+
+    Deploy names a release and recovery reads HEAD from the runner-owned checkout;
+    neither may become the root-run helper unless master contains it.
+    """
+    rc, _, _ = run(["/usr/bin/git", "-C", APP_DIR, "cat-file", "-e", sha + "^{commit}"])
+    if rc != 0:
+        die(3, f"commit {sha} not found on origin/master after fetch", sha=sha)
+    rc, _, _ = run(["/usr/bin/git", "-C", APP_DIR, "merge-base", "--is-ancestor",
+                    sha, "origin/master"])
+    if rc != 0:
+        die(3, f"commit {sha} is not reachable from origin/master", sha=sha)
+
+
 def install_operator_helper(sha):
     """Keep the installed helper at the capability the host requires.
 
@@ -344,7 +374,11 @@ def install_operator_helper(sha):
     and must not leave it missing or stale: when the deployed commit's helper predates
     HELPER_VERSION, the newest master helper is installed instead. A helper below
     HELPER_VERSION is never installed, so a rollback cannot downgrade the host.
+
+    The source commit is checked against the fetched origin/master before anything is
+    read, so a runner-owned checkout cannot hand root a helper master does not carry.
     """
+    require_master_commit(sha)
     target = os.path.realpath(__file__)
     content = None
     readable = False
@@ -496,19 +530,10 @@ def api_running():
 
 
 def do_deploy(sha, allow_reexec=True, record_previous=True, skip_backup_if_down=False):
-    rc, _, err = run(["/usr/bin/git", "-C", APP_DIR, "-c", "core.sshCommand=" + GIT_SSH,
-                      "fetch", "origin", "master"], timeout=120)
-    if rc != 0:
-        die(3, "git fetch failed", stderr=(err or "")[-400:])
-    run(["/bin/chown", "-R", "dq-runner:dq-runner", APP_DIR + "/.git"], timeout=60)
-    rc, _, err = run(["/usr/bin/git", "-C", APP_DIR, "cat-file", "-e",
-                      sha + "^{commit}"])
-    if rc != 0:
-        die(3, f"commit {sha} not found on origin/master after fetch", sha=sha)
-    rc, _, _ = run(["/usr/bin/git", "-C", APP_DIR, "merge-base", "--is-ancestor",
-                    sha, "origin/master"])
-    if rc != 0:
-        die(3, f"commit {sha} is not reachable from origin/master", sha=sha)
+    fetch_error = fetch_master()
+    if fetch_error is not None:
+        die(3, "git fetch failed", stderr=fetch_error)
+    require_master_commit(sha)
     rc, _, err = run(["/usr/bin/git", "-C", APP_DIR, "clean", "-fdx",
                       "deployment"], timeout=60)
     if rc != 0:
@@ -608,7 +633,11 @@ def do_recover():
             continue
         rc, _, err = run(["/usr/bin/systemctl", "start", unit], timeout=120)
         steps.append({"unit": unit, "rc": rc, "error": (err or "").strip()[-200:]})
-    sha = current_sha()
+    # The recovery workflow runs the installed helper, so refresh the ref its fallback
+    # resolves from before deciding what to install. A failed refresh leaves the
+    # installed copy alone and is reported on its own, not as a service failure.
+    fetch_error = fetch_master()
+    sha = current_sha() if fetch_error is None else None
     helper_changed = install_operator_helper(sha) if sha else False
     restore_repo_owner()
     rc, o, err = compose("up", "-d", "--wait", "--wait-timeout", "180",
@@ -624,7 +653,8 @@ def do_recover():
                           ".catch(err=>{console.error(err.message);process.exit(1)})")],
                          timeout=60)
     out({"op": "recover", "steps": steps, "helper_changed": helper_changed,
-         "health_rc": h_rc, "health_ok": h_rc == 0}, code=h_rc)
+         "helper_fetch_error": fetch_error, "health_rc": h_rc,
+         "health_ok": h_rc == 0}, code=h_rc)
 
 
 def do_restore_check(archive):
