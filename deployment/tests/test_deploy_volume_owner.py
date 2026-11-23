@@ -248,6 +248,80 @@ def test_deploy_aborts_before_replacing_an_uncompilable_helper(monkeypatch, tmp_
     assert sorted(p.name for p in target.parent.iterdir()) == ["dq-ops.py"]
 
 
+def _install_from(monkeypatch, tmp_path, contents):
+    """Install with one helper body per git ref; a missing ref answers a failed show."""
+    install = _module()["install_operator_helper"]
+    target = tmp_path / "bin" / "dq-ops.py"
+    target.parent.mkdir()
+    target.write_text("# old helper\n")
+    calls = []
+
+    def host_run(command, cwd=None, timeout=180):
+        calls.append(command)
+        if "show" in command:
+            ref = command[-1].split(":", 1)[0]
+            body = contents.get(ref)
+            if body is None:
+                return 1, "", "bad object"
+            return 0, body, ""
+        finished = subprocess.run(command, capture_output=True, text=True)
+        return finished.returncode, finished.stdout, finished.stderr
+
+    monkeypatch.setitem(install.__globals__, "run", host_run)
+    monkeypatch.setitem(install.__globals__, "__file__", str(target))
+    return install, target, calls
+
+
+@pytest.mark.parametrize("installed", ["# old helper\n", None])
+def test_deploy_installs_the_required_helper_when_the_release_predates_it(
+    monkeypatch, tmp_path, installed
+):
+    # A deploy of a release older than the capability the host requires must still
+    # leave the host on HELPER_VERSION: the newest master helper is installed instead.
+    version = _helper_version()
+    master = f"HELPER_VERSION = {version}\n# master helper\n"
+    install, target, _ = _install_from(monkeypatch, tmp_path, {
+        "a" * 40: f"HELPER_VERSION = {version - 1}\n# release before the capability\n",
+        "origin/master": master,
+    })
+    if installed is None:
+        target.unlink()
+    else:
+        target.write_text(installed)
+
+    install("a" * 40)
+
+    assert target.read_text() == master
+
+
+def test_deploy_keeps_an_installed_helper_at_the_required_version(monkeypatch, tmp_path):
+    version = _helper_version()
+    master = f"HELPER_VERSION = {version}\n# master helper\n"
+    install, target, _ = _install_from(monkeypatch, tmp_path, {
+        "a" * 40: f"HELPER_VERSION = {version - 1}\n# release before the capability\n",
+        "origin/master": master,
+    })
+    target.write_text(master)
+    before = target.stat().st_mtime_ns
+
+    assert install("a" * 40) is False
+    assert target.read_text() == master
+    assert target.stat().st_mtime_ns == before
+
+
+def test_deploy_refuses_a_helper_below_the_required_version(monkeypatch, tmp_path):
+    version = _helper_version()
+    install, target, _ = _install_from(monkeypatch, tmp_path, {
+        "a" * 40: f"HELPER_VERSION = {version - 1}\n# old release\n",
+        "origin/master": f"HELPER_VERSION = {version - 1}\n# old master\n",
+    })
+    before = target.stat().st_mtime_ns
+
+    assert install("a" * 40) is False
+    assert target.read_text() == "# old helper\n"
+    assert target.stat().st_mtime_ns == before
+
+
 def _patched(monkeypatch, tmp_path, fail_restart=False, fail_wait=False):
     module = _module()
     module_globals = module["main"].__globals__

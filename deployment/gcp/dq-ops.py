@@ -332,23 +332,36 @@ def helper_version(content):
 
 
 def install_operator_helper(sha):
-    """Keep the installed helper in step with the deployed commit, never downgrading it.
+    """Keep the installed helper at the capability the host requires.
 
     The release workflow runs /opt/dq/bin/dq-ops.py, which nothing refreshed, so a
-    fix merged into this file stayed inactive on the host. The bytes come from the
+    fix merged into this file stayed inactive on the host. The bytes come from a
     verified commit rather than the runner-writable working tree, are compile-checked,
     and replace the target atomically so an interruption cannot leave a half helper.
     The running process keeps its loaded code; the next invocation runs the new copy.
-    A target that declares an older HELPER_VERSION is not installed, so a rollback to a
-    release from before this constant keeps the newer copy that can still repair host
-    ownership, install the next release, and verify its public routes.
+
+    A deploy of a release older than the installed capability must not lower the copy
+    and must not leave it missing or stale: when the deployed commit's helper predates
+    HELPER_VERSION, the newest master helper is installed instead. A helper below
+    HELPER_VERSION is never installed, so a rollback cannot downgrade the host.
     """
     target = os.path.realpath(__file__)
-    rc, content, err = run(["/usr/bin/git", "-C", APP_DIR, "-c", "core.sshCommand=" + GIT_SSH,
-                            "show", sha + ":deployment/gcp/dq-ops.py"], timeout=60)
-    if rc != 0 or not content.strip():
-        die(10, "helper missing from the deployed commit", stderr=(err or "")[-300:])
-    if helper_version(content) < HELPER_VERSION:
+    content = None
+    readable = False
+    for ref in (sha, "origin/master"):
+        rc, candidate, err = run(["/usr/bin/git", "-C", APP_DIR,
+                                  "-c", "core.sshCommand=" + GIT_SSH,
+                                  "show", ref + ":deployment/gcp/dq-ops.py"],
+                                 timeout=60)
+        if rc != 0 or not candidate.strip():
+            continue
+        readable = True
+        if helper_version(candidate) >= HELPER_VERSION:
+            content = candidate
+            break
+    if content is None:
+        if not readable:
+            die(10, "helper missing from the deployed commit", stderr=(err or "")[-300:])
         return False
     try:
         with open(target) as current:
@@ -595,6 +608,8 @@ def do_recover():
             continue
         rc, _, err = run(["/usr/bin/systemctl", "start", unit], timeout=120)
         steps.append({"unit": unit, "rc": rc, "error": (err or "").strip()[-200:]})
+    sha = current_sha()
+    helper_changed = install_operator_helper(sha) if sha else False
     restore_repo_owner()
     rc, o, err = compose("up", "-d", "--wait", "--wait-timeout", "180",
                          timeout=420)
@@ -608,8 +623,8 @@ def do_recover():
                           ".then(r=>{if(!r.ok)throw new Error('HTTP '+r.status);return r.text()}).then(t=>console.log(t))"
                           ".catch(err=>{console.error(err.message);process.exit(1)})")],
                          timeout=60)
-    out({"op": "recover", "steps": steps, "health_rc": h_rc,
-         "health_ok": h_rc == 0}, code=h_rc)
+    out({"op": "recover", "steps": steps, "helper_changed": helper_changed,
+         "health_rc": h_rc, "health_ok": h_rc == 0}, code=h_rc)
 
 
 def do_restore_check(archive):
