@@ -95,6 +95,74 @@ test('an exit after a partial stream rejects instead of returning a truncated an
   }
 });
 
+// A real agent can write the complete id:3 response and exit in the same instant - the
+// fixtures above either exit without a reply or reply without exiting. Both newline
+// modes must resolve with the answer and the agent's own stop reason, never the fallback.
+test('a complete id:3 response written just before exit still resolves', async () => {
+  for (const trailingNewline of [true, false]) {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'dq-acp-exit-'));
+    const wrapper = fakeGoose(tmp, `
+import readline from 'node:readline';
+const NL = String.fromCharCode(10);
+const out = msg => process.stdout.write(JSON.stringify(msg) + NL);
+readline.createInterface({input: process.stdin}).on('line', line => {
+  const msg = JSON.parse(line);
+  if (msg.method === 'initialize') return out({jsonrpc: '2.0', id: msg.id, result: {}});
+  if (msg.method === 'session/new') return out({jsonrpc: '2.0', id: msg.id, result: {sessionId: 's1'}});
+  if (msg.method === 'session/prompt') {
+    out({jsonrpc: '2.0', method: 'session/update', params: {update: {sessionUpdate: 'agent_message_chunk', content: {text: 'A complete answer.'}}}});
+    const tail = JSON.stringify({jsonrpc: '2.0', id: msg.id, result: {stopReason: 'max_tokens'}});
+    process.stdout.write(${trailingNewline ? 'tail + NL' : 'tail'}, () => process.exit(0));
+  }
+});
+`);
+    try {
+      const res = await clientFor(wrapper, tmp).prompt({prompt: 'hello', systemPrompt: 'be kind'});
+      assert.equal(res.answer, 'A complete answer.');
+      assert.equal(res.stopReason, 'max_tokens', 'the stop reason is the one the agent sent, not the fallback');
+    } finally {
+      fs.rmSync(tmp, {recursive: true, force: true});
+    }
+  }
+});
+
+// The verdict must wait for `close`, not `exit`. On this platform a child that writes and
+// exits in the same instant always delivers stdout before the exit event, so the race the
+// close verdict exists for is reproduced by holding the pipe open past the exit: a
+// short-lived writer process finishes the id:3 response after the direct child is gone,
+// leaving the complete response still in flight at exit time. An `exit`-time verdict
+// throws that completed answer away; both newline modes must resolve via `close`.
+test('a complete id:3 response still in flight when the child exits resolves after close', async () => {
+  for (const trailingNewline of [true, false]) {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'dq-acp-inflight-'));
+    const wrapper = fakeGoose(tmp, `
+import { spawn } from 'node:child_process';
+import readline from 'node:readline';
+const NL = String.fromCharCode(10);
+const out = msg => process.stdout.write(JSON.stringify(msg) + NL);
+readline.createInterface({input: process.stdin}).on('line', line => {
+  const msg = JSON.parse(line);
+  if (msg.method === 'initialize') return out({jsonrpc: '2.0', id: msg.id, result: {}});
+  if (msg.method === 'session/new') return out({jsonrpc: '2.0', id: msg.id, result: {sessionId: 's1'}});
+  if (msg.method === 'session/prompt') {
+    out({jsonrpc: '2.0', method: 'session/update', params: {update: {sessionUpdate: 'agent_message_chunk', content: {text: 'A complete answer.'}}}});
+    const tail = JSON.stringify({jsonrpc: '2.0', id: msg.id, result: {stopReason: 'max_tokens'}});
+    const writer = spawn(process.execPath, ['-e', 'setTimeout(() => require(\"fs\").writeSync(1, process.env.DQ_TAIL), 50);'],
+      {env: {...process.env, DQ_TAIL: ${trailingNewline ? 'tail + NL' : 'tail'}}, stdio: ['ignore', 'inherit', 'ignore']});
+    writer.unref();
+    process.exit(0);
+  }
+});
+`);
+    try {
+      const res = await clientFor(wrapper, tmp).prompt({prompt: 'hello', systemPrompt: 'be kind'});
+      assert.equal(res.answer, 'A complete answer.');
+      assert.equal(res.stopReason, 'max_tokens', 'the stop reason is the one the agent sent, not the fallback');
+    } finally {
+      fs.rmSync(tmp, {recursive: true, force: true});
+    }
+  }
+});
 test('permission and filesystem requests are refused, and the answer still returns', async () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'dq-acp-perm-'));
   const record = path.join(tmp, 'replies.json');

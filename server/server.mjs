@@ -565,15 +565,18 @@ function ellieUsage(u,day){
 // one function, so the two dispatch paths cannot drift or bill the same turn twice. The row
 // is charged on the day the answer completes, so a reply that crosses midnight credits the
 // fresh day's ledger - and the daily "Ask Ellie one question" quest that reads it - instead
-// of stranding progress on a day whose claim window has already closed. Admission itself
-// stays capped on the day the request was admitted; only the charge follows the answer.
-function ellieCharge(u,bucket,day,usage){
+// of stranding progress on a day whose claim window has already closed. The allowance is
+// read back from that same completion-day ledger, so the client sees the questions left on
+// the day the charge was written to, never the admission day's stale count. Admission
+// itself stays capped on the day the request was admitted (checked before any dispatch by
+// ellieComplete and the companion route); only the charge and the allowance it reports
+// follow the answer.
+function ellieCharge(u,bucket,day){
   const table=ELLIE_BUCKETS[bucket]||ELLIE_BUCKETS.question;
   run(`INSERT INTO ${table}(player_id,day,count) VALUES(?,?,1) ON CONFLICT(player_id,day) DO UPDATE SET count=count+1`,u.id,day);
-  const nextUsage={questions:usage.questions+(table===ELLIE_BUCKETS.question?1:0),checkins:usage.checkins+(table===ELLIE_BUCKETS.checkin?1:0)};
-  return {usage:nextUsage,remaining:Math.max(0,STUDY_CAP-nextUsage.questions-nextUsage.checkins)};
-}
-// One Ellie turn runs at a time per account. A turn is reserved before any dispatch so two
+  const usage=ellieUsage(u,day);
+  return {usage,remaining:Math.max(0,STUDY_CAP-usage.questions-usage.checkins)};
+}// One Ellie turn runs at a time per account. A turn is reserved before any dispatch so two
 // requests that both pass admission cannot both spend the last slot of the day; the
 // reservation is released when the answer is charged or the dispatch fails.
 const ellieInFlight=new Set();
@@ -584,6 +587,9 @@ async function withEllieTurn(u,fn){
 }
 async function ellieComplete(u,messages,bucket='question',timeoutMs=25000,admissionDay=localDate()){
   if(!STUDY_KEY)throw err(503,'Ellie needs a study key on the server');
+  // Admission - whether this request may start at all - is capped on the day it was
+  // admitted; the charge below, and the allowance it reports, follow the day the answer
+  // completes on.
   const day=admissionDay;
   const usage=ellieUsage(u,day);
   const used=usage.questions+usage.checkins;
@@ -596,8 +602,9 @@ async function ellieComplete(u,messages,bucket='question',timeoutMs=25000,admiss
   const answer=String(data.choices?.[0]?.message?.content||'').trim();
   if(!answer)throw err(502,'Ellie could not answer right now');
   // The row records the day the answer completes, not the day it was admitted, so a
-  // midnight-crossing reply credits the fresh day's ledger and its daily quest.
-  const charge=ellieCharge(u,bucket,localDate(),usage);
+  // midnight-crossing reply credits the fresh day's ledger and its daily quest - and the
+  // reported allowance is read back from that same fresh day's ledger.
+  const charge=ellieCharge(u,bucket,localDate());
   return {answer,remaining:charge.remaining,usage:{...charge.usage,cap:STUDY_CAP}};
 }
 function studyContext(b){return [b.course&&`Course: ${String(b.course).slice(0,80)}`,b.module&&`Module: ${String(b.module).slice(0,120)}`,b.learn&&`Lesson focus: ${String(b.learn).slice(0,400)}`,b.mastery&&`Mastery goal: ${String(b.mastery).slice(0,200)}`].filter(Boolean).join('\n')}
@@ -706,8 +713,9 @@ async function companionEllie(u,res,b={}){
   // A check-in is a greeting the app asks for on its own; only a player-typed message
   // counts as a question for the daily quest and the question ledger.
   const bucket=message?'question':'checkin';
-  // Admission is capped on the day the request arrives; the charge itself lands on the
-  // completion day, so a midnight-crossing answer credits the fresh day's ledger.
+  // Admission is capped on the day the request arrives; the charge itself - and the
+  // allowance it reports - lands on the completion day, so a midnight-crossing answer
+  // credits the fresh day's ledger instead of reporting the admission day's stale count.
   const day=localDate();
   let usage=ellieUsage(u,day);
   let remaining=Math.max(0,STUDY_CAP-usage.questions-usage.checkins);
@@ -736,7 +744,7 @@ async function companionEllie(u,res,b={}){
             answer=acpRes.answer;
             // A local agent still spends the day's allowance; the ledger is shared, and it is
             // charged once here so the provider fallback below cannot bill the same turn again.
-            const charge=ellieCharge(u,bucket,localDate(),usage);
+            const charge=ellieCharge(u,bucket,localDate());
             usage=charge.usage;
             remaining=charge.remaining;
           }

@@ -527,7 +527,7 @@ test('the one in-flight Ellie turn is shared by the companion and the lesson stu
   assert.match(capped.body.error, /tomorrow/i, 'a refusal after the slot is free is the daily cap, not the reservation');
 });
 
-test('a midnight-crossing answer is charged to the day the answer completes', async t => {
+test('a midnight-crossing answer charges and reports its allowance on the day the answer completes', async t => {
   const unit = fs.mkdtempSync(path.join(os.tmpdir(), 'dq-study-day-'));
   const saved = ['DQ_TEST', 'DQ_DATA_DIR', 'STUDY_API_KEY', 'STUDY_DAILY_CAP', 'STUDY_API_URL']
     .map(key => [key, process.env[key]]);
@@ -555,11 +555,16 @@ test('a midnight-crossing answer is charged to the day the answer completes', as
   // York midnight, and the stub provider answers only once the day has rolled over.
   mock.timers.enable({apis: ['Date'], now: admitted});
   t.after(() => mock.timers.reset());
+  let providerCalls = 0;
   const realFetch = globalThis.fetch;
   t.mock.method(globalThis, 'fetch', async (input, init) => {
     if (String(input).includes('study.day.invalid')) {
-      mock.timers.tick(1000);
-      return new Response(JSON.stringify({choices: [{message: {role: 'assistant', content: 'Answered past midnight.'}}]}),
+      providerCalls += 1;
+      // The third answer is the one that crosses midnight: the stub holds the reply
+      // back until the frozen clock has rolled the New York day over.
+      if (providerCalls === 3) mock.timers.tick(1000);
+      const content = providerCalls === 3 ? 'Answered past midnight.' : 'Answered before midnight.';
+      return new Response(JSON.stringify({choices: [{message: {role: "assistant", content}}]}),
         {status: 200, headers: {'Content-Type': 'application/json'}});
     }
     return realFetch(input, init);
@@ -587,16 +592,32 @@ test('a midnight-crossing answer is charged to the day the answer completes', as
   const invite = (await req('POST', 'invite', {})).body.invite;
   assert.equal((await req('POST', 'register', {invite, name: 'Dayla', username: 'dayla', password: 'player-password-1234'})).status, 201);
 
+  // Two questions are asked and answered while the clock is frozen just before midnight,
+  // so the admission day's ledger carries real usage that a midnight-crossing reply must
+  // not be reported against.
+  const first = await req('POST', 'study/ask', {question: 'What is a thesis statement?'});
+  assert.equal(first.status, 200);
+  assert.equal(first.body.answer, 'Answered before midnight.');
+  assert.equal(first.body.remaining, 2, 'the first of three turns is spent before midnight');
+  const second = await req('POST', 'study/ask', {question: 'And the conclusion?'});
+  assert.equal(second.status, 200);
+  assert.equal(second.body.remaining, 1, 'the second of three turns is spent before midnight');
+
+  // The third request is admitted just before midnight with one turn of the cap left, and
+  // the provider answers only once the New York day has rolled over. The charge lands on
+  // the fresh day, so the reported allowance must be the fresh day's - not the admission
+  // day's stale count.
   const question = await req('POST', 'study/ask', {question: 'How do I start an essay?'});
   assert.equal(question.status, 200);
   assert.equal(question.body.answer, 'Answered past midnight.');
-  assert.equal(question.body.remaining, 2, 'the cap spent the admission-day allowance');
+  assert.equal(question.body.remaining, 2, 'the allowance is reported for the day the charge is written to, not the admission day');
 
   const rows = srv.db.prepare('SELECT day, count FROM study_questions').all();
-  assert.equal(rows.length, 1, 'exactly one question ledger row');
-  assert.equal(rows[0].day, dayAfter, 'the row is charged to the day the answer completed');
-  assert.equal(rows[0].count, 1);
+  assert.equal(rows.length, 2, 'one ledger row per day touched');
+  const byDay = Object.fromEntries(rows.map(row => [row.day, row.count]));
+  assert.equal(byDay[dayBefore], 2, 'the pre-midnight answers charge the admission day');
+  assert.equal(byDay[dayAfter], 1, 'the midnight-crossing answer charges the day it completes on');
   const pid = (await req('GET', 'state')).body.player.id;
   assert.equal(srv.dailyQuestProgress(pid, dayAfter, 'ask'), 1, 'the fresh day quest counts the answer');
-  assert.equal(srv.dailyQuestProgress(pid, dayBefore, 'ask'), 0, 'the admission day quest does not');
+  assert.equal(srv.dailyQuestProgress(pid, dayBefore, 'ask'), 2, 'the admission day quest counts only its own answers');
 });
