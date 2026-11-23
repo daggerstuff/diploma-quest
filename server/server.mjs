@@ -662,14 +662,14 @@ function companionStudentContext(u){
     const pendingClaims=one("SELECT COUNT(*) n FROM claims WHERE fulfilled=0")?.n||0;
     const latestFund=one("SELECT week, amount_cents FROM weekly_funds ORDER BY week DESC LIMIT 1");
     const a=account(p.id);
-    // Grade is learner free text; flatten it to one safe line so it cannot inject
-    // instructions into the Game Master's briefing prompt.
-    const safeField=v=>String(v??'').replace(/[\x00-\x1f\x7f]/g,' ').slice(0,40);
-    const auditLines=pendingEvidenceRows.map(r=>
-      r.verdict
-        ? `  - ${r.course_id} (${r.status}, Grade: ${safeField(r.grade)||'none'}): ${r.confidence}% confidence, ${r.verdict}. ${r.notes}`
-        : `  - ${r.course_id} (${r.status}, Grade: ${safeField(r.grade)||'none'}): Audit pending`
-    );
+    // A grade is learner free text, so only a recognized numeric percentage reaches the
+    // briefing; anything else is reported as unrecognized and never quoted into the prompt.
+    const auditLines=pendingEvidenceRows.map(r=>{
+      const grade=briefGrade(r.grade);
+      return r.verdict
+        ? `  - ${r.course_id} (${r.status}, Grade: ${grade}): ${r.confidence}% confidence, ${r.verdict}. ${r.notes}`
+        : `  - ${r.course_id} (${r.status}, Grade: ${grade}): Audit pending`;
+    });
     return [
       `User Role: Game Master (Academic Evaluator & Vault Manager)`,
       `Student Supervised: ${p.name||'Tay'} (Level ${a.level||1}, ${a.credits||0}/24 verified credits)`,
@@ -914,7 +914,87 @@ function totalEvidenceBytes(pid){
   const sb=one('SELECT COALESCE(SUM(bytes),0) b FROM school_snapshot_bytes WHERE player_id=?',pid).b;
   return eb+sb;
 }
-function auditEvidenceRow(evidenceId,playerId){
+// A grade is learner free text. Only a plain numeric percentage is recognized, and that is
+// the only form ever quoted back into a prompt or converted to a GPA.
+function evidenceGradeNumber(value){
+  const match=String(value??'').trim().match(/^(\d{1,3}(?:\.\d+)?)\s*%?$/);
+  if(!match)return null;
+  const num=parseFloat(match[1]);
+  return num<=100?num:null;
+}
+function briefGrade(value){
+  const text=String(value??'').trim();
+  if(!text)return 'none';
+  const num=evidenceGradeNumber(text);
+  return num===null?'unrecognized':`${num}%`;
+}
+const PNG_SIGNATURE=Buffer.from('89504e470d0a1a0a','hex');
+// A signature and a closing marker prove nothing about the pixels: a zero-filled buffer can
+// carry both. Walk the chunk list instead, requiring IHDR first, image data, then IEND.
+function pngStructureOk(bytes){
+  if(bytes.length<8||!bytes.subarray(0,8).equals(PNG_SIGNATURE))return false;
+  let offset=8,header=false,imageData=false;
+  while(offset+12<=bytes.length){
+    const length=bytes.readUInt32BE(offset);
+    const type=bytes.subarray(offset+4,offset+8).toString('latin1');
+    const dataStart=offset+8,next=dataStart+length+4;
+    if(next>bytes.length)return false;
+    if(!header){
+      if(type!=='IHDR'||length!==13)return false;
+      const width=bytes.readUInt32BE(dataStart),height=bytes.readUInt32BE(dataStart+4);
+      const depth=bytes[dataStart+8],color=bytes[dataStart+9];
+      const compression=bytes[dataStart+10],filter=bytes[dataStart+11],interlace=bytes[dataStart+12];
+      if(width===0||height===0)return false;
+      if(![1,2,4,8,16].includes(depth)||![0,2,3,4,6].includes(color))return false;
+      if(compression!==0||filter!==0||interlace>1)return false;
+      header=true;
+    }else if(type==='IDAT'){
+      imageData=true;
+    }else if(type==='IEND'){
+      return length===0&&imageData;
+    }
+    offset=next;
+  }
+  return false;
+}
+// A Motion Photo is a complete JPEG followed by video data, so its end-of-image marker
+// terminates the primary stream, not the file. Walk the marker segments rather than looking
+// for FFD9 in the last two bytes, which rejects a truncated still and misses nothing else.
+function jpegStructureOk(bytes){
+  if(bytes.length<4||bytes[0]!==0xff||bytes[1]!==0xd8)return false;
+  let offset=2,frame=false,scan=false;
+  while(offset+1<bytes.length){
+    if(bytes[offset]!==0xff)return false;
+    while(offset+1<bytes.length&&bytes[offset+1]===0xff)offset++;
+    if(offset+1>=bytes.length)return false;
+    const marker=bytes[offset+1];
+    offset+=2;
+    if(marker===0xd9)return frame&&scan;
+    if(marker===0x01||(marker>=0xd0&&marker<=0xd7))continue;
+    if(marker===0x00||marker===0xd8)return false;
+    if(offset+2>bytes.length)return false;
+    const length=bytes.readUInt16BE(offset);
+    if(length<2||offset+length>bytes.length)return false;
+    if(marker>=0xc0&&marker<=0xcf&&marker!==0xc4&&marker!==0xc8&&marker!==0xcc)frame=true;
+    offset+=length;
+    if(marker!==0xda)continue;
+    scan=true;
+    // Entropy-coded data runs to the next marker; FF00 is byte stuffing and FFD0-FFD7 restarts.
+    while(offset+1<bytes.length){
+      if(bytes[offset]!==0xff){offset++;continue}
+      const next=bytes[offset+1];
+      if(next===0x00||(next>=0xd0&&next<=0xd7)){offset+=2;continue}
+      if(next===0xff){offset++;continue}
+      break;
+    }
+  }
+  return false;
+}
+function evidenceFileFlag(bytes,filename){
+  if(filename.endsWith('.pdf'))return pdfVerdict(bytes).ok?'pdf_structure_valid':'pdf_integrity_failed';
+  return (filename.endsWith('.png')?pngStructureOk(bytes):jpegStructureOk(bytes))?'image_structure_valid':'image_truncated_or_invalid';
+}
+function auditEvidenceRow(evidenceId,playerId,shared=null){
   const e=one('SELECT * FROM evidence WHERE id=? AND player_id=?',evidenceId,playerId);
   if(!e)return null;
   const flags=[];
@@ -944,31 +1024,18 @@ function auditEvidenceRow(evidenceId,playerId){
   if(e.filename&&e.sha256){
     const filePath=path.join(DIR,'evidence',path.basename(e.filename));
     try{
-      bytes=fs.readFileSync(filePath);
+      const reusable=shared&&shared.sha256===e.sha256;
+      bytes=reusable?shared.bytes:fs.readFileSync(filePath);
       if(hash(bytes)!==e.sha256){
         flags.push('hash_mismatch');
         confidence-=50;
       }
-      if(e.filename.endsWith('.pdf')){
-        const pdfCheck=pdfVerdict(bytes);
-        if(!pdfCheck.ok){
-          flags.push('pdf_integrity_failed');
-          confidence-=60;
-        }else{
-          flags.push('pdf_structure_valid');
-        }
-      }else{
-        // Magic bytes alone prove nothing: a truncated upload still carries the signature.
-        // PNG must end in an IEND chunk; JPEG must carry the FFD9 end marker.
-        const imgOk=e.filename.endsWith('.png')
-          ?bytes.length>=45&&bytes.subarray(0,8).equals(Buffer.from('89504e470d0a1a0a','hex'))&&bytes.subarray(bytes.length-8,bytes.length-4).toString('latin1')==='IEND'
-          :bytes.length>4&&bytes[0]===255&&bytes[1]===216&&bytes[bytes.length-2]===255&&bytes[bytes.length-1]===217;
-        if(imgOk){
-          flags.push('image_structure_valid');
-        }else{
-          flags.push('image_truncated_or_invalid');
-          confidence-=50;
-        }
+      const fileFlag=reusable?shared.fileFlag:evidenceFileFlag(bytes,e.filename);
+      flags.push(fileFlag);
+      if(fileFlag==='pdf_integrity_failed'){
+        confidence-=60;
+      }else if(fileFlag==='image_truncated_or_invalid'){
+        confidence-=50;
       }
     }catch(err){
       flags.push('file_missing_on_disk');
@@ -993,23 +1060,17 @@ function auditEvidenceRow(evidenceId,playerId){
   // Grades are free text, so only a plain numeric percentage counts. "45/50", letter
   // grades and blanks are flagged for the reviewer instead of being coerced into a GPA.
   const gradeText=String(e.grade??'').trim();
-  const gradeNum=gradeText.match(/^(\d{1,3}(?:\.\d+)?)\s*%?$/);
-  if(gradeText&&!gradeNum){
+  const gradeNum=gradeText?evidenceGradeNumber(gradeText):null;
+  if(gradeText&&gradeNum===null){
     flags.push('unrecognized_grade');
     confidence-=20;
-  }else if(gradeNum){
-    const num=parseFloat(gradeNum[1]);
-    if(num>100){
-      flags.push('unrecognized_grade');
-      confidence-=20;
+  }else if(gradeNum!==null){
+    gpa=gradeToGpa(gradeNum);
+    if(gradeNum<60){
+      flags.push('failing_grade');
+      confidence-=50;
     }else{
-      gpa=gradeToGpa(num);
-      if(num<60){
-        flags.push('failing_grade');
-        confidence-=50;
-      }else{
-        flags.push('passing_grade');
-      }
+      flags.push('passing_grade');
     }
   }else if(e.status==='completed'&&e.filename){
     flags.push('grade_missing');
@@ -1081,11 +1142,14 @@ try{
 }catch(e){if(target)try{fs.unlinkSync(target)}catch{};throw e}
 let audit=null;
 try{
-  audit=auditEvidenceRow(id,pid);
+  // The bytes and their structure check are identical for every copy of this hash, so parse
+  // once per upload instead of once per stored row.
+  const shared=bytes?{sha256:sha,bytes,fileFlag:evidenceFileFlag(bytes,filename)}:null;
+  audit=auditEvidenceRow(id,pid,shared);
   // A re-upload makes every earlier row with the same bytes a duplicate; refresh their
   // audits too so the queue does not keep advertising a stale clean verdict.
   if(sha)for(const row of all('SELECT id,player_id FROM evidence WHERE sha256=? AND id!=?',sha,id)){
-    try{auditEvidenceRow(row.id,row.player_id)}catch{}
+    try{auditEvidenceRow(row.id,row.player_id,shared)}catch{}
   }
 }catch(err){
   console.log(JSON.stringify({event:'evidence_audit_failed',id,error:err.message}));
