@@ -35,6 +35,7 @@ the control room.
 
 | Token | Hex | Role |
 |---|---|---|
+| `--ink-0` | `#080614` | Deepest OLED ground, lockscreen alignment |
 | `--ink` | `#11162c` | App background, page canvas |
 | `--ink-2` | `#242044` | Panel base |
 | `--ink-3` | `#35275b` | Hover / raised nav surface |
@@ -108,8 +109,9 @@ reflow, nothing clips.
 - Borders are 2px (controls), 3px (cards and panels), 4px (hero panels and
   modals). Corners are 0–4px; anything rounder reads as a different product.
 - Depth is a hard offset, never a blur: `box-shadow: inset 2px 2px 0 #0000004d`
-  for pressed/active, `4px 4px 0 var(--ink-4)` for raised. No drop shadows with
-  blur, no glows except the single gold focus ring.
+  for pressed/active, `4px 4px 0 var(--ink-4)` for raised, with subtle 1px inner rim
+  lighting (`inset 1px 1px 0 rgba(255, 255, 255, 0.08)`) on cartridge panels. No drop
+  shadows with blur, no glows except the single gold focus ring.
 - Focus is a visible 2px gold or bright-purple outline with a 2px offset. It is
   never removed, never replaced by colour alone.
 - Touch targets are at least 48dp on native, 44px on web; the arcade spin dock
@@ -146,6 +148,8 @@ and one button.
   inset shadow, disabled drops to 42% opacity with a not-allowed cursor.
 - **Secondary button**: transparent face, 2px cream-dim border, cream text.
 - **QuestCard / StatCard**: label, value, one supporting line, optional crest.
+- **Progress bar**: segmented 16-bit HP track (grass); `.progress.goal` uses the
+  dual-tone mint-to-gold milestone gradient matching lock screen progression.
 - **Wallet HUD**: coins, XP/level, streak, shields — server-owned values only,
   tabular digits, never optimistic.
 - **Dialog box / modal**: 4px border, title bar, body, one primary and one

@@ -68,6 +68,7 @@
   --container-gutter-phone: 16px;
 
   --u: 4px;
+  --ink-0: #080614;
   --ink: #11162c;
   --ink-2: #242044;
   --ink-3: #35275b;
@@ -85,6 +86,7 @@
   --grass: #65d9b1;
   --grass-deep: #267a66;
   --mint: #65d7af;
+  --progress-goal: linear-gradient(90deg, #65d7af 0%, #ffd46c 100%);
   --sky: #5fe0db;
   --sky-deep: #167f90;
   --rose: #ff9cc2;
