@@ -13,6 +13,10 @@ def _module():
     return runpy.run_path(str(Path(__file__).resolve().parents[1] / "gcp/dq-ops.py"))
 
 
+def _helper_version():
+    return _module()["HELPER_VERSION"]
+
+
 def _restore_with(monkeypatch, responses):
     restore = _module()["restore_volume_owner"]
     calls = []
@@ -149,17 +153,20 @@ def _install_with(monkeypatch, tmp_path, content):
 
 
 def test_deploy_installs_the_helper_from_the_deployed_commit(monkeypatch, tmp_path):
-    install, target, _ = _install_with(monkeypatch, tmp_path, "HELPER_VERSION = 2\n# new helper\n")
+    content = f"HELPER_VERSION = {_helper_version()}\n# new helper\n"
+    install, target, _ = _install_with(monkeypatch, tmp_path, content)
 
     install("a" * 40)
 
-    assert target.read_text() == "HELPER_VERSION = 2\n# new helper\n"
+    assert target.read_text() == content
     assert os.stat(target).st_mode & 0o777 == 0o644
     assert sorted(p.name for p in target.parent.iterdir()) == ["dq-ops.py"]
 
 
 def test_deploy_reads_the_helper_from_the_deployed_commit(monkeypatch, tmp_path):
-    install, _, calls = _install_with(monkeypatch, tmp_path, "HELPER_VERSION = 2\n# new helper\n")
+    install, _, calls = _install_with(
+        monkeypatch, tmp_path, f"HELPER_VERSION = {_helper_version()}\n# new helper\n"
+    )
 
     install("b" * 40)
 
@@ -170,8 +177,9 @@ def test_deploy_reads_the_helper_from_the_deployed_commit(monkeypatch, tmp_path)
 
 
 def test_deploy_keeps_the_helper_when_it_already_matches(monkeypatch, tmp_path):
-    install, target, _ = _install_with(monkeypatch, tmp_path, "HELPER_VERSION = 2\n# old helper\n")
-    target.write_text("HELPER_VERSION = 2\n# old helper\n")
+    content = f"HELPER_VERSION = {_helper_version()}\n# old helper\n"
+    install, target, _ = _install_with(monkeypatch, tmp_path, content)
+    target.write_text(content)
     before = target.stat().st_mtime_ns
 
     install("a" * 40)
@@ -197,6 +205,21 @@ def test_deploy_keeps_a_helper_that_predates_rejection_markers(monkeypatch, tmp_
     assert target.stat().st_mtime_ns == before
 
 
+def test_deploy_keeps_a_helper_from_before_the_ownership_repair(monkeypatch, tmp_path):
+    # The last release without repair_permissions declared version 2. A rollback to it
+    # must keep the installed helper, or recovery runs without the ownership repair.
+    install, target, _ = _install_with(
+        monkeypatch,
+        tmp_path,
+        "HELPER_VERSION = 2\n# helper before the ownership repair\n",
+    )
+    before = target.stat().st_mtime_ns
+
+    assert install("a" * 40) is False
+    assert target.read_text() == "# old helper\n"
+    assert target.stat().st_mtime_ns == before
+
+
 def test_deploy_aborts_when_the_helper_cannot_be_read(monkeypatch, tmp_path):
     install = _module()["install_operator_helper"]
     target = tmp_path / "dq-ops.py"
@@ -213,7 +236,9 @@ def test_deploy_aborts_when_the_helper_cannot_be_read(monkeypatch, tmp_path):
 
 
 def test_deploy_aborts_before_replacing_an_uncompilable_helper(monkeypatch, tmp_path):
-    install, target, _ = _install_with(monkeypatch, tmp_path, "HELPER_VERSION = 2\ndef broken(:\n")
+    install, target, _ = _install_with(
+        monkeypatch, tmp_path, f"HELPER_VERSION = {_helper_version()}\ndef broken(:\n"
+    )
 
     with pytest.raises(SystemExit) as failure:
         install("a" * 40)
@@ -634,14 +659,15 @@ def test_rollback_installs_the_helper_from_the_restored_release(monkeypatch, tmp
     globals_ = module["main"].__globals__
     target = tmp_path / "bin" / "dq-ops.py"
     target.parent.mkdir()
-    target.write_text("HELPER_VERSION = 2\n# current helper\n")
+    version = _helper_version()
+    target.write_text(f"HELPER_VERSION = {version}\n# current helper\n")
     restored_sha = "c" * 40
     retained_sha = "d" * 40
     # Each revision answers with its own helper body, so a rollback that read the
     # retained release instead of the restored one would install different bytes.
     helpers = {
-        restored_sha: "HELPER_VERSION = 2\n# restored helper\n",
-        retained_sha: "HELPER_VERSION = 2\n# retained helper\n",
+        restored_sha: f"HELPER_VERSION = {version}\n# restored helper\n",
+        retained_sha: f"HELPER_VERSION = {version}\n# retained helper\n",
     }
     deployed = {"sha": retained_sha}
     helper_revisions = []

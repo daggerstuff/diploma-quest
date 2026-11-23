@@ -53,9 +53,10 @@ ALLOWED_SERVICES = {"api", "caddy"}
 SHA_OK = re.compile(r"^[0-9a-f]{40}$")
 ARCHIVE_OK = re.compile(r"^/opt/dq/backups/dq-data-[0-9]{8}T[0-9]{6}Z\.tar\.gz$")
 # Bumped only when a deploy depends on a new helper capability. A host never installs a
-# helper below this version, so a rollback cannot leave a copy that cannot install the
-# next release or verify its public routes.
-HELPER_VERSION = 2
+# helper below this version, so a rollback cannot leave a copy that cannot repair host
+# ownership, install the next release, or verify its public routes. Version 3 added
+# repair_permissions and the checkout ownership repair that recovery runs.
+HELPER_VERSION = 3
 
 
 def die(code, msg, **extra):
@@ -339,8 +340,8 @@ def install_operator_helper(sha):
     and replace the target atomically so an interruption cannot leave a half helper.
     The running process keeps its loaded code; the next invocation runs the new copy.
     A target that declares an older HELPER_VERSION is not installed, so a rollback to a
-    release from before this constant keeps the newer copy that can still install the
-    next release and verify its public routes.
+    release from before this constant keeps the newer copy that can still repair host
+    ownership, install the next release, and verify its public routes.
     """
     target = os.path.realpath(__file__)
     rc, content, err = run(["/usr/bin/git", "-C", APP_DIR, "-c", "core.sshCommand=" + GIT_SSH,
