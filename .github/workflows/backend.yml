@@ -31,7 +31,7 @@ jobs:
           base="${{ github.event.pull_request.base.sha }}"
           head="${{ github.event.pull_request.head.sha }}"
           git diff --name-only --no-renames -z "$(git merge-base "$base" "$head")" "$head" > "$RUNNER_TEMP/changed-paths.bin"
-          if grep -zEq '^(diploma-quest-v3/|deployment/tests/|deployment/gcp/|\.github/workflows/(backend|android-publish)\.yml)' "$RUNNER_TEMP/changed-paths.bin"; then
+          if grep -zEq '^(server/|diploma-quest-v3/|deployment/tests/|deployment/gcp/|\.github/workflows/(backend|android-publish)\.yml)' "$RUNNER_TEMP/changed-paths.bin"; then
             echo "run=true" >> "$GITHUB_OUTPUT"
           else
             echo "run=false" >> "$GITHUB_OUTPUT"
@@ -41,10 +41,10 @@ jobs:
           node-version: '24'
       - name: Static JS checks
         if: steps.scope.outputs.run == 'true'
-        run: node --check diploma-quest-v3/server.mjs && node --check diploma-quest-v3/public/app.js
+        run: node --check server/server.mjs && node --check server/public/app.js
       - name: Backend authorization and rewards integration tests
         if: steps.scope.outputs.run == 'true'
-        working-directory: diploma-quest-v3
+        working-directory: server
         run: npm test
       - name: Set up uv for operations regression tests
         if: steps.scope.outputs.run == 'true'

@@ -10,7 +10,7 @@ updates:
         patterns: ["*"]
 
   - package-ecosystem: gradle
-    directory: /diploma-quest-android
+    directory: /android
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
@@ -19,7 +19,7 @@ updates:
         patterns: ["*"]
 
   - package-ecosystem: npm
-    directory: /diploma-quest-v3
+    directory: /server
     schedule:
       interval: monthly
     open-pull-requests-limit: 3

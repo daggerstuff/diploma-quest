@@ -2,12 +2,11 @@
 
 Each client renders the curriculum map with its own hardcoded grouping logic:
 
-  - web   (diploma-quest-v3/public/app.js)   explicit code lists per world
-  - expo  (diploma-quest-expo/src/constants/game.ts)  same explicit lists
-  - Android (Worlds.kt)                      prefix/set rules (indexOf)
-  - iOS   (Models.swift)                     per-world contains() rules
+  - web     (server/public/app.js)                     explicit code lists per world
+  - Android (Worlds.kt)                                prefix/set rules (indexOf)
+  - iOS     (Models.swift)                             per-world contains() rules
 
-This script parses all four implementations, assigns every course in
+This script parses all three implementations, assigns every course in
 curriculum.json to a world in each client, and fails if any course lands in
 a different world (or nowhere) in any client. Run from repo root.
 """
@@ -30,16 +29,6 @@ def web_worlds(text):
     for gm in re.finditer(r"\{name:'([^']+)'[^}]*?codes:\[([^\]]*)\]", m.group(1)):
         codes = re.findall(r"'([^']+)'", gm.group(2))
         groups.append(codes)
-    return groups
-
-def expo_worlds(text):
-    m = re.search(r'WORLD_GROUPS[^=]*=\s*\[(.*?)\];', text, re.DOTALL)
-    if not m:
-        failures.append('expo: cannot locate WORLD_GROUPS')
-        return []
-    groups = []
-    for gm in re.finditer(r"codes:\s*\[([^\]]*)\]", m.group(1)):
-        groups.append(re.findall(r"'([^']+)'", gm.group(1)))
     return groups
 
 def kotlin_worlds(text):
@@ -131,26 +120,21 @@ def literal_hits(groups, cid, code):
     return [i for i, codes in enumerate(groups) if cid in codes or (code and code in codes)]
 
 def main():
-    curriculum = json.loads((ROOT / 'diploma-quest-v3/curriculum.json').read_text())
+    curriculum = json.loads((ROOT / 'server/curriculum.json').read_text())
     courses = [(c['id'], c.get('code')) for c in curriculum]
-    web_groups = web_worlds((ROOT / 'diploma-quest-v3/public/app.js').read_text())
-    expo_groups = expo_worlds((ROOT / 'diploma-quest-expo/src/constants/game.ts').read_text())
-    android = kotlin_worlds((ROOT / 'diploma-quest-android/app/src/main/java/com/diplomaquest/nativeapp/Worlds.kt').read_text())
-    ios = swift_worlds((ROOT / 'diploma-quest-ios/DiplomaQuest/Models/Models.swift').read_text())
+    web_groups = web_worlds((ROOT / 'server/public/app.js').read_text())
+    android = kotlin_worlds((ROOT / 'android/app/src/main/java/com/diplomaquest/nativeapp/Worlds.kt').read_text())
+    ios = swift_worlds((ROOT / 'ios/DiplomaQuest/Models/Models.swift').read_text())
 
     for cid, code in courses:
         web_hits = literal_hits(web_groups, cid, code)
-        expo_hits = literal_hits(expo_groups, cid, code)
         if len(web_hits) != 1:
             failures.append(f'web: {cid} matches {len(web_hits)} worlds {web_hits}')
-        if len(expo_hits) != 1:
-            failures.append(f'expo: {cid} matches {len(expo_hits)} worlds {expo_hits}')
         assignments = {'web': web_hits[0] if len(web_hits) == 1 else None,
-                       'expo': expo_hits[0] if len(expo_hits) == 1 else None,
                        'android': android(cid),
                        'ios': ios(cid)}
         present = {k: v for k, v in assignments.items() if v is not None}
-        if len(present) != 4:
+        if len(present) != 3:
             missing = [k for k, v in assignments.items() if v is None]
             failures.append(f'{cid}: no world in {missing}')
         elif len(set(present.values())) != 1:
@@ -161,7 +145,7 @@ def main():
         for f in failures:
             print(' -', f)
         return 1
-    print(f'World map parity OK across web, expo, Android and iOS for {len(courses)} courses')
+    print(f'World map parity OK across web, Android and iOS for {len(courses)} courses')
     return 0
 
 if __name__ == '__main__':

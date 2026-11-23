@@ -133,7 +133,7 @@ jobs:
 
       - name: Compile test APKs before starting the current-platform guest
         shell: bash
-        run: gradle -p diploma-quest-android --no-daemon --max-workers=2 :app:assembleDebug :app:assembleDebugAndroidTest
+        run: gradle -p android --no-daemon --max-workers=2 :app:assembleDebug :app:assembleDebugAndroidTest
 
       - name: Boot the validated isolated emulator
         shell: bash
@@ -151,8 +151,8 @@ jobs:
       - name: Run instrumentation tests
         shell: bash
         run: |
-          rm -rf diploma-quest-android/app/build/outputs/androidTest-results/connected
-          gradle -p diploma-quest-android --no-daemon --max-workers=2 :app:connectedDebugAndroidTest
+          rm -rf android/app/build/outputs/androidTest-results/connected
+          gradle -p android --no-daemon --max-workers=2 :app:connectedDebugAndroidTest
           python3 scripts/verify_connected_tests.py
 
       - name: Collect isolated emulator diagnostics
@@ -164,7 +164,7 @@ jobs:
           timeout 30 adb -s "emulator-${EMU_PORT:-5554}" shell dumpsys dropbox --print system_server_crash >> "$RUNNER_TEMP/current-platform-crash.txt" 2>&1 || true
           python3 - <<'PY'
           import pathlib,xml.etree.ElementTree as ET
-          root=pathlib.Path('diploma-quest-android/app/build/outputs/androidTest-results/connected')
+          root=pathlib.Path('android/app/build/outputs/androidTest-results/connected')
           for report in root.rglob('TEST*.xml'):
               data=ET.parse(report).getroot()
               print('REPORT',report,data.attrib)
@@ -189,8 +189,8 @@ jobs:
         with:
           name: android-current-platform-reports
           path: |
-            diploma-quest-android/app/build/reports/androidTests/
-            diploma-quest-android/app/build/outputs/androidTest-results/
+            android/app/build/reports/androidTests/
+            android/app/build/outputs/androidTest-results/
             ${{ runner.temp }}/emulator.log
             ${{ runner.temp }}/current-platform-logcat.txt
             ${{ runner.temp }}/current-platform-crash.txt

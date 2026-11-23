@@ -3,12 +3,12 @@ on:
   push:
     branches: [master]
     paths:
-      - 'diploma-quest-v3/public/**'
-      - 'diploma-quest-v3/*.mjs'
-      - 'diploma-quest-v3/tests/birthday.browser.mjs'
-      - 'diploma-quest-v3/tests/command-center.browser.mjs'
-      - 'diploma-quest-v3/tests/ordinary-day-clock.mjs'
-      - 'diploma-quest-v3/curriculum.json'
+      - 'server/public/**'
+      - 'server/*.mjs'
+      - 'server/tests/birthday.browser.mjs'
+      - 'server/tests/command-center.browser.mjs'
+      - 'server/tests/ordinary-day-clock.mjs'
+      - 'server/curriculum.json'
       - '.github/workflows/command-center-browser.yml'
   pull_request:
   workflow_dispatch:
@@ -37,7 +37,7 @@ jobs:
           base="${{ github.event.pull_request.base.sha }}"
           head="${{ github.event.pull_request.head.sha }}"
           git diff --name-only --no-renames -z "$(git merge-base "$base" "$head")" "$head" > "$RUNNER_TEMP/changed-paths.bin"
-          if grep -zEq '^(diploma-quest-v3/public/|diploma-quest-v3/[^/]+\.mjs$|diploma-quest-v3/curriculum\.json|diploma-quest-v3/tests/(command-center|birthday)\.browser\.mjs|diploma-quest-v3/tests/ordinary-day-clock\.mjs|\.github/workflows/command-center-browser\.yml)' "$RUNNER_TEMP/changed-paths.bin"; then
+          if grep -zEq '^(server/public/|server/[^/]+\.mjs$|server/curriculum\.json|server/tests/(command-center|birthday)\.browser\.mjs|server/tests/ordinary-day-clock\.mjs|diploma-quest-v3/|\.github/workflows/command-center-browser\.yml)' "$RUNNER_TEMP/changed-paths.bin"; then
             echo "run=true" >> "$GITHUB_OUTPUT"
           else
             echo "run=false" >> "$GITHUB_OUTPUT"
@@ -48,7 +48,7 @@ jobs:
       - name: Install browser test dependency
         if: steps.scope.outputs.run == 'true'
         run: npm install --no-save --no-package-lock playwright@1.65.0
-        working-directory: diploma-quest-v3
+        working-directory: server
       - name: Verify installed Chrome
         if: steps.scope.outputs.run == 'true'
         shell: bash
@@ -56,7 +56,7 @@ jobs:
           set -euo pipefail
           CHROME_PATH="$(command -v google-chrome || command -v chromium || command -v chromium-browser || true)"
           if [ -z "$CHROME_PATH" ]; then
-            cd diploma-quest-v3
+            cd server
             npx playwright install chromium
             CHROME_PATH="$(node -e "console.log(require('playwright').chromium.executablePath())")"
           fi
@@ -65,7 +65,7 @@ jobs:
           "$CHROME_PATH" --version
       - name: Test pixel UI and real navigation
         if: steps.scope.outputs.run == 'true'
-        working-directory: diploma-quest-v3
+        working-directory: server
         run: |
           node tests/command-center.browser.mjs
           node tests/birthday.browser.mjs

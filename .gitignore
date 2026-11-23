@@ -17,6 +17,8 @@
 **/*.mobileprovision
 **/DerivedData/
 **/xcuserdata/
+**/__pycache__/
+*.pyc
 **/.DS_Store
 **/data/
 **/evidence/
@@ -30,6 +32,8 @@
 .azure/
 
 # Published Android artifacts are produced by android-publish.yml, never committed
+server/public/apk/*.apk
+server/public/apk/release.json
 diploma-quest-v3/public/apk/*.apk
 diploma-quest-v3/public/apk/release.json
 

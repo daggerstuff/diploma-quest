@@ -5,7 +5,7 @@
 
 This file is the brand contract for any design or prototype work on this
 repository. It is derived from the shipped clients, not invented: the web
-client (`diploma-quest-v3/public/style.css`), the primary Android client
+client (`server/public/style.css`), the primary Android client
 (`.../ui/theme/Theme.kt`), the iOS test client (`DiplomaQuest/Views/Theme.swift`)
 and the product truths in `PRODUCT.md`. When a token here disagrees with the
 code, the code wins and this file is corrected.
@@ -165,7 +165,7 @@ Ellie is a pixel elephant with a gold bow: the logo, the welcome greeter, the
 intro narrator, the boot screen and the voice of empty states. She has moods
 (idle, encouraging, celebrating, worried, sleepy) and appears in illustrated
 panels as well as small crests. Her WebP bytes are identical between
-`diploma-quest-v3/public/art/` and the Android `drawable-nodpi/` folder; the QA
+`server/public/art/` and the Android `drawable-nodpi/` folder; the QA
 script enforces that, so art changes ship to both sides together. Never
 redraw Ellie as vector, never crop her bow out of the launcher icon, never put
 her behind essential text.
@@ -206,10 +206,10 @@ change to the required USCI disclaimer.
 
 | Concern | Source of truth |
 |---|---|
-| Web tokens, components, chrome | `diploma-quest-v3/public/style.css` |
-| Web icons and crests | `diploma-quest-v3/public/icons.js` |
-| Native tokens, typography, shared UI | `diploma-quest-android/app/src/main/java/com/diplomaquest/nativeapp/ui/theme/Theme.kt` |
-| Arcade visual spec | `diploma-quest-android/DESIGN.md` |
-| iOS test-client theme | `diploma-quest-ios/DiplomaQuest/Views/Theme.swift` |
+| Web tokens, components, chrome | `server/public/style.css` |
+| Web icons and crests | `server/public/icons.js` |
+| Native tokens, typography, shared UI | `android/app/src/main/java/com/diplomaquest/nativeapp/ui/theme/Theme.kt` |
+| Arcade visual spec | `android/DESIGN.md` |
+| iOS test-client theme | `ios/DiplomaQuest/Views/Theme.swift` |
 | Product truths and copy rules | `PRODUCT.md` |
 | Compiled token bindings | `design/tokens.css` |

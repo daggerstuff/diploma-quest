@@ -6,7 +6,7 @@ if [[ $# -ne 1 ]]; then
   echo 'Usage: scripts/publish-after-repo-created.sh https://github.com/OWNER/REPO.git' >&2
   exit 2
 fi
-if [[ ! -f diploma-quest-v3/package.json || ! -d diploma-quest-android ]]; then
+if [[ ! -f server/package.json || ! -d android ]]; then
   echo 'Run from the root of the extracted project.' >&2
   exit 2
 fi
@@ -24,7 +24,7 @@ else
   DEFAULT_BRANCH="$(git branch --show-current)"
 fi
 # Track only intended sources; .gitignore prevents local student evidence and credentials.
-git add README.md .gitignore .github scripts diploma-quest-android diploma-quest-ios diploma-quest-v3 deployment
+git add README.md .gitignore .github scripts android ios server deployment
 if ! git diff --cached --quiet; then
   git commit -m 'Add Diploma Quest Android-first application and release checks'
   git push -u origin "$DEFAULT_BRANCH"

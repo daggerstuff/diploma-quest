@@ -4,7 +4,7 @@ import re
 from pathlib import Path
 
 root = Path(__file__).resolve().parents[1]
-source = (root / "diploma-quest-android/app/src/main/java/com/diplomaquest/nativeapp/ui/theme/Theme.kt").read_text()
+source = (root / "android/app/src/main/java/com/diplomaquest/nativeapp/ui/theme/Theme.kt").read_text()
 colors = dict(re.findall(r"\bval (\w+) = Color\(0xFF([0-9A-Fa-f]{6})\)", source))
 theme = re.search(r"darkColorScheme\(([^)]*)\)", source)
 if not theme:

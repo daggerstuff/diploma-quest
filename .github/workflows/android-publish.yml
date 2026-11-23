@@ -82,7 +82,9 @@ jobs:
           digest=hashlib.sha256(apk).hexdigest()
           if manifest.get('commit')!=sha or str(manifest.get('run_id'))!=str(run_id) or manifest.get('apk_sha256')!=digest or manifest.get('certificate_sha256')!=pinned:
               raise SystemExit('Signed release manifest does not match trusted build identity')
-          directory=pathlib.Path('/opt/dq/app/repo/diploma-quest-v3/public/apk')
+          target_server=pathlib.Path('/opt/dq/app/repo/server/public/apk')
+          target_legacy=pathlib.Path('/opt/dq/app/repo/diploma-quest-v3/public/apk')
+          directory=target_server if target_server.exists() else target_legacy
           if directory.is_symlink() or not directory.is_dir():
               raise SystemExit('Expected existing public APK directory')
           def atomic_write(name,data):

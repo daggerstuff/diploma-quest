@@ -113,7 +113,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          python3 diploma-quest-android/qa/verify_release_upgrade.py "$RUNNER_TEMP/baseline.apk" "$RUNNER_TEMP/public-release.apk" | tee "$RUNNER_TEMP/upgrade-result.txt"
+          python3 android/qa/verify_release_upgrade.py "$RUNNER_TEMP/baseline.apk" "$RUNNER_TEMP/public-release.apk" | tee "$RUNNER_TEMP/upgrade-result.txt"
           python3 - <<'PY'
           import hashlib,json,os,pathlib,subprocess
           result=json.loads((pathlib.Path(os.environ['RUNNER_TEMP'])/'upgrade-result.txt').read_text())

@@ -86,7 +86,7 @@ def test_public_origin_must_serve_candidate_before_latest_changes(
         return (tmp_path / name).read_bytes()
 
     def publication_path(value: str) -> Path:
-        if value == "/opt/dq/app/repo/diploma-quest-v3/public/apk":
+        if value in ("/opt/dq/app/repo/server/public/apk", "/opt/dq/app/repo/diploma-quest-v3/public/apk"):
             return tmp_path
         return PosixPath(value)
 

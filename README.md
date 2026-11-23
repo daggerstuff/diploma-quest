@@ -1,38 +1,22 @@
 # Diploma Quest
 
-Personal study-companion project: a Node 24 server-owned ledger, a vanilla web client, native Android/iOS clients, and an Expo client for a single-player study game. Never publish student records, evidence attachments, credentials, reward budgets tied to a real student, or screenshots with personal information.
+Personal study-companion project: a Node 24 server-owned ledger, a vanilla web client, and native Android/iOS clients for a single-player study game. Never publish student records, evidence attachments, credentials, reward budgets tied to a real student, or screenshots with personal information.
 
 ## Project layout
 
-- `diploma-quest-android/`: **primary** native Kotlin/Jetpack Compose client.
-- `diploma-quest-v3/`: Node 24 backend, server-owned ledger, curriculum, and web client.
-- `diploma-quest-ios/`: SwiftUI testing client.
-- `diploma-quest-expo/`: experimental Expo/React Native client (SDK 58). Not in CI, not part of any release path, unverified against the API; kept for evaluation only.
+- `server/`: Node 24 backend, server-owned ledger, curriculum, and web client.
+- `android/`: **primary** native Kotlin/Jetpack Compose client.
+- `ios/`: SwiftUI testing client.
 - `deployment/`: HTTPS reverse-proxy configuration; public service is hosted at `https://quest.pixelthis.app` (verify health before use).
 - `.github/workflows/`: backend integration, web UI, Android debug/emulator, signed release, VPS deploy, public health, and maintenance checks.
 
 ## Local test
 
 ```sh
-cd diploma-quest-v3 && npm test
-python3 diploma-quest-android/qa/check_android_sources.py
+cd server && npm test
+python3 android/qa/check_android_sources.py
+python3 scripts/check_world_map.py
 ```
-
-## Expo client
-
-The Expo app lives in `diploma-quest-expo/`. EAS resolves `eas.json` from the
-current directory, so run EAS commands there, or use the wrapper from any
-directory:
-
-```sh
-./scripts/eas.sh build --platform android --profile preview
-```
-
-The app has `development`, `development-simulator`, `preview`,
-`preview-simulator`, and `production` profiles. See
-[diploma-quest-expo/README.md](diploma-quest-expo/README.md). Do not run
-`eas build:configure` at the repository root; it would create a second
-`eas.json` without the app config.
 
 ## Android APK (after pushing repository)
 
