@@ -75,7 +75,10 @@ jobs:
       - name: Publish debug APK to the runner
         if: vars.DQ_SAVE_ARTIFACTS != 'true'
         run: |
-          dest="${RUNNER_WORKSPACE}/dq-artifacts/${GITHUB_RUN_ID}"
+          base="${RUNNER_WORKSPACE}/dq-artifacts"
+          mkdir -p "$base"
+          find "$base" -maxdepth 1 -mindepth 1 -type d -mtime +7 -exec rm -rf {} + 2>/dev/null || true
+          dest="$base/${GITHUB_RUN_ID}"
           mkdir -p "$dest"
           cp android/app/build/outputs/apk/debug/*.apk "$dest"/
           echo "Debug APK: $dest" >> "$GITHUB_STEP_SUMMARY"

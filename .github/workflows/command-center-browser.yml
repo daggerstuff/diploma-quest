@@ -72,11 +72,15 @@ jobs:
       - name: Publish browser evidence to the runner
         if: vars.DQ_SAVE_ARTIFACTS != 'true' && always() && steps.scope.outputs.run == 'true'
         run: |
-          dest="${RUNNER_WORKSPACE}/dq-artifacts/${GITHUB_RUN_ID}"
+          base="${RUNNER_WORKSPACE}/dq-artifacts"
+          mkdir -p "$base"
+          find "$base" -maxdepth 1 -mindepth 1 -type d -mtime +7 -exec rm -rf {} + 2>/dev/null || true
+          dest="$base/${GITHUB_RUN_ID}"
           mkdir -p "$dest"
           for d in test-results playwright-report command-center-artifacts; do
             [ -d "$d" ] && cp -r "$d" "$dest"/ 2>/dev/null || true
           done
+          for f in "${TMPDIR:-/tmp}"/dq-*.png; do [ -f "$f" ] && cp "$f" "$dest"/ 2>/dev/null || true; done
           echo "Browser evidence: $dest" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         continue-on-error: true
