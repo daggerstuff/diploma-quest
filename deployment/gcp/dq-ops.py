@@ -47,6 +47,7 @@ TUNNEL_UNIT = "cloudflared-dq.service"
 OPS = {
     "status", "diagnostics", "deploy", "restart", "health", "ensure_serving",
     "rollback", "reject", "restore", "backup_check", "runner_check", "recover", "restore_check",
+    "repair_permissions",
 }
 ALLOWED_SERVICES = {"api", "caddy"}
 SHA_OK = re.compile(r"^[0-9a-f]{40}$")
@@ -179,6 +180,20 @@ def restore_volume_owner():
     if rc != 0:
         die(7, "volume ownership repair failed", stderr=(err or "")[-300:])
     return mountpoint
+
+
+def restore_repo_owner():
+    """Keep the repo checkout and public APK directories owned by dq-runner:dq-runner.
+
+    dq-ops runs as root, so files checked out by git reset or copied during sync_apk_directory
+    can drift to root:root. The checkout and public APK directory must remain writable by the
+    unprivileged dq-runner user so signed artifact publishing succeeds.
+    """
+    if not os.path.isdir(APP_DIR):
+        return
+    rc, _, err = run(["/bin/chown", "-R", "dq-runner:dq-runner", APP_DIR], timeout=120)
+    if rc != 0:
+        die(7, "repo ownership repair failed", stderr=(err or "")[-300:])
 
 
 def _regular_file(path):
@@ -443,6 +458,7 @@ def reload_runtime():
     instead of being stamped as a release.
     """
     sync_apk_directory()
+    restore_repo_owner()
     rc, o, err = compose("restart", "api", timeout=180)
     if rc != 0:
         die(7, "restart of the api after the checkout failed",
@@ -499,6 +515,7 @@ def do_deploy(sha, allow_reexec=True, record_previous=True, skip_backup_if_down=
         die(4, f"checkout is at {checked_out} after deploying {sha}", sha=sha)
     volume_mount = restore_volume_owner()
     sync_apk_directory()
+    restore_repo_owner()
     helper_changed = install_operator_helper(sha)
     if allow_reexec and helper_changed and not os.environ.get("DQ_OPS_HELPER_REEXEC"):
         # The process that started this deploy is the previously installed helper, so its
@@ -577,6 +594,7 @@ def do_recover():
             continue
         rc, _, err = run(["/usr/bin/systemctl", "start", unit], timeout=120)
         steps.append({"unit": unit, "rc": rc, "error": (err or "").strip()[-200:]})
+    restore_repo_owner()
     rc, o, err = compose("up", "-d", "--wait", "--wait-timeout", "180",
                          timeout=420)
     steps.append({"unit": "compose", "rc": rc,
@@ -753,6 +771,7 @@ def main():
         if served.get("sha") == sha:
             # A previous helper may have stamped this release without these checks, so
             # the routes are verified even when no reload is needed.
+            restore_repo_owner()
             routes = verify_public_routes()
             out({"op": op, "sha": sha, "reloaded": False,
                  "deployed_at": served.get("at"), "volume_mount": mountpoint,
@@ -799,6 +818,11 @@ def main():
 
     elif op == "recover":
         do_recover()
+
+    elif op == "repair_permissions":
+        volume = restore_volume_owner()
+        restore_repo_owner()
+        out({"op": "repair_permissions", "volume": volume, "repaired": True})
 
     elif op == "restore_check":
         if len(args) < 2:
