@@ -26,12 +26,14 @@ def _installed_helper(tmp_path: Path) -> Path:
 
 
 def _host_run(calls, *, head, tip, head_body, master_body, reachable=True,
-              fetch_ok=True, health_exit=0):
+              fetch_ok=True, cached_tip=False, health_exit=0):
     """Fake run() for a recovery whose checkout HEAD is `head`.
 
     The trusted fetch advertises `tip` as the canonical master and every
     verification read answers from that store: the checkout's own refs are never
-    consulted, so a forged origin/master cannot vouch for anything.
+    consulted, so a forged origin/master cannot vouch for anything. When the
+    fetch fails, the trusted store still answers rev-parse only if cached_tip
+    says an earlier fetch left a verified master behind.
     """
 
     def host_run(command, cwd=None, timeout=180, extra_env=None):
@@ -43,7 +45,9 @@ def _host_run(calls, *, head, tip, head_body, master_body, reachable=True,
         if trusted and "fetch" in command:
             return (0 if fetch_ok else 1), "", ("" if fetch_ok else "could not read from remote")
         if trusted and "rev-parse" in command:
-            return 0, tip + "\n", ""
+            if fetch_ok or cached_tip:
+                return 0, tip + "\n", ""
+            return 1, "", "unknown revision"
         if trusted and "cat-file" in command:
             return 0, "", ""
         if trusted and "merge-base" in command:
@@ -72,7 +76,26 @@ def _host_run(calls, *, head, tip, head_body, master_body, reachable=True,
 
 
 def _recover(monkeypatch, recovery, host_run, tmp_path):
-    monkeypatch.setitem(recovery.__globals__, "run", host_run)
+    inner = host_run
+    serve_root = tmp_path / "serve"
+    state_dir = tmp_path / "state"
+
+    def wrapped(command, cwd=None, timeout=180, extra_env=None):
+        # Recovery verifies the API container is actually mounted to the
+        # verified snapshot's server tree, so answer docker inspect with the
+        # mount the stamped snapshot implies.
+        if (command[:2] == ["/usr/bin/docker", "inspect"]
+                and any("Mounts" in part for part in command)):
+            stamp_path = state_dir / "serve.json"
+            sha = (json.loads(stamp_path.read_text()).get("sha")
+                   if stamp_path.exists() else None)
+            source = (str(serve_root / sha / "server") if sha
+                      else str(tmp_path / "checkout" / "server"))
+            return 0, json.dumps([{"Type": "bind", "Source": source,
+                                   "Destination": "/app"}]), ""
+        return inner(command, cwd=cwd, timeout=timeout, extra_env=extra_env)
+
+    monkeypatch.setitem(recovery.__globals__, "run", wrapped)
     monkeypatch.setitem(recovery.__globals__, "compose", lambda *args, timeout=180: (0, "", ""))
     monkeypatch.setitem(recovery.__globals__, "runner_units", list)
     state = tmp_path / "state"
@@ -211,8 +234,8 @@ def test_recovery_serves_the_existing_snapshot_when_the_remote_is_unreachable(
     )
     serve_sha = "e" * 40
     state = tmp_path / "state"
-    (state / "serve.json").write_text(json.dumps({"sha": serve_sha}))
-    compose_yaml = tmp_path / "serve" / "deployment" / "compose.yaml"
+    (state / "deployed.json").write_text(json.dumps({"sha": serve_sha}))
+    compose_yaml = tmp_path / "serve" / serve_sha / "deployment" / "compose.yaml"
     compose_yaml.parent.mkdir(parents=True)
     compose_yaml.write_text("services: {}\n")
 
@@ -227,7 +250,7 @@ def test_recovery_serves_the_existing_snapshot_when_the_remote_is_unreachable(
     assert result["serve_sha"] == serve_sha
     assert target.read_text() == before
     git_calls = [call for call in calls if call[0] == "/usr/bin/git"]
-    assert len(git_calls) == 1 and "fetch" in git_calls[0]
+    assert any("fetch" in call for call in git_calls)
     compose_step = next(step for step in result["steps"] if step["unit"] == "compose")
     assert compose_step["rc"] == 0
 
@@ -258,6 +281,64 @@ def test_recovery_refuses_to_compose_without_any_verified_commit(
     assert "no trusted commit" in result["error"]
     assert not any(call[0] == "/usr/bin/docker" and "compose" in call
                    for call in calls)
+
+
+def test_recovery_never_serves_the_rejected_release(
+    monkeypatch, tmp_path, capsys
+):
+    """A stamp naming a rejected release yields to the recorded previous one."""
+    target = _installed_helper(tmp_path)
+    module = runpy.run_path(str(target))
+    recovery = module["do_recover"]
+    calls = []
+    rejected = "d" * 40
+    previous = "e" * 40
+
+    _recover(
+        monkeypatch,
+        recovery,
+        _host_run(calls, head="c" * 40, tip=TIP, head_body="", master_body=""),
+        tmp_path,
+    )
+    state = tmp_path / "state"
+    (state / "deployed.json").write_text(json.dumps({"sha": rejected}))
+    (state / "rejected.json").write_text(json.dumps({"sha": rejected}))
+    (state / "deploy_history.json").write_text(json.dumps([{"sha": previous}]))
+
+    with pytest.raises(SystemExit) as finished:
+        recovery()
+
+    result = json.loads(capsys.readouterr().out)
+    assert finished.value.code == 0
+    assert result["serve_sha"] == previous
+
+
+def test_recovery_uses_the_last_verified_master_when_the_remote_is_down(
+    monkeypatch, tmp_path, capsys
+):
+    """An unreachable remote still verifies against the trusted store's cache."""
+    target = _installed_helper(tmp_path)
+    module = runpy.run_path(str(target))
+    recovery = module["do_recover"]
+    calls = []
+
+    _recover(
+        monkeypatch,
+        recovery,
+        _host_run(calls, head="c" * 40, tip=TIP, head_body="", master_body="",
+                  fetch_ok=False, cached_tip=True),
+        tmp_path,
+    )
+
+    with pytest.raises(SystemExit) as finished:
+        recovery()
+
+    result = json.loads(capsys.readouterr().out)
+    assert finished.value.code == 0
+    assert result["helper_fetch_error"] == "could not read from remote"
+    # The cached tip still authenticates candidates, so the checkout's commit
+    # serves instead of recovery stopping for want of a fresh fetch.
+    assert result["serve_sha"] == "c" * 40
 
 
 def test_deploy_refuses_a_commit_reachable_only_from_the_forged_ref(
@@ -461,19 +542,26 @@ def test_recovery_serves_the_verified_snapshot_with_real_git(
         _trusted_fixture(tmp_path, monkeypatch))
     recovery = module["do_recover"]
     serve_dir = tmp_path / "serve"
+    calls = []
 
     def host_run(command, cwd=None, timeout=180, extra_env=None):
+        calls.append((command, cwd))
         if command[0] in ("/usr/bin/git", "/bin/tar", sys.executable):
             finished = subprocess.run(command, cwd=cwd, capture_output=True,
                                       text=True, env=_git_env())
             return finished.returncode, finished.stdout, finished.stderr
-        if command[0] in ("/bin/chown", "/usr/bin/systemctl", "/usr/bin/docker"):
+        if (command[:2] == ["/usr/bin/docker", "inspect"]
+                and any("Mounts" in part for part in command)):
+            return 0, json.dumps([{"Type": "bind",
+                                   "Source": str(serve_dir / tip / "server"),
+                                   "Destination": "/app"}]), ""
+        if command[0] == "/usr/bin/docker":
+            return 0, "", ""
+        if command[0] in ("/bin/chown", "/usr/bin/systemctl"):
             return 0, "disabled", ""
         return 0, "", ""
 
     monkeypatch.setitem(recovery.__globals__, "run", host_run)
-    monkeypatch.setitem(recovery.__globals__, "compose",
-                        lambda *args, timeout=180: (0, "", ""))
     monkeypatch.setitem(recovery.__globals__, "runner_units", list)
 
     with pytest.raises(SystemExit) as finished:
@@ -482,10 +570,20 @@ def test_recovery_serves_the_verified_snapshot_with_real_git(
     result = json.loads(capsys.readouterr().out)
     assert finished.value.code == 0
     assert result["serve_sha"] == tip
+    assert result["serve_root"] == str(serve_dir / tip)
     assert "trusted object store" in result["helper_install_error"]
     assert target.read_text() == "# installed helper\n"
-    served_helper = serve_dir / "deployment" / "gcp" / "dq-ops.py"
+    served_helper = serve_dir / tip / "deployment" / "gcp" / "dq-ops.py"
     assert served_helper.read_text() == (
         f"HELPER_VERSION = {module['HELPER_VERSION']}\n# canonical master helper\n")
-    assert (serve_dir / "deployment" / "compose.yaml").read_text() == "services: {}\n"
+    assert (serve_dir / tip / "deployment" / "compose.yaml").read_text() == "services: {}\n"
+    # Compose ran against the verified snapshot's own compose file, in a
+    # directory still named deployment so the quest-data volume is unchanged.
+    compose_up = next(call for call in calls
+                      if call[0][:2] == ["/usr/bin/docker", "compose"]
+                      and "up" in call[0])
+    command, cwd = compose_up
+    assert command[command.index("-f") + 1] == str(
+        serve_dir / tip / "deployment" / "compose.yaml")
+    assert cwd == str(serve_dir / tip / "deployment")
     assert not marker.exists()

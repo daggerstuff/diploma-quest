@@ -165,23 +165,58 @@ def serve_stamp_path():
     return os.path.join(STATE_DIR, "serve.json")
 
 
+def serve_dir_for(sha):
+    return os.path.join(SERVE_DIR, sha)
+
+
 def compose_root():
     """The tree whose deployment/compose.yaml root applies.
 
     Once a verified snapshot exists, Compose runs against it so the
-    configuration root applies is never the runner-writable checkout. Before
-    the first deploy the checkout is the only source; ops that apply
-    configuration always build the snapshot first.
+    configuration root applies is never the runner-writable checkout. Each
+    served commit gets its own directory, so a changed snapshot changes the
+    Compose file path and Docker recreates the API's bind mount rather than
+    reusing a container attached to a deleted tree. Before the first deploy
+    the checkout is the only source; ops that apply configuration always
+    build the snapshot first.
     """
-    if os.path.isfile(serve_stamp_path()):
-        return SERVE_DIR
+    stamped = load_json(serve_stamp_path(), {}).get("sha")
+    if stamped:
+        return serve_dir_for(stamped)
     return APP_DIR
+
+
+def _snapshot_ready(root):
+    """True when root holds a completed snapshot Compose can actually use."""
+    deployment_dir = os.path.join(root, "deployment")
+    compose_yaml = os.path.join(deployment_dir, "compose.yaml")
+    return (os.path.isdir(deployment_dir) and not os.path.islink(deployment_dir)
+            and os.path.isfile(compose_yaml) and not os.path.islink(compose_yaml))
+
+
+def ensure_apk_host_dir():
+    """Keep the publisher's artifact directory present and runner-writable.
+
+    Compose bind-mounts it into the API at /app/public/apk, and Docker creates
+    a missing mountpoint root-owned, which would lock the dq-runner publisher
+    out of the directory it must write. Nothing is created before the checkout
+    itself exists, so an early status call cannot leave a stub repo behind.
+    """
+    if not os.path.isdir(os.path.join(APP_DIR, ".git")):
+        return
+    host_dir = os.path.join(APP_DIR, "server", "public", "apk")
+    try:
+        os.makedirs(host_dir, exist_ok=True)
+    except OSError:
+        return
+    run(["/bin/chown", "dq-runner:dq-runner", host_dir], timeout=30)
 
 
 def compose(*args, timeout=180):
     root = compose_root()
-    if root == SERVE_DIR:
-        sync_serve_apk()
+    if root != APP_DIR:
+        sync_serve_apk(root)
+    ensure_apk_host_dir()
     return run(["/usr/bin/docker", "compose",
                 "--env-file", ENV_FILE,
                 "-f", os.path.join(root, "deployment", "compose.yaml"), *args],
@@ -426,20 +461,21 @@ def _mirror_apk_files(source, target):
                     die(7, f"failed to remove stale artifact {item.name}", stderr=str(e))
 
 
-def sync_serve_apk():
-    """Mirror the published APK artifacts into the serve snapshot.
+def sync_serve_apk(root):
+    """Mirror the published APK artifacts into a serve snapshot.
 
-    The API serves /apk/* from the mounted server tree, and the installers are
-    untracked runtime files a commit archive cannot carry. Both historical
-    layouts are mirrored so a rollback to either still serves the published
-    bytes; publication can land between deploys, so this runs on every Compose
-    call rather than only when the snapshot is rebuilt.
+    Snapshots whose Compose file predates the APK bind mount still serve
+    /apk/* from their own server tree, and the installers are untracked
+    runtime files a commit archive cannot carry. Both historical layouts are
+    mirrored so a rollback to either still serves the published bytes;
+    publication can land between deploys, so this runs on every Compose call
+    rather than only when the snapshot is built.
     """
     for rel in ("server/public/apk", "diploma-quest-v3/public/apk"):
         source = Path(APP_DIR) / rel
         if not source.is_dir() or source.is_symlink():
             continue
-        _mirror_apk_files(source, Path(SERVE_DIR) / rel)
+        _mirror_apk_files(source, Path(root) / rel)
 
 
 def _snapshot_refuse(fatal, code, message, **extra):
@@ -449,54 +485,101 @@ def _snapshot_refuse(fatal, code, message, **extra):
     raise SnapshotFailed(message)
 
 
-def ensure_serve_snapshot(sha, fatal=True):
-    """Extract a verified commit for the Compose configuration root applies.
+def _write_serve_stamp(sha):
+    os.makedirs(STATE_DIR, exist_ok=True)
+    stamp = {"sha": sha,
+             "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
+    tmp = serve_stamp_path() + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump(stamp, f)
+    os.replace(tmp, serve_stamp_path())
 
-    The snapshot is rebuilt only when the served commit changes; the stamp
-    under STATE_DIR is root-owned, so the runner cannot point Compose at a
-    tree it controls. The published APK artifacts are untracked and are
-    mirrored in separately.
+
+def _prune_serve_snapshots(keep):
+    """Drop old snapshot trees while retaining the stamped and newest few.
+
+    A container bind-mounts the directory it was created with, so a tree a
+    still-running container may reference is never the first to go.
     """
-    compose_yaml = os.path.join(SERVE_DIR, "deployment", "compose.yaml")
-    if (load_json(serve_stamp_path(), {}).get("sha") == sha
-            and os.path.isfile(compose_yaml) and not os.path.islink(compose_yaml)):
-        return SERVE_DIR
-    if os.path.islink(SERVE_DIR):
-        os.unlink(SERVE_DIR)
-    elif os.path.isdir(SERVE_DIR):
-        try:
-            shutil.rmtree(SERVE_DIR)
-        except OSError as e:
-            _snapshot_refuse(fatal, 7, "previous serve snapshot could not be removed",
-                             stderr=str(e))
+    try:
+        entries = []
+        for name in os.listdir(SERVE_DIR):
+            path = os.path.join(SERVE_DIR, name)
+            if name.startswith(".") or not os.path.isdir(path):
+                continue
+            try:
+                entries.append((os.path.getmtime(path), name))
+            except OSError:
+                continue
+    except OSError:
+        return
+    entries.sort(reverse=True)
+    keep = set(keep) | {name for _, name in entries[:3]}
+    for _, name in entries:
+        if name not in keep:
+            shutil.rmtree(os.path.join(SERVE_DIR, name), ignore_errors=True)
+
+
+def ensure_serve_snapshot(sha, fatal=True):
+    """Extract a verified commit into its own serve snapshot directory.
+
+    Each served commit gets SERVE_DIR/<sha>, built in a staging directory and
+    renamed into place before the stamp moves, so the snapshot an earlier
+    deploy verified stays intact until its replacement is complete. The
+    stamp under STATE_DIR is root-owned, so the runner cannot point Compose
+    at a tree it controls.
+    """
+    target = serve_dir_for(sha)
+    stamped = load_json(serve_stamp_path(), {}).get("sha")
+    if stamped == sha and _snapshot_ready(target):
+        return target
+    if _snapshot_ready(target):
+        # A completed snapshot of this commit already exists (the stamp was
+        # lost or moved); reactivating it beats rebuilding it.
+        _write_serve_stamp(sha)
+        _prune_serve_snapshots({sha, stamped} if stamped else {sha})
+        return target
     os.makedirs(SERVE_DIR, exist_ok=True)
     os.makedirs(STATE_DIR, exist_ok=True)
+    staging = os.path.join(SERVE_DIR, ".staging-" + sha + "-" + str(os.getpid()))
+    if os.path.islink(staging):
+        os.unlink(staging)
+    elif os.path.isdir(staging):
+        shutil.rmtree(staging, ignore_errors=True)
+    os.makedirs(staging, exist_ok=True)
     archive = os.path.join(STATE_DIR, "serve-snapshot.tar")
-    rc, _, err = trusted_git(["archive", "--output=" + archive, sha], timeout=300)
-    if rc != 0:
-        _snapshot_refuse(fatal, 7, "verified commit could not be archived for serving",
-                         stderr=(err or "")[-300:])
     try:
-        rc, _, err = run(["/bin/tar", "-xf", archive, "-C", SERVE_DIR], timeout=300)
-    finally:
+        rc, _, err = trusted_git(["archive", "--output=" + archive, sha], timeout=300)
+        if rc != 0:
+            _snapshot_refuse(fatal, 7, "verified commit could not be archived for serving",
+                             stderr=(err or "")[-300:])
         try:
-            os.unlink(archive)
-        except OSError:
-            pass
-    if rc != 0:
-        _snapshot_refuse(fatal, 7, "verified commit archive could not be extracted",
-                         stderr=(err or "")[-300:])
-    # A symlinked deployment/ or compose.yaml would let the archive point
-    # Compose at a tree outside the verified snapshot.
-    deployment_dir = os.path.join(SERVE_DIR, "deployment")
-    if (os.path.islink(deployment_dir) or not os.path.isdir(deployment_dir)
-            or os.path.islink(compose_yaml)
-            or not os.path.isfile(compose_yaml)):
-        _snapshot_refuse(fatal, 7, "verified commit has no deployment/compose.yaml to serve")
-    with open(serve_stamp_path(), "w") as f:
-        json.dump({"sha": sha,
-                   "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}, f)
-    return SERVE_DIR
+            rc, _, err = run(["/bin/tar", "-xf", archive, "-C", staging], timeout=300)
+        finally:
+            try:
+                os.unlink(archive)
+            except OSError:
+                pass
+        if rc != 0:
+            _snapshot_refuse(fatal, 7, "verified commit archive could not be extracted",
+                             stderr=(err or "")[-300:])
+        # A symlinked deployment/ or compose.yaml would let the archive point
+        # Compose at a tree outside the verified snapshot.
+        if not _snapshot_ready(staging):
+            _snapshot_refuse(fatal, 7, "verified commit has no deployment/compose.yaml to serve")
+        if os.path.islink(target):
+            os.unlink(target)
+        elif os.path.isdir(target):
+            shutil.rmtree(target)
+        elif os.path.lexists(target):
+            os.unlink(target)
+        os.rename(staging, target)
+    finally:
+        if os.path.isdir(staging):
+            shutil.rmtree(staging, ignore_errors=True)
+    _write_serve_stamp(sha)
+    _prune_serve_snapshots({sha, stamped} if stamped else {sha})
+    return target
 
 
 def helper_version(content):
@@ -770,18 +853,25 @@ def do_deploy(sha, allow_reexec=True, record_previous=True, skip_backup_if_down=
     # newer checkout in place, so the host would run one commit's files next to another
     # commit's helper. Resetting to the requested commit makes deploy and rollback the
     # same operation, and the assertion below refuses a checkout that did not move.
-    # The objects come from the trusted store through alternates: the checkout's
-    # own object database is runner-writable and is never asked to vouch for the
-    # commit, while content addressing keeps borrowed objects unforgeable.
-    rc, _, err = git(["reset", "--hard", sha], timeout=120,
-                     extra_env={"GIT_ALTERNATE_OBJECT_DIRECTORIES":
-                                os.path.join(TRUSTED_GIT_DIR, "objects")})
+    # Pull the verified objects into the checkout itself before moving HEAD, so
+    # the reset and every later Git command resolve the deployed commit without
+    # help. The trusted store stays the only authority; content addressing keeps
+    # the borrowed objects unforgeable, and they persist for the runner's own
+    # Git commands after dq-ops finishes.
+    rc, _, err = git(["fetch", TRUSTED_GIT_DIR, "refs/heads/master"], timeout=300)
+    if rc != 0:
+        die(4, "verified objects could not be fetched into the checkout",
+            stderr=(err or "")[-400:])
+    rc, _, err = git(["reset", "--hard", sha], timeout=120)
     if rc != 0:
         die(4, "checkout of the requested commit failed; repository in unexpected "
                "state", stderr=(err or "")[-400:])
     checked_out = current_sha()
     if checked_out != sha:
         die(4, f"checkout is at {checked_out} after deploying {sha}", sha=sha)
+    rc, _, _ = git(["cat-file", "-e", sha + "^{commit}"], timeout=60)
+    if rc != 0:
+        die(4, "checkout cannot resolve the deployed commit", sha=sha)
     volume_mount = restore_volume_owner()
     sync_apk_directory()
     restore_repo_owner()
@@ -872,28 +962,46 @@ def do_recover():
     # be installed, and an unreachable remote or a refused candidate is reported on
     # its own while the ownership repair and service startup below always run.
     tip, fetch_error = fetch_trusted_master()
+    if fetch_error is not None:
+        # The remote is unreachable, but the trusted store may still hold the
+        # last master it verified; those objects remain authentic.
+        rc, cached, _ = trusted_git(["rev-parse", "refs/heads/master"], timeout=30)
+        cached = cached.strip()
+        tip = cached if rc == 0 and SHA_OK.match(cached) else None
     helper_changed = False
     helper_install_error = fetch_error
     serve_sha = None
     serve_error = fetch_error
-    if fetch_error is None:
-        head = current_sha()
+    head = current_sha()
+    rejected = rejected_sha()
+    stamped = deployed_stamp().get("sha")
+    history = load_json(os.path.join(STATE_DIR, "deploy_history.json"), [])
+    # Compose applies whatever tree it is pointed at, so recovery serves a
+    # commit the trusted master carries: the stamped release first, then the
+    # recorded previous releases, then the checkout, then the tip itself. A
+    # release that failed production checks is never a candidate, and neither
+    # is a checkout the trusted master refuses.
+    raw_candidates = (([stamped] if stamped else [])
+                      + [entry.get("sha") for entry in history]
+                      + ([head] if head else [])
+                      + ([tip] if tip else []))
+    candidates = []
+    for candidate in raw_candidates:
+        if (candidate and SHA_OK.match(candidate) and candidate != rejected
+                and candidate not in candidates):
+            candidates.append(candidate)
+    if tip is not None:
         if head:
             try:
                 helper_changed = install_operator_helper(head, tip, fatal=False)
             except HelperRefused as refused:
                 helper_install_error = str(refused)
-        # Compose applies whatever tree it is pointed at, so recovery serves a
-        # commit the trusted master carries: the stamped release first, then
-        # the checkout, then the tip itself. A checkout the trusted master
-        # refuses never becomes the configuration root applies.
-        stamped = deployed_stamp().get("sha")
-        for candidate in (stamped, head, tip):
-            if candidate and master_commit_refusal(candidate, tip) is None:
+        for candidate in candidates:
+            if master_commit_refusal(candidate, tip) is None:
                 serve_sha = candidate
                 break
         else:
-            serve_error = "no commit reachable from the trusted master to serve"
+            serve_error = serve_error or "no verified commit to serve"
     restore_repo_owner()
     if serve_sha:
         try:
@@ -902,16 +1010,19 @@ def do_recover():
             serve_error = str(failed)
             serve_sha = None
     if serve_sha is None:
-        # A snapshot an earlier deploy already verified can still serve, but
-        # only if its tree actually survived: a failed rebuild above may have
-        # removed it while leaving the stamp behind.
-        stamped_snapshot = os.path.join(SERVE_DIR, "deployment", "compose.yaml")
-        if not (os.path.isfile(stamped_snapshot)
-                and not os.path.islink(stamped_snapshot)):
+        # However the fetch went, a snapshot an earlier deploy already built
+        # is a completed verified tree on disk and can still serve.
+        for candidate in candidates:
+            if _snapshot_ready(serve_dir_for(candidate)):
+                serve_sha = candidate
+                break
+        if serve_sha is None:
             steps.append({"unit": "compose", "rc": 1,
                           "error": (serve_error or "no trusted commit to serve")[-300:]})
             die(9, "recovery has no trusted commit to serve", steps=steps)
-        serve_sha = load_json(serve_stamp_path(), {}).get("sha")
+        previous_stamp = load_json(serve_stamp_path(), {}).get("sha")
+        _write_serve_stamp(serve_sha)
+        _prune_serve_snapshots({serve_sha, previous_stamp} if previous_stamp else {serve_sha})
     rc, o, err = compose("up", "-d", "--wait", "--wait-timeout", "180",
                          timeout=420)
     steps.append({"unit": "compose", "rc": rc,
@@ -924,9 +1035,26 @@ def do_recover():
                           ".then(r=>{if(!r.ok)throw new Error('HTTP '+r.status);return r.text()}).then(t=>console.log(t))"
                           ".catch(err=>{console.error(err.message);process.exit(1)})")],
                          timeout=60)
+    # Compose reuses a running container while its configuration is unchanged,
+    # so a container can still be mounted to a directory a snapshot rebuild
+    # replaced. The mount source must be the verified snapshot's server tree.
+    expected_mount = os.path.join(compose_root(), "server")
+    rc, mounts, _ = run(["/usr/bin/docker", "inspect", "deployment-api-1",
+                         "--format", "{{json .Mounts}}"], timeout=30)
+    mount_ok = False
+    if rc == 0:
+        try:
+            mount_ok = any(entry.get("Source") == expected_mount
+                           for entry in json.loads(mounts))
+        except (ValueError, AttributeError):
+            mount_ok = False
+    if not mount_ok:
+        die(9, "api container is not mounted to the verified serve snapshot",
+            steps=steps, expected_mount=expected_mount)
     out({"op": "recover", "steps": steps, "helper_changed": helper_changed,
          "helper_fetch_error": fetch_error, "helper_install_error": helper_install_error,
          "serve_sha": serve_sha, "serve_error": serve_error,
+         "serve_root": compose_root(),
          "health_rc": h_rc, "health_ok": h_rc == 0}, code=h_rc)
 
 
