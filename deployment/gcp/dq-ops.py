@@ -11,6 +11,7 @@ artifact manifest and the pinned production certificate before an atomic
 replace. The retired root refresh_apk helper selected debug artifacts and must
 never return.
 """
+import hashlib
 import json
 import math
 import os
@@ -187,6 +188,43 @@ def _regular_file(path):
         return False
 
 
+def _same_content(one, other):
+    """Compare two regular files in chunks; an unreadable file never matches."""
+    try:
+        with open(one, "rb") as left, open(other, "rb") as right:
+            while True:
+                block = left.read(1024 * 1024)
+                if block != right.read(1024 * 1024):
+                    return False
+                if not block:
+                    return True
+    except OSError:
+        return False
+
+
+def _manifest_matches(latest, manifest):
+    """A manifest older than the installer still counts when it describes it.
+
+    A republication rewrites identical bytes before touching the manifest, so a
+    stale manifest timestamp does not by itself invalidate the pair.
+    """
+    try:
+        with open(manifest, encoding="utf-8") as handle:
+            recorded = json.load(handle).get("sha256")
+    except (OSError, ValueError):
+        return False
+    if not isinstance(recorded, str) or len(recorded) != 64:
+        return False
+    digest = hashlib.sha256()
+    try:
+        with open(latest, "rb") as handle:
+            for block in iter(lambda: handle.read(1024 * 1024), b""):
+                digest.update(block)
+    except OSError:
+        return False
+    return digest.hexdigest() == recorded
+
+
 def sync_apk_directory():
     """Mirror the published installer artifacts from the newest layout to the other.
 
@@ -208,11 +246,15 @@ def sync_apk_directory():
         if not _regular_file(latest):
             return -1.0, False
         manifest = directory / "release.json"
+        if not _regular_file(manifest):
+            return latest.lstat().st_mtime, False
         # The publisher writes release.json last, so a manifest that predates the
-        # latest installer is an interrupted mirror rather than an authority.
-        return (latest.lstat().st_mtime,
-                _regular_file(manifest)
-                and manifest.lstat().st_mtime >= latest.lstat().st_mtime)
+        # latest installer is an interrupted publication unless it still describes
+        # the bytes on disk.
+        if (manifest.lstat().st_mtime >= latest.lstat().st_mtime
+                or _manifest_matches(latest, manifest)):
+            return latest.lstat().st_mtime, True
+        return latest.lstat().st_mtime, False
 
     server_rank = ranked(server_apk)
     legacy_rank = ranked(legacy_apk)
@@ -238,9 +280,10 @@ def sync_apk_directory():
     keep = {item.name for item in published}
     for item in published:
         destination = target / item.name
-        if (_regular_file(destination)
-                and destination.lstat().st_size == item.lstat().st_size
-                and destination.lstat().st_mtime >= item.lstat().st_mtime):
+        # Content decides: a same-size file with a fresh timestamp can still be a
+        # stale manifest whose installer no longer exists, and skipping it would
+        # leave update metadata that names a pruned download.
+        if _regular_file(destination) and _same_content(item, destination):
             continue
         temp = None
         try:

@@ -1,3 +1,4 @@
+import hashlib
 import json
 import os
 import runpy
@@ -905,3 +906,70 @@ def test_sync_apk_directory_recovers_a_mirror_interrupted_before_its_manifest(tm
 
     assert (server_apk / "release.json").read_text() == '{"versionCode": 14}'
     assert (legacy_apk / "release.json").read_text() == '{"versionCode": 14}'
+
+
+def test_sync_apk_directory_keeps_a_republished_release_with_a_matching_manifest(tmp_path, monkeypatch):
+    module = _module()
+    monkeypatch.setitem(module["sync_apk_directory"].__globals__, "APP_DIR", str(tmp_path))
+    legacy_apk = tmp_path / "diploma-quest-v3" / "public" / "apk"
+    server_apk = tmp_path / "server" / "public" / "apk"
+    legacy_apk.mkdir(parents=True)
+    server_apk.mkdir(parents=True)
+
+    # The flat layout republished release 14: the installer was rewritten with a
+    # newer timestamp while its manifest still describes the bytes on disk.
+    apk14 = b"release-fourteen"
+    (legacy_apk / "diploma-quest-latest.apk").write_bytes(b"release-thirteen")
+    (legacy_apk / "release.json").write_text('{"versionCode": 13}')
+    (legacy_apk / "diploma-quest-signed-13.apk").write_bytes(b"release-thirteen")
+    (server_apk / "diploma-quest-latest.apk").write_bytes(apk14)
+    (server_apk / "release.json").write_text(
+        '{"versionCode": 14, "sha256": "' + hashlib.sha256(apk14).hexdigest() + '"}')
+    (server_apk / "diploma-quest-signed-14.apk").write_bytes(apk14)
+    os.utime(legacy_apk / "diploma-quest-latest.apk", (100.0, 100.0))
+    os.utime(legacy_apk / "release.json", (101.0, 101.0))
+    os.utime(server_apk / "diploma-quest-latest.apk", (300.0, 300.0))
+    os.utime(server_apk / "release.json", (200.0, 200.0))
+
+    module["sync_apk_directory"]()
+
+    # The republished release stays authoritative and its versioned download
+    # survives; the older mirror is brought up to date instead.
+    assert (server_apk / "diploma-quest-latest.apk").read_bytes() == apk14
+    assert json.loads((server_apk / "release.json").read_text())["versionCode"] == 14
+    assert (server_apk / "diploma-quest-signed-14.apk").exists()
+    assert not (legacy_apk / "diploma-quest-signed-13.apk").exists()
+    assert (legacy_apk / "diploma-quest-latest.apk").read_bytes() == apk14
+
+
+def test_sync_apk_directory_replaces_a_stale_manifest_that_names_a_pruned_installer(tmp_path, monkeypatch):
+    module = _module()
+    monkeypatch.setitem(module["sync_apk_directory"].__globals__, "APP_DIR", str(tmp_path))
+    legacy_apk = tmp_path / "diploma-quest-v3" / "public" / "apk"
+    server_apk = tmp_path / "server" / "public" / "apk"
+    legacy_apk.mkdir(parents=True)
+    server_apk.mkdir(parents=True)
+
+    # Publication of release 15 stopped after replacing the installer; the flat
+    # layout keeps release 14's manifest, which is the same size and newer than
+    # the complete mirror's, so only a content comparison exposes the mismatch.
+    (legacy_apk / "diploma-quest-latest.apk").write_bytes(b"apk-13")
+    (legacy_apk / "release.json").write_text('{"versionCode": 13}')
+    (legacy_apk / "diploma-quest-signed-13.apk").write_bytes(b"apk-13")
+    (server_apk / "diploma-quest-latest.apk").write_bytes(b"apk-15")
+    (server_apk / "release.json").write_text('{"versionCode": 14}')
+    (server_apk / "diploma-quest-signed-14.apk").write_bytes(b"apk-15")
+    os.utime(legacy_apk / "diploma-quest-latest.apk", (100.0, 100.0))
+    os.utime(legacy_apk / "release.json", (101.0, 101.0))
+    os.utime(server_apk / "diploma-quest-latest.apk", (300.0, 300.0))
+    os.utime(server_apk / "release.json", (200.0, 200.0))
+
+    module["sync_apk_directory"]()
+
+    # The complete mirror wins and the stale metadata is replaced, so pruning
+    # leaves update metadata that names an installer that still exists.
+    assert (server_apk / "diploma-quest-latest.apk").read_bytes() == b"apk-13"
+    assert (server_apk / "release.json").read_text() == '{"versionCode": 13}'
+    assert (server_apk / "diploma-quest-signed-13.apk").exists()
+    assert not (server_apk / "diploma-quest-signed-14.apk").exists()
+    assert (legacy_apk / "release.json").read_text() == '{"versionCode": 13}'
