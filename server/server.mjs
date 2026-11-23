@@ -732,13 +732,15 @@ async function companionEllie(u,res,b={},req=null){
   const recommendedAction=generateRecommendedAction(target,u);
   const history=Array.isArray(b.history)?b.history.slice(-8).map(h=>({role:h?.role==='assistant'?'assistant':'user',content:String(h?.content||'').slice(0,1200)})).filter(h=>h.content):[];
   const isDebrief = b.action === 'debrief' || b.mode === 'debrief';
+  let streamed=false;
   let userPrompt = message;
   if(!userPrompt){
     if(isDebrief){
-      const latestFocus = p ? one("SELECT ref, xp, coins, created FROM activity WHERE player_id=? AND kind='focus' ORDER BY created DESC LIMIT 1", p.id) : null;
+      const today = localDate();
+      const latestFocus = p ? one("SELECT ref, xp, coins, created FROM activity WHERE player_id=? AND kind='focus' AND date(created)=? ORDER BY created DESC LIMIT 1", p.id, today) : null;
       userPrompt = latestFocus
         ? `Celebrate Tay's finished focus session (${latestFocus.ref}). Acknowledge her hard work and suggest taking a brief stretch before her next adventure!`
-        : 'Celebrate Tay finishing her study session today!';
+        : 'Tay has not logged a focus session today yet - invite her to start one instead of celebrating a session that did not happen.';
     } else {
       userPrompt = u.role === 'master'
         ? 'Brief the Game Master on Tay’s current quest momentum and highlight any pending review items.'
@@ -805,7 +807,7 @@ async function companionEllie(u,res,b={},req=null){
             systemPrompt:COMPANION_SYSTEM,
             context,
             history,
-            onChunk: wantsSse ? (chunk) => res.write(`data: ${JSON.stringify({ chunk })}\n\n`) : null
+            onChunk: wantsSse ? (chunk) => { streamed=true; res.write(`data: ${JSON.stringify({ chunk })}\n\n`); } : null
           });
           if(acpRes?.answer){
             answer=acpRes.answer;
@@ -854,7 +856,7 @@ async function companionEllie(u,res,b={},req=null){
     }
   }
   const mood=isDebrief?'celebrate':determineEllieMood(answer);
-  const payload={answer,mood,student_context:context,quick_prompts:quickPrompts,recommended_action:recommendedAction,remaining,usage:{...usage,cap:STUDY_CAP}};
+  const payload={answer,reset:streamed,mood,student_context:context,quick_prompts:quickPrompts,recommended_action:recommendedAction,remaining,usage:{...usage,cap:STUDY_CAP}};
   if(wantsSse){
     res.write(`data: ${JSON.stringify({ done: true, ...payload })}\n\n`);
     return res.end();
