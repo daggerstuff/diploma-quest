@@ -737,7 +737,8 @@ async function companionEllie(u,res,b={},req=null){
   if(!userPrompt){
     if(isDebrief){
       const today = localDate();
-      const latestFocus = p ? one("SELECT ref, xp, coins, created FROM activity WHERE player_id=? AND kind='focus' AND date(created)=? ORDER BY created DESC LIMIT 1", p.id, today) : null;
+      const latestRow = p ? one("SELECT ref, xp, coins, created FROM activity WHERE player_id=? AND kind='focus' ORDER BY created DESC LIMIT 1", p.id) : null;
+      const latestFocus = latestRow && localDate(new Date(latestRow.created)) === today ? latestRow : null;
       userPrompt = latestFocus
         ? `Celebrate Tay's finished focus session (${latestFocus.ref}). Acknowledge her hard work and suggest taking a brief stretch before her next adventure!`
         : 'Tay has not logged a focus session today yet - invite her to start one instead of celebrating a session that did not happen.';
