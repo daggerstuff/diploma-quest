@@ -1,0 +1,55 @@
+"""Source consistency gate. Not a replacement for Gradle compilation or device tests."""
+import re
+from pathlib import Path
+
+root = Path(__file__).resolve().parents[1]
+java = root / 'app/src/main/java/com/diplomaquest/nativeapp'
+ui = '\n'.join((java / name).read_text() for name in ('MainActivity.kt', 'PlayerScreens.kt', 'MasterScreen.kt', 'AuthAndConfigScreens.kt', 'StudyProgressCards.kt'))
+vm = (java / 'QuestViewModel.kt').read_text()
+api = (java / 'QuestApi.kt').read_text()
+manifest = (root / 'app/src/main/AndroidManifest.xml').read_text()
+theme = (java / 'ui/theme/Theme.kt').read_text()
+gradle = (root / 'app/build.gradle.kts').read_text()
+checks = {
+    'No direct writes to private ViewModel toast setter': 'vm.toast =' not in ui,
+    'CSV preview receives public notification method': 'vm.setNotice(' in ui and 'fun setNotice(' in vm,
+    'CSV I/O happens on IO dispatcher': 'fun importCsv(' in vm and 'withContext(Dispatchers.IO)' in vm,
+    'CSV import limited to 120 KB': 'output.size() > 120_000' in vm,
+    'Focus session uses elapsed realtime': 'SystemClock.elapsedRealtime()' in vm,
+    'Focus completion is timer-driven, not a manual claim button': 'FocusTimerCard(' in ui and 'finishFocus' not in vm and 'focusState' in vm,
+    'TLS-only remote server': 'url.protocol == "https"' in api,
+    'No cleartext': 'android:usesCleartextTraffic="false"' in manifest,
+    'App does not allow Android backup': 'android:allowBackup="false"' in manifest,
+    'Easter egg retained': 'I love you, Tailer' in ui,
+    'Root Android debug workflow exists': (root.parent/'.github/workflows/android-debug.yml').exists(),
+    'Bundled curriculum matches web source of truth': (root/'app/src/main/assets/curriculum.json').read_bytes() == (root.parent/'server/curriculum.json').read_bytes(),
+    'Canonical Ellie WebP resource exists': (root/'app/src/main/res/drawable-nodpi/ellie_master.webp').is_file(),
+    'Android uses canonical Ellie mascot composable': bool(re.search(r'painterResource\(\s*when \(mood\)', theme)) and 'EllieMascot(' in theme,
+    'Gift landing uses canonical Ellie art': 'EllieMascot(' in (java/'GiftLanding.kt').read_text(),
+    'Retired Ellie vector is not referenced': 'R.drawable.ellie_hero' not in ui and 'R.drawable.ellie_hero' not in (java/'GiftLanding.kt').read_text(),
+    'Launcher icon declared in manifest': 'android:icon="@mipmap/ic_launcher"' in manifest and 'android:roundIcon="@mipmap/ic_launcher_round"' in manifest,
+    'Adaptive launcher icon exists': (root/'app/src/main/res/mipmap-anydpi/ic_launcher.xml').is_file() and (root/'app/src/main/res/mipmap-anydpi/ic_launcher_round.xml').is_file(),
+    'Launcher foreground and monochrome exist': (root/'app/src/main/res/drawable-nodpi/ic_launcher_foreground.png').is_file() and (root/'app/src/main/res/drawable-nodpi/ic_launcher_monochrome.png').is_file(),
+    'Launcher background colour declared': '<color name="ic_launcher_background">#FFC259</color>' in (root/'app/src/main/res/values/ic_launcher_background.xml').read_text(),
+    'Study helper asks the server, never a client SDK': 'study/chat' in vm and 'study/quiz' in vm and 'study/notes' in vm and 'firebase' not in gradle.lower() and 'generativelanguage' not in (ui + vm).lower(),
+}
+for name, ok in checks.items():
+    print(f'{"PASS" if ok else "FAIL"} {name}')
+if not all(checks.values()):
+    raise SystemExit(1)
+
+
+# RIFF length validation catches a truncated WebP before Gradle produces an APK.
+import struct
+
+web = root.parent / 'server/public/art'
+seen = set()
+for state in ('master', 'welcome', 'guide', 'thinking', 'celebrate', 'encourage'):
+    resource = root / f'app/src/main/res/drawable-nodpi/ellie_{state}.webp'
+    data = resource.read_bytes()
+    assert data[:4] == b'RIFF' and data[8:12] == b'WEBP', resource
+    assert struct.unpack('<I', data[4:8])[0] + 8 == len(data), f'Truncated image: {resource}'
+    assert data == (web / f'ellie-{state}.webp').read_bytes(), f'Client artwork mismatch: {state}'
+    assert data not in seen, f'Duplicate pose: {state}'
+    seen.add(data)
+print('PASS Six complete WebP files, distinct poses, identical web/Android bytes')

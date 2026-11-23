@@ -57,10 +57,10 @@ jobs:
       - name: Run first-launch instrumentation tests
         shell: bash
         run: |
-          rm -rf diploma-quest-android/app/build/outputs/androidTest-results/connected
-          gradle -p diploma-quest-android --no-daemon :app:connectedDebugAndroidTest
+          rm -rf android/app/build/outputs/androidTest-results/connected
+          gradle -p android --no-daemon :app:connectedDebugAndroidTest
           adb -s "emulator-$EMU_PORT" shell am force-stop com.diplomaquest.nativeapp || true
-          if adb -s "emulator-$EMU_PORT" shell pm clear com.diplomaquest.nativeapp && adb -s "emulator-$EMU_PORT" shell am start -n com.diplomaquest.nativeapp/.MainActivity; then sleep 5; mkdir -p diploma-quest-android/qa/screenshots; adb -s "emulator-$EMU_PORT" exec-out screencap -p > diploma-quest-android/qa/screenshots/first-launch.png || true; else echo "::warning::Skipping optional screenshot; emulator reset was unavailable"; fi
+          if adb -s "emulator-$EMU_PORT" shell pm clear com.diplomaquest.nativeapp && adb -s "emulator-$EMU_PORT" shell am start -n com.diplomaquest.nativeapp/.MainActivity; then sleep 5; mkdir -p android/qa/screenshots; adb -s "emulator-$EMU_PORT" exec-out screencap -p > android/qa/screenshots/first-launch.png || true; else echo "::warning::Skipping optional screenshot; emulator reset was unavailable"; fi
 
       - name: Stop emulator and remove its AVD
         if: always()
@@ -82,9 +82,9 @@ jobs:
         with:
           name: android-emulator-reports
           path: |
-            diploma-quest-android/app/build/reports/androidTests/
-            diploma-quest-android/app/build/outputs/androidTest-results/
-            diploma-quest-android/qa/screenshots/
+            android/app/build/reports/androidTests/
+            android/app/build/outputs/androidTest-results/
+            android/qa/screenshots/
           if-no-files-found: ignore
           retention-days: 7
 

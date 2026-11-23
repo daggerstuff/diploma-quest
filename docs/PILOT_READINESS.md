@@ -9,7 +9,7 @@ in [Remaining blockers](#remaining-blockers); everything else below is the
 evidence that the control exists today.
 
 This review changed two things: the API gained per-user and per-address rate
-limiting (`diploma-quest-v3/server.mjs`, `tests/rate-limit.test.mjs`), and
+limiting (`server/server.mjs`, `tests/rate-limit.test.mjs`), and
 `deployment/compose.yaml` now sets `DQ_TRUST_PROXY=1` so those limits key on the
 real client address behind Caddy. No deployment was performed and no spending
 was approved by this review.
@@ -382,7 +382,7 @@ the pilot is called production; 9-10 before institutional use.
 ## Verification commands
 
 ```bash
-cd diploma-quest-v3
+cd server
 node --check server.mjs
 npm test                                   # 18/18, includes tests/rate-limit.test.mjs
 ```

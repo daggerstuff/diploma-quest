@@ -7,7 +7,7 @@ services:
     # Runs as root today because the quest-data volume was created root-owned.
     # To drop privileges: `sudo chown -R 1000:1000 <docker volume>` once, then set `user: "node"`.
     volumes:
-      - ../diploma-quest-v3:/app:ro
+      - ../server:/app:ro
       - quest-data:/data
     environment:
       HOST: 0.0.0.0

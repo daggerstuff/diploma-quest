@@ -11,9 +11,9 @@ name: iOS structural gate
 on:
   push:
     branches: [master]
-    paths: ['diploma-quest-ios/**', '.github/workflows/ios.yml']
+    paths: ['ios/**', '.github/workflows/ios.yml']
   pull_request:
-    paths: ['diploma-quest-ios/**', '.github/workflows/ios.yml']
+    paths: ['ios/**', '.github/workflows/ios.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -30,4 +30,4 @@ jobs:
         with:
           persist-credentials: false
       - name: Validate generated project
-        run: python3 diploma-quest-ios/qa/check_ios_project.py
+        run: python3 ios/qa/check_ios_project.py

@@ -38,7 +38,7 @@ served by the public origin, then replaces the latest installer atomically and
 re-downloads that URL to compare hashes. This prevents a runner on a retired
 host from replacing its local installer while the public domain serves another host.
 
-APKs in `diploma-quest-v3/public/apk/` are **not** tracked in git. A deploy must
+APKs in `server/public/apk/` are **not** tracked in git. A deploy must
 never revert the public installer to a committed copy, and the legacy root
 `refresh_apk` helper that published debug builds is gone for good.
 

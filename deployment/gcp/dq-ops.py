@@ -11,14 +11,18 @@ artifact manifest and the pinned production certificate before an atomic
 replace. The retired root refresh_apk helper selected debug artifacts and must
 never return.
 """
+import hashlib
 import json
 import math
 import os
 import re
+import shutil
+import stat
 import subprocess
 import sys
 import tempfile
 import time
+from pathlib import Path
 
 APP_DIR = "/opt/dq/app/repo"
 GIT_SSH = ("ssh -i /opt/dq/secrets/dq-deploy.key -o IdentitiesOnly=yes "
@@ -177,6 +181,134 @@ def restore_volume_owner():
     return mountpoint
 
 
+def _regular_file(path):
+    try:
+        return stat.S_ISREG(path.lstat().st_mode)
+    except OSError:
+        return False
+
+
+def _same_content(one, other):
+    """Compare two regular files in chunks; an unreadable file never matches."""
+    try:
+        with open(one, "rb") as left, open(other, "rb") as right:
+            while True:
+                block = left.read(1024 * 1024)
+                if block != right.read(1024 * 1024):
+                    return False
+                if not block:
+                    return True
+    except OSError:
+        return False
+
+
+def _manifest_matches(latest, manifest):
+    """A manifest older than the installer still counts when it describes it.
+
+    A republication rewrites identical bytes before touching the manifest, so a
+    stale manifest timestamp does not by itself invalidate the pair.
+    """
+    try:
+        with open(manifest, encoding="utf-8") as handle:
+            recorded = json.load(handle).get("sha256")
+    except (OSError, ValueError):
+        return False
+    if not isinstance(recorded, str) or len(recorded) != 64:
+        return False
+    digest = hashlib.sha256()
+    try:
+        with open(latest, "rb") as handle:
+            for block in iter(lambda: handle.read(1024 * 1024), b""):
+                digest.update(block)
+    except OSError:
+        return False
+    return digest.hexdigest() == recorded
+
+
+def sync_apk_directory():
+    """Mirror the published installer artifacts from the newest layout to the other.
+
+    APKs and release metadata are untracked runtime files. The layout with the newest
+    latest installer is authoritative: its set is copied to the other layout and any
+    extra APK or release.json there is removed, so publication retention survives and a
+    rollback cannot resurrect an older download. Symlinks are never followed or copied.
+    """
+    repo = Path(APP_DIR)
+    legacy_apk = repo / "diploma-quest-v3" / "public" / "apk"
+    server_apk = repo / "server" / "public" / "apk"
+    if not (legacy_apk.is_dir() and server_apk.is_dir()):
+        return
+    if legacy_apk.is_symlink() or server_apk.is_symlink():
+        die(7, "public APK directory is a symlink")
+
+    def ranked(directory):
+        latest = directory / "diploma-quest-latest.apk"
+        if not _regular_file(latest):
+            return -1.0, False
+        manifest = directory / "release.json"
+        if not _regular_file(manifest):
+            return latest.lstat().st_mtime, False
+        # The publisher writes release.json last, so a manifest that predates the
+        # latest installer is an interrupted publication unless it still describes
+        # the bytes on disk.
+        if (manifest.lstat().st_mtime >= latest.lstat().st_mtime
+                or _manifest_matches(latest, manifest)):
+            return latest.lstat().st_mtime, True
+        return latest.lstat().st_mtime, False
+
+    server_rank = ranked(server_apk)
+    legacy_rank = ranked(legacy_apk)
+    if server_rank[0] < 0 and legacy_rank[0] < 0:
+        return
+    # A layout without release.json is a partial mirror; never let it win on the
+    # latest installer's timestamp alone.
+    if server_rank[1] != legacy_rank[1]:
+        source, target = ((server_apk, legacy_apk) if server_rank[1]
+                          else (legacy_apk, server_apk))
+    else:
+        source, target = ((server_apk, legacy_apk)
+                          if server_rank[0] >= legacy_rank[0]
+                          else (legacy_apk, server_apk))
+
+    published = [item for item in source.iterdir()
+                 if (item.suffix == ".apk" or item.name == "release.json")
+                 and _regular_file(item)]
+    # Copy versioned installers first and release.json last, so an interrupted mirror
+    # never looks complete to the next run.
+    published.sort(key=lambda item: (item.name == "release.json",
+                                     item.name == "diploma-quest-latest.apk"))
+    keep = {item.name for item in published}
+    for item in published:
+        destination = target / item.name
+        # Content decides: a same-size file with a fresh timestamp can still be a
+        # stale manifest whose installer no longer exists, and skipping it would
+        # leave update metadata that names a pruned download.
+        if _regular_file(destination) and _same_content(item, destination):
+            continue
+        temp = None
+        try:
+            handle, temp = tempfile.mkstemp(dir=target, prefix=".sync-", suffix=".tmp")
+            os.close(handle)
+            shutil.copyfile(item, temp, follow_symlinks=False)
+            shutil.copystat(item, temp, follow_symlinks=False)
+            os.chmod(temp, 0o644)
+            os.replace(temp, destination)
+        except OSError as e:
+            if temp and os.path.exists(temp):
+                try:
+                    os.unlink(temp)
+                except OSError:
+                    pass
+            die(7, f"failed to copy artifact {item.name}", stderr=str(e))
+    for item in target.iterdir():
+        if (item.suffix == ".apk" or item.name == "release.json") and item.name not in keep:
+            if _regular_file(item):
+                try:
+                    item.unlink()
+                except OSError as e:
+                    die(7, f"failed to remove stale artifact {item.name}", stderr=str(e))
+
+
 def helper_version(content):
     """Read the capability version a helper source declares; unversioned is 0."""
     match = re.search(r"^HELPER_VERSION = (\d+)$", content, re.MULTILINE)
@@ -310,6 +442,7 @@ def reload_runtime():
     The health gate runs last so a reload that leaves the stack unhealthy fails here
     instead of being stamped as a release.
     """
+    sync_apk_directory()
     rc, o, err = compose("restart", "api", timeout=180)
     if rc != 0:
         die(7, "restart of the api after the checkout failed",
@@ -365,6 +498,7 @@ def do_deploy(sha, allow_reexec=True, record_previous=True, skip_backup_if_down=
     if checked_out != sha:
         die(4, f"checkout is at {checked_out} after deploying {sha}", sha=sha)
     volume_mount = restore_volume_owner()
+    sync_apk_directory()
     helper_changed = install_operator_helper(sha)
     if allow_reexec and helper_changed and not os.environ.get("DQ_OPS_HELPER_REEXEC"):
         # The process that started this deploy is the previously installed helper, so its

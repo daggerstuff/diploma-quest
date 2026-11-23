@@ -3,7 +3,7 @@ on:
   push:
     branches: [master, main, develop]
     paths:
-      - 'diploma-quest-v3/public/**'
+      - 'server/public/**'
       - '.github/workflows/web-ui-check.yml'
   pull_request:
   workflow_dispatch:
@@ -31,7 +31,7 @@ jobs:
           base="${{ github.event.pull_request.base.sha }}"
           head="${{ github.event.pull_request.head.sha }}"
           git diff --name-only --no-renames -z "$(git merge-base "$base" "$head")" "$head" > "$RUNNER_TEMP/changed-paths.bin"
-          if grep -zEq '^(diploma-quest-v3/public/|\.github/workflows/web-ui-check\.yml)' "$RUNNER_TEMP/changed-paths.bin"; then
+          if grep -zEq '^(server/public/|diploma-quest-v3/public/|\.github/workflows/web-ui-check\.yml)' "$RUNNER_TEMP/changed-paths.bin"; then
             echo "run=true" >> "$GITHUB_OUTPUT"
           else
             echo "run=false" >> "$GITHUB_OUTPUT"
@@ -42,17 +42,17 @@ jobs:
       - name: Check frontend module syntax
         if: steps.scope.outputs.run == 'true'
         run: |
-          node --check diploma-quest-v3/public/app.js
-          node --check diploma-quest-v3/public/landing.js
-          node --check diploma-quest-v3/public/intro.js
-          node --check diploma-quest-v3/public/icons.js
-          node --check diploma-quest-v3/public/birthday.js
+          node --check server/public/app.js
+          node --check server/public/landing.js
+          node --check server/public/intro.js
+          node --check server/public/icons.js
+          node --check server/public/birthday.js
       - name: Verify Ellie onboarding and public entry structure
         if: steps.scope.outputs.run == 'true'
         run: |
           python3 - <<'PY'
           from pathlib import Path
-          base=Path('diploma-quest-v3/public')
+          base=Path('server/public')
           app=(base/'app.js').read_text()
           intro=(base/'intro.js').read_text()
           landing=(base/'landing.html').read_text()

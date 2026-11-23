@@ -6,7 +6,7 @@ import xml.etree.ElementTree as ET
 
 
 def verify(repo: Path) -> None:
-    android = repo / "diploma-quest-android" / "app"
+    android = (repo / "android" / "app") if (repo / "android" / "app").exists() else (repo / "diploma-quest-android" / "app")
     expected = sum(
         len(re.findall(r"(?m)^\s*@Test\b", source.read_text()))
         for source in (android / "src/androidTest").rglob("*.kt")

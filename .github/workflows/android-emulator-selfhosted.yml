@@ -4,7 +4,7 @@ on:
   push:
     branches: [master]
     paths:
-      - 'diploma-quest-android/**'
+      - 'android/**'
       - '.github/workflows/android-*.yml'
       - '.github/workflows/signed-release.yml'
       - 'deployment/android-signing-identity.json'
@@ -139,8 +139,8 @@ jobs:
       - name: Run instrumentation tests
         shell: bash
         run: |
-          rm -rf diploma-quest-android/app/build/outputs/androidTest-results/connected
-          gradle -p diploma-quest-android --no-daemon :app:connectedDebugAndroidTest
+          rm -rf android/app/build/outputs/androidTest-results/connected
+          gradle -p android --no-daemon :app:connectedDebugAndroidTest
           python3 scripts/verify_connected_tests.py
 
       - name: Capture emulator logcat
@@ -155,8 +155,8 @@ jobs:
         with:
           name: android-emulator-selfhosted-reports
           path: |
-            diploma-quest-android/app/build/reports/androidTests/
-            diploma-quest-android/app/build/outputs/androidTest-results/
+            android/app/build/reports/androidTests/
+            android/app/build/outputs/androidTest-results/
             ${{ runner.temp }}/emulator.log
             ${{ runner.temp }}/logcat.txt
           if-no-files-found: ignore

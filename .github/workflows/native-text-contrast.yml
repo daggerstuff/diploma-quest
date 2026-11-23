@@ -3,12 +3,12 @@ on:
   push:
     branches: [master]
     paths:
-      - 'diploma-quest-android/app/src/main/java/com/diplomaquest/nativeapp/MainActivity.kt'
+      - 'android/app/src/main/java/com/diplomaquest/nativeapp/MainActivity.kt'
       - 'scripts/check_native_contrast.py'
       - '.github/workflows/native-text-contrast.yml'
   pull_request:
     paths:
-      - 'diploma-quest-android/app/src/main/java/com/diplomaquest/nativeapp/MainActivity.kt'
+      - 'android/app/src/main/java/com/diplomaquest/nativeapp/MainActivity.kt'
       - 'scripts/check_native_contrast.py'
       - '.github/workflows/native-text-contrast.yml'
   workflow_dispatch:

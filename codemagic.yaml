@@ -15,11 +15,11 @@ workflows:
           include: true
     scripts:
       - name: Validate the generated project
-        script: python3 diploma-quest-ios/qa/check_ios_project.py
+        script: python3 ios/qa/check_ios_project.py
       - name: Regenerate project and scheme
         script: |
-          python3 diploma-quest-ios/create_project.py
-          git diff --exit-code -- diploma-quest-ios/DiplomaQuest.xcodeproj
+          python3 ios/create_project.py
+          git diff --exit-code -- ios/DiplomaQuest.xcodeproj
       - name: Select an available iPhone simulator
         script: |
           xcodebuild -version
@@ -36,7 +36,7 @@ workflows:
               env.write('DQ_SIMULATOR_ID=%s\n' % phones[0]['udid'])
           PY
       - name: Build and test without signing
-        working_directory: diploma-quest-ios
+        working_directory: ios
         script: |
           xcodebuild -project DiplomaQuest.xcodeproj -scheme "$SCHEME" -configuration Debug \
             -destination "platform=iOS Simulator,id=$DQ_SIMULATOR_ID" \
@@ -48,7 +48,7 @@ workflows:
           test -x "$bundle/DiplomaQuest"
           test -f "$bundle/Assets.car"
           test -f "$bundle/PrivacyInfo.xcprivacy"
-          cmp diploma-quest-ios/DiplomaQuest/Resources/PrivacyInfo.xcprivacy "$bundle/PrivacyInfo.xcprivacy"
+          cmp ios/DiplomaQuest/Resources/PrivacyInfo.xcprivacy "$bundle/PrivacyInfo.xcprivacy"
           plutil -lint "$bundle/Info.plist" "$bundle/PrivacyInfo.xcprivacy"
           test "$(plutil -extract CFBundleIconName raw "$bundle/Info.plist")" = AppIcon
           test "$(plutil -extract CFBundleIcons.CFBundlePrimaryIcon.CFBundleIconName raw "$bundle/Info.plist")" = AppIcon
