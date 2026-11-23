@@ -644,6 +644,19 @@ function nextStudyTarget(pid,states=moduleStates(pid)){
 function companionStudentContext(u){
   const p=getPlayer(u);
   if(!p)return 'Role: Game Master';
+  if(u.role==='master'){
+    const pendingEvidence=one("SELECT COUNT(*) n FROM evidence WHERE state='pending'")?.n||0;
+    const pendingClaims=one("SELECT COUNT(*) n FROM claims WHERE fulfilled=0")?.n||0;
+    const latestFund=one("SELECT week, amount_cents FROM weekly_funds ORDER BY week DESC LIMIT 1");
+    const a=account(p.id);
+    return [
+      `User Role: Game Master (Academic Evaluator & Vault Manager)`,
+      `Student Supervised: ${p.name||'Tay'} (Level ${a.level||1}, ${a.credits||0}/24 verified credits)`,
+      `Pending Evidence Submissions: ${pendingEvidence} waiting for review`,
+      `Pending Reward Claims: ${pendingClaims} waiting for fulfillment`,
+      latestFund?`Latest Vault Funding: Week ${latestFund.week} ($${(latestFund.amount_cents/100).toFixed(2)})`:null
+    ].filter(Boolean).join('\n');
+  }
   const a=account(p.id);
   const streak=streakView(p.id);
   const dq=dailyQuestView(p.id);
@@ -669,6 +682,14 @@ function companionStudentContext(u){
   ].filter(Boolean).join('\n');
 }
 function generateQuickPrompts(u,target,streak,dq){
+  if(u.role==='master'){
+    return [
+      'Audit pending evidence',
+      'Check Tay’s study pace',
+      'Review vault funding balance',
+      'Milestone eligibility check'
+    ];
+  }
   const prompts=[];
   if(streak?.streakAtRisk)prompts.push('Protect my study streak!');
   if(target)prompts.push(`Walk me through ${target.name}`);
@@ -677,7 +698,14 @@ function generateQuickPrompts(u,target,streak,dq){
   prompts.push('What should I focus on next?');
   return prompts.slice(0,4);
 }
-function generateRecommendedAction(target){
+function generateRecommendedAction(target,u){
+  if(u?.role==='master'){
+    const pending=one("SELECT id, course_id FROM evidence WHERE state='pending' LIMIT 1");
+    if(pending){
+      return {type:'evidence_review',id:pending.id,course_id:pending.course_id,title:`Review ${pending.course_id} Evidence`,action_label:'Review Evidence'};
+    }
+    return {type:'funding',title:'Weekly Vault Funding',action_label:'Manage Funds'};
+  }
   if(target){
     return {type:'module',course_id:target.course_id,index:target.index,title:target.name,course_name:target.course_name,action_label:target.type==='review'?'Review Lesson':'Start Module'};
   }
@@ -692,7 +720,7 @@ function determineEllieMood(text){
   if(/keep going|you can|proud|strong|brave|push|streak|momentum/.test(lower))return 'encourage';
   return 'welcome';
 }
-async function companionEllie(u,res,b={}){
+async function companionEllie(u,res,b={},req=null){
   const message=String(b.message||b.question||'').trim().slice(0,600);
   const context=companionStudentContext(u);
   const p=getPlayer(u);
@@ -701,10 +729,35 @@ async function companionEllie(u,res,b={}){
   const streak=p?streakView(p.id):null;
   const dq=p?dailyQuestView(p.id):null;
   const quickPrompts=generateQuickPrompts(u,target,streak,dq);
-  const recommendedAction=generateRecommendedAction(target);
+  const recommendedAction=generateRecommendedAction(target,u);
   const history=Array.isArray(b.history)?b.history.slice(-8).map(h=>({role:h?.role==='assistant'?'assistant':'user',content:String(h?.content||'').slice(0,1200)})).filter(h=>h.content):[];
-  const defaultPrompt='Give Tay a warm, encouraging check-in greeting based on her current quest stats and suggest one small, positive action for today.';
-  const userPrompt=message||defaultPrompt;
+  const isDebrief = b.action === 'debrief' || b.mode === 'debrief';
+  let userPrompt = message;
+  if(!userPrompt){
+    if(isDebrief){
+      const latestFocus = p ? one("SELECT ref, xp, coins, created FROM activity WHERE player_id=? AND kind='focus' ORDER BY created DESC LIMIT 1", p.id) : null;
+      userPrompt = latestFocus
+        ? `Celebrate Tay's finished focus session (${latestFocus.ref}). Acknowledge her hard work and suggest taking a brief stretch before her next adventure!`
+        : 'Celebrate Tay finishing her study session today!';
+    } else {
+      userPrompt = u.role === 'master'
+        ? 'Brief the Game Master on Tay’s current quest momentum and highlight any pending review items.'
+        : 'Give Tay a warm, encouraging check-in greeting based on her current quest stats and suggest one small, positive action for today.';
+    }
+  }
+  const wantsSse = req && (req.headers.accept?.includes('text/event-stream') || new URL(req.url, 'http://localhost').searchParams.get('stream') === '1');
+  const sseFail = (e) => {
+    res.write(`data: ${JSON.stringify({ error: e.message })}\n\n`);
+    res.end();
+  };
+  if(wantsSse){
+    res.writeHead(200,{
+      'Content-Type': 'text/event-stream; charset=utf-8',
+      'Cache-Control': 'no-cache, no-transform',
+      'Connection': 'keep-alive',
+      'X-Content-Type-Options': 'nosniff'
+    });
+  }
   // One deadline covers the whole turn: the app gives up at 30 s, so the local agent and the
   // hosted provider share what is left instead of each spending a full timeout.
   const budgetMs=Math.min(25000,Math.max(5000,Number(process.env.COMPANION_BUDGET_MS)||22000));
@@ -723,12 +776,20 @@ async function companionEllie(u,res,b={}){
   if(remaining===0){
     // The allowance is spent, so nothing is dispatched. A typed question is told so; the
     // greeting the app asks for on its own still falls through to the local greeting.
-    if(message)throw err(429,'Ellie has answered a lot today. Ask again tomorrow.');
+    if(message){
+      const e=err(429,'Ellie has answered a lot today. Ask again tomorrow.');
+      if(wantsSse){sseFail(e);return}
+      throw e;
+    }
   }else if(ellieInFlight.has(u.id)){
     // Another turn is already running for this account, so admitting this one would let the
     // two of them spend the same remaining allowance. A typed question is told to wait; the
     // greeting the app asks for on its own still falls through to the local greeting.
-    if(message)throw err(429,'Ellie is still answering your last message.');
+    if(message){
+      const e=err(429,'Ellie is still answering your last message.');
+      if(wantsSse){sseFail(e);return}
+      throw e;
+    }
   }else{
     // The reservation is what makes the cap atomic: it is taken before any dispatch, so
     // the local agent and the hosted provider below share one slot for one turn, and a
@@ -739,7 +800,13 @@ async function companionEllie(u,res,b={}){
         try{
           const {GooseAcpClient}=await import('./companion-acp.mjs');
           const acp=new GooseAcpClient({timeoutMs:Math.max(1000,Math.min(15000,budgetLeft()))});
-          const acpRes=await acp.prompt({prompt:userPrompt,systemPrompt:COMPANION_SYSTEM,context,history});
+          const acpRes=await acp.prompt({
+            prompt:userPrompt,
+            systemPrompt:COMPANION_SYSTEM,
+            context,
+            history,
+            onChunk: wantsSse ? (chunk) => res.write(`data: ${JSON.stringify({ chunk })}\n\n`) : null
+          });
           if(acpRes?.answer){
             answer=acpRes.answer;
             // A local agent still spends the day's allowance; the ledger is shared, and it is
@@ -766,7 +833,10 @@ async function companionEllie(u,res,b={}){
         }catch(e){
           if(e.status===429){
             remaining=0;
-            if(message)throw e;
+            if(message){
+              if(wantsSse){sseFail(e);return}
+              throw e;
+            }
           }
         }
       }
@@ -775,12 +845,21 @@ async function companionEllie(u,res,b={}){
     }
   }
   if(!answer){
-    const streakText=(streak&&streak.current>0)?` You have a ${streak.current}-day streak going!`:'';
-    const targetText=target?` How about we practice ${target.name} next?`:' Ready to tackle our next companion module together?';
-    answer=`Hi ${p?.name||'Tay'}! Ellie is by your side.${streakText}${targetText}`;
+    if(u.role==='master'){
+      answer=`Hi Game Master! Ellie is here to assist with student progress audits and evidence review.`;
+    }else{
+      const streakText=(streak&&streak.current>0)?` You have a ${streak.current}-day streak going!`:'';
+      const targetText=isDebrief?' Wonderful focus session, Tay! Keep that momentum going!':target?` How about we practice ${target.name} next?`:' Ready to tackle our next companion module together?';
+      answer=`Hi ${p?.name||'Tay'}! Ellie is by your side.${streakText}${targetText}`;
+    }
   }
-  const mood=determineEllieMood(answer);
-  return json(res,200,{answer,mood,student_context:context,quick_prompts:quickPrompts,recommended_action:recommendedAction,remaining,usage:{...usage,cap:STUDY_CAP}});
+  const mood=isDebrief?'celebrate':determineEllieMood(answer);
+  const payload={answer,mood,student_context:context,quick_prompts:quickPrompts,recommended_action:recommendedAction,remaining,usage:{...usage,cap:STUDY_CAP}};
+  if(wantsSse){
+    res.write(`data: ${JSON.stringify({ done: true, ...payload })}\n\n`);
+    return res.end();
+  }
+  return json(res,200,payload);
 }
 function requireUser(req,user){const u=user||auth(req);if(!u)throw err(401,'Sign in required');return u}
 function requireMaster(u){if(u.role!=='master')throw err(403,'Game Master access required')}
@@ -1097,7 +1176,7 @@ if(req.method==='POST'&&pathname==='/api/study/quiz/score')return quizScore(u,re
 if(req.method==='POST'&&pathname==='/api/study/chat')return chatEllie(u,res,await body(req));
 if(req.method==='POST'&&pathname==='/api/study/notes')return saveNote(u,res,await body(req));
 if(req.method==='POST'&&pathname==='/api/study/notes/delete')return deleteNote(u,res,await body(req));
-if((req.method==='POST'||req.method==='GET')&&pathname==='/api/companion')return companionEllie(u,res,req.method==='POST'?await body(req):{});
+if((req.method==='POST'||req.method==='GET')&&pathname==='/api/companion')return companionEllie(u,res,req.method==='POST'?await body(req):{},req);
 throw err(404,'Endpoint not found')}
 if(req.method==='GET'&&pathname==='/'){const wantsWeb=new URL(req.url,'http://x').searchParams.has('web')||(req.headers.cookie||'').includes('dq_web=1');if(wantsWeb){res.setHeader('Set-Cookie','dq_web=1; Path=/; Max-Age=31536000; SameSite=Lax');const file=path.join(ROOT,'public','index.html');res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','Content-Security-Policy':CSP});return fs.createReadStream(file).pipe(res)}const file=path.join(ROOT,'public','landing.html');res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','Content-Security-Policy':CSP});return fs.createReadStream(file).pipe(res)}
 if(req.method==='GET'&&/^\/manifest\.(?:webmanifest|json)$/.test(pathname)){const file=path.join(ROOT,'public',pathname.slice(1));if(!fs.existsSync(file)||!fs.statSync(file).isFile())throw err(404,'Not found');res.writeHead(200,{'Content-Type':'application/manifest+json; charset=utf-8','X-Content-Type-Options':'nosniff','Cache-Control':'no-store','Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'none'"});return fs.createReadStream(file).pipe(res)}

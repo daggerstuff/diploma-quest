@@ -53,7 +53,7 @@ import org.json.JSONObject
             item { EllieClues(hints, hintIndex) { hintIndex = (hintIndex + 1) % hints.length() } }
         }
         item {
-            val characterState = CharacterProgression.computeState(xp.toLong(), player.optString("rank").takeIf { it.isNotBlank() })
+            val characterState = CharacterProgression.computeState(xp.toLong(), player?.optString("rank")?.takeIf { it.isNotBlank() })
             val latestActivity =
                 vm.state
                     .optJSONArray("activities")

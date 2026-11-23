@@ -56,9 +56,10 @@ export class GooseAcpClient {
    * @param {string} params.systemPrompt System instructions for persona
    * @param {string} [params.context] Dynamic student quest context
    * @param {Array} [params.history] Prior conversation turns [{role, content}]
+   * @param {Function} [params.onChunk] Optional callback for each streamed text chunk
    * @returns {Promise<{ answer: string, toolCalls: Array, usage: Object, stopReason: string }>}
    */
-  async prompt({ prompt, systemPrompt, context, history = [] }) {
+  async prompt({ prompt, systemPrompt, context, history = [], onChunk = null }) {
     return new Promise((resolve, reject) => {
       let proc;
       let timer;
@@ -234,7 +235,11 @@ export class GooseAcpClient {
           else if (data.method === 'session/update') {
             const update = data.params?.update;
             if (update?.sessionUpdate === 'agent_message_chunk') {
-              agentText += update.content?.text || '';
+              const text = update.content?.text || '';
+              agentText += text;
+              if (onChunk && text) {
+                try { onChunk(text); } catch {}
+              }
             } else if (update?.sessionUpdate === 'tool_call' || update?.sessionUpdate === 'tool_call_chunk' || update?.toolCall) {
               toolCalls.push(update);
             }
