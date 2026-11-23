@@ -329,6 +329,8 @@ def write_web_icons(foreground, box):
             master[(y * width + x) * 4:(y * width + x) * 4 + 3] = rows[y][offset:offset + 3]
             master[(y * width + x) * 4 + 3] = 255
     encode_png(WEB / "apple-touch-icon.png", 180, 180, resample(width, height, master, 180, 180))
+    encode_png(WEB / "icon-192.png", 192, 192, resample(width, height, master, 192, 192))
+    encode_png(WEB / "icon-512.png", 512, 512, resample(width, height, master, 512, 512))
 
 
 def main():
