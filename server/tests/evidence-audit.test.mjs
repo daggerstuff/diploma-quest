@@ -7,6 +7,7 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
+import {deflateSync} from 'node:zlib';
 
 const ROOT=path.resolve(import.meta.dirname,'..');
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
@@ -33,6 +34,26 @@ function stubProvider(){
     });
   });
   return new Promise(resolve=>server.listen(0,'127.0.0.1',()=>resolve({server,seen,port:server.address().port})));
+}
+
+function pngFixture(width,height,{depth=8,color=6,interlace=0,raw}){
+  const chunk=(type,payload)=>{
+    const length=Buffer.alloc(4);
+    length.writeUInt32BE(payload.length);
+    return Buffer.concat([length,Buffer.from(type,'latin1'),payload,Buffer.alloc(4)]);
+  };
+  const header=Buffer.alloc(13);
+  header.writeUInt32BE(width,0);
+  header.writeUInt32BE(height,4);
+  header[8]=depth;
+  header[9]=color;
+  header[12]=interlace;
+  return Buffer.concat([
+    Buffer.from('89504e470d0a1a0a','hex'),
+    chunk('IHDR',header),
+    chunk('IDAT',deflateSync(raw)),
+    chunk('IEND',Buffer.alloc(0))
+  ]);
 }
 
 function validPdf(){
@@ -140,6 +161,17 @@ test('evidence pre-screening walks image structure instead of trusting the marke
   const broken=await upload(corrupt);
   assert.ok(broken.body.audit.flags.includes('image_truncated_or_invalid'),'a PNG whose image data does not inflate is rejected');
   assert.equal(broken.body.audit.verdict,'reject_recommended');
+
+  const large=pngFixture(1440,6000,{raw:Buffer.alloc(6000*(1+1440*4),0)});
+  const big=await upload(large);
+  assert.equal(big.status,201,'a large screenshot still fits the upload limit');
+  assert.ok(big.body.audit.flags.includes('image_decode_unverified'),'a PNG past the decode budget is marked unverified');
+  assert.equal(big.body.audit.verdict,'manual_review_required','an unverified image is not rejected outright');
+
+  const short=await upload(pngFixture(2,2,{interlace:1,raw:Buffer.alloc(18,0)}));
+  assert.ok(short.body.audit.flags.includes('image_truncated_or_invalid'),'an interlaced PNG missing a pass byte is incomplete');
+  const full=await upload(pngFixture(2,2,{interlace:1,raw:Buffer.alloc(19,0)}));
+  assert.ok(full.body.audit.flags.includes('image_structure_valid'),'a complete interlaced PNG stays valid');
 });
 
 test('a re-upload refreshes the stored audit of every copy',async t=>{

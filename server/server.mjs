@@ -967,20 +967,32 @@ function pngStructureOk(bytes){
   }
   return false;
 }
+function pngRawSize(width,height,depth,color,interlace){
+  const bits={0:1,2:3,3:1,4:2,6:4}[color]*depth;
+  if(!interlace)return height*(Math.ceil(width*bits/8)+1);
+  const passes=[[0,0,8,8],[4,0,8,8],[0,4,4,8],[2,0,4,4],[0,2,2,4],[1,0,2,2],[0,1,1,2]];
+  let total=0;
+  for(const [x0,y0,dx,dy] of passes){
+    if(width<=x0||height<=y0)continue;
+    const passWidth=Math.ceil((width-x0)/dx),passHeight=Math.ceil((height-y0)/dy);
+    total+=passHeight*(Math.ceil(passWidth*bits/8)+1);
+  }
+  return total;
+}
 // Chunk layout alone cannot tell a readable screenshot from one whose image data is
-// corrupt, so inflate the image data and, for a non-interlaced file, require exactly the
-// scanline size the header promises. A larger bitmap is inflated only up to the bound
-// rather than allocated whole in the server process.
+// corrupt, so inflate the image data and require exactly the scanline size the header
+// promises, Adam7 passes included. A bitmap larger than the decode budget is inflated only
+// up to the bound; that outcome is reported as unverified rather than as a corrupt file.
 function pngDecodes(width,height,depth,color,interlace,parts){
   const limit=32*1024*1024;
-  const channels={0:1,2:3,3:1,4:2,6:4}[color];
-  const expected=interlace===0?height*(Math.ceil(width*channels*depth/8)+1):0;
-  const cap=expected>0&&expected<=limit?expected:limit;
+  const expected=pngRawSize(width,height,depth,color,interlace);
+  if(expected<=0)return false;
+  const oversized=expected>limit;
   try{
-    const raw=inflateSync(Buffer.concat(parts),{maxOutputLength:cap});
-    return raw.length>0&&(expected===0||expected>limit||raw.length===expected);
-  }catch{
-    return false;
+    const raw=inflateSync(Buffer.concat(parts),{maxOutputLength:oversized?limit:expected});
+    return raw.length===expected;
+  }catch(error){
+    return oversized&&error?.code==='ERR_BUFFER_TOO_LARGE'?'oversized':false;
   }
 }
 // A Motion Photo is a complete JPEG followed by video data, so its end-of-image marker
@@ -1018,7 +1030,9 @@ function jpegStructureOk(bytes){
 }
 function evidenceFileFlag(bytes,filename){
   if(filename.endsWith('.pdf'))return pdfVerdict(bytes).ok?'pdf_structure_valid':'pdf_integrity_failed';
-  return (filename.endsWith('.png')?pngStructureOk(bytes):jpegStructureOk(bytes))?'image_structure_valid':'image_truncated_or_invalid';
+  const image=filename.endsWith('.png')?pngStructureOk(bytes):jpegStructureOk(bytes);
+  if(image===true)return 'image_structure_valid';
+  return image==='oversized'?'image_decode_unverified':'image_truncated_or_invalid';
 }
 function auditEvidenceRow(evidenceId,playerId,shared=null){
   const e=one('SELECT * FROM evidence WHERE id=? AND player_id=?',evidenceId,playerId);
@@ -1065,6 +1079,8 @@ function auditEvidenceRow(evidenceId,playerId,shared=null){
         confidence-=60;
       }else if(fileFlag==='image_truncated_or_invalid'){
         confidence-=50;
+      }else if(fileFlag==='image_decode_unverified'){
+        confidence-=10;
       }
     }catch(err){
       flags.push('file_missing_on_disk');
@@ -1108,7 +1124,7 @@ function auditEvidenceRow(evidenceId,playerId,shared=null){
 
   confidence=Math.max(0,Math.min(100,confidence));
   const criticalReject=flags.some(f=>['pdf_integrity_failed','hash_mismatch','file_missing_on_disk','failing_grade','unknown_course','image_truncated_or_invalid'].includes(f));
-  const reviewRequired=flags.some(f=>['duplicate_evidence_hash','generic_elective','already_official_credit','completed_missing_file','metadata_only','unrecognized_grade','grade_missing'].includes(f));
+  const reviewRequired=flags.some(f=>['duplicate_evidence_hash','generic_elective','already_official_credit','completed_missing_file','metadata_only','unrecognized_grade','grade_missing','image_decode_unverified'].includes(f));
 
   if(criticalReject){
     verdict='reject_recommended';
@@ -1125,7 +1141,7 @@ function auditEvidenceRow(evidenceId,playerId,shared=null){
     const reason=flags.find(f=>['pdf_integrity_failed','hash_mismatch','file_missing_on_disk','failing_grade','unknown_course','image_truncated_or_invalid'].includes(f))||'critical issues';
     notes=`Pre-screening flagged: ${reason.replaceAll('_',' ')}. Rejection is recommended.`;
   }else{
-    const reasons=flags.filter(f=>['duplicate_evidence_hash','generic_elective','already_official_credit','completed_missing_file','metadata_only','unrecognized_grade','grade_missing'].includes(f));
+    const reasons=flags.filter(f=>['duplicate_evidence_hash','generic_elective','already_official_credit','completed_missing_file','metadata_only','unrecognized_grade','grade_missing','image_decode_unverified'].includes(f));
     notes=`Manual review required: ${reasons.map(r=>r.replaceAll('_',' ')).join(', ')||'inconclusive metadata'}.`;
   }
 
