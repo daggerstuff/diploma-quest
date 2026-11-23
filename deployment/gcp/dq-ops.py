@@ -16,6 +16,7 @@ import math
 import os
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -156,44 +157,70 @@ def restore_volume_owner():
     return mountpoint
 
 
-def sync_apk_directory():
-    """Keep verified installer artifacts available across layout renames.
+def _regular_file(path):
+    try:
+        return stat.S_ISREG(path.lstat().st_mode)
+    except OSError:
+        return False
 
-    The signed installer and update metadata are untracked runtime artifacts in
-    public/apk. When deploying the flat-layout restructure, preserve verified APKs
-    from diploma-quest-v3/public/apk into server/public/apk (and vice-versa on rollback)
-    so public route verification does not 404.
+
+def sync_apk_directory():
+    """Mirror the published installer artifacts from the newest layout to the other.
+
+    APKs and release metadata are untracked runtime files. The layout with the newest
+    latest installer is authoritative: its set is copied to the other layout and any
+    extra APK or release.json there is removed, so publication retention survives and a
+    rollback cannot resurrect an older download. Symlinks are never followed or copied.
     """
     repo = Path(APP_DIR)
     legacy_apk = repo / "diploma-quest-v3" / "public" / "apk"
     server_apk = repo / "server" / "public" / "apk"
-    if legacy_apk.is_dir() and server_apk.is_dir():
-        active_target = server_apk if (repo / "server" / "package.json").is_file() else legacy_apk
-        for src_dir, dst_dir in [(legacy_apk, server_apk), (server_apk, legacy_apk)]:
-            try:
-                entries = list(src_dir.iterdir())
-            except OSError:
-                continue
-            is_active = (dst_dir == active_target)
-            for item in entries:
-                if (item.suffix == ".apk" or item.name == "release.json") and item.is_file():
-                    target = dst_dir / item.name
-                    if not target.exists() or target.stat().st_size == 0:
-                        temp = None
-                        try:
-                            handle, temp = tempfile.mkstemp(dir=dst_dir, prefix=".sync-", suffix=".tmp")
-                            os.close(handle)
-                            shutil.copy2(item, temp)
-                            os.chmod(temp, 0o644)
-                            os.replace(temp, target)
-                        except OSError as e:
-                            if temp and os.path.exists(temp):
-                                try:
-                                    os.unlink(temp)
-                                except OSError:
-                                    pass
-                            if is_active:
-                                die(7, f"failed to copy artifact {item.name}", stderr=str(e))
+    if not (legacy_apk.is_dir() and server_apk.is_dir()):
+        return
+    if legacy_apk.is_symlink() or server_apk.is_symlink():
+        die(7, "public APK directory is a symlink")
+
+    def latest_mtime(directory):
+        latest = directory / "diploma-quest-latest.apk"
+        return latest.lstat().st_mtime if _regular_file(latest) else -1.0
+
+    source, target = ((server_apk, legacy_apk)
+                      if latest_mtime(server_apk) >= latest_mtime(legacy_apk)
+                      else (legacy_apk, server_apk))
+    if latest_mtime(source) < 0:
+        return
+
+    published = [item for item in source.iterdir()
+                 if (item.suffix == ".apk" or item.name == "release.json")
+                 and _regular_file(item)]
+    keep = {item.name for item in published}
+    for item in published:
+        destination = target / item.name
+        if (_regular_file(destination)
+                and destination.lstat().st_size == item.lstat().st_size
+                and destination.lstat().st_mtime >= item.lstat().st_mtime):
+            continue
+        temp = None
+        try:
+            handle, temp = tempfile.mkstemp(dir=target, prefix=".sync-", suffix=".tmp")
+            os.close(handle)
+            shutil.copyfile(item, temp, follow_symlinks=False)
+            os.chmod(temp, 0o644)
+            os.replace(temp, destination)
+        except OSError as e:
+            if temp and os.path.exists(temp):
+                try:
+                    os.unlink(temp)
+                except OSError:
+                    pass
+            die(7, f"failed to copy artifact {item.name}", stderr=str(e))
+    for item in target.iterdir():
+        if (item.suffix == ".apk" or item.name == "release.json") and item.name not in keep:
+            if _regular_file(item):
+                try:
+                    item.unlink()
+                except OSError as e:
+                    die(7, f"failed to remove stale artifact {item.name}", stderr=str(e))
 
 
 def helper_version(content):

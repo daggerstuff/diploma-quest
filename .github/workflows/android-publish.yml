@@ -84,7 +84,16 @@ jobs:
               raise SystemExit('Signed release manifest does not match trusted build identity')
           target_server=pathlib.Path('/opt/dq/app/repo/server/public/apk')
           target_legacy=pathlib.Path('/opt/dq/app/repo/diploma-quest-v3/public/apk')
-          directory=target_server if target_server.exists() else target_legacy
+          flat=pathlib.Path('/opt/dq/app/repo/server/server.mjs')
+          legacy=pathlib.Path('/opt/dq/app/repo/diploma-quest-v3/server.mjs')
+          # Publish to the layout the checked-out server serves, not whichever
+          # directory happens to exist from an earlier layout.
+          if flat.is_file():
+              directory=target_server
+          elif legacy.is_file():
+              directory=target_legacy
+          else:
+              directory=target_server if target_server.exists() else target_legacy
           if directory.is_symlink() or not directory.is_dir():
               raise SystemExit('Expected existing public APK directory')
           def atomic_write(name,data):
