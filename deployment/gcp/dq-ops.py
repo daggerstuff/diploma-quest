@@ -15,10 +15,12 @@ import json
 import math
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
 import time
+from pathlib import Path
 
 APP_DIR = "/opt/dq/app/repo"
 GIT_SSH = ("ssh -i /opt/dq/secrets/dq-deploy.key -o IdentitiesOnly=yes "
@@ -154,6 +156,33 @@ def restore_volume_owner():
     return mountpoint
 
 
+def sync_apk_directory():
+    """Keep verified installer artifacts available across layout renames.
+
+    The signed installer and update metadata are untracked runtime artifacts in
+    public/apk. When deploying the flat-layout restructure, preserve verified APKs
+    from diploma-quest-v3/public/apk into server/public/apk (and vice-versa on rollback)
+    so public route verification does not 404.
+    """
+    repo = Path(APP_DIR)
+    legacy_apk = repo / "diploma-quest-v3" / "public" / "apk"
+    server_apk = repo / "server" / "public" / "apk"
+    if legacy_apk.is_dir() and server_apk.is_dir():
+        for src_dir, dst_dir in [(legacy_apk, server_apk), (server_apk, legacy_apk)]:
+            try:
+                entries = list(src_dir.iterdir())
+            except OSError:
+                continue
+            for item in entries:
+                if (item.suffix == ".apk" or item.name == "release.json") and item.is_file():
+                    target = dst_dir / item.name
+                    if not target.exists() or target.stat().st_size == 0:
+                        try:
+                            shutil.copy2(item, target)
+                        except OSError:
+                            pass
+
+
 def helper_version(content):
     """Read the capability version a helper source declares; unversioned is 0."""
     match = re.search(r"^HELPER_VERSION = (\d+)$", content, re.MULTILINE)
@@ -286,6 +315,7 @@ def reload_runtime():
     The health gate runs last so a reload that leaves the stack unhealthy fails here
     instead of being stamped as a release.
     """
+    sync_apk_directory()
     rc, o, err = compose("restart", "api", timeout=180)
     if rc != 0:
         die(7, "restart of the api after the checkout failed",
@@ -335,6 +365,7 @@ def do_deploy(sha, allow_reexec=True):
     if checked_out != sha:
         die(4, f"checkout is at {checked_out} after deploying {sha}", sha=sha)
     volume_mount = restore_volume_owner()
+    sync_apk_directory()
     helper_changed = install_operator_helper(sha)
     if allow_reexec and helper_changed and not os.environ.get("DQ_OPS_HELPER_REEXEC"):
         # The process that started this deploy is the previously installed helper, so its

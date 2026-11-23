@@ -637,3 +637,44 @@ def test_ensure_serving_reports_evidence_after_a_reload(monkeypatch, tmp_path, c
     assert payload["volume_mount"] == "/mnt/quest-data"
     assert payload["volume_owner"] == "root:root"
     assert payload["public_routes"]["/"]["status"] == 200
+
+
+def test_sync_apk_directory_copies_artifacts_between_layouts(tmp_path, monkeypatch):
+    module = _module()
+    monkeypatch.setitem(module["sync_apk_directory"].__globals__, "APP_DIR", str(tmp_path))
+    legacy_apk = tmp_path / "diploma-quest-v3" / "public" / "apk"
+    server_apk = tmp_path / "server" / "public" / "apk"
+    legacy_apk.mkdir(parents=True)
+    server_apk.mkdir(parents=True)
+
+    (legacy_apk / "diploma-quest-latest.apk").write_bytes(b"apk-content")
+    (legacy_apk / "release.json").write_text('{"versionCode": 13}')
+
+    module["sync_apk_directory"]()
+
+    assert (server_apk / "diploma-quest-latest.apk").read_bytes() == b"apk-content"
+    assert (server_apk / "release.json").read_text() == '{"versionCode": 13}'
+
+
+def test_sync_apk_directory_copies_from_server_to_legacy_on_rollback(tmp_path, monkeypatch):
+    module = _module()
+    monkeypatch.setitem(module["sync_apk_directory"].__globals__, "APP_DIR", str(tmp_path))
+    legacy_apk = tmp_path / "diploma-quest-v3" / "public" / "apk"
+    server_apk = tmp_path / "server" / "public" / "apk"
+    legacy_apk.mkdir(parents=True)
+    server_apk.mkdir(parents=True)
+
+    (server_apk / "diploma-quest-latest.apk").write_bytes(b"server-apk")
+    (server_apk / "release.json").write_text('{"versionCode": 14}')
+
+    module["sync_apk_directory"]()
+
+    assert (legacy_apk / "diploma-quest-latest.apk").read_bytes() == b"server-apk"
+    assert (legacy_apk / "release.json").read_text() == '{"versionCode": 14}'
+
+
+def test_sync_apk_directory_handles_missing_directories(tmp_path, monkeypatch):
+    module = _module()
+    monkeypatch.setitem(module["sync_apk_directory"].__globals__, "APP_DIR", str(tmp_path))
+    # Should not raise any error when directories are absent
+    module["sync_apk_directory"]()

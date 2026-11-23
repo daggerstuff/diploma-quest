@@ -13,7 +13,7 @@ Personal study-companion project: a Node 24 server-owned ledger, a vanilla web c
 ## Local test
 
 ```sh
-cd server && npm test
+npm --prefix server test
 python3 android/qa/check_android_sources.py
 python3 scripts/check_world_map.py
 ```
