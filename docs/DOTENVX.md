@@ -22,9 +22,10 @@ does not need to, so `/opt/dq/secrets/deployment.env` stays plaintext and root-o
 ```bash
 npm --prefix server run dev:env                          # API with the repo env injected
 npm --prefix server run env:check                        # can this host decrypt? (exit code only)
-dotenvx run --strict -- \
-  node -e 'if (!process.env.AMD_API_KEY) process.exit(1)'   # inject; exits 1 when the file cannot supply it
-dotenvx get AMD_API_KEY                                  # one decrypted value, exit 1 when the name is absent
+/usr/bin/env -i HOME="$HOME" PATH=/usr/local/bin:/usr/bin:/bin \
+  dotenvx run --strict -f .env -- \
+  node -e 'if (!process.env.AMD_API_KEY) process.exit(1)'   # injects .env; exits 1 when it cannot supply the name
+dotenvx get -f .env AMD_API_KEY                          # one decrypted value; exit 1 when the name is absent and nothing else answers for it
 dotenvx set NEW_KEY <value>                              # adds one entry, writing ciphertext
 dotenvx del NEW_KEY                                      # removes a stale entry
 ```
@@ -40,8 +41,11 @@ placeholder against a live credential.
 JSON and exits 1, or 2 when the credential is rejected, whether or not the env injected —
 so its status says nothing about `dotenvx run`. The `-e` check above answers it:
 `AMD_API_KEY` is a name this file holds, and `--strict` fails the run instead of leaving it
-unset. `dotenvx get --all` does not answer it — it merges the calling shell's environment,
-so it exits 0 printing whatever the shell already had even when nothing decrypted.
+unset. `dotenvx get --all` does not answer it either: it names no variable, so a file that
+decrypts without `AMD_API_KEY` still exits 0 (measured: that file printed
+`{"OTHER_KEY":"1"}` and status 0), and it merges the caller's environment — the JSON it
+printed for the repository file carried `HOME` and `PATH`, which that file does not define —
+so it can exit 0 on values the shell already had. It is a decryption probe and nothing more.
 
 Clear the shell before reading an exit code, and use the absolute binary: this box's
 `~/.local/bin/env` is a profile snippet that shadows coreutils `env`, so `env -u NAME …`
@@ -50,13 +54,22 @@ covers both cases:
 
 ```bash
 /usr/bin/env -i HOME="$HOME" PATH=/usr/local/bin:/usr/bin:/bin \
-  dotenvx get --all --no-native --no-1password --no-bitwarden >/dev/null
+  dotenvx get -f .env --all --no-native --no-1password --no-bitwarden >/dev/null
 ```
 
 Measured on `jerry`: exit 0 with `.env` and `.env.keys` in place, exit 1 with
-`DECRYPTION_FAILED` on a copy of `.env` with no key file beside it. The same `-i` prefix
-belongs on the `-e` check, for the same reason: an exported `AMD_API_KEY` passes it without
-the file being read (0 with the file, 1 without it).
+`DECRYPTION_FAILED` on a copy of `.env` with no key file beside it. That answer covers
+decryption only — `--all` requires no particular name, so it stays 0 for a file that
+decrypts without `AMD_API_KEY`. The `-e` probe is the one that proves a name: in the same
+empty environment it exits 1 for a name the file does not hold (measured both ways).
+
+`-f .env` matters for the same reason `-i` does, from the other side: it makes the command
+name the file it reads. Run without it from a directory that has no `.env`, the probe above
+exits 1 with `MISSING_ENV_FILE` (measured from `$HOME` on `jerry`), and setting
+`DOTENV_FILE` does not change that; with `-f` pointing at a file elsewhere it reads exactly
+that file — `env -i … dotenvx get -f /tmp/other.env AMD_API_KEY` printed the value that file
+held and exited 0. Keep both switches on every check whose exit code or value you intend to
+believe: `-i` keeps the calling shell out, `-f` says which file is in.
 
 ## Rules
 
@@ -122,24 +135,36 @@ rclone lsf ~/diploma-quest --exclude-from ~/.config/rclone/exclude_patterns.txt 
 
 Each listing shows the encrypted `.env` where that host keeps it and never `.env.keys`. On
 `jerry` the repo listing prints nine entries with `.env` among them and the home listing
-prints the home files with no `.env` at all, which is why both levels are checked. A restore
-puts the ciphertext back next to the key the host still holds, or re-encrypts a fresh
-plaintext `.env`; either way no key material travels.
+prints the home files with no `.env` at all, which is why both levels are checked. Neither
+listing depends on which directory it starts from, because no pattern is root-anchored: of
+the 119 lines in `exclude_patterns.txt`, `grep -c '^/' ~/.config/rclone/exclude_patterns.txt`
+prints 0, so every rule matches a leaf name or a depth-free relative path and both roots
+apply it the same way. A pattern that started with `/` would make the two roots mean
+different things, so that count is the check to run whenever a pattern is added.
+
+A restore puts the ciphertext back next to the key the host still holds, or re-encrypts a
+fresh plaintext `.env`; either way no key material travels.
 
 A backup outlives the key it was made with: a host that re-encrypted after the copy keeps
 a `.env.keys` the old ciphertext does not match. After restoring, prove the pair before
-trusting it:
+trusting it — against the restored file, named explicitly, because from `$HOME` the check
+resolves `~/.env` and a host that keeps its file in the checkout fails on the wrong one:
 
 ```bash
 /usr/bin/env -i HOME="$HOME" PATH=/usr/local/bin:/usr/bin:/bin \
-  dotenvx get --all --no-native --no-1password --no-bitwarden >/dev/null
+  dotenvx run --strict -f "$HOME/diploma-quest/.env" -- \
+  node -e 'if (!process.env.AMD_API_KEY) process.exit(1)'
 ```
 
-The empty environment is what makes that exit code mean the local pair: nothing is inherited
-to answer for another key, and the provider flags refuse a secret store or a password
-manager. Measured on a copy of the file with no `.env.keys` beside it: exit 1 with
-`DECRYPTION_FAILED`. When it fails, write the plaintext from the source of truth and
-run `dotenvx encrypt` again rather than hunting for a key that no longer exists.
+`daphne` keeps its file at `$HOME/.env`, so its prefix is `-f "$HOME/.env"`. The empty
+environment is what makes that exit code mean the local pair: nothing is inherited to answer
+for another key, and `--strict` refuses a file that cannot supply the name. A value the
+shell already exports is enough to pass it otherwise — measured with an empty `-f` target,
+exit 0 while `AMD_API_KEY` was exported and exit 1 under `env -i`. Measured on `jerry`: exit
+0 against `~/diploma-quest/.env`; the same command from `$HOME` without `-f` exits 1 with
+`MISSING_ENV_FILE`; and a copy of `.env` with no `.env.keys` beside it exits 1 with
+`DECRYPTION_FAILED` and prints no value. When it fails, write the plaintext from the source of
+truth and run `dotenvx encrypt` again rather than hunting for a key that no longer exists.
 
 The one deliberate exception is `daphne`: its backup script copies `~/.deepagents/.env`
 and `~/.deepagents/.env.keys` to Drive explicitly, because that third-party tool reads
