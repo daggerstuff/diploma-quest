@@ -108,6 +108,17 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+    // Quest notes re-read on resume and every minute while on screen; repeatOnLifecycle stops
+    // the loop at ON_STOP, so a backgrounded app never polls (this ticket ships no push).
+    LaunchedEffect(vm, pollingLifecycle, vm.authenticated) {
+        if (!vm.authenticated) return@LaunchedEffect
+        pollingLifecycle.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (vm.authenticated) {
+                vm.syncNotifications()
+                delay(60_000)
+            }
+        }
+    }
     LaunchedEffect(birthdayVisible, event.optString("eventId")) {
         if (birthdayVisible) vm.markBirthdayViewed()
     }
@@ -140,6 +151,14 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 Text("✦ DIPLOMA QUEST", color = gold, fontWeight = FontWeight.Black, fontSize = 19.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                if (!showServerSettings && vm.authenticated) {
+                    QuestNotesBell(
+                        unread = vm.notifications.optInt("unread"),
+                        expanded = vm.notificationPanelOpen,
+                        onClick = vm::toggleNotifications
+                    )
+                    Spacer(Modifier.width(8.dp))
+                }
                 if (!showServerSettings && vm.authenticated && !vm.master && event.optBoolean("eligible")) {
                     TextButton(onClick = { birthdayReentry = true }) { Text("Birthday") }
                 }
@@ -347,6 +366,10 @@ class MainActivity : ComponentActivity() {
     // Home is visible, so hosting it inside Worlds meant the recommendation set state nobody drew.
     if (vm.studyModule != null) {
         EllieStudyDialog(vm)
+    }
+    // Quest notes ride over the tabs for the same reason: a note can arrive on any screen.
+    if (vm.authenticated && vm.notificationPanelOpen) {
+        QuestNotesPanel(vm)
     }
 }
 

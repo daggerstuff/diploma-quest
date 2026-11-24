@@ -2,10 +2,12 @@ import {parseSchedule} from './usci-schedule.js';
 import {computeProgressSummary} from './usci-verify.js';
 import {createBirthdayController} from './birthday.js';
 import {renderIntro,introSlides} from './intro.js';
+import {createNotificationCenter} from './notifications.js';
 import {icon,CRESTS,WORLDCREST,AVATARS} from './icons.js';
 const EMOJI_TO_KEY={'🦊':'fox','🐉':'dragon','🐈':'cat','🦄':'unicorn','🦉':'owl','🐼':'panda','🐺':'wolf','🦋':'butterfly','🐘':'elephant'};
 const avatarSvg=em=>icon(AVATARS[EMOJI_TO_KEY[em]]||'fox');
 const app=document.querySelector('#app'),overlay=document.querySelector('#overlay');
+if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol))navigator.serviceWorker.register('/sw.js').catch(()=>{});
 let model=null,screen='dashboard',worldIndex=0,selectedCourse=null,authMode='login',introPage=0,introReplay=false,pickAvatar=false,pickedAvatar='🦊',focusPreset='classic';
 // The timed focus session lives in sessionStorage so a reload can still finish it; the server
 // still owns the clock and the payout.
@@ -13,6 +15,9 @@ let focusSession=loadFocusSession(),focusTicker=null,arcadeBusy=false,arcadeLast
 let arcadeLastReels=['bag','bag','bag'];
 let arcadeMode='slots',hrBet=null,hrLines=null,hrBusy=false,hrSpinning=false,hrPreview=null,hrPending=null,hrReveal=5,hrLastLabel='Match 3+ from the left on any of 20 lines.';
 function loadArcadeSound(){try{return localStorage.getItem('dq_arcade_sound')!=='off'}catch{return true}}
+const OFFLINE_USER_KEY='dq_offline_user';
+function loadOfflineUser(){try{return JSON.parse(localStorage.getItem(OFFLINE_USER_KEY)||'null')}catch{return null}}
+function saveOfflineUser(user){try{if(user?.id)localStorage.setItem(OFFLINE_USER_KEY,JSON.stringify({id:user.id,role:user.role,username:user.username}));else localStorage.removeItem(OFFLINE_USER_KEY)}catch{}}
 function loadFocusSession(){try{const raw=sessionStorage.getItem('dq_focus');return raw?JSON.parse(raw):null}catch{return null}}
 function saveFocusSession(session){focusSession=session;try{if(session)sessionStorage.setItem('dq_focus',JSON.stringify(session));else sessionStorage.removeItem('dq_focus')}catch{}}
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -52,14 +57,54 @@ overlay.addEventListener('keydown',event=>{
 async function api(url,payload){const r=await fetch('/api/'+url,{method:payload===undefined?'GET':'POST',headers:payload===undefined?{}:{'Content-Type':'application/json'},credentials:'same-origin',body:payload===undefined?undefined:JSON.stringify(payload)});let obj;try{obj=await r.json()}catch{throw Error('Unexpected server response')}if(!r.ok)throw Error(obj.error||'Request failed');return obj}
 async function action(url,payload,done){try{const r=await api(url,payload);await refresh();if(done)done(r);else notify('Saved successfully');return r}catch(e){notify(e.message);return null}}
 const birthday = createBirthdayController({api,app,overlay,onStatus:status=>{if(model)model.birthday=status}});
+const notifications = createNotificationCenter({api,onNavigate:target=>{if(target)nav(target,true)}});
 function syncBirthday(){birthday.update(model?.birthday,model?.user?.role==='player'&&model.onboardingComplete&&!introReplay&&!pickAvatar,model?.user?.role==='master')}
 async function checkBirthday(){if(!model?.authenticated)return;const revision=birthday.revision;try{const status=await api('birthday');if(revision===birthday.revision){const hintsChanged=JSON.stringify(model.birthday?.hints)!==JSON.stringify(status.hints);model.birthday=status;if(hintsChanged)render();else syncBirthday()}}catch{if(revision===birthday.revision){model.birthday={eligible:false,hints:model.birthday?.hints};syncBirthday()}}}
 setInterval(checkBirthday,30000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkBirthday()});
 window.addEventListener('focus',checkBirthday);
+// A connectivity change must not replace a form the person is still filling in, so a
+// dirty screen keeps its DOM and only the status moves; the next deliberate action
+// fetches state. A clean screen is rebuilt as before.
+let dirtyForm=false;
+document.addEventListener('input',event=>{if(event.target.closest?.('#app form,#app input,#app textarea,#app select'))dirtyForm=true},true);
+window.addEventListener('online',()=>{const keep=dirtyForm;if(model?.offline){model={...model,offline:false};if(!keep)render()}notifications.setOffline(false);refresh(keep).catch(e=>notify(e.message))});
+window.addEventListener('offline',()=>{if(model?.authenticated&&!model.offline){model={...model,offline:true};notifications.setOffline(true);if(dirtyForm)notify('You are offline. What you have typed stays on this screen.');else render()}});
 let firstBootstrap=true;
-async function refresh(){model=await api('bootstrap');if(firstBootstrap&&model.user?.role==='player'&&!model.onboardingComplete)pickAvatar=true;firstBootstrap=false;render()}
-function nav(name){screen=name;selectedCourse=null;if(name==='users')usersCache=null;render();scrollTo({top:0,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'})}
+async function refresh(keepDraft=false){
+  try{
+    model=await api('bootstrap');
+    saveOfflineUser(model.authenticated?model.user:null);
+    notifications.setUser(model.user?.id||null);
+    if(firstBootstrap&&model.user?.role==='player'&&!model.onboardingComplete)pickAvatar=true;
+    firstBootstrap=false;
+    // Bootstrap already carries the inbox, so the bell paints with the first frame and
+    // the stream only has to keep it current afterwards.
+    if(model.authenticated){notifications.mount();notifications.setSummary(model.notifications)}
+    else notifications.reset();
+    if(!keepDraft)render();
+  }catch(e){
+    const user=loadOfflineUser();
+    if(user?.id)notifications.setUser(user.id);
+    const restored=user?.id?notifications.restore():false;
+    if(restored){
+      model={authenticated:true,offline:true,user,player:null,onboardingComplete:true,birthday:{eligible:false,hints:[]},notifications:{items:[],unread:0}};
+      notifications.mount();
+      if(!keepDraft)render();
+      return;
+    }
+    throw e;
+  }
+}
+async function nav(name,fresh){
+  notifications.close();
+  if(name==='claims')name='shop';
+  screen=name;selectedCourse=null;if(name==='users')usersCache=null;
+  if(fresh){
+    try{await refresh(true)}
+    catch(e){notify(e?.message||'Could not reach the server, showing the last known state.')}
+  }
+  render();scrollTo({top:0,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'})}
 function has(kind,ref){return model.activities?.some(a=>a.kind===kind&&a.ref===ref)}
 const fmt=n=>'$'+(n/100).toFixed(2);
 const FOCUS_PRESETS={sprint:{label:'15m Sprint',minutes:15},classic:{label:'25m Classic',minutes:25},deep:{label:'45m Deep',minutes:45}};
@@ -82,6 +127,7 @@ function top(){
     <div class="dq-hud-actions">
       <span class="tag" title="Study coins redeem in the Reward Vault">${icon('coin')} ${p?.studyCoins??0} study</span>
       <span class="tag" title="Arcade coins are play money">${icon('sparkle')} ${p?.arcadeCoins??0} arcade</span>
+      <button class="dq-hud-bell" type="button" data-notifications-toggle aria-label="Quest notes" aria-expanded="false" title="Quest notes">${icon('bell')}<span class="dq-note-badge" data-note-badge hidden></span></button>
       <button class="dq-hud-settings" type="button" data-nav="profile" aria-label="Profile and settings" title="Profile and settings">${icon('master')}</button>
     </div>
   </div>`;
@@ -156,6 +202,9 @@ function authScreen(){
   const formType=!init?"setup":joining?"register":"login";
   const fields=joining?`<label class="field">Invitation code<input name="invite" required autocomplete="off" placeholder="Paste your invitation code"><span class="field-help">The Game Master sent you this code. It works once.</span></label><label class="field">What should we call you?<input name="name" required maxlength="30" autocomplete="nickname" placeholder="Tay"></label>`:"";
   app.innerHTML=`<div class="welcome-layout"><section class="welcome-explain"><div class="welcome-guide">${icon("elliehero","guide-elephant")}<div class="welcome-guide-bubble">Hi! I'm Ellie. I'll keep your quest on track.</div></div><div class="eyebrow brand-row">${icon("emblem")} DIPLOMA QUEST</div><h1>A little progress.<br><span>A big adventure.</span></h1><p>Your personal companion to finishing your high school diploma. Do your real classes in the school portal, then track your effort, build momentum, and earn optional rewards here.</p><div class="intro-benefits"><div><b>01</b> Pick something to study</div><div><b>02</b> Record your study time or practice</div><div><b>03</b> Watch your progress grow</div></div><p class="muted small">No school password needed. No pressure to learn everything today.</p></section><section class="panel auth auth-friendly"><div class="eyebrow">${!init?"GAME MASTER SETUP":joining?"WELCOME, NEW ADVENTURER":"WELCOME BACK"}</div><h2>${!init?"Set up Game Master":joining?"Join your quest":"Sign in"}</h2><p class="muted">${!init?"Create the account that manages rewards.":joining?"This takes about a minute. We will show you around afterwards.":"Your progress will be right where you left it."}</p>${init?`<div class="auth-switch"><button type="button" class="${!joining?"selected":""}" data-auth-mode="login" aria-pressed="${!joining}">Sign in</button><button type="button" class="${joining?"selected":""}" data-auth-mode="register" aria-pressed="${joining}">I am new</button></div>`:""}<form data-form="${formType}" class="friendly-form">${fields}<label class="field">${joining?"Choose a username":"Username"}<input name="username" required minlength="3" maxlength="30" pattern="[A-Za-z0-9_.-]{3,30}" autocomplete="username" placeholder="3–30 letters, numbers, . _ or -"></label><label class="field">${joining||!init?"Create a password":"Password"}<span class="password-control"><input name="password" type="password" required minlength="12" maxlength="256" autocomplete="${joining||!init?"new-password":"current-password"}" placeholder="${joining||!init?"At least 12 characters":"Your password"}"><button type="button" data-show-password class="show-password">Show</button></span>${joining||!init?`<span class="field-help">A phrase with 12 or more characters works well.</span>`:""}</label><p class="form-feedback" role="alert" aria-live="polite" hidden></p><button class="btn primary auth-submit" type="submit">${!init?"Create account":joining?"Create my account":"Sign in"}</button></form><p class="auth-footnote">Independent of USCI. Actual school credits are reviewed separately.</p></section></div>`;
+}
+function offlineScreen(){
+  return `<section class="panel dq-offline-panel"><h2>You're offline</h2><p>Quest notes are read-only until the connection returns. Your last synced notes are in the bell.</p><button class="btn primary" type="button" data-offline-retry>Try again</button></section>`;
 }
 async function finishIntro(startStudy){
   if(!introReplay){try{await api("onboarding/complete",{});model.onboardingComplete=true}catch(e){notify("Could not save your introduction: "+e.message);return}}
@@ -638,10 +687,10 @@ function arcade(){
     ${crt}
   </div>`;
 }
-function renderContent(){if(!model){app.innerHTML=`<div class="boot">${icon('elliehero')}<br>Loading...</div>`;return}if(!model.authenticated){authScreen();return}if(model.user?.role==='player'&&pickAvatar){renderAvatarPicker();return}
+function renderContent(){if(!model){app.innerHTML=`<div class="boot">${icon('elliehero')}<br>Loading...</div>`;return}if(!model.authenticated){authScreen();return}if(model.offline){shell(offlineScreen());return}if(model.user?.role==='player'&&pickAvatar){renderAvatarPicker();return}
 if(model.user?.role==='player'&&(!model.onboardingComplete||introReplay)){screen='quests';shell(quests());renderIntro(app,esc,introPage);return}shell(({dashboard,quests,arcade,map:chapterMap,shop,import:imports,profile:profileScreen,master,users:usersScreen})[screen]())}
-function render(){renderContent();syncBirthday();startFocusTicker()}
-app.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.eventPreview!==undefined){try{await birthday.preview()}catch(ex){notify(ex.message)}return}if(b.dataset.authMode){authMode=b.dataset.authMode;authScreen();return}if(b.dataset.showPassword!==undefined){const input=b.parentElement.querySelector('input');input.type=input.type==='password'?'text':'password';b.textContent=input.type==='password'?'Show':'Hide';return}if(b.dataset.elliePreview!==undefined){
+function render(){renderContent();syncBirthday();startFocusTicker();notifications.renderBadge();dirtyForm=false}
+app.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.eventPreview!==undefined){try{await birthday.preview()}catch(ex){notify(ex.message)}return}if(b.dataset.authMode){authMode=b.dataset.authMode;authScreen();return}if(b.dataset.showPassword!==undefined){const input=b.parentElement.querySelector('input');input.type=input.type==='password'?'text':'password';b.textContent=input.type==='password'?'Show':'Hide';return}if(b.dataset.offlineRetry!==undefined){refresh().catch(e=>notify(e.message));return}if(b.dataset.elliePreview!==undefined){
   const moods={welcome:'Welcome to your adventure!',guide:'One lesson at a time. I can help!',thinking:'What would you like to explore next?',celebrate:'You did it! I knew you could!',encourage:'Keep going. You have got this!'};
   const mood=b.dataset.elliePreview;
   const gallery=b.closest('.dq-ellie-gallery-panel')?.querySelector('.dq-ellie-gallery');
@@ -695,7 +744,7 @@ overlay.addEventListener('click',async e=>{
     try{await api('birthday/present',{});await refresh();revealTreasure()}catch(error){button.disabled=false;notify(error.message)}
   }
 });
-app.addEventListener('submit',async e=>{const f=e.target.closest('form[data-form]');if(!f)return;e.preventDefault();const type=f.dataset.form,v=Object.fromEntries(new FormData(f).entries());if(['setup','login','register'].includes(type)){const button=f.querySelector('[type=submit]'),feedback=f.querySelector('.form-feedback');if(feedback)feedback.hidden=true;button.disabled=true;try{await api(type,v);model=await api('bootstrap');introPage=0;introReplay=false;screen='dashboard';if(model.user?.role==='player'&&!model.onboardingComplete){pickAvatar=true}render();window.scrollTo(0,0)}catch(ex){if(feedback){feedback.textContent=ex.message;feedback.hidden=false}else notify(ex.message);button.disabled=false}return}if(type==='birthday/wish')return action('birthday/wish',v,()=>notify('Your birthday wish is saved. Your Game Master can see your choice.'));if(type==='profile')return action('profile',v);if(type==='schedule')return previewSchedule(f);if(type==='csv'){try{const prev=await api('import/preview',{csv:v.csv});if(!prev.matched.length){notify('No matched course records');return}const result=document.querySelector('#csv-result');result.innerHTML=`<div class="notice">${prev.matched.length} matched courses; ${prev.unknown.length} unmatched. These are unverified claims.</div><button class="btn" id="stage-csv">Stage matched records</button>`;result.querySelector('button').onclick=()=>action('import/stage',{csv:v.csv})}catch(ex){notify(ex.message)}return}if(type==='evidence'){try{const file=f.querySelector('input[type=file]').files[0];if(!file){notify('Please attach an original record');return}if(file.size>5*1024*1024){notify('File too large (5MB maximum)');return}const data=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(',')[1]);reader.onerror=()=>reject(Error('File read failed'));reader.readAsDataURL(file)});await action('evidence',{course_id:v.course_id,status:v.status,grade:v.grade,source:'portal_screenshot',file:data})}catch(ex){notify(ex.message)}}});
+app.addEventListener('submit',async e=>{const f=e.target.closest('form[data-form]');if(!f)return;e.preventDefault();const type=f.dataset.form,v=Object.fromEntries(new FormData(f).entries());if(['setup','login','register'].includes(type)){const button=f.querySelector('[type=submit]'),feedback=f.querySelector('.form-feedback');if(feedback)feedback.hidden=true;button.disabled=true;try{await api(type,v);await refresh();introPage=0;introReplay=false;screen='dashboard';if(model.user?.role==='player'&&!model.onboardingComplete){pickAvatar=true}render();window.scrollTo(0,0)}catch(ex){if(feedback){feedback.textContent=ex.message;feedback.hidden=false}else notify(ex.message);button.disabled=false}return}if(type==='birthday/wish')return action('birthday/wish',v,()=>notify('Your birthday wish is saved. Your Game Master can see your choice.'));if(type==='profile')return action('profile',v);if(type==='schedule')return previewSchedule(f);if(type==='csv'){try{const prev=await api('import/preview',{csv:v.csv});if(!prev.matched.length){notify('No matched course records');return}const result=document.querySelector('#csv-result');result.innerHTML=`<div class="notice">${prev.matched.length} matched courses; ${prev.unknown.length} unmatched. These are unverified claims.</div><button class="btn" id="stage-csv">Stage matched records</button>`;result.querySelector('button').onclick=()=>action('import/stage',{csv:v.csv})}catch(ex){notify(ex.message)}return}if(type==='evidence'){try{const file=f.querySelector('input[type=file]').files[0];if(!file){notify('Please attach an original record');return}if(file.size>5*1024*1024){notify('File too large (5MB maximum)');return}const data=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(',')[1]);reader.onerror=()=>reject(Error('File read failed'));reader.readAsDataURL(file)});await action('evidence',{course_id:v.course_id,status:v.status,grade:v.grade,source:'portal_screenshot',file:data})}catch(ex){notify(ex.message)}}});
 refresh().catch(e=>{app.textContent='Could not contact local server: '+e.message});
 
 

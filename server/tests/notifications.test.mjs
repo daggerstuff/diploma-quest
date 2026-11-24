@@ -1,0 +1,154 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {spawn} from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import net from 'node:net';
+import {notificationCopy,notificationView} from '../notifications.mjs';
+
+const ROOT=path.resolve(import.meta.dirname,'..');
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+function freePort(){return new Promise(resolve=>{const s=net.createServer();s.listen(0,'127.0.0.1',()=>{const port=s.address().port;s.close(()=>resolve(port))})})}
+
+test('notification copy is server-owned, toned and bounded',()=>{
+  const funded=notificationCopy('week-funded',{cents:2500});
+  assert.equal(funded.tone,'good');
+  assert.equal(funded.action,'quests');
+  assert.match(funded.title,/vault/i);
+  assert.match(funded.body,/\$25/);
+  assert.doesNotMatch(funded.body,/\$25\.00/,'whole dollars stay short');
+  const rejected=notificationCopy('evidence-rejected',{course:'US History'});
+  assert.equal(rejected.tone,'warn');
+  assert.match(rejected.body,/US History/);
+  assert.equal(rejected.action,'import');
+  assert.equal(notificationCopy('unknown-kind'),null);
+  const redeemed=notificationCopy('reward-redeemed',{reward:'Movie night'});
+  assert.equal(redeemed.action,'claims','a redemption note lands on the claims surface');
+  assert.equal(notificationCopy('birthday-claimed',{tier:'gold'}).action,'claims');
+  const custom=notificationCopy('system',{title:'x'.repeat(200),body:'y'.repeat(400)});
+  assert.equal(custom.title.length,80);
+  assert.equal(custom.body.length,240);
+  assert.equal(custom.tone,'info');
+  assert.deepEqual(notificationView({id:'a',kind:'system',title:'t',body:'b',tone:'info',action:null,created:'2026-01-01T00:00:00.000Z',read_at:'2026-01-02T00:00:00.000Z'}),{id:'a',kind:'system',title:'t',body:'b',tone:'info',action:null,created:'2026-01-01T00:00:00.000Z',read:true,readAt:'2026-01-02T00:00:00.000Z'});
+});
+
+test('the notification inbox stays in sync across devices',async t=>{
+  const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'dq-notes-')),port=await freePort();
+  const child=spawn(process.execPath,['server.mjs'],{cwd:ROOT,env:{...process.env,PORT:String(port),DQ_DATA_DIR:tmp,DQ_TEST:'0'},stdio:'pipe'});
+  t.after(()=>{child.kill();fs.rmSync(tmp,{recursive:true,force:true})});
+  const base=`http://127.0.0.1:${port}`,jars={master:'',playerA:'',playerB:''};
+  async function req(method,path,payload,who='master'){
+    const r=await fetch(base+'/api/'+path,{method,headers:{...(payload===undefined?{}:{'Content-Type':'application/json'}),...(jars[who]?{Cookie:jars[who]}:{})},body:payload===undefined?undefined:JSON.stringify(payload)});
+    const set=r.headers.get('set-cookie');if(set)jars[who]=set.split(';')[0];
+    const text=await r.text();
+    let body=null;try{body=JSON.parse(text)}catch{body=text}
+    return {status:r.status,body};
+  }
+  let started=false;
+  for(let i=0;i<100;i++){try{const r=await fetch(base+'/api/bootstrap');if(r.ok){started=true;break}}catch{}await sleep(35)}
+  assert.ok(started,'server started');
+
+  const asset=await fetch(base+'/notifications.js');
+  assert.equal(asset.status,200,'the web notification module is served');
+  assert.match(asset.headers.get('content-type'),/text\/javascript/);
+  assert.match(await asset.text(),/createNotificationCenter/);
+
+  assert.equal((await req('GET','notifications',undefined,'playerA')).status,401,'the inbox requires a session');
+  assert.equal((await req('POST','setup',{username:'master',password:'strong-password-1234'})).status,201);
+  const invitation=(await req('POST','invite',{})).body.invite;
+  assert.equal((await req('POST','register',{invite:invitation,name:'Tay',username:'tay',password:'player-strong-password'},'playerA')).status,201);
+  assert.equal((await req('POST','onboarding/complete',{},'playerA')).status,200);
+
+  // A second device for the same account: the session is the only difference.
+  const login=await fetch(base+'/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:'tay',password:'player-strong-password'})});
+  assert.equal(login.status,200);
+  jars.playerB=login.headers.get('set-cookie').split(';')[0];
+  assert.notEqual(jars.playerB,jars.playerA);
+
+  const boot=(await req('GET','bootstrap',undefined,'playerA')).body;
+  assert.ok(boot.notifications,'bootstrap carries the inbox for the first paint');
+  assert.deepEqual(boot.notifications.items,[]);
+  assert.equal(boot.notifications.unread,0);
+
+  // Funding is a master action that changes the player's week: one note, no receipt spam.
+  assert.equal((await req('POST','fund',{})).status,201);
+  const inbox=(await req('GET','notifications',undefined,'playerA')).body;
+  assert.equal(inbox.items.length,1);
+  assert.equal(inbox.items[0].kind,'week-funded');
+  assert.equal(inbox.items[0].tone,'good');
+  assert.equal(inbox.items[0].read,false);
+  assert.equal(inbox.unread,1);
+  assert.match(inbox.items[0].body,/\$25/);
+  assert.equal((await req('GET','notifications',undefined,'master')).body.items.length,0,'the inbox is per account');
+
+  // Reading is account-wide: device B sees device A's read.
+  const read=await req('POST','notifications/read',{ids:[inbox.items[0].id]},'playerA');
+  assert.equal(read.status,200);
+  assert.equal(read.body.unread,0);
+  assert.equal(read.body.items[0].read,true);
+  assert.equal((await req('GET','notifications',undefined,'playerB')).body.unread,0);
+  assert.equal((await req('POST','notifications/read',{ids:['does-not-exist']},'playerA')).status,200,'an unknown id is harmless');
+
+  // A master review decision reaches the player, and dismissing it hides it everywhere.
+  const evidence=await req('POST','evidence',{course_id:'HS002',status:'completed',source:'portal_export',grade:'90'},'playerA');
+  assert.equal(evidence.status,201);
+  assert.equal((await req('POST','evidence/review',{id:evidence.body.id,decision:'reject'})).status,200);
+  const flagged=(await req('GET','notifications',undefined,'playerA')).body;
+  assert.equal(flagged.items.length,2,'a read note stays in the panel until it is dismissed');
+  assert.equal(flagged.items[0].kind,'evidence-rejected');
+  assert.equal(flagged.items[0].tone,'warn');
+  assert.match(flagged.items[0].body,/Strategies for Academic Success/);
+  assert.equal(flagged.unread,1);
+  const dismissed=await req('POST','notifications/dismiss',{id:flagged.items[0].id},'playerA');
+  assert.equal(dismissed.status,200);
+  assert.equal(dismissed.body.items.length,1);
+  assert.equal(dismissed.body.items[0].kind,'week-funded','dismissing one note keeps the rest');
+  assert.equal((await req('GET','notifications',undefined,'playerB')).body.items.length,1);
+  assert.equal((await req('POST','notifications/dismiss',{ids:[]},'playerA')).status,400,'dismiss needs an id');
+
+  // Clearing on one device clears it for every device, including notes it has not seen.
+  assert.equal((await req('POST','notifications/clear',{},'playerB')).status,200);
+  const afterClear=(await req('GET','notifications',undefined,'playerA')).body;
+  assert.deepEqual(afterClear.items,[]);
+  assert.equal(afterClear.unread,0);
+  assert.ok(afterClear.clearedAt,'the clear watermark is persisted for the account');
+
+  // The watermark cannot swallow notes that arrive afterwards.
+  await sleep(5);
+  const second=await req('POST','evidence',{course_id:'HS002',status:'completed',source:'portal_export',grade:'88'},'playerA');
+  assert.equal(second.status,201);
+  assert.equal((await req('POST','evidence/review',{id:second.body.id,decision:'reject'})).status,200);
+  const fresh=(await req('GET','notifications',undefined,'playerA')).body;
+  assert.equal(fresh.items.length,1,'a note created after the clear still arrives');
+  assert.equal(fresh.unread,1);
+
+  // The stream hands the same payload to the web/PWA panel as its first frame.
+  const controller=new AbortController();
+  const stream=await fetch(base+'/api/notifications/stream',{headers:{Cookie:jars.playerA},signal:controller.signal});
+  assert.equal(stream.status,200);
+  assert.match(stream.headers.get('content-type'),/text\/event-stream/);
+  const reader=stream.body.getReader();
+  const first=Buffer.from((await reader.read()).value).toString('utf8');
+  assert.match(first,/event: notifications/);
+  assert.match(first,/evidence-rejected/);
+  controller.abort();
+  try{await reader.cancel()}catch{}
+
+  // Signing out ends the delivery, not just the login: the stream opened by that
+  // session is closed, and the same account's other live session keeps receiving.
+  const streamA=await fetch(base+'/api/notifications/stream',{headers:{Cookie:jars.playerA},signal:new AbortController().signal});
+  const streamB=await fetch(base+'/api/notifications/stream',{headers:{Cookie:jars.playerB},signal:new AbortController().signal});
+  const readA=streamA.body.getReader(),readB=streamB.body.getReader();
+  const text=chunk=>Buffer.from(chunk.value||[]).toString('utf8');
+  assert.match(text(await readA.read()),/event: notifications/, 'the panel gets its first frame on connect');
+  assert.match(text(await readB.read()),/event: notifications/, 'both sessions start with a snapshot');
+  assert.equal((await req('POST','logout',{},'playerA')).status,200);
+  const third=await req('POST','evidence',{course_id:'HS002',status:'completed',source:'portal_export',grade:'91'},'playerB');
+  assert.equal(third.status,201);
+  assert.equal((await req('POST','evidence/review',{id:third.body.id,decision:'reject'})).status,200);
+  const live=await readB.read();
+  assert.match(text(live),/evidence-rejected/,'a signed-in session still receives the note');
+  const revoked=await readA.read();
+  assert.equal(revoked.done,true,'the revoked session is disconnected instead of reading on');
+});
