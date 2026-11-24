@@ -5,6 +5,7 @@ import {birthdayStatus} from './birthday.mjs';
 import {pdfVerdict} from './pdf-guard.mjs';
 import {spinRound,HR_BET_OPTIONS,HR_LINES} from './high-roller.mjs';
 import {publishedRelease} from './app-release.mjs';
+import {notificationCopy,notificationView} from './notifications.mjs';
 import {defaultDataDir} from './data-dir.mjs';
 import fs from 'node:fs';
 import {inflateSync} from 'node:zlib';
@@ -82,6 +83,24 @@ CREATE TABLE IF NOT EXISTS study_checkins(player_id TEXT NOT NULL REFERENCES use
 CREATE TABLE IF NOT EXISTS study_streaks(player_id TEXT PRIMARY KEY REFERENCES players(id),current INTEGER NOT NULL DEFAULT 0,best INTEGER NOT NULL DEFAULT 0,last_date TEXT NOT NULL DEFAULT '');
 CREATE TABLE IF NOT EXISTS study_quizzes(id TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id),course_id TEXT NOT NULL,module_index INTEGER NOT NULL,payload TEXT NOT NULL,claimed INTEGER NOT NULL DEFAULT 0,created TEXT NOT NULL,score INTEGER,scored TEXT);
 CREATE TABLE IF NOT EXISTS study_notes(id TEXT PRIMARY KEY,player_id TEXT NOT NULL REFERENCES players(id),course_id TEXT NOT NULL,module_name TEXT NOT NULL,prompt TEXT NOT NULL,response TEXT NOT NULL,mode TEXT NOT NULL,created TEXT NOT NULL);`);
+// One server-owned inbox per account, shared by every client. Clearing is a per-user
+// watermark instead of a per-row sweep, so "clear all" is a single write that every
+// device observes on its next sync rather than a race between concurrent deletes.
+db.exec(`CREATE TABLE IF NOT EXISTS notifications(
+id TEXT PRIMARY KEY,
+user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+kind TEXT NOT NULL,
+title TEXT NOT NULL,
+body TEXT NOT NULL,
+tone TEXT NOT NULL DEFAULT 'info',
+action TEXT,
+created TEXT NOT NULL,
+read_at TEXT,
+dismissed_at TEXT);
+CREATE INDEX IF NOT EXISTS notifications_user_created ON notifications(user_id,created);
+CREATE TABLE IF NOT EXISTS notification_clears(
+user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+cleared_at TEXT NOT NULL);`);
 // Existing databases predate the mastery score; add it once, without a migration framework.
 const quizColumns=db.prepare('PRAGMA table_info(study_quizzes)').all().map(column=>column.name);
 if(!quizColumns.includes('score'))db.exec('ALTER TABLE study_quizzes ADD COLUMN score INTEGER');
@@ -289,6 +308,101 @@ function touchStreak(pid){
   return {incremented,bonusXp,bonusCoins,current,best,lastDate:today};
 }
 function activity(pid,kind,ref,xp,coins,week){const id=uid();run('INSERT INTO activity VALUES(?,?,?,?,?,?,?,?)',id,pid,kind,ref,xp,coins,week,now());if(coins)ledger(pid,'earn',coins,0,kind+': '+ref);return {xp,coins}}
+// ── notifications ──────────────────────────────────────────────────────────
+// The server owns notification copy and lifecycle; clients only render and report
+// read, dismiss and clear. Reads are always re-derived from the database, so a
+// change made on one device is what every other device receives next.
+const NOTIFICATION_LIMIT=40;
+const NOTIFICATION_STREAMS=new Map();
+function notifyUser(userId,kind,vars={}){
+  if(!userId)return null;
+  const copy=notificationCopy(kind,vars);
+  if(!copy)return null;
+  const id=uid();
+  run('INSERT INTO notifications(id,user_id,kind,title,body,tone,action,created) VALUES(?,?,?,?,?,?,?,?)',id,userId,kind,copy.title,copy.body,copy.tone,copy.action,now());
+  // Publishing on the next turn lets an enclosing transaction commit (or roll back)
+  // first, so a stream never announces a row the transaction then discards.
+  setImmediate(()=>publishNotifications(userId));
+  return id;
+}
+const playerUserId=pid=>one('SELECT user_id FROM players WHERE id=?',pid)?.user_id||null;
+const masterUserId=()=>one("SELECT id FROM users WHERE role='master' ORDER BY created LIMIT 1")?.id||null;
+const notifyPlayer=(pid,kind,vars={})=>notifyUser(playerUserId(pid),kind,vars);
+const notifyMaster=(kind,vars={})=>notifyUser(masterUserId(),kind,vars);
+const clearedAtFor=userId=>one('SELECT cleared_at FROM notification_clears WHERE user_id=?',userId)?.cleared_at||'';
+function visibleNotifications(userId,limit=NOTIFICATION_LIMIT){
+  return all('SELECT * FROM notifications WHERE user_id=? AND dismissed_at IS NULL AND created>=? ORDER BY created DESC LIMIT ?',userId,clearedAtFor(userId),limit);
+}
+const unreadNotifications=userId=>one('SELECT COUNT(*) n FROM notifications WHERE user_id=? AND read_at IS NULL AND dismissed_at IS NULL AND created>=?',userId,clearedAtFor(userId)).n;
+function notificationsPayload(user,limit=NOTIFICATION_LIMIT){
+  return {items:visibleNotifications(user.id,limit).map(notificationView),unread:unreadNotifications(user.id),clearedAt:clearedAtFor(user.id),serverTime:now()};
+}
+const notificationsSummary=user=>({items:visibleNotifications(user.id,12).map(notificationView),unread:unreadNotifications(user.id),clearedAt:clearedAtFor(user.id)});
+function notificationIds(input){
+  const raw=Array.isArray(input?.ids)?input.ids:[input?.id];
+  return raw.filter(id=>typeof id==='string'&&id.length<=64).slice(0,50);
+}
+function markNotificationsRead(userId,ids){
+  const at=now();
+  if(!ids.length)run('UPDATE notifications SET read_at=? WHERE user_id=? AND read_at IS NULL AND dismissed_at IS NULL',at,userId);
+  else for(const id of ids)run('UPDATE notifications SET read_at=COALESCE(read_at,?) WHERE id=? AND user_id=?',at,id,userId);
+  publishNotifications(userId);
+  return notificationsPayload({id:userId});
+}
+function dismissNotifications(userId,ids){
+  const at=now();
+  for(const id of ids)run('UPDATE notifications SET dismissed_at=COALESCE(dismissed_at,?) WHERE id=? AND user_id=?',at,id,userId);
+  publishNotifications(userId);
+  return notificationsPayload({id:userId});
+}
+function clearNotifications(userId){
+  const at=now();
+  run('INSERT INTO notification_clears(user_id,cleared_at) VALUES(?,?) ON CONFLICT(user_id) DO UPDATE SET cleared_at=excluded.cleared_at',userId,at);
+  run('UPDATE notifications SET dismissed_at=COALESCE(dismissed_at,?) WHERE user_id=?',at,userId);
+  publishNotifications(userId);
+  return notificationsPayload({id:userId});
+}
+// The web and PWA panels subscribe here so a write on any device reaches every open
+// tab without polling. Native clients use the same payload from bootstrap and the
+// plain endpoint; the contract is identical, only the transport differs.
+// A subscriber that stops reading makes res.write() buffer instead of throwing, so
+// whole inbox snapshots would pile up in memory. One frame goes out only while the
+// socket keeps draining; past the cap the stream is closed and the panel reconnects
+// with a fresh snapshot.
+const STREAM_BUFFER_LIMIT=262144;
+const sessionHashOf=req=>{const token=/\bdq_session=([^;]+)/.exec(req.headers.cookie||'')?.[1];return token?hash(token):''};
+const sessionLive=idHash=>!!idHash&&!!one('SELECT 1 FROM sessions WHERE id_hash=? AND expires>?',idHash,Date.now());
+function streamSend(entry,frame){
+  if(entry.dead)return false;
+  if(entry.res.writableLength>STREAM_BUFFER_LIMIT){entry.close();return false}
+  try{entry.res.write(frame);return true}catch{entry.close();return false}
+}
+function publishNotifications(userId){
+  const streams=NOTIFICATION_STREAMS.get(userId);
+  if(!streams?.size)return;
+  const frame=`event: notifications\ndata: ${JSON.stringify(notificationsPayload({id:userId}))}\n\n`;
+  for(const entry of [...streams]){
+    // Admission is not delivery: a session revoked after this stream opened stops
+    // receiving here, while the account's other live sessions stay connected.
+    if(!sessionLive(entry.sessionHash)){entry.close();continue}
+    streamSend(entry,frame);
+  }
+}
+function revokeNotificationStreams(idHash){
+  if(!idHash)return;
+  for(const streams of NOTIFICATION_STREAMS.values())
+    for(const entry of [...streams])if(entry.sessionHash===idHash)entry.close();
+}
+function openNotificationStream(req,res,user){
+  res.writeHead(200,{'Content-Type':'text/event-stream; charset=utf-8','Cache-Control':'no-store','Connection':'keep-alive','X-Accel-Buffering':'no','X-Content-Type-Options':'nosniff'});
+  res.write(`retry: 5000\nevent: notifications\ndata: ${JSON.stringify(notificationsPayload(user))}\n\n`);
+  const streams=NOTIFICATION_STREAMS.get(user.id)||new Set();
+  const entry={res,sessionHash:sessionHashOf(req),dead:false,heartbeat:null,close:null};
+  entry.close=()=>{if(entry.dead)return;entry.dead=true;clearInterval(entry.heartbeat);streams.delete(entry);if(!streams.size)NOTIFICATION_STREAMS.delete(user.id);try{res.end()}catch{}};
+  streams.add(entry);NOTIFICATION_STREAMS.set(user.id,streams);
+  entry.heartbeat=setInterval(()=>streamSend(entry,': keep-alive\n\n'),25000);
+  req.on('close',entry.close);res.on('close',entry.close);res.on('error',entry.close);
+}
 const XP_PER_LEVEL=300;
 const RANKS=[{level:1,title:'Apprentice Scholar'},{level:3,title:'Trailblazer'},{level:6,title:'Lorekeeper'},{level:10,title:'Scholar Knight'},{level:15,title:'Diploma Grandmaster'}];
 function rankForLevel(level){let title=RANKS[0].title;for(const rank of RANKS)if(level>=rank.level)title=rank.title;return title}
@@ -552,7 +666,7 @@ function verifiedSchoolSnapshot(playerId) {
   return formatSnapshot(row);
 }
 function summarize(user){return {...summarizeBase(user),week:weekId(),today:localDate()}}
-function summarizeBase(user){const p=getPlayer(user);if(!p)return {user:{role:user.role,username:user.username},birthday:birthdayFor(user),onboardingComplete:!!one('SELECT 1 FROM onboarding WHERE user_id=?',user.id),player:null,curriculum,rewards,milestones,modules:{},moduleSummary:{practiced:0,reviewed:0,mastered:0,total:CURRICULUM_MODULES},reviewQueue:[],studyNotes:[],dailyQuest:null};const a=account(p.id),modules=moduleStates(p.id);const claimed=schoolSnapshot(p.id),verified=verifiedSchoolSnapshot(p.id);return {user:{role:user.role,username:user.username},birthday:birthdayFor(user),onboardingComplete:!!one('SELECT 1 FROM onboarding WHERE user_id=?',user.id),player:{id:p.id,name:p.name,avatar:p.avatar,...a},schoolSnapshot:claimed,verifiedSnapshot:verified,verifiedSchoolSnapshot:verified,claimedProgress:claimed?.summary||null,verifiedProgress:verified?.summary||null,streak:streakView(p.id),curriculum,rewards,milestones,activities:all("SELECT kind,ref,xp,coins,week,created FROM activity WHERE player_id=? AND kind!='casino' ORDER BY created DESC LIMIT 300",p.id),evidence:all(`SELECT e.id,e.course_id,e.status,e.grade,e.source,e.filename,e.state,e.reviewer,e.reviewed_at,e.created,a.confidence,a.verdict,a.course_code AS audit_course_code,a.grade AS audit_grade,a.gpa AS audit_gpa,a.notes AS audit_notes,a.flags AS audit_flags FROM evidence e LEFT JOIN evidence_audits a ON a.evidence_id=e.id WHERE e.player_id=? ORDER BY e.created DESC LIMIT 100`,p.id).map(r=>({...r,audit_flags:r.audit_flags?(()=>{try{return JSON.parse(r.audit_flags)}catch{return []}})():[]})),claims:all('SELECT claims.*,birthday_wishes.wish AS birthday_wish FROM claims LEFT JOIN birthday_wishes ON birthday_wishes.claim_id=claims.id WHERE claims.player_id=? ORDER BY claims.created DESC LIMIT 100',p.id),funds:all('SELECT week,amount_cents FROM weekly_funds WHERE player_id=? ORDER BY week DESC LIMIT 52',p.id),ledger:all('SELECT kind,coins,amount_cents,detail,created FROM ledger WHERE player_id=? ORDER BY created DESC LIMIT 100',p.id),casino:casinoView(p.id),highRoller:highRollerView(p.id),dailyQuest:dailyQuestView(p.id),modules,moduleSummary:moduleSummary(modules),reviewQueue:reviewQueue(p.id,modules).slice(0,20),studyNotes:all('SELECT id,course_id,module_name,prompt,response,mode,created FROM study_notes WHERE player_id=? ORDER BY created DESC LIMIT 50',p.id)} }
+function summarizeBase(user){const p=getPlayer(user);if(!p)return {user:{id:user.id,role:user.role,username:user.username},birthday:birthdayFor(user),onboardingComplete:!!one('SELECT 1 FROM onboarding WHERE user_id=?',user.id),player:null,curriculum,rewards,milestones,modules:{},moduleSummary:{practiced:0,reviewed:0,mastered:0,total:CURRICULUM_MODULES},reviewQueue:[],studyNotes:[],dailyQuest:null,notifications:notificationsSummary(user)};const a=account(p.id),modules=moduleStates(p.id);const claimed=schoolSnapshot(p.id),verified=verifiedSchoolSnapshot(p.id);return {user:{id:user.id,role:user.role,username:user.username},birthday:birthdayFor(user),onboardingComplete:!!one('SELECT 1 FROM onboarding WHERE user_id=?',user.id),player:{id:p.id,name:p.name,avatar:p.avatar,...a},schoolSnapshot:claimed,verifiedSnapshot:verified,verifiedSchoolSnapshot:verified,claimedProgress:claimed?.summary||null,verifiedProgress:verified?.summary||null,streak:streakView(p.id),curriculum,rewards,milestones,activities:all("SELECT kind,ref,xp,coins,week,created FROM activity WHERE player_id=? AND kind!='casino' ORDER BY created DESC LIMIT 300",p.id),evidence:all(`SELECT e.id,e.course_id,e.status,e.grade,e.source,e.filename,e.state,e.reviewer,e.reviewed_at,e.created,a.confidence,a.verdict,a.course_code AS audit_course_code,a.grade AS audit_grade,a.gpa AS audit_gpa,a.notes AS audit_notes,a.flags AS audit_flags FROM evidence e LEFT JOIN evidence_audits a ON a.evidence_id=e.id WHERE e.player_id=? ORDER BY e.created DESC LIMIT 100`,p.id).map(r=>({...r,audit_flags:r.audit_flags?(()=>{try{return JSON.parse(r.audit_flags)}catch{return []}})():[]})),claims:all('SELECT claims.*,birthday_wishes.wish AS birthday_wish FROM claims LEFT JOIN birthday_wishes ON birthday_wishes.claim_id=claims.id WHERE claims.player_id=? ORDER BY claims.created DESC LIMIT 100',p.id),funds:all('SELECT week,amount_cents FROM weekly_funds WHERE player_id=? ORDER BY week DESC LIMIT 52',p.id),ledger:all('SELECT kind,coins,amount_cents,detail,created FROM ledger WHERE player_id=? ORDER BY created DESC LIMIT 100',p.id),casino:casinoView(p.id),highRoller:highRollerView(p.id),dailyQuest:dailyQuestView(p.id),modules,moduleSummary:moduleSummary(modules),reviewQueue:reviewQueue(p.id,modules).slice(0,20),studyNotes:all('SELECT id,course_id,module_name,prompt,response,mode,created FROM study_notes WHERE player_id=? ORDER BY created DESC LIMIT 50',p.id),notifications:notificationsSummary(user)} }
 const STUDY_KEY=process.env.STUDY_API_KEY||process.env.CLOUDFLARE_AI_API_KEY||process.env.GEMINI_API_KEY||process.env.GOOGLE_API_KEY||'';
 const STUDY_URL=process.env.STUDY_API_URL||'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions';
 const STUDY_MODEL=process.env.STUDY_MODEL||'gemini-2.5-flash';
@@ -1210,16 +1324,24 @@ throttleApi(req,current);
 if(req.method==='GET'&&pathname==='/api/app-release')return json(res,200,publishedRelease(path.join(ROOT,'public','apk')));
 if(req.method==='POST'&&pathname==='/api/setup'){if(one('SELECT 1 FROM users LIMIT 1'))throw err(409,'Already initialized');const b=await body(req);if(!validUser(b.username)||!validPass(b.password))throw err(400,'Username 3–30 characters, password at least 12 characters');const id=uid();return tx(()=>{if(one('SELECT 1 FROM users LIMIT 1'))throw err(409,'Already initialized');run('INSERT INTO users VALUES(?,?,?,?,?)',id,b.username,passhash(b.password),'master',now());startSession(res,{id});json(res,201,{ok:true})})}
 if(req.method==='POST'&&pathname==='/api/login'){const b=await body(req);const u=one('SELECT * FROM users WHERE username=?',String(b.username||''));if(!u||typeof b.password!=='string'||!passcheck(b.password,u.hash))throw err(401,'Invalid login');startSession(res,u);return json(res,200,{ok:true})}
-if(req.method==='POST'&&pathname==='/api/logout'){const token=/\bdq_session=([^;]+)/.exec(req.headers.cookie||'')?.[1];if(token)run('DELETE FROM sessions WHERE id_hash=?',hash(token));setCookie(res,'',true);return json(res,200,{ok:true})}
+if(req.method==='POST'&&pathname==='/api/logout'){const token=/\bdq_session=([^;]+)/.exec(req.headers.cookie||'')?.[1];if(token){const idHash=hash(token);run('DELETE FROM sessions WHERE id_hash=?',idHash);revokeNotificationStreams(idHash)}setCookie(res,'',true);return json(res,200,{ok:true})}
 if(req.method==='POST'&&pathname==='/api/register'){const b=await body(req);if(!validUser(b.username)||!validPass(b.password)||typeof b.invite!=='string')throw err(400,'Invalid registration');return tx(()=>{const invite=one('SELECT * FROM invites WHERE hash=? AND used=0 AND expires>?',hash(b.invite),Date.now());if(!invite)throw err(403,'Invitation expired or invalid');if(one('SELECT 1 FROM players LIMIT 1'))throw err(409,'This release supports one player account');const id=uid();run('INSERT INTO users VALUES(?,?,?,?,?)',id,b.username,passhash(b.password),'player',now());run('INSERT INTO players(id,user_id,name,avatar) VALUES(?,?,?,?)',uid(),id,String(b.name||'Player One').slice(0,30),'🦊');run('UPDATE invites SET used=1 WHERE hash=?',invite.hash);startSession(res,{id});json(res,201,{ok:true})})}
 const u=requireUser(req,current);if(req.method==='GET'&&pathname==='/api/state')return json(res,200,summarize(u));
+// The inbox is one contract for every client: read it, mark it read, dismiss one, or
+// clear everything. Clear is a watermark, so it also hides anything a slower device
+// has not synced yet and cannot resurrect an older entry.
+if(req.method==='GET'&&pathname==='/api/notifications')return json(res,200,notificationsPayload(u));
+if(req.method==='GET'&&pathname==='/api/notifications/stream')return openNotificationStream(req,res,u);
+if(req.method==='POST'&&pathname==='/api/notifications/read')return json(res,200,markNotificationsRead(u.id,notificationIds(await body(req,4096))));
+if(req.method==='POST'&&pathname==='/api/notifications/dismiss'){const ids=notificationIds(await body(req,4096));if(!ids.length)throw err(400,'Notification id required');return json(res,200,dismissNotifications(u.id,ids))}
+if(req.method==='POST'&&pathname==='/api/notifications/clear')return json(res,200,clearNotifications(u.id));
 if(req.method==='POST'&&pathname==='/api/birthday/present'){
 if(u.role!=='player')throw err(403,'Player only');
 if(!birthdayFor(u).hints?.length||!one('SELECT 1 FROM onboarding WHERE user_id=?',u.id))throw err(409,'This present is not available yet');
 const p=requirePlayer(u),giftId='birthday-wish-2026';
 return tx(()=>{
 let gift=one('SELECT claims.* FROM birthday_gift_claims JOIN claims ON claims.id=birthday_gift_claims.claim_id WHERE birthday_gift_claims.player_id=? AND gift_id=?',p.id,giftId);
-if(!gift){const id=uid();run('INSERT INTO claims VALUES(?,?,?,?,?,?,?)',id,p.id,giftId,0,0,0,now());run('INSERT INTO birthday_gift_claims VALUES(?,?,?)',p.id,giftId,id);ledger(p.id,'birthday_gift',0,0,'Birthday wish voucher');gift=one('SELECT * FROM claims WHERE id=?',id);}
+if(!gift){const id=uid();run('INSERT INTO claims VALUES(?,?,?,?,?,?,?)',id,p.id,giftId,0,0,0,now());run('INSERT INTO birthday_gift_claims VALUES(?,?,?)',p.id,giftId,id);ledger(p.id,'birthday_gift',0,0,'Birthday wish voucher');gift=one('SELECT * FROM claims WHERE id=?',id);notifyMaster('birthday-claimed',{playerName:p.name});}
 return json(res,200,{gift,title:'Birthday wish voucher',description:'The wish is entirely your choice, Tay. Choose anything you wish for, and your Game Master will help bring it to life. No coins to spend.'});
 });
 }
@@ -1231,7 +1353,7 @@ return tx(()=>{
 const gift=one("SELECT claims.id,claims.fulfilled FROM claims JOIN birthday_gift_claims ON birthday_gift_claims.claim_id=claims.id WHERE claims.player_id=? AND gift_id='birthday-wish-2026'",p.id);
 if(!gift)throw err(409,'Find and claim your birthday present first');
 if(gift.fulfilled)throw err(409,'This birthday wish has already been fulfilled');
-run('INSERT INTO birthday_wishes(claim_id,wish) VALUES(?,?) ON CONFLICT(claim_id) DO UPDATE SET wish=excluded.wish',gift.id,b.wish.trim());
+run('INSERT INTO birthday_wishes(claim_id,wish) VALUES(?,?) ON CONFLICT(claim_id) DO UPDATE SET wish=excluded.wish',gift.id,b.wish.trim());notifyMaster('birthday-wish',{playerName:p.name});
 return json(res,200,{ok:true});
 });
 }
@@ -1267,7 +1389,7 @@ run('INSERT INTO onboarding(user_id,completed_at) VALUES(?,?) ON CONFLICT(user_i
 return json(res,200,{ok:true,onboardingComplete:true});
 }
 if(req.method==='POST'&&pathname==='/api/invite'){requireMaster(u);const token=secret();run('INSERT INTO invites VALUES(?,?,0)',hash(token),Date.now()+3*86400000);return json(res,201,{invite:token,expiresHours:72})}
-if(req.method==='POST'&&pathname==='/api/fund'){requireMaster(u);const p=requirePlayer(u),w=weekId();return tx(()=>{if(funding(p.id,w))throw err(409,'Week already funded');run('INSERT INTO weekly_funds VALUES(?,?,2500)',p.id,w);ledger(p.id,'fund',0,2500,'Weekly $25 budget: $15 regular, $7.50 milestones, $2.50 mystery');json(res,201,{ok:true,week:w})})}
+if(req.method==='POST'&&pathname==='/api/fund'){requireMaster(u);const p=requirePlayer(u),w=weekId();return tx(()=>{if(funding(p.id,w))throw err(409,'Week already funded');run('INSERT INTO weekly_funds VALUES(?,?,2500)',p.id,w);ledger(p.id,'fund',0,2500,'Weekly $25 budget: $15 regular, $7.50 milestones, $2.50 mystery');notifyPlayer(p.id,'week-funded',{cents:2500});json(res,201,{ok:true,week:w})})}
 if(req.method==='POST'&&pathname==='/api/profile'){const b=await body(req),p=requirePlayer(u);if(typeof b.name!=='string'||!b.name.trim()||b.name.length>30)throw err(400,'Invalid nickname');if(!['🦊','🐉','🐈','🦄','🦉','🐼','🐺','🦋','🐘'].includes(b.avatar))throw err(400,'Invalid avatar');run('UPDATE players SET name=?,avatar=? WHERE id=?',b.name.trim(),b.avatar,p.id);return json(res,200,{ok:true})}
 if(req.method==='POST'&&pathname==='/api/focus'){if(u.role!=='player')throw err(403,'Player only');const p=requirePlayer(u),b=await body(req,2048),preset=focusPreset(b);let courseId='';if(b.course_id!==undefined&&b.course_id!==null&&b.course_id!==''){const course=courseMap.get(String(b.course_id));if(!course)throw err(400,'Unknown course');courseId=course.id}return tx(()=>{json(res,201,{...payFocus(p,preset,courseId),offline:true})})}
 // The timed path: the server owns the clock, so a single tap cannot earn a 45-minute reward.
@@ -1292,7 +1414,7 @@ if(req.method==='POST'&&pathname==='/api/casino/dig'){if(u.role!=='player')throw
 if(req.method==='POST'&&pathname==='/api/casino/gamble'){if(u.role!=='player')throw err(403,'Player only');const p=requirePlayer(u),b=await body(req,2048);return json(res,201,casinoGamble(p,b))}
 if(req.method==='POST'&&pathname==='/api/casino/buy'){if(u.role!=='player')throw err(403,'Player only');const p=requirePlayer(u),b=await body(req,2048);return json(res,201,casinoBuy(p,b))}
 if(req.method==='POST'&&pathname==='/api/high-roller/spin'){if(u.role!=='player')throw err(403,'Player only');const p=requirePlayer(u),b=await body(req,2048);return json(res,201,highRollerSpin(p,b))}
-if(req.method==='POST'&&pathname==='/api/redeem'){if(u.role!=='player')throw err(403,'Player only');const p=requirePlayer(u),b=await body(req),r=rewards.find(r=>r.id===b.id);if(!r)throw err(400,'Unknown reward');return tx(()=>{if(account(p.id).studyCoins<r.coins)throw err(409,'Insufficient study coins — arcade coins are play money');run('INSERT INTO claims VALUES(?,?,?,?,?,?,?)',uid(),p.id,r.id,r.coins,r.coins*25,0,now());ledger(p.id,'redeem',-r.coins,0,r.name);json(res,201,{ok:true})})}
+if(req.method==='POST'&&pathname==='/api/redeem'){if(u.role!=='player')throw err(403,'Player only');const p=requirePlayer(u),b=await body(req),r=rewards.find(r=>r.id===b.id);if(!r)throw err(400,'Unknown reward');return tx(()=>{if(account(p.id).studyCoins<r.coins)throw err(409,'Insufficient study coins — arcade coins are play money');run('INSERT INTO claims VALUES(?,?,?,?,?,?,?)',uid(),p.id,r.id,r.coins,r.coins*25,0,now());ledger(p.id,'redeem',-r.coins,0,r.name);notifyMaster('reward-redeemed',{name:r.name,coins:r.coins,playerName:p.name});json(res,201,{ok:true})})}
 if(req.method==='POST'&&pathname==='/api/import/schedule'){
   if(u.role!=='player')throw err(403,'Sign in as the player to save a schedule.');
   const p=requirePlayer(u), input=await body(req,8000000);
@@ -1436,9 +1558,14 @@ if(req.method==='POST'&&pathname==='/api/import/schedule/review'){
   }
   const notes=typeof b.review_notes==='string'?b.review_notes.slice(0,1000):null;
   const newScore=decision==='verified'?Math.max(snap.proof_score,85):Math.min(snap.proof_score,25);
-  run('UPDATE school_snapshots SET verification_status=?, proof_score=?, verified_by=?, verified_at=?, review_notes=? WHERE id=?',
-    decision,newScore,u.username,now(),notes,snap.id);
-  return json(res,200,{ok:true,id:snap.id,verification_status:decision,proof_score:newScore});
+  return tx(()=>{
+    if(!one('SELECT 1 FROM school_snapshots WHERE id=?',snap.id))throw err(404,'Snapshot not found');
+    run('UPDATE school_snapshots SET verification_status=?, proof_score=?, verified_by=?, verified_at=?, review_notes=? WHERE id=?',
+      decision,newScore,u.username,now(),notes,snap.id);
+    let courseCount=0;try{courseCount=(JSON.parse(snap.courses)||[]).length}catch{}
+    notifyPlayer(snap.player_id,decision==='verified'?'schedule-verified':'schedule-flagged',{count:courseCount});
+    return json(res,200,{ok:true,id:snap.id,verification_status:decision,proof_score:newScore});
+  });
 }
 if(req.method==='GET'&&pathname==='/api/import/schedule'){
   const p=requirePlayer(u);
@@ -1497,9 +1624,9 @@ run('INSERT INTO official VALUES(?,?,?,?) ON CONFLICT(player_id,course_id) DO UP
 // Awarding credit changes what the pre-screen should say about every other pending row
 // for this course, so refresh them while still inside the transaction.
 for(const row of all("SELECT id,player_id FROM evidence WHERE course_id=? AND state='pending'",e.course_id))try{auditEvidenceRow(row.id,row.player_id)}catch{}}
-let spins=0;if(b.decision==='accept')spins=casinoGrantSpins(p.id,15);return json(res,200,{ok:true,xp,spins,method:'manual review; not independently USCI authenticated'})})}
-if(req.method==='POST'&&pathname==='/api/milestone'){requireMaster(u);const p=requirePlayer(u),b=await body(req),m=milestones.find(m=>m.id===b.id);if(!m)throw err(400,'Unknown milestone');return tx(()=>{const a=account(p.id);if(m.courses&&a.verified.length<m.courses||m.credits&&a.credits<m.credits)throw err(409,'Milestone not eligible');if(a.milestoneReserveCents<m.cents)throw err(409,'Milestone pool not yet funded');if(one('SELECT 1 FROM milestone_claims WHERE player_id=? AND milestone_id=?',p.id,m.id))throw err(409,'Milestone already claimed');run('INSERT INTO milestone_claims VALUES(?,?)',p.id,m.id);run('INSERT INTO claims VALUES(?,?,?,?,?,?,?)',uid(),p.id,'milestone:'+m.id,0,m.cents,0,now());ledger(p.id,'milestone',0,m.cents,m.name);json(res,201,{ok:true})})}
-if(req.method==='POST'&&pathname==='/api/fulfill'){requireMaster(u);const p=requirePlayer(u),b=await body(req);if(one("SELECT 1 FROM claims WHERE id=? AND player_id=? AND reward_id='birthday-wish-2026' AND NOT EXISTS(SELECT 1 FROM birthday_wishes WHERE claim_id=claims.id)",b.id,p.id))throw err(409,'Tay needs to choose her birthday wish before it can be fulfilled');const r=run('UPDATE claims SET fulfilled=1 WHERE id=? AND player_id=? AND fulfilled=0',b.id,p.id);if(!r.changes)throw err(404,'Pending claim not found');return json(res,200,{ok:true})}
+let spins=0;if(b.decision==='accept')spins=casinoGrantSpins(p.id,15);if(b.decision==='accept')notifyPlayer(p.id,'evidence-accepted',{course:courseMap.get(e.course_id)?.name||e.course_id,xp});else notifyPlayer(p.id,'evidence-rejected',{course:courseMap.get(e.course_id)?.name||e.course_id});return json(res,200,{ok:true,xp,spins,method:'manual review; not independently USCI authenticated'})})}
+if(req.method==='POST'&&pathname==='/api/milestone'){requireMaster(u);const p=requirePlayer(u),b=await body(req),m=milestones.find(m=>m.id===b.id);if(!m)throw err(400,'Unknown milestone');return tx(()=>{const a=account(p.id);if(m.courses&&a.verified.length<m.courses||m.credits&&a.credits<m.credits)throw err(409,'Milestone not eligible');if(a.milestoneReserveCents<m.cents)throw err(409,'Milestone pool not yet funded');if(one('SELECT 1 FROM milestone_claims WHERE player_id=? AND milestone_id=?',p.id,m.id))throw err(409,'Milestone already claimed');run('INSERT INTO milestone_claims VALUES(?,?)',p.id,m.id);run('INSERT INTO claims VALUES(?,?,?,?,?,?,?)',uid(),p.id,'milestone:'+m.id,0,m.cents,0,now());ledger(p.id,'milestone',0,m.cents,m.name);notifyPlayer(p.id,'milestone-reached',{name:m.name,cents:m.cents});json(res,201,{ok:true})})}
+if(req.method==='POST'&&pathname==='/api/fulfill'){requireMaster(u);const p=requirePlayer(u),b=await body(req);return tx(()=>{if(one("SELECT 1 FROM claims WHERE id=? AND player_id=? AND reward_id='birthday-wish-2026' AND NOT EXISTS(SELECT 1 FROM birthday_wishes WHERE claim_id=claims.id)",b.id,p.id))throw err(409,'Tay needs to choose her birthday wish before it can be fulfilled');const r=run('UPDATE claims SET fulfilled=1 WHERE id=? AND player_id=? AND fulfilled=0',b.id,p.id);if(!r.changes)throw err(404,'Pending claim not found');const claim=one('SELECT reward_id FROM claims WHERE id=? AND player_id=?',b.id,p.id);notifyPlayer(p.id,'reward-fulfilled',{name:rewards.find(x=>x.id===claim?.reward_id)?.name||'Your reward'});return json(res,200,{ok:true})})}
 if(req.method==='POST'&&pathname==='/api/study/ask')return askEllie(u,res,await body(req));
 if(req.method==='POST'&&pathname==='/api/study/explain')return explainEllie(u,res,await body(req));
 if(req.method==='POST'&&pathname==='/api/study/quiz')return quizEllie(u,res,await body(req));
@@ -1511,7 +1638,7 @@ if((req.method==='POST'||req.method==='GET')&&pathname==='/api/companion')return
 throw err(404,'Endpoint not found')}
 if(req.method==='GET'&&pathname==='/'){const wantsWeb=new URL(req.url,'http://x').searchParams.has('web')||(req.headers.cookie||'').includes('dq_web=1');if(wantsWeb){res.setHeader('Set-Cookie','dq_web=1; Path=/; Max-Age=31536000; SameSite=Lax');const file=path.join(ROOT,'public','index.html');res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','Content-Security-Policy':CSP});return fs.createReadStream(file).pipe(res)}const file=path.join(ROOT,'public','landing.html');res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','Content-Security-Policy':CSP});return fs.createReadStream(file).pipe(res)}
 if(req.method==='GET'&&/^\/manifest\.(?:webmanifest|json)$/.test(pathname)){const file=path.join(ROOT,'public',pathname.slice(1));if(!fs.existsSync(file)||!fs.statSync(file).isFile())throw err(404,'Not found');res.writeHead(200,{'Content-Type':'application/manifest+json; charset=utf-8','X-Content-Type-Options':'nosniff','Cache-Control':'no-store','Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'none'"});return fs.createReadStream(file).pipe(res)}
-if(req.method==='GET'&&(pathname==='/app.js'||pathname==='/usci-schedule.js'||pathname==='/usci-verify.js'||pathname==='/landing.js'||pathname==='/intro.js'||pathname==='/icons.js'||pathname==='/birthday.js'||pathname==='/style.css'||pathname==='/favicon.png'||pathname==='/apple-touch-icon.png'||pathname==='/icon-192.png'||pathname==='/icon-512.png'||pathname.startsWith('/fonts/')||pathname.startsWith('/apk/')||pathname.startsWith('/art/'))){const safe=pathname.slice(1);if(safe.startsWith('fonts/')&&!/^fonts\/[\w.-]+\.woff2$/.test(safe)||safe.startsWith('apk/')&&!/^apk\/[\w.-]+\.apk$/.test(safe)||safe.startsWith('art/')&&!/^art\/[a-z0-9-]+\.(?:svg|webp)$/.test(safe)){res.writeHead(404,{'Content-Type':'text/plain'});return res.end('not found')}const file=path.join(ROOT,'public',safe);if(!fs.existsSync(file)||!fs.statSync(file).isFile())throw err(404,'Not found');const mime=file.endsWith('.html')?'text/html; charset=utf-8':file.endsWith('.js')?'text/javascript; charset=utf-8':file.endsWith('.svg')?'image/svg+xml; charset=utf-8':file.endsWith('.webp')?'image/webp':file.endsWith('.png')?'image/png':file.endsWith('.woff2')?'font/woff2':file.endsWith('.apk')?'application/vnd.android.package-archive':(file.endsWith('.json')||file.endsWith('.webmanifest'))?'application/manifest+json; charset=utf-8':'text/css; charset=utf-8';res.writeHead(200,{'Content-Type':mime,'X-Content-Type-Options':'nosniff','Cache-Control':'no-store','Referrer-Policy':'no-referrer','Content-Security-Policy':CSP});return fs.createReadStream(file).pipe(res)}
+if(req.method==='GET'&&(pathname==='/app.js'||pathname==='/usci-schedule.js'||pathname==='/usci-verify.js'||pathname==='/landing.js'||pathname==='/intro.js'||pathname==='/icons.js'||pathname==='/birthday.js'||pathname==='/notifications.js'||pathname==='/sw.js'||pathname==='/style.css'||pathname==='/favicon.png'||pathname==='/apple-touch-icon.png'||pathname==='/icon-192.png'||pathname==='/icon-512.png'||pathname.startsWith('/fonts/')||pathname.startsWith('/apk/')||pathname.startsWith('/art/'))){const safe=pathname.slice(1);if(safe.startsWith('fonts/')&&!/^fonts\/[\w.-]+\.woff2$/.test(safe)||safe.startsWith('apk/')&&!/^apk\/[\w.-]+\.apk$/.test(safe)||safe.startsWith('art/')&&!/^art\/[a-z0-9-]+\.(?:svg|webp)$/.test(safe)){res.writeHead(404,{'Content-Type':'text/plain'});return res.end('not found')}const file=path.join(ROOT,'public',safe);if(!fs.existsSync(file)||!fs.statSync(file).isFile())throw err(404,'Not found');const mime=file.endsWith('.html')?'text/html; charset=utf-8':file.endsWith('.js')?'text/javascript; charset=utf-8':file.endsWith('.svg')?'image/svg+xml; charset=utf-8':file.endsWith('.webp')?'image/webp':file.endsWith('.png')?'image/png':file.endsWith('.woff2')?'font/woff2':file.endsWith('.apk')?'application/vnd.android.package-archive':(file.endsWith('.json')||file.endsWith('.webmanifest'))?'application/manifest+json; charset=utf-8':'text/css; charset=utf-8';res.writeHead(200,{'Content-Type':mime,'X-Content-Type-Options':'nosniff','Cache-Control':'no-store','Referrer-Policy':'no-referrer','Content-Security-Policy':CSP});return fs.createReadStream(file).pipe(res)}
 throw err(404,'Not found')})().catch(e=>{const status=e.status||(e.code==='ERR_SQLITE_ERROR'&&[2067,1555].includes(e.errcode)?409:500);if(status>=500)console.error(e);if(!res.headersSent){if(e.retryAfter)res.setHeader('Retry-After',String(e.retryAfter));json(res,status,{error:status>=500?'Internal server error':e.message})}})}
 if(process.env.DQ_TEST!=='1')http.createServer(route).listen(PORT,HOST,()=>console.log(`Diploma Quest v3 http://${HOST}:${PORT}`));
 export {route,db,parseCSV,weekId,account,regularEarn,dailyQuestFor,dailyQuestProgress,ROOT};
