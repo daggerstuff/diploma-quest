@@ -122,13 +122,13 @@ const PAGE_SCENES={
 function top(){
  const p=model.player;
  return `<div class="dq-topbar">
-    <div class="dq-player">${p?`<span class="dq-avatar" aria-label="Your hero portrait">${avatarSvg(p.avatar)}</span><span>${esc(p.name)}</span>`:'<span>Awaiting an adventurer</span>'}</div>
+    <div class="dq-player">${p?`<span class="dq-avatar" role="img" aria-label="Your hero portrait">${avatarSvg(p.avatar)}</span><span class="dq-player-text"><span class="dq-player-name">${esc(p.name)}</span><span class="dq-player-sub">Lv ${p.level} · ${esc(p.rank)}</span></span>`:'<span class="dq-player-text"><span class="dq-player-name">Awaiting an adventurer</span></span>'}</div>
     <span class="dq-level">✦ ${p?`Level ${p.level} · ${esc(p.rank)}`:'The Next Chapter'} ✦</span>
     <div class="dq-hud-actions">
-      <span class="tag" title="Study coins redeem in the Reward Vault">${icon('coin')} ${p?.studyCoins??0} study</span>
-      <span class="tag" title="Arcade coins are play money">${icon('sparkle')} ${p?.arcadeCoins??0} arcade</span>
+      <span class="tag" title="Study coins redeem in the Reward Vault" aria-label="${p?.studyCoins??0} study coins">${icon('coin')}<span class="tag-value">${p?.studyCoins??0}<span class="tag-word"> study</span></span></span>
+      <span class="tag" title="Arcade coins are play money" aria-label="${p?.arcadeCoins??0} arcade coins">${icon('sparkle')}<span class="tag-value">${p?.arcadeCoins??0}<span class="tag-word"> arcade</span></span></span>
       <button class="dq-hud-bell" type="button" data-notifications-toggle aria-label="Quest notes" aria-expanded="false" title="Quest notes">${icon('bell')}<span class="dq-note-badge" data-note-badge hidden></span></button>
-      <button class="dq-hud-settings" type="button" data-nav="profile" aria-label="Profile and settings" title="Profile and settings">${icon('master')}</button>
+      <button class="dq-hud-settings" type="button" data-nav="profile" aria-label="Profile and settings" title="Profile and settings"${screen==='profile'?' aria-current="page"':''}>${icon('master')}</button>
     </div>
   </div>`;
 }
@@ -177,13 +177,14 @@ function sceneHeader(){
  </section>`;
 }
 function shell(content){
- const tabs=[['dashboard','Command Center'],['quests','Quest Board'],['arcade','Arcade'],['map','Chapter Map'],['shop','Reward Vault'],['import','Records & Evidence'],['profile','Profile & Settings'],['master','Game Master'],['users','Registered Users']];
+ // Third column is the short label for the phone tab bar, where the full names do not fit.
+ const tabs=[['dashboard','Command Center','Home'],['quests','Quest Board','Quests'],['arcade','Arcade','Arcade'],['map','Chapter Map','Worlds'],['shop','Reward Vault','Vault'],['import','Records & Evidence','Records'],['profile','Profile & Settings','Profile'],['master','Game Master','Master'],['users','Registered Users','Users']];
  const allowed=t=>t[0]==='arcade'?model.user?.role==='player':model.user?.role==='master'||!['master','users'].includes(t[0]);
  app.innerHTML=`<div class="shell dq-adventure">
    <aside class="sidebar">
      <div class="dq-brand-crest">${icon('scroll')}<span class="dq-brand-title">DIPLOMA<br>QUEST</span><small>THE NEXT CHAPTER</small></div>
      <div class="navs" role="navigation" aria-label="Adventure navigation">
-       ${tabs.filter(allowed).map(t=>`<button type="button" class="nav ${screen===t[0]?'active':''}" data-nav="${t[0]}" ${screen===t[0]?'aria-current="page"':''}>${icon(icons[t[0]])}${t[1]}</button>`).join('')}
+       ${tabs.filter(allowed).map(([id,label,short])=>`<button type="button" class="nav ${screen===id?'active':''}" data-nav="${id}" aria-label="${label}" title="${label}" ${screen===id?'aria-current="page"':''}>${icon(icons[id])}<span class="nav-label"><span class="nav-wide">${label}</span><span class="nav-compact" aria-hidden="true">${short}</span></span></button>`).join('')}
      </div>
      <div class="dq-side-banner" aria-hidden="true">${icon('scroll')}<span>✦</span></div>
      <div class="spacer"></div>
@@ -232,7 +233,8 @@ function profileScreen(){
  // The wallpaper generator is a public external page, so it stays reachable before the
  // adventurer registers - the Game Master sets a lock screen up from the web app too.
  if(!p)return `<div class="dq-profile-settings"><section class="panel"><h2>Character not ready</h2><p>The adventurer has not joined yet.</p></section><section class="panel dq-lockscreen-panel"><h2>Lock Screen Wallpaper</h2><p>Take your streak to your phone: the wallpaper keeps today's countdown and Ellie's encouragement in sight.</p>
-   <a href="https://lock.pixelthis.app/" target="_blank" rel="noopener" class="dq-lockscreen-link" title="Generate your personalized 1080×1920 mobile countdown lock screen">✦ Lock Screen Wallpaper ↗</a></section></div>`;
+   <a href="https://lock.pixelthis.app/" target="_blank" rel="noopener" class="dq-lockscreen-link" title="Generate your personalized 1080×1920 mobile countdown lock screen">✦ Lock Screen Wallpaper ↗</a></section>
+  ${sessionPanel()}</div>`;
  const avatars=[['🦊','Fox'],['🐉','Dragon'],['🐈','Cat'],['🦄','Unicorn'],['🦉','Owl'],['🐼','Panda'],['🐺','Wolf'],['🦋','Butterfly'],['🐘','Ellie']];
  return `<div class="dq-profile-settings">
    <section class="panel dq-profile-hero">
@@ -264,7 +266,12 @@ function profileScreen(){
    <section class="panel dq-lockscreen-panel"><h2>Lock Screen Wallpaper</h2><p>Take your streak to your phone: the wallpaper keeps today's countdown and Ellie's encouragement in sight.</p>
    <a href="https://lock.pixelthis.app/" target="_blank" rel="noopener" class="dq-lockscreen-link" title="Generate your personalized 1080×1920 mobile countdown lock screen">✦ Lock Screen Wallpaper ↗</a></section>
    <section class="panel"><h2>Privacy & Learning</h2><p>Academic records are manually reviewed in this companion app. USCI remains the authority for official course credits.</p><button class="btn" data-nav="import">Review evidence</button></section>
+  ${sessionPanel()}
  </div>`;
+}
+// Phones hide the sidebar footer, so the account actions live on the profile screen.
+function sessionPanel(){
+ return `<section class="panel dq-session-panel"><h2>Session</h2><p class="muted small">Signed in as ${esc(model.user?.username||'this device')}. Progress and rewards stay on this server, not on the device.</p><button type="button" class="btn" data-action="logout">Sign out</button></section>`;
 }
 function quests(){
   const p=model.player;
@@ -665,6 +672,7 @@ function arcade(){
     <div class="dq-arcade-floor">
       <section class="dq-machine" aria-label="Ellie's slot machine">
         <div class="dq-machine-marquee">ELLIE'S SLOTS</div>
+        <p class="muted small">Tay, your next trophy is at <strong>${esc(c.rivalName)}</strong>. Land hammers to clear its ${c.rivalHp} remaining HP. Finish a new practice module for 5 spins; an eligible review earns 2.</p>
         <div class="dq-machine-body">
           <div class="dq-reels" data-reels role="group" aria-label="Three reels — swipe up to spin">${[0,1,2].map(i=>`<div class="dq-reel" data-reel="${i}">${arcadeSymbol(arcadeLastReels[i]||'bag')}</div>`).join('')}</div>
           <div class="dq-lever" data-lever role="button" tabindex="0" aria-label="Pull the lever to spin"><span></span></div>

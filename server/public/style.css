@@ -651,8 +651,6 @@ body{background:#131127;image-rendering:auto}
 .dq-side-banner{display:none}
 .dq-adventure .sidefoot{display:block;margin-top:10px;padding-top:12px}
 .dq-adventure .sidefoot .dq-lockscreen-panel{margin:0;padding:12px}
-.dq-adventure .nav{font-size:14px;min-height:38px;padding:8px;white-space:nowrap}
-.dq-adventure .nav svg{width:17px;height:17px}
 .dq-adventure .main{padding:0 12px 25px}
 .dq-topbar{min-height:55px;gap:7px;padding:8px;margin-bottom:14px;flex-wrap:wrap}
 .dq-player{font-size:16px}.dq-avatar{height:33px;width:33px}.dq-avatar svg{width:25px;height:25px}
@@ -1032,11 +1030,6 @@ body{background:#131127;image-rendering:auto}
  .dq-command-primary .dq-command-arrow{font-size:29px}
 }
 @media(max-width:700px){
- .dq-adventure .navs{display:flex;flex-wrap:nowrap;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:thin}
- .dq-adventure .nav{flex:none}
- .dq-topbar .dq-hud-actions{margin-left:auto}
- .dq-hud-settings{width:35px;height:35px}
- .dq-hud-settings svg{width:23px;height:23px}
  .dq-command-scenery .dq-depth-far{background-position:64% center}
  .dq-command-scenery .dq-depth-near{background-position:30% bottom;opacity:.82}
  .dq-command-primary>span:nth-child(2) small{font-size:11px}
@@ -1138,30 +1131,12 @@ body{background:#131127;image-rendering:auto}
   outline:3px solid #4de6da;outline-offset:4px
 }
 @media(max-width:700px){
-  .dq-adventure .navs{
-    display:flex;flex-wrap:wrap;gap:6px;overflow:visible;padding:3px 5px 9px;
-  }
-  .dq-adventure .nav{
-    width:auto!important;min-width:0;max-width:none;flex:1 1 22%;
-    display:inline-flex;align-items:center;
-    border:2px solid #75517b;border-radius:0;padding:7px 6px;
-    font-size:11px;line-height:1.25;white-space:normal;
-  }
-  .dq-adventure .nav.active{border-width:2px}
-  .dq-adventure .sidebar{padding:10px 8px 4px}
   .dq-command-ellie .dq-ellie-dialogue p{font-size:15px;line-height:1.5}
   .dq-command-panels .dq-rpg-panel-body p,
   .dq-command-panels .dq-rpg-panel-body small{font-size:14px}
   .dq-activity-entry strong{font-size:16px}
   .dq-activity-entry span{font-size:13px}
 }
-
-/* At 320px the wrapped tabs have no room for a 17px icon beside the label, and
-   the unbreakable words pushed the page 3px wide. Labels carry the meaning. */
-@media(max-width:360px){
-  .dq-adventure .nav svg{display:none}
-}
-
 
 /* Standalone illustrated Ellie poses, sharing the approved character identity. */
 :is(.dq-ellie-guide,.tour-scene,.dq-celebration-ellie,.dq-ellie-gallery,.dq-birthday-ellie)[data-ellie-state="welcome"]{
@@ -1404,6 +1379,9 @@ img.guide-elephant{width:84px;height:100px}
 
 /* ── CRT layer: grain, scanlines, lamp flicker (ported) ────────── */
 .dq-crt{position:absolute;inset:0;z-index:4;pointer-events:none;overflow:hidden}
+.dq-machine > .muted,.dq-raid > .muted,.dq-camp-collection > .muted{color:var(--cream);font-size:14px;line-height:1.5}
+.dq-raid .eyebrow,.dq-camp-collection .eyebrow{color:var(--gold)}
+@media(prefers-reduced-motion:reduce){.dq-crt{display:none}}
 .dq-crt::before{content:'';position:absolute;inset:0;background:repeating-linear-gradient(to bottom,transparent 0 2px,rgba(255,215,94,.045) 2px 3px)}
 .dq-crt::after{content:'';position:absolute;inset:-20%;background-image:url("data:image/svg+xml,%3Csvg viewBox='0 0 400 400' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");background-repeat:repeat;opacity:.045;mix-blend-mode:overlay;animation:dq-grain .5s steps(4) infinite}
 @keyframes dq-grain{0%,100%{transform:translate(0,0)}25%{transform:translate(-2%,1%)}50%{transform:translate(1%,-2%)}75%{transform:translate(-1%,-1%)}}
@@ -1466,11 +1444,13 @@ img.guide-elephant{width:84px;height:100px}
 }
 .dq-note-copy p{font-size:14px;line-height:1.45;color:var(--cream-dim);margin:0}
 .dq-note-go{
+  pointer-events:auto;
   margin-top:8px;padding:2px 0;font-family:var(--font-pixel);font-size:7px;letter-spacing:.5px;
   color:var(--sky);background:none;border:0;text-decoration:underline;text-underline-offset:3px;cursor:pointer
 }
 .dq-note-go:hover{color:var(--cream)}
 .dq-note-close{
+  pointer-events:auto;
   align-self:start;width:22px;height:22px;display:grid;place-items:center;
   font-family:var(--font-body);font-size:12px;color:var(--slate);background:none;border:0;cursor:pointer
 }
@@ -1533,4 +1513,107 @@ img.guide-elephant{width:84px;height:100px}
 }
 @media(prefers-reduced-motion:reduce){
   .dq-note,.dq-note-panel,.dq-note.is-leaving{animation:none!important}
+}
+
+
+/* ══ Phone app shell (≤700px) ══════════════════════════════════════════════
+   The desktop rail is a 264px sidebar. Stacked above the HUD on a phone it
+   became a wrapped grid of tab chips plus a second settings panel, which put
+   the first real panel below the fold. Phones now get the same shape as the
+   Android client: one compact HUD row, content, and a bottom tab bar within
+   thumb reach. Everything above 700px keeps the sidebar. */
+.nav-label .nav-compact{display:none}
+.dq-player-text{display:flex;align-items:center;min-width:0}
+.dq-player-sub{display:none}
+.tag-value{white-space:nowrap}
+
+@media(max-width:700px){
+  /* --- bottom tab bar replaces the rail --- */
+  .dq-adventure{display:block}
+  .dq-adventure .sidebar{
+    position:fixed;inset:auto 0 0 0;z-index:40;
+    display:block;height:auto;gap:0;padding:0 0 env(safe-area-inset-bottom,0px);
+    background:#1b1330;border:0;border-top:4px solid #c18a50;
+    box-shadow:inset 0 2px 0 #f0c98f33,0 -4px 0 #0b0820,0 -12px 26px #0b082099;
+  }
+  .dq-adventure .dq-brand-crest,
+  .dq-adventure .dq-side-banner,
+  .dq-adventure .sidebar .spacer,
+  .dq-adventure .sidefoot{display:none}
+  .dq-adventure .navs{display:flex;flex-wrap:nowrap;gap:0;padding:0;overflow:visible}
+  .dq-adventure .nav{
+    flex:1 1 0;min-width:0;width:auto;max-width:none;
+    display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;
+    min-height:58px;padding:7px 1px 6px;
+    border:0;border-top:3px solid transparent;
+    font-family:var(--font-body);font-size:10px;font-weight:700;line-height:1.15;letter-spacing:0;
+    text-align:center;white-space:nowrap;overflow:hidden;
+    color:#c9b6d3;background:transparent;box-shadow:none;
+  }
+  .dq-adventure .nav svg{width:21px;height:21px;opacity:.9}
+  /* Profile is the HUD gear on phones, exactly like the Android client, so the bar
+     keeps six destinations (eight for the Game Master) instead of nine. */
+  .dq-adventure .nav[data-nav="profile"]{display:none}
+  .dq-adventure .nav.active{background:#3a2356;color:#ffe9b3;border-top-color:#f8bf5c}
+  .dq-adventure .nav.active::before{display:none}
+  .nav-label .nav-wide{display:none}
+  .nav-label .nav-compact{display:inline}
+  .dq-adventure .main{padding:0 10px calc(76px + env(safe-area-inset-bottom,0px))}
+
+  /* --- one compact HUD row: hero + level under the name, coins and controls right --- */
+  .dq-topbar{
+    flex-wrap:nowrap;justify-content:space-between;gap:7px;
+    min-height:0;padding:6px 8px;margin:0 0 12px;border-width:0 2px 2px;
+    box-shadow:0 4px #0d0b23;
+  }
+  .dq-player{font-size:15px;gap:8px;flex:1 1 auto;min-width:0;overflow:hidden}
+  .dq-avatar{width:34px;height:34px;border-width:2px}
+  .dq-avatar svg{width:26px;height:26px}
+  .dq-player-text{flex-direction:column;align-items:flex-start;gap:1px}
+  .dq-player-name{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .dq-player-sub{display:block;font:700 8px var(--font-pixel);letter-spacing:.4px;color:#e7c184;white-space:nowrap}
+  .dq-topbar .dq-level{display:none}
+  .dq-hud-actions{margin-left:auto;gap:5px;flex:none}
+  .dq-topbar .tag{padding:6px 7px;font-size:9px;gap:5px;border-width:2px}
+  .dq-topbar .tag svg{width:13px;height:13px}
+  .dq-topbar .tag .tag-word{display:none}
+  .dq-hud-bell,.dq-hud-settings{
+    position:relative;width:36px;height:36px;border-width:2px;
+    box-shadow:inset 1px 1px 0 #6b4a80,2px 2px 0 #160d28;
+  }
+  /* 36px is small for a thumb; the invisible skirt keeps the 44px hit area. */
+  .dq-hud-bell::after,.dq-hud-settings::after{content:'';position:absolute;inset:-5px}
+  .dq-hud-bell svg,.dq-hud-settings svg{width:21px;height:21px}
+  .dq-hud-settings[aria-current="page"]{background:#783c8b;border-color:#ffe9b3}
+
+  /* --- scene headers stop eating the first screen --- */
+  .dq-command-scene{margin-bottom:14px;box-shadow:inset 0 0 0 2px #e3b46d55,4px 5px 0 #0f0b24}
+  .dq-command-heading{margin:12px auto 0;padding:0 10px}
+  .dq-command-heading>span{font-size:6px;padding:6px 11px}
+  .dq-command-heading h1{font-size:26px;padding:9px 11px;margin:7px 0 0}
+  .dq-command-ellie{padding:9px 9px 0;margin:0 auto}
+  .dq-command-primary{min-height:62px;margin-bottom:14px;font-size:17px;gap:10px}
+  .dq-command-primary>span:nth-child(2) small{font-size:11px}
+  .dq-command-primary-icon{height:36px;width:36px}
+  .dq-command-primary-icon svg{height:34px;width:34px}
+  .dq-command-arrow{font-size:24px}
+  .dq-scene{min-height:0;margin-bottom:14px}
+  .dq-scene-content{padding:14px 12px 16px}
+  .dq-scene h1{font-size:27px;margin:8px 0 10px}
+  .dq-scene-ellie{max-width:100%}
+  .dq-page-content .dq-world-note{margin:10px 0}
+  .footer{font-size:11px;line-height:1.6;padding:14px 2px 6px}
+
+  /* --- finger-sized targets; 16px fields keep iOS Safari from zooming --- */
+  .btn{min-height:42px;padding:11px 14px;font-size:10px}
+  .btn.small{min-height:40px;padding:9px 11px;font-size:9px}
+  .pill{font-size:8px;padding:7px 9px}
+  .dq-text-action{min-height:44px;display:flex;align-items:center;justify-content:center}
+  .dq-ellie-hint{min-height:40px;font-size:13px}
+  .dq-ellie-gallery-choice{min-height:40px;padding:8px 11px}
+  .field input,.field select,.field textarea{font-size:16px;min-height:46px}
+
+  /* --- fixed chrome layers must stay above the tab bar --- */
+  .overlay{z-index:80}
+  .toast{z-index:60;left:10px;right:10px;bottom:calc(84px + env(safe-area-inset-bottom,0px));max-width:none;font-size:9px}
 }
