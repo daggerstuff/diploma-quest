@@ -59,6 +59,7 @@ diploma-quest-v3/public/apk/release.json
 
 # Agent session logs (personal details; never commit)
 codex-session-*.md
+OmO-session-*.html
 
 # Local git worktrees
 /.worktrees/
