@@ -143,6 +143,9 @@ try{
     assert.equal(await page.getByRole('img',{name:/^\d+ study coins$/}).count(),1);
     assert.equal(await page.getByRole('img',{name:/^\d+ arcade coins$/}).count(),1);
     assert.ok(await page.locator('.dq-player-sub').evaluate(el=>el.scrollWidth<=el.clientWidth),'Rank fits the HUD');
+    const wide=await page.locator('.dq-player').evaluate(player=>({overflowX:getComputedStyle(player).overflowX,hidden:player.scrollWidth>player.clientWidth}));
+    assert.equal(wide.overflowX,'hidden');
+    assert.ok(!wide.hidden,`Rank and name must fit the player block at ${viewport.width}`);
 
     // Content must not hide behind the fixed bar.
     const clearance=await page.evaluate(()=>{
