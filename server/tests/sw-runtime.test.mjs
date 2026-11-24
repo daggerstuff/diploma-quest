@@ -5,7 +5,9 @@ import path from 'node:path';
 import vm from 'node:vm';
 
 const SOURCE=fs.readFileSync(path.resolve(import.meta.dirname,'../public/sw.js'),'utf8');
-const CACHE='dq-shell-v2';
+// The release name a worker deployed today still serves; a new install bumps the name.
+const PREVIOUS='dq-shell-v2';
+const releaseOf=source=>/const CACHE='([^']+)'/.exec(source)[1];
 const ORIGIN='https://dq.test';
 
 class FakeResponse{
@@ -21,16 +23,23 @@ const keyOf=request=>{
   return `${url.pathname}${url.search}`;
 };
 
-function boot({store,fetchImpl,refuseStorage=false}){
+function boot({store,fetchImpl,refuseStorage=false,entryBudget=Infinity,initial={},source=SOURCE}){
   const listeners=new Map();
-  // Each cache name keeps its own entries: install stages a release before it publishes it.
-  const named=new Map([[CACHE,store]]);
+  // Each cache name keeps its own entries while the budget is shared by all of them: browser
+  // storage counts every cache of the origin, which is what makes a second copy expensive.
+  const release=releaseOf(source);
+  const named=new Map([[release,store]]);
+  for(const [name,entries] of Object.entries(initial))named.set(name,new Map(entries));
+  const used=()=>[...named.values()].reduce((total,data)=>total+data.size,0);
+  const admit=(data,key)=>{
+    if(used()>=entryBudget&&!data.has(key))throw Error('quota exceeded');
+  };
   const cacheFor=name=>{
     if(!named.has(name))named.set(name,new Map());
     const data=named.get(name);
     return {
-      add:async url=>{data.set(keyOf(url),await fetchImpl(url))},
-      put:async(request,response)=>{data.set(keyOf(request),response)},
+      add:async url=>{const response=await fetchImpl(url);admit(data,keyOf(url));data.set(keyOf(url),response)},
+      put:async(request,response)=>{admit(data,keyOf(request));data.set(keyOf(request),response)},
       match:async request=>data.get(keyOf(request)),
       keys:async()=>[...data.keys()]
     };
@@ -48,21 +57,25 @@ function boot({store,fetchImpl,refuseStorage=false}){
     }
   };
   const self={addEventListener:(type,fn)=>listeners.set(type,fn),skipWaiting:async()=>{},clients:{claim:async()=>{}}};
-  vm.runInContext(SOURCE,vm.createContext({self,caches,location:{origin:ORIGIN},URL,Response:FakeResponse,fetch:fetchImpl,console}));
+  vm.runInContext(source,vm.createContext({self,caches,location:{origin:ORIGIN},URL,Response:FakeResponse,fetch:fetchImpl,console}));
   const dispatch=async(type,event)=>{
     const pending=[];
     listeners.get(type)({...event,waitUntil:p=>pending.push(p),respondWith:p=>pending.push(p)});
     return Promise.all(pending);
   };
-  return {dispatch};
+  // An install starts by deleting its own cache name, so the entries it fills belong to the
+  // map the name holds afterwards, never to the map handed in before the install ran: read
+  // them with maps.get(release) after the install, never from the map passed in.
+  return {dispatch,maps:named,release};
 }
 
 const online=body=>async()=>new FakeResponse(body);
 const offline=async()=>{throw Error('offline')};
 
 test('an installed worker serves the cached shell after a restart with no connection',async()=>{
-  const store=new Map();
-  await boot({store,fetchImpl:online('app-v1')}).dispatch('install',{});
+  const first=boot({store:new Map(),fetchImpl:online('app-v1')});
+  await first.dispatch('install',{});
+  const store=first.maps.get(first.release);
   assert.ok(store.has('/app.js'),'install cached the shell');
   assert.ok(store.has('/?web=1'),'install cached the navigation shell');
 
@@ -73,9 +86,9 @@ test('an installed worker serves the cached shell after a restart with no connec
 });
 
 test('mutations and binaries are never answered from the cache',async()=>{
-  const store=new Map();
-  await boot({store,fetchImpl:online('cached')}).dispatch('install',{});
-  const restarted=boot({store,fetchImpl:offline});
+  const first=boot({store:new Map(),fetchImpl:online('cached')});
+  await first.dispatch('install',{});
+  const restarted=boot({store:first.maps.get(first.release),fetchImpl:offline});
   for(const url of [`${ORIGIN}/api/notifications`,`${ORIGIN}/apk/app-debug.apk`]){
     const answered=await restarted.dispatch('fetch',{request:{url,method:'GET',mode:'cors'}});
     assert.equal(answered.length,0,`${url} stays on the network`);
@@ -83,8 +96,9 @@ test('mutations and binaries are never answered from the cache',async()=>{
 });
 
 test('a release replaces pinned shell files without a new worker',async()=>{
-  const store=new Map();
-  await boot({store,fetchImpl:online('app-v1')}).dispatch('install',{});
+  const first=boot({store:new Map(),fetchImpl:online('app-v1')});
+  await first.dispatch('install',{});
+  const store=first.maps.get(first.release);
   const release=boot({store,fetchImpl:online('app-v2')});
   const answered=await release.dispatch('fetch',{request:{url:`${ORIGIN}/app.js`,method:'GET',mode:'no-cors'}});
   assert.equal(await (await answered[0]).text(),'app-v2','the new release is served, not the cached copy');
@@ -95,24 +109,50 @@ test('a release replaces pinned shell files without a new worker',async()=>{
 });
 
 test('a failed required download leaves the running release untouched',async()=>{
-  const store=new Map();
-  await boot({store,fetchImpl:online('app-v1')}).dispatch('install',{});
+  // The worker deployed today installs and serves its own release name, so the next install
+  // cannot reach it: the two are told apart by cache name.
+  const deployed=SOURCE.replace(`const CACHE='${releaseOf(SOURCE)}'`,`const CACHE='${PREVIOUS}'`);
+  const runningWorker=boot({store:new Map(),source:deployed,fetchImpl:online('app-v1')});
+  await runningWorker.dispatch('install',{});
+  const running=runningWorker.maps.get(PREVIOUS);
+  assert.ok(running.has('/app.js'),'the deployed release is installed');
+
   const broken=async url=>{
     if(keyOf(url)==='/manifest.webmanifest')throw Error('download failed');
     return new FakeResponse('app-v2');
   };
-  await assert.rejects(boot({store,fetchImpl:broken}).dispatch('install',{}),/download failed/);
-  const served=[...new Set([...store.values()].map(response=>response.body))];
-  assert.deepEqual(served,['app-v1'],'no file of the failed release reached the live cache');
+  const candidate=boot({store:new Map(),initial:{[PREVIOUS]:running},fetchImpl:broken});
+  await assert.rejects(candidate.dispatch('install',{}),/download failed/);
+  assert.equal(candidate.maps.get(candidate.release)?.size??0,0,'the failed release removes its own cache');
+  const kept=[...new Set([...candidate.maps.get(PREVIOUS).values()].map(response=>response.body))];
+  assert.deepEqual(kept,['app-v1'],'no file of the failed release reached the running release');
 
-  const restarted=boot({store,fetchImpl:offline});
+  const restarted=boot({store:running,source:deployed,fetchImpl:offline});
   const answered=await restarted.dispatch('fetch',{request:{url:`${ORIGIN}/style.css`,method:'GET',mode:'no-cors'}});
   assert.equal(await (await answered[0]).text(),'app-v1','the running release still boots offline');
 });
 
+test('a quota that fits one shell still activates the worker',async()=>{
+  const measured=boot({store:new Map(),fetchImpl:online('shell')});
+  await measured.dispatch('install',{});
+  const shellEntries=measured.maps.get(measured.release).size;
+  assert.ok(shellEntries>0,'the install cached the shell');
+
+  // One fresh shell fits the origin quota and a second copy of it does not.
+  const first=boot({store:new Map(),fetchImpl:online('shell'),entryBudget:shellEntries});
+  await first.dispatch('install',{});
+  const store=first.maps.get(first.release);
+  assert.equal(store.size,shellEntries,'the release landed in the cache the worker serves');
+
+  const restarted=boot({store,fetchImpl:offline});
+  const answered=await restarted.dispatch('fetch',{request:{url:`${ORIGIN}/app.js`,method:'GET',mode:'no-cors'}});
+  assert.equal(await (await answered[0]).text(),'shell','a first visit can reopen the app offline');
+});
+
 test('an offline navigation to the bare root opens the install cache',async()=>{
-  const store=new Map();
-  await boot({store,fetchImpl:online('shell-v1')}).dispatch('install',{});
+  const first=boot({store:new Map(),fetchImpl:online('shell-v1')});
+  await first.dispatch('install',{});
+  const store=first.maps.get(first.release);
   assert.ok(store.has('/?web=1'),'install cached the canonical shell url');
   assert.ok(!store.has('/'),'the bare root was never fetched');
 
@@ -152,4 +192,4 @@ test('a refused cache still lets a plain asset load from the network',async()=>{
   const response=await answered[0];
   assert.equal(response.ok,true,'the asset is served straight from the network');
   assert.equal(await response.text(),'pixels');
-});
+})

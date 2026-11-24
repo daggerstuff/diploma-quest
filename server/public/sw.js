@@ -1,4 +1,7 @@
-const CACHE='dq-shell-v2';
+// Bump the release name whenever the shell list changes. The install fills the cache this
+// worker serves from directly and a failed install deletes it, so the release the running
+// worker still serves (an older name) is never touched until this one activates.
+const CACHE='dq-shell-v3';
 const APP_SHELL='/?web=1';
 const SHELL=[
   APP_SHELL,
@@ -23,22 +26,23 @@ const MUTABLE=new Set([...SHELL,...ASSETS]);
 const CACHEABLE=/^\/(?:fonts|art)\/|\.(?:js|css|png|webp|svg|woff2|webmanifest|json)$/;
 
 // A shell file that cannot be cached fails the install: activating without /app.js
-// would leave the next offline launch with nothing to boot from. The set lands in a staging
-// cache first and is published only once it is complete, so a failed download cannot leave
-// half of a release in the cache the running worker is still serving.
-const STAGING='dq-shell-staging';
-
+// would leave the next offline launch with nothing to boot from. The set lands in the cache
+// this worker serves from, because storage is counted per origin and a second copy of the
+// shell can exhaust a quota that fits one: a first visit would then install nothing at all.
+// A failed download removes the half-written release and leaves the running one serving.
 self.addEventListener('install',event=>{
   event.waitUntil((async()=>{
-    await caches.delete(STAGING);
-    const staging=await caches.open(STAGING);
-    await Promise.all([
-      Promise.all(SHELL.map(url=>staging.add(url))),
-      Promise.all(ASSETS.map(url=>staging.add(url).catch(()=>{})))
-    ]);
-    const live=await caches.open(CACHE);
-    for(const request of await staging.keys())await live.put(request,await staging.match(request));
-    await caches.delete(STAGING);
+    await caches.delete(CACHE);
+    const release=await caches.open(CACHE);
+    try{
+      await Promise.all([
+        Promise.all(SHELL.map(url=>release.add(url))),
+        Promise.all(ASSETS.map(url=>release.add(url).catch(()=>{})))
+      ]);
+    }catch(error){
+      await caches.delete(CACHE);
+      throw error;
+    }
     await self.skipWaiting();
   })());
 });
