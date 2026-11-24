@@ -144,7 +144,7 @@ fun HighRollerScreen(
                 wins = wins,
                 working = vm.working,
                 reveal = reveal,
-                roll = roll,
+                roll = { roll },
                 atlas = atlas,
                 modifier =
                     if (compact) {
@@ -334,7 +334,9 @@ private fun HighRollerBoard(
     wins: JSONArray,
     working: Boolean,
     reveal: Int,
-    roll: Float,
+    // Read inside graphicsLayer, never during composition: a settled board must not rebuild
+    // its symbol lists every frame just because the roll transition is still ticking.
+    roll: () -> Float,
     atlas: ImageBitmap,
     modifier: Modifier
 ) {
@@ -381,7 +383,7 @@ private fun HighRollerBoard(
                                     .wrapContentHeight(unbounded = true, align = Alignment.Top)
                                     .then(if (settled) Modifier else Modifier.clearAndSetSemantics { })
                                     .graphicsLayer {
-                                        translationY = if (settled) 0f else -roll * ((cell + gap) * 3).toPx()
+                                        translationY = if (settled) 0f else -roll() * ((cell + gap) * 3).toPx()
                                     },
                                 verticalArrangement = Arrangement.spacedBy(gap)
                             ) {

@@ -183,20 +183,35 @@ private val pixelShape = RoundedCornerShape(4.dp)
                             }
                         }
                     } else {
-                        ArcadeScenePane(
-                            game,
-                            foreground,
-                            reduceMotion,
-                            !help && !settings && !shop,
-                            !vm.working && error.isEmpty(),
-                            view,
-                            scroll,
-                            Modifier.fillMaxWidth().height(sceneHeight)
-                        )
-                        if (deckHeight > 0.dp) {
-                            Spacer(Modifier.height(gap))
-                            FortuneDeck(game, reduceMotion || !foreground, Modifier.fillMaxWidth().height(deckHeight))
-                            Spacer(Modifier.height(gap))
+                        // A short stacked window cannot show the scene, the deck and the bar at
+                        // once. Shrinking the deck until the reels and the lever are unreachable
+                        // is not a fit: the play area scrolls at a floor each part can be read
+                        // at, and the spin bar stays pinned underneath it.
+                        val crowded = !raiding && playHeight < 192.dp
+                        Column(
+                            Modifier
+                                .weight(1f)
+                                .fillMaxWidth()
+                                .then(if (crowded) Modifier.verticalScroll(rememberScrollState()) else Modifier),
+                            verticalArrangement = Arrangement.spacedBy(if (crowded) gap else 0.dp)
+                        ) {
+                            ArcadeScenePane(
+                                game,
+                                foreground,
+                                reduceMotion,
+                                !help && !settings && !shop,
+                                !vm.working && error.isEmpty(),
+                                view,
+                                scroll,
+                                Modifier.fillMaxWidth().height(if (crowded) 96.dp else sceneHeight)
+                            )
+                            if (crowded) {
+                                FortuneDeck(game, reduceMotion || !foreground, Modifier.fillMaxWidth().height(96.dp))
+                            } else if (deckHeight > 0.dp) {
+                                Spacer(Modifier.height(gap))
+                                FortuneDeck(game, reduceMotion || !foreground, Modifier.fillMaxWidth().height(deckHeight))
+                                Spacer(Modifier.height(gap))
+                            }
                         }
                         ArcadeControlBar(game, vm.working, casino.optInt("spins"), error, refill, !reduceMotion && foreground, barHeight, Modifier.fillMaxWidth())
                     }
@@ -445,7 +460,9 @@ private fun ArcadeResultBanner(
     ) {
         Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
-                if (turn.jackpot) "MEGA JACKPOT! ${turn.label}" else turn.label,
+                // The server already prefixes a jackpot win, so the banner shows the label alone;
+                // "MEGA JACKPOT! MEGA JACKPOT! ..." pushed the outcome out of the two-line banner.
+                turn.label,
                 color = ArcadePalette.gold,
                 fontWeight = FontWeight.Black,
                 fontSize = 16.sp,
