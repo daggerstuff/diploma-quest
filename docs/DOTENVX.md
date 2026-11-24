@@ -22,11 +22,11 @@ does not need to, so `/opt/dq/secrets/deployment.env` stays plaintext and root-o
 ```bash
 npm --prefix server run dev:env                          # API with the repo env injected
 npm --prefix server run env:check                        # can this host decrypt? (exit code only)
-env -u LINEAR_API_KEY dotenvx run --strict -- \
-  node -e 'if (!process.env.LINEAR_API_KEY) process.exit(1)'   # inject; exit 0 only when the file supplies it
-dotenvx get LINEAR_API_KEY                               # one decrypted value
-dotenvx set LINEAR_TOKEN <value>                         # replaces one entry, writing ciphertext
-dotenvx del OLD_KEY                                      # removes a stale entry
+dotenvx run --strict -- \
+  node -e 'if (!process.env.AMD_API_KEY) process.exit(1)'   # inject; exits 1 when the file cannot supply it
+dotenvx get AMD_API_KEY                                  # one decrypted value, exit 1 when the name is absent
+dotenvx set NEW_KEY <value>                              # adds one entry, writing ciphertext
+dotenvx del NEW_KEY                                      # removes a stale entry
 ```
 
 `node --env-file=.env` no longer works — it would load the ciphertext as if it were
@@ -38,12 +38,25 @@ placeholder against a live credential.
 
 `scripts/check-usci-connection.mjs` is not an environment probe. It prints its report as
 JSON and exits 1, or 2 when the credential is rejected, whether or not the env injected —
-so its status says nothing about `dotenvx run`. Use the `-e` check above, or
-`env -u DOTENV_PRIVATE_KEY dotenvx get --all >/dev/null`, to decide whether injection
-worked — and clear the name under test (`env -u LINEAR_API_KEY …`), because a value the
-shell already exports passes either check without the file being read. The variable names
-here are the ones the hosts actually store; a name the file does not define fails the
-`-e` check the same way an unset env does.
+so its status says nothing about `dotenvx run`. The `-e` check above answers it:
+`AMD_API_KEY` is a name this file holds, and `--strict` fails the run instead of leaving it
+unset. `dotenvx get --all` does not answer it — it merges the calling shell's environment,
+so it exits 0 printing whatever the shell already had even when nothing decrypted.
+
+Clear the shell before reading an exit code, and use the absolute binary: this box's
+`~/.local/bin/env` is a profile snippet that shadows coreutils `env`, so `env -u NAME …`
+returns 0 without running its command at all. `-i` starts from an empty environment and
+covers both cases:
+
+```bash
+/usr/bin/env -i HOME="$HOME" PATH=/usr/local/bin:/usr/bin:/bin \
+  dotenvx get --all --no-native --no-1password --no-bitwarden >/dev/null
+```
+
+Measured on `jerry`: exit 0 with `.env` and `.env.keys` in place, exit 1 with
+`DECRYPTION_FAILED` on a copy of `.env` with no key file beside it. The same `-i` prefix
+belongs on the `-e` check, for the same reason: an exported `AMD_API_KEY` passes it without
+the file being read (0 with the file, 1 without it).
 
 ## Rules
 
@@ -72,21 +85,21 @@ here are the ones the hosts actually store; a name the file does not define fail
 
 ## The three agent hosts
 
-All four boxes run the same CLI, installed globally with `npm install -g @dotenvx/dotenvx`,
+All three boxes run the same CLI, installed globally with `npm install -g @dotenvx/dotenvx`,
 which needs `sudo` when npm's prefix is root-owned. Version 2.38.2 everywhere.
 
 | Host | Env file | Notes |
 |------|----------|-------|
-| this box | `~/diploma-quest/.env` | encrypted in place; `server` scripts wrap it |
 | `daphne` | `~/.env` | no repo checkout, so the home file is the store — it holds the 9Router gateway key. `~/.deepagents/.env` stays plaintext because that tool reads it directly |
 | `hermes` | `~/diploma-quest/.env` | installed with `--prefix /usr/local`; npm's nvm prefix is off the non-interactive SSH `PATH` and would strand the binary on a node upgrade |
-| `jerry` | `~/diploma-quest/.env` | installed with `--prefix /usr/local` for the same reason |
+| `jerry` | `~/diploma-quest/.env` | the box this repo is checked out on and the one whose paths this page uses; `--prefix /usr/local` for the same reason, and the `server` scripts wrap the file |
 
 Checking a host end to end:
 
 ```bash
-ssh hermes 'cd ~/diploma-quest && env -u DOTENV_PRIVATE_KEY \
-  dotenvx get --all --no-native --no-1password --no-bitwarden >/dev/null && echo ok'
+ssh hermes 'cd ~/diploma-quest && /usr/bin/env -i HOME="$HOME" \
+  PATH=/usr/local/bin:/usr/bin:/bin dotenvx get --all --no-native --no-1password \
+  --no-bitwarden >/dev/null && echo ok'
 ```
 
 ## Backups
@@ -107,24 +120,25 @@ rclone lsf ~               --exclude-from ~/.config/rclone/exclude_patterns.txt 
 rclone lsf ~/diploma-quest --exclude-from ~/.config/rclone/exclude_patterns.txt --files-only --max-depth 1
 ```
 
-Each listing shows the encrypted `.env` where that host keeps it and never `.env.keys`, so a
-home-level listing that prints nothing is what a checkout host looks like. A restore puts
-the ciphertext back next to the key
-the host still holds, or re-encrypts a fresh plaintext `.env`; either way no key material
-travels.
+Each listing shows the encrypted `.env` where that host keeps it and never `.env.keys`. On
+`jerry` the repo listing prints nine entries with `.env` among them and the home listing
+prints the home files with no `.env` at all, which is why both levels are checked. A restore
+puts the ciphertext back next to the key the host still holds, or re-encrypts a fresh
+plaintext `.env`; either way no key material travels.
 
 A backup outlives the key it was made with: a host that re-encrypted after the copy keeps
 a `.env.keys` the old ciphertext does not match. After restoring, prove the pair before
 trusting it:
 
 ```bash
-env -u DOTENV_PRIVATE_KEY dotenvx get --all --no-native --no-1password --no-bitwarden >/dev/null
+/usr/bin/env -i HOME="$HOME" PATH=/usr/local/bin:/usr/bin:/bin \
+  dotenvx get --all --no-native --no-1password --no-bitwarden >/dev/null
 ```
 
-That exits 0 only when the restored ciphertext decrypts against the key file beside it. A
-`DOTENV_PRIVATE_KEY` the shell already exports would answer for that other key, and a secret
-store or password manager would answer for a third source, which is why both are cleared
-before the exit code is read. When it fails, write the plaintext from the source of truth and
+The empty environment is what makes that exit code mean the local pair: nothing is inherited
+to answer for another key, and the provider flags refuse a secret store or a password
+manager. Measured on a copy of the file with no `.env.keys` beside it: exit 1 with
+`DECRYPTION_FAILED`. When it fails, write the plaintext from the source of truth and
 run `dotenvx encrypt` again rather than hunting for a key that no longer exists.
 
 The one deliberate exception is `daphne`: its backup script copies `~/.deepagents/.env`
