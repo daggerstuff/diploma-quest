@@ -45,9 +45,10 @@ stops the process instead of starting the API on unset variables.
   exists — it creates nothing. Copying a keypair is only for restoring the same file to a
   replacement box, over a trusted channel.
 - **Losing `.env.keys` loses the secrets.** `dotenvx keypair` re-prints the pair stored
-  in that file; it cannot recover a deleted one. The password manager holds the only
-  off-host copy, because the rclone backup excludes the key on purpose (see
-  [Backups](#backups)).
+  in that file; it cannot recover a deleted one. Recovery is to write a plaintext `.env`
+  from the source of truth and run `dotenvx encrypt` again on the host that needs it —
+  the ciphertext on its own is unrecoverable, and the key is deliberately not backed up
+  (see [Backups](#backups)).
 - **Don't encrypt a file another tool reads directly.** `python-dotenv`, `node
   --env-file` and `docker compose --env-file` all expect plaintext; only encrypt files
   whose reader is `dotenvx run`.
@@ -75,8 +76,8 @@ ssh hermes 'cd ~/diploma-quest && dotenvx get --all >/dev/null && echo ok'
 `~/.config/rclone/exclude_patterns.txt` on every host lists 100+ build/cache/history
 patterns and excludes `**/.env.keys`, so the twice-daily `home-backup.timer` copy carries
 the encrypted `.env` to `gdrive:pixelated-backups/<host>/` with the rest of `$HOME` but
-never the private key. A restore puts the ciphertext back in place and takes the key from
-the password manager, which keeps the host-residency rule above true.
+never the private key. A restore puts the ciphertext back next to the key the host still
+holds, or re-encrypts a fresh plaintext `.env`; either way no key material travels.
 
 The one deliberate exception is `daphne`: its backup script copies `~/.deepagents/.env`
 and `~/.deepagents/.env.keys` to Drive explicitly, because that third-party tool reads
