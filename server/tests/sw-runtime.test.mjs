@@ -13,6 +13,9 @@ const ORIGIN='https://dq.test';
 // serves art as .svg/.webp and fonts as .woff2, so a fixture with an invented name would
 // assert caching for a request the server answers 404.
 const ART='/art/ellie-welcome.webp',FONT='/fonts/press-start-2p-latin.woff2';
+// A shipped asset that is neither a shell file nor release art takes the cache-first branch, which
+// art and fonts never reach: the two paths need their own fixtures.
+const PLAIN='/landing.js';
 
 class FakeResponse{
   constructor(body,{ok=true,status=200,type='basic'}={}){this.body=body;this.ok=ok;this.status=status;this.type=type}
@@ -189,15 +192,34 @@ test('an offline navigation with no usable storage answers instead of crashing',
   assert.equal(response.type,'error');
 });
 
+test('a plain asset is answered from its cached copy before the network',async()=>{
+  const store=new Map([[PLAIN,new FakeResponse('cached')]]);
+  const answered=await boot({store,fetchImpl:online('live')}).dispatch('fetch',{
+    request:{url:`${ORIGIN}${PLAIN}`,method:'GET',mode:'cors'}
+  });
+  assert.equal(answered.length,1,'the worker answered the asset request itself');
+  assert.equal(await (await answered[0]).text(),'cached','the cached copy wins over the network');
+})
+
 test('a refused cache still lets a plain asset load from the network',async()=>{
   const answered=await boot({store:new Map(),fetchImpl:online('pixels'),refuseStorage:true}).dispatch('fetch',{
-    request:{url:`${ORIGIN}${ART}`,method:'GET',mode:'cors'}
+    request:{url:`${ORIGIN}${PLAIN}`,method:'GET',mode:'cors'}
   });
   assert.equal(answered.length,1,'the worker answered the asset request itself');
   const response=await answered[0];
   assert.equal(response.ok,true,'the asset is served straight from the network');
   assert.equal(await response.text(),'pixels');
 })
+
+test('a plain asset that cannot reach the network answers instead of crashing',async()=>{
+  const answered=await boot({store:new Map(),fetchImpl:offline,refuseStorage:true}).dispatch('fetch',{
+    request:{url:`${ORIGIN}${PLAIN}`,method:'GET',mode:'cors'}
+  });
+  assert.equal(answered.length,1,'the worker answered the asset request itself');
+  const response=await answered[0];
+  assert.equal(response.ok,false,'nothing is left to serve');
+  assert.equal(response.type,'error');
+});
 
 test('a worker-only change refreshes the shell the running worker serves',async()=>{
   // The release name is stable, so this install lands in the cache the active worker reads.
