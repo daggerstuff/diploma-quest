@@ -37,6 +37,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.diplomaquest.nativeapp.ui.theme.EllieMascot
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import org.json.JSONArray
 
 private val pixelShape = RoundedCornerShape(4.dp)
@@ -188,11 +189,18 @@ private val pixelShape = RoundedCornerShape(4.dp)
                         // is not a fit: the play area scrolls at a floor each part can be read
                         // at, and the spin bar stays pinned underneath it.
                         val crowded = !raiding && playHeight < 192.dp
+                        // The bar is pinned below this column, so a spin started while the player
+                        // had scrolled down to the reels finished off screen and the banner that
+                        // carries the outcome was never seen. The scroll comes back to the scene
+                        // with the spin, and in a crowded window the HUD, caption and banner flow
+                        // under the art instead of painting over each other inside 96.dp.
+                        val playScroll = rememberScrollState()
+                        val scope = rememberCoroutineScope()
                         Column(
                             Modifier
                                 .weight(1f)
                                 .fillMaxWidth()
-                                .then(if (crowded) Modifier.verticalScroll(rememberScrollState()) else Modifier),
+                                .then(if (crowded) Modifier.verticalScroll(playScroll) else Modifier),
                             verticalArrangement = Arrangement.spacedBy(if (crowded) gap else 0.dp)
                         ) {
                             ArcadeScenePane(
@@ -203,7 +211,8 @@ private val pixelShape = RoundedCornerShape(4.dp)
                                 !vm.working && error.isEmpty(),
                                 view,
                                 scroll,
-                                Modifier.fillMaxWidth().height(if (crowded) 96.dp else sceneHeight)
+                                Modifier.fillMaxWidth().height(if (crowded) 96.dp else sceneHeight),
+                                compact = crowded
                             )
                             if (crowded) {
                                 FortuneDeck(game, reduceMotion || !foreground, Modifier.fillMaxWidth().height(96.dp))
@@ -213,7 +222,20 @@ private val pixelShape = RoundedCornerShape(4.dp)
                                 Spacer(Modifier.height(gap))
                             }
                         }
-                        ArcadeControlBar(game, vm.working, casino.optInt("spins"), error, refill, !reduceMotion && foreground, barHeight, Modifier.fillMaxWidth())
+                        ArcadeControlBar(
+                            game,
+                            vm.working,
+                            casino.optInt("spins"),
+                            error,
+                            refill,
+                            !reduceMotion && foreground,
+                            barHeight,
+                            Modifier.fillMaxWidth(),
+                            onSpin = {
+                                game.spin()
+                                if (crowded) scope.launch { playScroll.animateScrollTo(0) }
+                            }
+                        )
                     }
                 }
             }
@@ -300,10 +322,11 @@ private val pixelShape = RoundedCornerShape(4.dp)
     working: Boolean,
     spins: Int,
     error: String,
+    spin: () -> Unit,
     modifier: Modifier
 ) {
     Button(
-        onClick = game::spin,
+        onClick = spin,
         enabled = !game.busy && !working && !game.activeRaid && spins > 0 && error.isEmpty(),
         shape = pixelShape,
         colors = ButtonDefaults.buttonColors(containerColor = ArcadePalette.gold, contentColor = ArcadePalette.ink),
@@ -333,7 +356,8 @@ private fun ArcadeScenePane(
     boardEnabled: Boolean,
     view: View,
     scroll: ScrollState,
-    modifier: Modifier
+    modifier: Modifier,
+    compact: Boolean = false
 ) {
     var stageVisible by remember { mutableStateOf(true) }
     BoxWithConstraints(modifier) {
@@ -372,15 +396,29 @@ private fun ArcadeScenePane(
                 // The HUD and the caption used to sit in opposite corners of the same Box, so on a
                 // narrow stage the chip painted over the camp name. They share one column now and
                 // the caption drops below the HUD instead of on top of it.
+                if (!compact) {
+                    Column(
+                        Modifier.align(Alignment.TopStart).padding(8.dp).widthIn(max = 268.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        if (board == null) CampHud(game.camp)
+                        StageCaptionChip(stageCaption(game))
+                    }
+                    if (!game.busy) {
+                        game.turn?.let { turn -> ArcadeResultBanner(turn, Modifier.align(Alignment.BottomCenter).padding(8.dp)) }
+                    }
+                }
+            }
+            if (compact) {
+                // In a crowded window the art is only 96.dp tall: the overlays used to overlap each
+                // other there and hide the outcome, so they take their turn under it in the scroll.
                 Column(
-                    Modifier.align(Alignment.TopStart).padding(8.dp).widthIn(max = 268.dp),
+                    Modifier.fillMaxWidth().padding(horizontal = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     if (board == null) CampHud(game.camp)
                     StageCaptionChip(stageCaption(game))
-                }
-                if (!game.busy) {
-                    game.turn?.let { turn -> ArcadeResultBanner(turn, Modifier.align(Alignment.BottomCenter).padding(8.dp)) }
+                    if (!game.busy) game.turn?.let { turn -> ArcadeResultBanner(turn, Modifier.fillMaxWidth()) }
                 }
             }
             if (board != null) {
@@ -658,7 +696,8 @@ private fun ArcadeControlBar(
     refill: String,
     motion: Boolean,
     minHeight: Dp,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onSpin: () -> Unit = { game.spin() }
 ) {
     val mood =
         when {
@@ -695,7 +734,7 @@ private fun ArcadeControlBar(
                     Text(refill, color = ArcadePalette.gold, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
-            ArcadeSpinButton(game, working, spins, error, Modifier.weight(.85f).widthIn(min = 104.dp))
+            ArcadeSpinButton(game, working, spins, error, onSpin, Modifier.weight(.85f).widthIn(min = 104.dp))
         }
     }
 }
