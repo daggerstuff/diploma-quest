@@ -203,16 +203,27 @@ private val compactArtHeight = 96.dp
                         val playScroll = rememberScrollState()
                         val scope = rememberCoroutineScope()
                         val outcomeRequester = remember { BringIntoViewRequester() }
-                        var shownTurn by remember { mutableStateOf(game.turn) }
-                        LaunchedEffect(crowded, game.busy, game.turn) {
-                            val turn = game.turn
+                        // Two identical spins decode to structurally equal turns, and Compose's
+                        // structural equality keeps the object it already holds, so a scroll keyed
+                        // on the turn skipped the second banner. The spin receipt is a fresh object
+                        // per spin, so it identifies the spin rather than its numbers.
+                        var shownReceipt by remember { mutableStateOf(vm.lastSpin) }
+                        LaunchedEffect(crowded, game.busy, vm.lastSpin, reduceMotion) {
+                            val receipt = vm.lastSpin
                             if (!crowded) {
-                                shownTurn = turn
-                            } else if (turn != null && !game.busy && turn !== shownTurn) {
-                                shownTurn = turn
+                                shownReceipt = receipt
+                            } else if (receipt != null && !game.busy && receipt !== shownReceipt) {
+                                shownReceipt = receipt
                                 // The bar is pinned below this column, so the outcome can land
                                 // under the art; bring it back the way the spin already does.
-                                outcomeRequester.bringIntoView()
+                                // Calm motion asks for no movement, so the reveal jumps to the
+                                // banner instead of sliding past the reels to reach it.
+                                if (reduceMotion) {
+                                    withFrameNanos {}
+                                    playScroll.scrollTo(playScroll.maxValue)
+                                } else {
+                                    outcomeRequester.bringIntoView()
+                                }
                             }
                         }
                         Column(
@@ -235,7 +246,7 @@ private val compactArtHeight = 96.dp
                                 outcomeRequester = outcomeRequester
                             )
                             if (crowded) {
-                                FortuneDeck(game, reduceMotion || !foreground, Modifier.fillMaxWidth().height(compactArtHeight))
+                                FortuneDeck(game, reduceMotion || !foreground, Modifier.fillMaxWidth().height(compactArtHeight), compact = true)
                             } else if (deckHeight > 0.dp) {
                                 Spacer(Modifier.height(gap))
                                 FortuneDeck(game, reduceMotion || !foreground, Modifier.fillMaxWidth().height(deckHeight))
@@ -717,7 +728,8 @@ private fun stageCaption(game: ArcadePresentation): String =
 private fun FortuneDeck(
     game: ArcadePresentation,
     calm: Boolean,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    compact: Boolean = false
 ) {
     BoxWithConstraints(
         modifier
@@ -726,9 +738,20 @@ private fun FortuneDeck(
             .padding(10.dp)
     ) {
         // The reels take every pixel the cabinet can spare, so the symbols stay large on a phone.
-        val reelHeight = (maxHeight - 24.dp).coerceAtLeast(52.dp)
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("THE FORTUNE MACHINE", color = ArcadePalette.gold, fontWeight = FontWeight.Black, fontSize = 13.sp, maxLines = 1)
+        val reelHeight = (maxHeight - if (compact) 0.dp else 24.dp).coerceAtLeast(52.dp)
+        Column(
+            Modifier
+                .fillMaxSize()
+                .then(if (compact) Modifier else Modifier.verticalScroll(rememberScrollState())),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            // A compact deck sits inside the page scroll at a fixed 96.dp, and a heading above the
+            // reels pushed the lever below the box, so its own scrollbar was the only way to reach
+            // the lever and the page could not be dragged past it. The compact deck is reels and
+            // lever only, sized to the box, so nothing inside it scrolls.
+            if (!compact) {
+                Text("THE FORTUNE MACHINE", color = ArcadePalette.gold, fontWeight = FontWeight.Black, fontSize = 13.sp, maxLines = 1)
+            }
             Row(
                 Modifier
                     .fillMaxWidth()
