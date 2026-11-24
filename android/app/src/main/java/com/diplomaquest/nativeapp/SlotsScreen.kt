@@ -103,11 +103,19 @@ private val pixelShape = RoundedCornerShape(4.dp)
             // The bar and the wallet strip are pinned rows: nothing above the cabinet scrolls, so
             // the machine, the reels and the spin button always sit exactly where they started.
             Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = onBack, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)) { Text("Back to quests", fontSize = 12.sp) }
-                Spacer(Modifier.weight(1f))
-                TextButton(onClick = { highRollerOpen = true }, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)) { Text("High Roller", fontSize = 12.sp) }
-                TextButton(onClick = { shop = true }, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)) { Text("Shop", fontSize = 12.sp) }
-                IconButton(onClick = { settings = true }, modifier = Modifier.semantics { contentDescription = "Arcade settings" }) {
+                // Every control keeps a real touch target at the largest font scale. The three text
+                // buttons share the leftover width and ellipsize, so the settings button can no
+                // longer be measured at zero width and vanish off the row.
+                TextButton(onClick = onBack, contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp), modifier = Modifier.weight(1f)) {
+                    Text("Back to quests", fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                TextButton(onClick = { highRollerOpen = true }, contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp), modifier = Modifier.weight(1f)) {
+                    Text("High Roller", fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                TextButton(onClick = { shop = true }, contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp), modifier = Modifier.weight(1f)) {
+                    Text("Shop", fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                IconButton(onClick = { settings = true }, modifier = Modifier.size(48.dp).semantics { contentDescription = "Arcade settings" }) {
                     Icon(Icons.Default.Settings, contentDescription = null, tint = ArcadePalette.gold)
                 }
             }
@@ -135,7 +143,18 @@ private val pixelShape = RoundedCornerShape(4.dp)
                 val maxH = maxHeight
                 val sideBySide = maxW >= 600.dp
                 val raiding = game.raid != null
-                val deckHeight = if (raiding) 0.dp else (maxH * .26f).coerceIn(104.dp, 168.dp)
+                // Reserve the spin bar before anything else is measured: the scene's old fixed
+                // height plus the deck added up to more than the column, so on a short stacked
+                // window the bar was measured with zero height and the spin button disappeared.
+                val playHeight = (maxH - barHeight - if (raiding) gap else gap * 2).coerceAtLeast(0.dp)
+                val deckCap = (playHeight - 96.dp).coerceAtLeast(0.dp)
+                val deckHeight =
+                    if (raiding) {
+                        0.dp
+                    } else {
+                        (playHeight * .3f).coerceIn(72.dp, 168.dp).coerceAtMost(deckCap)
+                    }
+                val sceneHeight = (playHeight - deckHeight).coerceAtLeast(0.dp)
                 Column(
                     Modifier
                         .widthIn(max = 760.dp)
@@ -172,10 +191,10 @@ private val pixelShape = RoundedCornerShape(4.dp)
                             !vm.working && error.isEmpty(),
                             view,
                             scroll,
-                            Modifier.fillMaxWidth().height((maxH - deckHeight - barHeight - gap * 2).coerceAtLeast(128.dp))
+                            Modifier.fillMaxWidth().height(sceneHeight)
                         )
-                        Spacer(Modifier.height(gap))
-                        if (!raiding) {
+                        if (deckHeight > 0.dp) {
+                            Spacer(Modifier.height(gap))
                             FortuneDeck(game, reduceMotion || !foreground, Modifier.fillMaxWidth().height(deckHeight))
                             Spacer(Modifier.height(gap))
                         }
@@ -195,6 +214,7 @@ private val pixelShape = RoundedCornerShape(4.dp)
             allowance = allowance,
             tiers = vm.casino.optJSONObject("collection")?.optJSONArray("perTier"),
             busy = vm.working || game.busy,
+            error = error,
             buySpins = { vm.buyArcade("spins") },
             buyShield = { vm.buyArcade("shield") },
             close = { shop = false }
@@ -334,8 +354,16 @@ private fun ArcadeScenePane(
                         stageVisible = bounds.bottom > 0 && bounds.top < view.height && bounds.height > 0
                     }
                 )
-                if (board == null) CampHud(game.camp, Modifier.align(Alignment.TopStart).padding(8.dp))
-                StageCaptionChip(stageCaption(game), Modifier.align(Alignment.TopEnd).padding(8.dp))
+                // The HUD and the caption used to sit in opposite corners of the same Box, so on a
+                // narrow stage the chip painted over the camp name. They share one column now and
+                // the caption drops below the HUD instead of on top of it.
+                Column(
+                    Modifier.align(Alignment.TopStart).padding(8.dp).widthIn(max = 268.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    if (board == null) CampHud(game.camp)
+                    StageCaptionChip(stageCaption(game))
+                }
                 if (!game.busy) {
                     game.turn?.let { turn -> ArcadeResultBanner(turn, Modifier.align(Alignment.BottomCenter).padding(8.dp)) }
                 }
@@ -417,7 +445,7 @@ private fun ArcadeResultBanner(
     ) {
         Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
-                if (turn.jackpot) "MEGA JACKPOT!" else turn.label,
+                if (turn.jackpot) "MEGA JACKPOT! ${turn.label}" else turn.label,
                 color = ArcadePalette.gold,
                 fontWeight = FontWeight.Black,
                 fontSize = 16.sp,
@@ -665,6 +693,7 @@ private fun ArcadeShop(
     allowance: String,
     tiers: JSONArray?,
     busy: Boolean,
+    error: String,
     buySpins: () -> Unit,
     buyShield: () -> Unit,
     close: () -> Unit
@@ -677,27 +706,58 @@ private fun ArcadeShop(
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("$coins arcade coins · $spins/$spinsCap spins · $shields/3 shields", color = ArcadePalette.mint, fontSize = 13.sp)
-                OutlinedButton(enabled = !busy && coins >= 20, onClick = buySpins, shape = pixelShape, modifier = Modifier.fillMaxWidth()) { Text("+5 spins · 20 arcade") }
-                OutlinedButton(enabled = !busy && coins >= 30, onClick = buyShield, shape = pixelShape, modifier = Modifier.fillMaxWidth()) { Text("+1 shield · 30 arcade") }
+                // The purchase rejection used to land behind the dialog in the control bar's error
+                // line; it is shown here, where the buttons that can fail are.
+                if (error.isNotEmpty()) {
+                    Text(
+                        error,
+                        color = ArcadePalette.warning,
+                        fontSize = 12.sp,
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+                    )
+                }
+                OutlinedButton(
+                    enabled = !busy && coins >= 20 && spins + 5 <= spinsCap,
+                    onClick = buySpins,
+                    shape = pixelShape,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(if (spins + 5 <= spinsCap) "+5 spins · 20 arcade" else "Spins are capped at $spinsCap")
+                }
+                OutlinedButton(
+                    enabled = !busy && coins >= 30 && shields < 3,
+                    onClick = buyShield,
+                    shape = pixelShape,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(if (shields < 3) "+1 shield · 30 arcade" else "Shields are already full")
+                }
                 Text(allowance, color = ArcadePalette.parchment, fontSize = 12.sp)
                 if (tiers != null && tiers.length() > 0) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        for (i in 0 until tiers.length()) {
-                            val tier = tiers.optJSONObject(i) ?: continue
-                            val cleared = tier.optInt("cleared")
-                            val total = tier.optInt("total", 8).coerceAtLeast(1)
-                            Surface(
-                                color = if (cleared >= total) ArcadePalette.gold else ArcadePalette.ink,
-                                shape = pixelShape,
-                                modifier = Modifier.semantics { contentDescription = "Camp tier ${tier.optInt("tier")}: $cleared of $total cleared" }
-                            ) {
-                                Text(
-                                    "T${tier.optInt("tier")} $cleared/$total",
-                                    color = if (cleared >= total) ArcadePalette.ink else ArcadePalette.parchment,
-                                    fontSize = 11.sp,
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
-                                )
+                    // Eight tiers in one Row overflowed the dialog, so the badges wrap into rows of
+                    // four with the leftover slots padded to keep the grid aligned.
+                    val badges = (0 until tiers.length()).mapNotNull { tiers.optJSONObject(it) }
+                    for (chunk in badges.chunked(4)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                            for (tier in chunk) {
+                                val cleared = tier.optInt("cleared")
+                                val total = tier.optInt("total", 8).coerceAtLeast(1)
+                                Surface(
+                                    color = if (cleared >= total) ArcadePalette.gold else ArcadePalette.ink,
+                                    shape = pixelShape,
+                                    modifier = Modifier.weight(1f).semantics { contentDescription = "Camp tier ${tier.optInt("tier")}: $cleared of $total cleared" }
+                                ) {
+                                    Text(
+                                        "T${tier.optInt("tier")} $cleared/$total",
+                                        color = if (cleared >= total) ArcadePalette.ink else ArcadePalette.parchment,
+                                        fontSize = 11.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
+                                    )
+                                }
                             }
+                            repeat(4 - chunk.size) { Spacer(Modifier.weight(1f)) }
                         }
                     }
                 }

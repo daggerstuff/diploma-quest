@@ -10,7 +10,9 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -42,6 +44,11 @@ private val hrInk = ArcadePalette.ink
 private val hrPanel = ArcadePalette.panel
 private val hrMint = ArcadePalette.mint
 private val hrParchment = ArcadePalette.parchment
+
+// A short window scrolls this screen instead of starving the reel board: below this height the
+// board gets a fixed size, so the cells stay readable while the bet row stays reachable.
+private val hrCompactHeight = 420.dp
+private val hrCompactBoardHeight = 168.dp
 
 // Atlas order: 4 columns by 4 rows, matching high_roller_symbols.webp.
 private val hrSymbolIndex =
@@ -94,9 +101,13 @@ fun HighRollerScreen(
             last != null -> "NO WIN THIS TIME"
             else -> "MATCH 3+ FROM THE LEFT ON ANY OF 20 LINES"
         }
-    Box(Modifier.fillMaxSize().background(hrInk)) {
+    // Decoded once for the whole screen: the symbol cells used to decode the atlas each.
+    val atlas = ImageBitmap.imageResource(R.drawable.high_roller_symbols)
+    BoxWithConstraints(Modifier.fillMaxSize().background(hrInk)) {
+        val compact = maxHeight < hrCompactHeight
         Column(
-            Modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = 8.dp),
+            (if (compact) Modifier.fillMaxWidth().verticalScroll(rememberScrollState()) else Modifier.fillMaxSize())
+                .padding(horizontal = 10.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -128,73 +139,20 @@ fun HighRollerScreen(
                     fontSize = 9.sp
                 )
             }
-            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-                val gap = 6.dp
-                // Border (4dp each side) plus the 8dp inner padding is chrome the cells cannot use.
-                val chrome = 24.dp
-                val cell =
-                    minOf(
-                        (maxWidth - chrome - gap * 4) / 5,
-                        (maxHeight - chrome - gap * 2) / 3
-                    ).coerceAtLeast(6.dp)
-                Box(
-                    Modifier
-                        .fillMaxSize()
-                        .border(4.dp, ArcadePalette.brass, hrShape)
-                        .background(hrPanel)
-                        .padding(8.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Box(Modifier.width(cell * 5 + gap * 4).height(cell * 3 + gap * 2)) {
-                        Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(gap)) {
-                            for (reel in 0 until 5) {
-                                val settled = !vm.working && reel < reveal
-                                val column = reels.optJSONArray(reel)
-                                val resultSymbols =
-                                    (0 until 3).map {
-                                        column?.optString(it)?.takeIf { name -> name.isNotEmpty() && name != "null" }
-                                            ?: "diamond"
-                                    }
-                                val previewBase =
-                                    List(3) { row -> hrSymbolIndex[(reel * 3 + row) % hrSymbolIndex.size] }
-                                val symbols = if (settled) resultSymbols else previewBase + previewBase
-                                Column(
-                                    Modifier
-                                        .width(cell)
-                                        .fillMaxHeight()
-                                        .clip(hrCellShape)
-                                ) {
-                                    Column(
-                                        Modifier
-                                            .wrapContentHeight(unbounded = true, align = Alignment.Top)
-                                            .then(if (settled) Modifier else Modifier.clearAndSetSemantics { })
-                                            .graphicsLayer {
-                                                translationY = if (settled) 0f else -roll * ((cell + gap) * 3).toPx()
-                                            },
-                                        verticalArrangement = Arrangement.spacedBy(gap)
-                                    ) {
-                                        symbols.forEachIndexed { row, symbol ->
-                                            val win = settled && reveal >= 5 && cellIsWin(wins, reel, row)
-                                            Box(
-                                                Modifier
-                                                    .fillMaxWidth()
-                                                    .aspectRatio(1f)
-                                                    .border(3.dp, if (win) hrGold else hrPlum, hrCellShape)
-                                                    .background(hrInk)
-                                                    .clearAndSetSemantics { contentDescription = "$symbol, reel ${reel + 1}, row ${row + 1}" },
-                                                contentAlignment = Alignment.Center
-                                            ) {
-                                                HighRollerSymbol(symbol)
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                        if (!vm.working && reveal >= 5) PaylineOverlay(wins, Modifier.matchParentSize())
+            HighRollerBoard(
+                reels = reels,
+                wins = wins,
+                working = vm.working,
+                reveal = reveal,
+                roll = roll,
+                atlas = atlas,
+                modifier =
+                    if (compact) {
+                        Modifier.fillMaxWidth().height(hrCompactBoardHeight)
+                    } else {
+                        Modifier.weight(1f).fillMaxWidth()
                     }
-                }
-            }
+            )
             Surface(
                 color = hrPanel,
                 shape = hrShape,
@@ -348,13 +306,17 @@ private fun PaylineOverlay(
 }
 
 @Composable
-private fun HighRollerSymbol(name: String) {
-    val atlas = ImageBitmap.imageResource(R.drawable.high_roller_symbols)
+private fun HighRollerSymbol(
+    name: String,
+    atlas: ImageBitmap
+) {
     val index = hrSymbolIndex.indexOf(name).coerceAtLeast(0)
-    Canvas(Modifier.fillMaxSize().padding(5.dp)) {
+    Canvas(Modifier.fillMaxSize()) {
         val cellW = atlas.width / 4
         val cellH = atlas.height / 4
-        val side = minOf(size.width, size.height)
+        // A ratio inset replaces the fixed 5 dp padding: at the smallest cells the padding took
+        // the whole canvas and the symbol drew nothing.
+        val side = minOf(size.width, size.height) * .82f
         drawImage(
             atlas,
             srcOffset = IntOffset((index % 4) * cellW, (index / 4) * cellH),
@@ -363,5 +325,86 @@ private fun HighRollerSymbol(name: String) {
             dstSize = IntSize(side.toInt(), side.toInt()),
             filterQuality = FilterQuality.Medium
         )
+    }
+}
+
+@Composable
+private fun HighRollerBoard(
+    reels: JSONArray,
+    wins: JSONArray,
+    working: Boolean,
+    reveal: Int,
+    roll: Float,
+    atlas: ImageBitmap,
+    modifier: Modifier
+) {
+    BoxWithConstraints(modifier) {
+        val gap = 6.dp
+        // Border (4dp each side) plus the 8dp inner padding is chrome the cells cannot use.
+        val chrome = 24.dp
+        val cell =
+            // A tiny cell has no room for its 3 dp border plus the art inset, so the reels read
+            // as blank squares; keep a floor that still shows the symbol.
+            minOf(
+                (maxWidth - chrome - gap * 4) / 5,
+                (maxHeight - chrome - gap * 2) / 3
+            ).coerceAtLeast(12.dp)
+        Box(
+            Modifier
+                .fillMaxSize()
+                .border(4.dp, ArcadePalette.brass, hrShape)
+                .background(hrPanel)
+                .padding(8.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Box(Modifier.width(cell * 5 + gap * 4).height(cell * 3 + gap * 2)) {
+                Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(gap)) {
+                    for (reel in 0 until 5) {
+                        val settled = !working && reel < reveal
+                        val column = reels.optJSONArray(reel)
+                        val resultSymbols =
+                            (0 until 3).map {
+                                column?.optString(it)?.takeIf { name -> name.isNotEmpty() && name != "null" }
+                                    ?: "diamond"
+                            }
+                        val previewBase =
+                            List(3) { row -> hrSymbolIndex[(reel * 3 + row) % hrSymbolIndex.size] }
+                        val symbols = if (settled) resultSymbols else previewBase + previewBase
+                        Column(
+                            Modifier
+                                .width(cell)
+                                .fillMaxHeight()
+                                .clip(hrCellShape)
+                        ) {
+                            Column(
+                                Modifier
+                                    .wrapContentHeight(unbounded = true, align = Alignment.Top)
+                                    .then(if (settled) Modifier else Modifier.clearAndSetSemantics { })
+                                    .graphicsLayer {
+                                        translationY = if (settled) 0f else -roll * ((cell + gap) * 3).toPx()
+                                    },
+                                verticalArrangement = Arrangement.spacedBy(gap)
+                            ) {
+                                symbols.forEachIndexed { row, symbol ->
+                                    val win = settled && reveal >= 5 && cellIsWin(wins, reel, row)
+                                    Box(
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .aspectRatio(1f)
+                                            .border(3.dp, if (win) hrGold else hrPlum, hrCellShape)
+                                            .background(hrInk)
+                                            .clearAndSetSemantics { contentDescription = "$symbol, reel ${reel + 1}, row ${row + 1}" },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        HighRollerSymbol(symbol, atlas)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                if (!working && reveal >= 5) PaylineOverlay(wins, Modifier.matchParentSize())
+            }
+        }
     }
 }
