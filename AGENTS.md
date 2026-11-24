@@ -82,6 +82,7 @@ Refs = files containing the symbol (no LSP configured for this repo).
 # backend + web
 cd server && npm start          # http://127.0.0.1:3000, data/quest.sqlite
 cd server && npm run dev        # node --watch
+cd server && npm run dev:env    # same, with the encrypted repo .env injected
 cd server && npm test           # node --test tests/*.test.mjs
 cd server && CHROME_PATH=... node tests/birthday.browser.mjs
 
@@ -99,6 +100,7 @@ cd ios && python3 create_project.py && open DiplomaQuest.xcodeproj
 ```
 
 ## NOTES
+- Secrets: the repo `.env` is dotenvx-encrypted in place (`.env.keys` is `0600` and git-ignored, never committed), so `node --env-file=.env` loads ciphertext — use `dotenvx run --` or `npm --prefix server run dev:env`. Production keeps its plaintext `docker compose --env-file`. Details and the per-host setup: `docs/DOTENVX.md`.
 - Node 24 is required; production and CI use the latest stable patch in the 24 series.
 - CI: backend integration (`node --check` + `npm test`), web UI integrity, browser regression, Android debug + emulator smoke, signed release, VPS deploy/health/maintenance, plus `native-lint.yml` (ktlint + SwiftLint + world-map parity). iOS compile/test gate is Codemagic (`codemagic.yaml`, `ios-simulator` workflow, mac_mini_m2), triggered manually (automatic builds are disabled for this app); GitHub-hosted macOS does not run on this account. Only root `.github/workflows` runs; the nested `android/.github` stub was removed (2026-11-17).
 - VPS deploy runs on the self-hosted `diploma-quest-deploy` runner; `dq-deploy` requires `production` environment approval. Domain: `quest.pixelthis.app`.
