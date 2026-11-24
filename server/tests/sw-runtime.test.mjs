@@ -233,3 +233,32 @@ test('a failed same-name install keeps the shell the running worker serves',asyn
   const answered=await restarted.dispatch('fetch',{request:{url:`${ORIGIN}/app.js`,method:'GET',mode:'no-cors'}});
   assert.equal(await (await answered[0]).text(),'app-v1','the running release still boots offline');
 });
+
+test('art and fonts follow a release instead of sticking to the first copy',async()=>{
+  const installed=boot({store:new Map(),fetchImpl:online('art-v1')});
+  await installed.dispatch('install',{});
+  const store=installed.maps.get(installed.release);
+  for(const url of [`${ORIGIN}/art/ellie.png`,`${ORIGIN}/fonts/inter.woff2`]){
+    const answered=await installed.dispatch('fetch',{request:{url,method:'GET',mode:'cors'}});
+    assert.equal(await (await answered[0]).text(),'art-v1',`${url} loads from the network`);
+  }
+  assert.ok(store.has('/art/ellie.png'),'the visit kept the art for the offline launch');
+
+  const next=boot({store,fetchImpl:online('art-v2')});
+  const answered=await next.dispatch('fetch',{request:{url:`${ORIGIN}/art/ellie.png`,method:'GET',mode:'cors'}});
+  assert.equal(await (await answered[0]).text(),'art-v2','the new release is not masked by the cached copy');
+
+  const restarted=boot({store:next.maps.get(next.release),fetchImpl:offline});
+  const offlineAnswered=await restarted.dispatch('fetch',{request:{url:`${ORIGIN}/art/ellie.png`,method:'GET',mode:'cors'}});
+  assert.equal(await (await offlineAnswered[0]).text(),'art-v2','the refreshed art is what survives offline');
+});
+
+test('a refused cache still lets art load from the network',async()=>{
+  const answered=await boot({store:new Map(),fetchImpl:online('pixels'),refuseStorage:true}).dispatch('fetch',{
+    request:{url:`${ORIGIN}/art/ellie.png`,method:'GET',mode:'cors'}
+  });
+  assert.equal(answered.length,1,'the worker answered the art request itself');
+  const response=await answered[0];
+  assert.equal(response.ok,true,'art is served straight from the network');
+  assert.equal(await response.text(),'pixels');
+});

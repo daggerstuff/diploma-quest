@@ -24,7 +24,10 @@ const ASSETS=[
   '/icon-512.png'
 ];
 const MUTABLE=new Set([...SHELL,...ASSETS]);
-const CACHEABLE=/^\/(?:fonts|art)\/|\.(?:js|css|png|webp|svg|woff2|webmanifest|json)$/;
+const CACHEABLE=/\.(?:js|css|png|webp|svg|woff2|webmanifest|json)$/;
+// Art and fonts change between releases under stable urls, so they never take the
+// cache-first path that would keep answering with the copy of an older release.
+const REFRESH=/^\/(?:fonts|art)\//;
 
 // A cache key arrives as a path in the tests and as a Request object in a browser.
 const nameOf=key=>{const url=new URL(typeof key==='string'?key:key.url,location.origin);return `${url.pathname}${url.search}`};
@@ -69,7 +72,8 @@ async function keep(request,response){
   try{await (await caches.open(CACHE)).put(request,response)}catch{}
 }
 
-// Shell files ship under fixed URLs, so cache-first would keep serving the previous release.
+// Shell files, art and fonts ship under fixed URLs, so cache-first would keep serving the
+// previous release; these refresh from the network and stay cached for the offline launch.
 async function fresh(request){
   let response=null;
   try{response=await fetch(request)}catch{}
@@ -85,7 +89,7 @@ self.addEventListener('fetch',event=>{
   const url=new URL(request.url);
   if(url.origin!==location.origin)return;
   if(url.pathname.startsWith('/api/')||url.pathname.startsWith('/apk/'))return;
-  if(request.mode==='navigate'||MUTABLE.has(url.pathname)){
+  if(request.mode==='navigate'||MUTABLE.has(url.pathname)||REFRESH.test(url.pathname)){
     event.respondWith(fresh(request));
     return;
   }
