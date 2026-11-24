@@ -9,6 +9,7 @@ class QuestNotesTest {
         assertEquals("Quests", notificationTab("quests"))
         assertEquals("Records", notificationTab("import"))
         assertEquals("Rewards", notificationTab("shop"))
+        assertEquals("Master", notificationTab("claims"))
         assertEquals("Master", notificationTab("master"))
         assertEquals("Home", notificationTab("dashboard"))
         assertEquals("Home", notificationTab("profile"))

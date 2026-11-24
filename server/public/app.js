@@ -90,7 +90,7 @@ async function refresh(keepDraft=false){
     if(restored){
       model={authenticated:true,offline:true,user,player:null,onboardingComplete:true,birthday:{eligible:false,hints:[]},notifications:{items:[],unread:0}};
       notifications.mount();
-      render();
+      if(!keepDraft)render();
       return;
     }
     throw e;

@@ -35,7 +35,11 @@ async function fresh(request){
     if(response.ok)await cache.put(request,response.clone()).catch(()=>{});
     return response;
   }catch{
-    return (await cache.match(request))||Response.error();
+    const cached=await cache.match(request);
+    if(cached)return cached;
+    // Install caches the canonical shell url, so an offline navigation to the bare root falls back to it.
+    if(request.mode==='navigate')return (await cache.match(APP_SHELL))||Response.error();
+    return Response.error();
   }
 }
 

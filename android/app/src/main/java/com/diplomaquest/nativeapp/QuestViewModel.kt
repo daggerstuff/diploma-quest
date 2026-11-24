@@ -1163,7 +1163,7 @@ internal fun notificationTab(action: String): String? =
         "quests" -> "Quests"
         "import" -> "Records"
         "shop" -> "Rewards"
-        "claims" -> "Rewards"
+        "claims" -> "Master"
         "master" -> "Master"
         "dashboard" -> "Home"
         "profile" -> "Home"

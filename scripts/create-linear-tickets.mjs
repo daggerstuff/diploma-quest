@@ -119,7 +119,7 @@ async function main() {
   } while (after);
   const workflow = await gql(token, 'query($id:ID!){team(id:$id){states(first:100){nodes{id name}}}}', {id: found.id});
   const stateIds = new Map(workflow.team.states.nodes.map(state => [state.name.toLowerCase(), state.id]));
-  const unresolved = [...new Set(tickets.map(ticket => ticket.state))].filter(
+  const unresolved = [...new Set(tickets.filter(ticket => !taken.has(ticket.title)).map(ticket => ticket.state))].filter(
     name => !stateIds.has(name.toLowerCase())
   );
   if (unresolved.length) throw new Error(`No Linear workflow state named ${unresolved.join(', ')}`);

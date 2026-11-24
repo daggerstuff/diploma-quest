@@ -80,3 +80,17 @@ test('a release replaces pinned shell files without a new worker',async()=>{
   const offlineAnswered=await later.dispatch('fetch',{request:{url:`${ORIGIN}/app.js`,method:'GET',mode:'no-cors'}});
   assert.equal(await (await offlineAnswered[0]).text(),'app-v2','the refreshed copy is what survives offline');
 });
+
+test('an offline navigation to the bare root opens the install cache',async()=>{
+  const store=new Map();
+  await boot({store,fetchImpl:online('shell-v1')}).dispatch('install',{});
+  assert.ok(store.has('/?web=1'),'install cached the canonical shell url');
+  assert.ok(!store.has('/'),'the bare root was never fetched');
+
+  const restarted=boot({store,fetchImpl:offline});
+  const answered=await restarted.dispatch('fetch',{request:{url:`${ORIGIN}/`,method:'GET',mode:'navigate'}});
+  assert.equal(answered.length,1,'the worker answered the navigation itself');
+  const response=await answered[0];
+  assert.equal(response.ok,true,'the fallback is a real response, not Response.error()');
+  assert.equal(await response.text(),'shell-v1','the install cache opens the app at the bare root');
+});
