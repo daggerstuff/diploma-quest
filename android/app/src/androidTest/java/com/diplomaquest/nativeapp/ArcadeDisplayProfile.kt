@@ -9,6 +9,7 @@ import org.junit.Assert.assertTrue
 internal fun withArcadeDisplay(
     narrow: Boolean = false,
     landscape: Boolean = false,
+    short: Boolean = false,
     journey: () -> Unit
 ) {
     val instrumentation = InstrumentationRegistry.getInstrumentation()
@@ -27,6 +28,11 @@ internal fun withArcadeDisplay(
             ?.groupValues
             ?.get(1)
             ?.toInt()
+    val previousSize =
+        Regex("Override size: (\\d+x\\d+)")
+            .find(shell("wm size"))
+            ?.groupValues
+            ?.get(1)
     try {
         assertTrue(
             "Device must support the requested rotation",
@@ -39,8 +45,12 @@ internal fun withArcadeDisplay(
             val width = minOf(dimensions.groupValues[1].toInt(), dimensions.groupValues[2].toInt())
             shell("wm density ${width / 2}")
         }
+        // A short window is a thin display in its natural orientation, which is the height once
+        // it is rotated: the arcade's stacked layout folds the deck under the art there.
+        if (short) shell("wm size 480x1600")
         journey()
     } finally {
+        shell("wm size ${previousSize ?: "reset"}")
         shell("wm density ${previousDensity ?: "reset"}")
         assertTrue(
             "Device rotation must be restored",

@@ -39,10 +39,16 @@ class CasinoJourneyTest {
             play(true, landscape = true)
         }
 
+    @Test fun calmRevealKeepsTheOutcomeVisibleInAShortStackedWindow() =
+        withArcadeDisplay(short = true, landscape = true) {
+            play(true, landscape = true, compactDeck = true)
+        }
+
     private fun play(
         calm: Boolean,
         expectedWidth: Int? = null,
-        landscape: Boolean = false
+        landscape: Boolean = false,
+        compactDeck: Boolean = false
     ) {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val prefs = context.getSharedPreferences("dq_config", 0)
@@ -264,6 +270,11 @@ class CasinoJourneyTest {
                 ui.mainClock.autoAdvance = true
             }
             waitText("Authoritative turn $turn")
+            if (compactDeck) {
+                // A short stacked window ends the page at the deck, so the finished spin's banner
+                // is off the visible band until something brings it in.
+                ui.onNodeWithText("Authoritative turn $turn").assertIsDisplayed()
+            }
             if (calm && turn == 1) {
                 val bitmap = captureArcadeScreen()
                 java.io
@@ -329,7 +340,30 @@ class CasinoJourneyTest {
             ui.onNodeWithText("Enter the arcade").performClick()
             waitText("Let's play")
             ui.onNodeWithText("Let's play").performClick()
-            waitText("THE FORTUNE MACHINE")
+            if (compactDeck) {
+                // The short stacked layout drops the heading and folds the deck into a strip, so
+                // the assertions below only prove anything when that strip is what is on screen.
+                waitText("SPIN!")
+                ui.onNodeWithText("THE FORTUNE MACHINE").assertDoesNotExist()
+                val reels = ui.onNode(hasContentDescription("Reel 1", substring = true))
+                reels.performScrollTo()
+                val before = reels.fetchSemanticsNode().boundsInRoot.top
+                reels.performTouchInput { swipeDown() }
+                ui.waitForIdle()
+                val down = reels.fetchSemanticsNode().boundsInRoot.top
+                val scrolled =
+                    if (down != before) {
+                        down > before
+                    } else {
+                        reels.performTouchInput { swipeUp() }
+                        ui.waitForIdle()
+                        reels.fetchSemanticsNode().boundsInRoot.top < down
+                    }
+                assertTrue("A drag that starts on the reels has to scroll the page", scrolled)
+                assertEquals("A drag that starts on the reels must not spin", 0, rolls)
+            } else {
+                waitText("THE FORTUNE MACHINE")
+            }
             spin(1)
             ui.onNodeWithContentDescription("Reel 1: coin pouch").assertExists()
             waitText("26 COINS  ·  1/3 SHIELDS")

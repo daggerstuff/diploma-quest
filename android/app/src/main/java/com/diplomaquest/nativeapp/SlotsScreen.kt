@@ -20,6 +20,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -203,6 +204,10 @@ private val compactArtHeight = 96.dp
                         val playScroll = rememberScrollState()
                         val scope = rememberCoroutineScope()
                         val outcomeRequester = remember { BringIntoViewRequester() }
+                        // The calm reveal places the banner itself in view, so it needs where the
+                        // banner and the visible part of the page are, both in window pixels.
+                        var outcomeBounds by remember { mutableStateOf<Rect?>(null) }
+                        var playportBounds by remember { mutableStateOf<Rect?>(null) }
                         // Two identical spins decode to structurally equal turns, and Compose's
                         // structural equality keeps the object it already holds, so a scroll keyed
                         // on the turn skipped the second banner. The spin receipt is a fresh object
@@ -217,10 +222,31 @@ private val compactArtHeight = 96.dp
                                 // The bar is pinned below this column, so the outcome can land
                                 // under the art; bring it back the way the spin already does.
                                 // Calm motion asks for no movement, so the reveal jumps to the
-                                // banner instead of sliding past the reels to reach it.
+                                // banner instead of sliding past the reels to reach it. The end
+                                // of the page is the deck, not the outcome: on a short stacked
+                                // window the banner sits above the deck, so a jump to the end
+                                // left it off screen and the player never saw the spin's pay.
+                                // The banner's own bounds and the visible page decide the offset.
                                 if (reduceMotion) {
-                                    withFrameNanos {}
-                                    playScroll.scrollTo(playScroll.maxValue)
+                                    var frames = 0
+                                    while (outcomeBounds == null && frames < 3) {
+                                        withFrameNanos {}
+                                        frames++
+                                    }
+                                    val banner = outcomeBounds
+                                    val playport = playportBounds
+                                    if (banner != null && playport != null) {
+                                        val delta =
+                                            revealDelta(banner.top, banner.bottom, playport.top, playport.bottom)
+                                        if (delta != 0f) {
+                                            // One more frame lets the freshly composed banner
+                                            // settle where it will be measured.
+                                            withFrameNanos {}
+                                            playScroll.scrollTo(
+                                                revealScrollTarget(playScroll.value, delta, playScroll.maxValue)
+                                            )
+                                        }
+                                    }
                                 } else {
                                     outcomeRequester.bringIntoView()
                                 }
@@ -230,6 +256,10 @@ private val compactArtHeight = 96.dp
                             Modifier
                                 .weight(1f)
                                 .fillMaxWidth()
+                                .onGloballyPositioned { position ->
+                                    val bounds = position.boundsInWindow()
+                                    if (bounds != playportBounds) playportBounds = bounds
+                                }
                                 .then(if (crowded) Modifier.verticalScroll(playScroll) else Modifier),
                             verticalArrangement = Arrangement.spacedBy(if (crowded) gap else 0.dp)
                         ) {
@@ -243,7 +273,8 @@ private val compactArtHeight = 96.dp
                                 scroll,
                                 Modifier.fillMaxWidth().then(if (crowded) Modifier else Modifier.height(sceneHeight)),
                                 compact = crowded,
-                                outcomeRequester = outcomeRequester
+                                outcomeRequester = outcomeRequester,
+                                outcomeBounds = { bounds -> if (bounds != outcomeBounds) outcomeBounds = bounds }
                             )
                             if (crowded) {
                                 FortuneDeck(game, reduceMotion || !foreground, Modifier.fillMaxWidth().height(compactArtHeight), compact = true)
@@ -382,6 +413,28 @@ private val compactArtHeight = 96.dp
     }
 }
 
+// The calm reveal places the finished spin's banner in view in one step, so the offset it needs
+// is the banner's own shortfall against the visible part of the page: negative when the banner
+// sits above the viewport, positive when it sits below, and zero when it is already there. A
+// banner taller than the viewport aligns to the top, which is where its label is. Bounds and the
+// returned offset are both pixels.
+internal fun revealDelta(
+    bannerTop: Float,
+    bannerBottom: Float,
+    viewportTop: Float,
+    viewportBottom: Float
+): Float =
+    when {
+        bannerTop < viewportTop -> bannerTop - viewportTop
+        bannerBottom > viewportBottom -> bannerBottom - viewportBottom
+        else -> 0f
+    }
+
+// The reveal's offset is measured in the pixels the page scrolls in, but a banner near either end
+// of the page can ask for more travel than the page has, so the target stays inside the page.
+internal fun revealScrollTarget(value: Int, delta: Float, maxValue: Int): Int =
+    (value + delta.toInt()).coerceIn(0, maxValue)
+
 @Composable
 private fun ArcadeScenePane(
     game: ArcadePresentation,
@@ -393,7 +446,8 @@ private fun ArcadeScenePane(
     scroll: ScrollState,
     modifier: Modifier,
     compact: Boolean = false,
-    outcomeRequester: BringIntoViewRequester? = null
+    outcomeRequester: BringIntoViewRequester? = null,
+    outcomeBounds: ((Rect) -> Unit)? = null
 ) {
     var stageVisible by remember { mutableStateOf(true) }
     // A crowded window keeps one scroll, the caller's: only the art has a fixed 96.dp floor and
@@ -421,6 +475,7 @@ private fun ArcadeScenePane(
                             Modifier
                                 .fillMaxWidth()
                                 .then(if (outcomeRequester == null) Modifier else Modifier.bringIntoViewRequester(outcomeRequester))
+                                .then(if (outcomeBounds == null) Modifier else Modifier.onGloballyPositioned { outcomeBounds(it.boundsInWindow()) })
                         )
                     }
                 }
@@ -756,14 +811,24 @@ private fun FortuneDeck(
                 Modifier
                     .fillMaxWidth()
                     .height(reelHeight)
-                    .pointerInput(game, calm) {
-                        var total = 0f
-                        detectVerticalDragGestures(
-                            onDragStart = { total = 0f },
-                            onDragEnd = { if (total < -40f) game.spin() },
-                            onDragCancel = { total = 0f }
-                        ) { _, dy -> total += dy }
-                    },
+                    // A compact deck sits inside the page scroll, and this drag covered its whole
+                    // padded interior, so a swipe that began on the reels spun the machine
+                    // instead of scrolling the page. The lever and the pinned spin bar are a
+                    // compact deck's spin affordances; the swipe belongs to the page there.
+                    .then(
+                        if (compact) {
+                            Modifier
+                        } else {
+                            Modifier.pointerInput(game, calm) {
+                                var total = 0f
+                                detectVerticalDragGestures(
+                                    onDragStart = { total = 0f },
+                                    onDragEnd = { if (total < -40f) game.spin() },
+                                    onDragCancel = { total = 0f }
+                                ) { _, dy -> total += dy }
+                            }
+                        }
+                    ),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
