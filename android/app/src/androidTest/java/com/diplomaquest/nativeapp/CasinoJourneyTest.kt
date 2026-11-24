@@ -20,6 +20,10 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import javax.net.ssl.HttpsURLConnection
 
+// "wm size 400x800" is 229 dp on the rotated short edge at the release density of 280 dpi;
+// the profile only proves anything when the window really is that short.
+private const val SHORT_WINDOW_MAX_DP = 240
+
 @RunWith(AndroidJUnit4::class)
 class CasinoJourneyTest {
     @get:Rule val ui = createEmptyComposeRule()
@@ -317,7 +321,8 @@ class CasinoJourneyTest {
                     val configuration = it.resources.configuration
                     configured = configuration.fontScale
                     profileMatches = (expectedWidth == null || kotlin.math.abs(configuration.screenWidthDp - expectedWidth) <= 1) &&
-                        (!landscape || configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE)
+                        (!landscape || configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE) &&
+                        (!compactDeck || configuration.screenHeightDp <= SHORT_WINDOW_MAX_DP)
                 }
                 configured == (if (calm) 2f else 1f) && profileMatches
             }
