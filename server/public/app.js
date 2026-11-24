@@ -647,9 +647,9 @@ function arcade(){
   const raid=c.raid;
   const badges=(c.collection?.perTier||[]).map(t=>`<span class="dq-camp-badge ${t.cleared>=t.total?'is-cleared':''}" title="Tier ${t.tier}: ${t.cleared} of ${t.total} camps cleared">${icon('trophy')}<small>${t.cleared}/${t.total}</small></span>`).join('');
   const emptySpots='<div class="dq-dig-spots" aria-hidden="true">'+[0,1,2,3].map(()=>'<span class="dq-dig-spot">?</span>').join('')+'</div>';
-  const dugSpots=raid?'<div class="dq-dig-spots">'+raid.holes.map((h,i)=>`<button class="dq-dig-spot ${h.dug?'is-dug':''}" data-dig="${i}" ${h.dug||raid.digs>=3?'disabled':''} aria-label="Dig spot ${i+1}${h.dug?' already dug':''}">${h.dug?(h.loot==null?'Dug':'+'+h.loot):'?'}</button>`).join('')+'</div>':'';
+  const dugSpots=raid?'<div class="dq-dig-spots">'+raid.holes.map((h,i)=>`<button class="dq-dig-spot ${h.dug?'is-dug':''}" data-dig="${i}" ${h.dug||raid.digs>=3?'disabled':''} aria-label="Dig spot ${i+1}${h.dug?' already dug':''}">${h.dug?(h.loot==null?'Dug':'+'+h.loot):i===raid.scoutedHole?'Safe':'?'}</button>`).join('')+'</div>':'';
   const gamblePanel=raid&&raid.gambleAvailable?`<div class="dq-gamble"><span>Final loot: <b>${raid.bank}</b></span><button class="btn small" data-gamble="bank">Bank ${raid.bank}</button><button class="btn gold small" data-gamble="risk">Risk it for double</button></div>`:'';
-  const raidMarkup=raid?`<p class="muted small">Three digs. One spot is trapped — dig carefully.</p>${dugSpots}${gamblePanel}`:`<p class="muted small">Spin a raid symbol to open the dig map.</p>${emptySpots}`;
+  const raidMarkup=raid?`<p class="muted small">${Number.isInteger(raid.scoutedHole)?`Ellie checked spot ${raid.scoutedHole+1}: no trap. Treasure is not guaranteed.`:'Three digs. One spot is trapped.'}</p>${dugSpots}${gamblePanel}`:`<p class="muted small">Spin a raid symbol to open the dig map.</p>${emptySpots}`;
   const world=`<div class="dq-arcade-world" aria-hidden="true"><div class="dq-arcade-sky"></div><div class="dq-arcade-far"></div><div class="dq-arcade-near"></div><div class="dq-arcade-fog"></div>${Array.from({length:10},(_,i)=>`<span class="dq-firefly" style="--i:${i}"></span>`).join('')}</div>`;
   const crt='<div class="dq-crt" aria-hidden="true"></div>';
   const tabs=`<div class="dq-arcade-tabs" role="tablist" aria-label="Arcade mode"><button class="${arcadeMode==='slots'?'is-active':''}" data-arcade-mode="slots" role="tab" aria-selected="${arcadeMode==='slots'}" ${arcadeBusy||hrBusy?'disabled':''}>Ellie's Slots</button><button class="${arcadeMode==='high-roller'?'is-active':''}" data-arcade-mode="high-roller" role="tab" aria-selected="${arcadeMode==='high-roller'}" ${arcadeBusy||hrBusy?'disabled':''}>High Roller</button></div>`;
@@ -669,9 +669,10 @@ function arcade(){
           <div class="dq-reels" data-reels role="group" aria-label="Three reels — swipe up to spin">${[0,1,2].map(i=>`<div class="dq-reel" data-reel="${i}">${arcadeSymbol(arcadeLastReels[i]||'bag')}</div>`).join('')}</div>
           <div class="dq-lever" data-lever role="button" tabindex="0" aria-label="Pull the lever to spin"><span></span></div>
         </div>
-        <button class="btn primary dq-spin" data-spin ${c.spins<1||arcadeBusy||hrBusy?'disabled':''}>Spin</button>
+        <button class="btn primary dq-spin" data-spin ${c.spins<1||raid||arcadeBusy||hrBusy?'disabled':''}>${raid?'Finish raid':'Spin · 1 spin'}</button>
         <p class="dq-arcade-result dq-slot-banner" data-arcade-result aria-live="polite">${esc(arcadeLastLabel)}</p>
       </section>
+        <p class="muted small">Tay, your next trophy is at <strong>${esc(c.rivalName)}</strong>. Land hammers to clear its ${c.rivalHp} remaining HP. Finish a new practice module for 5 spins; an eligible review earns 2.</p>
       <div class="dq-arcade-side">
       <section class="dq-raid" aria-label="Raid dig map">
         <span class="eyebrow">RAID AT ${esc(c.rivalName.toUpperCase())}</span>
