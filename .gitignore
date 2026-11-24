@@ -63,3 +63,8 @@ OmO-session-*.html
 
 # Local git worktrees
 /.worktrees/
+
+# Local phone captures and intermediate image-generator output
+/IMG_1241.PNG
+/IMG_1242.PNG
+/generated-images/
