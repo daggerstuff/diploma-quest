@@ -9,6 +9,10 @@ const SOURCE=fs.readFileSync(path.resolve(import.meta.dirname,'../public/sw.js')
 const PREVIOUS='dq-shell-v2';
 const releaseOf=source=>/const CACHE='([^']+)'/.exec(source)[1];
 const ORIGIN='https://dq.test';
+// The two state-changing runtime routes, named as the bundle ships them: the static route
+// serves art as .svg/.webp and fonts as .woff2, so a fixture with an invented name would
+// assert caching for a request the server answers 404.
+const ART='/art/ellie-welcome.webp',FONT='/fonts/press-start-2p-latin.woff2';
 
 class FakeResponse{
   constructor(body,{ok=true,status=200,type='basic'}={}){this.body=body;this.ok=ok;this.status=status;this.type=type}
@@ -187,7 +191,7 @@ test('an offline navigation with no usable storage answers instead of crashing',
 
 test('a refused cache still lets a plain asset load from the network',async()=>{
   const answered=await boot({store:new Map(),fetchImpl:online('pixels'),refuseStorage:true}).dispatch('fetch',{
-    request:{url:`${ORIGIN}/art/ellie.png`,method:'GET',mode:'cors'}
+    request:{url:`${ORIGIN}${ART}`,method:'GET',mode:'cors'}
   });
   assert.equal(answered.length,1,'the worker answered the asset request itself');
   const response=await answered[0];
@@ -235,27 +239,40 @@ test('a failed same-name install keeps the shell the running worker serves',asyn
 });
 
 test('art and fonts follow a release instead of sticking to the first copy',async()=>{
+  // The cache assertions below are only worth something for urls the release really ships: the
+  // static route answers 404 for a name that is not in public/, so a made-up fixture would prove
+  // the worker caches a request that has no file behind it.
+  for(const asset of [ART,FONT]){
+    const shipped=path.resolve(import.meta.dirname,'../public',asset.slice(1));
+    assert.ok(fs.existsSync(shipped),`${asset} ships with the bundle`);
+  }
   const installed=boot({store:new Map(),fetchImpl:online('art-v1')});
   await installed.dispatch('install',{});
   const store=installed.maps.get(installed.release);
-  for(const url of [`${ORIGIN}/art/ellie.png`,`${ORIGIN}/fonts/inter.woff2`]){
+  for(const url of [`${ORIGIN}${ART}`,`${ORIGIN}${FONT}`]){
     const answered=await installed.dispatch('fetch',{request:{url,method:'GET',mode:'cors'}});
     assert.equal(await (await answered[0]).text(),'art-v1',`${url} loads from the network`);
   }
-  assert.ok(store.has('/art/ellie.png'),'the visit kept the art for the offline launch');
+  for(const asset of [ART,FONT]){
+    assert.ok(store.has(asset),`the visit kept ${asset} for the offline launch`);
+  }
 
   const next=boot({store,fetchImpl:online('art-v2')});
-  const answered=await next.dispatch('fetch',{request:{url:`${ORIGIN}/art/ellie.png`,method:'GET',mode:'cors'}});
-  assert.equal(await (await answered[0]).text(),'art-v2','the new release is not masked by the cached copy');
+  for(const asset of [ART,FONT]){
+    const answered=await next.dispatch('fetch',{request:{url:`${ORIGIN}${asset}`,method:'GET',mode:'cors'}});
+    assert.equal(await (await answered[0]).text(),'art-v2',`${asset} is not masked by the cached copy`);
+  }
 
   const restarted=boot({store:next.maps.get(next.release),fetchImpl:offline});
-  const offlineAnswered=await restarted.dispatch('fetch',{request:{url:`${ORIGIN}/art/ellie.png`,method:'GET',mode:'cors'}});
-  assert.equal(await (await offlineAnswered[0]).text(),'art-v2','the refreshed art is what survives offline');
+  for(const asset of [ART,FONT]){
+    const offlineAnswered=await restarted.dispatch('fetch',{request:{url:`${ORIGIN}${asset}`,method:'GET',mode:'cors'}});
+    assert.equal(await (await offlineAnswered[0]).text(),'art-v2',`the refreshed ${asset} is what survives offline`);
+  }
 });
 
 test('a refused cache still lets art load from the network',async()=>{
   const answered=await boot({store:new Map(),fetchImpl:online('pixels'),refuseStorage:true}).dispatch('fetch',{
-    request:{url:`${ORIGIN}/art/ellie.png`,method:'GET',mode:'cors'}
+    request:{url:`${ORIGIN}${ART}`,method:'GET',mode:'cors'}
   });
   assert.equal(answered.length,1,'the worker answered the art request itself');
   const response=await answered[0];
