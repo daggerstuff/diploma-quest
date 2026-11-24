@@ -2,6 +2,8 @@ package com.diplomaquest.nativeapp
 
 import android.os.SystemClock
 import android.provider.Settings
+import android.view.View
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -19,13 +21,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -36,7 +37,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.diplomaquest.nativeapp.ui.theme.EllieMascot
 import kotlinx.coroutines.delay
-import kotlin.math.roundToInt
+import org.json.JSONArray
 
 private val pixelShape = RoundedCornerShape(4.dp)
 
@@ -54,8 +55,8 @@ private val pixelShape = RoundedCornerShape(4.dp)
     var settings by remember { mutableStateOf(false) }
     var help by remember { mutableStateOf(!vm.slotsHowToSeen) }
     var highRollerOpen by remember { mutableStateOf(false) }
+    var shop by remember { mutableStateOf(false) }
     var foreground by remember { mutableStateOf(lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) }
-    var stageVisible by remember { mutableStateOf(true) }
     DisposableEffect(lifecycle) {
         val observer = LifecycleEventObserver { _, _ -> foreground = lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) }
         lifecycle.addObserver(observer)
@@ -66,33 +67,9 @@ private val pixelShape = RoundedCornerShape(4.dp)
     val feedback = rememberArcadeFeedback(sound, haptics, foreground)
     val game = rememberArcadePresentation(vm, feedback, reduceMotion, foreground && !settings && !help)
     val scroll = rememberScrollState()
-    var reelTop by remember { mutableFloatStateOf(0f) }
-    var reelBottom by remember { mutableFloatStateOf(0f) }
-    var viewportTop by remember { mutableFloatStateOf(0f) }
-    var viewportBottom by remember { mutableFloatStateOf(0f) }
-    LaunchedEffect(game.pendingSpin, game.phase, reelTop, reelBottom, viewportTop, viewportBottom) {
-        if (game.pendingSpin && game.phase == ArcadePhase.ROLLING) {
-            val reelHeight = reelBottom - reelTop
-            val viewportHeight = viewportBottom - viewportTop
-            val delta =
-                when {
-                    // A reel taller than the viewport cannot satisfy both edges; align its
-                    // top instead of scrolling up and down on every recomposition.
-                    reelHeight > viewportHeight -> reelTop - viewportTop
-
-                    reelTop < viewportTop -> reelTop - viewportTop
-
-                    reelBottom > viewportBottom -> reelBottom - viewportBottom
-
-                    else -> 0f
-                }
-            if (delta != 0f) scroll.scrollTo(scroll.value + delta.roundToInt())
-        }
-    }
-    LaunchedEffect(game.phase) {
-        if (game.phase == ArcadePhase.IMPACT || game.phase == ArcadePhase.COUNTER) scroll.scrollTo(0)
-    }
-    LaunchedEffect(game.raid != null) { if (game.raid != null) scroll.scrollTo(0) }
+    // Opening a raid returns the scene to its first frame; the cabinet itself never scrolls, so
+    // this is the only scroll that ever happens on the play surface.
+    LaunchedEffect(game.raid != null) { if (game.raid != null) scroll.animateScrollTo(0) }
     LaunchedEffect(foreground) { if (foreground) vm.refresh() }
     LaunchedEffect(vm.working, game.deferredSpin) {
         if (!vm.working) game.resumeDeferredSpin()
@@ -117,270 +94,119 @@ private val pixelShape = RoundedCornerShape(4.dp)
         }
     }
     val error = game.readError.ifEmpty { vm.error }
-    val density = LocalDensity.current
-    val window = LocalWindowInfo.current.containerSize
-    val compact = density.fontScale >= 1.5f || window.height < with(density) { 520.dp.roundToPx() }
-    val wide = window.width >= with(density) { 600.dp.roundToPx() }
-    // Keep the stage area reachable on short screens: cap the header against the actual window height.
-    val headerCap = with(density) { minOf(220.dp, (window.height * 0.35f).toDp()) }
     val allowance = "Jackpot allowance: ${casino.optInt("room")} / ${casino.optInt("roomCap", 60)} coins this week. Study rewards are separate."
     val refill = "${casino.optInt("spins")}/${casino.optInt("spinsCap", 50)} SPINS · ${if (nextIn > 0) "+1 in %d:%02d".format(nextIn / 60, nextIn % 60) else "Ready"}"
+    val wallet = vm.state.optJSONObject("player")
+    val arcadeCoins = wallet?.optInt("arcadeCoins") ?: 0
     Surface(color = ArcadePalette.ink, contentColor = ArcadePalette.parchment) {
         Column(Modifier.fillMaxSize()) {
-            Column(
-                Modifier
-                    .heightIn(max = headerCap)
-                    .verticalScroll(rememberScrollState())
-            ) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(onClick = onBack, modifier = Modifier.weight(1f)) { Text("Back to quests", modifier = Modifier.fillMaxWidth()) }
-                    TextButton(onClick = { help = true }) { Text("Help") }
-                    TextButton(onClick = { highRollerOpen = true }) { Text("High Roller") }
-                    IconButton(onClick = { settings = true }, modifier = Modifier.semantics { contentDescription = "Arcade settings" }) {
-                        Icon(Icons.Default.Settings, contentDescription = null, tint = ArcadePalette.gold)
-                    }
+            // The bar and the wallet strip are pinned rows: nothing above the cabinet scrolls, so
+            // the machine, the reels and the spin button always sit exactly where they started.
+            Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = onBack, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)) { Text("Back to quests", fontSize = 12.sp) }
+                Spacer(Modifier.weight(1f))
+                TextButton(onClick = { highRollerOpen = true }, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)) { Text("High Roller", fontSize = 12.sp) }
+                TextButton(onClick = { shop = true }, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)) { Text("Shop", fontSize = 12.sp) }
+                IconButton(onClick = { settings = true }, modifier = Modifier.semantics { contentDescription = "Arcade settings" }) {
+                    Icon(Icons.Default.Settings, contentDescription = null, tint = ArcadePalette.gold)
                 }
-                val wallet = vm.state.optJSONObject("player")
-                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        "${game.coins} COINS  ·  ${casino.optInt("shields")}/3 SHIELDS",
-                        color = ArcadePalette.mint,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        "${wallet?.optInt("arcadeCoins") ?: 0} ARCADE · ${wallet?.optInt("studyCoins") ?: 0} STUDY — study coins are funded; arcade coins are play money.",
-                        color = ArcadePalette.mint,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    val arcadeCoins = vm.state.optJSONObject("player")?.optInt("arcadeCoins") ?: 0
-                    OutlinedButton(enabled = !vm.working && !game.busy && arcadeCoins >= 20, onClick = { vm.buyArcade("spins") }, shape = pixelShape, modifier = Modifier.weight(1f)) { Text("+5 spins · 20 arcade") }
-                    OutlinedButton(enabled = !vm.working && !game.busy && arcadeCoins >= 30, onClick = { vm.buyArcade("shield") }, shape = pixelShape, modifier = Modifier.weight(1f)) { Text("+1 shield · 30 arcade") }
-                }
+            }
+            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "${game.coins} COINS  ·  ${casino.optInt("shields")}/3 SHIELDS",
+                    color = ArcadePalette.mint,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 13.sp,
+                    maxLines = 1,
+                    modifier = Modifier.weight(1f)
+                )
+                Text("$arcadeCoins ARCADE · ${casino.optInt("trophies")} CAMPS", color = ArcadePalette.mint, fontSize = 11.sp, maxLines = 1)
             }
             BoxWithConstraints(
                 Modifier
                     .weight(1f)
                     .fillMaxWidth()
             ) {
-                val stageHeight = (maxHeight * .42f).coerceIn(148.dp, 270.dp)
+                // One cabinet, sized from the window: scene, reels and spin bar are fixed siblings,
+                // so no part of the machine can drift, overlap or hide behind a scroll.
+                val gap = 6.dp
+                val barHeight = 68.dp
+                val sideBySide = maxWidth >= 600.dp
+                val raiding = game.raid != null
+                val deckHeight = if (raiding) 0.dp else (maxHeight * .26f).coerceIn(104.dp, 168.dp)
                 Column(
                     Modifier
-                        .widthIn(max = 720.dp)
+                        .widthIn(max = 760.dp)
                         .fillMaxSize()
                         .align(Alignment.TopCenter)
                 ) {
-                    Column(
-                        Modifier
-                            .weight(1f)
-                            .fillMaxWidth()
-                            .onGloballyPositioned {
-                                viewportTop = it.positionInWindow().y
-                                viewportBottom = viewportTop + it.size.height
-                            }.verticalScroll(scroll),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Box {
-                            val treasureOpen =
-                                when {
-                                    game.pendingDig != null && game.phase == ArcadePhase.REVEAL -> game.impact.value
-                                    game.raid?.complete == true -> 1f
-                                    else -> 0f
-                                }
-                            val frame =
-                                ArcadeSceneFrame(
-                                    game.camp,
-                                    game.phase,
-                                    game.impact.value,
-                                    game.celebration.value,
-                                    game.turn?.jackpot == true,
-                                    game.raid != null,
-                                    treasureOpen,
-                                    game.turn?.counter?.blocked == true,
-                                    game.digReceipt?.optInt("loot") == 0
-                                )
-                            ArcadeStage(
-                                frame,
-                                foreground && stageVisible && !help && !settings && !reduceMotion,
-                                Modifier.fillMaxWidth().height(stageHeight).onGloballyPositioned { coordinates ->
-                                    val bounds = coordinates.boundsInWindow()
-                                    stageVisible = bounds.bottom > 0 && bounds.top < view.height && bounds.height > 0
-                                }
+                    if (sideBySide) {
+                        Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
+                            ArcadeScenePane(
+                                game,
+                                foreground,
+                                reduceMotion,
+                                !help && !settings && !shop,
+                                !vm.working && error.isEmpty(),
+                                view,
+                                scroll,
+                                Modifier.weight(1.55f).fillMaxHeight()
                             )
-                            Surface(color = ArcadePalette.ink.copy(alpha = .88f), shape = pixelShape, modifier = Modifier.align(Alignment.TopStart).padding(12.dp)) {
-                                Text(
-                                    stageCaption(game),
-                                    color = ArcadePalette.gold,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp).semantics { liveRegion = LiveRegionMode.Polite }
-                                )
-                            }
-                        }
-                        val collection = vm.casino.optJSONObject("collection")
-                        val tiers = collection?.optJSONArray("perTier")
-                        if (tiers != null) {
-                            Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                for (i in 0 until tiers.length()) {
-                                    val tier = tiers.optJSONObject(i) ?: continue
-                                    val cleared = tier.optInt("cleared")
-                                    val total = tier.optInt("total", 8).coerceAtLeast(1)
-                                    Surface(
-                                        color = if (cleared >= total) ArcadePalette.gold else ArcadePalette.panel,
-                                        shape = pixelShape,
-                                        modifier = Modifier.semantics { contentDescription = "Camp tier ${tier.optInt("tier")}: $cleared of $total cleared" }
-                                    ) {
-                                        Text(
-                                            "T${tier.optInt("tier")} $cleared/$total",
-                                            color = if (cleared >= total) ArcadePalette.ink else ArcadePalette.parchment,
-                                            fontSize = 10.sp,
-                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                        if (game.raid == null) {
-                            CampCaption(game.camp)
-                        } else {
-                            RaidBoard(game, !vm.working && error.isEmpty(), reduceMotion)
-                        }
-                        Column(
-                            Modifier
-                                .padding(horizontal = 16.dp)
-                                .background(ArcadePalette.panel, pixelShape)
-                                .border(3.dp, ArcadePalette.gold, pixelShape)
-                                .padding(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Text("THE FORTUNE MACHINE", color = ArcadePalette.gold, fontWeight = FontWeight.Black, fontSize = 16.sp)
-                            Row(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .onGloballyPositioned {
-                                        reelTop = it.positionInWindow().y
-                                        reelBottom = reelTop + it.size.height
-                                    }.pointerInput(game, reduceMotion) {
-                                        var total = 0f
-                                        detectVerticalDragGestures(
-                                            onDragStart = { total = 0f },
-                                            onDragEnd = { if (total < -40f) game.spin() },
-                                            onDragCancel = { total = 0f }
-                                        ) { _, dy -> total += dy }
-                                    },
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                repeat(3) { index ->
-                                    ArcadeReel(
-                                        game.turn?.reels?.get(index) ?: arcadeSymbols[index],
-                                        game.pendingSpin && game.stopped <= index,
-                                        reduceMotion || !foreground,
-                                        index,
-                                        Modifier.weight(1f)
-                                    )
-                                }
-                                ArcadeLever(game)
-                            }
-                            Text(
-                                if (game.pendingSpin) {
-                                    if (reduceMotion) {
-                                        "READING YOUR TURN"
-                                    } else if (game.stopped == 0) {
-                                        "REELS ROLLING"
-                                    } else {
-                                        "LOCKING IN…"
-                                    }
+                            Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(gap)) {
+                                if (!raiding) {
+                                    FortuneDeck(game, reduceMotion || !foreground, Modifier.weight(1f).fillMaxWidth())
                                 } else {
-                                    "Made for your next chapter, Tay."
-                                },
-                                color = ArcadePalette.parchment,
-                                fontSize = 12.sp
-                            )
-                        }
-                        EllieArcadeRibbon(game, vm.birthday.optBoolean("eligible"), !reduceMotion && foreground)
-                        if (!game.busy) {
-                            game.turn?.let { turn ->
-                                Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Text(if (turn.jackpot) "MEGA JACKPOT!" else "SPIN RESULT", color = ArcadePalette.gold, fontWeight = FontWeight.Black)
-                                    SlotBanner(
-                                        turn.label,
-                                        turn.jackpot || turn.awards.coins > 0,
-                                        Modifier.semantics { liveRegion = LiveRegionMode.Polite }
-                                    )
-                                    val prizes =
-                                        buildList {
-                                            if (turn.awards.coins > 0) add("+${turn.awards.coins} coins")
-                                            if (turn.awards.spins > 0) add("+${turn.awards.spins} spins")
-                                            if (turn.awards.shields > 0) add("+${turn.awards.shields} shields")
-                                        }
-                                    if (prizes.isNotEmpty()) Text(prizes.joinToString(" · "), color = ArcadePalette.gold)
-                                    turn.attack?.let { Text(if (it.destroyed) "CAMP LEVELED!" else "${it.damage} DAMAGE!", color = ArcadePalette.gold) }
-                                    turn.counter?.let { Text(it.label, color = if (it.blocked) ArcadePalette.mint else ArcadePalette.warning) }
+                                    Spacer(Modifier.weight(1f))
                                 }
+                                ArcadeControlBar(game, vm.working, casino.optInt("spins"), error, refill, !reduceMotion && foreground, barHeight, Modifier.fillMaxWidth())
                             }
                         }
-                        game.digReceipt?.let { receipt ->
-                            Text(
-                                if (receipt.optBoolean("done")) "RAID COMPLETE · +${receipt.optInt("loot")} coins on the final dig" else "TREASURE FOUND · +${receipt.optInt("loot")} coins",
-                                color = ArcadePalette.gold,
-                                modifier = Modifier.padding(horizontal = 16.dp).semantics { liveRegion = LiveRegionMode.Polite }
-                            )
-                        }
-                        if (error.isNotEmpty()) {
-                            Column(Modifier.padding(horizontal = 16.dp)) {
-                                Text(error, color = ArcadePalette.warning)
-                                TextButton(onClick = game::sync, enabled = !vm.working) { Text("Sync arcade") }
-                            }
-                        }
-                        if (compact) Text(allowance, color = ArcadePalette.parchment, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 16.dp))
-                        Text(
-                            "${casino.optInt("trophies")} camps cleared · Your progress is safe with your quest.",
-                            color = ArcadePalette.parchment,
-                            fontSize = 12.sp,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                    } else {
+                        ArcadeScenePane(
+                            game,
+                            foreground,
+                            reduceMotion,
+                            !help && !settings && !shop,
+                            !vm.working && error.isEmpty(),
+                            view,
+                            scroll,
+                            Modifier.fillMaxWidth().height((maxHeight - deckHeight - barHeight - gap * 2).coerceAtLeast(128.dp))
                         )
-                    }
-                    Surface(
-                        color = ArcadePalette.panel,
-                        contentColor = ArcadePalette.parchment,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(
-                            Modifier.padding(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            if (compact && wide) {
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Text(refill, color = ArcadePalette.gold, fontSize = 12.sp, modifier = Modifier.weight(1f))
-                                    ArcadeSpinButton(game, vm.working, casino.optInt("spins"), error, Modifier.weight(2f))
-                                }
-                            } else {
-                                ArcadeSpinButton(game, vm.working, casino.optInt("spins"), error, Modifier.fillMaxWidth())
-                                Column(
-                                    Modifier.verticalScroll(rememberScrollState()),
-                                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    Text(refill, color = ArcadePalette.gold, fontSize = if (compact) 12.sp else 16.sp)
-                                    if (!compact) Text(allowance, color = ArcadePalette.parchment, fontSize = 12.sp)
-                                }
-                            }
+                        Spacer(Modifier.height(gap))
+                        if (!raiding) {
+                            FortuneDeck(game, reduceMotion || !foreground, Modifier.fillMaxWidth().height(deckHeight))
+                            Spacer(Modifier.height(gap))
                         }
+                        ArcadeControlBar(game, vm.working, casino.optInt("spins"), error, refill, !reduceMotion && foreground, barHeight, Modifier.fillMaxWidth())
                     }
                 }
             }
         }
+    }
+    if (shop) {
+        ArcadeShop(
+            coins = arcadeCoins,
+            spins = casino.optInt("spins"),
+            spinsCap = casino.optInt("spinsCap", 50),
+            shields = casino.optInt("shields"),
+            trophies = casino.optInt("trophies"),
+            allowance = allowance,
+            tiers = vm.casino.optJSONObject("collection")?.optJSONArray("perTier"),
+            busy = vm.working || game.busy,
+            buySpins = { vm.buyArcade("spins") },
+            buyShield = { vm.buyArcade("shield") },
+            close = { shop = false }
+        )
     }
     if (settings) {
         ArcadeSettings(
             sound,
             haptics,
             calm,
+            howTo = {
+                settings = false
+                help = true
+            },
             changeSound = {
                 sound = it
                 prefs.edit { putBoolean("sound", it) }
@@ -461,26 +287,163 @@ private val pixelShape = RoundedCornerShape(4.dp)
     }
 }
 
-@Composable private fun CampCaption(camp: ArcadeCamp) {
-    Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(camp.name, color = ArcadePalette.gold, fontWeight = FontWeight.Black, fontSize = 20.sp)
-        Text(camp.world, color = ArcadePalette.parchment, fontSize = 12.sp)
+@Composable
+private fun ArcadeScenePane(
+    game: ArcadePresentation,
+    foreground: Boolean,
+    reduceMotion: Boolean,
+    visible: Boolean,
+    boardEnabled: Boolean,
+    view: View,
+    scroll: ScrollState,
+    modifier: Modifier
+) {
+    var stageVisible by remember { mutableStateOf(true) }
+    BoxWithConstraints(modifier) {
+        val board = game.raid
+        // The stage keeps its share of the pane while a raid is open, so the chest and the dig
+        // tiles never trade places; the board fills whatever is left underneath it.
+        val stageHeight = if (board == null) maxHeight else (maxHeight * .46f).coerceIn(112.dp, 240.dp)
+        Column(Modifier.fillMaxSize().verticalScroll(scroll), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Box(Modifier.fillMaxWidth().height(stageHeight)) {
+                val treasureOpen =
+                    when {
+                        game.pendingDig != null && game.phase == ArcadePhase.REVEAL -> game.impact.value
+                        game.raid?.complete == true -> 1f
+                        else -> 0f
+                    }
+                val frame =
+                    ArcadeSceneFrame(
+                        game.camp,
+                        game.phase,
+                        game.impact.value,
+                        game.celebration.value,
+                        game.turn?.jackpot == true,
+                        game.raid != null,
+                        treasureOpen,
+                        game.turn?.counter?.blocked == true,
+                        game.digReceipt?.optInt("loot") == 0
+                    )
+                ArcadeStage(
+                    frame,
+                    foreground && stageVisible && visible && !reduceMotion,
+                    Modifier.fillMaxSize().onGloballyPositioned { coordinates ->
+                        val bounds = coordinates.boundsInWindow()
+                        stageVisible = bounds.bottom > 0 && bounds.top < view.height && bounds.height > 0
+                    }
+                )
+                if (board == null) CampHud(game.camp, Modifier.align(Alignment.TopStart).padding(8.dp))
+                StageCaptionChip(stageCaption(game), Modifier.align(Alignment.TopEnd).padding(8.dp))
+                if (!game.busy) {
+                    game.turn?.let { turn -> ArcadeResultBanner(turn, Modifier.align(Alignment.BottomCenter).padding(8.dp)) }
+                }
+            }
+            if (board != null) {
+                RaidBoard(game, boardEnabled, reduceMotion)
+            }
+            game.digReceipt?.let { receipt ->
+                Text(
+                    if (receipt.optBoolean("done")) "RAID COMPLETE · +${receipt.optInt("loot")} coins on the final dig" else "TREASURE FOUND · +${receipt.optInt("loot")} coins",
+                    color = ArcadePalette.gold,
+                    fontSize = 13.sp,
+                    modifier = Modifier.padding(horizontal = 8.dp).semantics { liveRegion = LiveRegionMode.Polite }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CampHud(
+    camp: ArcadeCamp,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier
+            .widthIn(max = 268.dp)
+            .background(ArcadePalette.ink.copy(alpha = .84f), pixelShape)
+            .border(2.dp, ArcadePalette.brass, pixelShape)
+            .padding(horizontal = 8.dp, vertical = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(3.dp)
+    ) {
+        Text(camp.name, color = ArcadePalette.gold, fontWeight = FontWeight.Black, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         LinearProgressIndicator(
             progress = { (camp.hp.toFloat() / camp.maxHp).coerceIn(0f, 1f) },
             color = ArcadePalette.mint,
             trackColor = ArcadePalette.panel,
             modifier = Modifier.fillMaxWidth().height(5.dp).semantics { stateDescription = "${camp.hp} of ${camp.maxHp} camp strength" }
         )
-        Text("${camp.hp} / ${camp.maxHp} strength · ${camp.bonus} coin camp bonus", color = ArcadePalette.parchment, fontSize = 12.sp)
+        Text(
+            "${camp.hp} / ${camp.maxHp} strength · ${camp.bonus} coin bonus · ${camp.world}",
+            color = ArcadePalette.parchment,
+            fontSize = 10.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 
-@Composable private fun ArcadeLever(game: ArcadePresentation) {
+@Composable
+private fun StageCaptionChip(
+    caption: String,
+    modifier: Modifier = Modifier
+) {
+    Surface(color = ArcadePalette.ink.copy(alpha = .88f), shape = pixelShape, modifier = modifier) {
+        Text(
+            caption,
+            color = ArcadePalette.gold,
+            fontSize = 10.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 2,
+            modifier = Modifier.widthIn(max = 150.dp).padding(horizontal = 8.dp, vertical = 4.dp).semantics { liveRegion = LiveRegionMode.Polite }
+        )
+    }
+}
+
+@Composable
+private fun ArcadeResultBanner(
+    turn: ArcadeTurn,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        color = ArcadePalette.ink.copy(alpha = .92f),
+        shape = pixelShape,
+        modifier =
+            modifier
+                .border(3.dp, if (turn.jackpot || turn.awards.coins > 0) ArcadePalette.gold else ArcadePalette.brass, pixelShape)
+                .semantics { liveRegion = LiveRegionMode.Polite }
+    ) {
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                if (turn.jackpot) "MEGA JACKPOT!" else turn.label,
+                color = ArcadePalette.gold,
+                fontWeight = FontWeight.Black,
+                fontSize = 16.sp,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+            val prizes =
+                buildList {
+                    if (turn.awards.coins > 0) add("+${turn.awards.coins} coins")
+                    if (turn.awards.spins > 0) add("+${turn.awards.spins} spins")
+                    if (turn.awards.shields > 0) add("+${turn.awards.shields} shields")
+                }
+            if (prizes.isNotEmpty()) Text(prizes.joinToString(" · "), color = ArcadePalette.gold, fontSize = 12.sp)
+            turn.attack?.let { Text(if (it.destroyed) "CAMP LEVELED!" else "${it.damage} DAMAGE!", color = ArcadePalette.gold, fontSize = 12.sp) }
+            turn.counter?.let { Text(it.label, color = if (it.blocked) ArcadePalette.mint else ArcadePalette.warning, fontSize = 12.sp) }
+        }
+    }
+}
+
+@Composable
+private fun ArcadeLever(
+    game: ArcadePresentation,
+    modifier: Modifier = Modifier
+) {
     var pulled by remember { mutableFloatStateOf(0f) }
-    Column(
-        Modifier
-            .width(38.dp)
-            .height(100.dp)
+    BoxWithConstraints(
+        modifier
+            .width(42.dp)
             .pointerInput(game.busy) {
                 var total = 0f
                 detectVerticalDragGestures(
@@ -494,12 +457,16 @@ private val pixelShape = RoundedCornerShape(4.dp)
                     total += dy
                     pulled = total.coerceIn(0f, 48f)
                 }
-            },
-        horizontalAlignment = Alignment.CenterHorizontally
+            }
     ) {
-        Text("PULL", color = ArcadePalette.gold, fontSize = 8.sp, fontWeight = FontWeight.Black)
-        Box(Modifier.width(6.dp).height((34 + pulled * .6f).dp).background(ArcadePalette.gold))
-        Box(Modifier.size(18.dp).background(ArcadePalette.plum, pixelShape))
+        // The rod grows with the deck so the lever reads as part of the cabinet at every size.
+        val rodMax = (maxHeight * .76f).coerceAtLeast(10.dp)
+        val rod = (rodMax * (.72f + pulled / 200f)).coerceAtMost(rodMax)
+        Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text("PULL", color = ArcadePalette.gold, fontSize = 8.sp, fontWeight = FontWeight.Black)
+            Box(Modifier.width(6.dp).height(rod).background(ArcadePalette.gold))
+            Box(Modifier.size(20.dp).background(ArcadePalette.plum, pixelShape))
+        }
     }
 }
 
@@ -589,10 +556,62 @@ private fun stageCaption(game: ArcadePresentation): String =
         }
     }
 
-@Composable private fun EllieArcadeRibbon(
+@Composable
+private fun FortuneDeck(
     game: ArcadePresentation,
-    birthday: Boolean,
-    motion: Boolean
+    calm: Boolean,
+    modifier: Modifier = Modifier
+) {
+    BoxWithConstraints(
+        modifier
+            .background(ArcadePalette.panel, pixelShape)
+            .border(3.dp, ArcadePalette.gold, pixelShape)
+            .padding(10.dp)
+    ) {
+        // The reels take every pixel the cabinet can spare, so the symbols stay large on a phone.
+        val reelHeight = (maxHeight - 24.dp).coerceAtLeast(52.dp)
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("THE FORTUNE MACHINE", color = ArcadePalette.gold, fontWeight = FontWeight.Black, fontSize = 13.sp, maxLines = 1)
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .height(reelHeight)
+                    .pointerInput(game, calm) {
+                        var total = 0f
+                        detectVerticalDragGestures(
+                            onDragStart = { total = 0f },
+                            onDragEnd = { if (total < -40f) game.spin() },
+                            onDragCancel = { total = 0f }
+                        ) { _, dy -> total += dy }
+                    },
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                repeat(3) { index ->
+                    ArcadeReel(
+                        game.turn?.reels?.get(index) ?: arcadeSymbols[index],
+                        game.pendingSpin && game.stopped <= index,
+                        calm,
+                        index,
+                        Modifier.weight(1f).fillMaxHeight()
+                    )
+                }
+                ArcadeLever(game, Modifier.fillMaxHeight())
+            }
+        }
+    }
+}
+
+@Composable
+private fun ArcadeControlBar(
+    game: ArcadePresentation,
+    working: Boolean,
+    spins: Int,
+    error: String,
+    refill: String,
+    motion: Boolean,
+    minHeight: Dp,
+    modifier: Modifier = Modifier
 ) {
     val mood =
         when {
@@ -607,21 +626,91 @@ private fun stageCaption(game: ArcadePresentation): String =
             game.phase == ArcadePhase.NEXT_CAMP -> "A fresh chapter, and I'm right here with you."
             game.pendingDig != null -> "Let's see what this little corner is hiding…"
             game.raid?.complete == true -> "Three digs, one happy elephant. Ready for another adventure?"
-            game.turn?.jackpot == true && birthday -> "That one's for you, birthday girl."
             game.turn?.jackpot == true -> "Tay, look at that haul!"
             game.activeRaid -> "Pick your three spots. I'll keep watch."
             else -> "Your move, Tay. Let's make a little magic."
         }
-    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        EllieMascot(mood, Modifier.size(64.dp), "Ellie cheering for Tay", motionEnabled = motion)
-        Text(line, modifier = Modifier.weight(1f).padding(start = 8.dp), color = ArcadePalette.parchment, fontSize = 14.sp)
+    Column(
+        modifier
+            .heightIn(min = minHeight)
+            .background(ArcadePalette.panel)
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 8.dp, vertical = 4.dp)
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            EllieMascot(mood, Modifier.size(46.dp), "Ellie cheering for Tay", motionEnabled = motion)
+            Column(Modifier.weight(1f).padding(horizontal = 8.dp)) {
+                if (error.isNotEmpty()) {
+                    Text(error, color = ArcadePalette.warning, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    TextButton(onClick = game::sync, enabled = !working, contentPadding = PaddingValues(0.dp)) { Text("Sync arcade", fontSize = 11.sp) }
+                } else {
+                    Text(line, color = ArcadePalette.parchment, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(refill, color = ArcadePalette.gold, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            ArcadeSpinButton(game, working, spins, error, Modifier.weight(.85f).widthIn(min = 104.dp))
+        }
     }
+}
+
+@Composable
+private fun ArcadeShop(
+    coins: Int,
+    spins: Int,
+    spinsCap: Int,
+    shields: Int,
+    trophies: Int,
+    allowance: String,
+    tiers: JSONArray?,
+    busy: Boolean,
+    buySpins: () -> Unit,
+    buyShield: () -> Unit,
+    close: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = close,
+        shape = pixelShape,
+        containerColor = ArcadePalette.panel,
+        title = { Text("THE ARCADE SHOP", color = ArcadePalette.gold) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("$coins arcade coins · $spins/$spinsCap spins · $shields/3 shields", color = ArcadePalette.mint, fontSize = 13.sp)
+                OutlinedButton(enabled = !busy && coins >= 20, onClick = buySpins, shape = pixelShape, modifier = Modifier.fillMaxWidth()) { Text("+5 spins · 20 arcade") }
+                OutlinedButton(enabled = !busy && coins >= 30, onClick = buyShield, shape = pixelShape, modifier = Modifier.fillMaxWidth()) { Text("+1 shield · 30 arcade") }
+                Text(allowance, color = ArcadePalette.parchment, fontSize = 12.sp)
+                if (tiers != null && tiers.length() > 0) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        for (i in 0 until tiers.length()) {
+                            val tier = tiers.optJSONObject(i) ?: continue
+                            val cleared = tier.optInt("cleared")
+                            val total = tier.optInt("total", 8).coerceAtLeast(1)
+                            Surface(
+                                color = if (cleared >= total) ArcadePalette.gold else ArcadePalette.ink,
+                                shape = pixelShape,
+                                modifier = Modifier.semantics { contentDescription = "Camp tier ${tier.optInt("tier")}: $cleared of $total cleared" }
+                            ) {
+                                Text(
+                                    "T${tier.optInt("tier")} $cleared/$total",
+                                    color = if (cleared >= total) ArcadePalette.ink else ArcadePalette.parchment,
+                                    fontSize = 11.sp,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+                Text("$trophies camps cleared · Study coins are funded; arcade coins are play money. Your progress is safe with your quest.", color = ArcadePalette.parchment, fontSize = 12.sp)
+            }
+        },
+        confirmButton = { TextButton(onClick = close) { Text("Back to the game") } }
+    )
 }
 
 @Composable private fun ArcadeSettings(
     sound: Boolean,
     haptics: Boolean,
     calm: Boolean,
+    howTo: () -> Unit,
     changeSound: (Boolean) -> Unit,
     changeHaptics: (Boolean) -> Unit,
     changeCalm: (Boolean) -> Unit,
@@ -640,6 +729,7 @@ private fun stageCaption(game: ArcadePresentation): String =
                 ArcadeSwitch("Calm motion", calm, changeCalm)
                 Text("Short game sounds respect silent mode, volume and Do Not Disturb. Haptics also follow your phone's touch-feedback setting.")
                 OutlinedButton(onClick = preview, enabled = sound || haptics, shape = pixelShape) { Text("Try feedback") }
+                OutlinedButton(onClick = howTo, shape = pixelShape) { Text("How to play") }
             }
         },
         confirmButton = { TextButton(onClick = close) { Text("Back to the adventure") } }
