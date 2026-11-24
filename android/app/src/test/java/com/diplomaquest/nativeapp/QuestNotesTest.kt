@@ -1,7 +1,9 @@
 package com.diplomaquest.nativeapp
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class QuestNotesTest {
@@ -45,5 +47,16 @@ class QuestNotesTest {
     @Test fun unparseableTimestampRendersNothing() {
         assertEquals("", notificationAge("", 1_700_000_000_000L))
         assertEquals("", notificationAge("not a date", 1_700_000_000_000L))
+    }
+
+    @Test fun aSlowBootstrapCannotOverwriteANewerSnapshot() {
+        assertTrue(bootstrapApplies(request = 4, current = 4, ticket = 7, applied = 3))
+        assertFalse(bootstrapApplies(request = 4, current = 4, ticket = 3, applied = 3))
+        assertFalse(bootstrapApplies(request = 4, current = 4, ticket = 2, applied = 5))
+    }
+
+    @Test fun aBootstrapFromAPreviousSessionNeverLands() {
+        assertFalse(bootstrapApplies(request = 1, current = 2, ticket = 9, applied = 0))
+        assertFalse(bootstrapApplies(request = 2, current = 3, ticket = 2, applied = 1))
     }
 }

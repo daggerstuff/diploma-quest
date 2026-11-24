@@ -110,7 +110,7 @@ async function main() {
   do {
     const page = await gql(
       token,
-      'query($id:ID!,$after:String){team(id:$id){issues(first:250, after:$after){pageInfo{hasNextPage endCursor} nodes{title}}}}',
+      'query($id:ID!,$after:String){team(id:$id){issues(first:250, after:$after, includeArchived:true){pageInfo{hasNextPage endCursor} nodes{title}}}}',
       {id: found.id, after}
     );
     const issues = page.team.issues;

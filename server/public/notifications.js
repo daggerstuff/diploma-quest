@@ -57,8 +57,12 @@ function readLastUser(){
 export function createNotificationCenter({api,onNavigate}={}){
   let summary={items:[],unread:0,clearedAt:''};
   let seen=loadSeen(),mounted=false,panelOpen=false,stream=null,poll=null,retry=null,userId='',offline=false;
-  // A reply that lands after a sign-out belongs to nobody here, so it is dropped.
-  let generation=0;
+  // Every request leaves with the session it was issued in and a ticket number of its own. A
+  // reply is applied only while its session is still the current one and only when nothing
+  // newer has already been applied, so a refresh that started before a clear cannot put the
+  // cleared notes back on screen when it lands. A reply that lands after a sign-out belongs to
+  // nobody here and is dropped for the same reason.
+  let generation=0,issued=0,applied=0;
   const root=document.createElement('div');
   root.className='dq-notes';
   root.innerHTML=`<div class="dq-note-stack" data-note-stack role="status" aria-live="polite" aria-atomic="false"></div>
@@ -68,8 +72,11 @@ export function createNotificationCenter({api,onNavigate}={}){
       <footer class="dq-note-panel-foot"><span data-note-count>All quiet</span><button type="button" class="dq-text-action" data-notes-clear>Clear all</button></footer>
     </section>`;
 
-  const token=()=>({user:userId,gen:generation});
-  const stale=t=>!t||t.gen!==generation||t.user!==userId;
+  const token=()=>({user:userId,gen:generation,seq:++issued});
+  // Same session, same person: the stream still speaks for this account.
+  const current=t=>!!t&&t.gen===generation&&t.user===userId;
+  // Also newer than what is on screen, which a stream event is not required to be.
+  const stale=t=>!current(t)||t.seq<=applied;
 
   function mount(){
     if(mounted)return;
@@ -169,18 +176,20 @@ export function createNotificationCenter({api,onNavigate}={}){
   function setSummary(next,asked=token()){
     if(!next||!Array.isArray(next.items))return;
     if(stale(asked))return;
+    applied=asked.seq;
     applySummary(next,{offline:false});
     writeCache(userId,summary);
   }
 
   function setUser(id){
     const next=id?String(id):'';
-    if(next!==userId){
-      generation++;
-      userId=next;
-      if(userId){try{localStorage.setItem(LAST_USER_KEY,userId)}catch{}}
-      else disconnect();
-    }
+    if(next===userId){resume();return}
+    // The previous account's stream has to stop before the session moves on: `resume` below
+    // would otherwise find it still live and never open one for the account that signed in.
+    disconnect();
+    generation++;
+    userId=next;
+    if(userId){try{localStorage.setItem(LAST_USER_KEY,userId)}catch{}}
     resume();
   }
 
@@ -229,8 +238,9 @@ export function createNotificationCenter({api,onNavigate}={}){
     stream=next;
     next.addEventListener('notifications',event=>{
       stopPolling();
-      if(stale(asked))return;
-      try{setSummary(JSON.parse(event.data),asked)}catch{}
+      if(!current(asked))return;
+      // A stream event is the newest thing the server has, so it gets a ticket of its own.
+      try{setSummary(JSON.parse(event.data),token())}catch{}
     });
     next.addEventListener('error',()=>{
       next.close();
@@ -291,8 +301,9 @@ export function createNotificationCenter({api,onNavigate}={}){
     const asked=token();
     api('notifications/clear',{}).then(payload=>{
       if(stale(asked))return;
+      applied=asked.seq;
       root.querySelector('[data-note-stack]')?.replaceChildren();
-      setSummary(payload,asked);
+      setSummary(payload,token());
       paintPanel();
     }).catch(()=>{});
   }

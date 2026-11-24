@@ -27,20 +27,24 @@ self.addEventListener('activate',event=>{
   event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(key=>key!==CACHE).map(key=>caches.delete(key)))).then(()=>self.clients.claim()));
 });
 
+// Storage can be refused outright (private mode, a full quota) and then open() or match()
+// reject, which must never take the page down with it: the cache is a best effort here.
+async function read(key){
+  try{return await (await caches.open(CACHE)).match(key)}catch{return null}
+}
+
+async function keep(request,response){
+  try{await (await caches.open(CACHE)).put(request,response)}catch{}
+}
+
 // Shell files ship under fixed URLs, so cache-first would keep serving the previous release.
 async function fresh(request){
-  const cache=await caches.open(CACHE);
-  try{
-    const response=await fetch(request);
-    if(response.ok)await cache.put(request,response.clone()).catch(()=>{});
-    return response;
-  }catch{
-    const cached=await cache.match(request);
-    if(cached)return cached;
-    // Install caches the canonical shell url, so an offline navigation to the bare root falls back to it.
-    if(request.mode==='navigate')return (await cache.match(APP_SHELL))||Response.error();
-    return Response.error();
-  }
+  let response=null;
+  try{response=await fetch(request)}catch{}
+  if(response){if(response.ok)await keep(request,response.clone());return response}
+  // Install caches the canonical shell url, so an offline navigation to the bare root falls back to it.
+  const fallback=request.mode==='navigate'?APP_SHELL:null;
+  return (await read(request))||(fallback?await read(fallback):null)||Response.error();
 }
 
 self.addEventListener('fetch',event=>{
@@ -54,14 +58,11 @@ self.addEventListener('fetch',event=>{
     return;
   }
   event.respondWith((async()=>{
-    const cached=await caches.match(request);
+    const cached=await read(request);
     if(cached)return cached;
     try{
       const response=await fetch(request);
-      if(response.ok&&CACHEABLE.test(url.pathname)){
-        const copy=response.clone();
-        caches.open(CACHE).then(cache=>cache.put(request,copy)).catch(()=>{});
-      }
+      if(response.ok&&CACHEABLE.test(url.pathname))void keep(request,response.clone());
       return response;
     }catch{return Response.error()}
   })());

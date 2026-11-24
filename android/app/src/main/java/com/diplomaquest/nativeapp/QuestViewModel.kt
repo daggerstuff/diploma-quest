@@ -979,6 +979,21 @@ class QuestViewModel(
         applyNotifications(payload)
     }
 
+    /**
+     * Applies a bootstrap snapshot only while the session that asked for it is still current
+     * and no newer snapshot has landed: a slow read or dismiss reply can then never overwrite a
+     * fresher one, or put back a note a later sync already dropped.
+     */
+    private fun applyBootstrap(
+        request: Long,
+        ticket: Long,
+        fresh: JSONObject
+    ) {
+        if (!bootstrapApplies(request, sessionGeneration, ticket, inboxApplied)) return
+        inboxApplied = ticket
+        state = fresh
+    }
+
     fun toggleNotifications() {
         if (notificationPanelOpen) closeNotifications() else openNotifications()
     }
@@ -1000,12 +1015,7 @@ class QuestViewModel(
             runCatching {
                 api.readNotifications(ids)
                 api.call("bootstrap")
-            }.onSuccess { fresh ->
-                if (generation == sessionGeneration) {
-                    state = fresh
-                    inboxApplied = maxOf(inboxApplied, ticket)
-                }
-            }
+            }.onSuccess { fresh -> applyBootstrap(generation, ticket, fresh) }
         }
     }
 
@@ -1017,12 +1027,7 @@ class QuestViewModel(
             runCatching {
                 api.dismissNotification(id)
                 api.call("bootstrap")
-            }.onSuccess { fresh ->
-                if (generation == sessionGeneration) {
-                    state = fresh
-                    inboxApplied = maxOf(inboxApplied, ticket)
-                }
-            }
+            }.onSuccess { fresh -> applyBootstrap(generation, ticket, fresh) }
         }
     }
 
@@ -1033,12 +1038,7 @@ class QuestViewModel(
             runCatching {
                 api.clearNotifications()
                 api.call("bootstrap")
-            }.onSuccess { fresh ->
-                if (generation == sessionGeneration) {
-                    state = fresh
-                    inboxApplied = maxOf(inboxApplied, ticket)
-                }
-            }
+            }.onSuccess { fresh -> applyBootstrap(generation, ticket, fresh) }
         }
     }
 
@@ -1051,12 +1051,7 @@ class QuestViewModel(
         val generation = sessionGeneration
         val ticket = ++inboxTicket
         viewModelScope.launch {
-            runCatching { api.call("bootstrap") }.onSuccess { fresh ->
-                if (generation == sessionGeneration) {
-                    state = fresh
-                    inboxApplied = maxOf(inboxApplied, ticket)
-                }
-            }
+            runCatching { api.call("bootstrap") }.onSuccess { fresh -> applyBootstrap(generation, ticket, fresh) }
         }
     }
 
@@ -1178,6 +1173,14 @@ internal fun notificationTab(action: String): String? =
 internal fun notificationBadgeLabel(unread: Int): String = if (unread > 9) "9+" else unread.toString()
 
 internal fun notificationBellLabel(unread: Int): String = if (unread > 0) "Quest notes, $unread unread" else "Quest notes"
+
+/** A bootstrap snapshot lands only while its own session is current and nothing newer has. */
+internal fun bootstrapApplies(
+    request: Long,
+    current: Long,
+    ticket: Long,
+    applied: Long
+): Boolean = request == current && ticket > applied
 
 /** Relative time for a note, in the words the web panel already uses. */
 internal fun notificationAge(

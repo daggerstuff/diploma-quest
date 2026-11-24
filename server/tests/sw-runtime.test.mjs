@@ -21,7 +21,7 @@ const keyOf=request=>{
   return `${url.pathname}${url.search}`;
 };
 
-function boot({store,fetchImpl}){
+function boot({store,fetchImpl,refuseStorage=false}){
   const listeners=new Map();
   const cache={
     add:async url=>{store.set(keyOf(url),await fetchImpl(url))},
@@ -29,10 +29,16 @@ function boot({store,fetchImpl}){
     match:async request=>store.get(keyOf(request))
   };
   const caches={
-    open:async name=>name===CACHE?cache:null,
+    open:async name=>{
+      if(refuseStorage)throw Error('storage refused');
+      return name===CACHE?cache:null;
+    },
     keys:async()=>[CACHE],
     delete:async()=>true,
-    match:async request=>store.get(keyOf(request))
+    match:async request=>{
+      if(refuseStorage)throw Error('storage refused');
+      return store.get(keyOf(request));
+    }
   };
   const self={addEventListener:(type,fn)=>listeners.set(type,fn),skipWaiting:async()=>{},clients:{claim:async()=>{}}};
   vm.runInContext(SOURCE,vm.createContext({self,caches,location:{origin:ORIGIN},URL,Response:FakeResponse,fetch:fetchImpl,console}));
@@ -93,4 +99,34 @@ test('an offline navigation to the bare root opens the install cache',async()=>{
   const response=await answered[0];
   assert.equal(response.ok,true,'the fallback is a real response, not Response.error()');
   assert.equal(await response.text(),'shell-v1','the install cache opens the app at the bare root');
+});
+
+test('a refused cache still lets the shell load from the network',async()=>{
+  const answered=await boot({store:new Map(),fetchImpl:online('live'),refuseStorage:true}).dispatch('fetch',{
+    request:{url:`${ORIGIN}/app.js`,method:'GET',mode:'no-cors'}
+  });
+  assert.equal(answered.length,1,'the worker answered the shell request itself');
+  const response=await answered[0];
+  assert.equal(response.ok,true,'the network response reaches the page');
+  assert.equal(await response.text(),'live');
+});
+
+test('an offline navigation with no usable storage answers instead of crashing',async()=>{
+  const answered=await boot({store:new Map(),fetchImpl:offline,refuseStorage:true}).dispatch('fetch',{
+    request:{url:`${ORIGIN}/`,method:'GET',mode:'navigate'}
+  });
+  assert.equal(answered.length,1,'the worker answered the navigation itself');
+  const response=await answered[0];
+  assert.equal(response.ok,false,'nothing is left to serve');
+  assert.equal(response.type,'error');
+});
+
+test('a refused cache still lets a plain asset load from the network',async()=>{
+  const answered=await boot({store:new Map(),fetchImpl:online('pixels'),refuseStorage:true}).dispatch('fetch',{
+    request:{url:`${ORIGIN}/art/ellie.png`,method:'GET',mode:'cors'}
+  });
+  assert.equal(answered.length,1,'the worker answered the asset request itself');
+  const response=await answered[0];
+  assert.equal(response.ok,true,'the asset is served straight from the network');
+  assert.equal(await response.text(),'pixels');
 });
