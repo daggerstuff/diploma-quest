@@ -14,6 +14,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 class QuestViewModel(
     app: Application
@@ -27,6 +31,12 @@ class QuestViewModel(
     var toast by androidx.compose.runtime.mutableStateOf("")
         private set
     private var sessionGeneration = 0L
+
+    // Quest notes: the server owns the inbox, so this client renders the rows it was handed
+    // and reports read, dismiss and clear back instead of keeping a second copy of the truth.
+    val notifications get() = state.optJSONObject("notifications") ?: EMPTY_NOTIFICATIONS
+    var notificationPanelOpen by androidx.compose.runtime.mutableStateOf(false)
+        private set
 
     // Elapsed realtime cannot be advanced by adjusting the device wall clock.
     // This is UX-level validation only: server-side attestations will be required for anti-abuse.
@@ -942,10 +952,79 @@ class QuestViewModel(
 
     fun refresh() = runOperation({ api.call("bootstrap") })
 
+    /** Pulls the inbox without touching [working], so a background sync never flashes the bar. */
+    fun syncNotifications() {
+        if (!authenticated) return
+        val generation = sessionGeneration
+        viewModelScope.launch {
+            runCatching { api.notifications() }.onSuccess { payload ->
+                if (generation == sessionGeneration) applyNotifications(payload)
+            }
+        }
+    }
+
+    fun toggleNotifications() {
+        if (notificationPanelOpen) closeNotifications() else openNotifications()
+    }
+
+    fun openNotifications() {
+        notificationPanelOpen = true
+        // Reading the panel is reading the notes, exactly as the web panel marks them on open.
+        if (notifications.optInt("unread") > 0) markNotificationsRead()
+    }
+
+    fun closeNotifications() {
+        notificationPanelOpen = false
+    }
+
+    fun markNotificationsRead(ids: List<String> = emptyList()) {
+        val generation = sessionGeneration
+        viewModelScope.launch {
+            runCatching { api.readNotifications(ids) }.onSuccess { payload ->
+                if (generation == sessionGeneration) applyNotifications(payload)
+            }
+        }
+    }
+
+    fun dismissNotification(id: String) {
+        if (id.isBlank()) return
+        val generation = sessionGeneration
+        viewModelScope.launch {
+            runCatching { api.dismissNotification(id) }.onSuccess { payload ->
+                if (generation == sessionGeneration) applyNotifications(payload)
+            }
+        }
+    }
+
+    fun clearNotifications() {
+        val generation = sessionGeneration
+        viewModelScope.launch {
+            runCatching { api.clearNotifications() }.onSuccess { payload ->
+                if (generation == sessionGeneration) applyNotifications(payload)
+            }
+        }
+    }
+
+    /** A note carries a screen name, not a client route, so the shell switches tab instead. */
+    fun openNotification(item: JSONObject) {
+        val id = item.optString("id")
+        if (id.isNotBlank() && !item.optBoolean("read")) markNotificationsRead(listOf(id))
+        closeNotifications()
+        requestedTab = notificationTab(item.optString("action"))
+    }
+
+    private fun applyNotifications(payload: JSONObject) {
+        if (!payload.has("items")) return
+        // A new instance is what makes Compose recompose; mutating in place keeps the same
+        // identity and would leave the bell showing the count from before the tap.
+        state = JSONObject(state.toString()).put("notifications", payload)
+    }
+
     // Anyone signing in, signing out, or pointing the app at another server leaves the previous
     // player's in-flight requests and companion conversation behind.
     private fun invalidateSession() {
         sessionGeneration++
+        notificationPanelOpen = false
         clearCompanion()
     }
 
@@ -1027,3 +1106,41 @@ fun JSONObject?.int(key: String): Int = this?.optInt(key) ?: 0
 fun org.json.JSONArray?.objects(): List<JSONObject> = (0 until (this?.length() ?: 0)).mapNotNull { this?.optJSONObject(it) }
 
 fun payload(vararg args: Pair<String, Any>): JSONObject = JSONObject().apply { args.forEach { (k, v) -> put(k, v) } }
+
+private val EMPTY_NOTIFICATIONS = JSONObject()
+
+/** Server `action` names map onto this client's tabs; an unknown action leaves the shell put. */
+internal fun notificationTab(action: String): String? =
+    when (action) {
+        "quests" -> "Quests"
+        "import" -> "Records"
+        "shop" -> "Rewards"
+        "master" -> "Master"
+        "dashboard" -> "Home"
+        "profile" -> "Home"
+        "map" -> "Worlds"
+        else -> null
+    }
+
+/** The bell shows a count up to nine, then the same `9+` the web badge uses. */
+internal fun notificationBadgeLabel(unread: Int): String = if (unread > 9) "9+" else unread.toString()
+
+internal fun notificationBellLabel(unread: Int): String = if (unread > 0) "Quest notes, $unread unread" else "Quest notes"
+
+/** Relative time for a note, in the words the web panel already uses. */
+internal fun notificationAge(
+    created: String,
+    now: Long = System.currentTimeMillis()
+): String {
+    val parsed = runCatching { Instant.parse(created) }.getOrNull() ?: return ""
+    val then = parsed.toEpochMilli()
+    val minutes = ((now - then) / 60_000L).coerceAtLeast(0)
+    if (minutes < 1) return "just now"
+    if (minutes < 60) return "${minutes}m ago"
+    val hours = minutes / 60
+    if (hours < 24) return "${hours}h ago"
+    val days = hours / 24
+    if (days < 7) return if (days == 1L) "yesterday" else "${days}d ago"
+    val format = DateTimeFormatter.ofPattern("MMM d", Locale.US)
+    return format.withZone(ZoneId.systemDefault()).format(Instant.ofEpochMilli(then))
+}
