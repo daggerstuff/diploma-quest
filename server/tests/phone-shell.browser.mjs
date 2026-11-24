@@ -77,7 +77,13 @@ try{
   assert.equal(await intro.locator('.avatar-choice[aria-pressed="true"]').getAttribute('data-pick-avatar'),originalAvatar);
   await intro.getByRole('button',{name:'Dragon avatar'}).click();
   await intro.getByRole('button',{name:/Continue with/}).click();
-  for(const link of await intro.locator('.ellie-tour .intro-link').all()){const rect=await link.boundingBox();assert.ok(rect.width>=44 && rect.height>=44);}
+  const walkthrough=intro.getByRole('dialog');
+  for(const name of ['Skip walkthrough','Sign out']){
+    const button=walkthrough.getByRole('button',{name,exact:true});
+    await button.waitFor({state:'visible'});
+    const rect=await button.boundingBox();
+    assert.ok(rect && rect.width>=44 && rect.height>=44,`${name} needs a 44px touch target`);
+  }
   await intro.getByRole('dialog').getByRole('button',{name:'Sign out'}).click();
   await intro.locator('input[type="password"]').waitFor();
   await login.locator('[name="username"]').fill('tailer');
