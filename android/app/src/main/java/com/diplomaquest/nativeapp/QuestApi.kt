@@ -5,6 +5,7 @@ import android.net.Uri
 import androidx.core.content.edit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
 import java.net.HttpURLConnection
@@ -91,6 +92,21 @@ class QuestApi(
         path: String,
         json: JSONObject = JSONObject()
     ): JSONObject = call(path, "POST", json)
+
+    // Quest notes travel as one payload on every surface. The server owns the copy and the
+    // read/dismiss/clear state, so these four calls are all this client needs to stay in
+    // step with a browser that cleared the same inbox a moment ago.
+    suspend fun notifications(): JSONObject = call("notifications")
+
+    suspend fun readNotifications(ids: List<String> = emptyList()): JSONObject {
+        val payload = JSONObject()
+        if (ids.isNotEmpty()) payload.put("ids", JSONArray(ids))
+        return action("notifications/read", payload)
+    }
+
+    suspend fun dismissNotification(id: String): JSONObject = action("notifications/dismiss", JSONObject().put("id", id))
+
+    suspend fun clearNotifications(): JSONObject = action("notifications/clear")
 
     /**
      * POST a companion turn and consume its Server-Sent Events. Every event is handed to
