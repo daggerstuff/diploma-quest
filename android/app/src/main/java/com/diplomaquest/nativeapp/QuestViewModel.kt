@@ -970,7 +970,10 @@ class QuestViewModel(
     }
 
     /** Applies an inbox snapshot only when no newer snapshot has already been applied. */
-    private fun applyInbox(ticket: Long, payload: JSONObject) {
+    private fun applyInbox(
+        ticket: Long,
+        payload: JSONObject
+    ) {
         if (ticket <= inboxApplied) return
         inboxApplied = ticket
         applyNotifications(payload)
