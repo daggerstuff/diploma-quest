@@ -62,7 +62,7 @@ export function createNotificationCenter({api,onNavigate}={}){
   // newer has already been applied, so a refresh that started before a clear cannot put the
   // cleared notes back on screen when it lands. A reply that lands after a sign-out belongs to
   // nobody here and is dropped for the same reason.
-  let generation=0,issued=0,applied=0;
+  let generation=0,issued=0,applied=0,offlineEpoch=0;
   const root=document.createElement('div');
   root.className='dq-notes';
   root.innerHTML=`<div class="dq-note-stack" data-note-stack role="status" aria-live="polite" aria-atomic="false"></div>
@@ -72,7 +72,7 @@ export function createNotificationCenter({api,onNavigate}={}){
       <footer class="dq-note-panel-foot"><span data-note-count>All quiet</span><button type="button" class="dq-text-action" data-notes-clear>Clear all</button></footer>
     </section>`;
 
-  const token=()=>({user:userId,gen:generation,seq:++issued});
+  const token=()=>({user:userId,gen:generation,seq:++issued,off:offlineEpoch});
   // Same session, same person: the stream still speaks for this account.
   const current=t=>!!t&&t.gen===generation&&t.user===userId;
   // Also newer than what is on screen, which a stream event is not required to be.
@@ -177,7 +177,9 @@ export function createNotificationCenter({api,onNavigate}={}){
     if(!next||!Array.isArray(next.items))return;
     if(stale(asked))return;
     applied=asked.seq;
-    applySummary(next,{offline:false});
+    // A request issued before a connectivity transition cannot speak for the connection it
+    // never saw: while the offline event is newer than the request, the panel stays offline.
+    applySummary(next,{offline:offline&&asked.off!==offlineEpoch});
     writeCache(userId,summary);
   }
 
@@ -209,6 +211,7 @@ export function createNotificationCenter({api,onNavigate}={}){
     const next=!!value;
     if(next===offline)return;
     offline=next;
+    offlineEpoch++;
     paintOffline();
     if(panelOpen)paintPanel();
     if(!offline){refresh();resume()}
@@ -292,8 +295,13 @@ export function createNotificationCenter({api,onNavigate}={}){
   function dismissOne(id){
     if(offline||!id)return;
     const asked=token();
-    api('notifications/dismiss',{id}).then(payload=>setSummary(payload,asked)).catch(()=>{});
-    root.querySelectorAll(`[data-note-id="${CSS.escape(id)}"]`).forEach(node=>node.remove());
+    // The note leaves the screen only once the server has taken the dismissal: an optimistic
+    // removal would hide a note the panel still lists, and it would come back on the next sync.
+    api('notifications/dismiss',{id}).then(payload=>{
+      if(stale(asked))return;
+      setSummary(payload,asked);
+      root.querySelectorAll(`[data-note-id="${CSS.escape(id)}"]`).forEach(node=>node.remove());
+    }).catch(()=>{});
   }
 
   function clearAll(){

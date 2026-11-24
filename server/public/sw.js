@@ -10,17 +10,25 @@ const SHELL=[
   '/usci-schedule.js',
   '/usci-verify.js',
   '/style.css',
-  '/manifest.webmanifest',
+  '/manifest.webmanifest'
+];
+// Decorative assets ship with the shell but cannot cost it an offline launch.
+const ASSETS=[
   '/favicon.png',
   '/apple-touch-icon.png',
   '/icon-192.png',
   '/icon-512.png'
 ];
-const MUTABLE=new Set(SHELL);
+const MUTABLE=new Set([...SHELL,...ASSETS]);
 const CACHEABLE=/^\/(?:fonts|art)\/|\.(?:js|css|png|webp|svg|woff2|webmanifest|json)$/;
 
+// A shell file that cannot be cached fails the install: activating without /app.js
+// would leave the next offline launch with nothing to boot from.
 self.addEventListener('install',event=>{
-  event.waitUntil(caches.open(CACHE).then(cache=>Promise.all(SHELL.map(url=>cache.add(url).catch(()=>{})))).then(()=>self.skipWaiting()));
+  event.waitUntil(caches.open(CACHE).then(cache=>Promise.all([
+    Promise.all(SHELL.map(url=>cache.add(url))),
+    Promise.all(ASSETS.map(url=>cache.add(url).catch(()=>{})))
+  ])).then(()=>self.skipWaiting()));
 });
 
 self.addEventListener('activate',event=>{
@@ -62,7 +70,7 @@ self.addEventListener('fetch',event=>{
     if(cached)return cached;
     try{
       const response=await fetch(request);
-      if(response.ok&&CACHEABLE.test(url.pathname))void keep(request,response.clone());
+      if(response.ok&&CACHEABLE.test(url.pathname))event.waitUntil(keep(request,response.clone()));
       return response;
     }catch{return Response.error()}
   })());

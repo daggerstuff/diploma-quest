@@ -110,14 +110,14 @@ async function main() {
   do {
     const page = await gql(
       token,
-      'query($id:ID!,$after:String){team(id:$id){issues(first:250, after:$after, includeArchived:true){pageInfo{hasNextPage endCursor} nodes{title}}}}',
+      'query($id:String!,$after:String){team(id:$id){issues(first:250, after:$after, includeArchived:true){pageInfo{hasNextPage endCursor} nodes{title}}}}',
       {id: found.id, after}
     );
     const issues = page.team.issues;
     for (const node of issues.nodes) taken.add(node.title);
     after = issues.pageInfo.hasNextPage ? issues.pageInfo.endCursor : null;
   } while (after);
-  const workflow = await gql(token, 'query($id:ID!){team(id:$id){states(first:100){nodes{id name}}}}', {id: found.id});
+  const workflow = await gql(token, 'query($id:String!){team(id:$id){states(first:100){nodes{id name}}}}', {id: found.id});
   const stateIds = new Map(workflow.team.states.nodes.map(state => [state.name.toLowerCase(), state.id]));
   const unresolved = [...new Set(tickets.filter(ticket => !taken.has(ticket.title)).map(ticket => ticket.state))].filter(
     name => !stateIds.has(name.toLowerCase())

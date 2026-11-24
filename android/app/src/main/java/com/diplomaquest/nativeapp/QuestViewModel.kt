@@ -1045,13 +1045,18 @@ class QuestViewModel(
     /** A note carries a screen name, not a client route, so the shell switches tab instead. */
     fun openNotification(item: JSONObject) {
         val id = item.optString("id")
-        if (id.isNotBlank() && !item.optBoolean("read")) markNotificationsRead(listOf(id))
         closeNotifications()
         requestedTab = notificationTab(item.optString("action"))
-        val generation = sessionGeneration
-        val ticket = ++inboxTicket
-        viewModelScope.launch {
-            runCatching { api.call("bootstrap") }.onSuccess { fresh -> applyBootstrap(generation, ticket, fresh) }
+        // A read already refreshes the snapshot under its own ticket. A second bootstrap
+        // started here would race it and could put the unread note back on screen.
+        if (id.isNotBlank() && !item.optBoolean("read")) {
+            markNotificationsRead(listOf(id))
+        } else {
+            val generation = sessionGeneration
+            val ticket = ++inboxTicket
+            viewModelScope.launch {
+                runCatching { api.call("bootstrap") }.onSuccess { fresh -> applyBootstrap(generation, ticket, fresh) }
+            }
         }
     }
 
