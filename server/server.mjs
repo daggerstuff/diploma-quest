@@ -365,20 +365,43 @@ function clearNotifications(userId){
 // The web and PWA panels subscribe here so a write on any device reaches every open
 // tab without polling. Native clients use the same payload from bootstrap and the
 // plain endpoint; the contract is identical, only the transport differs.
+// A subscriber that stops reading makes res.write() buffer instead of throwing, so
+// whole inbox snapshots would pile up in memory. One frame goes out only while the
+// socket keeps draining; past the cap the stream is closed and the panel reconnects
+// with a fresh snapshot.
+const STREAM_BUFFER_LIMIT=262144;
+const sessionHashOf=req=>{const token=/\bdq_session=([^;]+)/.exec(req.headers.cookie||'')?.[1];return token?hash(token):''};
+const sessionLive=idHash=>!!idHash&&!!one('SELECT 1 FROM sessions WHERE id_hash=? AND expires>?',idHash,Date.now());
+function streamSend(entry,frame){
+  if(entry.dead)return false;
+  if(entry.res.writableLength>STREAM_BUFFER_LIMIT){entry.close();return false}
+  try{entry.res.write(frame);return true}catch{entry.close();return false}
+}
 function publishNotifications(userId){
   const streams=NOTIFICATION_STREAMS.get(userId);
   if(!streams?.size)return;
-  const payload=JSON.stringify(notificationsPayload({id:userId}));
-  for(const res of streams){try{res.write(`event: notifications\ndata: ${payload}\n\n`)}catch{}}
+  const frame=`event: notifications\ndata: ${JSON.stringify(notificationsPayload({id:userId}))}\n\n`;
+  for(const entry of [...streams]){
+    // Admission is not delivery: a session revoked after this stream opened stops
+    // receiving here, while the account's other live sessions stay connected.
+    if(!sessionLive(entry.sessionHash)){entry.close();continue}
+    streamSend(entry,frame);
+  }
+}
+function revokeNotificationStreams(idHash){
+  if(!idHash)return;
+  for(const streams of NOTIFICATION_STREAMS.values())
+    for(const entry of [...streams])if(entry.sessionHash===idHash)entry.close();
 }
 function openNotificationStream(req,res,user){
   res.writeHead(200,{'Content-Type':'text/event-stream; charset=utf-8','Cache-Control':'no-store','Connection':'keep-alive','X-Accel-Buffering':'no','X-Content-Type-Options':'nosniff'});
   res.write(`retry: 5000\nevent: notifications\ndata: ${JSON.stringify(notificationsPayload(user))}\n\n`);
   const streams=NOTIFICATION_STREAMS.get(user.id)||new Set();
-  streams.add(res);NOTIFICATION_STREAMS.set(user.id,streams);
-  const heartbeat=setInterval(()=>{try{res.write(': keep-alive\n\n')}catch{}},25000);
-  const close=()=>{clearInterval(heartbeat);streams.delete(res);if(!streams.size)NOTIFICATION_STREAMS.delete(user.id)};
-  req.on('close',close);res.on('close',close);res.on('error',close);
+  const entry={res,sessionHash:sessionHashOf(req),dead:false,heartbeat:null,close:null};
+  entry.close=()=>{if(entry.dead)return;entry.dead=true;clearInterval(entry.heartbeat);streams.delete(entry);if(!streams.size)NOTIFICATION_STREAMS.delete(user.id);try{res.end()}catch{}};
+  streams.add(entry);NOTIFICATION_STREAMS.set(user.id,streams);
+  entry.heartbeat=setInterval(()=>streamSend(entry,': keep-alive\n\n'),25000);
+  req.on('close',entry.close);res.on('close',entry.close);res.on('error',entry.close);
 }
 const XP_PER_LEVEL=300;
 const RANKS=[{level:1,title:'Apprentice Scholar'},{level:3,title:'Trailblazer'},{level:6,title:'Lorekeeper'},{level:10,title:'Scholar Knight'},{level:15,title:'Diploma Grandmaster'}];
@@ -1301,7 +1324,7 @@ throttleApi(req,current);
 if(req.method==='GET'&&pathname==='/api/app-release')return json(res,200,publishedRelease(path.join(ROOT,'public','apk')));
 if(req.method==='POST'&&pathname==='/api/setup'){if(one('SELECT 1 FROM users LIMIT 1'))throw err(409,'Already initialized');const b=await body(req);if(!validUser(b.username)||!validPass(b.password))throw err(400,'Username 3–30 characters, password at least 12 characters');const id=uid();return tx(()=>{if(one('SELECT 1 FROM users LIMIT 1'))throw err(409,'Already initialized');run('INSERT INTO users VALUES(?,?,?,?,?)',id,b.username,passhash(b.password),'master',now());startSession(res,{id});json(res,201,{ok:true})})}
 if(req.method==='POST'&&pathname==='/api/login'){const b=await body(req);const u=one('SELECT * FROM users WHERE username=?',String(b.username||''));if(!u||typeof b.password!=='string'||!passcheck(b.password,u.hash))throw err(401,'Invalid login');startSession(res,u);return json(res,200,{ok:true})}
-if(req.method==='POST'&&pathname==='/api/logout'){const token=/\bdq_session=([^;]+)/.exec(req.headers.cookie||'')?.[1];if(token)run('DELETE FROM sessions WHERE id_hash=?',hash(token));setCookie(res,'',true);return json(res,200,{ok:true})}
+if(req.method==='POST'&&pathname==='/api/logout'){const token=/\bdq_session=([^;]+)/.exec(req.headers.cookie||'')?.[1];if(token){const idHash=hash(token);run('DELETE FROM sessions WHERE id_hash=?',idHash);revokeNotificationStreams(idHash)}setCookie(res,'',true);return json(res,200,{ok:true})}
 if(req.method==='POST'&&pathname==='/api/register'){const b=await body(req);if(!validUser(b.username)||!validPass(b.password)||typeof b.invite!=='string')throw err(400,'Invalid registration');return tx(()=>{const invite=one('SELECT * FROM invites WHERE hash=? AND used=0 AND expires>?',hash(b.invite),Date.now());if(!invite)throw err(403,'Invitation expired or invalid');if(one('SELECT 1 FROM players LIMIT 1'))throw err(409,'This release supports one player account');const id=uid();run('INSERT INTO users VALUES(?,?,?,?,?)',id,b.username,passhash(b.password),'player',now());run('INSERT INTO players(id,user_id,name,avatar) VALUES(?,?,?,?)',uid(),id,String(b.name||'Player One').slice(0,30),'🦊');run('UPDATE invites SET used=1 WHERE hash=?',invite.hash);startSession(res,{id});json(res,201,{ok:true})})}
 const u=requireUser(req,current);if(req.method==='GET'&&pathname==='/api/state')return json(res,200,summarize(u));
 // The inbox is one contract for every client: read it, mark it read, dismiss one, or
@@ -1535,11 +1558,14 @@ if(req.method==='POST'&&pathname==='/api/import/schedule/review'){
   }
   const notes=typeof b.review_notes==='string'?b.review_notes.slice(0,1000):null;
   const newScore=decision==='verified'?Math.max(snap.proof_score,85):Math.min(snap.proof_score,25);
-  run('UPDATE school_snapshots SET verification_status=?, proof_score=?, verified_by=?, verified_at=?, review_notes=? WHERE id=?',
-    decision,newScore,u.username,now(),notes,snap.id);
-  let courseCount=0;try{courseCount=(JSON.parse(snap.courses)||[]).length}catch{}
-notifyPlayer(snap.player_id,decision==='verified'?'schedule-verified':'schedule-flagged',{count:courseCount});
-return json(res,200,{ok:true,id:snap.id,verification_status:decision,proof_score:newScore});
+  return tx(()=>{
+    if(!one('SELECT 1 FROM school_snapshots WHERE id=?',snap.id))throw err(404,'Snapshot not found');
+    run('UPDATE school_snapshots SET verification_status=?, proof_score=?, verified_by=?, verified_at=?, review_notes=? WHERE id=?',
+      decision,newScore,u.username,now(),notes,snap.id);
+    let courseCount=0;try{courseCount=(JSON.parse(snap.courses)||[]).length}catch{}
+    notifyPlayer(snap.player_id,decision==='verified'?'schedule-verified':'schedule-flagged',{count:courseCount});
+    return json(res,200,{ok:true,id:snap.id,verification_status:decision,proof_score:newScore});
+  });
 }
 if(req.method==='GET'&&pathname==='/api/import/schedule'){
   const p=requirePlayer(u);
@@ -1600,7 +1626,7 @@ run('INSERT INTO official VALUES(?,?,?,?) ON CONFLICT(player_id,course_id) DO UP
 for(const row of all("SELECT id,player_id FROM evidence WHERE course_id=? AND state='pending'",e.course_id))try{auditEvidenceRow(row.id,row.player_id)}catch{}}
 let spins=0;if(b.decision==='accept')spins=casinoGrantSpins(p.id,15);if(b.decision==='accept')notifyPlayer(p.id,'evidence-accepted',{course:courseMap.get(e.course_id)?.name||e.course_id,xp});else notifyPlayer(p.id,'evidence-rejected',{course:courseMap.get(e.course_id)?.name||e.course_id});return json(res,200,{ok:true,xp,spins,method:'manual review; not independently USCI authenticated'})})}
 if(req.method==='POST'&&pathname==='/api/milestone'){requireMaster(u);const p=requirePlayer(u),b=await body(req),m=milestones.find(m=>m.id===b.id);if(!m)throw err(400,'Unknown milestone');return tx(()=>{const a=account(p.id);if(m.courses&&a.verified.length<m.courses||m.credits&&a.credits<m.credits)throw err(409,'Milestone not eligible');if(a.milestoneReserveCents<m.cents)throw err(409,'Milestone pool not yet funded');if(one('SELECT 1 FROM milestone_claims WHERE player_id=? AND milestone_id=?',p.id,m.id))throw err(409,'Milestone already claimed');run('INSERT INTO milestone_claims VALUES(?,?)',p.id,m.id);run('INSERT INTO claims VALUES(?,?,?,?,?,?,?)',uid(),p.id,'milestone:'+m.id,0,m.cents,0,now());ledger(p.id,'milestone',0,m.cents,m.name);notifyPlayer(p.id,'milestone-reached',{name:m.name,cents:m.cents});json(res,201,{ok:true})})}
-if(req.method==='POST'&&pathname==='/api/fulfill'){requireMaster(u);const p=requirePlayer(u),b=await body(req);if(one("SELECT 1 FROM claims WHERE id=? AND player_id=? AND reward_id='birthday-wish-2026' AND NOT EXISTS(SELECT 1 FROM birthday_wishes WHERE claim_id=claims.id)",b.id,p.id))throw err(409,'Tay needs to choose her birthday wish before it can be fulfilled');const r=run('UPDATE claims SET fulfilled=1 WHERE id=? AND player_id=? AND fulfilled=0',b.id,p.id);if(!r.changes)throw err(404,'Pending claim not found');const claim=one('SELECT reward_id FROM claims WHERE id=? AND player_id=?',b.id,p.id);notifyPlayer(p.id,'reward-fulfilled',{name:rewards.find(x=>x.id===claim?.reward_id)?.name||'Your reward'});return json(res,200,{ok:true})}
+if(req.method==='POST'&&pathname==='/api/fulfill'){requireMaster(u);const p=requirePlayer(u),b=await body(req);return tx(()=>{if(one("SELECT 1 FROM claims WHERE id=? AND player_id=? AND reward_id='birthday-wish-2026' AND NOT EXISTS(SELECT 1 FROM birthday_wishes WHERE claim_id=claims.id)",b.id,p.id))throw err(409,'Tay needs to choose her birthday wish before it can be fulfilled');const r=run('UPDATE claims SET fulfilled=1 WHERE id=? AND player_id=? AND fulfilled=0',b.id,p.id);if(!r.changes)throw err(404,'Pending claim not found');const claim=one('SELECT reward_id FROM claims WHERE id=? AND player_id=?',b.id,p.id);notifyPlayer(p.id,'reward-fulfilled',{name:rewards.find(x=>x.id===claim?.reward_id)?.name||'Your reward'});return json(res,200,{ok:true})})}
 if(req.method==='POST'&&pathname==='/api/study/ask')return askEllie(u,res,await body(req));
 if(req.method==='POST'&&pathname==='/api/study/explain')return explainEllie(u,res,await body(req));
 if(req.method==='POST'&&pathname==='/api/study/quiz')return quizEllie(u,res,await body(req));

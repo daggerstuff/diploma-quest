@@ -25,6 +25,9 @@ test('the installed web app keeps a per-user read-only notes cache offline',()=>
   assert.match(sw,/APP_SHELL/);
   assert.match(sw,/\/api\//);
   assert.match(sw,/\/apk\//);
+  assert.match(sw,/const CACHE='dq-shell-v2'/);
+  assert.match(sw,/request\.mode==='navigate'/);
+  assert.match(sw,/MUTABLE\.has\(url\.pathname\)/);
   assert.match(css,/dq-note-offline/);
   assert.match(server,/user:\{id:user\.id,role:user\.role,username:user\.username\}/);
   assert.match(server,/pathname==='\/sw\.js'/);

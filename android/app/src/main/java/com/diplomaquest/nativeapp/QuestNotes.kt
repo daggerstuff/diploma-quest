@@ -133,6 +133,9 @@ internal fun QuestNotesPanel(vm: QuestViewModel) {
             Column(
                 Modifier
                     .fillMaxWidth()
+                    // Bounded so header and footer are measured first and the list only
+                    // takes what is left, however short the window.
+                    .heightIn(max = 560.dp)
                     .background(QuestColors.Panel, RoundedCornerShape(4.dp))
                     .border(3.dp, QuestColors.GoldBorder, RoundedCornerShape(4.dp))
                     // Swallow taps so closing the panel stays a deliberate outside tap.
@@ -172,7 +175,7 @@ internal fun QuestNotesPanel(vm: QuestViewModel) {
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 22.dp)
                     )
                 } else {
-                    LazyColumn(Modifier.fillMaxWidth().heightIn(max = 420.dp)) {
+                    LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false)) {
                         items(notes, key = { it.optString("id") }) { note ->
                             QuestNoteRow(
                                 note = note,

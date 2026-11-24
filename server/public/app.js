@@ -57,16 +57,21 @@ overlay.addEventListener('keydown',event=>{
 async function api(url,payload){const r=await fetch('/api/'+url,{method:payload===undefined?'GET':'POST',headers:payload===undefined?{}:{'Content-Type':'application/json'},credentials:'same-origin',body:payload===undefined?undefined:JSON.stringify(payload)});let obj;try{obj=await r.json()}catch{throw Error('Unexpected server response')}if(!r.ok)throw Error(obj.error||'Request failed');return obj}
 async function action(url,payload,done){try{const r=await api(url,payload);await refresh();if(done)done(r);else notify('Saved successfully');return r}catch(e){notify(e.message);return null}}
 const birthday = createBirthdayController({api,app,overlay,onStatus:status=>{if(model)model.birthday=status}});
-const notifications = createNotificationCenter({api,onNavigate:target=>{if(target)nav(target)}});
+const notifications = createNotificationCenter({api,onNavigate:target=>{if(target)nav(target,true)}});
 function syncBirthday(){birthday.update(model?.birthday,model?.user?.role==='player'&&model.onboardingComplete&&!introReplay&&!pickAvatar,model?.user?.role==='master')}
 async function checkBirthday(){if(!model?.authenticated)return;const revision=birthday.revision;try{const status=await api('birthday');if(revision===birthday.revision){const hintsChanged=JSON.stringify(model.birthday?.hints)!==JSON.stringify(status.hints);model.birthday=status;if(hintsChanged)render();else syncBirthday()}}catch{if(revision===birthday.revision){model.birthday={eligible:false,hints:model.birthday?.hints};syncBirthday()}}}
 setInterval(checkBirthday,30000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkBirthday()});
 window.addEventListener('focus',checkBirthday);
-window.addEventListener('online',()=>refresh().catch(e=>notify(e.message)));
-window.addEventListener('offline',()=>{if(model?.authenticated&&!model.offline){model={...model,offline:true};render();notifications.setOffline(true)}});
+// A connectivity change must not replace a form the person is still filling in, so a
+// dirty screen keeps its DOM and only the status moves; the next deliberate action
+// fetches state. A clean screen is rebuilt as before.
+let dirtyForm=false;
+document.addEventListener('input',event=>{if(event.target.closest?.('#app form,#app input,#app textarea,#app select'))dirtyForm=true},true);
+window.addEventListener('online',()=>{const keep=dirtyForm;if(model?.offline){model={...model,offline:false};if(!keep)render()}notifications.setOffline(false);refresh(keep).catch(e=>notify(e.message))});
+window.addEventListener('offline',()=>{if(model?.authenticated&&!model.offline){model={...model,offline:true};notifications.setOffline(true);if(dirtyForm)notify('You are offline. What you have typed stays on this screen.');else render()}});
 let firstBootstrap=true;
-async function refresh(){
+async function refresh(keepDraft=false){
   try{
     model=await api('bootstrap');
     saveOfflineUser(model.authenticated?model.user:null);
@@ -77,7 +82,7 @@ async function refresh(){
     // the stream only has to keep it current afterwards.
     if(model.authenticated){notifications.mount();notifications.setSummary(model.notifications)}
     else notifications.reset();
-    render();
+    if(!keepDraft)render();
   }catch(e){
     const user=loadOfflineUser();
     if(user?.id)notifications.setUser(user.id);
@@ -91,7 +96,15 @@ async function refresh(){
     throw e;
   }
 }
-function nav(name){notifications.close();screen=name;selectedCourse=null;if(name==='users')usersCache=null;render();scrollTo({top:0,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'})}
+async function nav(name,fresh){
+  notifications.close();
+  if(name==='claims')name='shop';
+  screen=name;selectedCourse=null;if(name==='users')usersCache=null;
+  if(fresh){
+    try{await refresh(true)}
+    catch(e){notify(e?.message||'Could not reach the server, showing the last known state.')}
+  }
+  render();scrollTo({top:0,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'})}
 function has(kind,ref){return model.activities?.some(a=>a.kind===kind&&a.ref===ref)}
 const fmt=n=>'$'+(n/100).toFixed(2);
 const FOCUS_PRESETS={sprint:{label:'15m Sprint',minutes:15},classic:{label:'25m Classic',minutes:25},deep:{label:'45m Deep',minutes:45}};
@@ -676,7 +689,7 @@ function arcade(){
 }
 function renderContent(){if(!model){app.innerHTML=`<div class="boot">${icon('elliehero')}<br>Loading...</div>`;return}if(!model.authenticated){authScreen();return}if(model.offline){shell(offlineScreen());return}if(model.user?.role==='player'&&pickAvatar){renderAvatarPicker();return}
 if(model.user?.role==='player'&&(!model.onboardingComplete||introReplay)){screen='quests';shell(quests());renderIntro(app,esc,introPage);return}shell(({dashboard,quests,arcade,map:chapterMap,shop,import:imports,profile:profileScreen,master,users:usersScreen})[screen]())}
-function render(){renderContent();syncBirthday();startFocusTicker();notifications.renderBadge()}
+function render(){renderContent();syncBirthday();startFocusTicker();notifications.renderBadge();dirtyForm=false}
 app.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.eventPreview!==undefined){try{await birthday.preview()}catch(ex){notify(ex.message)}return}if(b.dataset.authMode){authMode=b.dataset.authMode;authScreen();return}if(b.dataset.showPassword!==undefined){const input=b.parentElement.querySelector('input');input.type=input.type==='password'?'text':'password';b.textContent=input.type==='password'?'Show':'Hide';return}if(b.dataset.offlineRetry!==undefined){refresh().catch(e=>notify(e.message));return}if(b.dataset.elliePreview!==undefined){
   const moods={welcome:'Welcome to your adventure!',guide:'One lesson at a time. I can help!',thinking:'What would you like to explore next?',celebrate:'You did it! I knew you could!',encourage:'Keep going. You have got this!'};
   const mood=b.dataset.elliePreview;
@@ -731,7 +744,7 @@ overlay.addEventListener('click',async e=>{
     try{await api('birthday/present',{});await refresh();revealTreasure()}catch(error){button.disabled=false;notify(error.message)}
   }
 });
-app.addEventListener('submit',async e=>{const f=e.target.closest('form[data-form]');if(!f)return;e.preventDefault();const type=f.dataset.form,v=Object.fromEntries(new FormData(f).entries());if(['setup','login','register'].includes(type)){const button=f.querySelector('[type=submit]'),feedback=f.querySelector('.form-feedback');if(feedback)feedback.hidden=true;button.disabled=true;try{await api(type,v);model=await api('bootstrap');introPage=0;introReplay=false;screen='dashboard';if(model.user?.role==='player'&&!model.onboardingComplete){pickAvatar=true}render();window.scrollTo(0,0)}catch(ex){if(feedback){feedback.textContent=ex.message;feedback.hidden=false}else notify(ex.message);button.disabled=false}return}if(type==='birthday/wish')return action('birthday/wish',v,()=>notify('Your birthday wish is saved. Your Game Master can see your choice.'));if(type==='profile')return action('profile',v);if(type==='schedule')return previewSchedule(f);if(type==='csv'){try{const prev=await api('import/preview',{csv:v.csv});if(!prev.matched.length){notify('No matched course records');return}const result=document.querySelector('#csv-result');result.innerHTML=`<div class="notice">${prev.matched.length} matched courses; ${prev.unknown.length} unmatched. These are unverified claims.</div><button class="btn" id="stage-csv">Stage matched records</button>`;result.querySelector('button').onclick=()=>action('import/stage',{csv:v.csv})}catch(ex){notify(ex.message)}return}if(type==='evidence'){try{const file=f.querySelector('input[type=file]').files[0];if(!file){notify('Please attach an original record');return}if(file.size>5*1024*1024){notify('File too large (5MB maximum)');return}const data=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(',')[1]);reader.onerror=()=>reject(Error('File read failed'));reader.readAsDataURL(file)});await action('evidence',{course_id:v.course_id,status:v.status,grade:v.grade,source:'portal_screenshot',file:data})}catch(ex){notify(ex.message)}}});
+app.addEventListener('submit',async e=>{const f=e.target.closest('form[data-form]');if(!f)return;e.preventDefault();const type=f.dataset.form,v=Object.fromEntries(new FormData(f).entries());if(['setup','login','register'].includes(type)){const button=f.querySelector('[type=submit]'),feedback=f.querySelector('.form-feedback');if(feedback)feedback.hidden=true;button.disabled=true;try{await api(type,v);await refresh();introPage=0;introReplay=false;screen='dashboard';if(model.user?.role==='player'&&!model.onboardingComplete){pickAvatar=true}render();window.scrollTo(0,0)}catch(ex){if(feedback){feedback.textContent=ex.message;feedback.hidden=false}else notify(ex.message);button.disabled=false}return}if(type==='birthday/wish')return action('birthday/wish',v,()=>notify('Your birthday wish is saved. Your Game Master can see your choice.'));if(type==='profile')return action('profile',v);if(type==='schedule')return previewSchedule(f);if(type==='csv'){try{const prev=await api('import/preview',{csv:v.csv});if(!prev.matched.length){notify('No matched course records');return}const result=document.querySelector('#csv-result');result.innerHTML=`<div class="notice">${prev.matched.length} matched courses; ${prev.unknown.length} unmatched. These are unverified claims.</div><button class="btn" id="stage-csv">Stage matched records</button>`;result.querySelector('button').onclick=()=>action('import/stage',{csv:v.csv})}catch(ex){notify(ex.message)}return}if(type==='evidence'){try{const file=f.querySelector('input[type=file]').files[0];if(!file){notify('Please attach an original record');return}if(file.size>5*1024*1024){notify('File too large (5MB maximum)');return}const data=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(',')[1]);reader.onerror=()=>reject(Error('File read failed'));reader.readAsDataURL(file)});await action('evidence',{course_id:v.course_id,status:v.status,grade:v.grade,source:'portal_screenshot',file:data})}catch(ex){notify(ex.message)}}});
 refresh().catch(e=>{app.textContent='Could not contact local server: '+e.message});
 
 

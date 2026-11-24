@@ -23,6 +23,9 @@ test('notification copy is server-owned, toned and bounded',()=>{
   assert.match(rejected.body,/US History/);
   assert.equal(rejected.action,'import');
   assert.equal(notificationCopy('unknown-kind'),null);
+  const redeemed=notificationCopy('reward-redeemed',{reward:'Movie night'});
+  assert.equal(redeemed.action,'claims','a redemption note lands on the claims surface');
+  assert.equal(notificationCopy('birthday-claimed',{tier:'gold'}).action,'claims');
   const custom=notificationCopy('system',{title:'x'.repeat(200),body:'y'.repeat(400)});
   assert.equal(custom.title.length,80);
   assert.equal(custom.body.length,240);
@@ -32,7 +35,7 @@ test('notification copy is server-owned, toned and bounded',()=>{
 
 test('the notification inbox stays in sync across devices',async t=>{
   const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'dq-notes-')),port=await freePort();
-  const child=spawn(process.execPath,['server.mjs'],{cwd:ROOT,env:{...process.env,PORT:String(port),DQ_DATA_DIR:tmp},stdio:'pipe'});
+  const child=spawn(process.execPath,['server.mjs'],{cwd:ROOT,env:{...process.env,PORT:String(port),DQ_DATA_DIR:tmp,DQ_TEST:'0'},stdio:'pipe'});
   t.after(()=>{child.kill();fs.rmSync(tmp,{recursive:true,force:true})});
   const base=`http://127.0.0.1:${port}`,jars={master:'',playerA:'',playerB:''};
   async function req(method,path,payload,who='master'){
@@ -131,4 +134,21 @@ test('the notification inbox stays in sync across devices',async t=>{
   assert.match(first,/evidence-rejected/);
   controller.abort();
   try{await reader.cancel()}catch{}
+
+  // Signing out ends the delivery, not just the login: the stream opened by that
+  // session is closed, and the same account's other live session keeps receiving.
+  const streamA=await fetch(base+'/api/notifications/stream',{headers:{Cookie:jars.playerA},signal:new AbortController().signal});
+  const streamB=await fetch(base+'/api/notifications/stream',{headers:{Cookie:jars.playerB},signal:new AbortController().signal});
+  const readA=streamA.body.getReader(),readB=streamB.body.getReader();
+  const text=chunk=>Buffer.from(chunk.value||[]).toString('utf8');
+  assert.match(text(await readA.read()),/event: notifications/, 'the panel gets its first frame on connect');
+  assert.match(text(await readB.read()),/event: notifications/, 'both sessions start with a snapshot');
+  assert.equal((await req('POST','logout',{},'playerA')).status,200);
+  const third=await req('POST','evidence',{course_id:'HS002',status:'completed',source:'portal_export',grade:'91'},'playerB');
+  assert.equal(third.status,201);
+  assert.equal((await req('POST','evidence/review',{id:third.body.id,decision:'reject'})).status,200);
+  const live=await readB.read();
+  assert.match(text(live),/evidence-rejected/,'a signed-in session still receives the note');
+  const revoked=await readA.read();
+  assert.equal(revoked.done,true,'the revoked session is disconnected instead of reading on');
 });

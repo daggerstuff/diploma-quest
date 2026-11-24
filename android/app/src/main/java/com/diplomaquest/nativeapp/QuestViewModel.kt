@@ -32,6 +32,11 @@ class QuestViewModel(
         private set
     private var sessionGeneration = 0L
 
+    // Every inbox request carries a ticket, so a snapshot that started before a newer one
+    // cannot land on top of it; a clear followed by a slow poll must stay cleared.
+    private var inboxTicket = 0L
+    private var inboxApplied = 0L
+
     // Quest notes: the server owns the inbox, so this client renders the rows it was handed
     // and reports read, dismiss and clear back instead of keeping a second copy of the truth.
     val notifications get() = state.optJSONObject("notifications") ?: EMPTY_NOTIFICATIONS
@@ -956,11 +961,19 @@ class QuestViewModel(
     fun syncNotifications() {
         if (!authenticated) return
         val generation = sessionGeneration
+        val ticket = ++inboxTicket
         viewModelScope.launch {
             runCatching { api.notifications() }.onSuccess { payload ->
-                if (generation == sessionGeneration) applyNotifications(payload)
+                if (generation == sessionGeneration) applyInbox(ticket, payload)
             }
         }
+    }
+
+    /** Applies an inbox snapshot only when no newer snapshot has already been applied. */
+    private fun applyInbox(ticket: Long, payload: JSONObject) {
+        if (ticket <= inboxApplied) return
+        inboxApplied = ticket
+        applyNotifications(payload)
     }
 
     fun toggleNotifications() {
@@ -979,9 +992,16 @@ class QuestViewModel(
 
     fun markNotificationsRead(ids: List<String> = emptyList()) {
         val generation = sessionGeneration
+        val ticket = ++inboxTicket
         viewModelScope.launch {
-            runCatching { api.readNotifications(ids) }.onSuccess { payload ->
-                if (generation == sessionGeneration) applyNotifications(payload)
+            runCatching {
+                api.readNotifications(ids)
+                api.call("bootstrap")
+            }.onSuccess { fresh ->
+                if (generation == sessionGeneration) {
+                    state = fresh
+                    inboxApplied = maxOf(inboxApplied, ticket)
+                }
             }
         }
     }
@@ -989,18 +1009,32 @@ class QuestViewModel(
     fun dismissNotification(id: String) {
         if (id.isBlank()) return
         val generation = sessionGeneration
+        val ticket = ++inboxTicket
         viewModelScope.launch {
-            runCatching { api.dismissNotification(id) }.onSuccess { payload ->
-                if (generation == sessionGeneration) applyNotifications(payload)
+            runCatching {
+                api.dismissNotification(id)
+                api.call("bootstrap")
+            }.onSuccess { fresh ->
+                if (generation == sessionGeneration) {
+                    state = fresh
+                    inboxApplied = maxOf(inboxApplied, ticket)
+                }
             }
         }
     }
 
     fun clearNotifications() {
         val generation = sessionGeneration
+        val ticket = ++inboxTicket
         viewModelScope.launch {
-            runCatching { api.clearNotifications() }.onSuccess { payload ->
-                if (generation == sessionGeneration) applyNotifications(payload)
+            runCatching {
+                api.clearNotifications()
+                api.call("bootstrap")
+            }.onSuccess { fresh ->
+                if (generation == sessionGeneration) {
+                    state = fresh
+                    inboxApplied = maxOf(inboxApplied, ticket)
+                }
             }
         }
     }
@@ -1011,6 +1045,16 @@ class QuestViewModel(
         if (id.isNotBlank() && !item.optBoolean("read")) markNotificationsRead(listOf(id))
         closeNotifications()
         requestedTab = notificationTab(item.optString("action"))
+        val generation = sessionGeneration
+        val ticket = ++inboxTicket
+        viewModelScope.launch {
+            runCatching { api.call("bootstrap") }.onSuccess { fresh ->
+                if (generation == sessionGeneration) {
+                    state = fresh
+                    inboxApplied = maxOf(inboxApplied, ticket)
+                }
+            }
+        }
     }
 
     private fun applyNotifications(payload: JSONObject) {
@@ -1024,6 +1068,8 @@ class QuestViewModel(
     // player's in-flight requests and companion conversation behind.
     private fun invalidateSession() {
         sessionGeneration++
+        inboxTicket = 0L
+        inboxApplied = 0L
         notificationPanelOpen = false
         clearCompanion()
     }
@@ -1107,7 +1153,9 @@ fun org.json.JSONArray?.objects(): List<JSONObject> = (0 until (this?.length() ?
 
 fun payload(vararg args: Pair<String, Any>): JSONObject = JSONObject().apply { args.forEach { (k, v) -> put(k, v) } }
 
-private val EMPTY_NOTIFICATIONS = JSONObject()
+// Lazy so loading this file for its top-level helpers never touches org.json, which the
+// JVM unit-test classpath does not implement.
+private val EMPTY_NOTIFICATIONS by lazy { JSONObject() }
 
 /** Server `action` names map onto this client's tabs; an unknown action leaves the shell put. */
 internal fun notificationTab(action: String): String? =
@@ -1115,6 +1163,7 @@ internal fun notificationTab(action: String): String? =
         "quests" -> "Quests"
         "import" -> "Records"
         "shop" -> "Rewards"
+        "claims" -> "Rewards"
         "master" -> "Master"
         "dashboard" -> "Home"
         "profile" -> "Home"

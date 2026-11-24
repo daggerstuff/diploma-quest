@@ -19,8 +19,12 @@ function args(argv) {
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === '--dry-run') out.dryRun = true;
-    else if (arg === '--team') out.team = argv[++i];
-    else if (arg === '--project-id') out.projectId = argv[++i];
+    else if (arg === '--team' || arg === '--project-id') {
+      const value = argv[++i];
+      if (!value || value.startsWith('-')) throw new Error(`${arg} needs a value`);
+      if (arg === '--team') out.team = value;
+      else out.projectId = value;
+    }
     else if (arg === '--help' || arg === '-h') out.help = true;
     else throw new Error(`Unknown argument: ${arg}`);
   }
@@ -101,8 +105,24 @@ async function main() {
   const team = await gql(token, 'query($key:String!){teams(filter:{key:{eq:$key}}){nodes{id key name}}}', {key: teamKey});
   const found = team.teams.nodes[0];
   if (!found) throw new Error(`No Linear team with key ${teamKey}`);
-  const existing = await gql(token, 'query($id:ID!){team(id:$id){issues(first:250){nodes{title}}}}', {id: found.id});
-  const taken = new Set(existing.team.issues.nodes.map(issue => issue.title));
+  const taken = new Set();
+  let after = null;
+  do {
+    const page = await gql(
+      token,
+      'query($id:ID!,$after:String){team(id:$id){issues(first:250, after:$after){pageInfo{hasNextPage endCursor} nodes{title}}}}',
+      {id: found.id, after}
+    );
+    const issues = page.team.issues;
+    for (const node of issues.nodes) taken.add(node.title);
+    after = issues.pageInfo.hasNextPage ? issues.pageInfo.endCursor : null;
+  } while (after);
+  const workflow = await gql(token, 'query($id:ID!){team(id:$id){states(first:100){nodes{id name}}}}', {id: found.id});
+  const stateIds = new Map(workflow.team.states.nodes.map(state => [state.name.toLowerCase(), state.id]));
+  const unresolved = [...new Set(tickets.map(ticket => ticket.state))].filter(
+    name => !stateIds.has(name.toLowerCase())
+  );
+  if (unresolved.length) throw new Error(`No Linear workflow state named ${unresolved.join(', ')}`);
   for (const ticket of tickets) {
     if (taken.has(ticket.title)) {
       console.log(`skip   ${ticket.title} (already exists)`);
@@ -112,7 +132,8 @@ async function main() {
       teamId: found.id,
       title: ticket.title,
       description: ticket.description,
-      priority: ticket.priority
+      priority: ticket.priority,
+      stateId: stateIds.get(ticket.state.toLowerCase())
     };
     if (ticket.estimate != null) input.estimate = ticket.estimate;
     if (options.projectId) input.projectId = options.projectId;

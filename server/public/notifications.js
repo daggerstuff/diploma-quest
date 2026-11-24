@@ -14,7 +14,7 @@ const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 
 const MARKS={'week-funded':'coin','evidence-accepted':'scroll','evidence-rejected':'scroll','schedule-verified':'shield','schedule-flagged':'scroll','reward-redeemed':'shop','reward-fulfilled':'trophy','milestone-reached':'trophy','birthday-claimed':'heart','birthday-wish':'heart'};
 
-const ACTIONS={quests:'Open Quest Board',import:'Review evidence',shop:'Open Reward Vault',master:'Open Game Master',dashboard:'Go to dashboard',map:'Open Chapter Map',profile:'Open profile'};
+const ACTIONS={quests:'Open Quest Board',import:'Review evidence',claims:'Open reward claims',shop:'Open Reward Vault',master:'Open Game Master',dashboard:'Go to dashboard',map:'Open Chapter Map',profile:'Open profile'};
 
 function timeAgo(iso){
   const then=Date.parse(iso);
@@ -57,6 +57,8 @@ function readLastUser(){
 export function createNotificationCenter({api,onNavigate}={}){
   let summary={items:[],unread:0,clearedAt:''};
   let seen=loadSeen(),mounted=false,panelOpen=false,stream=null,poll=null,retry=null,userId='',offline=false;
+  // A reply that lands after a sign-out belongs to nobody here, so it is dropped.
+  let generation=0;
   const root=document.createElement('div');
   root.className='dq-notes';
   root.innerHTML=`<div class="dq-note-stack" data-note-stack role="status" aria-live="polite" aria-atomic="false"></div>
@@ -66,10 +68,20 @@ export function createNotificationCenter({api,onNavigate}={}){
       <footer class="dq-note-panel-foot"><span data-note-count>All quiet</span><button type="button" class="dq-text-action" data-notes-clear>Clear all</button></footer>
     </section>`;
 
+  const token=()=>({user:userId,gen:generation});
+  const stale=t=>!t||t.gen!==generation||t.user!==userId;
+
   function mount(){
     if(mounted)return;
     mounted=true;
     document.body.append(root);
+    resume();
+  }
+
+  // Signing out keeps the element mounted, so the next sign-in restarts the stream.
+  function resume(){
+    if(!userId||offline)return;
+    if(stream||poll)return;
     connect();
   }
 
@@ -127,8 +139,10 @@ export function createNotificationCenter({api,onNavigate}={}){
   }
 
   function markRead(ids){
-    if(offline||!ids.length)return;
-    api('notifications/read',{ids}).then(payload=>{if(payload)setSummary(payload)}).catch(()=>{});
+    const list=(ids||[]).filter(Boolean);
+    if(offline||!list.length)return;
+    const asked=token();
+    api('notifications/read',{ids:list}).then(payload=>setSummary(payload,asked)).catch(()=>{});
   }
 
   function paintOffline(){
@@ -152,15 +166,22 @@ export function createNotificationCenter({api,onNavigate}={}){
     markRead(fresh.slice(0,MAX_BANNERS).map(item=>item.id));
   }
 
-  function setSummary(next){
+  function setSummary(next,asked=token()){
     if(!next||!Array.isArray(next.items))return;
+    if(stale(asked))return;
     applySummary(next,{offline:false});
     writeCache(userId,summary);
   }
 
   function setUser(id){
-    userId=id?String(id):'';
-    if(userId){try{localStorage.setItem(LAST_USER_KEY,userId)}catch{}}
+    const next=id?String(id):'';
+    if(next!==userId){
+      generation++;
+      userId=next;
+      if(userId){try{localStorage.setItem(LAST_USER_KEY,userId)}catch{}}
+      else disconnect();
+    }
+    resume();
   }
 
   function restore(){
@@ -168,7 +189,7 @@ export function createNotificationCenter({api,onNavigate}={}){
     if(!id)return false;
     const cached=readCache(id);
     if(!cached)return false;
-    userId=id;
+    if(id!==userId){generation++;userId=id}
     applySummary(cached,{offline:true,silent:true});
     for(const item of cached.items)seen.add(item.id);
     saveSeen(seen);
@@ -181,12 +202,13 @@ export function createNotificationCenter({api,onNavigate}={}){
     offline=next;
     paintOffline();
     if(panelOpen)paintPanel();
-    if(!offline)refresh();
+    if(!offline){refresh();resume()}
   }
 
   async function refresh(){
-    if(offline)return;
-    try{setSummary(await api('notifications'))}catch{}
+    if(offline||!userId)return;
+    const asked=token();
+    try{setSummary(await api('notifications'),asked)}catch{}
   }
 
   function startPolling(){
@@ -199,14 +221,20 @@ export function createNotificationCenter({api,onNavigate}={}){
   }
 
   function connect(){
+    if(!userId||stream)return;
+    const asked=token();
     if(typeof EventSource!=='function'){startPolling();return}
-    try{stream=new EventSource('/api/notifications/stream')}catch{startPolling();return}
-    stream.addEventListener('notifications',event=>{
+    let next;
+    try{next=new EventSource('/api/notifications/stream')}catch{startPolling();return}
+    stream=next;
+    next.addEventListener('notifications',event=>{
       stopPolling();
-      try{setSummary(JSON.parse(event.data))}catch{}
+      if(stale(asked))return;
+      try{setSummary(JSON.parse(event.data),asked)}catch{}
     });
-    stream.addEventListener('error',()=>{
-      stream?.close();stream=null;
+    next.addEventListener('error',()=>{
+      next.close();
+      if(stream===next)stream=null;
       startPolling();
       clearTimeout(retry);retry=setTimeout(connect,60000);
     });
@@ -218,7 +246,7 @@ export function createNotificationCenter({api,onNavigate}={}){
     panelOpen=true;panel.hidden=false;
     document.querySelector('[data-notifications-toggle]')?.setAttribute('aria-expanded','true');
     paintPanel();
-    if(!offline&&summary.items.some(item=>!item.read))markRead([]);
+    if(!offline)markRead(summary.items.filter(item=>!item.read).map(item=>item.id));
   }
   function closePanel(){
     const panel=root.querySelector('[data-note-panel]');
@@ -232,11 +260,14 @@ export function createNotificationCenter({api,onNavigate}={}){
     stream?.close();stream=null;
     stopPolling();
     clearTimeout(retry);
+    retry=null;
   }
 
   // Signing out must not leave the previous account's notes on screen for the next
   // person at this device, and its stream must not keep running on a dead cookie.
   function reset(){
+    generation++;
+    userId='';
     disconnect();
     summary={items:[],unread:0,clearedAt:''};
     offline=false;paintOffline();
@@ -249,16 +280,19 @@ export function createNotificationCenter({api,onNavigate}={}){
   }
 
   function dismissOne(id){
-    if(offline)return;
-    api('notifications/dismiss',{id}).then(payload=>{if(payload)setSummary(payload)}).catch(()=>{});
+    if(offline||!id)return;
+    const asked=token();
+    api('notifications/dismiss',{id}).then(payload=>setSummary(payload,asked)).catch(()=>{});
     root.querySelectorAll(`[data-note-id="${CSS.escape(id)}"]`).forEach(node=>node.remove());
   }
 
   function clearAll(){
     if(offline)return;
+    const asked=token();
     api('notifications/clear',{}).then(payload=>{
+      if(stale(asked))return;
       root.querySelector('[data-note-stack]')?.replaceChildren();
-      if(payload)setSummary(payload);
+      setSummary(payload,asked);
       paintPanel();
     }).catch(()=>{});
   }
@@ -285,6 +319,7 @@ export function createNotificationCenter({api,onNavigate}={}){
 
   return {
     mount,
+    connect,
     setSummary,
     setUser,
     restore,

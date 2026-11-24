@@ -1,4 +1,4 @@
-const CACHE='dq-shell-v1';
+const CACHE='dq-shell-v2';
 const APP_SHELL='/?web=1';
 const SHELL=[
   APP_SHELL,
@@ -16,6 +16,7 @@ const SHELL=[
   '/icon-192.png',
   '/icon-512.png'
 ];
+const MUTABLE=new Set(SHELL);
 const CACHEABLE=/^\/(?:fonts|art)\/|\.(?:js|css|png|webp|svg|woff2|webmanifest|json)$/;
 
 self.addEventListener('install',event=>{
@@ -26,16 +27,29 @@ self.addEventListener('activate',event=>{
   event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(key=>key!==CACHE).map(key=>caches.delete(key)))).then(()=>self.clients.claim()));
 });
 
+// Shell files ship under fixed URLs, so cache-first would keep serving the previous release.
+async function fresh(request){
+  const cache=await caches.open(CACHE);
+  try{
+    const response=await fetch(request);
+    if(response.ok)await cache.put(request,response.clone()).catch(()=>{});
+    return response;
+  }catch{
+    return (await cache.match(request))||Response.error();
+  }
+}
+
 self.addEventListener('fetch',event=>{
   const request=event.request;
   if(request.method!=='GET')return;
   const url=new URL(request.url);
   if(url.origin!==location.origin)return;
   if(url.pathname.startsWith('/api/')||url.pathname.startsWith('/apk/'))return;
+  if(request.mode==='navigate'||MUTABLE.has(url.pathname)){
+    event.respondWith(fresh(request));
+    return;
+  }
   event.respondWith((async()=>{
-    if(request.mode==='navigate'){
-      try{return await fetch(request)}catch{return (await caches.match(APP_SHELL))||Response.error()}
-    }
     const cached=await caches.match(request);
     if(cached)return cached;
     try{
@@ -45,6 +59,6 @@ self.addEventListener('fetch',event=>{
         caches.open(CACHE).then(cache=>cache.put(request,copy)).catch(()=>{});
       }
       return response;
-    }catch{return cached||Response.error()}
+    }catch{return Response.error()}
   })());
 });
