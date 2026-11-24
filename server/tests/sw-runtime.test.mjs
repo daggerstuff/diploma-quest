@@ -40,6 +40,7 @@ function boot({store,fetchImpl,refuseStorage=false,entryBudget=Infinity,initial=
     return {
       add:async url=>{const response=await fetchImpl(url);admit(data,keyOf(url));data.set(keyOf(url),response)},
       put:async(request,response)=>{admit(data,keyOf(request));data.set(keyOf(request),response)},
+      delete:async key=>data.delete(keyOf(key)),
       match:async request=>data.get(keyOf(request)),
       keys:async()=>[...data.keys()]
     };
@@ -193,3 +194,42 @@ test('a refused cache still lets a plain asset load from the network',async()=>{
   assert.equal(response.ok,true,'the asset is served straight from the network');
   assert.equal(await response.text(),'pixels');
 })
+
+test('a worker-only change refreshes the shell the running worker serves',async()=>{
+  // The release name is stable, so this install lands in the cache the active worker reads.
+  const deployed=boot({store:new Map(),fetchImpl:online('app-v1')});
+  await deployed.dispatch('install',{});
+  const store=deployed.maps.get(deployed.release);
+  const before=store.size;
+
+  const candidate=boot({store,fetchImpl:online('app-v2')});
+  await candidate.dispatch('install',{});
+  const refreshed=candidate.maps.get(candidate.release);
+  assert.equal(refreshed.size,before,'the install kept the cache it refreshed');
+  assert.equal(refreshed.get('/app.js').body,'app-v2','every shell file was refreshed in place');
+  assert.ok(refreshed.has('/?web=1'),'the navigation shell survived the refresh');
+});
+
+test('a failed same-name install keeps the shell the running worker serves',async()=>{
+  const deployed=boot({store:new Map(),fetchImpl:online('app-v1')});
+  await deployed.dispatch('install',{});
+  const store=deployed.maps.get(deployed.release);
+  const before=[...store.keys()].sort();
+
+  const broken=async url=>{
+    if(keyOf(url)==='/manifest.webmanifest')throw Error('download failed');
+    return new FakeResponse('app-v2');
+  };
+  const candidate=boot({store,fetchImpl:broken});
+  await assert.rejects(candidate.dispatch('install',{}),/download failed/);
+  // Read the release back by name: a worker that deletes its own cache leaves the map handed in
+  // before the install detached from that name, so only maps.get(release) shows what is served.
+  const running=candidate.maps.get(candidate.release)??new Map();
+  assert.deepEqual([...running.keys()].sort(),before,'no shell file of the running release was dropped');
+  const served=[...new Set([...running.values()].map(response=>response.body))];
+  assert.ok(served.every(body=>body==='app-v1'),'the running release keeps serving whole responses');
+
+  const restarted=boot({store:running,fetchImpl:offline});
+  const answered=await restarted.dispatch('fetch',{request:{url:`${ORIGIN}/app.js`,method:'GET',mode:'no-cors'}});
+  assert.equal(await (await answered[0]).text(),'app-v1','the running release still boots offline');
+});

@@ -1,6 +1,7 @@
-// Bump the release name whenever the shell list changes. The install fills the cache this
-// worker serves from directly and a failed install deletes it, so the release the running
-// worker still serves (an older name) is never touched until this one activates.
+// Bump the release name when the shell list changes, and keep it stable otherwise: the install
+// refreshes the cache this worker serves from in place, so a worker-only update never empties
+// the shell the running release still answers from. Only a shell-list change moves the next
+// visit to a new name, and the previous release keeps its own cache until this one activates.
 const CACHE='dq-shell-v3';
 const APP_SHELL='/?web=1';
 const SHELL=[
@@ -25,22 +26,29 @@ const ASSETS=[
 const MUTABLE=new Set([...SHELL,...ASSETS]);
 const CACHEABLE=/^\/(?:fonts|art)\/|\.(?:js|css|png|webp|svg|woff2|webmanifest|json)$/;
 
-// A shell file that cannot be cached fails the install: activating without /app.js
-// would leave the next offline launch with nothing to boot from. The set lands in the cache
-// this worker serves from, because storage is counted per origin and a second copy of the
-// shell can exhaust a quota that fits one: a first visit would then install nothing at all.
-// A failed download removes the half-written release and leaves the running one serving.
+// A cache key arrives as a path in the tests and as a Request object in a browser.
+const nameOf=key=>{const url=new URL(typeof key==='string'?key:key.url,location.origin);return `${url.pathname}${url.search}`};
+
+// A shell file that cannot be cached fails the install: activating without /app.js would leave
+// the next offline launch with nothing to boot from, and storage is counted per origin, so a
+// second copy of the shell can exhaust a quota that fits one. The set therefore lands in the
+// cache this worker serves from, and every entry the install replaces is held first: the cache
+// the running release answers from is never empty and never half-updated, because a failed
+// download puts the replaced entries back and drops only the keys this install introduced.
 self.addEventListener('install',event=>{
   event.waitUntil((async()=>{
-    await caches.delete(CACHE);
     const release=await caches.open(CACHE);
+    const held=new Map();
+    for(const key of await release.keys())held.set(nameOf(key),await release.match(key));
     try{
       await Promise.all([
         Promise.all(SHELL.map(url=>release.add(url))),
         Promise.all(ASSETS.map(url=>release.add(url).catch(()=>{})))
       ]);
     }catch(error){
-      await caches.delete(CACHE);
+      await Promise.all([...held].map(([key,response])=>response?release.put(key,response):release.delete(key)));
+      const introduced=(await release.keys()).map(nameOf).filter(key=>!held.has(key));
+      await Promise.all(introduced.map(key=>release.delete(key)));
       throw error;
     }
     await self.skipWaiting();
