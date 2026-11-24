@@ -47,6 +47,8 @@ jobs:
           node --check server/public/intro.js
           node --check server/public/icons.js
           node --check server/public/birthday.js
+          node --check server/public/notifications.js
+          node --check server/public/sw.js
       - name: Verify Ellie onboarding and public entry structure
         if: steps.scope.outputs.run == 'true'
         run: |
@@ -57,6 +59,8 @@ jobs:
           intro=(base/'intro.js').read_text()
           landing=(base/'landing.html').read_text()
           css=(base/'style.css').read_text()
+          notifications=(base/'notifications.js').read_text()
+          sw=(base/'sw.js').read_text()
           assert 'renderIntro(app,esc,introPage)' in app
           assert 'shell(quests())' in app
           assert 'ellie-tour-backdrop' in intro
@@ -76,6 +80,21 @@ jobs:
           assert 'data-nav="quests"' in app
           assert 'dq-command-primary' in app
           assert 'dq-rpg-panel-heading' in css
+          # Quest notes: one bell in the HUD, one panel, one stylesheet block.
+          assert 'data-notifications-toggle' in app
+          assert 'data-note-badge' in app
+          assert 'createNotificationCenter' in app
+          assert '.dq-note-stack' in css
+          assert '.dq-note-panel' in css
+          # DQ-4: installed app keeps a read-only offline inbox and a shell cache.
+          assert "register('/sw.js')" in app
+          assert 'dq_notes_cache:' in notifications
+          assert 'dq_notes_user' in notifications
+          assert 'data-note-offline' in notifications
+          assert 'dq_offline_user' in app
+          assert 'offlineScreen' in app
+          assert 'APP_SHELL' in sw
+          assert '/api/' in sw and '/apk/' in sw
           assert 'dq-ellie-character' in css
           assert "--ellie-art:url('/art/ellie-welcome.webp')" in css
           assert (base/'art'/'ellie-master.webp').is_file()
