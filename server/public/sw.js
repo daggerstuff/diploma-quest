@@ -23,12 +23,24 @@ const MUTABLE=new Set([...SHELL,...ASSETS]);
 const CACHEABLE=/^\/(?:fonts|art)\/|\.(?:js|css|png|webp|svg|woff2|webmanifest|json)$/;
 
 // A shell file that cannot be cached fails the install: activating without /app.js
-// would leave the next offline launch with nothing to boot from.
+// would leave the next offline launch with nothing to boot from. The set lands in a staging
+// cache first and is published only once it is complete, so a failed download cannot leave
+// half of a release in the cache the running worker is still serving.
+const STAGING='dq-shell-staging';
+
 self.addEventListener('install',event=>{
-  event.waitUntil(caches.open(CACHE).then(cache=>Promise.all([
-    Promise.all(SHELL.map(url=>cache.add(url))),
-    Promise.all(ASSETS.map(url=>cache.add(url).catch(()=>{})))
-  ])).then(()=>self.skipWaiting()));
+  event.waitUntil((async()=>{
+    await caches.delete(STAGING);
+    const staging=await caches.open(STAGING);
+    await Promise.all([
+      Promise.all(SHELL.map(url=>staging.add(url))),
+      Promise.all(ASSETS.map(url=>staging.add(url).catch(()=>{})))
+    ]);
+    const live=await caches.open(CACHE);
+    for(const request of await staging.keys())await live.put(request,await staging.match(request));
+    await caches.delete(STAGING);
+    await self.skipWaiting();
+  })());
 });
 
 self.addEventListener('activate',event=>{

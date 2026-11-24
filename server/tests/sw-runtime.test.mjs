@@ -23,18 +23,25 @@ const keyOf=request=>{
 
 function boot({store,fetchImpl,refuseStorage=false}){
   const listeners=new Map();
-  const cache={
-    add:async url=>{store.set(keyOf(url),await fetchImpl(url))},
-    put:async(request,response)=>{store.set(keyOf(request),response)},
-    match:async request=>store.get(keyOf(request))
+  // Each cache name keeps its own entries: install stages a release before it publishes it.
+  const named=new Map([[CACHE,store]]);
+  const cacheFor=name=>{
+    if(!named.has(name))named.set(name,new Map());
+    const data=named.get(name);
+    return {
+      add:async url=>{data.set(keyOf(url),await fetchImpl(url))},
+      put:async(request,response)=>{data.set(keyOf(request),response)},
+      match:async request=>data.get(keyOf(request)),
+      keys:async()=>[...data.keys()]
+    };
   };
   const caches={
     open:async name=>{
       if(refuseStorage)throw Error('storage refused');
-      return name===CACHE?cache:null;
+      return cacheFor(name);
     },
-    keys:async()=>[CACHE],
-    delete:async()=>true,
+    keys:async()=>[...named.keys()],
+    delete:async name=>{named.delete(name);return true},
     match:async request=>{
       if(refuseStorage)throw Error('storage refused');
       return store.get(keyOf(request));
@@ -85,6 +92,22 @@ test('a release replaces pinned shell files without a new worker',async()=>{
   const later=boot({store,fetchImpl:offline});
   const offlineAnswered=await later.dispatch('fetch',{request:{url:`${ORIGIN}/app.js`,method:'GET',mode:'no-cors'}});
   assert.equal(await (await offlineAnswered[0]).text(),'app-v2','the refreshed copy is what survives offline');
+});
+
+test('a failed required download leaves the running release untouched',async()=>{
+  const store=new Map();
+  await boot({store,fetchImpl:online('app-v1')}).dispatch('install',{});
+  const broken=async url=>{
+    if(keyOf(url)==='/manifest.webmanifest')throw Error('download failed');
+    return new FakeResponse('app-v2');
+  };
+  await assert.rejects(boot({store,fetchImpl:broken}).dispatch('install',{}),/download failed/);
+  const served=[...new Set([...store.values()].map(response=>response.body))];
+  assert.deepEqual(served,['app-v1'],'no file of the failed release reached the live cache');
+
+  const restarted=boot({store,fetchImpl:offline});
+  const answered=await restarted.dispatch('fetch',{request:{url:`${ORIGIN}/style.css`,method:'GET',mode:'no-cors'}});
+  assert.equal(await (await answered[0]).text(),'app-v1','the running release still boots offline');
 });
 
 test('an offline navigation to the bare root opens the install cache',async()=>{

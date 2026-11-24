@@ -298,9 +298,12 @@ export function createNotificationCenter({api,onNavigate}={}){
     // The note leaves the screen only once the server has taken the dismissal: an optimistic
     // removal would hide a note the panel still lists, and it would come back on the next sync.
     api('notifications/dismiss',{id}).then(payload=>{
+      // The stream can confirm the dismissal first and apply a newer ticket, so removal cannot
+      // ride on `stale`: a focused banner has no timer left to take it away, and the server has
+      // taken the note either way. The reply only decides whether its snapshot still applies.
+      root.querySelectorAll(`[data-note-id="${CSS.escape(id)}"]`).forEach(node=>node.remove());
       if(stale(asked))return;
       setSummary(payload,asked);
-      root.querySelectorAll(`[data-note-id="${CSS.escape(id)}"]`).forEach(node=>node.remove());
     }).catch(()=>{});
   }
 

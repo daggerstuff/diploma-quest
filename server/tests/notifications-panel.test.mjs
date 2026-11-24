@@ -7,12 +7,13 @@ import {createNotificationCenter} from '../public/notifications.js';
 // this harness stubs just enough of the document to drive those callbacks by hand.
 const flush=()=>new Promise(resolve=>setTimeout(resolve,0));
 
-function stubElement(){
+function stubElement(extra={}){
   return {
     className:'',innerHTML:'',hidden:false,disabled:false,textContent:'',children:[],firstElementChild:null,
-    dataset:{},classList:{add(){}},
+    dataset:{},classList:{add(){}},removed:false,
     append(){},remove(){},setAttribute(){},addEventListener(){},replaceChildren(){},
-    querySelector:()=>null,querySelectorAll:()=>[],closest:()=>null
+    querySelector:()=>null,querySelectorAll:()=>[],closest:()=>null,
+    ...extra
   };
 }
 
@@ -20,13 +21,41 @@ function boot(){
   const listeners=new Map();
   const sources=[];
   const badge=stubElement();
+  const stack=stubElement();
+  const banners=[];
   const memory=new Map();
+  // Banner nodes live in the stack so a test can tell whether one was taken off screen.
+  stack.append=function(child){this.children.push(child);this.firstElementChild=this.children[0]};
+  stack.replaceChildren=function(){this.children=[];this.firstElementChild=null;return this};
+  const notes=selector=>{
+    const found=/\[data-note-id="(.*)"\]$/.exec(selector);
+    return found?banners.filter(node=>node.dataset.noteId===found[1]&&!node.removed):[];
+  };
+  const route=selector=>{
+    if(selector==='[data-note-badge]')return badge;
+    if(selector==='[data-note-stack]')return stack;
+    return null;
+  };
+  const element=extra=>{
+    const node=stubElement({...extra,querySelector:route,querySelectorAll:notes});
+    node.remove=function(){
+      this.removed=true;
+      const at=stack.children.indexOf(this);
+      if(at>=0)stack.children.splice(at,1);
+      stack.firstElementChild=stack.children[0]||null;
+    };
+    return node;
+  };
   globalThis.document={
     hidden:false,
     body:{append(){}},
-    createElement:()=>stubElement(),
-    querySelector:selector=>(selector==='[data-note-badge]'?badge:null),
-    querySelectorAll:()=>[],
+    createElement:tag=>{
+      const node=element({tag});
+      if(tag==='article')banners.push(node);
+      return node;
+    },
+    querySelector:route,
+    querySelectorAll:notes,
     addEventListener:(type,fn)=>{listeners.set(type,fn)},
     removeEventListener(){}
   };
@@ -48,8 +77,8 @@ function boot(){
     addEventListener(type,fn){this.handlers[type]=fn}
     close(){this.closed=true}
   };
-  const click=selector=>listeners.get('click')({target:{closest:found=>(found===selector?{}:null)}});
-  return {badge,sources,click};
+  const click=(selector,dataset={})=>listeners.get('click')({target:{closest:found=>(found===selector?{dataset}:null)}});
+  return {badge,stack,banners,sources,click};
 }
 
 // Every call parks until the test resolves it, which is how a slow reply is staged.
@@ -135,4 +164,31 @@ test('the same account keeps the stream it already has',async()=>{
   center.setUser('u1');
   assert.equal(sources.length,1,'the live stream is not torn down and rebuilt');
   assert.equal(sources[0].closed,false);
+});
+
+test('a dismissal the stream confirms first still takes its banner off screen',async()=>{
+  const {sources,stack,click}=boot();
+  const {api,last}=stubApi();
+  const center=createNotificationCenter({api});
+
+  center.setUser('u1');
+  center.refresh();
+  last('notifications').resolve({items:[note('a')],unread:1,clearedAt:''});
+  await flush();
+  assert.equal(stack.children.length,1,'the unread note has a banner');
+  const banner=stack.children[0];
+
+  click('[data-note-dismiss]',{noteDismiss:'a'});
+  const dismissal=last('notifications/dismiss');
+  assert.ok(dismissal,'the close button asked the server');
+
+  // The server publishes the new inbox before it answers the POST, so the stream's snapshot
+  // lands first and owns the newest ticket.
+  sources[0].handlers.notifications({data:JSON.stringify({items:[],unread:0,clearedAt:''})});
+  await flush();
+  dismissal.resolve({items:[],unread:0,clearedAt:''});
+  await flush();
+
+  assert.equal(banner.removed,true,'the confirmed dismissal takes the banner with it');
+  assert.equal(stack.children.length,0,'nothing is left in the stack');
 });
