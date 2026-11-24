@@ -1574,7 +1574,11 @@ img.guide-elephant{width:84px;height:100px}
   .dq-player-name{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .dq-player-sub{display:block;font:700 11px/1.1 var(--font-body);color:#e7c184;white-space:normal}
   @media(max-width:360px){
-    .dq-player .dq-avatar{display:none}
+    .dq-topbar{padding-block:2px}
+    .dq-player{gap:3px}
+    .dq-player .dq-avatar{width:26px;height:26px;flex:none}
+    .dq-player .dq-avatar svg{width:20px;height:20px}
+    .dq-topbar .tag{padding-inline:3px;gap:2px}
     .dq-player .dq-player-text{flex:1}
   }
   .dq-topbar .dq-level{display:none}
