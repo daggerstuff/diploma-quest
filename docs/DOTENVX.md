@@ -22,21 +22,26 @@ does not need to, so `/opt/dq/secrets/deployment.env` stays plaintext and root-o
 ```bash
 npm --prefix server run dev:env                          # API with the repo env injected
 npm --prefix server run env:check                        # can this host decrypt? (exit code only)
-dotenvx run --strict -- node -e 'if (!process.env.LINEAR_API_KEY) process.exit(1)'   # inject, exit 0 when set
+env -u LINEAR_API_KEY dotenvx run --strict -- \
+  node -e 'if (!process.env.LINEAR_API_KEY) process.exit(1)'   # inject; exit 0 only when the file supplies it
 dotenvx get LINEAR_API_KEY                               # one decrypted value
-dotenvx set LINEAR_API_KEY DIP                           # writes ciphertext, not plaintext
+dotenvx set LINEAR_TOKEN <value>                         # replaces one entry, writing ciphertext
 dotenvx del OLD_KEY                                      # removes a stale entry
 ```
 
 `node --env-file=.env` no longer works — it would load the ciphertext as if it were
 values. Use `dotenvx run --` (or `-f path/to/.env` for a file outside the cwd). Both
 `server` wrappers pass `--strict`, so a missing `.env.keys` or an undecryptable value
-stops the process instead of starting the API on unset variables.
+stops the process instead of starting the API on unset variables. `set` replaces
+whatever the file already held under that name, so pass a value you mean to keep — never a
+placeholder against a live credential.
 
 `scripts/check-usci-connection.mjs` is not an environment probe. It prints its report as
 JSON and exits 1, or 2 when the credential is rejected, whether or not the env injected —
 so its status says nothing about `dotenvx run`. Use the `-e` check above, or
-`dotenvx get --all >/dev/null`, to decide whether injection worked. The variable names
+`env -u DOTENV_PRIVATE_KEY dotenvx get --all >/dev/null`, to decide whether injection
+worked — and clear the name under test (`env -u LINEAR_API_KEY …`), because a value the
+shell already exports passes either check without the file being read. The variable names
 here are the ones the hosts actually store; a name the file does not define fails the
 `-e` check the same way an unset env does.
 
@@ -49,8 +54,10 @@ here are the ones the hosts actually store; a name the file does not define fail
 - **Hosts do not share keys.** A new host runs `dotenvx encrypt` on its own plaintext
   file: that is the step that creates the pair and writes `.env.keys` beside it, and the
   run reports the key file it used (`encrypted .env (…) via .env.keys` on 2.38.2). If that
-  line names anything else — a `--key` argument or an inherited `DOTENV_PRIVATE_KEY` — no
-  `.env.keys` was written, and the host cannot decrypt its own file later. It keeps
+  line names anything else — `--with <public-key>` or an inherited `DOTENV_PRIVATE_KEY` —
+  no `.env.keys` was written, and the host cannot decrypt its own file later. `-k/--key` is
+  a different switch: it selects which variables to encrypt, leaves the key source alone,
+  and still writes the key file. It keeps
   its own `.env.keys`, because `dotenvx keypair` only prints key material that already
   exists — it creates nothing. Copying a keypair is only for restoring the same file to a
   replacement box, over a trusted channel.
@@ -78,7 +85,8 @@ which needs `sudo` when npm's prefix is root-owned. Version 2.38.2 everywhere.
 Checking a host end to end:
 
 ```bash
-ssh hermes 'cd ~/diploma-quest && dotenvx get --all >/dev/null && echo ok'
+ssh hermes 'cd ~/diploma-quest && env -u DOTENV_PRIVATE_KEY \
+  dotenvx get --all --no-native --no-1password --no-bitwarden >/dev/null && echo ok'
 ```
 
 ## Backups
@@ -90,22 +98,34 @@ and `**/.env.keys`. The twice-daily `home-backup.timer` copy therefore carries t
 encrypted `.env` to `gdrive:pixelated-backups/<host>/` with the rest of `$HOME` but never
 the private key.
 
-Check it with the command the timer actually runs. `--filter-from` is not it: rclone
-rejects these patterns as malformed under filter syntax.
+Check it with the command the timer actually runs, at each level a host keeps its file.
+`--filter-from` is not it: rclone rejects these patterns as malformed under filter syntax.
 
 ```bash
-rclone lsf ~ --exclude-from ~/.config/rclone/exclude_patterns.txt --files-only --max-depth 1
+# daphne stores the file at home; a box with a checkout stores it in the repo
+rclone lsf ~               --exclude-from ~/.config/rclone/exclude_patterns.txt --files-only --max-depth 1
+rclone lsf ~/diploma-quest --exclude-from ~/.config/rclone/exclude_patterns.txt --files-only --max-depth 1
 ```
 
-`.env` is listed and `.env.keys` is not. A restore puts the ciphertext back next to the key
+Each listing shows the encrypted `.env` where that host keeps it and never `.env.keys`, so a
+home-level listing that prints nothing is what a checkout host looks like. A restore puts
+the ciphertext back next to the key
 the host still holds, or re-encrypts a fresh plaintext `.env`; either way no key material
 travels.
 
 A backup outlives the key it was made with: a host that re-encrypted after the copy keeps
 a `.env.keys` the old ciphertext does not match. After restoring, prove the pair before
-trusting it — `dotenvx get --all >/dev/null` exits 0 only if the restored file decrypted —
-and when it fails, write the plaintext from the source of truth and run `dotenvx encrypt`
-again rather than hunting for a key that no longer exists.
+trusting it:
+
+```bash
+env -u DOTENV_PRIVATE_KEY dotenvx get --all --no-native --no-1password --no-bitwarden >/dev/null
+```
+
+That exits 0 only when the restored ciphertext decrypts against the key file beside it. A
+`DOTENV_PRIVATE_KEY` the shell already exports would answer for that other key, and a secret
+store or password manager would answer for a third source, which is why both are cleared
+before the exit code is read. When it fails, write the plaintext from the source of truth and
+run `dotenvx encrypt` again rather than hunting for a key that no longer exists.
 
 The one deliberate exception is `daphne`: its backup script copies `~/.deepagents/.env`
 and `~/.deepagents/.env.keys` to Drive explicitly, because that third-party tool reads
