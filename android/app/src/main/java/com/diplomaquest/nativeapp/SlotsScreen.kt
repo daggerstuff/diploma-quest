@@ -259,8 +259,7 @@ private val compactArtHeight = 96.dp
                                 .onGloballyPositioned { position ->
                                     val bounds = position.boundsInWindow()
                                     if (bounds != playportBounds) playportBounds = bounds
-                                }
-                                .then(if (crowded) Modifier.verticalScroll(playScroll) else Modifier),
+                                }.then(if (crowded) Modifier.verticalScroll(playScroll) else Modifier),
                             verticalArrangement = Arrangement.spacedBy(if (crowded) gap else 0.dp)
                         ) {
                             ArcadeScenePane(
@@ -432,8 +431,11 @@ internal fun revealDelta(
 
 // The reveal's offset is measured in the pixels the page scrolls in, but a banner near either end
 // of the page can ask for more travel than the page has, so the target stays inside the page.
-internal fun revealScrollTarget(value: Int, delta: Float, maxValue: Int): Int =
-    (value + delta.toInt()).coerceIn(0, maxValue)
+internal fun revealScrollTarget(
+    value: Int,
+    delta: Float,
+    maxValue: Int
+): Int = (value + delta.toInt()).coerceIn(0, maxValue)
 
 @Composable
 private fun ArcadeScenePane(

@@ -6,8 +6,12 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ArcadeRevealTest {
-    private fun visible(top: Float, bottom: Float, viewportTop: Float, viewportBottom: Float) =
-        top >= viewportTop && bottom <= viewportBottom
+    private fun visible(
+        top: Float,
+        bottom: Float,
+        viewportTop: Float,
+        viewportBottom: Float
+    ) = top >= viewportTop && bottom <= viewportBottom
 
     @Test
     fun bannerAboveTheViewportScrollsBackByItsShortfall() {
