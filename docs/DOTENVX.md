@@ -103,7 +103,7 @@ which needs `sudo` when npm's prefix is root-owned. Version 2.38.2 everywhere.
 
 | Host | Env file | Notes |
 |------|----------|-------|
-| `daphne` | `~/.env` | no repo checkout, so the home file is the store — it holds the 9Router gateway key. `~/.deepagents/.env` stays plaintext because that tool reads it directly |
+| `daphne` | `~/.env` | no repo checkout, so the home file is the store — it holds the 9Router gateway key as `NINE_ROUTER_API_KEY`. `~/.deepagents/.env` stays plaintext because that tool reads it directly |
 | `hermes` | `~/diploma-quest/.env` | installed with `--prefix /usr/local`; npm's nvm prefix is off the non-interactive SSH `PATH` and would strand the binary on a node upgrade |
 | `jerry` | `~/diploma-quest/.env` | the box this repo is checked out on and the one whose paths this page uses; `--prefix /usr/local` for the same reason, and the `server` scripts wrap the file |
 
@@ -151,12 +151,29 @@ trusting it — against the restored file, named explicitly, because from `$HOME
 resolves `~/.env` and a host that keeps its file in the checkout fails on the wrong one:
 
 ```bash
+# jerry and hermes: the repo's pair
 /usr/bin/env -i HOME="$HOME" PATH=/usr/local/bin:/usr/bin:/bin \
   dotenvx run --strict -f "$HOME/diploma-quest/.env" -- \
   node -e 'if (!process.env.AMD_API_KEY) process.exit(1)'
+
+# daphne: the gateway key, in the file at home
+ssh daphne '/usr/bin/env -i HOME="$HOME" PATH=/usr/local/bin:/usr/bin:/bin \
+  dotenvx run --strict -f "$HOME/.env" -- \
+  node -e "if (!process.env.NINE_ROUTER_API_KEY) process.exit(1)"'
 ```
 
-`daphne` keeps its file at `$HOME/.env`, so its prefix is `-f "$HOME/.env"`. The empty
+The name in the `-e` check has to be one the restored file holds, or a healthy pair fails.
+`hermes` and `jerry` carry the repo's file and check `AMD_API_KEY`. `daphne`'s file supplies
+`NINE_ROUTER_API_KEY` beside its own `DOTENV_PUBLIC_KEY`, which is what the names read back
+under `env -i` show:
+
+```bash
+/usr/bin/env -i HOME="$HOME" PATH=/usr/local/bin:/usr/bin:/bin \
+  dotenvx run -f "$HOME/.env" -- \
+  node -e 'console.log(Object.keys(process.env).sort().join(","))'
+```
+
+The empty
 environment is what makes that exit code mean the local pair: nothing is inherited to answer
 for another key, and `--strict` refuses a file that cannot supply the name. A value the
 shell already exports is enough to pass it otherwise — measured with an empty `-f` target,
