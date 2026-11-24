@@ -10,7 +10,7 @@ does not need to, so `/opt/dq/secrets/deployment.env` stays plaintext and root-o
 | Path | State | Read by |
 |------|-------|---------|
 | `.env` (repo root) | encrypted, `0600`, git-ignored | every local run and tooling script |
-| `.env.keys` | `DOTENV_PRIVATE_KEY`, `0600`, git-ignored | this host only — never committed, never shared between hosts |
+| `.env.keys` | `DOTENV_PRIVATE_KEY`, `0600`, git-ignored | this host only — never committed, never shared, never backed up |
 | `deployment/.env.example` | plaintext template, committed | a new deployment fills this in |
 | `/opt/dq/secrets/deployment.env` | plaintext, root-only | production compose via `dq-ops.py` |
 
@@ -22,14 +22,16 @@ does not need to, so `/opt/dq/secrets/deployment.env` stays plaintext and root-o
 ```bash
 npm --prefix server run dev:env                          # API with the repo env injected
 npm --prefix server run env:check                        # can this host decrypt? (exit code only)
-dotenvx run -- node scripts/create-linear-tickets.mjs    # inject, then run any script
+dotenvx run -- node scripts/check-usci-connection.mjs    # inject, then run any script
 dotenvx get LINEAR_TEAM_KEY                              # one decrypted value
 dotenvx set LINEAR_TEAM_KEY DIP                          # writes ciphertext, not plaintext
 dotenvx del OLD_KEY                                      # removes a stale entry
 ```
 
 `node --env-file=.env` no longer works — it would load the ciphertext as if it were
-values. Use `dotenvx run --` (or `-f path/to/.env` for a file outside the cwd).
+values. Use `dotenvx run --` (or `-f path/to/.env` for a file outside the cwd). Both
+`server` wrappers pass `--strict`, so a missing `.env.keys` or an undecryptable value
+stops the process instead of starting the API on unset variables.
 
 ## Rules
 
@@ -37,12 +39,15 @@ values. Use `dotenvx run --` (or `-f path/to/.env` for a file outside the cwd).
   leaked repository; the private key is the only thing that matters and it stays local.
 - **`dotenvx decrypt` is for debugging only.** Re-encrypt with `dotenvx encrypt` in the
   same sitting, or the plaintext is left on disk.
-- **Hosts do not share keys.** A new host runs `dotenvx keypair` (or simply
-  `dotenvx encrypt` on its own file) and keeps its own `.env.keys`. Copying a keypair is
-  only for restoring the same file to a replacement box, over a trusted channel.
-- **Losing `.env.keys` loses the secrets.** `dotenvx keypair` re-issues a pair, it cannot
-  recover one. Keep a copy in the password manager — the nightly rclone backup also
-  carries it (see [Backups](#backups)).
+- **Hosts do not share keys.** A new host runs `dotenvx encrypt` on its own plaintext
+  file: that is the step that creates the pair and writes `.env.keys` beside it. It keeps
+  its own `.env.keys`, because `dotenvx keypair` only prints key material that already
+  exists — it creates nothing. Copying a keypair is only for restoring the same file to a
+  replacement box, over a trusted channel.
+- **Losing `.env.keys` loses the secrets.** `dotenvx keypair` re-prints the pair stored
+  in that file; it cannot recover a deleted one. The password manager holds the only
+  off-host copy, because the rclone backup excludes the key on purpose (see
+  [Backups](#backups)).
 - **Don't encrypt a file another tool reads directly.** `python-dotenv`, `node
   --env-file` and `docker compose --env-file` all expect plaintext; only encrypt files
   whose reader is `dotenvx run`.
@@ -67,13 +72,13 @@ ssh hermes 'cd ~/diploma-quest && dotenvx get --all >/dev/null && echo ok'
 
 ## Backups
 
-`~/.config/rclone/exclude_patterns.txt` on every host lists 105–117 build/cache/history
-patterns and deliberately contains no `.env` rule, so the twice-daily
-`home-backup.timer` mirror carries `.env` **and** `.env.keys` to
-`gdrive:pixelated-backups/<host>/` along with the rest of `$HOME`. Restoring a host means
-copying both files back from that folder and nothing else.
+`~/.config/rclone/exclude_patterns.txt` on every host lists 100+ build/cache/history
+patterns and excludes `**/.env.keys`, so the twice-daily `home-backup.timer` copy carries
+the encrypted `.env` to `gdrive:pixelated-backups/<host>/` with the rest of `$HOME` but
+never the private key. A restore puts the ciphertext back in place and takes the key from
+the password manager, which keeps the host-residency rule above true.
 
-That makes the Google Drive account a holder of every private key. It is the same trust
-level as the password-manager copy, and the reason the Drive folder must never be shared
-or made public. `daphne`'s `~/.deepagents/.env` is plaintext (a third-party tool reads it
-directly) and therefore lands on Drive in plaintext too.
+The one deliberate exception is `daphne`: its backup script copies `~/.deepagents/.env`
+and `~/.deepagents/.env.keys` to Drive explicitly, because that third-party tool reads
+its file directly and needs both halves to survive a restore. Every other key stays off
+Drive.
