@@ -131,9 +131,11 @@ private val pixelShape = RoundedCornerShape(4.dp)
                 // so no part of the machine can drift, overlap or hide behind a scroll.
                 val gap = 6.dp
                 val barHeight = 68.dp
-                val sideBySide = maxWidth >= 600.dp
+                val maxW = maxWidth
+                val maxH = maxHeight
+                val sideBySide = maxW >= 600.dp
                 val raiding = game.raid != null
-                val deckHeight = if (raiding) 0.dp else (maxHeight * .26f).coerceIn(104.dp, 168.dp)
+                val deckHeight = if (raiding) 0.dp else (maxH * .26f).coerceIn(104.dp, 168.dp)
                 Column(
                     Modifier
                         .widthIn(max = 760.dp)
@@ -170,7 +172,7 @@ private val pixelShape = RoundedCornerShape(4.dp)
                             !vm.working && error.isEmpty(),
                             view,
                             scroll,
-                            Modifier.fillMaxWidth().height((maxHeight - deckHeight - barHeight - gap * 2).coerceAtLeast(128.dp))
+                            Modifier.fillMaxWidth().height((maxH - deckHeight - barHeight - gap * 2).coerceAtLeast(128.dp))
                         )
                         Spacer(Modifier.height(gap))
                         if (!raiding) {
