@@ -46,8 +46,11 @@ internal fun withArcadeDisplay(
             shell("wm density ${width / 2}")
         }
         // A short window is a thin display in its natural orientation, which is the height once
-        // it is rotated: the arcade's stacked layout folds the deck under the art there.
-        if (short) shell("wm size 480x1600")
+        // it is rotated: the arcade's stacked layout folds the deck under the art there. Both
+        // edges have to stay small once rotated - the long edge under 600 dp so the cabinet does
+        // not switch to side-by-side at 280 dpi (800 px is 457 dp), the thin edge under the deck's
+        // floor so the play area is crowded (229 dp against a 192 dp floor).
+        if (short) shell("wm size 400x800")
         journey()
     } finally {
         shell("wm size ${previousSize ?: "reset"}")
