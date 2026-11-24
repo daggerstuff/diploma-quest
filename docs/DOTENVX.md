@@ -164,10 +164,12 @@ ssh daphne '/usr/bin/env -i HOME="$HOME" PATH=/usr/local/bin:/usr/bin:/bin \
 
 The name in the `-e` check has to be one the restored file holds, or a healthy pair fails.
 `hermes` and `jerry` carry the repo's file and check `AMD_API_KEY`. `daphne`'s file supplies
-`NINE_ROUTER_API_KEY` beside its own `DOTENV_PUBLIC_KEY`, which is what the names read back
-under `env -i` show:
+`NINE_ROUTER_API_KEY` beside its own `DOTENV_PUBLIC_KEY`, and naming the path is what reads
+those names back under `env -i`: `$HOME/.env` is daphne's file, so the same command on `jerry`
+or `hermes` has to name `$HOME/diploma-quest/.env` and prints `AMD_API_KEY` instead.
 
 ```bash
+# daphne: the gateway key, in the file at home
 /usr/bin/env -i HOME="$HOME" PATH=/usr/local/bin:/usr/bin:/bin \
   dotenvx run -f "$HOME/.env" -- \
   node -e 'console.log(Object.keys(process.env).sort().join(","))'
