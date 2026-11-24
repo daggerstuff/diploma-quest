@@ -9,6 +9,7 @@ import org.junit.Assert.assertTrue
 internal fun withArcadeDisplay(
     narrow: Boolean = false,
     landscape: Boolean = false,
+    short: Boolean = false,
     journey: () -> Unit
 ) {
     val instrumentation = InstrumentationRegistry.getInstrumentation()
@@ -27,6 +28,11 @@ internal fun withArcadeDisplay(
             ?.groupValues
             ?.get(1)
             ?.toInt()
+    val previousSize =
+        Regex("Override size: (\\d+x\\d+)")
+            .find(shell("wm size"))
+            ?.groupValues
+            ?.get(1)
     try {
         assertTrue(
             "Device must support the requested rotation",
@@ -39,8 +45,22 @@ internal fun withArcadeDisplay(
             val width = minOf(dimensions.groupValues[1].toInt(), dimensions.groupValues[2].toInt())
             shell("wm density ${width / 2}")
         }
+        // A short window is a thin display in its natural orientation, which is the height once
+        // it is rotated: the arcade's stacked layout folds the deck under the art there. Both
+        // edges have to stay small once rotated - the long edge under 600 dp so the cabinet does
+        // not switch to side-by-side at 280 dpi (800 px is 457 dp), the thin edge under the deck's
+        // floor so the play area is crowded (229 dp against a 192 dp floor).
+        if (short) {
+            // Pin the density with the size: the dp figures below and the short-window
+            // guard in the journey test both assume 280 dpi, so a device left at its
+            // own density reports 267 dp for the thin edge instead of 229 and the
+            // profile never matches.
+            shell("wm density 280")
+            shell("wm size 400x800")
+        }
         journey()
     } finally {
+        shell("wm size ${previousSize ?: "reset"}")
         shell("wm density ${previousDensity ?: "reset"}")
         assertTrue(
             "Device rotation must be restored",

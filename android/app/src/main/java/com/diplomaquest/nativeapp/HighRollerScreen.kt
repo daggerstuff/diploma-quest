@@ -19,16 +19,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.diplomaquest.nativeapp.ui.theme.PixelFontFamily
@@ -44,6 +44,15 @@ private val hrInk = ArcadePalette.ink
 private val hrPanel = ArcadePalette.panel
 private val hrMint = ArcadePalette.mint
 private val hrParchment = ArcadePalette.parchment
+
+// A short window scrolls this screen instead of starving the reel board: below this height the
+// board gets a fixed size, so the cells stay readable while the bet row stays reachable.
+private val hrCompactHeight = 420.dp
+private val hrCompactBoardHeight = 168.dp
+
+// Atlas order: 4 columns by 4 rows, matching high_roller_symbols.webp.
+private val hrSymbolIndex =
+    listOf("diamond", "seven", "bell", "cherry", "lemon", "orange", "a", "k", "q", "j", "ten", "wild", "star")
 
 @Composable
 fun HighRollerScreen(
@@ -92,10 +101,14 @@ fun HighRollerScreen(
             last != null -> "NO WIN THIS TIME"
             else -> "MATCH 3+ FROM THE LEFT ON ANY OF 20 LINES"
         }
-    Box(Modifier.fillMaxSize().background(hrInk)) {
+    // Decoded once for the whole screen: the symbol cells used to decode the atlas each.
+    val atlas = ImageBitmap.imageResource(R.drawable.high_roller_symbols)
+    BoxWithConstraints(Modifier.fillMaxSize().background(hrInk)) {
+        val compact = maxHeight < hrCompactHeight
         Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            (if (compact) Modifier.fillMaxWidth().verticalScroll(rememberScrollState()) else Modifier.fillMaxSize())
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(
@@ -118,66 +131,6 @@ fun HighRollerScreen(
                 Stat("$arcadeCoins", "ARCADE", Modifier.weight(1f))
                 Stat("$totalBet", "TOTAL BET", Modifier.weight(1f))
             }
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .border(4.dp, ArcadePalette.brass, hrShape)
-                    .background(hrPanel)
-                    .padding(8.dp)
-            ) {
-                BoxWithConstraints(Modifier.fillMaxWidth()) {
-                    val gap = 6.dp
-                    val cell = (maxWidth - gap * 4) / 5
-                    val boardHeight = cell * 3 + gap * 2
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
-                        for (reel in 0 until 5) {
-                            val settled = !vm.working && reel < reveal
-                            val column = reels.optJSONArray(reel)
-                            val resultSymbols =
-                                (0 until 3).map {
-                                    column?.optString(it)?.takeIf { name -> name.isNotEmpty() && name != "null" }
-                                        ?: "diamond"
-                                }
-                            val previewBase =
-                                listOf("diamond", "seven", "bell", "cherry", "lemon", "orange", "a", "k", "q", "j", "ten", "wild", "star")
-                                    .let { names -> List(3) { names[(reel * 3 + it) % names.size] } }
-                            val symbols = if (settled) resultSymbols else previewBase + previewBase
-                            Column(
-                                Modifier
-                                    .weight(1f)
-                                    .height(boardHeight)
-                                    .clip(hrCellShape)
-                            ) {
-                                Column(
-                                    Modifier
-                                        .wrapContentHeight(unbounded = true, align = Alignment.Top)
-                                        .then(if (settled) Modifier else Modifier.clearAndSetSemantics { })
-                                        .graphicsLayer {
-                                            translationY = if (settled) 0f else -roll * ((cell + gap) * 3).toPx()
-                                        },
-                                    verticalArrangement = Arrangement.spacedBy(gap)
-                                ) {
-                                    symbols.forEachIndexed { row, symbol ->
-                                        val win = settled && reveal >= 5 && cellIsWin(wins, reel, row)
-                                        Box(
-                                            Modifier
-                                                .fillMaxWidth()
-                                                .aspectRatio(1f)
-                                                .border(3.dp, if (win) hrGold else hrPlum, hrCellShape)
-                                                .background(hrInk)
-                                                .clearAndSetSemantics { contentDescription = "$symbol, reel ${reel + 1}, row ${row + 1}" },
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            HighRollerSymbol(symbol)
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    if (!vm.working && reveal >= 5) PaylineOverlay(wins, Modifier.matchParentSize())
-                }
-            }
             if (freeSpins > 0) {
                 Text(
                     "$freeSpins FREE SPINS LEFT · EVERY LINE PAYS 2X",
@@ -186,37 +139,65 @@ fun HighRollerScreen(
                     fontSize = 9.sp
                 )
             }
-            Text("BET PER LINE", color = hrParchment, fontFamily = PixelFontFamily, fontSize = 9.sp)
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf(1, 2, 5, 10).forEach { value -> Chip("$value", lockedBet == value, enabled = freeSpins == 0) { bet = value } }
-            }
-            Text("LINES", color = hrParchment, fontFamily = PixelFontFamily, fontSize = 9.sp)
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf(1, 5, 10, 20).forEach { value -> Chip("$value", lockedLines == value, enabled = freeSpins == 0) { lines = value } }
-            }
-            Button(
-                onClick = { vm.spinHighRoller(lockedBet, lockedLines) },
-                enabled = !vm.working && (freeSpins > 0 || arcadeCoins >= totalBet),
-                shape = hrShape,
-                colors = ButtonDefaults.buttonColors(containerColor = hrPlum, contentColor = hrParchment),
-                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).border(3.dp, hrGold, hrShape)
-            ) {
-                Text(
-                    if (freeSpins > 0) "FREE SPIN" else "SPIN",
-                    fontFamily = PixelFontFamily,
-                    fontSize = 12.sp
-                )
-            }
-            SlotBanner(result, payout > 0)
-            if (vm.error.isNotEmpty()) {
-                Text(vm.error, color = ArcadePalette.warning, fontFamily = PixelFontFamily, fontSize = 9.sp)
-            }
-            Text(
-                "THE SERVER OWNS THE REELS, PAYLINES AND WALLET. THREE OR MORE STARS ANYWHERE AWARD 10 FREE SPINS; FREE SPINS NEVER CHARGE THE ARCADE WALLET.",
-                color = hrParchment,
-                fontFamily = PixelFontFamily,
-                fontSize = 8.sp
+            HighRollerBoard(
+                reels = reels,
+                wins = wins,
+                working = vm.working,
+                reveal = reveal,
+                roll = { roll },
+                atlas = atlas,
+                modifier =
+                    if (compact) {
+                        Modifier.fillMaxWidth().height(hrCompactBoardHeight)
+                    } else {
+                        Modifier.weight(1f).fillMaxWidth()
+                    }
             )
+            Surface(
+                color = hrPanel,
+                shape = hrShape,
+                modifier = Modifier.fillMaxWidth().border(3.dp, ArcadePalette.brass, hrShape)
+            ) {
+                Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("BET", color = hrParchment, fontFamily = PixelFontFamily, fontSize = 8.sp)
+                        listOf(1, 2, 5, 10).forEach { value ->
+                            Chip("$value", lockedBet == value, enabled = freeSpins == 0, Modifier.weight(1f)) { bet = value }
+                        }
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("LINES", color = hrParchment, fontFamily = PixelFontFamily, fontSize = 8.sp)
+                        listOf(1, 5, 10, 20).forEach { value ->
+                            Chip("$value", lockedLines == value, enabled = freeSpins == 0, Modifier.weight(1f)) { lines = value }
+                        }
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Button(
+                            onClick = { vm.spinHighRoller(lockedBet, lockedLines) },
+                            enabled = !vm.working && (freeSpins > 0 || arcadeCoins >= totalBet),
+                            shape = hrShape,
+                            colors = ButtonDefaults.buttonColors(containerColor = hrPlum, contentColor = hrParchment),
+                            modifier = Modifier.weight(1f).heightIn(min = 52.dp).border(3.dp, hrGold, hrShape)
+                        ) {
+                            Text(
+                                if (freeSpins > 0) "FREE SPIN" else "SPIN",
+                                fontFamily = PixelFontFamily,
+                                fontSize = 12.sp
+                            )
+                        }
+                        SlotBanner(result, payout > 0, Modifier.weight(1f))
+                    }
+                    if (vm.error.isNotEmpty()) {
+                        Text(vm.error, color = ArcadePalette.warning, fontFamily = PixelFontFamily, fontSize = 8.sp)
+                    }
+                    Text(
+                        "THE SERVER OWNS THE REELS, PAYLINES AND WALLET. THREE OR MORE STARS ANYWHERE AWARD 10 FREE SPINS; FREE SPINS NEVER CHARGE THE ARCADE WALLET.",
+                        color = hrParchment,
+                        fontFamily = PixelFontFamily,
+                        fontSize = 7.sp
+                    )
+                }
+            }
         }
     }
 }
@@ -265,12 +246,14 @@ private fun Chip(
     label: String,
     active: Boolean,
     enabled: Boolean = true,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
     Button(
         onClick = onClick,
         enabled = enabled,
         shape = hrShape,
+        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
         colors =
             ButtonDefaults.buttonColors(
                 containerColor = if (active) hrGold else hrInk,
@@ -278,9 +261,9 @@ private fun Chip(
                 disabledContainerColor = if (active) hrGold.copy(alpha = 0.75f) else hrInk.copy(alpha = 0.5f),
                 disabledContentColor = if (active) hrInk.copy(alpha = 0.85f) else hrParchment.copy(alpha = 0.5f)
             ),
-        modifier = Modifier.heightIn(min = 40.dp).border(3.dp, ArcadePalette.brass, hrShape).semantics { selected = active }
+        modifier = modifier.heightIn(min = 38.dp).border(3.dp, ArcadePalette.brass, hrShape).semantics { selected = active }
     ) {
-        Text(label, fontFamily = PixelFontFamily, fontSize = 10.sp)
+        Text(label, fontFamily = PixelFontFamily, fontSize = 10.sp, maxLines = 1)
     }
 }
 
@@ -323,90 +306,107 @@ private fun PaylineOverlay(
 }
 
 @Composable
-private fun HighRollerSymbol(name: String) {
-    val blue = Color(0xFF5DC9FA)
-    val red = Color(0xFFFF4D6D)
-    val pink = Color(0xFFFF77A8)
-    val green = Color(0xFF63C74D)
-    val orange = Color(0xFFFFA300)
-    when (name) {
-        "diamond" -> {
-            Canvas(Modifier.size(30.dp)) {
-                val path =
-                    Path().apply {
-                        moveTo(size.width / 2, 0f)
-                        lineTo(size.width, size.height / 2)
-                        lineTo(size.width / 2, size.height)
-                        lineTo(0f, size.height / 2)
-                        close()
-                    }
-                drawPath(path, blue)
-                drawPath(path, Color(0xFFC8F4FF), style = Stroke(width = 2f))
-            }
-        }
+private fun HighRollerSymbol(
+    name: String,
+    atlas: ImageBitmap
+) {
+    val index = hrSymbolIndex.indexOf(name).coerceAtLeast(0)
+    Canvas(Modifier.fillMaxSize()) {
+        val cellW = atlas.width / 4
+        val cellH = atlas.height / 4
+        // A ratio inset replaces the fixed 5 dp padding: at the smallest cells the padding took
+        // the whole canvas and the symbol drew nothing.
+        val side = minOf(size.width, size.height) * .82f
+        drawImage(
+            atlas,
+            srcOffset = IntOffset((index % 4) * cellW, (index / 4) * cellH),
+            srcSize = IntSize(cellW, cellH),
+            dstOffset = IntOffset(((size.width - side) / 2).toInt(), ((size.height - side) / 2).toInt()),
+            dstSize = IntSize(side.toInt(), side.toInt()),
+            filterQuality = FilterQuality.Medium
+        )
+    }
+}
 
-        "star" -> {
-            Canvas(Modifier.size(30.dp)) {
-                val path =
-                    Path().apply {
-                        for (point in 0 until 10) {
-                            val radius = if (point % 2 == 0) size.minDimension / 2 else size.minDimension / 5
-                            val angle = Math.toRadians((point * 36 - 90).toDouble())
-                            val x = size.width / 2 + (radius * Math.cos(angle)).toFloat()
-                            val y = size.height / 2 + (radius * Math.sin(angle)).toFloat()
-                            if (point == 0) moveTo(x, y) else lineTo(x, y)
+@Composable
+private fun HighRollerBoard(
+    reels: JSONArray,
+    wins: JSONArray,
+    working: Boolean,
+    reveal: Int,
+    // Read inside graphicsLayer, never during composition: a settled board must not rebuild
+    // its symbol lists every frame just because the roll transition is still ticking.
+    roll: () -> Float,
+    atlas: ImageBitmap,
+    modifier: Modifier
+) {
+    BoxWithConstraints(modifier) {
+        val gap = 6.dp
+        // Border (4dp each side) plus the 8dp inner padding is chrome the cells cannot use.
+        val chrome = 24.dp
+        val cell =
+            // A tiny cell has no room for its 3 dp border plus the art inset, so the reels read
+            // as blank squares; keep a floor that still shows the symbol.
+            minOf(
+                (maxWidth - chrome - gap * 4) / 5,
+                (maxHeight - chrome - gap * 2) / 3
+            ).coerceAtLeast(12.dp)
+        Box(
+            Modifier
+                .fillMaxSize()
+                .border(4.dp, ArcadePalette.brass, hrShape)
+                .background(hrPanel)
+                .padding(8.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Box(Modifier.width(cell * 5 + gap * 4).height(cell * 3 + gap * 2)) {
+                Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(gap)) {
+                    for (reel in 0 until 5) {
+                        val settled = !working && reel < reveal
+                        val column = reels.optJSONArray(reel)
+                        val resultSymbols =
+                            (0 until 3).map {
+                                column?.optString(it)?.takeIf { name -> name.isNotEmpty() && name != "null" }
+                                    ?: "diamond"
+                            }
+                        val previewBase =
+                            List(3) { row -> hrSymbolIndex[(reel * 3 + row) % hrSymbolIndex.size] }
+                        val symbols = if (settled) resultSymbols else previewBase + previewBase
+                        Column(
+                            Modifier
+                                .width(cell)
+                                .fillMaxHeight()
+                                .clip(hrCellShape)
+                        ) {
+                            Column(
+                                Modifier
+                                    .wrapContentHeight(unbounded = true, align = Alignment.Top)
+                                    .then(if (settled) Modifier else Modifier.clearAndSetSemantics { })
+                                    .graphicsLayer {
+                                        translationY = if (settled) 0f else -roll() * ((cell + gap) * 3).toPx()
+                                    },
+                                verticalArrangement = Arrangement.spacedBy(gap)
+                            ) {
+                                symbols.forEachIndexed { row, symbol ->
+                                    val win = settled && reveal >= 5 && cellIsWin(wins, reel, row)
+                                    Box(
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .aspectRatio(1f)
+                                            .border(3.dp, if (win) hrGold else hrPlum, hrCellShape)
+                                            .background(hrInk)
+                                            .clearAndSetSemantics { contentDescription = "$symbol, reel ${reel + 1}, row ${row + 1}" },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        HighRollerSymbol(symbol, atlas)
+                                    }
+                                }
+                            }
                         }
-                        close()
                     }
-                drawPath(path, hrGold)
+                }
+                if (!working && reveal >= 5) PaylineOverlay(wins, Modifier.matchParentSize())
             }
-        }
-
-        "bell" -> {
-            Canvas(Modifier.size(30.dp)) {
-                drawCircle(hrGold, radius = size.minDimension * 0.38f, center = Offset(size.width / 2, size.height * 0.55f))
-                drawRect(
-                    ArcadePalette.brass,
-                    topLeft = Offset(size.width * 0.45f, size.height * 0.82f),
-                    size = Size(size.width * 0.1f, size.height * 0.14f)
-                )
-            }
-        }
-
-        "cherry" -> {
-            Canvas(Modifier.size(30.dp)) {
-                drawCircle(red, radius = size.minDimension * 0.24f, center = Offset(size.width * 0.32f, size.height * 0.66f))
-                drawCircle(pink, radius = size.minDimension * 0.24f, center = Offset(size.width * 0.68f, size.height * 0.66f))
-                drawLine(green, Offset(size.width * 0.5f, size.height * 0.42f), Offset(size.width * 0.7f, 0f), strokeWidth = 3f)
-            }
-        }
-
-        "lemon" -> {
-            Canvas(Modifier.size(30.dp)) {
-                drawCircle(hrGold, radius = size.minDimension * 0.32f, center = Offset(size.width / 2, size.height * 0.58f))
-                drawRect(green, topLeft = Offset(size.width * 0.58f, size.height * 0.1f), size = Size(size.width * 0.2f, size.height * 0.12f))
-            }
-        }
-
-        "orange" -> {
-            Canvas(Modifier.size(30.dp)) {
-                drawCircle(orange, radius = size.minDimension * 0.32f, center = Offset(size.width / 2, size.height * 0.58f))
-                drawRect(green, topLeft = Offset(size.width * 0.55f, size.height * 0.08f), size = Size(size.width * 0.24f, size.height * 0.12f))
-            }
-        }
-
-        else -> {
-            Text(
-                when (name) {
-                    "ten" -> "10"
-                    "wild" -> "WILD"
-                    else -> name.uppercase()
-                },
-                color = if (name == "wild") ArcadePalette.plum else hrGold,
-                fontFamily = PixelFontFamily,
-                fontWeight = FontWeight.Bold,
-                fontSize = if (name == "wild") 9.sp else 18.sp
-            )
         }
     }
 }
