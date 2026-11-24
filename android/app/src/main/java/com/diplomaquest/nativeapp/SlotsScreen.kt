@@ -709,6 +709,7 @@ private fun ArcadeLever(
                 board.trapped -> "A trap ended the raid. The loot is gone."
                 board.complete && !board.settled -> "All three digs are yours. Bank it or risk it for double."
                 board.complete -> "Raid settled. No more digs."
+                board.scoutedHole != null -> "${board.digs} of 3 digs used. Ellie checked spot ${board.scoutedHole + 1}: no trap."
                 else -> "${board.digs} of 3 digs used. Choose your next spot."
             },
             color = ArcadePalette.parchment,

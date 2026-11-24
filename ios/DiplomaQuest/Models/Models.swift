@@ -166,6 +166,7 @@ struct BirthdayEvent: Codable {
 
 struct CasinoHole: Codable { let dug: Bool; let loot: Int? }
 struct CasinoRaid: Codable {
+    let scoutedHole: Int?
     let holes: [CasinoHole]
     let digs: Int
     let bank: Int?

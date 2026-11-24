@@ -665,6 +665,7 @@ function arcade(){
     <div class="dq-arcade-floor">
       <section class="dq-machine" aria-label="Ellie's slot machine">
         <div class="dq-machine-marquee">ELLIE'S SLOTS</div>
+        <p class="muted small">Tay, your next trophy is at <strong>${esc(c.rivalName)}</strong>. Land hammers to clear its ${c.rivalHp} remaining HP. Finish a new practice module for 5 spins; an eligible review earns 2.</p>
         <div class="dq-machine-body">
           <div class="dq-reels" data-reels role="group" aria-label="Three reels — swipe up to spin">${[0,1,2].map(i=>`<div class="dq-reel" data-reel="${i}">${arcadeSymbol(arcadeLastReels[i]||'bag')}</div>`).join('')}</div>
           <div class="dq-lever" data-lever role="button" tabindex="0" aria-label="Pull the lever to spin"><span></span></div>
@@ -672,7 +673,6 @@ function arcade(){
         <button class="btn primary dq-spin" data-spin ${c.spins<1||raid||arcadeBusy||hrBusy?'disabled':''}>${raid?'Finish raid':'Spin · 1 spin'}</button>
         <p class="dq-arcade-result dq-slot-banner" data-arcade-result aria-live="polite">${esc(arcadeLastLabel)}</p>
       </section>
-        <p class="muted small">Tay, your next trophy is at <strong>${esc(c.rivalName)}</strong>. Land hammers to clear its ${c.rivalHp} remaining HP. Finish a new practice module for 5 spins; an eligible review earns 2.</p>
       <div class="dq-arcade-side">
       <section class="dq-raid" aria-label="Raid dig map">
         <span class="eyebrow">RAID AT ${esc(c.rivalName.toUpperCase())}</span>
