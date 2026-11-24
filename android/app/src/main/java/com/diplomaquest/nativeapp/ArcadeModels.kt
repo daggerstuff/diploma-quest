@@ -52,7 +52,8 @@ internal data class ArcadeRaid(
     val complete: Boolean = false,
     val bank: Int = 0,
     val settled: Boolean = false,
-    val trapped: Boolean = false
+    val trapped: Boolean = false,
+    val scoutedHole: Int? = null
 ) {
     fun reveal(receipt: JSONObject): ArcadeRaid {
         val hole = receipt.optInt("hole", -1)
@@ -80,7 +81,8 @@ internal data class ArcadeRaid(
                 digs,
                 complete = board.optBoolean("gambleAvailable"),
                 bank = board.optInt("bank"),
-                trapped = board.optBoolean("trap")
+                trapped = board.optBoolean("trap"),
+                scoutedHole = board.optInt("scoutedHole", -1).takeIf { it in 0 until holes.length() }
             )
         }
     }

@@ -50,9 +50,11 @@ test('Ellie Slots: spins, reels, rival camps, raids and the weekly jackpot allow
   assert.equal(focusSpin.status,201);
   assert.equal(focusSpin.body.spins,10,'a finished focus session loads ten spins');
   assert.equal((await req('GET','state',undefined,'player')).body.casino.spins,20,'ten free spins plus ten from focus');
+  setCasino(playerId,{spins:0,minutesAgo:120});
   const practiceSpin=await req('POST','practice',{course_id:'HS002',index:0},'player');
   assert.equal(practiceSpin.status,201);
   assert.equal(practiceSpin.body.spins,5,'module practice loads five spins');
+  assert.equal((await req('GET','state',undefined,'player')).body.casino.spins,55,'practice adds five on top of fifty already refilled');
 
   const first=await req('POST','casino/spin',{forceReels:['bag','stack','energy']},'player');
   assert.equal(first.status,201);
@@ -100,7 +102,9 @@ test('Ellie Slots: spins, reels, rival camps, raids and the weekly jackpot allow
   setCasino(playerId,{spins:9,weekCoins:0,hp:3});
   let last=null;
   for(let i=0;i<3;i++){
+    const before=(await wallet()).arcadeCoins;
     last=await req('POST','casino/spin',{forceReels:['attack','bag','stack']},'player');
+    assert.equal((await wallet()).arcadeCoins-before,last.body.result.coins);
     assert.equal(last.body.result.attack.damage,1);
     if(i<2)assert.equal(last.body.result.attack.destroyed,false);
   }
@@ -166,6 +170,9 @@ test('Ellie Slots: spins, reels, rival camps, raids and the weekly jackpot allow
   dbEdit(d=>d.prepare('UPDATE casino SET shields=0 WHERE player_id=?').run(playerId));
   grantArcade(playerId,20);
   await req('POST','casino/spin',{forceReels:['raid','shield','shield'],forceTrap:0},'player');
+  const scout=(await req('GET','state',undefined,'player')).body.casino.raid.scoutedHole;
+  assert.ok([1,2,3].includes(scout),'the scout never points to the forced trap at zero');
+  assert.equal((await req('GET','state',undefined,'player')).body.casino.raid.scoutedHole,scout,'reopening the board does not reveal a different safe spot');
   const arcadeBeforeTrap=(await wallet()).arcadeCoins;
   const trapDig=await req('POST','casino/dig',{hole:0},'player');
   assert.equal(trapDig.status,201);
@@ -184,6 +191,17 @@ test('Ellie Slots: spins, reels, rival camps, raids and the weekly jackpot allow
   assert.equal(spinTrap.body.paid,'spin');
   assert.equal(spinTrap.body.cost,1);
   assert.equal(spinTrap.body.casino.spins,3,'the raid spin and the trap spin are gone, with no refill yet');
+
+  // The last spin can open a raid. A trap must still settle with an empty wallet.
+  setCasino(playerId,{spins:1,weekCoins:0});
+  dbEdit(d=>d.prepare('UPDATE casino SET shields=0 WHERE player_id=?').run(playerId));
+  await req('POST','casino/spin',{forceReels:['raid','shield','shield'],forceTrap:0},'player');
+  const emptyTrap=await req('POST','casino/dig',{hole:0},'player');
+  assert.equal(emptyTrap.status,201);
+  assert.equal(emptyTrap.body.cost,0);
+  assert.equal(emptyTrap.body.paid,'none');
+  assert.equal(emptyTrap.body.casino.spins,0);
+  assert.equal(emptyTrap.body.casino.raid,null);
 
   // Double-or-nothing resolves on the server and pays once.
   setCasino(playerId,{spins:5,weekCoins:0});

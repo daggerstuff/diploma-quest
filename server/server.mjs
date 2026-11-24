@@ -485,10 +485,12 @@ function casinoRival(index){const tier=Math.floor(index/CASINO_RIVALS.length),r=
 function casinoRow(pid){return one('SELECT * FROM casino WHERE player_id=?',pid)}
 function casinoSpinCap(row){return CASINO_CAP+Math.min(CASINO_CAP_BONUS_MAX,row?.cycles??0)}
 function casinoEffectiveSpins(row){if(!row)return {spins:CASINO_START,nextIn:0,cap:CASINO_CAP};const cap=casinoSpinCap(row),elapsed=Math.max(0,Date.now()-Date.parse(row.synced_at));let spins=row.spins,nextIn=0;if(spins>=cap)nextIn=0;else{const gained=Math.floor(elapsed/CASINO_INTERVAL_MS);spins=Math.min(cap,spins+gained);nextIn=spins>=cap?0:Math.ceil((CASINO_INTERVAL_MS-elapsed%CASINO_INTERVAL_MS)/1000)}return {spins,nextIn,cap}}
+// Keep one scouted tile stable across digs, refreshes and app restarts.
+function raidScout(id,trap){const safe=[0,1,2,3].filter(i=>i!==trap);return safe[crypto.createHash('sha256').update(id).digest().readUInt32BE(0)%safe.length]}
 function casinoView(pid){const row=casinoRow(pid),w=weekId(),rival=casinoRival(row?.rival_index??0);
 const {spins:effective,nextIn,cap}=casinoEffectiveSpins(row);
 const digs=row?(row.raid_mask.toString(2).match(/1/g)||[]).length:0;
-const raid=row&&row.raid_loots!=='[]'?{holes:JSON.parse(row.raid_loots).map((loot,i)=>({dug:!!(row.raid_mask>>i&1),loot:(row.raid_mask>>i&1)?loot:null})),digs,bank:row.raid_bank??0,gambleAvailable:digs>=3}:null;
+const raid=row&&row.raid_loots!=='[]'?{scoutedHole:raidScout(row.raid_id,row.raid_trap),holes:JSON.parse(row.raid_loots).map((loot,i)=>({dug:!!(row.raid_mask>>i&1),loot:(row.raid_mask>>i&1)?loot:null})),digs,bank:row.raid_bank??0,gambleAvailable:digs>=3}:null;
 const weekCoins=row&&row.week===w?row.week_coins:0;
 const cycles=row?.cycles??0,cleared=rival.index;
 const perTier=CASINO_RIVALS.map((_,tier)=>({tier:tier+1,cleared:Math.max(0,Math.min(CASINO_RIVALS.length,cleared-tier*CASINO_RIVALS.length)),total:CASINO_RIVALS.length}));
@@ -525,12 +527,14 @@ if(counts.raid){const forced=CASINO_TEST&&Array.isArray(b.forceLoot)&&b.forceLoo
 spins+=spinsDelta;
 const kind=raidLoots?'raid':attackInfo?'attack':counts.energy?'energy':shieldDelta>0?'shield':'coins';
 let label=jackpot?'MEGA JACKPOT! ':'';
-if(kind==='raid')label+='Raid time — pick 3 dig spots';
+if(kind==='raid')label+='Raid time — Ellie scouted spot '+(raidScout(raidId,raidTrap)+1)+'. Safe from traps.';
 else if(kind==='attack')label+=attackInfo.destroyed?'You leveled '+rival.name+'!':'Hammer time — '+rival.name+' takes a hit';
 else if(kind==='energy')label+='Energy boost — extra spins';
 else if(kind==='shield')label+='Ellie grabbed a shield for you';
-else label+='Coins for the wallet!';
-const earned=coins-bonusTotal;
+else label+=coins?'Coins for the wallet!':'Weekly arcade allowance filled';
+if(kind!=='raid')label+=' · '+(attackInfo?.destroyed?'Next: '+casinoRival(rivalIndex).name:rival.name+' · '+rivalHp+' HP left');
+const earned=coins;
+coins+=bonusTotal;
 if(earned>0)ledger(p.id,'casino',earned,0,'Ellie Slots: '+label.replace('MEGA JACKPOT! ','')+' +'+earned+' coins');
 let counter=null;
 const counterRoll=CASINO_TEST?b.forceCounter===true:crypto.randomInt(100)<12;
@@ -554,7 +558,7 @@ let weekCoins=row.week===w?row.week_coins:0,spins=row.spins,synced=Date.parse(ro
 if(row.raid_trap===hole){
 const wallet=account(p.id);let paid='coins',cost=CASINO_TRAP_COST;
 if(wallet.arcadeCoins>=CASINO_TRAP_COST){ledger(p.id,'casino',-CASINO_TRAP_COST,0,'Ellie Slots: a trap sprung at '+rival.name+' — '+CASINO_TRAP_COST+' arcade coins lost')}
-else{const cap=casinoSpinCap(row);if(spins>=cap)synced=Date.now();else{const gained=Math.floor(Math.max(0,Date.now()-synced)/CASINO_INTERVAL_MS);if(gained>0){spins=Math.min(cap,spins+gained);synced+=gained*CASINO_INTERVAL_MS}}if(spins<1)throw err(409,'No arcade coins or spins to pay the trap');spins-=1;paid='spin';cost=1}
+else{const cap=casinoSpinCap(row);if(spins>=cap)synced=Date.now();else{const gained=Math.floor(Math.max(0,Date.now()-synced)/CASINO_INTERVAL_MS);if(gained>0){spins=Math.min(cap,spins+gained);synced+=gained*CASINO_INTERVAL_MS}}if(spins<1){paid='none';cost=0}else{spins-=1;paid='spin';cost=1}}
 run('UPDATE casino SET spins=?,synced_at=?,raid_loots=?,raid_mask=?,raid_trap=-1,raid_id=\'\',raid_bank=0 WHERE player_id=?',spins,new Date(synced).toISOString(),'[]',0,p.id);
 return {hole,trap:true,loot:0,raw:0,cost,paid,done:true,casino:casinoView(p.id)}}
 const room=Math.max(0,CASINO_WEEKLY_BONUS-weekCoins),raw=loots[hole],loot=Math.min(raw,room),mask=row.raid_mask|1<<hole,dug=digs+1,done=dug>=3;
@@ -635,7 +639,12 @@ function highRollerSpin(p,b){
     return {...round,freeSpins,totalBet,highRoller:highRollerView(p.id)};
   });
 }
-function casinoGrantSpins(pid,n){let row=casinoRow(pid);if(!row){run('INSERT INTO casino(player_id,spins,synced_at) VALUES(?,?,?)',pid,CASINO_START,now());row=casinoRow(pid)}run('UPDATE casino SET spins=? WHERE player_id=?',row.spins+n,pid);return n}
+function casinoGrantSpins(pid,n){
+let row=casinoRow(pid);if(!row){run('INSERT INTO casino(player_id,spins,synced_at) VALUES(?,?,?)',pid,CASINO_START,now());row=casinoRow(pid)}
+// Settle elapsed refill time first: the passive cap must not swallow a study award.
+const {spins,cap}=casinoEffectiveSpins(row),before=Date.parse(row.synced_at);
+const synced=spins+n>=cap?Date.now():before+(spins-row.spins)*CASINO_INTERVAL_MS;
+run('UPDATE casino SET spins=?,synced_at=? WHERE player_id=?',spins+n,new Date(synced).toISOString(),pid);return n}
 function formatSnapshot(row) {
   if(!row)return null;
   const courses=JSON.parse(row.courses);
