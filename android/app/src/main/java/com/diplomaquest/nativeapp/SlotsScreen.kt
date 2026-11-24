@@ -9,6 +9,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -41,6 +43,10 @@ import kotlinx.coroutines.launch
 import org.json.JSONArray
 
 private val pixelShape = RoundedCornerShape(4.dp)
+
+// The compact art keeps a read-at-a-glance floor while the HUD, caption and outcome scroll with
+// the rest of the machine, so nothing is measured inside a second viewport.
+private val compactArtHeight = 96.dp
 
 @Composable fun ArcadeScreen(
     vm: QuestViewModel,
@@ -196,6 +202,19 @@ private val pixelShape = RoundedCornerShape(4.dp)
                         // under the art instead of painting over each other inside 96.dp.
                         val playScroll = rememberScrollState()
                         val scope = rememberCoroutineScope()
+                        val outcomeRequester = remember { BringIntoViewRequester() }
+                        var shownTurn by remember { mutableStateOf(game.turn) }
+                        LaunchedEffect(crowded, game.busy, game.turn) {
+                            val turn = game.turn
+                            if (!crowded) {
+                                shownTurn = turn
+                            } else if (turn != null && !game.busy && turn !== shownTurn) {
+                                shownTurn = turn
+                                // The bar is pinned below this column, so the outcome can land
+                                // under the art; bring it back the way the spin already does.
+                                outcomeRequester.bringIntoView()
+                            }
+                        }
                         Column(
                             Modifier
                                 .weight(1f)
@@ -211,11 +230,12 @@ private val pixelShape = RoundedCornerShape(4.dp)
                                 !vm.working && error.isEmpty(),
                                 view,
                                 scroll,
-                                Modifier.fillMaxWidth().height(if (crowded) 96.dp else sceneHeight),
-                                compact = crowded
+                                Modifier.fillMaxWidth().then(if (crowded) Modifier else Modifier.height(sceneHeight)),
+                                compact = crowded,
+                                outcomeRequester = outcomeRequester
                             )
                             if (crowded) {
-                                FortuneDeck(game, reduceMotion || !foreground, Modifier.fillMaxWidth().height(96.dp))
+                                FortuneDeck(game, reduceMotion || !foreground, Modifier.fillMaxWidth().height(compactArtHeight))
                             } else if (deckHeight > 0.dp) {
                                 Spacer(Modifier.height(gap))
                                 FortuneDeck(game, reduceMotion || !foreground, Modifier.fillMaxWidth().height(deckHeight))
@@ -233,7 +253,11 @@ private val pixelShape = RoundedCornerShape(4.dp)
                             Modifier.fillMaxWidth(),
                             onSpin = {
                                 game.spin()
-                                if (crowded) scope.launch { playScroll.animateScrollTo(0) }
+                                if (crowded) {
+                                    // Calm motion keeps the scene in place with a jump; only a
+                                    // player who asked for motion gets the animated return.
+                                    scope.launch { if (reduceMotion) playScroll.scrollTo(0) else playScroll.animateScrollTo(0) }
+                                }
                             }
                         )
                     }
@@ -357,82 +381,130 @@ private fun ArcadeScenePane(
     view: View,
     scroll: ScrollState,
     modifier: Modifier,
-    compact: Boolean = false
+    compact: Boolean = false,
+    outcomeRequester: BringIntoViewRequester? = null
 ) {
     var stageVisible by remember { mutableStateOf(true) }
+    // A crowded window keeps one scroll, the caller's: only the art has a fixed 96.dp floor and
+    // the HUD, caption and outcome are ordinary rows under it. A viewport of its own left the
+    // outcome under a second scroll that the spin button never moved.
+    if (compact) {
+        Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            SceneArt(
+                game,
+                foreground && stageVisible && visible && !reduceMotion,
+                view,
+                compactArtHeight,
+                onVisibility = { stageVisible = it }
+            )
+            Column(
+                Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                if (game.raid == null) CampHud(game.camp)
+                StageCaptionChip(stageCaption(game))
+                if (!game.busy) {
+                    game.turn?.let { turn ->
+                        ArcadeResultBanner(
+                            turn,
+                            Modifier
+                                .fillMaxWidth()
+                                .then(if (outcomeRequester == null) Modifier else Modifier.bringIntoViewRequester(outcomeRequester))
+                        )
+                    }
+                }
+            }
+            SceneTrailing(game, boardEnabled, reduceMotion)
+        }
+        return
+    }
     BoxWithConstraints(modifier) {
-        val board = game.raid
         // The stage keeps its share of the pane while a raid is open, so the chest and the dig
         // tiles never trade places; the board fills whatever is left underneath it.
-        val stageHeight = if (board == null) maxHeight else (maxHeight * .46f).coerceIn(112.dp, 240.dp)
+        val stageHeight = if (game.raid == null) maxHeight else (maxHeight * .46f).coerceIn(112.dp, 240.dp)
         Column(Modifier.fillMaxSize().verticalScroll(scroll), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Box(Modifier.fillMaxWidth().height(stageHeight)) {
-                val treasureOpen =
-                    when {
-                        game.pendingDig != null && game.phase == ArcadePhase.REVEAL -> game.impact.value
-                        game.raid?.complete == true -> 1f
-                        else -> 0f
-                    }
-                val frame =
-                    ArcadeSceneFrame(
-                        game.camp,
-                        game.phase,
-                        game.impact.value,
-                        game.celebration.value,
-                        game.turn?.jackpot == true,
-                        game.raid != null,
-                        treasureOpen,
-                        game.turn?.counter?.blocked == true,
-                        game.digReceipt?.optInt("loot") == 0
-                    )
-                ArcadeStage(
-                    frame,
-                    foreground && stageVisible && visible && !reduceMotion,
-                    Modifier.fillMaxSize().onGloballyPositioned { coordinates ->
-                        val bounds = coordinates.boundsInWindow()
-                        stageVisible = bounds.bottom > 0 && bounds.top < view.height && bounds.height > 0
-                    }
-                )
+            SceneArt(
+                game,
+                foreground && stageVisible && visible && !reduceMotion,
+                view,
+                stageHeight,
+                onVisibility = { stageVisible = it }
+            ) {
                 // The HUD and the caption used to sit in opposite corners of the same Box, so on a
                 // narrow stage the chip painted over the camp name. They share one column now and
                 // the caption drops below the HUD instead of on top of it.
-                if (!compact) {
-                    Column(
-                        Modifier.align(Alignment.TopStart).padding(8.dp).widthIn(max = 268.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        if (board == null) CampHud(game.camp)
-                        StageCaptionChip(stageCaption(game))
-                    }
-                    if (!game.busy) {
-                        game.turn?.let { turn -> ArcadeResultBanner(turn, Modifier.align(Alignment.BottomCenter).padding(8.dp)) }
-                    }
-                }
-            }
-            if (compact) {
-                // In a crowded window the art is only 96.dp tall: the overlays used to overlap each
-                // other there and hide the outcome, so they take their turn under it in the scroll.
                 Column(
-                    Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+                    Modifier.align(Alignment.TopStart).padding(8.dp).widthIn(max = 268.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    if (board == null) CampHud(game.camp)
+                    if (game.raid == null) CampHud(game.camp)
                     StageCaptionChip(stageCaption(game))
-                    if (!game.busy) game.turn?.let { turn -> ArcadeResultBanner(turn, Modifier.fillMaxWidth()) }
+                }
+                if (!game.busy) {
+                    game.turn?.let { turn -> ArcadeResultBanner(turn, Modifier.align(Alignment.BottomCenter).padding(8.dp)) }
                 }
             }
-            if (board != null) {
-                RaidBoard(game, boardEnabled, reduceMotion)
-            }
-            game.digReceipt?.let { receipt ->
-                Text(
-                    if (receipt.optBoolean("done")) "RAID COMPLETE · +${receipt.optInt("loot")} coins on the final dig" else "TREASURE FOUND · +${receipt.optInt("loot")} coins",
-                    color = ArcadePalette.gold,
-                    fontSize = 13.sp,
-                    modifier = Modifier.padding(horizontal = 8.dp).semantics { liveRegion = LiveRegionMode.Polite }
-                )
-            }
+            SceneTrailing(game, boardEnabled, reduceMotion)
         }
+    }
+}
+
+@Composable
+private fun SceneArt(
+    game: ArcadePresentation,
+    animated: Boolean,
+    view: View,
+    height: Dp,
+    onVisibility: (Boolean) -> Unit,
+    overlay: @Composable BoxScope.() -> Unit = {}
+) {
+    Box(Modifier.fillMaxWidth().height(height)) {
+        val treasureOpen =
+            when {
+                game.pendingDig != null && game.phase == ArcadePhase.REVEAL -> game.impact.value
+                game.raid?.complete == true -> 1f
+                else -> 0f
+            }
+        val frame =
+            ArcadeSceneFrame(
+                game.camp,
+                game.phase,
+                game.impact.value,
+                game.celebration.value,
+                game.turn?.jackpot == true,
+                game.raid != null,
+                treasureOpen,
+                game.turn?.counter?.blocked == true,
+                game.digReceipt?.optInt("loot") == 0
+            )
+        ArcadeStage(
+            frame,
+            animated,
+            Modifier.fillMaxSize().onGloballyPositioned { coordinates ->
+                val bounds = coordinates.boundsInWindow()
+                onVisibility(bounds.bottom > 0 && bounds.top < view.height && bounds.height > 0)
+            }
+        )
+        overlay()
+    }
+}
+
+@Composable
+private fun SceneTrailing(
+    game: ArcadePresentation,
+    boardEnabled: Boolean,
+    reduceMotion: Boolean
+) {
+    if (game.raid != null) {
+        RaidBoard(game, boardEnabled, reduceMotion)
+    }
+    game.digReceipt?.let { receipt ->
+        Text(
+            if (receipt.optBoolean("done")) "RAID COMPLETE · +${receipt.optInt("loot")} coins on the final dig" else "TREASURE FOUND · +${receipt.optInt("loot")} coins",
+            color = ArcadePalette.gold,
+            fontSize = 13.sp,
+            modifier = Modifier.padding(horizontal = 8.dp).semantics { liveRegion = LiveRegionMode.Polite }
+        )
     }
 }
 
