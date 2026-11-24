@@ -180,7 +180,7 @@ struct ArcadeView: View {
                             Image(systemName: hole.dug ? "checkmark.circle.fill" : "shovel.fill")
                                 .font(.title3)
                                 .foregroundStyle(hole.dug ? QuestTheme.mint : QuestTheme.gold)
-                            Text(hole.dug ? "\(hole.loot ?? 0)" : "Spot \(index + 1)")
+                            Text(hole.dug ? "\(hole.loot ?? 0)" : raid.scoutedHole == index ? "Spot \(index + 1) · Safe" : "Spot \(index + 1)")
                                 .font(.caption.bold())
                         }
                         .frame(maxWidth: .infinity, minHeight: 62)

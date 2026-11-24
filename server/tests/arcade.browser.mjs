@@ -47,6 +47,7 @@ try {
     const page=await context.newPage(); const errors=[];
     page.on('pageerror',e=>errors.push(e.message));
     await authenticate(page,'player');
+    await settleRaid();
     await page.goto(base+'/?web=1');
     await page.getByRole('button',{name:'Arcade'}).waitFor();
     await page.getByRole('button',{name:'Arcade'}).click();
@@ -55,7 +56,6 @@ try {
     assert.match(await page.locator('.dq-arcade-stat').first().textContent(),/spins/);
     assert.match(await page.locator('.dq-arcade-stat').nth(2).textContent(),/weekly room/);
     assert.equal(await page.locator('.nav').count(),7,'the player sees the dedicated Arcade destination');
-    await settleRaid();
     await page.locator('[data-spin]').click();
     await page.locator('[data-arcade-result]').filter({hasNotText:'Pull the lever when you are ready.'}).waitFor();
     const reels=await page.locator('[data-reel]').evaluateAll(nodes=>nodes.map(n=>n.querySelector('[data-symbol]')?.getAttribute('data-symbol')));
