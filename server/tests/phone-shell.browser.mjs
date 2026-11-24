@@ -28,12 +28,13 @@ async function request(method,path,payload,cookie){
 // Every destination in the phone tab bar, with the short label it renders there.
 const phoneTabs=[['dashboard','Home'],['quests','Quests'],['arcade','Arcade'],['map','Worlds'],['shop','Vault'],['import','Records']];
 const masterTabs=[...phoneTabs.filter(([id])=>id!=='arcade'),['master','Master'],['users','Users']];
-async function open(browser,cookie,viewport){
+async function open(browser,cookie,viewport,readySelector='.dq-adventure .sidebar'){
   const page=await browser.newPage({viewport,deviceScaleFactor:1});
   const [cookieName,cookieValue]=cookie.split('=');
   await page.context().addCookies([{name:cookieName,value:cookieValue,url:base,httpOnly:true}]);
   await page.goto(`${base}/?web=1`,{waitUntil:'domcontentloaded'});
-  await page.locator('.dq-adventure .sidebar').waitFor();
+  await page.locator(readySelector).waitFor();
+  await page.evaluate(()=>document.fonts.ready.then(()=>true));
   return page;
 }
 const visibleTabs=page=>page.locator('.dq-adventure .nav').evaluateAll(items=>items
@@ -55,13 +56,21 @@ try{
   const admin=await request('POST','setup',{username:'master',password:'strong-password-1234'});
   const invite=(await request('POST','invite',{},admin.cookie)).json.invite;
   const player=await request('POST','register',{invite,name:'Tailer',username:'tailer',password:'player-strong-password'});
-  await request('POST','onboarding/complete',{},player.cookie);
   const birthday=(await request('GET','birthday',undefined,player.cookie)).json;
   if(birthday.eligible)await request('POST','birthday/dismiss',{eventId:birthday.eventId},player.cookie);
 
   const chrome=process.env.CHROME_PATH;
   assert.ok(chrome,'CHROME_PATH is required for browser verification');
   browser=await chromium.launch({headless:true,executablePath:chrome,args:['--no-sandbox']});
+  const intro=await open(browser,player.cookie,{width:320,height:740},'.avatar-stage');
+  await intro.getByRole('button',{name:'Sign out'}).waitFor();
+  await intro.getByRole('button',{name:/Continue with/}).click();
+  await intro.getByRole('dialog').getByRole('button',{name:'Sign out'}).click();
+  await intro.locator('input[type="password"]').waitFor();
+  await intro.close();
+  player.cookie=(await request('POST','login',{username:'tailer',password:'player-strong-password'})).cookie;
+  assert.equal((await request('GET','bootstrap',undefined,player.cookie)).json.onboardingComplete,false);
+  await request('POST','onboarding/complete',{},player.cookie);
 
   for(const viewport of [{width:414,height:896},{width:390,height:844},{width:360,height:800},{width:320,height:740}]){
     const page=await open(browser,player.cookie,viewport);
