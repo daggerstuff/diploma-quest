@@ -304,6 +304,7 @@ a{color:var(--sky)}
 .onboard-actions{display:flex;justify-content:space-between;gap:14px;align-items:center}
 .onboard-actions .primary{min-height:48px}
 .intro-link{
+  min-height:44px;min-width:44px;
   display:block;margin:20px auto 0;background:none;border:0;
   color:var(--slate);text-decoration:underline;font-size:13px;font-family:var(--font-body);
 }

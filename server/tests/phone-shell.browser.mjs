@@ -74,9 +74,18 @@ try{
   const afterPicker=await intro.evaluate(async()=>await (await fetch('/api/bootstrap')).json());
   assert.equal(afterPicker.onboardingComplete,false);
   assert.equal(afterPicker.player.avatar,originalAvatar,'leaving the picker must not save a selection');
+  assert.equal(await intro.locator('.avatar-choice[aria-pressed="true"]').getAttribute('data-pick-avatar'),originalAvatar);
+  await intro.getByRole('button',{name:'Dragon avatar'}).click();
   await intro.getByRole('button',{name:/Continue with/}).click();
+  for(const link of await intro.locator('.ellie-tour .intro-link').all()){const rect=await link.boundingBox();assert.ok(rect.width>=44 && rect.height>=44);}
   await intro.getByRole('dialog').getByRole('button',{name:'Sign out'}).click();
   await intro.locator('input[type="password"]').waitFor();
+  await login.locator('[name="username"]').fill('tailer');
+  await login.locator('[name="password"]').fill('player-strong-password');
+  await login.locator('[type="submit"]').click();
+  await intro.getByRole('button',{name:'Dragon avatar',pressed:true}).waitFor();
+  await intro.reload();
+  await intro.getByRole('button',{name:'Dragon avatar',pressed:true}).waitFor();
   await intro.close();
   player.cookie=(await request('POST','login',{username:'tailer',password:'player-strong-password'})).cookie;
   assert.equal((await request('GET','bootstrap',undefined,player.cookie)).json.onboardingComplete,false);
