@@ -63,7 +63,17 @@ try{
   assert.ok(chrome,'CHROME_PATH is required for browser verification');
   browser=await chromium.launch({headless:true,executablePath:chrome,args:['--no-sandbox']});
   const intro=await open(browser,player.cookie,{width:320,height:740},'.avatar-stage');
-  await intro.getByRole('button',{name:'Sign out'}).waitFor();
+  const originalAvatar=(await request('GET','bootstrap',undefined,player.cookie)).json.player.avatar;
+  await intro.getByRole('button',{name:'Dragon avatar'}).click();
+  await intro.getByRole('button',{name:'Sign out'}).click();
+  const login=intro.locator('form[data-form="login"]');
+  await login.locator('[name="username"]').fill('tailer');
+  await login.locator('[name="password"]').fill('player-strong-password');
+  await login.locator('[type="submit"]').click();
+  await intro.locator('.avatar-stage').waitFor();
+  const afterPicker=await intro.evaluate(async()=>await (await fetch('/api/bootstrap')).json());
+  assert.equal(afterPicker.onboardingComplete,false);
+  assert.equal(afterPicker.player.avatar,originalAvatar,'leaving the picker must not save a selection');
   await intro.getByRole('button',{name:/Continue with/}).click();
   await intro.getByRole('dialog').getByRole('button',{name:'Sign out'}).click();
   await intro.locator('input[type="password"]').waitFor();
