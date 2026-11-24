@@ -125,8 +125,8 @@ function top(){
     <div class="dq-player">${p?`<span class="dq-avatar" role="img" aria-label="Your hero portrait">${avatarSvg(p.avatar)}</span><span class="dq-player-text"><span class="dq-player-name">${esc(p.name)}</span><span class="dq-player-sub">Lv ${p.level} · ${esc(p.rank)}</span></span>`:'<span class="dq-player-text"><span class="dq-player-name">Awaiting an adventurer</span></span>'}</div>
     <span class="dq-level">✦ ${p?`Level ${p.level} · ${esc(p.rank)}`:'The Next Chapter'} ✦</span>
     <div class="dq-hud-actions">
-      <span class="tag" title="Study coins redeem in the Reward Vault" aria-label="${p?.studyCoins??0} study coins">${icon('coin')}<span class="tag-value">${p?.studyCoins??0}<span class="tag-word"> study</span></span></span>
-      <span class="tag" title="Arcade coins are play money" aria-label="${p?.arcadeCoins??0} arcade coins">${icon('sparkle')}<span class="tag-value">${p?.arcadeCoins??0}<span class="tag-word"> arcade</span></span></span>
+      <span class="tag" role="img" title="Study coins redeem in the Reward Vault" aria-label="${p?.studyCoins??0} study coins">${icon('coin')}<span class="tag-value">${p?.studyCoins??0}<span class="tag-word"> study</span></span></span>
+      <span class="tag" role="img" title="Arcade coins are play money" aria-label="${p?.arcadeCoins??0} arcade coins">${icon('sparkle')}<span class="tag-value">${p?.arcadeCoins??0}<span class="tag-word"> arcade</span></span></span>
       <button class="dq-hud-bell" type="button" data-notifications-toggle aria-label="Quest notes" aria-expanded="false" title="Quest notes">${icon('bell')}<span class="dq-note-badge" data-note-badge hidden></span></button>
       <button class="dq-hud-settings" type="button" data-nav="profile" aria-label="Profile and settings" title="Profile and settings"${screen==='profile'?' aria-current="page"':''}>${icon('master')}</button>
     </div>
@@ -184,7 +184,7 @@ function shell(content){
    <aside class="sidebar">
      <div class="dq-brand-crest">${icon('scroll')}<span class="dq-brand-title">DIPLOMA<br>QUEST</span><small>THE NEXT CHAPTER</small></div>
      <div class="navs" role="navigation" aria-label="Adventure navigation">
-       ${tabs.filter(allowed).map(([id,label,short])=>`<button type="button" class="nav ${screen===id?'active':''}" data-nav="${id}" aria-label="${label}" title="${label}" ${screen===id?'aria-current="page"':''}>${icon(icons[id])}<span class="nav-label"><span class="nav-wide">${label}</span><span class="nav-compact" aria-hidden="true">${short}</span></span></button>`).join('')}
+       ${tabs.filter(allowed).map(([id,label,short])=>`<button type="button" class="nav ${screen===id?'active':''}" data-nav="${id}" title="${label}" ${screen===id?'aria-current="page"':''}>${icon(icons[id])}<span class="nav-label"><span class="nav-wide">${label}</span><span class="nav-compact">${short}</span></span></button>`).join('')}
      </div>
      <div class="dq-side-banner" aria-hidden="true">${icon('scroll')}<span>✦</span></div>
      <div class="spacer"></div>

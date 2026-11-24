@@ -1571,7 +1571,11 @@ img.guide-elephant{width:84px;height:100px}
   .dq-avatar svg{width:26px;height:26px}
   .dq-player-text{flex-direction:column;align-items:flex-start;gap:1px}
   .dq-player-name{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .dq-player-sub{display:block;font:700 8px var(--font-pixel);letter-spacing:.4px;color:#e7c184;white-space:nowrap}
+  .dq-player-sub{display:block;font:700 11px/1.1 var(--font-body);color:#e7c184;white-space:normal}
+  @media(max-width:360px){
+    .dq-player .dq-avatar{display:none}
+    .dq-player .dq-player-text{flex:1}
+  }
   .dq-topbar .dq-level{display:none}
   .dq-hud-actions{margin-left:auto;gap:5px;flex:none}
   .dq-topbar .tag{padding:6px 7px;font-size:9px;gap:5px;border-width:2px}
@@ -1611,7 +1615,8 @@ img.guide-elephant{width:84px;height:100px}
   .dq-text-action{min-height:44px;display:flex;align-items:center;justify-content:center}
   .dq-ellie-hint{min-height:40px;font-size:13px}
   .dq-ellie-gallery-choice{min-height:40px;padding:8px 11px}
-  .field input,.field select,.field textarea{font-size:16px;min-height:46px}
+  .field input,.field select{font-size:16px;min-height:46px}
+  .field textarea{font-size:16px;min-height:90px}
 
   /* --- fixed chrome layers must stay above the tab bar --- */
   .overlay{z-index:80}

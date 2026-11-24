@@ -32,7 +32,8 @@ async function open(browser,cookie,viewport){
   const page=await browser.newPage({viewport,deviceScaleFactor:1});
   const [cookieName,cookieValue]=cookie.split('=');
   await page.context().addCookies([{name:cookieName,value:cookieValue,url:base,httpOnly:true}]);
-  await page.goto(`${base}/?web=1`,{waitUntil:'networkidle'});
+  await page.goto(`${base}/?web=1`,{waitUntil:'domcontentloaded'});
+  await page.locator('.dq-adventure .sidebar').waitFor();
   return page;
 }
 const visibleTabs=page=>page.locator('.dq-adventure .nav').evaluateAll(items=>items
@@ -40,7 +41,7 @@ const visibleTabs=page=>page.locator('.dq-adventure .nav').evaluateAll(items=>it
   .map(el=>{
     const rect=el.getBoundingClientRect(),label=el.querySelector('.nav-label').getBoundingClientRect();
     return {id:el.dataset.nav,short:el.querySelector('.nav-compact').textContent,
-      name:el.getAttribute('aria-label'),width:Math.round(rect.width),labelWidth:Math.round(label.width)};
+      width:Math.round(rect.width),labelWidth:Math.round(label.width)};
   }));
 
 let browser;
@@ -85,9 +86,8 @@ try{
     const tabs=await visibleTabs(page);
     assert.deepEqual(tabs.map(tab=>tab.id),phoneTabs.map(([id])=>id),`Phone tabs at ${viewport.width}`);
     assert.deepEqual(tabs.map(tab=>tab.short),phoneTabs.map(([,short])=>short),`Short labels at ${viewport.width}`);
-    assert.deepEqual(tabs.map(tab=>tab.name),['Command Center','Quest Board','Arcade','Chapter Map','Reward Vault','Records & Evidence'],
-      'Full destination names stay available to screen readers');
     for(const tab of tabs){
+      assert.equal(await page.getByRole('button',{name:tab.short,exact:true}).and(page.locator('.nav')).count(),1);
       assert.ok(tab.labelWidth<=tab.width,`Tab label "${tab.short}" is clipped at ${viewport.width} (${tab.labelWidth}>${tab.width})`);
       assert.ok(tab.width>=44,`Tab "${tab.short}" is too narrow to tap at ${viewport.width}`);
     }
@@ -106,7 +106,9 @@ try{
     assert.equal(hud.level,'none','The desktop level pill does not duplicate on phones');
     assert.equal(hud.coinWords,'none','Coin counters drop their words on phones');
     assert.match(hud.coinText,/^\d+$/,'Coin counters stay numeric');
-    assert.match(hud.coinLabel,/^\d+ study coins$/,'Coin counters keep a spoken label');
+    assert.equal(await page.getByRole('img',{name:/^\d+ study coins$/}).count(),1);
+    assert.equal(await page.getByRole('img',{name:/^\d+ arcade coins$/}).count(),1);
+    assert.ok(await page.locator('.dq-player-sub').evaluate(el=>el.scrollWidth<=el.clientWidth),'Rank fits the HUD');
 
     // Content must not hide behind the fixed bar.
     const clearance=await page.evaluate(()=>{
