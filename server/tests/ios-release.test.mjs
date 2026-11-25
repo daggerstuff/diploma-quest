@@ -43,6 +43,14 @@ test('only an unsigned build whose file matches its own metadata is announced',t
   assert.equal(published.bundleIdentifier,'com.diplomaquest.app');
   const custom=publish(directory,{bundleIdentifier:'com.example.team'});
   assert.equal(publishedIosRelease(directory).bundleIdentifier,'com.example.team');
+  // Apple allows runs of hyphens inside a segment, so a team identifier that uses them publishes
+  // like any other; only a segment that starts or ends with one is refused.
+  publish(directory,{bundleIdentifier:'com.example.my--team.app'});
+  assert.equal(publishedIosRelease(directory).bundleIdentifier,'com.example.my--team.app');
+  for(const rejected of ['com.-example.app','com.example-.app','com..example.app','-com.example.app']){
+    publish(directory,{bundleIdentifier:rejected});
+    assert.deepEqual(publishedIosRelease(directory),{available:false},`${rejected} is refused`);
+  }
   publish(directory,{bundleIdentifier:'not a bundle id'});
   assert.deepEqual(publishedIosRelease(directory),{available:false},'an invalid bundle identifier is refused');
   publish(directory);
@@ -53,8 +61,10 @@ test('only an unsigned build whose file matches its own metadata is announced',t
     assert.deepEqual(publishedIosRelease(directory),{available:false},`${JSON.stringify(broken)} is refused`);
   }
   // Same bytes on disk but with one byte flipped: the manifest still matches the shape checks,
-  // so the digest is what refuses it.
+  // so the digest is what refuses it. The intact archive is read first, which leaves any
+  // size-and-mtime cache warm, so the flip has to be caught by the digest rather than a miss.
   const sameSize=publish(directory);
+  assert.equal(publishedIosRelease(directory).available,true,'the intact archive is available first');
   const target=path.join(directory,ipaFilename(sameSize.version,sameSize.commit));
   const flipped=Buffer.alloc(2048,0x5a);flipped[7]=0x5b;
   const before=fs.statSync(target);
@@ -168,4 +178,24 @@ test('the server publishes the source, the installer and the archive',async t=>{
     const refused=await fetch(base+attempt);
     assert.equal(refused.status,404,`${attempt} is refused`);
   }
+});
+
+test('the metadata routes keep a small budget because every check hashes the archive',async t=>{
+  const data=fs.mkdtempSync(path.join(os.tmpdir(),'dq-ios-data-'));
+  const ipa=fixture(t);
+  const port=await new Promise(resolve=>{const probe=net.createServer();probe.listen(0,'127.0.0.1',()=>{const value=probe.address().port;probe.close(()=>resolve(value))})});
+  const child=spawn(process.execPath,['server.mjs'],{cwd:ROOT,env:{...process.env,PORT:String(port),HOST:'127.0.0.1',DQ_DATA_DIR:data,DQ_IPA_DIR:ipa,DQ_RELEASE_RATE_PER_MIN:'2'},stdio:'pipe'});
+  t.after(()=>{child.kill();fs.rmSync(data,{recursive:true,force:true})});
+  const base=`http://127.0.0.1:${port}`;
+  for(let i=0;i<120;i++){try{if((await fetch(base+'/api/bootstrap')).ok)break}catch{}await sleep(40)}
+  publish(ipa);
+  // A phone reads the source once per refresh; a loop can read it thousands of times, and each
+  // read hashes the whole archive on the event loop. The source and the latest link therefore
+  // share a budget of their own, while the archive download itself is not throttled by it.
+  assert.equal((await fetch(base+'/altstore.json')).status,200);
+  assert.equal((await fetch(base+'/ipa/diploma-quest-latest.ipa',{redirect:'manual'})).status,302);
+  const refused=await fetch(base+'/altstore.json');
+  assert.equal(refused.status,429,'the third check inside a minute is refused');
+  assert.match(refused.headers.get('retry-after')||'',/^\d+$/,'the refusal says when to retry');
+  assert.equal((await fetch(base+'/ipa/diploma-quest-0.2.0-0123456789ab.ipa')).status,200,'the archive is still downloadable');
 });

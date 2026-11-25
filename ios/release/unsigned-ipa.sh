@@ -58,6 +58,15 @@ if [ "$BUNDLE" != "$EXPECTED_BUNDLE" ]; then
   echo "a build with a different identifier installs as a different app and never updates; set DQ_EXPECTED_BUNDLE for a team-owned build" >&2
   exit 1
 fi
+# The source lists one app entry keyed by bundle identifier, so publishing a different identifier
+# replaces it: phones that installed the previous identifier stop being offered updates from this
+# source and have to install the new app from it. A team-owned build is therefore a deliberate
+# choice, not a side effect of pointing the build at another team.
+if [ "$BUNDLE" != "com.diplomaquest.app" ] && [ "${DQ_IOS_BUNDLE_CHANGE:-0}" != "1" ]; then
+  echo "error: publishing $BUNDLE replaces the com.diplomaquest.app entry in the sideload source" >&2
+  echo "phones on the old identifier stop receiving updates; set DQ_IOS_BUNDLE_CHANGE=1 to publish it deliberately" >&2
+  exit 1
+fi
 
 # An .ipa is a zip whose only top-level entry is Payload/<App>.app.
 mkdir -p "$OUT/Payload"

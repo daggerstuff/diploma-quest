@@ -9,7 +9,9 @@ const VERSION = /^\d{1,3}\.\d{1,3}\.\d{1,3}$/;
 const COMMIT = /^[a-f0-9]{40}$/;
 const SHA256 = /^[a-f0-9]{64}$/;
 const MIN_BYTES = 1024;
-const BUNDLE_ID = /^[A-Za-z0-9](?:-?[A-Za-z0-9])*(\.[A-Za-z0-9](?:-?[A-Za-z0-9])*)+$/;
+// Apple allows hyphens anywhere inside a segment, runs of them included, and forbids only a
+// segment that starts or ends with one. A stricter pattern would refuse a valid team identifier.
+const BUNDLE_ID = /^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)+$/;
 const DEFAULT_BUNDLE_ID = 'com.diplomaquest.app';
 
 // A published release is only trustworthy while the bytes on disk still hash to the digest the

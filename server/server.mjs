@@ -284,6 +284,24 @@ function throttleApi(req,user){
   }
   if(apiBuckets.size>5000)for(const [k,v] of apiBuckets)if(t-v.start>=60000)apiBuckets.delete(k);
 }
+// The release metadata paths hash the whole archive to prove it still matches its manifest, which
+// costs far more than a normal request and blocks the event loop while it runs. They keep a small
+// budget of their own on top of the shared anonymous one: a phone reads the source once per
+// refresh, so a refusal here only ever reaches a loop.
+const releaseChecks=new Map();
+const RELEASE_RATE_PER_MIN=Number(process.env.DQ_RELEASE_RATE_PER_MIN||12);
+const RELEASE_PATHS=new Set(['/api/ios-release','/altstore.json','/ipa/diploma-quest-latest.ipa']);
+function throttleRelease(req,pathname){
+  if(!RELEASE_PATHS.has(pathname))return;
+  const ip=clientIp(req),t=Date.now(),entry=releaseChecks.get(ip);
+  const bucket=entry&&t-entry.start<60000?entry:{start:t,count:0};
+  bucket.count++;releaseChecks.set(ip,bucket);
+  if(bucket.count>RELEASE_RATE_PER_MIN){
+    const retry=Math.max(1,Math.ceil((bucket.start+60000-t)/1000));
+    throw Object.assign(err(429,'Too many release checks. Retry later'),{retryAfter:retry});
+  }
+  if(releaseChecks.size>5000)for(const [k,v] of releaseChecks)if(t-v.start>=60000)releaseChecks.delete(k);
+}
 function forbidCrossSite(req){const origin=req.headers.origin;if(origin){const host=req.headers.host;const expected=`${process.env.DQ_SECURE_COOKIE==='1'?'https':'http'}://${host}`;if(origin!==expected)throw err(403,'Invalid request origin')}else if(req.headers['sec-fetch-site']==='cross-site')throw err(403,'Cross-site request blocked')}
 function ledger(pid,kind,coins,amount_cents,detail){run('INSERT INTO ledger VALUES(?,?,?,?,?,?,?)',uid(),pid,kind,coins,amount_cents,detail,now())}
 const funding=(pid,week)=>!!one('SELECT 1 FROM weekly_funds WHERE player_id=? AND week=?',pid,week);
@@ -1362,6 +1380,9 @@ try{
 return {id,course:course.name,state:'pending',attached:!!bytes,audit}}
 function verifyEvidence(e){if(!e?.filename||!e.sha256)throw err(409,'Evidence file missing');let bytes;try{bytes=fs.readFileSync(path.join(DIR,'evidence',path.basename(e.filename)))}catch{throw err(409,'Evidence file missing')}if(hash(bytes)!==e.sha256)throw err(409,'Evidence file failed integrity check');return bytes}
 function route(req,res){return (async()=>{const url=new URL(req.url,'http://localhost');const pathname=url.pathname;
+// The release metadata routes live on both sides of the /api split, so their budget is
+// applied here, before either branch, rather than in two places.
+if(req.method==='GET')throttleRelease(req,pathname);
 if(req.method==='GET'&&pathname==='/api/bootstrap')return json(res,200,{release:{web:{versionName:WEB_VERSION_NAME,versionCode:WEB_VERSION_CODE},published:readPublishedRelease()},initialized:!!one('SELECT 1 FROM users LIMIT 1'),authenticated:!!auth(req),...(auth(req)?summarize(auth(req)):{})});
 if(pathname.startsWith('/api/')){
 const current=auth(req);

@@ -102,7 +102,15 @@ It repeats the server's checks (metadata agreement, SHA-256, size) and additiona
 archive layout: every entry has to live under `Payload/DiplomaQuest.app/`, and the executable,
 `Info.plist` and `PrivacyInfo.xcprivacy` have to be there.
 
+The source advertises one app, keyed by its bundle identifier, so publishing a build with a
+different identifier replaces that entry: phones that installed the old identifier stop being
+offered updates from this source and have to install the new app from it. `unsigned-ipa.sh`
+therefore refuses a team-owned identifier unless `DQ_IOS_BUNDLE_CHANGE=1` records that the switch
+is deliberate.
+
 ## Install
+
+### SideStore or AltStore
 
 1. Install SideStore on the iPhone once, following its own setup (it needs a computer and a
    free Apple ID exactly once).
@@ -117,6 +125,9 @@ TrollStore does not read AltStore source feeds. Open
 <https://quest.pixelthis.app/ios> and use **Download the .ipa** (or open
 https://quest.pixelthis.app/ipa/diploma-quest-latest.ipa directly), then share the file to TrollStore.
 There is no source to add; the direct link is the whole flow.
+
+### First launch, whichever market installed it
+
 4. Open the app. The device default server is `https://quest.pixelthis.app`; if the phone has an
    older build stored in Settings, set the origin there and press **Save and test connection**.
 5. Sign in with the account the Game Master created. A physical iPhone refuses plain HTTP on
