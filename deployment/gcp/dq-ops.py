@@ -76,7 +76,7 @@ TUNNEL_UNIT = "cloudflared-dq.service"
 OPS = {
     "status", "diagnostics", "deploy", "restart", "health", "ensure_serving",
     "rollback", "reject", "restore", "backup_check", "runner_check", "recover", "restore_check",
-    "repair_permissions",
+    "repair_permissions", "lock_host",
 }
 ALLOWED_SERVICES = {"api", "caddy"}
 SHA_OK = re.compile(r"^[0-9a-f]{40}$")
@@ -905,6 +905,19 @@ def env_value(key):
     return None
 
 
+def lock_host():
+    """The lock vhost's configured name, validated, with the compiled default as the floor.
+
+    The deploy gate and the public health probe ask the same question - which name does this
+    deployment answer on - so both read it here. A value that is not a hostname is refused
+    rather than pinned or probed.
+    """
+    candidate = (env_value("DQ_LOCK_DOMAIN") or DEFAULT_LOCK_HOST).strip().lower()
+    if not HOSTNAME_RE.match(candidate):
+        die(7, "DQ_LOCK_DOMAIN is not a hostname", value=candidate[:120])
+    return candidate
+
+
 def public_surface(sha):
     """The hosts and routes this deploy is probed on, from one capability read.
 
@@ -920,10 +933,7 @@ def public_surface(sha):
     hosts = {"quest": PUBLIC_HOSTS["quest"]}
     paths = PUBLIC_PATHS
     if sha and countdown_routes_available(sha):
-        candidate = (env_value("DQ_LOCK_DOMAIN") or DEFAULT_LOCK_HOST).strip().lower()
-        if not HOSTNAME_RE.match(candidate):
-            die(7, "DQ_LOCK_DOMAIN is not a hostname", value=candidate[:120])
-        hosts["lock"] = candidate
+        hosts["lock"] = lock_host()
         paths = PUBLIC_PATHS + LOCK_PATHS
     return hosts, paths
 
@@ -1431,6 +1441,12 @@ def main():
             body = {"raw": (o or "")[:300], "err": (e or "")[:300]}
         out({"op": op, "rc": rc, "api_bootstrap": body}, code=rc)
 
+    elif op == "lock_host":
+        # The public health probe runs on the deploy runner and needs the name this deployment
+        # answers on, not the compiled default: DQ_LOCK_DOMAIN lives in the deployment file,
+        # which the runner unit never imports. Answering from here keeps one source of truth,
+        # and an invalid value fails the read instead of probing a host nobody serves.
+        out({"op": op, "lock_host": lock_host()})
     elif op == "diagnostics":
         c_rc, c_out, _ = compose("ps", "-a", "--format", "json", timeout=60)
         services = []
