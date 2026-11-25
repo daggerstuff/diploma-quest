@@ -488,7 +488,7 @@ class CasinoJourneyTest {
         } catch (failure: Throwable) {
             primaryFailure = failure
             val detail = "JOURNEY_FAILURE digs=$digs rolls=$rolls"
-            throw AssertionError("$detail\nTREE\n${ui.treeTail()}", failure)
+            throw ui.withTree(detail, failure)
         } finally {
             ui.mainClock.autoAdvance = true
             activity?.close()

@@ -1,10 +1,11 @@
 """Regression fixtures for scripts/report_connected_failures.py.
 
-The connected runner under AGP 9.5.1 writes the failure trace and no per-test stream element, and
-it records each test's device output in a sibling file named ``logcat-<class>-<method>.txt``. That
-is the layout these fixtures build: a device directory holding ``TEST-<Class>.xml`` next to the
-logcat files, which is what ``current-platform-acceptance.yml`` already globs as
-``logcat-*<Class>*.txt``. A synthetic ``<system-out>`` node would not exercise it.
+The connected runner under AGP 9.5.1 (android-test-engine 1.0.8) writes ``TEST-<device>.xml`` with
+only the failure trace and no per-test stream element, and ``LogcatCollector`` writes each test's
+device output in a sibling file named ``logcat-<package>.<class>-<method>.txt`` inside the same
+results directory. That is the layout these fixtures build: a device directory holding
+``TEST-<device>.xml`` next to the logcat files. A synthetic ``<system-out>`` node would not
+exercise it.
 
 Each test runs the reporter against a throwaway workspace, because the reporter derives its results
 path from its own location (``Path(__file__).resolve().parents[1]``).
@@ -42,7 +43,7 @@ def _run(tmp_path: Path) -> str:
 
 
 def _report(device: Path, name: str, failure: str) -> None:
-    (device / f"TEST-{CLASS}.xml").write_text(
+    (device / "TEST-emulator-5554.xml").write_text(
         '<?xml version="1.0" encoding="UTF-8"?>\n'
         f'<testsuite name="{CLASS}" tests="1" failures="1">\n'
         f'  <testcase classname="{CLASS}" name="{name}" time="30.5">\n'
@@ -145,6 +146,43 @@ def test_ignores_a_logcat_of_a_class_whose_name_starts_with_the_failing_one(tmp_
 
     assert "SIBLING_CLASS_MARKER" not in out
     assert "SIBLING_METHOD_MARKER" not in out
+    assert "--- logcat" not in out
+
+
+def test_keeps_the_original_cause_in_a_nested_journey_timeout(tmp_path: Path) -> None:
+    device = _device(tmp_path)
+    tree_marker = "FAILURE_POINT_TREE_MARKER"
+    cause_marker = "Caused by: androidx.compose.ui.test.ComposeTimeoutException: Condition still not satisfied"
+    tail_marker = "SUPPRESSED_CLEANUP_MARKER"
+    failure = (
+        "java.lang.AssertionError: JOURNEY_FAILURE digs=0 rolls=1\n"
+        + ("f" * 1_500)
+        + "\nCaused by: java.lang.AssertionError: WAIT_TIMEOUT text=\"Authoritative turn 1\"\nTREE\n"
+        + ("t" * 5_800)
+        + tree_marker
+        + "\n"
+        + ("s" * 6_000)
+        + f"\n{cause_marker}\n"
+        + ("c" * 7_500)
+        + f"\n{tail_marker}"
+    )
+    _report(device, "animatedJackpotCampRaidAndLiveBalances", failure)
+
+    out = _run(tmp_path)
+
+    assert tree_marker in out
+    assert cause_marker in out
+    assert tail_marker in out
+
+
+def test_ignores_another_methods_parameterized_log_when_method_lengths_differ(tmp_path: Path) -> None:
+    device = _device(tmp_path)
+    _report(device, "dig", "AssertionError: DIG_TIMEOUT")
+    (device / f"logcat-{CLASS}-foo_0_.txt").write_text("OTHER_PARAM_MARKER\n")
+
+    out = _run(tmp_path)
+
+    assert "OTHER_PARAM_MARKER" not in out
     assert "--- logcat" not in out
 
 

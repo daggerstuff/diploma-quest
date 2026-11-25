@@ -16,6 +16,7 @@ import xml.etree.ElementTree as ET
 
 JOURNEY_TREE_CHARS = 6_000
 FAILURE_HEAD = 2 * JOURNEY_TREE_CHARS
+CAUSE_BUDGET = 2_000
 FAILURE_TAIL = JOURNEY_TREE_CHARS
 STREAM_TAIL = 20_000
 
@@ -27,12 +28,26 @@ def tail(text: str, limit: int) -> str:
     return f"... ({len(text) - limit} earlier characters omitted)\n{text[-limit:]}"
 
 
-def excerpt(text: str, head: int, tail_size: int) -> str:
+def excerpt(text: str, head: int, tail_size: int, cause_budget: int = CAUSE_BUDGET) -> str:
     text = text.strip()
     if len(text) <= head + tail_size:
         return text
+    tail_start = len(text) - tail_size
+    cause_index = text.rfind("\nCaused by: ")
+    if cause_index != -1:
+        cause_start = cause_index + 1
+        cause_end = min(cause_start + cause_budget, tail_start)
+        if cause_start < tail_start and cause_end > head:
+            if cause_start <= head:
+                parts = [text[:cause_end]]
+            else:
+                parts = [text[:head], f"... ({cause_start - head} characters omitted) ...", text[cause_start:cause_end]]
+            if tail_start > cause_end:
+                parts.append(f"... ({tail_start - cause_end} characters omitted) ...")
+            parts.append(text[tail_start:])
+            return "\n".join(parts)
     omitted = len(text) - head - tail_size
-    return f"{text[:head]}\n... ({omitted} characters omitted) ...\n{text[-tail_size:]}"
+    return f"{text[:head]}\n... ({omitted} characters omitted) ...\n{text[tail_start:]}"
 
 
 def log_target(stem: str) -> tuple[str, str | None]:
@@ -50,6 +65,8 @@ def names_method(component: str, method: str) -> bool:
     """
     if component == method:
         return True
+    if not component.startswith(method):
+        return False
     suffix = component[len(method) :]
     return re.fullmatch(r"\[[^\]]*\]|_\d+(?:_\d+)*_?", suffix) is not None
 

@@ -441,7 +441,7 @@ class PlayerJourneyTest {
         } catch (failure: Throwable) {
             primaryFailure = failure
             val detail = "JOURNEY_FAILURE fontScale=$fontScale onboarded=$onboarded"
-            throw AssertionError("$detail\nTREE\n${ui.treeTail()}", failure)
+            throw ui.withTree(detail, failure)
         } finally {
             activity?.close()
             server.shutdown()
