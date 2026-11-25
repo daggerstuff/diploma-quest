@@ -12,6 +12,9 @@ services:
       # mounting that stable directory keeps /apk/* served across serve
       # snapshot replacement.
       - /opt/dq/app/repo/server/public/apk:/app/public/apk:ro
+      # Unsigned iOS builds publish the same way, and for the same reason: /altstore.json and
+      # /ipa/* have to survive the serve snapshot replacement that re-mounts ../server.
+      - /opt/dq/app/repo/server/public/ipa:/app/public/ipa:ro
       - quest-data:/data
     environment:
       HOST: 0.0.0.0

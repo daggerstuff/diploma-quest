@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#11162c"><meta name="description" content="Install the Diploma Quest iOS test build with SideStore, AltStore or TrollStore.">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Diploma Quest">
+<meta name="application-name" content="Diploma Quest">
+<title>Diploma Quest | Install on iPhone</title><link rel="manifest" href="/manifest.webmanifest"><link rel="icon" type="image/png" sizes="32x32" href="/favicon.png"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><link rel="stylesheet" href="/style.css">
+</head><body>
+<main class="landing install" id="install-page">
+  <section class="landing-card install-card" aria-labelledby="install-title">
+    <div class="install-head">
+      <div class="landing-brand"><span class="landing-emblem" id="landing-emblem" aria-hidden="true"></span><span class="brand-name">DIPLOMA <b>QUEST</b></span></div>
+      <div class="eyebrow">iOS TEST BUILD</div>
+      <h1 id="install-title" class="landing-title">PUT DIPLOMA QUEST<br>ON YOUR iPHONE.</h1>
+      <p class="landing-sub">There is no App Store listing. Apple only lets a phone install an app that some account has signed, so this build ships unsigned and a sideload market signs it on your own device. SideStore is the one to use: free, open source, and it refreshes itself over its own VPN without a computer.</p>
+    </div>
+
+    <section class="install-step" aria-labelledby="install-market-title">
+      <h2 id="install-market-title">1 · Pick your market</h2>
+      <div class="install-table-wrap">
+        <table class="install-table">
+          <caption>Comparison of sideload markets for this build</caption>
+          <thead><tr><th scope="col">Market</th><th scope="col">Refresh</th><th scope="col">Needs a computer</th><th scope="col">Runs on</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">SideStore</th><td data-label="Refresh">Automatic, every 7 days</td><td data-label="Needs a computer">Only once, to install it</td><td data-label="Runs on">iOS 14+</td></tr>
+            <tr><th scope="row">AltStore Classic</th><td data-label="Refresh">Automatic while AltServer runs</td><td data-label="Needs a computer">Yes, on the same Wi-Fi</td><td data-label="Runs on">iOS 14+</td></tr>
+            <tr><th scope="row">TrollStore</th><td data-label="Refresh">Never expires</td><td data-label="Needs a computer">Only once, to install it</td><td data-label="Runs on">iOS 14.0–17.0</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="install-note">SideStore is the recommendation: no paid account, no computer after setup, and the same source file works in AltStore if you already run it. TrollStore is better only if your iPhone is on an iOS version it supports, because nothing expires. Skip the "signing services" (ESign, Scarlet, random certificate shops): they install with someone else's shared certificate, which Apple revokes, and they can read everything you type.</p>
+      <div class="install-markets">
+        <a class="store-badge install-market" href="https://sidestore.io" rel="noopener">
+          <span class="badge-text"><span class="badge-kicker">Recommended · free and open source</span><span class="badge-name">GET SIDESTORE</span></span>
+        </a>
+        <a class="store-badge install-market" href="https://altstore.io" rel="noopener">
+          <span class="badge-text"><span class="badge-kicker">Already have AltServer running</span><span class="badge-name">GET ALTSTORE</span></span>
+        </a>
+        <a class="store-badge install-market" href="https://github.com/opa334/TrollStore" rel="noopener">
+          <span class="badge-text"><span class="badge-kicker">Permanent install · iOS 14.0–17.0</span><span class="badge-name">GET TROLLSTORE</span></span>
+        </a>
+      </div>
+    </section>
+
+    <section class="install-step" aria-labelledby="install-source-title">
+      <h2 id="install-source-title">2 · Add the Diploma Quest source</h2>
+      <p>In the market, open <b>Sources</b>, tap <b>+</b>, and paste this address. In SideStore you can also tap the button and it fills itself in.</p>
+      <p class="install-source"><code data-source-url>https://quest.pixelthis.app/altstore.json</code></p>
+      <div class="install-actions">
+        <button type="button" class="btn gold" data-copy-source>Copy source address</button>
+        <a class="btn primary" data-source-scheme="sidestore" href="#" hidden>Open in SideStore</a>
+        <a class="btn primary" data-source-scheme="altstore" href="#" hidden>Open in AltStore</a>
+      </div>
+      <p class="install-note" data-copy-status role="status" aria-live="polite"></p>
+    </section>
+
+    <section class="install-step" aria-labelledby="install-build-title">
+      <h2 id="install-build-title">3 · Install the build</h2>
+      <div class="install-release" data-release-card>
+        <p data-release-state>The published build is loading…</p>
+        <dl class="install-release-meta">
+          <div><dt>Version</dt><dd data-release-version>—</dd></div>
+          <div><dt>Build</dt><dd data-release-build>—</dd></div>
+          <div><dt>Size</dt><dd data-release-size>—</dd></div>
+          <div><dt>Published</dt><dd data-release-date>—</dd></div>
+        </dl>
+        <div class="install-actions">
+          <a class="btn primary" data-release-download href="/ipa/diploma-quest-latest.ipa" hidden>Download the .ipa</a>
+        </div>
+      </div>
+      <p class="install-note">The file is unsigned on purpose: the market replaces the signature with yours. A free Apple ID allows three sideloaded apps and needs a refresh every seven days, which SideStore does by itself while its VPN is on. The download link is also the fallback for TrollStore and for dropping the file into the Files app.</p>
+    </section>
+
+    <section class="install-step" aria-labelledby="install-signin-title">
+      <h2 id="install-signin-title">4 · Point it at the quest</h2>
+      <p>Open the app, choose <b>Configure server connection</b>, and enter <code>https://quest.pixelthis.app</code>. Then sign in with the account the Game Master made for you. A physical iPhone is refused on plain HTTP, so keep the <code>https</code>.</p>
+      <p class="install-note">Prefer to stay in Safari? <a href="/?web=1">Add Diploma Quest to your Home Screen</a> instead — same server, same account, no signing at all.</p>
+    </section>
+
+    <p class="landing-foot">Your real coursework stays in the USCI portal. Diploma Quest is an independent companion, not affiliated with USCI. Test builds are unsigned and unreviewed by Apple; install them on your own device only.</p>
+  </section>
+</main>
+<script type="module" src="/landing.js"></script>
+</body></html>

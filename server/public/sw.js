@@ -93,6 +93,8 @@ self.addEventListener('fetch',event=>{
   const url=new URL(request.url);
   if(url.origin!==location.origin)return;
   if(url.pathname.startsWith('/api/')||url.pathname.startsWith('/apk/'))return;
+  // The installer and the sideload source are release metadata: never answer them from a cache.
+  if(url.pathname.startsWith('/ipa/')||url.pathname==='/altstore.json')return;
   if(request.mode==='navigate'||MUTABLE.has(url.pathname)||REFRESH.test(url.pathname)){
     event.respondWith(fresh(request));
     return;

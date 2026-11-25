@@ -27,4 +27,11 @@ final class QuestAPITests: XCTestCase {
             XCTAssertThrowsError(try QuestAPI.apiURL(serverURL: origin, path: "bootstrap", allowSimulatorHTTP: true), origin)
         }
     }
+
+    func testDeviceDefaultIsTheDeployedHTTPSOrigin() throws {
+        XCTAssertEqual(QuestAPI.defaultServerURL(simulator: true), "http://127.0.0.1:3000")
+        XCTAssertEqual(QuestAPI.defaultServerURL(simulator: false), "https://quest.pixelthis.app")
+        // A sideloaded build opens on the default, so it has to pass the app's own origin check.
+        XCTAssertNoThrow(try QuestAPI.apiURL(serverURL: QuestAPI.defaultServerURL(simulator: false), path: "bootstrap"))
+    }
 }

@@ -79,6 +79,25 @@ kept at `/opt/dq/state/upgrade-baselines/<version_code>.apk`, outside the
 publisher's two-version retention directory. See `SIGNING_AND_RECOVERY.md` for
 the off-host copy and the upgrade drill.
 
+## Public iOS sideload build
+
+`https://quest.pixelthis.app/altstore.json` is the AltStore-format source that
+SideStore, AltStore Classic and TrollStore read, and `https://quest.pixelthis.app/ios`
+is the install guide. The source advertises a build only while
+`server/public/ipa/release.json` and the archive it names agree on version,
+build, commit, byte size and SHA-256; otherwise it lists no app and the guide
+hides the download. Both routes come from the checkout, so a deploy publishes
+them without any file in place.
+
+Unsigned IPAs in `server/public/ipa/` are **not** tracked in git, and the
+directory does not exist in a fresh clone, so the deploy helper creates it and
+hands it to `dq-runner` before Compose starts the api (a mountpoint Docker
+created itself would be `root:root` and unwritable). Publish with
+`install -m 644 … /opt/dq/app/repo/server/public/ipa/` as `dq-runner` after the
+first deploy of the helper, then confirm `/api/ios-release` lists the build.
+`deployment/compose.yaml` mounts the directory read-only into the api, so a new
+build needs no restart. Runbook: `docs/IOS_SIDELOAD.md`.
+
 ## Lock surface (`lock.pixelthis.app`)
 
 `lock.pixelthis.app` is served by the same api container as the quest itself, so the countdown

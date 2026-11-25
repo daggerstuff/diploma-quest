@@ -331,6 +331,45 @@ try{
     await page.close();
   }
 
+  // The install guide is what the landing badge opens on an iPhone, so it has to survive a
+  // phone: no sideways page scroll, a contained comparison table, tappable actions, the source
+  // address of whichever origin served it, and an honest state when nothing is published.
+  for(const viewport of [{width:320,height:740},{width:390,height:844},{width:1440,height:900}]){
+    const page=await browser.newPage({viewport,deviceScaleFactor:1});
+    await page.goto(`${base}/ios`,{waitUntil:'networkidle'});
+    const install=await page.evaluate(()=>{
+      const wrap=document.querySelector('.install-table-wrap');
+      const actions=[...document.querySelectorAll('.install-actions .btn, .install-market')]
+        .map(el=>Math.round(el.getBoundingClientRect().height)).filter(height=>height>0);
+      return {
+        heading:document.querySelector('#install-title')?.textContent.trim(),
+        overflowX:document.documentElement.scrollWidth-window.innerWidth,
+        source:document.querySelector('[data-source-url]')?.textContent.trim(),
+        schemes:[...document.querySelectorAll('[data-source-scheme]')].map(link=>link.getAttribute('href')),
+        wrapOverflow:getComputedStyle(wrap).overflowX,
+        wrapRight:Math.round(wrap.getBoundingClientRect().right),
+        wrapScroll:wrap.scrollWidth-wrap.clientWidth,
+        rowDisplay:getComputedStyle(document.querySelector('.install-table tr')).display,
+        smallest:Math.min(...actions),
+        downloadShown:getComputedStyle(document.querySelector('[data-release-download]')).display!=='none',
+        state:document.querySelector('[data-release-state]')?.textContent.trim()
+      };
+    });
+    const where=`${viewport.width}x${viewport.height}`;
+    assert.match(install.heading,/DIPLOMA QUEST/);
+    assert.equal(install.overflowX,0,`/ios has no horizontal overflow at ${where}`);
+    assert.equal(install.source,`${base}/altstore.json`,`/ios shows the origin that served it at ${where}`);
+    assert.ok(install.schemes.length>=2&&install.schemes.every(href=>/^(?:sidestore|altstore):\/\/source\?url=http/.test(href)),`the market deep links carry the source url at ${where}`);
+    assert.equal(install.wrapOverflow,'auto',`the comparison table scrolls inside its own box at ${where}`);
+    assert.ok(install.wrapRight<=viewport.width,`the comparison table stays on screen at ${where} (${install.wrapRight})`);
+    assert.equal(install.wrapScroll,0,`the comparison table needs no sideways swipe at ${where}`);
+    assert.equal(install.rowDisplay,viewport.width<=560?'block':'table-row',`the comparison stacks on a phone and stays tabular on a desktop at ${where}`);
+    assert.ok(install.smallest>=44,`/ios actions are tappable at ${where} (${install.smallest}px)`);
+    assert.match(install.state,/No iOS build is published/i,`an unpublished build is stated plainly at ${where}`);
+    assert.equal(install.downloadShown,false,`no download link is offered before a build is published at ${where}`);
+    await page.close();
+  }
+
   // A wide desktop keeps the full HUD and everything that lived in the rail.
   const desktop=await open(browser,admin.cookie,{width:1440,height:900});
   await desktop.getByRole('heading',{name:'Command Center'}).waitFor();
@@ -356,7 +395,7 @@ try{
   assert.ok(rail.hudHeight<=70,`Desktop HUD stays a single 66px row (${rail.hudHeight}px)`);
   assert.ok(rail.contentLeft>rail.sidebarLeft,'Content sits beside the rail');
   await desktop.close();
-  console.log('Phone shell browser checks passed: fixed tab bar, compact HUD, reachable profile actions in portrait, landscape and the tablet band, and an unchanged desktop rail at 414/390/360/320/740x360/844x390/701/768/900/1024/1440.');
+  console.log('Phone shell browser checks passed: fixed tab bar, compact HUD, reachable profile actions in portrait, landscape and the tablet band, a sideload install page that fits a phone, and an unchanged desktop rail at 414/390/360/320/740x360/844x390/701/768/900/1024/1440.');
 } finally {
   await browser?.close();
   server.kill();
