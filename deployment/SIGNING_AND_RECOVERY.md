@@ -93,8 +93,13 @@ A pinned certificate on its own was never proof. The signing block, the certific
 the payload are separate parts of one ZIP, and the staging directory belongs to the
 build account: an APK signed by a foreign key but carrying the production certificate
 in its v2 block, paired with a manifest rewritten to the pin, published an installer the
-production key never signed. Such a candidate now fails on the content digest and on
-the signature.
+production key never signed. Such a candidate now fails in one of two distinct ways,
+and both stop the publication: if any payload byte changed after signing, the content
+digest no longer covers the archive on disk, and the digest check rejects it; if the
+bytes are intact but the enclosed signature was made by a foreign key, the signature no
+longer verifies against the pinned certificate's public key, and the signature check
+rejects it. A certificate chain is accepted, with the first (signing) certificate
+subject to the pin.
 
 Scope: APK Signature Scheme **v2 only** (every `minSdk 24` build emits it), SHA-256 and
 SHA-512 content digests, RSA PKCS#1 v1.5 signer keys. An APK signed only with v1 or v3,

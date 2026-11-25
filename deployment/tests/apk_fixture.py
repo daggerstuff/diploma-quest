@@ -13,14 +13,20 @@ V2_ID = 0x7109871A
 PADDING_ID = 0x42726577
 MAGIC = b"APK Sig Block 42"
 RSA_SHA256 = 0x0103
+RSA_SHA512 = 0x0104
+_DIGESTS = {RSA_SHA256: ("sha256", hashes.SHA256), RSA_SHA512: ("sha512", hashes.SHA512)}
 CHUNK = 1024 * 1024
 
 
 class Signer:
-    """A fresh RSA-2048 key with a self-signed certificate, so no key material is committed."""
+    """A fresh RSA-3072 key with a self-signed certificate, so no key material is committed.
+
+    The production identity is a 3072-bit key, so the fixtures must be large enough that the
+    verifier's arithmetic matches production instead of accepting a toy size it would reject.
+    """
 
     def __init__(self, common_name: str) -> None:
-        self._key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+        self._key = rsa.generate_private_key(public_exponent=65537, key_size=3072)
         name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, common_name)])
         issued = datetime.datetime(2026, 1, 1)
         certificate = (
@@ -39,8 +45,8 @@ class Signer:
         )
         self.pin = hashlib.sha256(self.certificate).hexdigest()
 
-    def sign(self, message: bytes) -> bytes:
-        return self._key.sign(message, padding.PKCS1v15(), hashes.SHA256())
+    def sign(self, message: bytes, hash_algorithm=None) -> bytes:
+        return self._key.sign(message, padding.PKCS1v15(), hash_algorithm or hashes.SHA256())
 
 
 def _length_prefixed(value: bytes) -> bytes:
@@ -55,30 +61,38 @@ def _records(values: list[tuple[int, bytes]]) -> bytes:
     return out
 
 
-def _chunked_sha256(sections: list[bytes]) -> bytes:
+def _chunked_digest(name: str, sections: list[bytes]) -> bytes:
     digests = []
     for section in sections:
         for at in range(0, len(section), CHUNK):
             chunk = section[at : at + CHUNK]
-            digests.append(hashlib.sha256(b"\xa5" + struct.pack("<I", len(chunk)) + chunk).digest())
-    top = hashlib.sha256()
+            digest = hashlib.new(name)
+            digest.update(b"\xa5" + struct.pack("<I", len(chunk)) + chunk)
+            digests.append(digest.digest())
+    top = hashlib.new(name)
     top.update(b"\x5a" + struct.pack("<I", len(digests)))
     for digest in digests:
         top.update(digest)
     return top.digest()
 
 
-def _apk(identity: Signer, key: Signer, payload: bytes, pad: bytes) -> bytes:
+def _apk(identity: Signer, key: Signer, payload: bytes, pad: bytes, algorithms, certificate_chain=()) -> bytes:
     """Assemble an APK naming `identity` as the signer while `key` produces the signature."""
     central_directory = b"PK\x01\x02" + b"\x00" * 40
     block_start = len(payload)
+    chain = [identity.certificate, *certificate_chain]
 
-    def build(digest: bytes) -> bytes:
-        signed_data = _length_prefixed(_records([(RSA_SHA256, digest)]))
-        signed_data += _length_prefixed(_length_prefixed(identity.certificate))
+    def build(digests):
+        signed_data = _length_prefixed(_records(list(digests.items())))
+        certificates = b"".join(_length_prefixed(cert) for cert in chain)
+        signed_data += _length_prefixed(certificates)
         signed_data += _length_prefixed(b"")
         signer_body = _length_prefixed(signed_data)
-        signer_body += _length_prefixed(_records([(RSA_SHA256, key.sign(signed_data))]))
+        records = [
+            (algorithm, key.sign(signed_data, _DIGESTS[algorithm][1]()))
+            for algorithm in algorithms
+        ]
+        signer_body += _length_prefixed(_records(records))
         signer_body += _length_prefixed(identity.public_key)
         pairs = struct.pack("<QI", 4 + len(_length_prefixed(_length_prefixed(signer_body))), V2_ID)
         pairs += _length_prefixed(_length_prefixed(signer_body))
@@ -94,21 +108,23 @@ def _apk(identity: Signer, key: Signer, payload: bytes, pad: bytes) -> bytes:
 
     # A placeholder digest has the same length as the real one, so the block length is fixed
     # before the digest - which covers the EOCD - can be computed.
-    block_length = len(build(b"\x00" * 32))
-    digest = _chunked_sha256([payload, central_directory, eocd(block_start)])
-    block = build(digest)
+    zero = {algorithm: b"\x00" * hashlib.new(_DIGESTS[algorithm][0]).digest_size for algorithm in algorithms}
+    block_length = len(build(zero))
+    sections = [payload, central_directory, eocd(block_start)]
+    digests = {algorithm: _chunked_digest(_DIGESTS[algorithm][0], sections) for algorithm in algorithms}
+    block = build(digests)
     assert len(block) == block_length
     return payload + block + central_directory + eocd(block_start + len(block))
 
 
-def signed_apk(signer: Signer, payload: bytes = b"payload\n", pad: bytes = b"") -> bytes:
+def signed_apk(signer: Signer, payload: bytes = b"payload\n", pad: bytes = b"", algorithms=(RSA_SHA256,), certificate_chain=()) -> bytes:
     """Return an APK carrying a real v2 signature by `signer`, framed as apksigner frames it."""
-    return _apk(signer, signer, payload, pad)
+    return _apk(signer, signer, payload, pad, tuple(algorithms), tuple(certificate_chain))
 
 
 def forged_apk(claimed: Signer, attacker: Signer, payload: bytes = b"payload\n") -> bytes:
     """Return an APK whose v2 block names `claimed` while `attacker` signed it without that key."""
-    return _apk(claimed, attacker, payload, b"")
+    return _apk(claimed, attacker, payload, b"", (RSA_SHA256,))
 
 
 PRODUCTION = Signer("Diploma Quest production test signer")

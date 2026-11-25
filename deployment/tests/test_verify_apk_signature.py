@@ -74,3 +74,41 @@ def test_main_reports_accept_and_reject_for_the_cli(tmp_path: Path, capsys: pyte
     assert "ACCEPT signer_certificate_sha256=" + PRODUCTION.pin in capsys.readouterr().out
     assert verifier.main(["verify_apk_signature.py", str(apk), FOREIGN.pin]) == 1
     assert capsys.readouterr().out.startswith("REJECT ")
+
+
+def test_accepts_a_certificate_chain() -> None:
+    apk = signed_apk(PRODUCTION, certificate_chain=[FOREIGN.certificate])
+
+    assert verifier.verify_bytes(apk, PRODUCTION.pin) == PRODUCTION.pin
+
+
+def test_accepts_dual_digest_signing() -> None:
+    from apk_fixture import RSA_SHA256, RSA_SHA512
+
+    apk = signed_apk(PRODUCTION, algorithms=(RSA_SHA256, RSA_SHA512))
+
+    assert verifier.verify_bytes(apk, PRODUCTION.pin) == PRODUCTION.pin
+
+
+def test_accepts_an_eocd_behind_a_comment_carrying_the_magic() -> None:
+    apk = signed_apk(PRODUCTION)
+    eocd = verifier.find_eocd(apk)
+    real = apk[eocd:eocd + 20] + struct.pack("<H", len(b"PK\x05\x06")) + b"PK\x05\x06"
+
+    assert verifier.find_eocd(apk[:eocd] + real) == eocd
+
+
+def test_entries_rejects_a_record_whose_payload_does_not_fill_it() -> None:
+    record = struct.pack("<I", 10) + struct.pack("<I", 0x0103) + struct.pack("<I", 3) + b"ab"
+
+    with pytest.raises(verifier.Bad, match="does not consume"):
+        verifier.entries(record)
+
+
+def test_main_reports_an_unreadable_file_as_a_rejection(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    missing = tmp_path / "missing.apk"
+
+    assert verifier.main(["verify_apk_signature.py", str(missing), PRODUCTION.pin]) == 1
+    assert capsys.readouterr().out.startswith("REJECT cannot read the APK")

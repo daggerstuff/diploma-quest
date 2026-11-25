@@ -58,6 +58,8 @@ def entries(buf):
 
     size counts the id plus the length prefix and payload; keep this framing exactly as measured
     on a signed release, because the signed data is parsed with it on both sides of the signature.
+    The inner payload length must fill the record exactly, so a record can never lend bytes to
+    its neighbour.
     """
     out = []
     off = 0
@@ -68,18 +70,33 @@ def entries(buf):
         end = off + 4 + size
         if end > len(buf):
             raise Bad("v2 record overruns its parent")
-        payload, _ = lp(buf, off + 8)
-        out.append((u32(buf, off + 4), payload))
+        record = buf[off + 4 : end]
+        payload_size = u32(record, 4)
+        if payload_size != len(record) - 8:
+            raise Bad("v2 record payload does not consume its record")
+        out.append((u32(record, 0), record[8:]))
         off = end
     return out
 
 
 def find_eocd(data):
+    """Locate the end-of-central-directory record, allowing the magic inside a ZIP comment.
+
+    Candidates are accepted only when the fixed header fits and the declared comment ends
+    exactly at end of file, so a magic byte string inside the comment cannot open the door to
+    a truncated or reshaped archive.
+    """
     start = max(0, len(data) - 65557)
-    at = data.rfind(EOCD, start)
-    if at < 0:
-        raise Bad("no end-of-central-directory record")
-    return at
+    pos = len(data)
+    while True:
+        at = data.rfind(EOCD, start, pos)
+        if at < 0:
+            raise Bad("no end-of-central-directory record")
+        if at + 22 <= len(data):
+            comment = struct.unpack_from("<H", data, at + 20)[0]
+            if at + 22 + comment == len(data):
+                return at
+        pos = at
 
 
 def signing_block(data):
@@ -159,8 +176,8 @@ def der_child(buf, off):
     return tag, body, end, end
 
 
-def rsa_public_key(cert):
-    """Return (modulus, exponent) for the RSA key of a DER certificate."""
+def subject_public_key_info(cert):
+    """Return the raw DER bytes of the certificate's subjectPublicKeyInfo."""
     tag, body, end = der_tlv(cert, 0)
     if tag != 0x30 or end != len(cert):
         raise Bad("certificate is not a DER sequence")
@@ -176,7 +193,12 @@ def rsa_public_key(cert):
     tag, spki, spki_end = der_tlv(cert, off)
     if tag != 0x30:
         raise Bad("certificate carries no subjectPublicKeyInfo")
-    return spki_key(cert[off:spki_end])
+    return cert[off:spki_end]
+
+
+def rsa_public_key(cert):
+    """Return (modulus, exponent) for the RSA key of a DER certificate."""
+    return spki_key(subject_public_key_info(cert))
 
 
 def spki_key(spki):
@@ -208,8 +230,13 @@ def spki_key(spki):
         raise Bad("RSA public key carries no exponent")
     modulus = int.from_bytes(spki[modulus_body:modulus_end], "big")
     exponent = int.from_bytes(spki[exponent_body:exponent_end], "big")
-    if modulus <= 0 or exponent <= 0:
-        raise Bad("RSA public key is degenerate")
+    # An attacker picks the certificate that ends up here, so the key is parsed before any
+    # trust decision and the exponentiation must be bounded: no oversized modulus, no even
+    # or enormous exponent.
+    if modulus.bit_length() > 8192 or modulus.bit_length() < 1024:
+        raise Bad("RSA modulus is outside the supported range")
+    if exponent < 3 or exponent & 1 == 0 or exponent.bit_length() > 32:
+        raise Bad("RSA exponent is outside the supported range")
     return modulus, exponent
 
 
@@ -230,8 +257,13 @@ def rsa_pkcs1_verify(cert, hash_name, prefix, message, signature):
     return encoded == expected
 
 
-def verify_signer(data, block, signer):
-    """Return the signer certificate when this signer proves the whole APK, else None."""
+# Android orders the digest list strongest first; the verifier below picks the strongest
+# (largest digest) supported algorithm, which is the same selection.
+_STRENGTH = {0x0103: 256, 0x0104: 512}
+
+
+def verify_signer(data, block, signer, digest_cache):
+    """Return the signer certificate when this signer proves the whole APK."""
     signed_raw, off = lp(signer, 0)
     signatures_raw, off = lp(signer, off)
     public_key, _ = lp(signer, off)
@@ -245,15 +277,26 @@ def verify_signer(data, block, signer):
     digests_raw = fields[0]
     certificates_raw = fields[1]
 
-    offered = {algorithm: digest for algorithm, digest in entries(digests_raw)}
-    supported = [
-        (algorithm, digest) for algorithm, digest in offered.items() if algorithm in RSA_ALGS
-    ]
+    digests = entries(digests_raw)
+    signatures = entries(signatures_raw)
+    digest_ids = [algorithm for algorithm, _ in digests]
+    signature_ids = [algorithm for algorithm, _ in signatures]
+    # The two lists must name the same algorithms in the same order, without repeats.
+    if digest_ids != signature_ids:
+        raise Bad("v2 signature algorithms do not match the digest algorithms")
+    if len(set(digest_ids)) != len(digest_ids):
+        raise Bad("v2 signed data lists a digest algorithm more than once")
+
+    digests = dict(digests)
+    signatures = dict(signatures)
+    supported = {algorithm: digest for algorithm, digest in digests.items() if algorithm in RSA_ALGS}
     if not supported:
         raise Bad("v2 signatures use no supported algorithm")
-    for algorithm, digest in supported:
-        hash_name, _ = RSA_ALGS[algorithm]
-        if content_digest(data, block, hash_name) != digest:
+    for algorithm, digest in supported.items():
+        hash_name = RSA_ALGS[algorithm][0]
+        if hash_name not in digest_cache:
+            digest_cache[hash_name] = content_digest(data, block, hash_name)
+        if digest_cache[hash_name] != digest:
             raise Bad("v2 content digest does not cover this APK")
 
     certificates = []
@@ -263,23 +306,19 @@ def verify_signer(data, block, signer):
         certificates.append(value)
     if not certificates:
         raise Bad("v2 signer carries no certificate")
-    if len(certificates) > 1:
-        raise Bad("v2 signer carries more than one certificate")
+    # APK Signature Scheme v2 permits a certificate chain; the first certificate identifies
+    # the signer and signs, the rest are its issuers.
+    signer_certificate = certificates[0]
 
-    verified = []
-    for algorithm, signature in entries(signatures_raw):
-        if algorithm not in offered:
-            continue
-        hash_name, prefix = RSA_ALGS.get(algorithm, (None, None))
-        if hash_name is None:
-            continue
-        if rsa_pkcs1_verify(certificates[0], hash_name, prefix, signed_raw, signature):
-            verified.append(algorithm)
-    if not verified:
+    strongest = max(supported, key=lambda algorithm: _STRENGTH[algorithm])
+    hash_name, prefix = RSA_ALGS[strongest]
+    if not rsa_pkcs1_verify(signer_certificate, hash_name, prefix, signed_raw, signatures[strongest]):
         raise Bad("v2 signature does not verify over signed data")
-    if public_key != b"" and spki_key(public_key) != rsa_public_key(certificates[0]):
+    if not public_key:
+        raise Bad("v2 signer carries no public key")
+    if public_key != subject_public_key_info(signer_certificate):
         raise Bad("v2 public key does not match the signer certificate")
-    return certificates[0]
+    return signer_certificate
 
 
 def verify_bytes(data, pinned):
@@ -296,8 +335,9 @@ def verify_bytes(data, pinned):
     wanted = pinned.strip().lower()
     accepted = []
     other = []
+    digest_cache = {}
     for signer in signers:
-        certificate = verify_signer(data, block, signer)
+        certificate = verify_signer(data, block, signer, digest_cache)
         fingerprint = hashlib.sha256(certificate).hexdigest()
         if fingerprint == wanted:
             accepted.append(fingerprint)
@@ -321,6 +361,9 @@ def main(argv):
         fingerprint = verify(argv[1], argv[2])
     except Bad as failure:
         print("REJECT %s" % failure)
+        return 1
+    except OSError as failure:
+        print("REJECT cannot read the APK: %s" % failure)
         return 1
     print("ACCEPT signer_certificate_sha256=%s" % fingerprint)
     return 0

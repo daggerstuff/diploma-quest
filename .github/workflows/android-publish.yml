@@ -1,8 +1,5 @@
 name: Publish verified Android APK
 on:
-  push:
-    branches: [master]
-    paths: ['.github/workflows/android-publish.yml']
   workflow_run:
     workflows: [Signed release build]
     types: [completed]
@@ -15,7 +12,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   publish:
-    if: (github.event_name == 'push' && github.ref == 'refs/heads/master') || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master') || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'master' && (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch'))
+    if: (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master') || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'master' && (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch'))
     runs-on: [self-hosted, linux, x64, diploma-quest-deploy]
     timeout-minutes: 10
     steps:
@@ -69,9 +66,6 @@ jobs:
               artifacts=get('/actions/runs/'+str(run_id)+'/artifacts')['artifacts']
               artifacts=[a for a in artifacts if a['name']=='diploma-quest-production-signed' and not a['expired']]
               if len(artifacts)!=1:
-                  if os.environ.get('GITHUB_EVENT_NAME')=='push':
-                      print('::notice::A workflow-file push has no signed candidate to re-publish; the publisher is exercised by workflow_run.')
-                      raise SystemExit(0)
                   raise SystemExit('Expected exactly one signed artifact or a staged candidate')
               class NoRedirect(urllib.request.HTTPRedirectHandler):
                   def redirect_request(self,req,fp,code,msg,hdrs,newurl):
