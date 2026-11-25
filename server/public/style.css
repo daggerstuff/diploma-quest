@@ -499,6 +499,50 @@ body{background-color:var(--ink);background-image:repeating-linear-gradient(0deg
 .landing-foot{max-width:42ch}
 @media(max-width:780px){.landing-card{grid-template-columns:1fr}.landing-art{min-height:220px;padding:18px;align-items:center}.landing-art .art-ellie{max-height:170px;width:170px}.landing-art-caption{font-size:8px}.landing-content{padding:24px}.landing-title{margin-top:14px}.landing-brand{justify-content:center}}
 
+/* iOS sideload install page (/ios): the landing chrome, one column, read top to bottom. */
+.landing.install{place-items:start center;padding-block:clamp(16px,3vw,40px)}
+.install-card{grid-template-columns:minmax(0,1fr);padding:clamp(22px,4vw,46px)}
+.install-head{max-width:72ch}
+.install-head .eyebrow{margin:18px 0 0;color:var(--gold)}
+.install-head .landing-title{margin:12px 0}
+.install-head .landing-sub{margin:0;max-width:64ch}
+.install-step{margin-top:26px;padding-top:22px;border-top:3px solid var(--ink-4);min-width:0}
+.install-step h2{font-family:var(--font-pixel);font-weight:400;font-size:12px;line-height:1.7;color:var(--cream);margin:0 0 12px}
+.install-step p{margin:0 0 12px;line-height:1.7;color:var(--cream-dim);max-width:74ch}
+.install-step b{color:var(--cream)}
+.install-step code{font-family:var(--font-pixel);font-size:9px;color:var(--gold);background:#160f2b;border:2px solid var(--ink-4);padding:3px 6px;word-break:break-all}
+.install-table-wrap{max-width:100%;overflow-x:auto}
+.install-table{width:100%;border-collapse:collapse;font-size:13px;color:var(--cream-dim)}
+.install-table caption{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.install-table th,.install-table td{border:2px solid var(--ink-4);padding:8px 10px;text-align:left;vertical-align:top}
+.install-table thead th{font-family:var(--font-pixel);font-size:8px;letter-spacing:1px;color:var(--cream);background:#1b1433}
+.install-table tbody th{font-family:var(--font-pixel);font-size:9px;color:var(--gold);white-space:nowrap}
+.install-note{font-size:12px;line-height:1.7;color:var(--slate);max-width:78ch}
+.install-markets{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));margin:14px 0 0}
+.install-market{min-height:64px}
+.install-source{margin:0 0 12px}
+.install-actions{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.install-actions .btn{min-height:44px}
+/* a.btn sets its own display, which would otherwise beat the UA rule behind [hidden] and leave
+   a download link pointing at a build that does not exist */
+.install-actions .btn[hidden]{display:none}
+.install-release{border:2px solid var(--ink-4);background:#1b1433;padding:14px 16px}
+.install-release p{margin:0 0 10px}
+.install-release-meta{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px;margin:0 0 12px}
+.install-release-meta dt{font-family:var(--font-pixel);font-size:8px;letter-spacing:1px;color:var(--cream-dim)}
+.install-release-meta dd{margin:4px 0 0;font-size:14px;color:var(--cream)}
+.install-release[data-published="false"] .install-release-meta{opacity:.55}
+/* On a phone the four-column comparison becomes one card per market: the columns cannot fit
+   and a sideways-scrolling table hides exactly the answer the page exists to give. */
+@media(max-width:560px){
+  .install-table,.install-table thead,.install-table tbody,.install-table tr,.install-table th,.install-table td{display:block;width:100%}
+  .install-table thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+  .install-table tr{border:2px solid var(--ink-4);background:#1b1433;padding:10px 12px;margin:0 0 10px}
+  .install-table tbody th{border:0;padding:0 0 6px;font-size:10px}
+  .install-table td{border:0;padding:3px 0;font-size:13px}
+  .install-table td::before{content:attr(data-label);display:block;font-family:var(--font-pixel);font-size:8px;letter-spacing:1px;color:var(--cream-dim)}
+}
+
 /* Ellie concept-art sprite: self-contained offline asset for landing and walkthrough. */
 .landing-art .art-ellie{background:var(--ellie-art) center / contain no-repeat;image-rendering:pixelated;min-height:400px}
 .landing-art .art-ellie svg{visibility:hidden}

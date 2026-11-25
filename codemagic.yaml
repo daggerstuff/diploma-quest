@@ -1,4 +1,26 @@
 workflows:
+  ios-unsigned-ipa:
+    name: iOS unsigned IPA for sideload markets
+    instance_type: mac_mini_m2
+    max_build_duration: 45
+    environment:
+      xcode: latest
+      vars:
+        SCHEME: DiplomaQuest
+    # Started from the Codemagic UI on purpose: the artifact is a distribution step, not a gate.
+    scripts:
+      - name: Validate the generated project
+        script: python3 ios/qa/check_ios_project.py
+      - name: Build the unsigned .ipa
+        script: ios/release/unsigned-ipa.sh
+      - name: Verify the published metadata and archive layout
+        script: |
+          python3 ios/qa/check_ios_release.py dist/ios
+          unzip -l dist/ios/*.ipa | head -n 20
+    artifacts:
+      - dist/ios/*.ipa
+      - dist/ios/release.json
+
   ios-simulator:
     name: iOS simulator tests (Codemagic)
     instance_type: mac_mini_m2

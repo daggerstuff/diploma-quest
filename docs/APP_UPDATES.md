@@ -22,6 +22,16 @@ atomically. This generated file is ignored by Git. The API announces only
 validated metadata whose immutable APK file exists; unpublished builds are
 not advertised. No account session or school access is needed for this check.
 
+# iOS sideload releases
+
+There is no App Store listing. `ios/release/unsigned-ipa.sh` on a Mac, or the Codemagic
+`ios-unsigned-ipa` workflow, produces an unsigned `.ipa` plus the `release.json` that describes
+it. Copying both into the publish directory makes `/altstore.json`, `/ios` and
+`/ipa/diploma-quest-latest.ipa` offer the build to SideStore, AltStore and TrollStore, which
+re-sign it on the phone with the installer's own Apple ID. As with the APK, the server announces
+only metadata whose archive agrees on version, build, commit, size and SHA-256; unpublished or
+mismatched builds are withdrawn instead of advertised. Runbook: `docs/IOS_SIDELOAD.md`.
+
 # Lock screen countdown
 
 `lock.pixelthis.app` is a live surface, not a wallpaper download. The target date lives on the
