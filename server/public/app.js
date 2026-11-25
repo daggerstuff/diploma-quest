@@ -88,7 +88,7 @@ async function refresh(keepDraft=false){
     if(user?.id)notifications.setUser(user.id);
     const restored=user?.id?notifications.restore():false;
     if(restored){
-      model={authenticated:true,offline:true,user,player:null,onboardingComplete:true,birthday:{eligible:false,hints:[]},notifications:{items:[],unread:0}};
+      model={authenticated:true,offline:true,user,player:null,onboardingComplete:true,birthday:{eligible:false,hints:[]},notifications:{items:[],unread:0},release:model?.release};
       notifications.mount();
       if(!keepDraft)render();
       return;
@@ -495,7 +495,8 @@ function renderAvatarPicker(){
       <div class="onboard-actions"><button type="button" class="btn" data-action="logout">Sign out</button><button class="btn primary" data-avatar-confirm>Continue with ${names[pickedAvatar]} →</button></div>
     </section>
   </main>`;
-}
+
+ app.insertAdjacentHTML('beforeend',versionChip());}
 
 const ARCADE_SYMBOLS={bag:{icon:'shop',label:'Pouch'},stack:{icon:'coin',label:'Coins'},attack:{icon:'hammer',label:'Hammer'},raid:{icon:'scroll2',label:'Raid'},shield:{icon:'shield',label:'Shield'},energy:{icon:'sparkle',label:'Energy'}};
 function arcadeSymbol(name){const s=ARCADE_SYMBOLS[name]||{icon:'star',label:name};return `<span class="dq-reel-symbol" data-symbol="${esc(name)}">${icon(s.icon)}<span class="dq-sr">${esc(s.label)}</span></span>`}

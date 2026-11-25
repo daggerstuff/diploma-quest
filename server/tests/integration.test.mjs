@@ -10,7 +10,7 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 function freePort(){return new Promise(resolve=>{const s=net.createServer();s.listen(0,'127.0.0.1',()=>{const port=s.address().port;s.close(()=>resolve(port))})})}
 test('end-to-end authorization, ledger, deduplication, and evidence',async t=>{
   const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'dq-test-'));const port=await freePort();
-  const child=spawn(process.execPath,['server.mjs'],{cwd:ROOT,env:{...process.env,PORT:String(port),DQ_DATA_DIR:tmp},stdio:'pipe'});
+  const child=spawn(process.execPath,['server.mjs'],{cwd:ROOT,env:{...process.env,PORT:String(port),DQ_DATA_DIR:tmp,DQ_APK_DIR:path.join(tmp,'empty-apk')},stdio:'pipe'});
   t.after(()=>{child.kill();fs.rmSync(tmp,{recursive:true,force:true})});
   const base=`http://127.0.0.1:${port}`,cookies={master:'',player:''};
   async function req(method,path,payload,who='master'){
