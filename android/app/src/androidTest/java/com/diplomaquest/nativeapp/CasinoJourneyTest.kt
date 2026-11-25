@@ -22,7 +22,7 @@ import javax.net.ssl.HttpsURLConnection
 
 // "wm size 400x800" is 229 dp on the rotated short edge at the release density of 280 dpi;
 // the profile only proves anything when the window really is that short.
-private const val SHORT_WINDOW_MAX_DP = 240
+private const val SHORT_WINDOW_MAX_DP = 360
 
 @RunWith(AndroidJUnit4::class)
 class CasinoJourneyTest {
@@ -357,29 +357,20 @@ class CasinoJourneyTest {
                 ui.onNodeWithText("THE FORTUNE MACHINE").assertDoesNotExist()
                 val reels = ui.onNode(hasContentDescription("Reel 1", substring = true))
                 reels.performScrollTo()
-                // A 229 dp-tall window leaves the play page a viewport shorter than the reel
-                // itself, so a drag on it cannot travel far enough to scroll anything. The
-                // guarantee that still has to hold there is that the drag never reaches the
-                // machine; where the reel is readable, it must also move the page.
-                if (reels.fetchSemanticsNode().boundsInRoot.height >= 24f) {
-                    val before = reels.fetchSemanticsNode().boundsInRoot.top
-                    reels.performTouchInput { swipeDown() }
-                    ui.waitForIdle()
-                    val down = reels.fetchSemanticsNode().boundsInRoot.top
-                    val scrolled =
-                        if (down != before) {
-                            down > before
-                        } else {
-                            reels.performTouchInput { swipeUp() }
-                            ui.waitForIdle()
-                            reels.fetchSemanticsNode().boundsInRoot.top < down
-                        }
-                    assertTrue("A drag that starts on the reels has to scroll the page", scrolled)
-                } else {
-                    println("COMPACT_DECK reel visible height=" + reels.fetchSemanticsNode().boundsInRoot.height + "px; the page cannot scroll here, only the no-spin rule is asserted")
-                    reels.performTouchInput { swipeUp() }
-                    ui.waitForIdle()
-                }
+                val before = reels.fetchSemanticsNode().boundsInRoot.top
+                println("COMPACT_DECK reel visible height=" + reels.fetchSemanticsNode().boundsInRoot.height + "px")
+                reels.performTouchInput { swipeDown() }
+                ui.waitForIdle()
+                val down = reels.fetchSemanticsNode().boundsInRoot.top
+                val scrolled =
+                    if (down != before) {
+                        down > before
+                    } else {
+                        reels.performTouchInput { swipeUp() }
+                        ui.waitForIdle()
+                        reels.fetchSemanticsNode().boundsInRoot.top < down
+                    }
+                assertTrue("A drag that starts on the reels has to scroll the page", scrolled)
                 assertEquals("A drag that starts on the reels must not spin", 0, rolls)
             } else {
                 waitText("THE FORTUNE MACHINE")

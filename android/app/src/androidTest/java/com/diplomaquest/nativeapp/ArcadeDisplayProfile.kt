@@ -47,16 +47,15 @@ internal fun withArcadeDisplay(
         }
         // A short window is a thin display in its natural orientation, which is the height once
         // it is rotated: the arcade's stacked layout folds the deck under the art there. Both
-        // edges have to stay small once rotated - the long edge under 600 dp so the cabinet does
-        // not switch to side-by-side at 280 dpi (800 px is 457 dp), the thin edge under the deck's
-        // floor so the play area is crowded (229 dp against a 192 dp floor).
+        // edges stay small once rotated - the long edge under 600 dp so the cabinet does not
+        // switch to side-by-side (560 dp here), the thin edge low enough that the play area is
+        // crowded (320 dp against the 192 dp floor). 400x800 at this density left the play page
+        // a viewport shorter than a reel, so no drag on the deck could travel.
         if (short) {
             // Pin the density with the size: the dp figures below and the short-window
-            // guard in the journey test both assume 280 dpi, so a device left at its
-            // own density reports 267 dp for the thin edge instead of 229 and the
-            // profile never matches.
+            // guard in the journey test both assume 280 dpi.
             shell("wm density 280")
-            shell("wm size 400x800")
+            shell("wm size 560x980")
         }
         journey()
     } finally {
