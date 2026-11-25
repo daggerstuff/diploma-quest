@@ -148,6 +148,17 @@ try{
     assert.equal(wide.overflowX,'hidden');
     assert.ok(!wide.hidden,`Rank and name must fit the player block at ${viewport.width}`);
 
+    // The 36px HUD buttons keep a 44px thumb target through their invisible skirt.
+    const targets=await page.evaluate(()=>[...document.querySelectorAll('.dq-hud-bell,.dq-hud-settings')].map(el=>{
+      const rect=el.getBoundingClientRect(),skirt=getComputedStyle(el,'::after');
+      const inset=Math.abs(parseFloat(skirt.inset)||0);
+      return {label:el.getAttribute('aria-label'),width:Math.round(rect.width)+inset*2,height:Math.round(rect.height)+inset*2};
+    }));
+    for(const target of targets){
+      assert.ok(target.width>=44&&target.height>=44,
+        `${target.label} keeps a 44px thumb target (${target.width}x${target.height}) at ${viewport.width}`);
+    }
+
     // Content must not hide behind the fixed bar.
     const clearance=await page.evaluate(()=>{
       window.scrollTo(0,document.documentElement.scrollHeight);
@@ -170,6 +181,39 @@ try{
     await page.close();
   }
 
+  // A phone held sideways is wider than the phone breakpoint yet only ~390px tall, and the
+  // rail cannot reach its own destinations there: the shell follows the short screen instead.
+  for(const viewport of [{width:740,height:360},{width:844,height:390}]){
+    const page=await open(browser,player.cookie,viewport);
+    await page.getByRole('heading',{name:'Command Center'}).waitFor();
+    const landscape=await page.evaluate(()=>{
+      const sidebar=document.querySelector('.dq-adventure .sidebar'),bar=sidebar.getBoundingClientRect();
+      const hud=document.querySelector('.dq-topbar').getBoundingClientRect();
+      const scene=document.querySelector('.dq-command-scene').getBoundingClientRect();
+      const firstPanel=document.querySelector('.dq-page-content .panel, .dq-page-content .dq-rpg-panel');
+      return {position:getComputedStyle(sidebar).position,
+        left:Math.round(bar.left),right:Math.round(bar.right),top:Math.round(bar.top),bottom:Math.round(bar.bottom),
+        hud:Math.round(hud.height),sceneBottom:Math.round(scene.bottom),
+        firstPanelTop:firstPanel?Math.round(firstPanel.getBoundingClientRect().top):null,
+        overflowX:document.documentElement.scrollWidth-window.innerWidth};
+    });
+    const where=`${viewport.width}x${viewport.height}`;
+    assert.equal(landscape.position,'fixed',`Landscape navigation is a thumb-reach bar at ${where}`);
+    assert.equal(landscape.bottom,viewport.height,`Landscape tab bar sits on the bottom edge at ${where}`);
+    assert.equal(landscape.left,0,`Landscape tab bar spans the full width at ${where}`);
+    assert.equal(landscape.right,viewport.width,`Landscape tab bar spans the full width at ${where}`);
+    assert.ok(landscape.top>viewport.height/2,`Landscape tab bar is anchored at the bottom at ${where}`);
+    assert.ok(landscape.hud<=60,`Landscape HUD stays one compact row at ${where} (${landscape.hud}px)`);
+    assert.ok(landscape.sceneBottom<=viewport.height,`The hero scene fits a short screen at ${where} (${landscape.sceneBottom}px)`);
+    assert.ok(landscape.firstPanelTop<viewport.height,`The first panel reaches the screen at ${where} (${landscape.firstPanelTop}px)`);
+    assert.equal(landscape.overflowX,0,`No horizontal overflow at ${where}`);
+    for(const tab of await visibleTabs(page)){
+      assert.ok(tab.labelWidth<=tab.width,`Landscape tab "${tab.short}" is clipped at ${where}`);
+      assert.ok(tab.width>=44,`Landscape tab "${tab.short}" is too narrow to tap at ${where}`);
+    }
+    await page.close();
+  }
+
   // Profile is the HUD gear on phones (as on Android), and it carries the account actions the
   // sidebar footer used to hold - otherwise a phone cannot sign out at all. Each pass signs in
   // again, because signing out revokes the session the next pass would need.
@@ -189,40 +233,97 @@ try{
     await page.close();
   }
 
-  // The Game Master gets two extra destinations; they must still fit the bar.
-  const master=await open(browser,admin.cookie,{width:390,height:844});
-  await sleep(400);
-  const masterBar=await visibleTabs(master);
-  assert.deepEqual(masterBar.map(tab=>tab.id),masterTabs.map(([id])=>id),'Game Master tab set');
-  for(const tab of masterBar)assert.ok(tab.labelWidth<=tab.width,`Master tab "${tab.short}" is clipped`);
-  await master.close();
+  // The Game Master gets two extra destinations; they must still fit the bar, portrait or sideways.
+  for(const viewport of [{width:390,height:844},{width:740,height:360}]){
+    const master=await open(browser,admin.cookie,viewport);
+    await sleep(400);
+    const masterBar=await visibleTabs(master);
+    const where=`${viewport.width}x${viewport.height}`;
+    assert.deepEqual(masterBar.map(tab=>tab.id),masterTabs.map(([id])=>id),`Game Master tab set at ${where}`);
+    for(const tab of masterBar){
+      assert.ok(tab.labelWidth<=tab.width,`Master tab "${tab.short}" is clipped at ${where}`);
+      assert.ok(tab.width>=44,`Master tab "${tab.short}" is too narrow to tap at ${where}`);
+    }
+    await master.close();
+  }
 
-  // Desktop keeps the sidebar rail and everything that lived in it.
-  for(const viewport of [{width:1440,height:900},{width:768,height:900}]){
+  // Between the phone breakpoint and a wide desktop the rail leaves too little room for the
+  // desktop HUD: the row used to run past the clipped edge of .main, which hid the notes and
+  // settings buttons. Those widths share the phone HUD, and every control stays on screen.
+  for(const viewport of [{width:701,height:900},{width:768,height:1024},{width:900,height:800},{width:1024,height:768}]){
     const page=await open(browser,admin.cookie,viewport);
     await page.getByRole('heading',{name:'Command Center'}).waitFor();
-    const rail=await page.evaluate(()=>({
-      position:getComputedStyle(document.querySelector('.sidebar')).position,
-      sidefoot:getComputedStyle(document.querySelector('.sidefoot')).display,
-      wide:getComputedStyle(document.querySelector('.nav-wide')).display,
-      compact:getComputedStyle(document.querySelector('.nav-compact')).display,
-      level:getComputedStyle(document.querySelector('.dq-level')).display,
-      coinWords:getComputedStyle(document.querySelector('.tag-word')).display,
-      profileTab:getComputedStyle(document.querySelector('.nav[data-nav="profile"]')).display,
-      sidebarLeft:Math.round(document.querySelector('.sidebar').getBoundingClientRect().left),
-      contentLeft:Math.round(document.querySelector('.main').getBoundingClientRect().left)
-    }));
-    assert.notEqual(rail.position,'fixed',`Desktop keeps the rail in flow at ${viewport.width}`);
-    assert.notEqual(rail.sidefoot,'none','Desktop keeps the sidebar footer');
-    assert.equal(rail.wide,'inline',`Desktop keeps full destination names at ${viewport.width}`);
-    assert.equal(rail.compact,'none',`Desktop does not render phone labels at ${viewport.width}`);
-    assert.equal(rail.level,'block','Desktop keeps the level pill');
-    assert.equal(rail.coinWords,'inline','Desktop keeps the coin words');
-    assert.notEqual(rail.profileTab,'none','Desktop keeps the profile destination in the rail');
-    assert.ok(rail.contentLeft>rail.sidebarLeft,`Content sits beside the rail at ${viewport.width}`);
+    const where=`${viewport.width}x${viewport.height}`;
+    const band=await page.evaluate(()=>{
+      const box=el=>{const rect=el.getBoundingClientRect();return {left:Math.round(rect.left),right:Math.round(rect.right),bottom:Math.round(rect.bottom),height:Math.round(rect.height)}};
+      return {
+        position:getComputedStyle(document.querySelector('.sidebar')).position,
+        hud:box(document.querySelector('.dq-topbar')),
+        bell:box(document.querySelector('.dq-hud-bell')),
+        gear:box(document.querySelector('.dq-hud-settings')),
+        level:getComputedStyle(document.querySelector('.dq-level')).display,
+        coinWords:getComputedStyle(document.querySelector('.tag-word')).display,
+        profileTab:getComputedStyle(document.querySelector('.nav[data-nav="profile"]')).display,
+        wide:getComputedStyle(document.querySelector('.nav-wide')).display
+      };
+    });
+    assert.notEqual(band.position,'fixed',`The rail stays in flow at ${where}`);
+    assert.notEqual(band.profileTab,'none',`The rail keeps the profile destination at ${where}`);
+    assert.notEqual(band.wide,'none',`The rail keeps full destination names at ${where}`);
+    assert.equal(band.level,'none',`The level pill folds under the hero name at ${where}`);
+    assert.equal(band.coinWords,'none',`Coin counters drop their words at ${where}`);
+    assert.ok(band.hud.height<=80,`The HUD stays one row at ${where} (${band.hud.height}px)`);
+    for(const [name,control] of [['notes',band.bell],['settings',band.gear]]){
+      assert.ok(control.left>=0,`The ${name} button starts inside the viewport at ${where} (${control.left})`);
+      assert.ok(control.right<=viewport.width,`The ${name} button ends inside the viewport at ${where} (${control.right})`);
+      assert.ok(control.bottom<=viewport.height,`The ${name} button stays on screen at ${where}`);
+    }
+    // Geometry alone is not proof: the settings button has to actually open the profile.
+    await page.getByRole('button',{name:'Profile and settings'}).click();
+    await page.getByRole('heading',{name:'Profile & Settings'}).waitFor();
     await page.close();
   }
-  console.log('Phone shell browser checks passed: fixed tab bar, compact HUD, reachable profile actions, and an unchanged desktop rail at 414/390/360/320/768/1440.');
+
+  // The landing page is the first screen a phone sees; its primary action must be tappable.
+  for(const viewport of [{width:320,height:740},{width:390,height:844}]){
+    const page=await browser.newPage({viewport,deviceScaleFactor:1});
+    await page.goto(`${base}/`,{waitUntil:'networkidle'});
+    const landing=await page.evaluate(()=>{
+      const cta=document.querySelector('#web-link').getBoundingClientRect();
+      return {height:Math.round(cta.height),width:Math.round(cta.width),
+        overflowX:document.documentElement.scrollWidth-window.innerWidth};
+    });
+    assert.equal(landing.overflowX,0,`Landing page has no horizontal overflow at ${viewport.width}`);
+    assert.ok(landing.height>=44,`Landing "Enter Diploma Quest" is tappable at ${viewport.width} (${landing.height}px)`);
+    await page.close();
+  }
+
+  // A wide desktop keeps the full HUD and everything that lived in the rail.
+  const desktop=await open(browser,admin.cookie,{width:1440,height:900});
+  await desktop.getByRole('heading',{name:'Command Center'}).waitFor();
+  const rail=await desktop.evaluate(()=>({
+    position:getComputedStyle(document.querySelector('.sidebar')).position,
+    sidefoot:getComputedStyle(document.querySelector('.sidefoot')).display,
+    wide:getComputedStyle(document.querySelector('.nav-wide')).display,
+    compact:getComputedStyle(document.querySelector('.nav-compact')).display,
+    level:getComputedStyle(document.querySelector('.dq-level')).display,
+    coinWords:getComputedStyle(document.querySelector('.tag-word')).display,
+    profileTab:getComputedStyle(document.querySelector('.nav[data-nav="profile"]')).display,
+    hudHeight:Math.round(document.querySelector('.dq-topbar').getBoundingClientRect().height),
+    sidebarLeft:Math.round(document.querySelector('.sidebar').getBoundingClientRect().left),
+    contentLeft:Math.round(document.querySelector('.main').getBoundingClientRect().left)
+  }));
+  assert.notEqual(rail.position,'fixed','Desktop keeps the rail in flow');
+  assert.notEqual(rail.sidefoot,'none','Desktop keeps the sidebar footer');
+  assert.equal(rail.wide,'inline','Desktop keeps full destination names');
+  assert.equal(rail.compact,'none','Desktop does not render phone labels');
+  assert.equal(rail.level,'block','Desktop keeps the level pill');
+  assert.equal(rail.coinWords,'inline','Desktop keeps the coin words');
+  assert.notEqual(rail.profileTab,'none','Desktop keeps the profile destination in the rail');
+  assert.ok(rail.hudHeight<=70,`Desktop HUD stays a single 66px row (${rail.hudHeight}px)`);
+  assert.ok(rail.contentLeft>rail.sidebarLeft,'Content sits beside the rail');
+  await desktop.close();
+  console.log('Phone shell browser checks passed: fixed tab bar, compact HUD, reachable profile actions in portrait, landscape and the tablet band, and an unchanged desktop rail at 414/390/360/320/740x360/844x390/701/768/900/1024/1440.');
 } finally {
   await browser?.close();
   server.kill();
