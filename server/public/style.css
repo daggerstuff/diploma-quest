@@ -1549,6 +1549,9 @@ img.guide-elephant{width:84px;height:100px}
   .dq-player-sub{display:block;font:700 11px/1.1 var(--font-body);color:#e7c184;white-space:normal}
     .dq-topbar .dq-level{display:none}
   .dq-hud-actions{margin-left:auto;gap:5px;flex:none}
+  /* The 7px skirts of the two HUD buttons must only meet, never overlap: the
+     settings button paints last, so a shared gap would swallow quest-note taps. */
+  .dq-hud-bell{margin-right:9px}
   .dq-topbar .tag{padding:6px 7px;font-size:9px;gap:5px;border-width:2px}
 @media(max-width:360px){
     .dq-topbar{padding-block:2px}

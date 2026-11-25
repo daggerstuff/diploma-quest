@@ -154,12 +154,16 @@ try{
       const inset=Math.abs(parseFloat(skirt.inset)||0);
       const bw=(parseFloat(style.borderLeftWidth)||0)+(parseFloat(style.borderRightWidth)||0);
       const bh=(parseFloat(style.borderTopWidth)||0)+(parseFloat(style.borderBottomWidth)||0);
-      return {label:el.getAttribute('aria-label'),width:Math.round(rect.width)-bw+inset*2,height:Math.round(rect.height)-bh+inset*2};
+      const left=Math.round(rect.left)-inset,right=Math.round(rect.right)+inset;
+      return {label:el.getAttribute('aria-label'),width:Math.round(rect.width)-bw+inset*2,height:Math.round(rect.height)-bh+inset*2,left,right};
     }));
     for(const target of targets){
       assert.ok(target.width>=44&&target.height>=44,
         `${target.label} keeps a 44px thumb target (${target.width}x${target.height}) at ${viewport.width}`);
     }
+    const [notes,settings]=targets;
+    const overlap=Math.min(notes.right,settings.right)-Math.max(notes.left,settings.left);
+    assert.ok(overlap<=0,`The quest notes and settings targets overlap by ${-overlap}px at ${viewport.width}`);
 
     // Content must not hide behind the fixed bar.
     const clearance=await page.evaluate(()=>{
