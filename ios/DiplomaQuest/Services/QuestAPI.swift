@@ -72,10 +72,36 @@ final class QuestAPI: ObservableObject {
     }
 
     // The countdown is public and server-owned; the lock screen Live Activity and the widget
-    // extension mirror it, so the app only has to keep the activity's day count in step.
+    // extension mirror it, so the app keeps both in step whenever it hears from the server.
     func refreshCountdown() async {
         guard let payload: CountdownPayload = try? await request("countdown") else { return }
         await CountdownLiveActivity.sync(payload)
+        // The widget keeps its own timeline between reloads, so a refresh that only moved the
+        // Live Activity left the home screen counting toward the previous target after a server
+        // change until WidgetKit decided to reload on its own.
+        WidgetCenter.shared.reloadAllTimelines()
+        scheduleMidnightRefresh(after: payload)
+    }
+
+    private var midnightRefresh: Task<Void, Never>?
+
+    /// The Live Activity holds `days` as stored state and ActivityKit cannot recompute it, so the
+    /// number goes wrong at the next midnight in the countdown's own zone. While the app is open,
+    /// re-arm a wake just after that midnight and fetch a fresh count; a suspended app cannot run
+    /// a timer at all, which is what `staleDate` and the widget's midnight entries cover.
+    private func scheduleMidnightRefresh(after payload: CountdownPayload) {
+        midnightRefresh?.cancel()
+        guard payload.targetInstant != nil else {
+            midnightRefresh = nil
+            return
+        }
+        let deadline = CountdownCalendar.nextMidnight(after: .now, in: payload.zone).addingTimeInterval(60)
+        midnightRefresh = Task { [weak self] in
+            let wait = max(0, deadline.timeIntervalSinceNow)
+            try? await Task.sleep(for: .seconds(wait))
+            guard !Task.isCancelled, let self else { return }
+            await self.refreshCountdown()
+        }
     }
 
     func refreshBirthday() async {

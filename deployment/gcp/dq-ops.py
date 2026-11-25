@@ -41,6 +41,7 @@ PUBLIC_HOSTS = {"quest": "quest.pixelthis.app", "lock": "lock.pixelthis.app"}
 DEFAULT_LOCK_HOST = PUBLIC_HOSTS["lock"]
 HOSTNAME_RE = re.compile(r"^(?=.{1,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$")
 IPV4_RE = re.compile(r"^\d{1,3}(?:\.\d{1,3}){3}$")
+IPV6_RE = re.compile(r"^[0-9a-f:]+$", re.IGNORECASE)
 METADATA_ADDRESS_URL = (
     "http://metadata.google.internal/computeMetadata/v1/instance/network-interfaces/0/"
     "access-configs/0/external-ip"
@@ -780,7 +781,7 @@ def install_operator_helper(sha, tip, fatal=True):
     return True
 
 
-def public_probe(hostname, path, expected_types, redirect_to, deadline):
+def public_probe(hostname, path, expected_types, redirect_to, deadline, pin=True):
     """Request one public path through Caddy, retrying until the deadline.
 
     The host is part of the route: the lock surface answers on its own name only, so a
@@ -789,10 +790,12 @@ def public_probe(hostname, path, expected_types, redirect_to, deadline):
     Compose only proves the API container answers and Caddy runs, so a Caddyfile
     change that breaks public routing passes that gate. The request goes through
     Caddy on the production name and TLS, pinned to loopback so it tests the proxy
-    rather than DNS. The budget is rounded up so a reply inside the remaining
-    window is not cut off, and the pause never outlasts that window.
+    rather than DNS - which is also why a pinned probe cannot prove a record. `pin=False`
+    resolves the name publicly instead, so the request goes wherever clients go: that is
+    the only proof that a proxied hostname reaches this host.
     """
     origin = "https://" + hostname
+    pinned = " --resolve " + hostname + ":443:127.0.0.1" if pin else ""
     expected_url = origin + (redirect_to or path)
     detail = ""
     while True:
@@ -807,9 +810,8 @@ def public_probe(hostname, path, expected_types, redirect_to, deadline):
         # ("application/json; charset=utf-8"), which a space split would read as the URL.
         rc, o, err = sh("curl -fsSL -o /dev/null --max-redirs 3 "
                         "-w '%{http_code}\\n%{content_type}\\n%{url_effective}' "
-                        "--max-time " + str(budget) +
-                        " --resolve " + hostname + ":443:127.0.0.1 "
-                        + origin + path, timeout=60)
+                        "--max-time " + str(budget) + pinned +
+                        " " + origin + path, timeout=60)
         if rc == 0:
             fields = o.strip().splitlines()
             code = fields[0].strip() if fields else ""
@@ -937,39 +939,81 @@ def vm_public_address():
     return value if rc == 0 and IPV4_RE.match(value) else None
 
 
-def resolved_addresses(hostname):
-    """The addresses a resolver answers for one hostname, in answer order."""
-    rc, stdout, _ = run(["getent", "ahostsv4", hostname], timeout=20)
+def resolved_addresses(hostname, query="ahostsv4", address_re=IPV4_RE):
+    """The addresses a resolver answers for one hostname, in answer order.
+
+    IPv4 and IPv6 are asked for separately and never merged: the AAAA answer is where a
+    stale record hides, because `getent ahostsv4` does not return it and a record that
+    answers on both families is not serving this host on both.
+    """
+    rc, stdout, _ = run(["getent", query, hostname], timeout=20)
     if rc != 0:
         return []
     addresses = []
     for line in (stdout or "").splitlines():
         fields = line.split()
-        if fields and IPV4_RE.match(fields[0]) and fields[0] not in addresses:
+        if fields and address_re.match(fields[0]) and fields[0] not in addresses:
             addresses.append(fields[0])
     return addresses
 
 
-def verify_public_dns(hosts):
-    """Prove every probed hostname resolves to the address this VM publishes.
+def tunnel_active():
+    """Whether the provisioned Cloudflare Tunnel is serving this host right now."""
+    rc, stdout, _ = run(["/usr/bin/systemctl", "is-active", TUNNEL_UNIT], timeout=30)
+    return rc == 0 and (stdout or "").strip() == "active"
+
+
+def verify_public_dns(hosts, paths, deadline):
+    """Prove every probed hostname reaches this deployment, directly or through the tunnel.
 
     The route probe pins the public name to loopback on purpose, which is what makes it
-    independent of DNS - and therefore blind to it. A record that is missing, or one
-    still proxied through Cloudflare, passes every route check while no client reaches
-    this host, so the record itself is gated here: every hostname the release claims to
-    serve must answer with this instance's own external address.
+    independent of DNS - and therefore blind to it. A record that is missing, one still
+    proxied through Cloudflare, or one carrying a stale second answer passes every route
+    check while clients land somewhere else, so the record is gated here.
+
+    Direct: every answer is this VM's own external address. One extra A answer, or any
+    AAAA answer, is a client sent elsewhere and fails the deploy - this VM publishes no
+    IPv6, so an AAAA record cannot be current.
+
+    Tunnel: a proxied CNAME answers with Cloudflare's edge addresses, so comparing them
+    to the VM proves nothing at all. What proves the public path is the public path: with
+    `cloudflared-dq.service` running, the same routes the pinned probe just validated are
+    requested again without `--resolve`, over real DNS and the edge, and must answer with
+    the same status and content type. A proxied name whose tunnel is stopped, and one
+    still pointing at another origin, fail here instead of passing.
     """
     address = vm_public_address()
     if address is None:
         return {"address": None, "hosts": {}, "skipped": "no metadata address"}
+    tunnel = tunnel_active()
     resolved = {}
     for hostname in sorted(set(hosts.values())):
-        answers = resolved_addresses(hostname)
-        if address not in answers:
-            die(7, "public DNS does not reach this VM", host=hostname, address=address,
-                answers=",".join(answers[:5]) or "none")
-        resolved[hostname] = answers
-    return {"address": address, "hosts": resolved}
+        answers4 = resolved_addresses(hostname)
+        answers6 = resolved_addresses(hostname, query="ahostsv6", address_re=IPV6_RE)
+        published = answers4 + answers6
+        if answers4 == [address] and not answers6:
+            resolved[hostname] = {"mode": "direct", "addresses": [address]}
+            continue
+        if address in answers4:
+            die(7, "public DNS carries an answer this VM does not serve", host=hostname,
+                address=address, answers=",".join(published[:5]))
+        if answers4 and tunnel:
+            proofs = {}
+            for host, path, expected_types, redirect_to in paths:
+                if hosts.get(host) != hostname:
+                    continue
+                ok, detail, evidence = public_probe(hostname, path, expected_types, redirect_to,
+                                                    deadline, pin=False)
+                if not ok:
+                    die(7, "the public name does not reach this VM through the tunnel",
+                        host=hostname, path=path, stderr=(detail or "")[-300:])
+                proofs[path] = evidence
+            resolved[hostname] = {"mode": "tunnel", "addresses": published[:5],
+                                  "routes": proofs}
+            continue
+        die(7, "public DNS does not reach this VM", host=hostname, address=address,
+            answers=",".join(published[:5]) or "none")
+    return {"address": address, "tunnel": tunnel, "hosts": resolved}
 
 
 def verify_public_routes(sha):
@@ -1001,7 +1045,7 @@ def verify_public_routes(sha):
     # The pinned probes above cannot see DNS, so the records are gated separately after
     # Caddy is known to serve: a deployment whose names do not reach this VM has no public
     # surface even though every loopback request answered.
-    routes["dns"] = verify_public_dns(hosts)
+    routes["dns"] = verify_public_dns(hosts, paths, time.time() + 60)
     return routes
 
 

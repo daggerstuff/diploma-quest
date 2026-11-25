@@ -69,6 +69,57 @@ def test_countdown_routes_follow_the_served_commit(monkeypatch):
     assert {entry[0] for entry in capable} == set(hosts)
 
 
+def test_a_tree_without_the_lock_surface_never_reads_the_lock_name(monkeypatch):
+    module = runpy.run_path(str(OPS))
+    surface = module["public_surface"]
+    monkeypatch.setitem(surface.__globals__, "trusted_git", lambda args, timeout=180: (0, "", ""))
+    monkeypatch.setitem(surface.__globals__, "env_value",
+                        lambda name: pytest.fail("read the lock domain with no lock surface"))
+
+    hosts, paths = surface("a" * 40)
+
+    assert hosts == {"quest": "quest.pixelthis.app"}
+    assert paths == module["PUBLIC_PATHS"]
+
+
+@pytest.mark.parametrize("status", [1, 124])
+def test_an_unreadable_tree_stops_the_deploy_instead_of_dropping_routes(monkeypatch, capsys,
+                                                                      status):
+    # `cat-file -e` answered the same non-zero status for a missing path and an unreadable
+    # repository, so a timeout or a missing object read as "this release predates the
+    # countdown" and the lock routes left the gate unprobed.
+    surface = runpy.run_path(str(OPS))["public_surface"]
+    monkeypatch.setitem(surface.__globals__, "trusted_git",
+                        lambda args, timeout=180: (status, "", "fatal: bad object"))
+
+    with pytest.raises(SystemExit) as exc:
+        surface("a" * 40)
+
+    assert exc.value.code == 7
+    assert "cannot read the target commit's tree" in capsys.readouterr().out
+
+
+def test_a_route_without_a_hostname_stops_the_route_gate(monkeypatch, capsys, tmp_path):
+    module = runpy.run_path(str(OPS))
+    shared = module["verify_public_routes"].__globals__
+    probed = []
+    monkeypatch.setitem(shared, "public_surface", lambda sha: (
+        {"quest": "quest.pixelthis.app"},
+        tuple(module["PUBLIC_PATHS"]) + (("lock", "/lock/", ("text/html",), None),)))
+    monkeypatch.setitem(shared, "public_probe",
+                        lambda host, path, types, redirect, deadline, pin=True: (
+                            probed.append(path) or True, "", {}))
+
+    with pytest.raises(SystemExit) as exc:
+        module["verify_public_routes"]("a" * 40)
+
+    assert exc.value.code == 7
+    assert "a selected route has no hostname" in capsys.readouterr().out
+    # Every route ahead of the orphan was probed; the orphan itself was never sent to a name
+    # the gate had not resolved.
+    assert probed == [path for _host, path, _types, _redirect in module["PUBLIC_PATHS"]]
+
+
 def test_baseline_routes_stay_mandatory_without_the_capability(monkeypatch):
     surface = runpy.run_path(str(OPS))["public_surface"]
     monkeypatch.setitem(surface.__globals__, "trusted_git", lambda args, timeout=180: (0, "", ""))
@@ -235,17 +286,32 @@ def _dns(monkeypatch, metadata, answers):
     return verify, calls
 
 
-def test_public_dns_gate_passes_when_every_name_reaches_this_vm(monkeypatch):
+def test_public_dns_gate_passes_when_every_name_answers_with_this_vm(monkeypatch):
     verify, _ = _dns(monkeypatch, (0, "203.0.113.10\n", ""), {
         "quest.pixelthis.app": ["203.0.113.10"],
+        "lock.pixelthis.app": ["203.0.113.10"],
+    })
+
+    evidence = verify({"quest": "quest.pixelthis.app", "lock": "lock.pixelthis.app"}, [], 0.0)
+
+    assert evidence["address"] == "203.0.113.10"
+    assert evidence["hosts"]["lock.pixelthis.app"] == {"mode": "direct",
+                                                     "addresses": ["203.0.113.10"]}
+    assert evidence["tunnel"] is False
+    assert "skipped" not in evidence
+
+
+def test_public_dns_gate_refuses_a_second_answer_this_vm_does_not_serve(monkeypatch):
+    # A record whose A set still carries an old host passes every loopback route probe and
+    # sends half of the clients somewhere else, so the shape of the answer is gated too.
+    verify, _ = _dns(monkeypatch, (0, "203.0.113.10\n", ""), {
         "lock.pixelthis.app": ["198.51.100.7", "203.0.113.10"],
     })
 
-    evidence = verify({"quest": "quest.pixelthis.app", "lock": "lock.pixelthis.app"})
+    with pytest.raises(SystemExit) as exc:
+        verify({"lock": "lock.pixelthis.app"}, [], 0.0)
 
-    assert evidence["address"] == "203.0.113.10"
-    assert evidence["hosts"]["lock.pixelthis.app"] == ["198.51.100.7", "203.0.113.10"]
-    assert "skipped" not in evidence
+    assert exc.value.code == 7
 
 
 def test_public_dns_gate_refuses_a_name_that_points_somewhere_else(monkeypatch):
@@ -257,7 +323,7 @@ def test_public_dns_gate_refuses_a_name_that_points_somewhere_else(monkeypatch):
     })
 
     with pytest.raises(SystemExit) as exc:
-        verify({"quest": "quest.pixelthis.app"})
+        verify({"quest": "quest.pixelthis.app"}, [], 0.0)
 
     assert exc.value.code == 7
 
@@ -266,7 +332,7 @@ def test_public_dns_gate_refuses_a_name_with_no_record(monkeypatch):
     verify, _ = _dns(monkeypatch, (0, "203.0.113.10\n", ""), {})
 
     with pytest.raises(SystemExit) as exc:
-        verify({"quest": "quest.pixelthis.app"})
+        verify({"quest": "quest.pixelthis.app"}, [], 0.0)
 
     assert exc.value.code == 7
 
@@ -276,7 +342,7 @@ def test_public_dns_gate_is_skipped_where_there_is_no_metadata_address(monkeypat
     # the skip instead of failing on a fact it cannot see - and never resolves anything.
     verify, calls = _dns(monkeypatch, (7, "", "Could not resolve host"), {})
 
-    evidence = verify({"quest": "quest.pixelthis.app"})
+    evidence = verify({"quest": "quest.pixelthis.app"}, [], 0.0)
 
     assert evidence["skipped"]
     assert evidence["hosts"] == {}
@@ -289,16 +355,26 @@ def test_the_route_gate_records_the_dns_evidence(monkeypatch, tmp_path):
     env = tmp_path / "deployment.env"
     env.write_text("")
     checked = []
+    probed = []
     monkeypatch.setitem(shared, "ENV_FILE", str(env))
     monkeypatch.setitem(shared, "trusted_git", lambda args, timeout=180: (0, "", ""))
-    monkeypatch.setitem(shared, "public_probe",
-                        lambda host, path, types, redirect, deadline: (True, "",
-                                                                       {"url": "https://" + host + path}))
-    monkeypatch.setitem(shared, "verify_public_dns", lambda hosts: checked.append(dict(hosts)) or {
-        "address": "203.0.113.10", "hosts": {}})
+
+    def fake_probe(host, path, types, redirect, deadline, pin=True):
+        probed.append(path)
+        return True, "", {"url": "https://" + host + path}
+
+    monkeypatch.setitem(shared, "public_probe", fake_probe)
+    monkeypatch.setitem(shared, "verify_public_dns",
+                        lambda hosts, paths, deadline: checked.append(
+                            (dict(hosts), list(paths))) or {
+                            "address": "203.0.113.10", "hosts": {}})
 
     routes = module["verify_public_routes"]("a" * 40)
 
-    assert checked == [{"quest": "quest.pixelthis.app"}]
+    hosts, paths = checked[0]
+    assert hosts == {"quest": "quest.pixelthis.app"}
+    # The DNS gate re-proves exactly the routes the pinned probe just validated, so it
+    # must receive the same list rather than a guess of its own.
+    assert [path for _host, path, _types, _redirect in paths] == probed
     assert routes["dns"]["address"] == "203.0.113.10"
     assert routes["https://quest.pixelthis.app/api/bootstrap"]["url"].endswith("/api/bootstrap")
