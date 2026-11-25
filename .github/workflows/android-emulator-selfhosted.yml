@@ -155,6 +155,11 @@ jobs:
         shell: bash
         run: |
           timeout --kill-after=10 120 adb -s "${ANDROID_SERIAL}" logcat -d > "$RUNNER_TEMP/logcat.txt" 2>&1 || true
+          # Artifact storage is quota-limited on this account, so surface crash evidence in
+          # the run log itself: the crash buffer plus every FATAL EXCEPTION block.
+          timeout --kill-after=10 60 adb -s "${ANDROID_SERIAL}" logcat -b crash -d > "$RUNNER_TEMP/crash.txt" 2>&1 || true
+          cat "$RUNNER_TEMP/crash.txt" || true
+          grep -n -A40 'FATAL EXCEPTION' "$RUNNER_TEMP/logcat.txt" | head -400 || true
 
       - name: Upload instrumentation reports
         if: always()

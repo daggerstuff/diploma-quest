@@ -109,6 +109,11 @@ class CasinoJourneyTest {
             java.util.concurrent.atomic
                 .AtomicInteger(0)
         val dug = mutableSetOf<Int>()
+
+        // Assertions inside dispatch run on a MockWebServer thread inside the app process: a
+        // failure there is an uncaught exception that crashes the process and aborts the whole
+        // suite, so violations are recorded and asserted on the test thread instead.
+        val dispatchErrors = java.util.concurrent.CopyOnWriteArrayList<String>()
         val clue = "A clue from Ellie, right where your adventure begins."
 
         fun casino() =
@@ -188,7 +193,7 @@ class CasinoJourneyTest {
                             "/api/casino/dig" -> {
                                 val hole = JSONObject(request.body.readUtf8()).getInt("hole")
                                 println("FIXTURE dig hole=" + hole)
-                                assertTrue("Cannot dig the same hole twice", dug.add(hole))
+                                if (!dug.add(hole)) dispatchErrors.add("Cannot dig the same hole twice: $hole")
                                 digs++
                                 println("FIXTURE dig ok hole=" + hole + " digs=" + digs)
                                 coins += 2
@@ -453,13 +458,22 @@ class CasinoJourneyTest {
             HttpsURLConnection.setDefaultSSLSocketFactory(previousTls)
             prefs.edit().apply { if (previousServer == null) remove("server") else putString("server", previousServer) }.commit()
             arcadePrefs.edit().putBoolean("calm", previousCalm).commit()
+            // Dispatch violations are checked in finally so an earlier UI failure cannot hide
+            // them; like the restores, they are reported without masking the journey's own result.
+            val dispatchFailure =
+                if (dispatchErrors.isEmpty()) {
+                    null
+                } else {
+                    AssertionError("Mock server dispatch violations:\n" + dispatchErrors.joinToString("\n"))
+                }
             // Both restores are attempted, both failures are reported, and neither can hide the
             // other or the journey's own result.
             val animatorFailure = runCatching { animator(previousAnimatorScale) }.exceptionOrNull()
             val fontFailure = runCatching { font(previousFont) }.exceptionOrNull()
+            dispatchFailure?.let { println("DISPATCH_VIOLATIONS ${it.message}") }
             animatorFailure?.let { println("ANIMATOR_RESTORE_FAILED ${it.message}") }
             fontFailure?.let { println("FONT_SCALE_RESTORE_FAILED ${it.message}") }
-            if (primaryFailure == null) (animatorFailure ?: fontFailure)?.let { throw it }
+            if (primaryFailure == null) (dispatchFailure ?: animatorFailure ?: fontFailure)?.let { throw it }
         }
     }
 }

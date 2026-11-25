@@ -24,7 +24,6 @@ import okhttp3.tls.HeldCertificate
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -332,6 +331,11 @@ class ArcadeSceneJourneyTest {
         val holes = java.util.concurrent.CopyOnWriteArrayList<Int>()
         val releaseSpin = CountDownLatch(1)
 
+        // Assertions inside dispatch run on a MockWebServer thread inside the app process: a
+        // failure there is an uncaught exception that crashes the process and aborts the whole
+        // suite, so violations are recorded and asserted on the test thread in close() instead.
+        val dispatchErrors = java.util.concurrent.CopyOnWriteArrayList<String>()
+
         @Volatile var holdSpin = false
         private val context = InstrumentationRegistry.getInstrumentation().targetContext
         private val config = context.getSharedPreferences("dq_config", 0)
@@ -375,9 +379,9 @@ class ArcadeSceneJourneyTest {
                         val body =
                             when (request.path) {
                                 "/api/casino/spin" -> {
-                                    assertEquals("POST", request.method)
+                                    if (request.method != "POST") dispatchErrors.add("casino/spin used ${request.method}")
                                     val turn = spins.incrementAndGet()
-                                    if (holdSpin) assertTrue("Pending spin must be released", releaseSpin.await(20, TimeUnit.SECONDS))
+                                    if (holdSpin && !releaseSpin.await(20, TimeUnit.SECONDS)) dispatchErrors.add("Pending spin was not released within 20s")
                                     hp--
                                     if (turn == 3) {
                                         campIndex = 1
@@ -398,10 +402,13 @@ class ArcadeSceneJourneyTest {
                                 }
 
                                 "/api/casino/dig" -> {
-                                    assertEquals("POST", request.method)
+                                    if (request.method != "POST") {
+                                        dispatchErrors.add("casino/dig used ${request.method}")
+                                        return response.setResponseCode(405).setBody("{\"error\":\"Method not allowed\"}")
+                                    }
                                     val hole = JSONObject(request.body.readUtf8()).getInt("hole")
                                     println("FIXTURE dig hole=" + hole)
-                                    assertFalse("A saved hole must never be posted again", holes.contains(hole))
+                                    if (holes.contains(hole)) dispatchErrors.add("A saved hole was posted again: $hole")
                                     holes.add(hole)
                                     val count = digs.incrementAndGet()
                                     println("FIXTURE dig ok hole=" + hole + " digs=" + count)
@@ -419,10 +426,13 @@ class ArcadeSceneJourneyTest {
                                 }
 
                                 "/api/casino/gamble" -> {
-                                    assertEquals("POST", request.method)
+                                    if (request.method != "POST") {
+                                        dispatchErrors.add("casino/gamble used ${request.method}")
+                                        return response.setResponseCode(405).setBody("{\"error\":\"Method not allowed\"}")
+                                    }
                                     val payload = JSONObject(request.body.readUtf8())
-                                    assertFalse("The journey banks the raid", payload.optBoolean("risk"))
-                                    assertTrue(raid && digs.get() >= 3)
+                                    if (payload.optBoolean("risk")) dispatchErrors.add("The journey must bank the raid")
+                                    if (!(raid && digs.get() >= 3)) dispatchErrors.add("Gamble arrived before the raid was ready")
                                     raid = false
                                     coins += 2
                                     JSONObject()
@@ -433,7 +443,7 @@ class ArcadeSceneJourneyTest {
                                 }
 
                                 "/api/bootstrap" -> {
-                                    assertEquals("GET", request.method)
+                                    if (request.method != "GET") dispatchErrors.add("bootstrap used ${request.method}")
                                     bootstrapReads.incrementAndGet()
                                     if (failBootstrap) {
                                         failBootstrap = false
@@ -539,6 +549,7 @@ class ArcadeSceneJourneyTest {
             shell("settings put system font_scale $previousFont")
             val directory = File(context.filesDir, "arcade-scene-evidence").apply { mkdirs() }
             File(directory, "$name-requests.txt").writeText(requests.joinToString("\n") + "\nspins=${spins.get()} digs=${digs.get()} holes=$holes failedBootstraps=${failedBootstraps.get()}\n")
+            assertTrue("Mock server dispatch violations:\n" + dispatchErrors.joinToString("\n"), dispatchErrors.isEmpty())
         }
     }
 }
