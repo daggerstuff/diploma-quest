@@ -117,21 +117,8 @@ jobs:
           (temp/'release-manifest.json').write_text(json.dumps(manifest,indent=2)+chr(10))
           print('Production certificate verified: '+expected)
           PY
-      - name: Stage signed APK for the same-host publisher
-        if: steps.keys.outputs.ready == 'true'
-        shell: bash
-        run: |
-          set -euo pipefail
-          # Artifact storage is quota-limited on this account; both runners live on the same
-          # host, so the publisher reads this inbox when the artifact upload cannot.
-          inbox="/opt/dq/shared-artifacts/signed-$GITHUB_RUN_ID"
-          mkdir -p "$inbox"
-          cp "$RUNNER_TEMP/diploma-quest-release.apk" "$inbox/diploma-quest-release.apk"
-          cp "$RUNNER_TEMP/release-manifest.json" "$inbox/release-manifest.json"
-          chmod 644 "$inbox"/*
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: steps.keys.outputs.ready == 'true'
-        continue-on-error: true
         with:
           name: diploma-quest-production-signed
           path: |

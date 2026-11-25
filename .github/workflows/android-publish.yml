@@ -28,7 +28,7 @@ jobs:
         run: |
           set -euo pipefail
           python3 - <<'PY'
-          import base64,hashlib,io,json,os,pathlib,re,shutil,tempfile,subprocess,urllib.request,urllib.error,urllib.parse,zipfile
+          import base64,hashlib,io,json,os,pathlib,re,tempfile,subprocess,urllib.request,urllib.error,urllib.parse,zipfile
           api='https://api.github.com/repos/daggerstuff/diploma-quest'
           headers={'Authorization':'Bearer '+os.environ['GH_TOKEN'],'Accept':'application/vnd.github+json','User-Agent':'DiplomaQuestSignedPublisher'}
           def get(endpoint):
@@ -51,42 +51,32 @@ jobs:
           eligible=[r for r in tests if r['head_sha']==sha and r['head_branch']=='master' and r['event'] in ('push','workflow_dispatch')]
           if not eligible or eligible[0]['conclusion']!='success':
               raise SystemExit('Exact-commit dedicated emulator verification is not successful')
-          apk=manifest=None
-          # Both runners share this host; the signed build stages its output here when the
-          # artifact quota rejects the upload. The manifest checks below are identical either way.
-          inbox=pathlib.Path('/opt/dq/shared-artifacts')/('signed-'+str(run_id))
-          if (inbox/'diploma-quest-release.apk').is_file() and (inbox/'release-manifest.json').is_file():
-              apk=(inbox/'diploma-quest-release.apk').read_bytes()
-              manifest=json.loads((inbox/'release-manifest.json').read_text())
-              if len(apk)>100*1024*1024:
-                  raise SystemExit('Signed APK exceeds size limit')
-          if apk is None:
-              artifacts=get('/actions/runs/'+str(run_id)+'/artifacts')['artifacts']
-              artifacts=[a for a in artifacts if a['name']=='diploma-quest-production-signed' and not a['expired']]
-              if len(artifacts)!=1:
-                  raise SystemExit('Expected exactly one signed artifact')
-              class NoRedirect(urllib.request.HTTPRedirectHandler):
-                  def redirect_request(self,req,fp,code,msg,hdrs,newurl):
-                      return None
-              try:
-                  urllib.request.build_opener(NoRedirect).open(urllib.request.Request(artifacts[0]['archive_download_url'],headers=headers),timeout=30)
-                  raise SystemExit('Expected artifact download redirect')
-              except urllib.error.HTTPError as response:
-                  if response.code!=302:
-                      raise
-                  location=response.headers['Location']
-              if urllib.parse.urlparse(location).scheme!='https':
-                  raise SystemExit('Artifact redirect is not HTTPS')
-              with urllib.request.urlopen(location,timeout=60) as response:
-                  archive=response.read(100*1024*1024+1)
-              if len(archive)>100*1024*1024:
-                  raise SystemExit('Artifact exceeds size limit')
-              with zipfile.ZipFile(io.BytesIO(archive)) as zipped:
-                  names=zipped.namelist()
-                  if sorted(names)!=['diploma-quest-release.apk','release-manifest.json'] or any(i.file_size>100*1024*1024 for i in zipped.infolist()):
-                      raise SystemExit('Unexpected signed artifact contents')
-                  apk=zipped.read('diploma-quest-release.apk')
-                  manifest=json.loads(zipped.read('release-manifest.json'))
+          artifacts=get('/actions/runs/'+str(run_id)+'/artifacts')['artifacts']
+          artifacts=[a for a in artifacts if a['name']=='diploma-quest-production-signed' and not a['expired']]
+          if len(artifacts)!=1:
+              raise SystemExit('Expected exactly one signed artifact')
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self,req,fp,code,msg,hdrs,newurl):
+                  return None
+          try:
+              urllib.request.build_opener(NoRedirect).open(urllib.request.Request(artifacts[0]['archive_download_url'],headers=headers),timeout=30)
+              raise SystemExit('Expected artifact download redirect')
+          except urllib.error.HTTPError as response:
+              if response.code!=302:
+                  raise
+              location=response.headers['Location']
+          if urllib.parse.urlparse(location).scheme!='https':
+              raise SystemExit('Artifact redirect is not HTTPS')
+          with urllib.request.urlopen(location,timeout=60) as response:
+              archive=response.read(100*1024*1024+1)
+          if len(archive)>100*1024*1024:
+              raise SystemExit('Artifact exceeds size limit')
+          with zipfile.ZipFile(io.BytesIO(archive)) as zipped:
+              names=zipped.namelist()
+              if sorted(names)!=['diploma-quest-release.apk','release-manifest.json'] or any(i.file_size>100*1024*1024 for i in zipped.infolist()):
+                  raise SystemExit('Unexpected signed artifact contents')
+              apk=zipped.read('diploma-quest-release.apk')
+              manifest=json.loads(zipped.read('release-manifest.json'))
           identity=get('/contents/deployment/android-signing-identity.json?ref='+sha)
           pinned=json.loads(base64.b64decode(identity['content']))['certificate_sha256']
           digest=hashlib.sha256(apk).hexdigest()
@@ -140,10 +130,5 @@ jobs:
           for stale in versioned[2:]:
               stale.unlink(missing_ok=True)
               pruned.append(stale.name)
-          inbox_root=pathlib.Path('/opt/dq/shared-artifacts')
-          if inbox_root.is_dir():
-              staged=sorted((p for p in inbox_root.iterdir() if p.name.startswith('signed-') and p.is_dir()),key=lambda p:p.stat().st_mtime,reverse=True)
-              for stale in staged[3:]:
-                  shutil.rmtree(stale,ignore_errors=True)
           print(json.dumps({'published_commit':sha,'signed_run':run_id,'apk_sha256':digest,'certificate_sha256':pinned,'public_bytes_verified':True,'pruned':pruned}))
           PY
