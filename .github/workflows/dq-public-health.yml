@@ -160,16 +160,20 @@ jobs:
           magic = b'\x89PNG\r\n\x1a\n'
           assert data[:8] == magic, 'wallpaper is not a PNG'
           # A signature and an IHDR are not a wallpaper: a proxy or an artifact can answer 200 with
-          # a header, a truncated body, or a corrupt deflate stream. Walking the chunks proves the
-          # framing and inflating the image data proves the pixels.
+          # a header, a truncated body, a corrupt deflate stream or a damaged chunk. Walking the
+          # chunks checks the framing and every CRC, and inflating the image data checks the pixels.
           offset, chunks = 8, []
           while offset < len(data):
               assert offset + 8 <= len(data), 'wallpaper chunk header runs past the end'
               length = struct.unpack('>I', data[offset:offset + 4])[0]
               kind = data[offset + 4:offset + 8]
+              assert offset + 12 + length <= len(data), 'wallpaper chunk %r runs past the end' % kind
+              signed = data[offset + 4:offset + 8 + length]
+              stored = struct.unpack('>I', data[offset + 8 + length:offset + 12 + length])[0]
+              assert zlib.crc32(signed) & 0xffffffff == stored, 'wallpaper chunk %r fails its CRC' % kind
+              body = signed[4:]
               offset += 12 + length
-              assert offset <= len(data), 'wallpaper chunk %r runs past the end' % kind
-              chunks.append((kind, data[offset - length - 4:offset - 4]))
+              chunks.append((kind, body))
               if kind == b'IEND':
                   break
           assert chunks and chunks[0][0] == b'IHDR', 'wallpaper has no leading IHDR'
@@ -180,8 +184,15 @@ jobs:
           stride = 1 + width * 3
           assert len(raw) == stride * height, f'wallpaper pixel data is {len(raw)} bytes, expected {stride * height}'
           assert all(raw[row * stride] <= 4 for row in range(height)), 'wallpaper has an invalid row filter'
-          # The card is drawn over the background, so a decoded frame cannot be one flat value.
-          assert len(set(raw[1:stride])) > 1, 'wallpaper pixels decode to a flat image'
+          # The frame has to hold more than one colour. Counting bytes would accept a solid fill
+          # whose three channels differ, which is exactly what a wallpaper with no card looks like.
+          colours = set()
+          for row in range(height):
+              line = raw[row * stride + 1:(row + 1) * stride]
+              colours.update(line[index:index + 3] for index in range(0, len(line), 3))
+              if len(colours) > 1:
+                  break
+          assert len(colours) > 1, 'wallpaper pixels decode to a single colour'
           # The endpoint clamps `w`/`h` and renders 1080x1920 by default, so the request asks for a
           # size no client asks for: an archived default card answers 200 with a valid PNG.
           assert (width, height) == (720, 1280), f'wallpaper is {width}x{height}, expected 720x1280'
