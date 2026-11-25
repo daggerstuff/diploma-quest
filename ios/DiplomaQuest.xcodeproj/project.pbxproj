@@ -14,6 +14,36 @@
 			isa = PBXBuildFile;
 			fileRef = BDAED7A9215956B684193075;
 		};
+		86855D0AFAC759D3AF47EAEE /* CountdownActivityAttributes.swift */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = "DiplomaQuest/LiveActivity/CountdownActivityAttributes.swift";
+			sourceTree = "<group>";
+		};
+		6C9583201F1651B7AC7BC7A1 /* CountdownActivityAttributes.swift */ = {
+			isa = PBXBuildFile;
+			fileRef = 86855D0AFAC759D3AF47EAEE;
+		};
+		0A04A2B8E669555598CA5C23 /* CountdownLiveActivity.swift */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = "DiplomaQuest/LiveActivity/CountdownLiveActivity.swift";
+			sourceTree = "<group>";
+		};
+		68ABDD3974585724B5665DE8 /* CountdownLiveActivity.swift */ = {
+			isa = PBXBuildFile;
+			fileRef = 0A04A2B8E669555598CA5C23;
+		};
+		709E62F956EA590C953E512D /* Countdown.swift */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = "DiplomaQuest/Models/Countdown.swift";
+			sourceTree = "<group>";
+		};
+		C1405A44B0985B3291927733 /* Countdown.swift */ = {
+			isa = PBXBuildFile;
+			fileRef = 709E62F956EA590C953E512D;
+		};
 		72773B443E245635B7FED5AC /* Models.swift */ = {
 			isa = PBXFileReference;
 			lastKnownFileType = sourcecode.swift;
@@ -33,6 +63,16 @@
 		78ACF5B8BD875FA1BDEBA6BB /* QuestAPI.swift */ = {
 			isa = PBXBuildFile;
 			fileRef = B8B1C62558DE56259BFFAEBB;
+		};
+		1AFB5FD0482251CAB399DBAF /* ServerOrigin.swift */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = "DiplomaQuest/Services/ServerOrigin.swift";
+			sourceTree = "<group>";
+		};
+		E9E976B1BFAC57F6BCF9DC2C /* ServerOrigin.swift */ = {
+			isa = PBXBuildFile;
+			fileRef = 1AFB5FD0482251CAB399DBAF;
 		};
 		C5A94F4F612D56A3AE48F2B4 /* EventViews.swift */ = {
 			isa = PBXFileReference;
@@ -93,6 +133,34 @@
 		FB737A4481D056DF97066D2B /* Theme.swift */ = {
 			isa = PBXBuildFile;
 			fileRef = D6C64FBD32D553D596AEA0FA;
+		};
+		8CF70D1C42145F6594F2BDAD /* CountdownLiveActivityWidget.swift */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = "DiplomaQuestWidget/CountdownLiveActivityWidget.swift";
+			sourceTree = "<group>";
+		};
+		A5131F05CA235521B0CBB546 /* CountdownWidget.swift */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = "DiplomaQuestWidget/CountdownWidget.swift";
+			sourceTree = "<group>";
+		};
+		FCCDB56A94305440B728D497 /* CountdownWidgetBundle.swift */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = "DiplomaQuestWidget/CountdownWidgetBundle.swift";
+			sourceTree = "<group>";
+		};
+		E5B9209544FB5DB49C9D091B /* CountdownPayloadTests.swift */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = "CountdownPayloadTests.swift";
+			sourceTree = "<group>";
+		};
+		B45B8198584D58F782694270 /* CountdownPayloadTests.swift */ = {
+			isa = PBXBuildFile;
+			fileRef = E5B9209544FB5DB49C9D091B;
 		};
 		B9DB53CE530F593BA9F057BF /* ModelDecodingTests.swift */ = {
 			isa = PBXFileReference;
@@ -158,27 +226,40 @@
 			path = DiplomaQuestTests.xctest;
 			sourceTree = BUILT_PRODUCTS_DIR;
 		};
+		142D227CFEEB509B9EC7EC05 /* DiplomaQuestWidget.appex */ = {
+			isa = PBXFileReference;
+			explicitFileType = "wrapper.app-extension";
+			includeInIndex = 0;
+			path = DiplomaQuestWidget.appex;
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		E5AF596A45065E2BA9300FE6 /* Info.plist */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.plist.xml;
+			path = DiplomaQuestWidget/Info.plist;
+			sourceTree = "<group>";
+		};
 		1FD88B34096559F38D10DEB6 /* DiplomaQuestTests */ = {
 			isa = PBXGroup;
-			children = (B9DB53CE530F593BA9F057BF,AD87E69A9A7053DD821103FE,90B2E7E604265C89BB9A664C);
+			children = (E5B9209544FB5DB49C9D091B,B9DB53CE530F593BA9F057BF,AD87E69A9A7053DD821103FE,90B2E7E604265C89BB9A664C);
 			path = DiplomaQuestTests;
 			sourceTree = "<group>";
 		};
 		473611320E1E55BFBA6AB00A /* Main Group */ = {
 			isa = PBXGroup;
-			children = (BDAED7A9215956B684193075,72773B443E245635B7FED5AC,B8B1C62558DE56259BFFAEBB,C5A94F4F612D56A3AE48F2B4,F4CD4F4B0F465953B3E89D1E,90DD67E934095ADE944ACE72,1E6872214182564C8864144C,CD441335EB2C5228B440C8D1,D6C64FBD32D553D596AEA0FA,A553BA6116335516B71191A0,35AA74774567503CB421B46B,1FD88B34096559F38D10DEB6,CC09C85CB32A54179E69F204);
+			children = (BDAED7A9215956B684193075,86855D0AFAC759D3AF47EAEE,0A04A2B8E669555598CA5C23,709E62F956EA590C953E512D,72773B443E245635B7FED5AC,B8B1C62558DE56259BFFAEBB,1AFB5FD0482251CAB399DBAF,C5A94F4F612D56A3AE48F2B4,F4CD4F4B0F465953B3E89D1E,90DD67E934095ADE944ACE72,1E6872214182564C8864144C,CD441335EB2C5228B440C8D1,D6C64FBD32D553D596AEA0FA,8CF70D1C42145F6594F2BDAD,A5131F05CA235521B0CBB546,FCCDB56A94305440B728D497,E5AF596A45065E2BA9300FE6,A553BA6116335516B71191A0,35AA74774567503CB421B46B,1FD88B34096559F38D10DEB6,CC09C85CB32A54179E69F204);
 			sourceTree = "<group>";
 		};
 		CC09C85CB32A54179E69F204 /* Products */ = {
 			isa = PBXGroup;
-			children = (B82D2E41D29850968D6BD330,706CCFB78BD254DCA9EF3B76);
+			children = (B82D2E41D29850968D6BD330,706CCFB78BD254DCA9EF3B76,142D227CFEEB509B9EC7EC05);
 			name = Products;
 			sourceTree = "<group>";
 		};
 		AF52ECDFD1375DBE9D4ED195 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
-			files = (96A21DFEB98A5065B09973C9,73A450AF067B5B16B57DD59C,78ACF5B8BD875FA1BDEBA6BB,F9C0BB9142A9553CB99073F4,BA50343F103D5A82BFFDD28E,DAAACA60C836549EBFB9E7EC,C04DCEC6C04D592CBEF8C717,97B5FE3E99C2555DA7543F7D,FB737A4481D056DF97066D2B);
+			files = (96A21DFEB98A5065B09973C9,6C9583201F1651B7AC7BC7A1,68ABDD3974585724B5665DE8,C1405A44B0985B3291927733,73A450AF067B5B16B57DD59C,78ACF5B8BD875FA1BDEBA6BB,E9E976B1BFAC57F6BCF9DC2C,F9C0BB9142A9553CB99073F4,BA50343F103D5A82BFFDD28E,DAAACA60C836549EBFB9E7EC,C04DCEC6C04D592CBEF8C717,97B5FE3E99C2555DA7543F7D,FB737A4481D056DF97066D2B);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		161E915981CF5481B38B69FE /* Resources */ = {
@@ -190,9 +271,9 @@
 		BDD4649BAC2256488BD39F75 /* DiplomaQuest */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = 2F39DFFE861A5ABDBF2908D0;
-			buildPhases = (AF52ECDFD1375DBE9D4ED195,161E915981CF5481B38B69FE);
+			buildPhases = (AF52ECDFD1375DBE9D4ED195,161E915981CF5481B38B69FE,5DD3563AD6BE5E90A6099CD1);
 			buildRules = ();
-			dependencies = ();
+			dependencies = (A98237DC78D05475B05CECCD);
 			name = DiplomaQuest;
 			productName = DiplomaQuest;
 			productReference = B82D2E41D29850968D6BD330;
@@ -201,7 +282,7 @@
 		07B00F1A58A355ED98831A3D /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
-			files = (9777132118CE59F0A27B2612,AF196D07A22557C69DA059F0,DCCDD236D2F457CA9138249D);
+			files = (B45B8198584D58F782694270,9777132118CE59F0A27B2612,AF196D07A22557C69DA059F0,DCCDD236D2F457CA9138249D);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		4F42DB3DE7705B1795920286 /* PBXContainerItemProxy */ = {
@@ -227,9 +308,86 @@
 			productReference = 706CCFB78BD254DCA9EF3B76;
 			productType = "com.apple.product-type.bundle.unit-test";
 		};
+		E773AE8D7FA75631A72480DD /* Countdown.swift */ = {
+			isa = PBXBuildFile;
+			fileRef = 709E62F956EA590C953E512D;
+		};
+		A1E07B83895058FE8E66E251 /* Models.swift */ = {
+			isa = PBXBuildFile;
+			fileRef = 72773B443E245635B7FED5AC;
+		};
+		5BB65F8DA33E55F89699CB36 /* ServerOrigin.swift */ = {
+			isa = PBXBuildFile;
+			fileRef = 1AFB5FD0482251CAB399DBAF;
+		};
+		5BBDDCECE2BA5B9A8FEC3391 /* CountdownActivityAttributes.swift */ = {
+			isa = PBXBuildFile;
+			fileRef = 86855D0AFAC759D3AF47EAEE;
+		};
+		20DC94775E7A581796577A82 /* CountdownLiveActivityWidget.swift */ = {
+			isa = PBXBuildFile;
+			fileRef = 8CF70D1C42145F6594F2BDAD;
+		};
+		EE0FF112E8595486AC632F79 /* CountdownWidget.swift */ = {
+			isa = PBXBuildFile;
+			fileRef = A5131F05CA235521B0CBB546;
+		};
+		FED1E4E092A053B288382D28 /* CountdownWidgetBundle.swift */ = {
+			isa = PBXBuildFile;
+			fileRef = FCCDB56A94305440B728D497;
+		};
+		DD5AED4CBC2A509091BD47A2 /* DiplomaQuestWidget.appex in Embed Foundation Extensions */ = {
+			isa = PBXBuildFile;
+			fileRef = 142D227CFEEB509B9EC7EC05;
+			settings = {ATTRIBUTES = (RemoveHeadersOnCopy, );};
+		};
+		F6547974A4395192B08EEE87 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (E773AE8D7FA75631A72480DD,A1E07B83895058FE8E66E251,5BB65F8DA33E55F89699CB36,5BBDDCECE2BA5B9A8FEC3391,20DC94775E7A581796577A82,EE0FF112E8595486AC632F79,FED1E4E092A053B288382D28);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		1C1CAA43FC0959F0A3221DBF /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		5DD3563AD6BE5E90A6099CD1 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (DD5AED4CBC2A509091BD47A2);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		020BFC875C415E33ACE0F5CE /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 394BE92072D0520598B65C13;
+			proxyType = 1;
+			remoteGlobalIDString = 2D31750D2A69574A90D5B563;
+			remoteInfo = DiplomaQuestWidget;
+		};
+		A98237DC78D05475B05CECCD /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 2D31750D2A69574A90D5B563;
+			targetProxy = 020BFC875C415E33ACE0F5CE;
+		};
+		2D31750D2A69574A90D5B563 /* DiplomaQuestWidget */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 45AE4812DA3A590992BD7D39;
+			buildPhases = (F6547974A4395192B08EEE87,1C1CAA43FC0959F0A3221DBF);
+			buildRules = ();
+			dependencies = ();
+			name = DiplomaQuestWidget;
+			productName = DiplomaQuestWidget;
+			productReference = 142D227CFEEB509B9EC7EC05;
+			productType = "com.apple.product-type.app-extension";
+		};
 		394BE92072D0520598B65C13 /* Project object */ = {
 			isa = PBXProject;
-			attributes = { LastUpgradeCheck = 1600; TargetAttributes = { BDD4649BAC2256488BD39F75 = { CreatedOnToolsVersion = 16.0; }; CEECF8874DDB51C89315E1FE = { CreatedOnToolsVersion = 16.0; TestTargetID = BDD4649BAC2256488BD39F75; }; }; };
+			attributes = { LastUpgradeCheck = 1600; TargetAttributes = { BDD4649BAC2256488BD39F75 = { CreatedOnToolsVersion = 16.0; }; CEECF8874DDB51C89315E1FE = { CreatedOnToolsVersion = 16.0; TestTargetID = BDD4649BAC2256488BD39F75; }; 2D31750D2A69574A90D5B563 = { CreatedOnToolsVersion = 16.0; }; }; };
 			buildConfigurationList = 3DCDC441FC4C59B688158773;
 			compatibilityVersion = "Xcode 15.0";
 			developmentRegion = en;
@@ -239,26 +397,26 @@
 			productRefGroup = CC09C85CB32A54179E69F204;
 			projectDirPath = "";
 			projectRoot = "";
-			targets = (BDD4649BAC2256488BD39F75,CEECF8874DDB51C89315E1FE);
+			targets = (BDD4649BAC2256488BD39F75,CEECF8874DDB51C89315E1FE,2D31750D2A69574A90D5B563);
 		};
 		685FB93C89115D9F8B59189F /* Debug */ = {
 			isa = XCBuildConfiguration;
-			buildSettings = { ALWAYS_SEARCH_USER_PATHS = NO; IPHONEOS_DEPLOYMENT_TARGET = 17.0; SDKROOT = iphoneos; SWIFT_VERSION = 5.0; };
+			buildSettings = { ALWAYS_SEARCH_USER_PATHS = NO; DQ_APP_BUNDLE_ID = "com.diplomaquest.app"; DQ_APP_GROUP = "group.com.diplomaquest.app"; IPHONEOS_DEPLOYMENT_TARGET = 17.0; SDKROOT = iphoneos; SWIFT_VERSION = 5.0; };
 			name = Debug;
 		};
 		1B175B1D4E6B5D7A98985B89 /* Debug */ = {
 			isa = XCBuildConfiguration;
-			buildSettings = { PRODUCT_NAME = "$(TARGET_NAME)"; PRODUCT_BUNDLE_IDENTIFIER = "com.diplomaquest.app"; GENERATE_INFOPLIST_FILE = NO; INFOPLIST_FILE = DiplomaQuest/Resources/Info.plist; SWIFT_VERSION = 5.0; TARGETED_DEVICE_FAMILY = "1,2"; IPHONEOS_DEPLOYMENT_TARGET = 17.0; CODE_SIGN_STYLE = Automatic; ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon; ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = NO; SWIFT_OPTIMIZATION_LEVEL = "-Onone"; DEBUG_INFORMATION_FORMAT = dwarf; ENABLE_TESTABILITY = YES; ONLY_ACTIVE_ARCH = YES; };
+			buildSettings = { PRODUCT_NAME = "$(TARGET_NAME)"; PRODUCT_BUNDLE_IDENTIFIER = "$(DQ_APP_BUNDLE_ID)"; CODE_SIGN_ENTITLEMENTS = DiplomaQuest/Resources/DiplomaQuest.entitlements; GENERATE_INFOPLIST_FILE = NO; INFOPLIST_FILE = DiplomaQuest/Resources/Info.plist; SWIFT_VERSION = 5.0; TARGETED_DEVICE_FAMILY = "1,2"; IPHONEOS_DEPLOYMENT_TARGET = 17.0; CODE_SIGN_STYLE = Automatic; ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon; ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = NO; SWIFT_OPTIMIZATION_LEVEL = "-Onone"; DEBUG_INFORMATION_FORMAT = dwarf; ENABLE_TESTABILITY = YES; ONLY_ACTIVE_ARCH = YES; };
 			name = Debug;
 		};
 		C164341AAB37590880985845 /* Release */ = {
 			isa = XCBuildConfiguration;
-			buildSettings = { ALWAYS_SEARCH_USER_PATHS = NO; IPHONEOS_DEPLOYMENT_TARGET = 17.0; SDKROOT = iphoneos; SWIFT_VERSION = 5.0; };
+			buildSettings = { ALWAYS_SEARCH_USER_PATHS = NO; DQ_APP_BUNDLE_ID = "com.diplomaquest.app"; DQ_APP_GROUP = "group.com.diplomaquest.app"; IPHONEOS_DEPLOYMENT_TARGET = 17.0; SDKROOT = iphoneos; SWIFT_VERSION = 5.0; };
 			name = Release;
 		};
 		47CDD56E366C5D70B8C61E4C /* Release */ = {
 			isa = XCBuildConfiguration;
-			buildSettings = { PRODUCT_NAME = "$(TARGET_NAME)"; PRODUCT_BUNDLE_IDENTIFIER = "com.diplomaquest.app"; GENERATE_INFOPLIST_FILE = NO; INFOPLIST_FILE = DiplomaQuest/Resources/Info.plist; SWIFT_VERSION = 5.0; TARGETED_DEVICE_FAMILY = "1,2"; IPHONEOS_DEPLOYMENT_TARGET = 17.0; CODE_SIGN_STYLE = Automatic; ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon; ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = NO; SWIFT_OPTIMIZATION_LEVEL = "-O"; DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym"; };
+			buildSettings = { PRODUCT_NAME = "$(TARGET_NAME)"; PRODUCT_BUNDLE_IDENTIFIER = "$(DQ_APP_BUNDLE_ID)"; CODE_SIGN_ENTITLEMENTS = DiplomaQuest/Resources/DiplomaQuest.entitlements; GENERATE_INFOPLIST_FILE = NO; INFOPLIST_FILE = DiplomaQuest/Resources/Info.plist; SWIFT_VERSION = 5.0; TARGETED_DEVICE_FAMILY = "1,2"; IPHONEOS_DEPLOYMENT_TARGET = 17.0; CODE_SIGN_STYLE = Automatic; ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon; ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = NO; SWIFT_OPTIMIZATION_LEVEL = "-O"; DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym"; };
 			name = Release;
 		};
 		3DCDC441FC4C59B688158773 /* Project configs */ = {
@@ -275,17 +433,33 @@
 		};
 		5A7FAEAC5A5E510CB97329F4 /* Debug */ = {
 			isa = XCBuildConfiguration;
-			buildSettings = { PRODUCT_NAME = "$(TARGET_NAME)"; PRODUCT_BUNDLE_IDENTIFIER = "com.diplomaquest.app.tests"; GENERATE_INFOPLIST_FILE = YES; SWIFT_VERSION = 5.0; TARGETED_DEVICE_FAMILY = "1,2"; IPHONEOS_DEPLOYMENT_TARGET = 17.0; CODE_SIGN_STYLE = Automatic; TEST_HOST = "$(BUILT_PRODUCTS_DIR)/DiplomaQuest.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/DiplomaQuest"; BUNDLE_LOADER = "$(TEST_HOST)"; SWIFT_OPTIMIZATION_LEVEL = "-Onone"; DEBUG_INFORMATION_FORMAT = dwarf; ONLY_ACTIVE_ARCH = YES; };
+			buildSettings = { PRODUCT_NAME = "$(TARGET_NAME)"; PRODUCT_BUNDLE_IDENTIFIER = "$(DQ_APP_BUNDLE_ID).tests"; GENERATE_INFOPLIST_FILE = YES; SWIFT_VERSION = 5.0; TARGETED_DEVICE_FAMILY = "1,2"; IPHONEOS_DEPLOYMENT_TARGET = 17.0; CODE_SIGN_STYLE = Automatic; TEST_HOST = "$(BUILT_PRODUCTS_DIR)/DiplomaQuest.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/DiplomaQuest"; BUNDLE_LOADER = "$(TEST_HOST)"; SWIFT_OPTIMIZATION_LEVEL = "-Onone"; DEBUG_INFORMATION_FORMAT = dwarf; ONLY_ACTIVE_ARCH = YES; };
 			name = Debug;
 		};
 		48C17B634EA759AA90DAE9B8 /* Release */ = {
 			isa = XCBuildConfiguration;
-			buildSettings = { PRODUCT_NAME = "$(TARGET_NAME)"; PRODUCT_BUNDLE_IDENTIFIER = "com.diplomaquest.app.tests"; GENERATE_INFOPLIST_FILE = YES; SWIFT_VERSION = 5.0; TARGETED_DEVICE_FAMILY = "1,2"; IPHONEOS_DEPLOYMENT_TARGET = 17.0; CODE_SIGN_STYLE = Automatic; TEST_HOST = "$(BUILT_PRODUCTS_DIR)/DiplomaQuest.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/DiplomaQuest"; BUNDLE_LOADER = "$(TEST_HOST)"; SWIFT_OPTIMIZATION_LEVEL = "-O"; DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym"; };
+			buildSettings = { PRODUCT_NAME = "$(TARGET_NAME)"; PRODUCT_BUNDLE_IDENTIFIER = "$(DQ_APP_BUNDLE_ID).tests"; GENERATE_INFOPLIST_FILE = YES; SWIFT_VERSION = 5.0; TARGETED_DEVICE_FAMILY = "1,2"; IPHONEOS_DEPLOYMENT_TARGET = 17.0; CODE_SIGN_STYLE = Automatic; TEST_HOST = "$(BUILT_PRODUCTS_DIR)/DiplomaQuest.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/DiplomaQuest"; BUNDLE_LOADER = "$(TEST_HOST)"; SWIFT_OPTIMIZATION_LEVEL = "-O"; DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym"; };
 			name = Release;
 		};
 		1C3A147A4A995DEF8C5F139E /* Test configs */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (5A7FAEAC5A5E510CB97329F4,48C17B634EA759AA90DAE9B8);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		EE37FB15D9545B09BBD9EE67 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = { PRODUCT_NAME = "$(TARGET_NAME)"; PRODUCT_BUNDLE_IDENTIFIER = "$(DQ_APP_BUNDLE_ID).widget"; CODE_SIGN_ENTITLEMENTS = DiplomaQuestWidget/DiplomaQuestWidget.entitlements; GENERATE_INFOPLIST_FILE = NO; INFOPLIST_FILE = DiplomaQuestWidget/Info.plist; SWIFT_VERSION = 5.0; TARGETED_DEVICE_FAMILY = "1,2"; IPHONEOS_DEPLOYMENT_TARGET = 17.0; CODE_SIGN_STYLE = Automatic; SKIP_INSTALL = YES; LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks"; SWIFT_OPTIMIZATION_LEVEL = "-Onone"; DEBUG_INFORMATION_FORMAT = dwarf; ONLY_ACTIVE_ARCH = YES; };
+			name = Debug;
+		};
+		278F9FF4E409597DBC3D43B9 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = { PRODUCT_NAME = "$(TARGET_NAME)"; PRODUCT_BUNDLE_IDENTIFIER = "$(DQ_APP_BUNDLE_ID).widget"; CODE_SIGN_ENTITLEMENTS = DiplomaQuestWidget/DiplomaQuestWidget.entitlements; GENERATE_INFOPLIST_FILE = NO; INFOPLIST_FILE = DiplomaQuestWidget/Info.plist; SWIFT_VERSION = 5.0; TARGETED_DEVICE_FAMILY = "1,2"; IPHONEOS_DEPLOYMENT_TARGET = 17.0; CODE_SIGN_STYLE = Automatic; SKIP_INSTALL = YES; LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks"; SWIFT_OPTIMIZATION_LEVEL = "-O"; DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym"; };
+			name = Release;
+		};
+		45AE4812DA3A590992BD7D39 /* Widget configs */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (EE37FB15D9545B09BBD9EE67,278F9FF4E409597DBC3D43B9);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};

@@ -57,7 +57,7 @@ Refs = files containing the symbol (no LSP configured for this repo).
 - Session cookie `dq_session` is HttpOnly + SameSite=Strict; set `DQ_SECURE_COOKIE=1` behind HTTPS.
 - Android: one activity, private composables switched by a `tab` string, `org.json` instead of a serialization lib, HTTPS mandatory, session cookie encrypted with AndroidKeyStore.
 - iOS: `@MainActor` `ObservableObject`; `AppState` mirrors `/api/bootstrap`; snake_case JSON properties kept verbatim.
-- Native clients persist only the server URL; session state lives in the cookie (Android additionally encrypts it at rest).
+- Native clients persist only the server URL and the public countdown; session state lives in the cookie (Android additionally encrypts it at rest). The countdown (`/api/countdown`) is public and server-owned, so its last answer is kept per origin for the widget and Live Activity to replay while offline (iOS App Group defaults keyed by origin, Android `CountdownStore`), and no account state ever goes there.
 - Ellie WebP bytes must be identical between `server/public/art/` and `android/app/src/main/res/drawable-nodpi/`; the QA script enforces it.
 - App icons are generated, never hand-drawn: `android/qa/build_icons.py` derives the Android adaptive layers and the web `favicon.png`/`apple-touch-icon.png` from the iOS master `ios/DiplomaQuest/Resources/Assets.xcassets/AppIcon.appiconset/AppIcon.png`. Rerun it after changing the master.
 

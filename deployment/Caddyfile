@@ -14,3 +14,23 @@
     }
     reverse_proxy api:3000
 }
+
+# The lock surface has its own hostname but is served by the same API container, so the live
+# countdown, the wallpaper PNG and the PWA can never disagree about the target date. Set
+# DQ_LOCK_DOMAIN to the host whose DNS points here; the default matches the deployed host.
+{$DQ_LOCK_DOMAIN:lock.pixelthis.app} {
+    encode zstd gzip
+    header {
+        Strict-Transport-Security "max-age=31536000; includeSubDomains"
+        X-Content-Type-Options "nosniff"
+        X-Frame-Options "DENY"
+        Referrer-Policy "no-referrer"
+        -Server
+    }
+    request_body {
+        max_size 1MB
+    }
+    # The bare host is the countdown itself, not the quest landing page.
+    redir / /lock/ 302
+    reverse_proxy api:3000
+}

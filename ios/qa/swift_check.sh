@@ -21,4 +21,11 @@ while IFS= read -r rel; do
 done < <(cd "$root" && find . -name '*.swift' -not -path './.*' -not -path '*/.build/*' | sed 's|^\./||' | sort)
 if [ "$fail" -ne 0 ]; then exit 1; fi
 echo "syntax OK: all Swift files parse"
-swiftc -typecheck "$root/DiplomaQuest/Models/Models.swift" && echo "typecheck OK: Models.swift"
+# The model layer is type-checked with the service file it reads: Countdown.swift caches under
+# ServerOrigin's canonical key, so checking either alone would let a rename pass this gate.
+swiftc -typecheck "$root/DiplomaQuest/Models/Models.swift" \
+  "$root/DiplomaQuest/Models/Countdown.swift" \
+  "$root/DiplomaQuest/Services/ServerOrigin.swift" \
+  && echo "typecheck OK: model layer"
+swiftc -parse "$root/DiplomaQuestTests/CountdownPayloadTests.swift" \
+  && echo "parse OK: countdown payload tests"

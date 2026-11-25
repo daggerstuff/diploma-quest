@@ -25,6 +25,16 @@ CATALOG = ROOT / "DiplomaQuest" / "Resources" / "Assets.xcassets"
 PRIVACY = ROOT / "DiplomaQuest" / "Resources" / "PrivacyInfo.xcprivacy"
 INFO = ROOT / "DiplomaQuest" / "Resources" / "Info.plist"
 ICON = CATALOG / "AppIcon.appiconset" / "AppIcon.png"
+ENTITLEMENTS = {
+    "app": ROOT / "DiplomaQuest" / "Resources" / "DiplomaQuest.entitlements",
+    "widget": ROOT / "DiplomaQuestWidget" / "DiplomaQuestWidget.entitlements",
+}
+INFO_PLISTS = {
+    "app": INFO,
+    "widget": ROOT / "DiplomaQuestWidget" / "Info.plist",
+}
+SERVER_ORIGIN = ROOT / "DiplomaQuest" / "Services" / "ServerOrigin.swift"
+APP_GROUP_ENTITLEMENT = "com.apple.security.application-groups"
 
 failures = []
 
@@ -192,6 +202,83 @@ def check_privacy_manifest():
             fail("sources use %s, which needs %s in PrivacyInfo.xcprivacy" % (used[0], category))
 
 
+def check_identifiers(objects, project_object, app, tests, widget):
+    project_settings = settings_of(objects, project_object["buildConfigurationList"])
+    app_group = None
+    for configuration, values in project_settings.items():
+        if not values.get("DQ_APP_BUNDLE_ID"):
+            fail("project %s has no DQ_APP_BUNDLE_ID; the app, test and widget ids must derive from it" % configuration)
+        if not values.get("DQ_APP_GROUP"):
+            fail("project %s has no DQ_APP_GROUP; the App Group must be one project setting" % configuration)
+        else:
+            app_group = values["DQ_APP_GROUP"]
+    targets = (
+        ("app", app, "$(DQ_APP_BUNDLE_ID)"),
+        ("test", tests, "$(DQ_APP_BUNDLE_ID).tests"),
+        ("widget", widget, "$(DQ_APP_BUNDLE_ID).widget"),
+    )
+    target_settings = {label: settings_of(objects, target["buildConfigurationList"]) for label, target, _ in targets}
+    for label, _, expected in targets:
+        for configuration, values in target_settings[label].items():
+            actual = values.get("PRODUCT_BUNDLE_IDENTIFIER")
+            if actual != expected:
+                fail("%s %s PRODUCT_BUNDLE_IDENTIFIER %r is not %r" % (label, configuration, actual, expected))
+    # The file a configuration selects is the one Xcode signs, so the group is validated there:
+    # checking only the committed paths would accept a target whose setting points somewhere
+    # else while the entitlements that do declare the group are never used.
+    for label in ("app", "widget"):
+        for configuration, values in target_settings[label].items():
+            path = values.get("CODE_SIGN_ENTITLEMENTS")
+            if not path:
+                fail("%s %s has no CODE_SIGN_ENTITLEMENTS, so the App Group is never signed in" % (label, configuration))
+                continue
+            selected = ROOT / path
+            if not selected.exists():
+                fail("%s %s CODE_SIGN_ENTITLEMENTS points at missing %s" % (label, configuration, path))
+                continue
+            with selected.open("rb") as handle:
+                declared = plistlib.load(handle)
+            if "$(DQ_APP_GROUP)" not in (declared.get(APP_GROUP_ENTITLEMENT) or []):
+                fail("%s %s signs %s, which must declare %s with $(DQ_APP_GROUP)"
+                     % (label, configuration, path, APP_GROUP_ENTITLEMENT))
+    for label, path in ENTITLEMENTS.items():
+        if not path.exists():
+            fail("%s entitlements %s is missing" % (label, path.relative_to(ROOT)))
+    # The plist a configuration selects is the one the built bundle carries, so the group is
+    # validated there as well: a generator that points the widget at another file would
+    # otherwise leave the committed plist green while the bundle never expands the group.
+    for label in ("app", "widget"):
+        for configuration, values in target_settings[label].items():
+            path = values.get("INFOPLIST_FILE")
+            if not path:
+                fail("%s %s has no INFOPLIST_FILE, so DQAppGroup never reaches the bundle" % (label, configuration))
+                continue
+            selected = ROOT / path
+            if not selected.exists():
+                fail("%s %s INFOPLIST_FILE points at missing %s" % (label, configuration, path))
+                continue
+            with selected.open("rb") as handle:
+                selected_info = plistlib.load(handle)
+            if selected_info.get("DQAppGroup") != "$(DQ_APP_GROUP)":
+                fail("%s %s INFOPLIST_FILE %s must expand $(DQ_APP_GROUP) into DQAppGroup"
+                     % (label, configuration, path))
+    # A team-owned group only reaches the runtime if the build setting is expanded into the
+    # bundle, because ServerOrigin reads it from Info.plist rather than from a literal.
+    for label, path in INFO_PLISTS.items():
+        if not path.exists():
+            fail("%s Info.plist %s is missing" % (label, path.relative_to(ROOT)))
+            continue
+        with path.open("rb") as handle:
+            info = plistlib.load(handle)
+        if info.get("DQAppGroup") != "$(DQ_APP_GROUP)":
+            fail("%s Info.plist must expand $(DQ_APP_GROUP) into DQAppGroup" % label)
+    source = SERVER_ORIGIN.read_text() if SERVER_ORIGIN.exists() else ""
+    if 'forInfoDictionaryKey: "DQAppGroup"' not in source:
+        fail("ServerOrigin.swift must read the App Group from the bundle's DQAppGroup key")
+    elif app_group and not re.search(r'appGroup\s*:\s*String', source):
+        fail("ServerOrigin.appGroup must be resolved at runtime, not declared as a literal")
+
+
 def main():
     text = PROJECT.read_text()
     project = parse_openstep_plist(text)
@@ -228,6 +315,10 @@ def main():
     if tests is None:
         fail("no unit-test target")
         return finish()
+    widget = next((t for t in targets if t.get("productType") == "com.apple.product-type.app-extension"), None)
+    if widget is None:
+        fail("no widget-extension target")
+        return finish()
 
     app_settings = settings_of(objects, app["buildConfigurationList"])
     test_settings = settings_of(objects, tests["buildConfigurationList"])
@@ -260,6 +351,8 @@ def main():
         if values.get("BUNDLE_LOADER") != "$(TEST_HOST)":
             fail("test %s BUNDLE_LOADER must be $(TEST_HOST)" % configuration)
 
+    check_identifiers(objects, root, app, tests, widget)
+
     dependencies = [objects[d] for d in tests.get("dependencies", [])]
     if not dependencies or any(objects[d["target"]]["name"] != app["name"] for d in dependencies):
         fail("unit-test target does not depend on the application target")
@@ -287,7 +380,7 @@ def finish():
             print("FAIL " + failure)
         print("%d problem(s) in the generated iOS project" % len(failures))
         return 1
-    print("iOS project OK: references, product names, resources, test host, scheme, icon, privacy manifest, regeneration")
+    print("iOS project OK: references, product names, bundle identifiers, App Groups, resources, test host, scheme, icon, privacy manifest, regeneration")
     return 0
 
 

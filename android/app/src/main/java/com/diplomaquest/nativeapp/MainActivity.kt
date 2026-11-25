@@ -65,6 +65,11 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         AppUpdates.schedule(this)
+        // The countdown widget disables periodic updates, so its own alarm is the only refresh and
+        // it can be lost to a reboot or a missed exact alarm. A launch re-syncs the snapshot and
+        // re-arms the wake; without this nothing in the app touched `refreshAndSchedule`.
+        CountdownSyncWorker.enqueue(this)
+        QuestCountdownWidget.refreshAndSchedule(this)
         setContent {
             val vm: QuestViewModel = viewModel()
             DiplomaQuestTheme {

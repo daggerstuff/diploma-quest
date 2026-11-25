@@ -58,8 +58,12 @@ self.addEventListener('install',event=>{
   })());
 });
 
+// Cache Storage belongs to the origin, not to this worker's scope: deleting every other name
+// would take the lock surface's dq-lock-* release with it, so only this app's own releases are
+// ours to remove.
+const OWNED='dq-shell-';
 self.addEventListener('activate',event=>{
-  event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(key=>key!==CACHE).map(key=>caches.delete(key)))).then(()=>self.clients.claim()));
+  event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(key=>key.startsWith(OWNED)&&key!==CACHE).map(key=>caches.delete(key)))).then(()=>self.clients.claim()));
 });
 
 // Storage can be refused outright (private mode, a full quota) and then open() or match()

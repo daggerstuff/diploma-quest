@@ -42,10 +42,111 @@ APKs in `server/public/apk/` are **not** tracked in git. A deploy must
 never revert the public installer to a committed copy, and the legacy root
 `refresh_apk` helper that published debug builds is gone for good.
 
+The signed release also stages its candidate on the runner host at
+`/var/lib/diploma-quest/release-candidates/<commit>/<run id>/` (APK plus
+manifest), and the publisher reads that staged copy first: the uploaded artifact
+is the fallback, used only when no staged directory exists for the run. Both
+runners live on the production host, so publication does not depend on Actions
+artifact storage, which is a shared 500 MB allowance that can be exhausted
+independently of this repository. The publisher applies every check to the
+staged copy that it applies to an uploaded artifact: the run must be the latest
+successful signed release on `master`, its exact commit must have a successful
+dedicated emulator run, the manifest's commit, run id and APK SHA-256 must match
+the bytes it was given, and `apksigner verify --print-certs` must report the
+pinned certificate for those bytes. The signature check is the one that matters
+for a staged copy: the manifest only states which certificate signed the APK,
+and a directory the build user can write would otherwise let a job on that
+account pair its own APK with a rewritten manifest.
+
+One-time host setup (repeat after moving the runners to a new host):
+
+```bash
+sudo install -d -m 0755 -o dq-android -g dq-android /var/lib/diploma-quest/release-candidates
+```
+
+The release job (user `dq-android`) writes there; the publisher (user
+`dq-runner`) only needs read access, which the 0755 mode gives it. The release
+job keeps the five newest candidates.
+
 The upgrade-test baseline is pinned separately in `upgrade-baseline.json` and
 kept at `/opt/dq/state/upgrade-baselines/<version_code>.apk`, outside the
 publisher's two-version retention directory. See `SIGNING_AND_RECOVERY.md` for
 the off-host copy and the upgrade drill.
+
+## Lock surface (`lock.pixelthis.app`)
+
+`lock.pixelthis.app` is served by the same api container as the quest itself, so the countdown
+page, the wallpaper PNG and every native surface read one target date instead of a date baked
+into a downloaded image.
+
+- `Caddyfile` adds a second site block on `{$DQ_LOCK_DOMAIN:lock.pixelthis.app}` that redirects
+  the bare host to `/lock/` and proxies everything else to `api:3000`. Point the host's DNS at the
+  same VM as `DQ_DOMAIN`; Caddy issues its certificate over HTTP-01 with no extra configuration.
+- First deploy of this block, cut over the old artifact. `lock.pixelthis.app` used to be served by
+  the Cloudflare Worker `quest-to-the-cap` (the wallpaper-export page that is not in this repo),
+  attached as a **Worker custom domain**. That attachment is what makes the hostname's DNS record
+  read-only in the Cloudflare API (`AAAA 100::`, `meta.read_only: true`), so the record cannot be
+  repointed while it exists. Remove the custom domain first — Workers → `quest-to-the-cap` →
+  Settings → Domains & Routes → remove `lock.pixelthis.app`, or
+  `DELETE /client/v4/accounts/<account>/workers/domains/<domain-id>` — then create the A record
+  `lock` → the VM's address with the Cloudflare proxy **off** (DNS only). A proxied record keeps
+  serving the stale page from the edge and blocks Caddy's HTTP-01 challenge, which is how the
+  frozen "save a PNG" page stayed live in the first place. The Worker script itself can stay; once
+  the custom domain is gone it is unreachable.
+- `compose.yaml` passes `DQ_LOCK_DOMAIN` to Caddy and the countdown policy to the api:
+  `DQ_COUNTDOWN_TITLE`, `DQ_COUNTDOWN_TARGET` (a zone-less value is wall-clock time) and
+  `DQ_COUNTDOWN_TIME_ZONE`. A changed value reaches the container only when Compose
+  recreates it, so apply a new target with `docker compose up -d api` from the same
+  directory and environment file as the deploy - `docker compose restart api` keeps the
+  old environment. No client release is involved.
+- `GET /api/countdown` is the public payload every surface reads; `GET /api/countdown.png`
+  renders it server-side (`?w=`/`?h=`, 360–2160 × 360–3840) for the daily Shortcuts automation
+  documented on the page. Both are anonymous: the countdown carries no learner data.
+- A still image is a snapshot, so the PNG is only ever a *refresh source*. The moving number
+  lives in `/lock/` (PWA), the Android `QuestCountdownWidget` and the iOS Live Activity/widget.
+
+`dq-ops deploy` proves these routes itself: on the lock host it requires `GET /` to land on
+/lock/, `/lock/` to answer `text/html`, `/api/countdown` to answer `application/json` and
+`/api/countdown.png` a PNG. The countdown routes are checked whenever the deployed commit
+carries `server/countdown.mjs`, so a rollback to an older release keeps its baseline routes.
+Those requests pin the hostname to loopback on purpose, which proves Caddy and the certificate
+for the name but says nothing about DNS, so the deploy then gates the record itself, in one of
+two modes per hostname. A direct name must resolve to the VM's own external address and to
+nothing else: one extra `A` answer, or any `AAAA` answer, fails the release because this VM
+publishes no IPv6. A name that still answers with Cloudflare's edge can never be proved by
+comparing addresses, so while `cloudflared-dq.service` runs it is accepted only when the same
+routes the pinned probe just passed are requested again without `--resolve`, over real DNS and
+the edge, and answer with the same status, content type and landed URL. A proxied name whose
+tunnel is stopped, and a record that is missing, fail there instead; a proxied name pointing at
+another origin is not distinguished by that probe, which is why the tunnel has to be the one
+this host runs.
+Every one of them passes the loopback checks while no client reaches the host.
+
+Verify by hand the same way, leaving the root request unpinned so it exercises the public DNS path
+and pinning the rest to loopback. The unpinned request only proves the family it connected on - a
+correct A record hides a stale AAAA one - so both families are asked for separately:
+
+```bash
+curl -s -o /dev/null -D - https://lock.pixelthis.app/   # unpinned: the redirect real clients get
+curl -sL -o /dev/null -D - --resolve lock.pixelthis.app:443:127.0.0.1 https://lock.pixelthis.app/lock/
+curl -s --resolve lock.pixelthis.app:443:127.0.0.1 https://lock.pixelthis.app/api/countdown
+curl -s --resolve lock.pixelthis.app:443:127.0.0.1 https://lock.pixelthis.app/api/countdown.png | head -c 8 | xxd
+dig +short lock.pixelthis.app A      # must answer the VM's address, not a Cloudflare edge IP
+dig +short lock.pixelthis.app AAAA   # must answer nothing: this VM publishes no IPv6
+```
+
+Ask the resolver directly with `dig`, never `getent`: the libc lookup honours NSS and
+`AI_ADDRCONFIG`, so a host with no IPv6 route is told "no AAAA" whatever the zone holds, and a
+stale AAAA record is exactly the answer that sends a client elsewhere. An IPv4-mapped answer
+(`::ffff:1.2.3.4`) is still an AAAA record and still fails the deploy, and a resolver that does
+not answer at all fails it too instead of reading as an empty record. `dig` ships in
+`bind9-dnsutils`, which `provision-host.sh` installs.
+Expect a `3xx` with `location: /lock/` from that first, unpinned root request - a `200` there means a
+Cloudflare edge record is still serving something else - then `200` and `text/html`, then
+`target`/`days`/`label`, then the PNG signature. The route
+answers `GET`, and `curl -I` sends `HEAD`, which falls through to the 404 handler. Without the
+pin these commands test the DNS record as well, and a proxied record answers from Cloudflare's
+edge with the stale Worker page instead of this VM.
 
 ## Signing
 

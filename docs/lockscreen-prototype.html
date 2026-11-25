@@ -1,4 +1,18 @@
 <!DOCTYPE html>
+<!--
+  SUPERSEDED 2026-11-25. This file is a design prototype only and is never deployed.
+
+  Its only deliverable was a canvas.toDataURL PNG, so the countdown was frozen at the second the
+  button was pressed. The shipped surface is now server-owned and live:
+
+    /lock/                live countdown PWA (ticks locally, installable, works offline)
+    /api/countdown        JSON target every surface reads
+    /api/countdown.png    server-rendered wallpaper for a daily Shortcuts re-set
+    Android widget        QuestCountdownWidget (re-renders at local midnight)
+    iOS Live Activity     ActivityKit card + Dynamic Island, plus a WidgetKit widget
+
+  Do not redeploy this page and do not add a "Save Wallpaper" button back to it.
+-->
 <html lang="en">
 <head>
   <meta charset="UTF-8">
