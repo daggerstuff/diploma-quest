@@ -1,5 +1,7 @@
 package com.diplomaquest.nativeapp
 
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.test.core.app.ActivityScenario
@@ -18,11 +20,12 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.util.concurrent.atomic.AtomicInteger
 import javax.net.ssl.HttpsURLConnection
 
-// "wm size 400x800" is 229 dp on the rotated short edge at the release density of 280 dpi;
+// "wm size 720x980" is 411 dp on the rotated short edge at the release density of 280 dpi;
 // the profile only proves anything when the window really is that short.
-private const val SHORT_WINDOW_MAX_DP = 360
+private const val SHORT_WINDOW_MAX_DP = 420
 
 @RunWith(AndroidJUnit4::class)
 class CasinoJourneyTest {
@@ -99,6 +102,9 @@ class CasinoJourneyTest {
         var spins = 10
         var coins = 20
         var rolls = 0
+        // Counted at the request, not at the reply: a drag that never sends one cannot have spun,
+        // whatever the response thread is doing.
+        val spinRequests = AtomicInteger()
         var digs = 0
         var hp = 4
         var raid = false
@@ -162,6 +168,7 @@ class CasinoJourneyTest {
                             }
 
                             "/api/casino/spin" -> {
+                                spinRequests.incrementAndGet()
                                 rolls++
                                 spins--
                                 val symbol =
@@ -365,12 +372,55 @@ class CasinoJourneyTest {
                 // the assertions below only prove anything when that strip is what is on screen.
                 waitText("SPIN!")
                 ui.onNodeWithText("THE FORTUNE MACHINE").assertDoesNotExist()
-                // This window cannot exercise the deck's drag: with the play page driven to its
-                // end (646 of 646) the reel reported 0.0 px of visible height, and a touch on a
-                // zero-height node proves nothing either way. Which nested scroller owns the reel
-                // was not established, so the layout question stays open on Issue #1; the spins
-                // below still prove the machine only turns on request.
-                assertEquals("Opening the arcade must not spin", 0, rolls)
+                // The deck is the last row of the page, so drive the page itself to its end
+                // rather than performScrollTo on a reel that may start fully clipped.
+                val scrollers = ui.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange))
+                val pageIndex =
+                    scrollers
+                        .fetchSemanticsNodes()
+                        .indexOfFirst { it.config[SemanticsProperties.VerticalScrollAxisRange].maxValue() > 0f }
+                val page = scrollers[pageIndex]
+                page.performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, 100_000f) }
+                ui.waitForIdle()
+                val offset = { page.fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange].value() }
+                val reels = ui.onNode(hasContentDescription("Reel 1", substring = true))
+                val requestsBefore = spinRequests.get()
+                val before = offset()
+                reels.performTouchInput { swipeDown() }
+                ui.waitForIdle()
+                Thread.sleep(400)
+                val down = offset()
+                // The page starts at its end, so a drag that reaches it can only pull the content
+                // back down; the reel's own clipped bounds would not track that.
+                assertTrue(
+                    "A drag that starts on the reels has to scroll the page (reel=" +
+                        reels.fetchSemanticsNode().boundsInRoot.height +
+                        "px, page=" + before + "->" + down + ", max=" +
+                        page.fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange].maxValue() + ")",
+                    down < before
+                )
+                assertEquals(
+                    "A drag that starts on the reels must not spin",
+                    requestsBefore,
+                    spinRequests.get()
+                )
+                assertEquals("A drag that starts on the reels must not roll", 0, rolls)
+                // FortuneDeck treats an upward drag as a lever pull, so that direction has to stay
+                // inert on the deck as well. The page is put back at its end first, so an upward
+                // swipe has nowhere to scroll and a scroll would show up as a changed offset.
+                page.performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, 100_000f) }
+                ui.waitForIdle()
+                val atEnd = offset()
+                reels.performTouchInput { swipeUp() }
+                ui.waitForIdle()
+                Thread.sleep(400)
+                assertEquals(
+                    "An upward drag on the reels must not spin",
+                    requestsBefore,
+                    spinRequests.get()
+                )
+                assertEquals("An upward drag must leave the page at its end", atEnd, offset())
+                assertEquals("An upward drag on the reels must not roll", 0, rolls)
             } else {
                 waitText("THE FORTUNE MACHINE")
             }
