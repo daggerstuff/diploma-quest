@@ -91,33 +91,6 @@ enum CountdownFeed {
         CountdownEntry(date: now, title: "GRADUATION DAY", dateLabel: "", zone: CountdownCalendar.defaultZone, target: nil)
     }
 
-    /// The last payload the server answered, kept in the App Group beside the origin. A widget
-    /// refresh can land while the phone is offline or the server is restarting, and a failed fetch
-    /// used to blank the surface to `NO DATA` even though the target had not moved; replaying the
-    /// last answer keeps the countdown counting until a live one replaces it.
-    ///
-    /// Only a payload the server actually sent is stored: a first-ever run with no network has
-    /// nothing honest to show and still reads `NO DATA`.
-    enum CountdownCache {
-        private static let prefix = "dq.countdown.cache."
-
-        /// Keyed by the origin that answered, not by the feature: the app can be pointed at a
-        /// different server, and one shared key replayed the previous server's countdown on the
-        /// new one's first failed fetch, so a switch kept showing the countdown it promised to
-        /// leave behind.
-        static func key(for server: String) -> String { prefix + server }
-
-        static func save(_ payload: CountdownPayload, for server: String) {
-            guard let data = try? JSONEncoder().encode(payload) else { return }
-            ServerOrigin.sharedStore()?.set(data, forKey: key(for: server))
-        }
-
-        static func load(for server: String) -> CountdownPayload? {
-            guard let data = ServerOrigin.sharedStore()?.data(forKey: key(for: server)) else { return nil }
-            return try? JSONDecoder().decode(CountdownPayload.self, from: data)
-        }
-    }
-
     private static func fetch() async -> CountdownPayload? {
         #if targetEnvironment(simulator)
         let simulator = true

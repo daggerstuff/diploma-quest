@@ -276,10 +276,16 @@ def _dns(monkeypatch, metadata, answers):
         calls.append(cmd)
         if cmd[0] == "curl":
             return metadata
-        answers_for = answers.get(cmd[-1])
+        if cmd[0].endswith("systemctl"):
+            return (3, "inactive\n", "")
+        assert cmd[0] == "dig" and cmd[-1] in ("A", "AAAA"), cmd
+        host, family = cmd[-2], cmd[-1]
+        # These cases are about the A answer; an AAAA answer is exercised in
+        # test_public_dns_gate.py, where the family split is the code under test.
+        answers_for = answers.get(host) if family == "A" else None
         if answers_for is None:
-            return (2, "", "Name or service not known")
-        return (0, "".join(f"{address}  STREAM {cmd[-1]}\n" for address in answers_for), "")
+            return (0, "", "")
+        return (0, "".join(f"{address}\n" for address in answers_for), "")
 
     verify = module["verify_public_dns"]
     monkeypatch.setitem(verify.__globals__, "run", fake_run)

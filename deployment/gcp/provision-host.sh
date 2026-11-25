@@ -37,7 +37,7 @@ grep -q '^/swapfile' /etc/fstab || echo '/swapfile none swap sw 0 0' >> /etc/fst
 log "installing base packages"
 apt-get update -qq
 apt-get install -y -qq \
-  ca-certificates curl git unzip zip xz-utils jq rsync python3 python3-pip \
+  ca-certificates curl git unzip zip xz-utils jq rsync python3 python3-pip bind9-dnsutils \
   docker.io docker-compose-v2 qemu-kvm \
   libpulse0 libnss3 libx11-6 libxcomposite1 libxcursor1 libxi6 libxtst6 \
   libglu1-mesa libasound2t64 libgbm1 >/dev/null

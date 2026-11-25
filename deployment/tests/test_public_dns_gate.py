@@ -12,11 +12,11 @@ PATHS = [
 ]
 
 
-def _gate(monkeypatch, answers, tunnel="inactive", probe_ok=True):
+def _gate(monkeypatch, answers, tunnel="inactive", probe_ok=True, resolver_rc=0, dig_missing=False):
     """Run the DNS gate over fake resolver, metadata and unit answers.
 
-    Only `run` is faked: the addresses go through the real `resolved_addresses`, so the
-    IPv4/IPv6 split and the dedupe are the code under test rather than the fake.
+    Only `run` is faked: the answers go through the real `resolved_addresses`, so the
+    family split and the dedupe are the code under test rather than the fake.
     """
     module = runpy.run_path(str(OPS))
     dns = module["verify_public_dns"]
@@ -27,12 +27,15 @@ def _gate(monkeypatch, answers, tunnel="inactive", probe_ok=True):
             return (0, VM + "\n", "")
         if cmd[0].endswith("systemctl"):
             return (0 if tunnel == "active" else 3, tunnel + "\n", "")
-        if cmd[0] == "getent":
-            query, host = cmd[1], cmd[2]
-            found = answers.get((query, host), [])
-            if not found:
-                return (2, "", "Name or service not known")
-            return (0, "".join(f"{a}  STREAM {host}\n" for a in found), "")
+        if cmd[0] == "dig":
+            assert cmd[1:4] == ["+short", "+time=5", "+tries=1"], cmd
+            host, family = cmd[4], cmd[5]
+            if dig_missing:
+                raise FileNotFoundError(2, "No such file or directory", "dig")
+            if resolver_rc != 0:
+                return (resolver_rc, "", ";; communications error")
+            found = answers.get((family, host), [])
+            return (0, "".join(f"{a}\n" for a in found), "")
         raise AssertionError("unexpected command: %r" % (cmd,))
 
     def fake_probe(hostname, path, expected_types, redirect_to, deadline, pin=True):
@@ -48,8 +51,8 @@ def _gate(monkeypatch, answers, tunnel="inactive", probe_ok=True):
 
 
 def test_a_direct_record_passes_with_the_one_answer_this_vm_publishes(monkeypatch):
-    dns, _ = _gate(monkeypatch, {("ahostsv4", "quest.pixelthis.app"): [VM],
-                                 ("ahostsv4", "lock.pixelthis.app"): [VM]})
+    dns, _ = _gate(monkeypatch, {("A", "quest.pixelthis.app"): [VM],
+                                 ("A", "lock.pixelthis.app"): [VM]})
 
     result = dns(HOSTS, PATHS, 1000.0)
 
@@ -59,8 +62,8 @@ def test_a_direct_record_passes_with_the_one_answer_this_vm_publishes(monkeypatc
 
 def test_a_stale_second_answer_fails_the_record(monkeypatch, capsys):
     dns, _ = _gate(monkeypatch, {
-        ("ahostsv4", "quest.pixelthis.app"): [VM, "203.0.113.9"],
-        ("ahostsv4", "lock.pixelthis.app"): [VM],
+        ("A", "quest.pixelthis.app"): [VM, "203.0.113.9"],
+        ("A", "lock.pixelthis.app"): [VM],
     })
 
     with pytest.raises(SystemExit) as exc:
@@ -74,8 +77,21 @@ def test_a_stale_second_answer_fails_the_record(monkeypatch, capsys):
 
 def test_an_ipv6_answer_fails_a_direct_record(monkeypatch):
     dns, _ = _gate(monkeypatch, {
-        ("ahostsv4", "quest.pixelthis.app"): [VM],
-        ("ahostsv6", "quest.pixelthis.app"): ["2600:1900:4000:8::1"],
+        ("A", "quest.pixelthis.app"): [VM],
+        ("AAAA", "quest.pixelthis.app"): ["2600:1900:4000:8::1"],
+    })
+
+    with pytest.raises(SystemExit) as exc:
+        dns(HOSTS, PATHS, 1000.0)
+
+    assert exc.value.code == 7
+
+
+def test_a_mapped_ipv6_answer_is_not_a_clean_record(monkeypatch):
+    """A `::ffff:` answer is not IPv6 the VM serves, and it is still an answer."""
+    dns, _ = _gate(monkeypatch, {
+        ("A", "quest.pixelthis.app"): [VM],
+        ("AAAA", "quest.pixelthis.app"): ["::ffff:34.68.2.7"],
     })
 
     with pytest.raises(SystemExit) as exc:
@@ -93,12 +109,33 @@ def test_a_record_with_no_answers_fails(monkeypatch):
     assert exc.value.code == 7
 
 
+def test_a_resolver_that_does_not_answer_fails_the_deploy(monkeypatch, capsys):
+    """Silence is not agreement: a SERVFAIL or timeout must not read as "no record"."""
+    dns, _ = _gate(monkeypatch, {}, resolver_rc=9)
+
+    with pytest.raises(SystemExit) as exc:
+        dns(HOSTS, PATHS, 1000.0)
+
+    assert exc.value.code == 7
+    assert "the resolver did not answer for this record" in capsys.readouterr().out
+
+
+def test_a_host_without_dig_fails_the_deploy_instead_of_passing_blind(monkeypatch, capsys):
+    dns, _ = _gate(monkeypatch, {("A", "quest.pixelthis.app"): [VM]}, dig_missing=True)
+
+    with pytest.raises(SystemExit) as exc:
+        dns(HOSTS, PATHS, 1000.0)
+
+    assert exc.value.code == 7
+    assert "the resolver did not answer for this record" in capsys.readouterr().out
+
+
 def test_a_proxied_name_is_proven_by_its_own_public_route(monkeypatch):
     dns, probes = _gate(
         monkeypatch,
         {
-            ("ahostsv4", "quest.pixelthis.app"): ["104.21.5.9", "172.67.1.2"],
-            ("ahostsv4", "lock.pixelthis.app"): ["104.21.5.9", "172.67.1.2"],
+            ("A", "quest.pixelthis.app"): ["104.21.5.9", "172.67.1.2"],
+            ("A", "lock.pixelthis.app"): ["104.21.5.9", "172.67.1.2"],
         },
         tunnel="active",
     )
@@ -115,7 +152,7 @@ def test_a_proxied_name_is_proven_by_its_own_public_route(monkeypatch):
 def test_a_proxied_name_with_the_tunnel_stopped_fails(monkeypatch):
     dns, probes = _gate(
         monkeypatch,
-        {("ahostsv4", "quest.pixelthis.app"): ["104.21.5.9"]},
+        {("A", "quest.pixelthis.app"): ["104.21.5.9"]},
         tunnel="inactive",
     )
 
@@ -130,8 +167,8 @@ def test_a_tunnel_serving_another_origin_fails(monkeypatch):
     dns, probes = _gate(
         monkeypatch,
         {
-            ("ahostsv4", "quest.pixelthis.app"): ["104.21.5.9"],
-            ("ahostsv4", "lock.pixelthis.app"): ["104.21.5.9"],
+            ("A", "quest.pixelthis.app"): ["104.21.5.9"],
+            ("A", "lock.pixelthis.app"): ["104.21.5.9"],
         },
         tunnel="active",
         probe_ok=False,

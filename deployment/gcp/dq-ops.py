@@ -41,7 +41,9 @@ PUBLIC_HOSTS = {"quest": "quest.pixelthis.app", "lock": "lock.pixelthis.app"}
 DEFAULT_LOCK_HOST = PUBLIC_HOSTS["lock"]
 HOSTNAME_RE = re.compile(r"^(?=.{1,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$")
 IPV4_RE = re.compile(r"^\d{1,3}(?:\.\d{1,3}){3}$")
-IPV6_RE = re.compile(r"^[0-9a-f:]+$", re.IGNORECASE)
+# An AAAA answer is an answer even when it is not a plain address - an IPv4-mapped
+# `::ffff:1.2.3.4` still sends the client somewhere this VM does not serve.
+IPV6_ANSWER_RE = re.compile(r"^[0-9a-fA-F:.]+$")
 METADATA_ADDRESS_URL = (
     "http://metadata.google.internal/computeMetadata/v1/instance/network-interfaces/0/"
     "access-configs/0/external-ip"
@@ -939,21 +941,30 @@ def vm_public_address():
     return value if rc == 0 and IPV4_RE.match(value) else None
 
 
-def resolved_addresses(hostname, query="ahostsv4", address_re=IPV4_RE):
-    """The addresses a resolver answers for one hostname, in answer order.
+def resolved_addresses(hostname, family="A"):
+    """The addresses one record answers for, in the resolver's own answer order.
 
-    IPv4 and IPv6 are asked for separately and never merged: the AAAA answer is where a
-    stale record hides, because `getent ahostsv4` does not return it and a record that
-    answers on both families is not serving this host on both.
+    The resolver is asked directly, through `dig`, and never through `getent`: the libc
+    lookup honours NSS and `AI_ADDRCONFIG`, so this VM - which has no IPv6 route - was
+    answered "no AAAA" whatever the zone held, and a stale AAAA record, the one that
+    sends a client elsewhere, could never fail the gate. `dig` asks the question this
+    deploy is judged on. A host without `dig` fails the deploy rather than passing it
+    blind, which is also why `provision-host.sh` installs bind9-dnsutils.
     """
-    rc, stdout, _ = run(["getent", query, hostname], timeout=20)
+    pattern = IPV4_RE if family == "A" else IPV6_ANSWER_RE
+    try:
+        rc, stdout, stderr = run(
+            ["dig", "+short", "+time=5", "+tries=1", hostname, family], timeout=20)
+    except FileNotFoundError:
+        rc, stdout, stderr = 127, "", "dig: not found"
     if rc != 0:
-        return []
+        die(7, "the resolver did not answer for this record", host=hostname, family=family,
+            status=rc, stderr=(stderr or "").strip()[-200:])
     addresses = []
     for line in (stdout or "").splitlines():
-        fields = line.split()
-        if fields and address_re.match(fields[0]) and fields[0] not in addresses:
-            addresses.append(fields[0])
+        value = line.strip()
+        if pattern.match(value) and value not in addresses:
+            addresses.append(value)
     return addresses
 
 
@@ -989,7 +1000,7 @@ def verify_public_dns(hosts, paths, deadline):
     resolved = {}
     for hostname in sorted(set(hosts.values())):
         answers4 = resolved_addresses(hostname)
-        answers6 = resolved_addresses(hostname, query="ahostsv6", address_re=IPV6_RE)
+        answers6 = resolved_addresses(hostname, family="AAAA")
         published = answers4 + answers6
         if answers4 == [address] and not answers6:
             resolved[hostname] = {"mode": "direct", "addresses": [address]}

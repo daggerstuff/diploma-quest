@@ -72,9 +72,30 @@ final class QuestAPI: ObservableObject {
     }
 
     // The countdown is public and server-owned; the lock screen Live Activity and the widget
-    // extension mirror it, so the app keeps both in step whenever it hears from the server.
+    // extension mirror it, so the app keeps both in step whenever it hears from the server - and
+    // when it cannot hear from the server, from the last answer that origin gave.
     func refreshCountdown() async {
-        guard let payload: CountdownPayload = try? await request("countdown") else { return }
+        let origin = serverURL
+        if let payload: CountdownPayload = try? await request("countdown") {
+            CountdownCache.save(payload, for: origin)
+            await applyCountdown(payload)
+            return
+        }
+        // A midnight wake can land while the phone is offline, and that is the one moment the
+        // stored `days` is wrong and nothing else would repair it: the app would otherwise keep
+        // showing yesterday's count - in the Live Activity and in the widget - until the server
+        // answered again. The last payload for this origin is replayed with the day count
+        // recomputed for now, and the next midnight's wake is re-armed from it.
+        guard var last = CountdownCache.load(for: origin) else { return }
+        if let target = last.targetInstant {
+            last.days = CountdownCalendar.daysUntil(target, from: .now, in: last.zone)
+        }
+        await applyCountdown(last)
+    }
+
+    /// Moves both mirrored surfaces and the app's own wake from one payload, whether the server
+    /// just sent it or it came out of the cache.
+    private func applyCountdown(_ payload: CountdownPayload) async {
         await CountdownLiveActivity.sync(payload)
         // The widget keeps its own timeline between reloads, so a refresh that only moved the
         // Live Activity left the home screen counting toward the previous target after a server

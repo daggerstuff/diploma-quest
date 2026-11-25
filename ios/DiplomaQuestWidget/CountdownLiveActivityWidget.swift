@@ -76,6 +76,10 @@ struct CountdownLiveActivityWidget: Widget {
             } minimal: {
                 Text(context.isStale ? "—" : "\(context.state.days)")
                     .font(.system(size: 11, weight: .heavy, design: .rounded))
+                    // The rounded count is the smallest surface and the easiest one to read as
+                    // current, so it carries the stale marking too; without it the day count sat
+                    // in the island past its rollover while the lock screen had already withheld it.
+                    .invalidatableContent(true)
             }
             .keylineTint(WidgetPalette.gold)
         }

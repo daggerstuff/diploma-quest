@@ -98,10 +98,16 @@ curl -s -o /dev/null -D - https://lock.pixelthis.app/   # unpinned: the redirect
 curl -sL -o /dev/null -D - --resolve lock.pixelthis.app:443:127.0.0.1 https://lock.pixelthis.app/lock/
 curl -s --resolve lock.pixelthis.app:443:127.0.0.1 https://lock.pixelthis.app/api/countdown
 curl -s --resolve lock.pixelthis.app:443:127.0.0.1 https://lock.pixelthis.app/api/countdown.png | head -c 8 | xxd
-getent ahostsv4 lock.pixelthis.app   # must answer the VM's address, not a Cloudflare edge IP
-getent ahostsv6 lock.pixelthis.app   # must answer nothing: this VM publishes no IPv6
+dig +short lock.pixelthis.app A      # must answer the VM's address, not a Cloudflare edge IP
+dig +short lock.pixelthis.app AAAA   # must answer nothing: this VM publishes no IPv6
 ```
 
+Ask the resolver directly with `dig`, never `getent`: the libc lookup honours NSS and
+`AI_ADDRCONFIG`, so a host with no IPv6 route is told "no AAAA" whatever the zone holds, and a
+stale AAAA record is exactly the answer that sends a client elsewhere. An IPv4-mapped answer
+(`::ffff:1.2.3.4`) is still an AAAA record and still fails the deploy, and a resolver that does
+not answer at all fails it too instead of reading as an empty record. `dig` ships in
+`bind9-dnsutils`, which `provision-host.sh` installs.
 Expect a `3xx` with `location: /lock/` from that first, unpinned root request - a `200` there means a
 Cloudflare edge record is still serving something else - then `200` and `text/html`, then
 `target`/`days`/`label`, then the PNG signature. The route

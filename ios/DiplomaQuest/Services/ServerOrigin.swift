@@ -63,6 +63,30 @@ enum ServerOrigin {
         UserDefaults.standard.set(origin, forKey: originKey)
     }
 
+    /// The identity of an origin, for anything stored under one: the countdown cache, a saved
+    /// snapshot. Two spellings of one server (`https://quest.pixelthis.app` and
+    /// `https://Quest.Pixelthis.App/`) are the same origin and must resolve to the same key - a
+    /// raw-string key read the second spelling as a different server and blanked a surface that
+    /// had just been filled. A default port is dropped for the same reason, and text that does not
+    /// parse keeps its trimmed value so a key is never the bare prefix.
+    static func canonicalKey(_ origin: String) -> String {
+        let trimmed = origin.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let parts = URLComponents(string: trimmed),
+              let scheme = parts.scheme?.lowercased(),
+              let host = parts.host?.lowercased(), !host.isEmpty else {
+            return trimmed
+        }
+        // `URLComponents.host` drops the brackets around a literal IPv6 address; they are part of
+        // the authority and have to come back, or `[::1]` and a host named `::1` share one key.
+        let authority = host.contains(":") ? "[\(host)]" : host
+        var key = "\(scheme)://\(authority)"
+        let isDefault = (scheme == "https" && parts.port == 443) || (scheme == "http" && parts.port == 80)
+        if let port = parts.port, !isDefault {
+            key += ":\(port)"
+        }
+        return key
+    }
+
     static func apiURL(serverURL: String, path: String, allowSimulatorHTTP: Bool = false) throws -> URL {
         let text = serverURL.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let base = URL(string: text),
