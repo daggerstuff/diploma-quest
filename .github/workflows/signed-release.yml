@@ -134,9 +134,13 @@ jobs:
           install -m 0644 "$RUNNER_TEMP/release-manifest.json" "$staged/release-manifest.json"
           rm -rf "$candidate"
           mv "$staged" "$candidate"
-          # Keep the five newest candidates; older ones are published or superseded.
-          find "$(dirname "$candidate")" -mindepth 1 -maxdepth 1 -type d ! -name '.staged.*' -printf '%T@ %p\n' |
+          # Keep the five newest candidates across every staged commit; older ones are published
+          # or superseded. Counting per commit directory would leave one APK behind for each
+          # release made from a new commit, so the ranking spans $root and empty commit
+          # directories are removed with it.
+          find "$root" -mindepth 2 -maxdepth 2 -type d ! -name '.staged.*' -printf '%T@ %p\n' |
             sort -rn | tail -n +6 | cut -d' ' -f2- | xargs -r rm -rf
+          find "$root" -mindepth 1 -maxdepth 1 -type d -empty -delete
           echo "Staged signed candidate: $candidate"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: steps.keys.outputs.ready == 'true'
