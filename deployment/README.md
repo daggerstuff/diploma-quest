@@ -42,6 +42,27 @@ APKs in `server/public/apk/` are **not** tracked in git. A deploy must
 never revert the public installer to a committed copy, and the legacy root
 `refresh_apk` helper that published debug builds is gone for good.
 
+The signed release also stages its candidate on the runner host at
+`/var/lib/diploma-quest/release-candidates/<commit>/<run id>/` (APK plus
+manifest), and the publisher reads it from there when no artifact exists. Both
+runners live on the production host, so publication does not depend on Actions
+artifact storage, which is a shared 500 MB allowance that can be exhausted
+independently of this repository. The publisher applies every check to the
+staged copy that it applies to an uploaded artifact: the run must be the latest
+successful signed release on `master`, its exact commit must have a successful
+dedicated emulator run, and the manifest's commit, run id, APK SHA-256 and
+certificate must match the pinned identity before anything is written.
+
+One-time host setup (repeat after moving the runners to a new host):
+
+```bash
+sudo install -d -m 0755 -o dq-android -g dq-android /var/lib/diploma-quest/release-candidates
+```
+
+The release job (user `dq-android`) writes there; the publisher (user
+`dq-runner`) only needs read access, which the 0755 mode gives it. The release
+job keeps the five newest candidates.
+
 The upgrade-test baseline is pinned separately in `upgrade-baseline.json` and
 kept at `/opt/dq/state/upgrade-baselines/<version_code>.apk`, outside the
 publisher's two-version retention directory. See `SIGNING_AND_RECOVERY.md` for

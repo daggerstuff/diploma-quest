@@ -117,8 +117,30 @@ jobs:
           (temp/'release-manifest.json').write_text(json.dumps(manifest,indent=2)+chr(10))
           print('Production certificate verified: '+expected)
           PY
+      # The publisher runs on this same host and validates this candidate with the same
+      # checks it applies to an uploaded artifact (latest trusted run, exact-commit emulator
+      # pass, manifest commit/run/sha256/certificate, public bytes), so a refused artifact
+      # upload cannot stop a verified release from being published.
+      - name: Stage the signed candidate for the publisher
+        if: steps.keys.outputs.ready == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          root=/var/lib/diploma-quest/release-candidates
+          candidate="$root/$GITHUB_SHA/$GITHUB_RUN_ID"
+          install -d -m 0755 "$(dirname "$candidate")"
+          staged="$(mktemp -d "$(dirname "$candidate")/.staged.XXXXXX")"
+          install -m 0644 "$RUNNER_TEMP/diploma-quest-release.apk" "$staged/diploma-quest-release.apk"
+          install -m 0644 "$RUNNER_TEMP/release-manifest.json" "$staged/release-manifest.json"
+          rm -rf "$candidate"
+          mv "$staged" "$candidate"
+          # Keep the five newest candidates; older ones are published or superseded.
+          find "$(dirname "$candidate")" -mindepth 1 -maxdepth 1 -type d ! -name '.staged.*' -printf '%T@ %p\n' |
+            sort -rn | tail -n +6 | cut -d' ' -f2- | xargs -r rm -rf
+          echo "Staged signed candidate: $candidate"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: steps.keys.outputs.ready == 'true'
+        continue-on-error: true
         with:
           name: diploma-quest-production-signed
           path: |
