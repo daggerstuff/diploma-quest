@@ -25,6 +25,7 @@ export function renderIntro(app, esc, introPage) {
         <button class="btn primary" data-intro-next>${last?'Finish walkthrough':'Next step'}</button>
       </div>
       <button class="intro-link" data-intro-skip>${last?'Explore the Quest Board':'Skip walkthrough'}</button>
+      <button type="button" class="intro-link" data-action="logout">Sign out</button>
     </div>
   </section>`;
   app.append(guide);

@@ -76,7 +76,7 @@ async function refresh(keepDraft=false){
     model=await api('bootstrap');
     saveOfflineUser(model.authenticated?model.user:null);
     notifications.setUser(model.user?.id||null);
-    if(firstBootstrap&&model.user?.role==='player'&&!model.onboardingComplete)pickAvatar=true;
+    if(firstBootstrap)resetPickerFromProfile();
     firstBootstrap=false;
     // Bootstrap already carries the inbox, so the bell paints with the first frame and
     // the stream only has to keep it current afterwards.
@@ -122,13 +122,13 @@ const PAGE_SCENES={
 function top(){
  const p=model.player;
  return `<div class="dq-topbar">
-    <div class="dq-player">${p?`<span class="dq-avatar" aria-label="Your hero portrait">${avatarSvg(p.avatar)}</span><span>${esc(p.name)}</span>`:'<span>Awaiting an adventurer</span>'}</div>
+    <div class="dq-player">${p?`<span class="dq-avatar" role="img" aria-label="Your hero portrait">${avatarSvg(p.avatar)}</span><span class="dq-player-text"><span class="dq-player-name">${esc(p.name)}</span><span class="dq-player-sub">Lv ${p.level} · ${esc(p.rank)}</span></span>`:'<span class="dq-player-text"><span class="dq-player-name">Awaiting an adventurer</span></span>'}</div>
     <span class="dq-level">✦ ${p?`Level ${p.level} · ${esc(p.rank)}`:'The Next Chapter'} ✦</span>
     <div class="dq-hud-actions">
-      <span class="tag" title="Study coins redeem in the Reward Vault">${icon('coin')} ${p?.studyCoins??0} study</span>
-      <span class="tag" title="Arcade coins are play money">${icon('sparkle')} ${p?.arcadeCoins??0} arcade</span>
+      <span class="tag" role="img" title="Study coins redeem in the Reward Vault" aria-label="${p?.studyCoins??0} study coins">${icon('coin')}<span class="tag-value">${p?.studyCoins??0}<span class="tag-word"> study</span></span></span>
+      <span class="tag" role="img" title="Arcade coins are play money" aria-label="${p?.arcadeCoins??0} arcade coins">${icon('sparkle')}<span class="tag-value">${p?.arcadeCoins??0}<span class="tag-word"> arcade</span></span></span>
       <button class="dq-hud-bell" type="button" data-notifications-toggle aria-label="Quest notes" aria-expanded="false" title="Quest notes">${icon('bell')}<span class="dq-note-badge" data-note-badge hidden></span></button>
-      <button class="dq-hud-settings" type="button" data-nav="profile" aria-label="Profile and settings" title="Profile and settings">${icon('master')}</button>
+      <button class="dq-hud-settings" type="button" data-nav="profile" aria-label="Profile and settings" title="Profile and settings"${screen==='profile'?' aria-current="page"':''}>${icon('master')}</button>
     </div>
   </div>`;
 }
@@ -177,13 +177,14 @@ function sceneHeader(){
  </section>`;
 }
 function shell(content){
- const tabs=[['dashboard','Command Center'],['quests','Quest Board'],['arcade','Arcade'],['map','Chapter Map'],['shop','Reward Vault'],['import','Records & Evidence'],['profile','Profile & Settings'],['master','Game Master'],['users','Registered Users']];
+ // Third column is the short label for the phone tab bar, where the full names do not fit.
+ const tabs=[['dashboard','Command Center','Home'],['quests','Quest Board','Quests'],['arcade','Arcade','Arcade'],['map','Chapter Map','Worlds'],['shop','Reward Vault','Vault'],['import','Records & Evidence','Records'],['profile','Profile & Settings','Profile'],['master','Game Master','Master'],['users','Registered Users','Users']];
  const allowed=t=>t[0]==='arcade'?model.user?.role==='player':model.user?.role==='master'||!['master','users'].includes(t[0]);
  app.innerHTML=`<div class="shell dq-adventure">
    <aside class="sidebar">
      <div class="dq-brand-crest">${icon('scroll')}<span class="dq-brand-title">DIPLOMA<br>QUEST</span><small>THE NEXT CHAPTER</small></div>
      <div class="navs" role="navigation" aria-label="Adventure navigation">
-       ${tabs.filter(allowed).map(t=>`<button type="button" class="nav ${screen===t[0]?'active':''}" data-nav="${t[0]}" ${screen===t[0]?'aria-current="page"':''}>${icon(icons[t[0]])}${t[1]}</button>`).join('')}
+       ${tabs.filter(allowed).map(([id,label,short])=>`<button type="button" class="nav ${screen===id?'active':''}" data-nav="${id}" title="${label}" ${screen===id?'aria-current="page"':''}>${icon(icons[id])}<span class="nav-label"><span class="nav-wide">${label}</span><span class="nav-compact">${short}</span></span></button>`).join('')}
      </div>
      <div class="dq-side-banner" aria-hidden="true">${icon('scroll')}<span>✦</span></div>
      <div class="spacer"></div>
@@ -232,7 +233,8 @@ function profileScreen(){
  // The wallpaper generator is a public external page, so it stays reachable before the
  // adventurer registers - the Game Master sets a lock screen up from the web app too.
  if(!p)return `<div class="dq-profile-settings"><section class="panel"><h2>Character not ready</h2><p>The adventurer has not joined yet.</p></section><section class="panel dq-lockscreen-panel"><h2>Lock Screen Wallpaper</h2><p>Take your streak to your phone: the wallpaper keeps today's countdown and Ellie's encouragement in sight.</p>
-   <a href="https://lock.pixelthis.app/" target="_blank" rel="noopener" class="dq-lockscreen-link" title="Generate your personalized 1080×1920 mobile countdown lock screen">✦ Lock Screen Wallpaper ↗</a></section></div>`;
+   <a href="https://lock.pixelthis.app/" target="_blank" rel="noopener" class="dq-lockscreen-link" title="Generate your personalized 1080×1920 mobile countdown lock screen">✦ Lock Screen Wallpaper ↗</a></section>
+  ${sessionPanel()}</div>`;
  const avatars=[['🦊','Fox'],['🐉','Dragon'],['🐈','Cat'],['🦄','Unicorn'],['🦉','Owl'],['🐼','Panda'],['🐺','Wolf'],['🦋','Butterfly'],['🐘','Ellie']];
  return `<div class="dq-profile-settings">
    <section class="panel dq-profile-hero">
@@ -264,7 +266,12 @@ function profileScreen(){
    <section class="panel dq-lockscreen-panel"><h2>Lock Screen Wallpaper</h2><p>Take your streak to your phone: the wallpaper keeps today's countdown and Ellie's encouragement in sight.</p>
    <a href="https://lock.pixelthis.app/" target="_blank" rel="noopener" class="dq-lockscreen-link" title="Generate your personalized 1080×1920 mobile countdown lock screen">✦ Lock Screen Wallpaper ↗</a></section>
    <section class="panel"><h2>Privacy & Learning</h2><p>Academic records are manually reviewed in this companion app. USCI remains the authority for official course credits.</p><button class="btn" data-nav="import">Review evidence</button></section>
+  ${sessionPanel()}
  </div>`;
+}
+// Phones hide the sidebar footer, so the account actions live on the profile screen.
+function sessionPanel(){
+ return `<section class="panel dq-session-panel"><h2>Session</h2><p class="muted small">Signed in as ${esc(model.user?.username||'this device')}. Progress and rewards stay on this server, not on the device.</p><button type="button" class="btn" data-action="logout">Sign out</button></section>`;
 }
 function quests(){
   const p=model.player;
@@ -462,6 +469,10 @@ async function loadUsers(){try{usersCache=await api('admin/users')}catch(e){user
 function usersScreen(){if(model.user?.role!=='master')return '<div class="notice">Game Master only.</div>';if(!usersCache){loadUsers();return '<div class="boot">Loading users...</div>'}if(usersCache.error)return `<div class="notice">${esc(usersCache.error)}</div><button class="btn" data-refresh-users>Retry</button>`;const u=usersCache.users||[];return `<div class="grid"><section class="panel span12"><div class="row between"><h2>Registered users</h2><span class="pill good">${usersCache.count} account${usersCache.count===1?'':'s'} · ${usersCache.activeSessions} active session${usersCache.activeSessions===1?'':'s'}</span></div><p class="muted small">Master-only view. Password hashes and session tokens are never shown.</p><div class="tablewrap"><table><thead><tr><th>Username</th><th>Role</th><th>Player</th><th>Registered</th></tr></thead><tbody>${u.map(x=>`<tr><td><b>${esc(x.username)}</b></td><td><span class="pill ${x.role==='master'?'good':''}">${x.role==='master'?'Game Master':'Player'}</span></td><td>${x.role==='player'?esc(x.playerName||'—')+' '+avatarSvg(x.avatar):'—'}</td><td>${esc(String(x.registeredAt).slice(0,10))}</td></tr>`).join('')||'<tr><td colspan="4">No registered users yet</td></tr>'}</tbody></table></div><button class="btn small" data-refresh-users>Refresh</button></section></div>`}
 
 const AVATAR_CHOICES=['🦊','🐉','🐈','🦄','🦉','🐼','🐺','🦋','🐘'];
+function resetPickerFromProfile(){
+  pickAvatar=model.user?.role==='player'&&!model.onboardingComplete;
+  pickedAvatar=AVATAR_CHOICES.includes(model.player?.avatar)?model.player.avatar:AVATAR_CHOICES[0];
+}
 function renderAvatarPicker(){
   const names={'🦊':'Fox','🐉':'Dragon','🐈':'Cat','🦄':'Unicorn','🦉':'Owl','🐼':'Panda','🐺':'Wolf','🦋':'Butterfly','🐘':'Ellie'};
   app.innerHTML=`<main class="onboard avatar-stage">
@@ -471,7 +482,7 @@ function renderAvatarPicker(){
       <div class="avatar-stage-intro"><div class="avatar-stage-ellie" role="img" aria-label="Ellie the elephant, your quest guide"></div><div><h1>Choose your hero</h1><p>Hey, Tay! Choose the character you want to explore with. Ellie can be your avatar too.</p></div></div>
       <div class="picker-row" role="group" aria-label="Choose your avatar">${AVATAR_CHOICES.map(a=>`<button type="button" class="avatar-choice ${pickedAvatar===a?'selected':''}" aria-label="${names[a]} avatar" aria-pressed="${pickedAvatar===a}" data-pick-avatar="${a}">${avatarSvg(a)}<span>${names[a]}</span></button>`).join('')}</div>
       <p class="muted small">You can change your character later with the Game Master.</p>
-      <div class="onboard-actions"><span></span><button class="btn primary" data-avatar-confirm>Continue with ${names[pickedAvatar]} →</button></div>
+      <div class="onboard-actions"><button type="button" class="btn" data-action="logout">Sign out</button><button class="btn primary" data-avatar-confirm>Continue with ${names[pickedAvatar]} →</button></div>
     </section>
   </main>`;
 }
@@ -720,7 +731,7 @@ if(b.dataset.pickAvatar!==undefined){pickedAvatar=b.dataset.pickAvatar;render();
 if(b.dataset.avatarConfirm!==undefined){try{await api('profile',{name:model.player?.name||'Player',avatar:pickedAvatar});pickAvatar=false;model=await api('bootstrap');introPage=0;render()}catch(ex){notify(ex.message)}return}
 if(b.dataset.refreshUsers!==undefined){usersCache=null;loadUsers();return}if(b.dataset.accountStatus!==undefined){try{const result=await api('admin/status');const container=document.querySelector('#account-status');container.textContent=result.playerRegistered?'Registered: '+result.player.name+' ('+result.player.username+'). Intro: '+(result.player.onboardingComplete?'completed':'not completed')+'. Study activities: '+result.player.activityCount+'.':'No player account has been registered yet.'}catch(ex){notify(ex.message)}return}if(b.dataset.nav)return nav(b.dataset.nav);if(b.dataset.arcadeMode){arcadeMode=b.dataset.arcadeMode;render();return}if(b.dataset.hrSpin!==undefined)return hrSpin();if(b.dataset.hrBet!==undefined){hrBet=Number(b.dataset.hrBet);render();return}if(b.dataset.hrLines!==undefined){hrLines=Number(b.dataset.hrLines);render();return}if(b.dataset.spin!==undefined)return arcadeSpin();if(b.dataset.dig!==undefined)return arcadeDig(Number(b.dataset.dig));if(b.dataset.gamble)return arcadeGamble(b.dataset.gamble==='risk');if(b.dataset.buy)return arcadeBuy(b.dataset.buy);if(b.dataset.arcadeSound!==undefined){arcadeSound=!arcadeSound;try{localStorage.setItem('dq_arcade_sound',arcadeSound?'on':'off')}catch{};render();return}if(b.dataset.focusStart!==undefined)return startFocus();if(b.dataset.focusFinish!==undefined)return completeFocus();if(b.dataset.dailyClaim!==undefined)return action('daily/claim',{},r=>popup('Daily quest complete!',`<p>+${r.xp} XP</p>`,'star'));if(b.dataset.focusPreset!==undefined){focusPreset=b.dataset.focusPreset;render();return}if(b.dataset.world!==undefined){worldIndex=Number(b.dataset.world);selectedCourse=null;location.hash=worldIndex===-1?'':'world'+worldIndex;return render()}if(b.dataset.course){selectedCourse=b.dataset.course;return render()}if(b.dataset.module){const [course_id,index]=b.dataset.module.split(':');if(!confirm('Record independent practice for this module? Reviews unlock seven days after the last practice.'))return;return action('practice',{course_id,index:Number(index)},r=>popup(r.review?'Review complete!':'Module practiced!',`<p>+${r.xp} XP · +${r.coins} coins</p>`,r.review?'star':'scroll'))}
 if(b.dataset.reward){if(confirm('Redeem this reward? The Game Master will mark it delivered later.'))return action('redeem',{id:b.dataset.reward})}if(b.dataset.milestone){if(confirm('Award this verified milestone from the funded reserve?'))return action('milestone',{id:b.dataset.milestone})}if(b.dataset.fulfill)return action('fulfill',{id:b.dataset.fulfill});if(b.dataset.review){const [id,decision]=b.dataset.review.split(':');if(!confirm(decision==='accept'?'Confirm you personally inspected the original USCI portal evidence and it shows completed?':'Reject this record?'))return;return action('evidence/review',{id,decision})}if(b.dataset.reviewSchedule){const [id,decision]=b.dataset.reviewSchedule.split(':');if(!confirm(decision==='verify'?'Confirm verifying this USCI course schedule snapshot?':'Flag this USCI schedule snapshot?'))return;return action('import/schedule/review',{id,decision})}
-if(b.dataset.action==='focus'){const preset=FOCUS_PRESETS[focusPreset]||FOCUS_PRESETS.classic;if(confirm(`Confirm a completed ${preset.minutes}-minute study session?`))return action('focus',{preset:focusPreset},r=>popup('Quest complete!',`<p>+${r.xp} XP · +${r.coins} coins earned.</p>`,'quests'))}if(b.dataset.action==='weekly')return action('weekly',{},r=>popup('Mystery vault opened!',`<p>${esc(r.prize)} · +${r.xp} XP</p>`,'star'));if(b.dataset.action==='fund'){if(confirm('Record this week’s $25 budget allocation?'))return action('fund',{})}if(b.dataset.action==='invite'){try{const r=await api('invite',{});document.querySelector('#invite-result').innerHTML=`<div class="notice"><div class="tiny">Share this single-use code privately (expires in 72 hours):</div><p class="code">${esc(r.invite)}</p><button class="btn small" data-copy="${esc(r.invite)}">Copy invitation</button></div>`}catch(e){notify(e.message)}}if(b.dataset.copy){navigator.clipboard?.writeText(b.dataset.copy).then(()=>notify('Copied')).catch(()=>notify('Copy manually'))}if(b.dataset.action==='logout'){await action('logout',{});screen='dashboard';model=await api('bootstrap');render()}});
+if(b.dataset.action==='focus'){const preset=FOCUS_PRESETS[focusPreset]||FOCUS_PRESETS.classic;if(confirm(`Confirm a completed ${preset.minutes}-minute study session?`))return action('focus',{preset:focusPreset},r=>popup('Quest complete!',`<p>+${r.xp} XP · +${r.coins} coins earned.</p>`,'quests'))}if(b.dataset.action==='weekly')return action('weekly',{},r=>popup('Mystery vault opened!',`<p>${esc(r.prize)} · +${r.xp} XP</p>`,'star'));if(b.dataset.action==='fund'){if(confirm('Record this week’s $25 budget allocation?'))return action('fund',{})}if(b.dataset.action==='invite'){try{const r=await api('invite',{});document.querySelector('#invite-result').innerHTML=`<div class="notice"><div class="tiny">Share this single-use code privately (expires in 72 hours):</div><p class="code">${esc(r.invite)}</p><button class="btn small" data-copy="${esc(r.invite)}">Copy invitation</button></div>`}catch(e){notify(e.message)}}if(b.dataset.copy){navigator.clipboard?.writeText(b.dataset.copy).then(()=>notify('Copied')).catch(()=>notify('Copy manually'))}if(b.dataset.action==='logout'){authMode='login';await action('logout',{});screen='dashboard';model=await api('bootstrap');render()}});
 let treasureHold;
 function birthdayWishPanel(){
   const gift=model.claims?.find(c=>c.reward_id==='birthday-wish-2026');if(!gift)return '';
@@ -745,7 +756,7 @@ overlay.addEventListener('click',async e=>{
     try{await api('birthday/present',{});await refresh();revealTreasure()}catch(error){button.disabled=false;notify(error.message)}
   }
 });
-app.addEventListener('submit',async e=>{const f=e.target.closest('form[data-form]');if(!f)return;e.preventDefault();const type=f.dataset.form,v=Object.fromEntries(new FormData(f).entries());if(['setup','login','register'].includes(type)){const button=f.querySelector('[type=submit]'),feedback=f.querySelector('.form-feedback');if(feedback)feedback.hidden=true;button.disabled=true;try{await api(type,v);await refresh();introPage=0;introReplay=false;screen='dashboard';if(model.user?.role==='player'&&!model.onboardingComplete){pickAvatar=true}render();window.scrollTo(0,0)}catch(ex){if(feedback){feedback.textContent=ex.message;feedback.hidden=false}else notify(ex.message);button.disabled=false}return}if(type==='birthday/wish')return action('birthday/wish',v,()=>notify('Your birthday wish is saved. Your Game Master can see your choice.'));if(type==='profile')return action('profile',v);if(type==='schedule')return previewSchedule(f);if(type==='csv'){try{const prev=await api('import/preview',{csv:v.csv});if(!prev.matched.length){notify('No matched course records');return}const result=document.querySelector('#csv-result');result.innerHTML=`<div class="notice">${prev.matched.length} matched courses; ${prev.unknown.length} unmatched. These are unverified claims.</div><button class="btn" id="stage-csv">Stage matched records</button>`;result.querySelector('button').onclick=()=>action('import/stage',{csv:v.csv})}catch(ex){notify(ex.message)}return}if(type==='evidence'){try{const file=f.querySelector('input[type=file]').files[0];if(!file){notify('Please attach an original record');return}if(file.size>5*1024*1024){notify('File too large (5MB maximum)');return}const data=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(',')[1]);reader.onerror=()=>reject(Error('File read failed'));reader.readAsDataURL(file)});await action('evidence',{course_id:v.course_id,status:v.status,grade:v.grade,source:'portal_screenshot',file:data})}catch(ex){notify(ex.message)}}});
+app.addEventListener('submit',async e=>{const f=e.target.closest('form[data-form]');if(!f)return;e.preventDefault();const type=f.dataset.form,v=Object.fromEntries(new FormData(f).entries());if(['setup','login','register'].includes(type)){const button=f.querySelector('[type=submit]'),feedback=f.querySelector('.form-feedback');if(feedback)feedback.hidden=true;button.disabled=true;try{await api(type,v);await refresh();introPage=0;introReplay=false;screen='dashboard';resetPickerFromProfile();render();window.scrollTo(0,0)}catch(ex){if(feedback){feedback.textContent=ex.message;feedback.hidden=false}else notify(ex.message);button.disabled=false}return}if(type==='birthday/wish')return action('birthday/wish',v,()=>notify('Your birthday wish is saved. Your Game Master can see your choice.'));if(type==='profile')return action('profile',v);if(type==='schedule')return previewSchedule(f);if(type==='csv'){try{const prev=await api('import/preview',{csv:v.csv});if(!prev.matched.length){notify('No matched course records');return}const result=document.querySelector('#csv-result');result.innerHTML=`<div class="notice">${prev.matched.length} matched courses; ${prev.unknown.length} unmatched. These are unverified claims.</div><button class="btn" id="stage-csv">Stage matched records</button>`;result.querySelector('button').onclick=()=>action('import/stage',{csv:v.csv})}catch(ex){notify(ex.message)}return}if(type==='evidence'){try{const file=f.querySelector('input[type=file]').files[0];if(!file){notify('Please attach an original record');return}if(file.size>5*1024*1024){notify('File too large (5MB maximum)');return}const data=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(',')[1]);reader.onerror=()=>reject(Error('File read failed'));reader.readAsDataURL(file)});await action('evidence',{course_id:v.course_id,status:v.status,grade:v.grade,source:'portal_screenshot',file:data})}catch(ex){notify(ex.message)}}});
 refresh().catch(e=>{app.textContent='Could not contact local server: '+e.message});
 
 
