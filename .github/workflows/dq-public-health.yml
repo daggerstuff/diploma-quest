@@ -22,64 +22,68 @@ jobs:
         run: |
           set -euo pipefail
           set -x
-          body="$(mktemp)"
-          trap 'rm -f "$body"' EXIT
+          # Nothing here writes to /tmp: on this runner it is a RAM-backed tmpfs shared with the
+          # emulator job, and a full one fails the gate on a write instead of on production.
+          scratch="$(mktemp -d "${RUNNER_TEMP:?RUNNER_TEMP is not set}/dq-health.XXXXXX")"
+          trap 'rm -rf "$scratch"' EXIT
+          body="$scratch/bootstrap.json"
           code="$(curl --silent --show-error --fail-with-body --max-time 20 --output "$body" --write-out '%{http_code}' https://quest.pixelthis.app/api/bootstrap)"
           test "$code" = "200"
-          curl --silent --show-error --fail --max-time 20 --output /tmp/dq-intro.js https://quest.pixelthis.app/intro.js
-          grep -q 'renderIntro' /tmp/dq-intro.js
-          curl --silent --show-error --fail --max-time 20 --output /tmp/dq-scene.svg https://quest.pixelthis.app/art/adventure-study.svg
-          grep -q '<svg' /tmp/dq-scene.svg
-          curl --silent --show-error --fail --max-time 20 --output /tmp/dq-treasure.svg https://quest.pixelthis.app/art/reward-vault.svg
-          grep -q '<svg' /tmp/dq-treasure.svg
-          curl --silent --show-error --fail --max-time 20 --output /tmp/dq-live-app.js https://quest.pixelthis.app/app.js
-          grep -q 'dq-overworld' /tmp/dq-live-app.js
-          grep -q 'Profile & Settings' /tmp/dq-live-app.js
-          curl --silent --show-error --fail --max-time 20 --output /tmp/dq-live-style.css https://quest.pixelthis.app/style.css
-          grep -q 'dq-scene-content' /tmp/dq-live-style.css
-          grep -q 'dq-vault-illustration' /tmp/dq-live-style.css
-          curl --silent --show-error --fail --max-time 20 --output /tmp/dq-frame.svg https://quest.pixelthis.app/art/rpg-frame.svg
-          grep -q '<svg' /tmp/dq-frame.svg
-          grep -q 'dq-command-primary' /tmp/dq-live-app.js
-          grep -q 'function rpgPanel(' /tmp/dq-live-app.js
-          grep -q 'dq-command-panels' /tmp/dq-live-style.css
-          grep -q 'dq-ellie-character' /tmp/dq-live-style.css
-          grep -q 'dq-depth-far' /tmp/dq-live-app.js
-          grep -q 'dq-command-arrow' /tmp/dq-live-style.css
-          grep -q 'dq-hud-settings' /tmp/dq-live-style.css
-          grep -q 'ELLIE_STATES' /tmp/dq-live-app.js
-          grep -q 'data-ellie-tip' /tmp/dq-live-app.js
-          grep -q 'dq-celebration-ellie' /tmp/dq-live-app.js
-          grep -q 'dq-ellie-sparkle' /tmp/dq-live-style.css
-          grep -q 'dq-ellie-portrait' /tmp/dq-live-style.css
-          grep -q 'data-ellie-state' /tmp/dq-intro.js
+          curl --silent --show-error --fail --max-time 20 --output "$scratch/dq-intro.js" https://quest.pixelthis.app/intro.js
+          grep -q 'renderIntro' "$scratch/dq-intro.js"
+          curl --silent --show-error --fail --max-time 20 --output "$scratch/dq-scene.svg" https://quest.pixelthis.app/art/adventure-study.svg
+          grep -q '<svg' "$scratch/dq-scene.svg"
+          curl --silent --show-error --fail --max-time 20 --output "$scratch/dq-treasure.svg" https://quest.pixelthis.app/art/reward-vault.svg
+          grep -q '<svg' "$scratch/dq-treasure.svg"
+          curl --silent --show-error --fail --max-time 20 --output "$scratch/dq-live-app.js" https://quest.pixelthis.app/app.js
+          grep -q 'dq-overworld' "$scratch/dq-live-app.js"
+          grep -q 'Profile & Settings' "$scratch/dq-live-app.js"
+          curl --silent --show-error --fail --max-time 20 --output "$scratch/dq-live-style.css" https://quest.pixelthis.app/style.css
+          grep -q 'dq-scene-content' "$scratch/dq-live-style.css"
+          grep -q 'dq-vault-illustration' "$scratch/dq-live-style.css"
+          curl --silent --show-error --fail --max-time 20 --output "$scratch/dq-frame.svg" https://quest.pixelthis.app/art/rpg-frame.svg
+          grep -q '<svg' "$scratch/dq-frame.svg"
+          grep -q 'dq-command-primary' "$scratch/dq-live-app.js"
+          grep -q 'function rpgPanel(' "$scratch/dq-live-app.js"
+          grep -q 'dq-command-panels' "$scratch/dq-live-style.css"
+          grep -q 'dq-ellie-character' "$scratch/dq-live-style.css"
+          grep -q 'dq-depth-far' "$scratch/dq-live-app.js"
+          grep -q 'dq-command-arrow' "$scratch/dq-live-style.css"
+          grep -q 'dq-hud-settings' "$scratch/dq-live-style.css"
+          grep -q 'ELLIE_STATES' "$scratch/dq-live-app.js"
+          grep -q 'data-ellie-tip' "$scratch/dq-live-app.js"
+          grep -q 'dq-celebration-ellie' "$scratch/dq-live-app.js"
+          grep -q 'dq-ellie-sparkle' "$scratch/dq-live-style.css"
+          grep -q 'dq-ellie-portrait' "$scratch/dq-live-style.css"
+          grep -q 'data-ellie-state' "$scratch/dq-intro.js"
           echo 'VERIFY: canonical Ellie WebP'
-          curl --silent --show-error --fail --max-time 20 --output /tmp/dq-ellie-master.webp https://quest.pixelthis.app/art/ellie-master.webp
-          test "$(file -b /tmp/dq-ellie-master.webp | cut -d' ' -f1)" = "RIFF"
-          grep -q 'ellie-welcome.webp' /tmp/dq-live-style.css
-          if grep -Eq 'ellie-(welcome|guide|thinking|celebrate|encourage)\.svg' /tmp/dq-live-style.css; then echo '::error::stylesheet references retired ellie SVG art'; exit 1; fi
+          curl --silent --show-error --fail --max-time 20 --output "$scratch/dq-ellie-master.webp" https://quest.pixelthis.app/art/ellie-master.webp
+          test "$(file -b "$scratch/dq-ellie-master.webp" | cut -d' ' -f1)" = "RIFF"
+          grep -q 'ellie-welcome.webp' "$scratch/dq-live-style.css"
+          if grep -Eq 'ellie-(welcome|guide|thinking|celebrate|encourage)\.svg' "$scratch/dq-live-style.css"; then echo '::error::stylesheet references retired ellie SVG art'; exit 1; fi
           for state in master welcome guide thinking celebrate encourage; do
-            curl --silent --show-error --fail --max-time 20 --output "/tmp/dq-ellie-$state.webp" "https://quest.pixelthis.app/art/ellie-$state.webp"
+            curl --silent --show-error --fail --max-time 20 --output "$scratch/dq-ellie-$state.webp" "https://quest.pixelthis.app/art/ellie-$state.webp"
           done
-          python3 - <<'PYART'
+          python3 - "$scratch" <<'PYART'
           from pathlib import Path
           import struct
+          import sys
           for state in ('master','welcome','guide','thinking','celebrate','encourage'):
-              data = Path(f'/tmp/dq-ellie-{state}.webp').read_bytes()
+              data = (Path(sys.argv[1]) / f'dq-ellie-{state}.webp').read_bytes()
               assert data[:4] == b'RIFF' and data[8:12] == b'WEBP', state
               assert struct.unpack('<I', data[4:8])[0] + 8 == len(data), f'Truncated image: {state}'
           print('VERIFY: all six live Ellie images have complete containers')
           PYART
-          curl --silent --show-error --fail --max-time 20 --output /tmp/dq-birthday.js https://quest.pixelthis.app/birthday.js
-          grep -q 'createBirthdayController' /tmp/dq-birthday.js
-          grep -q 'dq-ellie-gallery' /tmp/dq-live-app.js
-          grep -q 'data-ellie-preview' /tmp/dq-live-app.js
+          curl --silent --show-error --fail --max-time 20 --output "$scratch/dq-birthday.js" https://quest.pixelthis.app/birthday.js
+          grep -q 'createBirthdayController' "$scratch/dq-birthday.js"
+          grep -q 'dq-ellie-gallery' "$scratch/dq-live-app.js"
+          grep -q 'data-ellie-preview' "$scratch/dq-live-app.js"
           echo 'VERIFY: command-center far layer'
-          curl --silent --show-error --fail --max-time 20 --output /tmp/dq-far.svg https://quest.pixelthis.app/art/command-center-far.svg
+          curl --silent --show-error --fail --max-time 20 --output "$scratch/dq-far.svg" https://quest.pixelthis.app/art/command-center-far.svg
           echo 'VERIFY: command-center near layer'
-          curl --silent --show-error --fail --max-time 20 --output /tmp/dq-near.svg https://quest.pixelthis.app/art/command-center-near.svg
-          grep -q '<svg' /tmp/dq-far.svg
-          grep -q '<svg' /tmp/dq-near.svg
+          curl --silent --show-error --fail --max-time 20 --output "$scratch/dq-near.svg" https://quest.pixelthis.app/art/command-center-near.svg
+          grep -q '<svg' "$scratch/dq-far.svg"
+          grep -q '<svg' "$scratch/dq-near.svg"
           # The countdown has its own hostname, so a broken lock vhost, a missing certificate or a
           # stale artifact on that name is invisible to every quest-host check above: quest still
           # serves /lock/ itself. The countdown is a live surface, so the probe reads the page, the
@@ -128,65 +132,71 @@ jobs:
           print("VERIFY: lock entry redirects to /lock/")
           ' "$lock_host" "$landing"
           echo "VERIFY: lock surface on $lock_host"
-          curl --silent --show-error --fail --max-time 20 --output /tmp/dq-lock.html "https://$lock_host/lock/"
-          grep -q 'data-days' /tmp/dq-lock.html
-          grep -q 'data-clock' /tmp/dq-lock.html
-          curl --silent --show-error --fail --max-time 20 --output /tmp/dq-countdown.json "https://$lock_host/api/countdown"
-          python3 - <<'PYJSON'
+          # Every probe below reads its body straight from the pipe: the runner's /tmp is a
+          # RAM-backed tmpfs shared with the emulator job, and a 3 KB write that failed for lack of
+          # space took this gate down with curl exit 23 while production was answering normally.
+          curl --silent --show-error --fail --max-time 20 "https://$lock_host/lock/" | python3 -c '
+          import sys
+          body = sys.stdin.read()
+          assert "data-days" in body, "lock page has no day counter"
+          assert "data-clock" in body, "lock page has no clock"
+          print("VERIFY: lock page is the live countdown surface")
+          '
+          curl --silent --show-error --fail --max-time 20 "https://$lock_host/api/countdown" | python3 -c '
           import datetime as dt
           import json
-          from pathlib import Path
-          payload = json.loads(Path('/tmp/dq-countdown.json').read_text())
+          import sys
+          payload = json.load(sys.stdin)
           # The lock page adopts a payload only when `target` parses, so a body that carries `days`
           # and no target passes a substring check while the page keeps its cached date. The clock
           # fields are derived from that target, and `generatedAt` is stamped per request, so a
           # frozen artifact or a cached body cannot carry a fresh stamp.
-          target = dt.datetime.fromisoformat(str(payload.get('target', '')))
+          target = dt.datetime.fromisoformat(str(payload.get("target", "")))
           if target.tzinfo is None:
-              raise SystemExit('countdown target carries no zone')
-          assert isinstance(payload.get('days'), int), 'countdown days is not an integer'
-          label = str(payload.get('label', ''))
-          assert payload.get('reached') is True or label.startswith('T-'), 'countdown label names no countdown'
-          generated = dt.datetime.fromisoformat(str(payload.get('generatedAt', '')))
+              raise SystemExit("countdown target carries no zone")
+          assert isinstance(payload.get("days"), int), "countdown days is not an integer"
+          label = str(payload.get("label", ""))
+          assert payload.get("reached") is True or label.startswith("T-"), "countdown label names no countdown"
+          generated = dt.datetime.fromisoformat(str(payload.get("generatedAt", "")))
           age = (dt.datetime.now(dt.timezone.utc) - generated).total_seconds()
-          assert -300 < age < 300, f'countdown payload was generated {age:.0f}s ago'
-          print(f'VERIFY: countdown payload is usable at T-{payload["days"]}D and fresh')
-          PYJSON
-          curl --silent --show-error --fail --max-time 20 --output /tmp/dq-countdown.png "https://$lock_host/api/countdown.png?w=720&h=1280"
-          python3 - <<'PYPNG'
-          import struct, zlib
-          from pathlib import Path
-          data = Path('/tmp/dq-countdown.png').read_bytes()
-          magic = b'\x89PNG\r\n\x1a\n'
-          assert data[:8] == magic, 'wallpaper is not a PNG'
+          assert -300 < age < 300, "countdown payload was generated %.0fs ago" % age
+          print("VERIFY: countdown payload is usable at T-%dD and fresh" % payload["days"])
+          '
+          curl --silent --show-error --fail --max-time 20 "https://$lock_host/api/countdown.png?w=720&h=1280" | python3 -c '
+          import struct
+          import sys
+          import zlib
+          data = sys.stdin.buffer.read()
+          magic = b"\x89PNG\r\n\x1a\n"
+          assert data[:8] == magic, "wallpaper is not a PNG"
           # The signature and the IHDR alone accept a 200 that carries only a header: a proxy or an
           # artifact can answer with a truncated body and the probe would still report a wallpaper.
           # Walking the chunks proves the image data and the terminator are actually present.
           offset, chunks = 8, []
           while offset < len(data):
-              assert offset + 8 <= len(data), 'wallpaper chunk header runs past the end'
-              length = struct.unpack('>I', data[offset:offset + 4])[0]
+              assert offset + 8 <= len(data), "wallpaper chunk header runs past the end"
+              length = struct.unpack(">I", data[offset:offset + 4])[0]
               kind = data[offset + 4:offset + 8]
-              assert offset + 12 + length <= len(data), 'wallpaper chunk %r runs past the end' % kind
+              assert offset + 12 + length <= len(data), "wallpaper chunk %r runs past the end" % kind
               signed = data[offset + 4:offset + 8 + length]
-              stored = struct.unpack('>I', data[offset + 8 + length:offset + 12 + length])[0]
-              assert zlib.crc32(signed) & 0xffffffff == stored, 'wallpaper chunk %r fails its CRC' % kind
+              stored = struct.unpack(">I", data[offset + 8 + length:offset + 12 + length])[0]
+              assert zlib.crc32(signed) & 0xffffffff == stored, "wallpaper chunk %r fails its CRC" % kind
               chunks.append((kind, signed[4:]))
               offset += 12 + length
-              if kind == b'IEND':
+              if kind == b"IEND":
                   break
-          assert chunks and chunks[0][0] == b'IHDR', 'wallpaper has no leading IHDR'
-          assert b'IDAT' in [kind for kind, _ in chunks], 'wallpaper carries no image data'
-          assert chunks[-1][0] == b'IEND' and offset == len(data), 'wallpaper is truncated after its last chunk'
-          width, height, depth, colour = struct.unpack('>IIBB', chunks[0][1][:10])
+          assert chunks and chunks[0][0] == b"IHDR", "wallpaper has no leading IHDR"
+          assert b"IDAT" in [kind for kind, _ in chunks], "wallpaper carries no image data"
+          assert chunks[-1][0] == b"IEND" and offset == len(data), "wallpaper is truncated after its last chunk"
+          width, height, depth, colour = struct.unpack(">IIBB", chunks[0][1][:10])
           # The endpoint clamps `w`/`h` and renders 1080x1920 by default, so the request asks for a
           # size no client asks for: a proxy or an artifact serving the archived default card answers
           # 200 with a complete PNG that the signature check alone accepted.
-          assert (width, height) == (720, 1280), 'wallpaper is %dx%d, expected 720x1280' % (width, height)
-          assert (depth, colour) == (8, 2), 'wallpaper is not 8-bit RGB'
+          assert (width, height) == (720, 1280), "wallpaper is %dx%d, expected 720x1280" % (width, height)
+          assert (depth, colour) == (8, 2), "wallpaper is not 8-bit RGB"
           stride = width * 3
-          raw = zlib.decompress(b''.join(body for kind, body in chunks if kind == b'IDAT'))
-          assert len(raw) == (stride + 1) * height, 'wallpaper pixel data is %d bytes, expected %d' % (len(raw), (stride + 1) * height)
+          raw = zlib.decompress(b"".join(body for kind, body in chunks if kind == b"IDAT"))
+          assert len(raw) == (stride + 1) * height, "wallpaper pixel data is %d bytes, expected %d" % (len(raw), (stride + 1) * height)
           # Every row stores differences behind a filter byte, so a solid image under Sub, Up,
           # Average or Paeth encodes as zeros. The rows are unfiltered before the colours are
           # compared, otherwise a flat wallpaper reads as two colours and passes.
@@ -213,13 +223,13 @@ jobs:
                       distances = (abs(estimate - left), abs(estimate - previous[i]), abs(estimate - corner))
                       line[i] = (line[i] + (left, previous[i], corner)[distances.index(min(distances))]) & 255
               else:
-                  assert filter_type == 0, 'wallpaper row %d uses unknown filter %d' % (row, filter_type)
+                  assert filter_type == 0, "wallpaper row %d uses unknown filter %d" % (row, filter_type)
               pixels[row * stride:(row + 1) * stride] = line
               previous = line
           colours = {bytes(pixels[i:i + 3]) for i in range(0, len(pixels), 3)}
-          assert len(colours) > 1, 'wallpaper pixels decode to a single colour'
-          print('VERIFY: lock entry, page, payload and wallpaper all answered')
-          PYPNG
+          assert len(colours) > 1, "wallpaper pixels decode to a single colour"
+          print("VERIFY: lock entry, page, payload and wallpaper all answered")
+          '
           python3 - "$body" <<'PY'
           import json,sys
           data=json.load(open(sys.argv[1]))
