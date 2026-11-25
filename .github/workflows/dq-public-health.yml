@@ -154,31 +154,36 @@ jobs:
           PYJSON
           curl --silent --show-error --fail --max-time 20 --output /tmp/dq-countdown.png "https://$lock_host/api/countdown.png?w=720&h=1280"
           python3 - <<'PYPNG'
-          import struct
+          import struct, zlib
           from pathlib import Path
           data = Path('/tmp/dq-countdown.png').read_bytes()
           magic = b'\x89PNG\r\n\x1a\n'
           assert data[:8] == magic, 'wallpaper is not a PNG'
-          # The signature and the IHDR alone accept a 200 that carries only a header: a proxy or an
-          # artifact can answer with a truncated body and the probe would still report a wallpaper.
-          # Walking the chunks proves the image data and the terminator are actually present.
-          offset, kinds = 8, []
+          # A signature and an IHDR are not a wallpaper: a proxy or an artifact can answer 200 with
+          # a header, a truncated body, or a corrupt deflate stream. Walking the chunks proves the
+          # framing and inflating the image data proves the pixels.
+          offset, chunks = 8, []
           while offset < len(data):
               assert offset + 8 <= len(data), 'wallpaper chunk header runs past the end'
               length = struct.unpack('>I', data[offset:offset + 4])[0]
               kind = data[offset + 4:offset + 8]
               offset += 12 + length
               assert offset <= len(data), 'wallpaper chunk %r runs past the end' % kind
-              kinds.append(kind)
+              chunks.append((kind, data[offset - length - 4:offset - 4]))
               if kind == b'IEND':
                   break
-          assert kinds and kinds[0] == b'IHDR', 'wallpaper has no leading IHDR'
-          assert b'IDAT' in kinds, 'wallpaper carries no image data'
-          assert kinds[-1] == b'IEND' and offset == len(data), 'wallpaper is truncated after its last chunk'
-          width, height = struct.unpack('>II', data[16:24])
+          assert chunks and chunks[0][0] == b'IHDR', 'wallpaper has no leading IHDR'
+          assert chunks[-1][0] == b'IEND' and offset == len(data), 'wallpaper is truncated after its last chunk'
+          width, height, depth, colour = struct.unpack('>IIBB', chunks[0][1][:10])
+          assert (depth, colour) == (8, 2), f'wallpaper is {depth}-bit colour type {colour}, expected 8-bit RGB'
+          raw = zlib.decompress(b''.join(payload for kind, payload in chunks if kind == b'IDAT'))
+          stride = 1 + width * 3
+          assert len(raw) == stride * height, f'wallpaper pixel data is {len(raw)} bytes, expected {stride * height}'
+          assert all(raw[row * stride] <= 4 for row in range(height)), 'wallpaper has an invalid row filter'
+          # The card is drawn over the background, so a decoded frame cannot be one flat value.
+          assert len(set(raw[1:stride])) > 1, 'wallpaper pixels decode to a flat image'
           # The endpoint clamps `w`/`h` and renders 1080x1920 by default, so the request asks for a
-          # size no client asks for: a proxy or an artifact serving the archived default card answers
-          # 200 with a complete PNG that the signature check alone accepted.
+          # size no client asks for: an archived default card answers 200 with a valid PNG.
           assert (width, height) == (720, 1280), f'wallpaper is {width}x{height}, expected 720x1280'
           print('VERIFY: lock entry, page, payload and wallpaper all answered')
           PYPNG
