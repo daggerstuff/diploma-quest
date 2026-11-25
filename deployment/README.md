@@ -56,11 +56,17 @@ into a downloaded image.
 - `Caddyfile` adds a second site block on `{$DQ_LOCK_DOMAIN:lock.pixelthis.app}` that redirects
   the bare host to `/lock/` and proxies everything else to `api:3000`. Point the host's DNS at the
   same VM as `DQ_DOMAIN`; Caddy issues its certificate over HTTP-01 with no extra configuration.
-- First deploy of this block, cut over the old artifact: `lock.pixelthis.app` used to be a
-  hand-deployed Cloudflare Pages page that is not in this repo. Delete that Pages project (or at
-  least its custom domain) and set the DNS record to the VM with the Cloudflare proxy **off**
-  (DNS only). A proxied record keeps serving the stale page from the edge and blocks Caddy's
-  HTTP-01 challenge, which is how the frozen "save a PNG" page stayed live in the first place.
+- First deploy of this block, cut over the old artifact. `lock.pixelthis.app` used to be served by
+  the Cloudflare Worker `quest-to-the-cap` (the wallpaper-export page that is not in this repo),
+  attached as a **Worker custom domain**. That attachment is what makes the hostname's DNS record
+  read-only in the Cloudflare API (`AAAA 100::`, `meta.read_only: true`), so the record cannot be
+  repointed while it exists. Remove the custom domain first — Workers → `quest-to-the-cap` →
+  Settings → Domains & Routes → remove `lock.pixelthis.app`, or
+  `DELETE /client/v4/accounts/<account>/workers/domains/<domain-id>` — then create the A record
+  `lock` → the VM's address with the Cloudflare proxy **off** (DNS only). A proxied record keeps
+  serving the stale page from the edge and blocks Caddy's HTTP-01 challenge, which is how the
+  frozen "save a PNG" page stayed live in the first place. The Worker script itself can stay; once
+  the custom domain is gone it is unreachable.
 - `compose.yaml` passes `DQ_LOCK_DOMAIN` to Caddy and the countdown policy to the api:
   `DQ_COUNTDOWN_TITLE`, `DQ_COUNTDOWN_TARGET` (a zone-less value is wall-clock time) and
   `DQ_COUNTDOWN_TIME_ZONE`. Changing the target needs only an api restart, never a client release.
