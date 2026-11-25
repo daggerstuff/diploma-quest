@@ -101,11 +101,14 @@ class CasinoJourneyTest {
         )
         var spins = 10
         var coins = 20
-        var rolls = 0
+        // Rolls and digs are written under the dispatcher monitor and read from the test thread,
+        // which never takes that monitor, so they are counted atomically: a stale read would
+        // report a wheel that turned as one that was never touched.
+        val rolls = AtomicInteger()
         // Counted at the request, not at the reply: a drag that never sends one cannot have spun,
         // whatever the response thread is doing.
         val spinRequests = AtomicInteger()
-        var digs = 0
+        val digs = AtomicInteger()
         var hp = 4
         var raid = false
         val failBirthday =
@@ -139,7 +142,7 @@ class CasinoJourneyTest {
                     if (raid) {
                         put(
                             "raid",
-                            JSONObject().put("digs", digs).put(
+                            JSONObject().put("digs", digs.get()).put(
                                 "holes",
                                 JSONArray().apply {
                                     repeat(4) { put(JSONObject().put("dug", it in dug).put("loot", if (it in dug) 9 else 0)) }
@@ -169,27 +172,27 @@ class CasinoJourneyTest {
 
                             "/api/casino/spin" -> {
                                 spinRequests.incrementAndGet()
-                                rolls++
+                                val roll = rolls.incrementAndGet()
                                 spins--
                                 val symbol =
-                                    when (rolls) {
+                                    when (roll) {
                                         1 -> "bag"
                                         2 -> "attack"
                                         else -> "raid"
                                     }
-                                if (rolls == 1) coins += 6
-                                if (rolls == 2) hp = 2
-                                if (rolls == 3) raid = true
+                                if (roll == 1) coins += 6
+                                if (roll == 2) hp = 2
+                                if (roll == 3) raid = true
                                 JSONObject()
                                     .put("reels", JSONArray(List(3) { symbol }))
-                                    .put("jackpot", rolls == 1)
+                                    .put("jackpot", roll == 1)
                                     .put(
                                         "result",
                                         JSONObject()
-                                            .put("label", "Authoritative turn $rolls")
-                                            .put("coins", if (rolls == 1) 6 else 0)
+                                            .put("label", "Authoritative turn $roll")
+                                            .put("coins", if (roll == 1) 6 else 0)
                                             .apply {
-                                                if (rolls == 2) {
+                                                if (roll == 2) {
                                                     put("attack", JSONObject().put("damage", 2).put("destroyed", false))
                                                         .put("counter", JSONObject().put("blocked", true).put("label", "Shield blocked the rival"))
                                                 }
@@ -201,14 +204,14 @@ class CasinoJourneyTest {
                                 val hole = JSONObject(request.body.readUtf8()).getInt("hole")
                                 println("FIXTURE dig hole=" + hole)
                                 if (!dug.add(hole)) dispatchErrors.add("Cannot dig the same hole twice: $hole")
-                                digs++
-                                println("FIXTURE dig ok hole=" + hole + " digs=" + digs)
+                                val dig = digs.incrementAndGet()
+                                println("FIXTURE dig ok hole=" + hole + " digs=" + dig)
                                 coins += 2
-                                if (digs == 3) raid = false
+                                if (dig == 3) raid = false
                                 JSONObject()
                                     .put("hole", hole)
                                     .put("loot", 2)
-                                    .put("done", digs == 3)
+                                    .put("done", dig == 3)
                                     .put("casino", casino())
                             }
 
@@ -288,11 +291,13 @@ class CasinoJourneyTest {
             try {
                 waitText("Authoritative turn $turn")
             } catch (failure: Throwable) {
-                val tree = runCatching { ui.onRoot(useUnmergedTree = true).printToString() }.getOrDefault("no tree")
+                // waitText printed the whole tree before rethrowing, so a second capture here would
+                // duplicate it at best and show a later frame at worst. The counters are the part
+                // the tree cannot tell: whether the fixture ever handled the spin at all.
                 throw AssertionError(
-                    "SPIN_DEBUG turn=$turn rolls=$rolls digs=$digs requests=" +
-                        runCatching { server.requestCount }.getOrDefault(-1) +
-                        " tree=" + tree.take(2000),
+                    "SPIN_DEBUG turn=$turn rolls=${rolls.get()} digs=${digs.get()} " +
+                        "spins=${spinRequests.get()} requests=" +
+                        runCatching { server.requestCount }.getOrDefault(-1),
                     failure
                 )
             }
@@ -309,7 +314,7 @@ class CasinoJourneyTest {
                     .use { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
                 bitmap.recycle()
             }
-            assertEquals(turn, rolls)
+            assertEquals(turn, rolls.get())
             if (!calm) assertTrue("Rolling has a visible minimum duration", android.os.SystemClock.elapsedRealtime() - began >= 1600)
         }
         var primaryFailure: Throwable? = null
@@ -404,7 +409,7 @@ class CasinoJourneyTest {
                     requestsBefore,
                     spinRequests.get()
                 )
-                assertEquals("A drag that starts on the reels must not roll", 0, rolls)
+                assertEquals("A drag that starts on the reels must not roll", 0, rolls.get())
                 // FortuneDeck treats an upward drag as a lever pull, so that direction has to stay
                 // inert on the deck as well. The page is put back at its end first, so an upward
                 // swipe has nowhere to scroll and a scroll would show up as a changed offset.
@@ -420,7 +425,7 @@ class CasinoJourneyTest {
                     spinRequests.get()
                 )
                 assertEquals("An upward drag must leave the page at its end", atEnd, offset())
-                assertEquals("An upward drag on the reels must not roll", 0, rolls)
+                assertEquals("An upward drag on the reels must not roll", 0, rolls.get())
             } else {
                 waitText("THE FORTUNE MACHINE")
             }
@@ -447,13 +452,13 @@ class CasinoJourneyTest {
                     }
                 } catch (failure: Throwable) {
                     val tree = runCatching { ui.onRoot(useUnmergedTree = true).printToString() }.getOrDefault("no tree")
-                    throw AssertionError("DIG_STATE hole=$hole waitingFor=$spot digs=$digs tree=$tree", failure)
+                    throw AssertionError("DIG_STATE hole=$hole waitingFor=$spot digs=${digs.get()} tree=$tree", failure)
                 }
                 ui.onNodeWithContentDescription(spot).assertIsEnabled().performClick()
                 try {
-                    ui.waitUntil(10_000) { digs == hole + 1 }
+                    ui.waitUntil(10_000) { digs.get() == hole + 1 }
                 } catch (failure: Throwable) {
-                    println("DIG_TIMEOUT hole=" + hole + " digs=" + digs)
+                    println("DIG_TIMEOUT hole=" + hole + " digs=" + digs.get())
                     runCatching { println(ui.onRoot(useUnmergedTree = true).printToString()) }
                     throw failure
                 }
@@ -490,8 +495,8 @@ class CasinoJourneyTest {
             ui.onNodeWithText("Back to quests").performClick()
             ui.onNode(SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsActions.ScrollToIndex)).performScrollToNode(hasText("QUEST BOARD"))
             waitText("QUEST BOARD")
-            assertEquals(3, rolls)
-            assertEquals(3, digs)
+            assertEquals(3, rolls.get())
+            assertEquals(3, digs.get())
             failBirthday.set(true)
             activity.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
             activity.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
