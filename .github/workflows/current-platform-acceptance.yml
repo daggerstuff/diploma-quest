@@ -40,6 +40,10 @@ jobs:
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6
         with:
           gradle-version: '9.9.1'
+          # The runner keeps GRADLE_USER_HOME on disk between jobs, and these keys
+          # change with the build files, so saved entries were never reused: 92 of
+          # them reached 8.6 GB of the repository's 10 GB cache allowance. Restore only.
+          cache-read-only: true
 
       - name: Resolve and install the stable compile-target system image
         shell: bash
@@ -192,6 +196,9 @@ jobs:
 
       - name: Upload instrumentation reports
         if: always()
+        # The acceptance verdict comes from the suite check above; this artifact is
+        # for diagnosis. A full artifact allowance must not fail a green acceptance.
+        continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: android-current-platform-reports
