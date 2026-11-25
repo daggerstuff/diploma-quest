@@ -376,6 +376,10 @@ def _patched(monkeypatch, tmp_path, fail_restart=False, fail_wait=False):
             # answer as the canonical remote would.
             if "rev-parse" in command:
                 return 0, "f" * 40 + "\n", ""
+            if "ls-tree" in command:
+                # The capability read lists the served tree; this commit carries the
+                # countdown, so the lock routes belong to the gate.
+                return 0, "server/countdown.mjs\n", ""
             return 0, "", ""
         if "reset" in command and "--hard" in command:
             deployed["sha"] = command[-1]

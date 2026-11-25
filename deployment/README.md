@@ -89,16 +89,20 @@ resolve back to the VM's own external address and refuses the release otherwise.
 is missing, or still proxied by Cloudflare, passes every loopback check while no client reaches
 the host.
 
-Verify by hand the same way, with the pin on the first request:
+Verify by hand the same way, leaving the root request unpinned so it exercises the public DNS path
+and pinning the rest to loopback:
 
 ```bash
+curl -s -o /dev/null -D - https://lock.pixelthis.app/   # unpinned: the redirect real clients get
 curl -sL -o /dev/null -D - --resolve lock.pixelthis.app:443:127.0.0.1 https://lock.pixelthis.app/lock/
 curl -s --resolve lock.pixelthis.app:443:127.0.0.1 https://lock.pixelthis.app/api/countdown
 curl -s --resolve lock.pixelthis.app:443:127.0.0.1 https://lock.pixelthis.app/api/countdown.png | head -c 8 | xxd
 getent ahostsv4 lock.pixelthis.app   # must answer the VM's address, not a Cloudflare edge IP
 ```
 
-Expect `200` and `text/html`, then `target`/`days`/`label`, then the PNG signature. The route
+Expect a `3xx` with `location: /lock/` from that first, unpinned root request - a `200` there means a
+Cloudflare edge record is still serving something else - then `200` and `text/html`, then
+`target`/`days`/`label`, then the PNG signature. The route
 answers `GET`, and `curl -I` sends `HEAD`, which falls through to the 404 handler. Without the
 pin these commands test the DNS record as well, and a proxied record answers from Cloudflare's
 edge with the stale Worker page instead of this VM.

@@ -244,6 +244,24 @@ def check_identifiers(objects, project_object, app, tests, widget):
     for label, path in ENTITLEMENTS.items():
         if not path.exists():
             fail("%s entitlements %s is missing" % (label, path.relative_to(ROOT)))
+    # The plist a configuration selects is the one the built bundle carries, so the group is
+    # validated there as well: a generator that points the widget at another file would
+    # otherwise leave the committed plist green while the bundle never expands the group.
+    for label in ("app", "widget"):
+        for configuration, values in target_settings[label].items():
+            path = values.get("INFOPLIST_FILE")
+            if not path:
+                fail("%s %s has no INFOPLIST_FILE, so DQAppGroup never reaches the bundle" % (label, configuration))
+                continue
+            selected = ROOT / path
+            if not selected.exists():
+                fail("%s %s INFOPLIST_FILE points at missing %s" % (label, configuration, path))
+                continue
+            with selected.open("rb") as handle:
+                selected_info = plistlib.load(handle)
+            if selected_info.get("DQAppGroup") != "$(DQ_APP_GROUP)":
+                fail("%s %s INFOPLIST_FILE %s must expand $(DQ_APP_GROUP) into DQAppGroup"
+                     % (label, configuration, path))
     # A team-owned group only reaches the runtime if the build setting is expanded into the
     # bundle, because ServerOrigin reads it from Info.plist rather than from a literal.
     for label, path in INFO_PLISTS.items():

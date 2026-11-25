@@ -38,6 +38,24 @@ test('an impossible date or clock value is rejected instead of normalized', () =
   assert.equal(new Date(targetInstant('2028-02-29T09:00:00', NY)).toISOString(),'2028-02-29T14:00:00.000Z');
 });
 
+test('an RFC 2822 target with a numeric offset is an instant, not a typo', () => {
+  // A calendar invite and a mail client both write the date this way, and the offset already
+  // names the instant, so the zone-less wall-clock reading would be wrong by that offset.
+  assert.equal(new Date(targetInstant('Sat, 15 May 2027 09:00:00 -0400', NY)).toISOString(),'2027-05-15T13:00:00.000Z');
+  assert.equal(targetInstant('Sat, 15 May 2027 09:00:00 -0400', NY), targetInstant('2027-05-15T13:00:00Z', NY));
+  assert.equal(new Date(targetInstant('15 May 2027 09:00 +0100', NY)).toISOString(),'2027-05-15T08:00:00.000Z');
+});
+
+test('the looser form still has to name a real date with an offset', () => {
+  // Date.parse normalizes `30 Feb 2027` into March 2nd, so the form is read strictly: an
+  // impossible day is a typo the operator has to fix, not a countdown moved two days out.
+  for (const bad of ['Sat, 30 Feb 2027 09:00:00 -0400','Sat, 15 May 2027 25:00:00 -0400']) {
+    assert.throws(() => targetInstant(bad, NY), /not a date/, bad);
+  }
+  // Without an offset there is no instant to read, and guessing one is what the ISO path refuses.
+  assert.throws(() => targetInstant('Sat, 15 May 2027 09:00:00', NY), /not a date/);
+});
+
 test('a trailing 24:00 names the end of its day and any other hour of 24 is refused', () => {
   // ISO 8601 allows 24:00 as the end of the named day, so a target written that way is the
   // following midnight rather than a typo: both spellings must land on the same instant.

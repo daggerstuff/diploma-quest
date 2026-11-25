@@ -41,35 +41,57 @@ def _probe(monkeypatch, reply, start=1000.0):
 
 
 def test_countdown_routes_follow_the_served_commit(monkeypatch):
-    paths_for = runpy.run_path(str(OPS))["public_paths_for"]
-    served = {"value": "countdown"}
-    probed = []
+    surface = runpy.run_path(str(OPS))["public_surface"]
+    served = {"listing": "server/countdown.mjs\n"}
+    read = []
 
-    def capability(args, timeout=180):
-        probed.append(args)
-        return (0, "", "") if served["value"] == "countdown" else (1, "", "missing")
+    def tree(args, timeout=180):
+        read.append(args)
+        return (0, served["listing"], "")
 
-    monkeypatch.setitem(paths_for.__globals__, "trusted_git", capability)
+    monkeypatch.setitem(surface.__globals__, "trusted_git", tree)
 
-    capable = paths_for("a" * 40)
-    served["value"] = "older"
-    legacy = paths_for("a" * 40)
+    hosts, capable = surface("a" * 40)
+    served["listing"] = "server/countdown-art.mjs\nserver/tests/countdown.test.mjs\n"
+    older_hosts, legacy = surface("a" * 40)
 
-    assert probed[0] == ["cat-file", "-e", "a" * 40 + ":server/countdown.mjs"]
+    # The capability is a fact about the served tree, read once for the host list and the route
+    # list together - `cat-file -e` answered the same status for a missing path and an unreadable
+    # repository, so a broken checkout silently dropped routes instead of stopping the deploy.
+    assert read[0] == ["ls-tree", "-r", "--name-only", "a" * 40, "--", "server/countdown.mjs"]
     assert not [entry for entry in legacy if entry[0] == "lock"]
+    assert hosts == {"quest": "quest.pixelthis.app", "lock": "lock.pixelthis.app"}
+    assert older_hosts == {"quest": "quest.pixelthis.app"}
     assert ("lock", "/api/countdown.png", ("image/png",), None) in capable
     assert ("lock", "/", ("text/html",), "/lock/") in capable
     assert {"quest", "lock"} == {entry[0] for entry in capable}
+    # A route whose host was never resolved would be probed against a name the gate cannot pin.
+    assert {entry[0] for entry in capable} == set(hosts)
 
 
 def test_baseline_routes_stay_mandatory_without_the_capability(monkeypatch):
-    paths_for = runpy.run_path(str(OPS))["public_paths_for"]
-    monkeypatch.setitem(paths_for.__globals__, "trusted_git",
-                        lambda args, timeout=180: (1, "", "missing"))
+    surface = runpy.run_path(str(OPS))["public_surface"]
+    monkeypatch.setitem(surface.__globals__, "trusted_git", lambda args, timeout=180: (0, "", ""))
 
-    routes = {entry[1] for entry in paths_for("a" * 40)}
+    hosts, routes = surface("a" * 40)
 
-    assert {"/api/bootstrap", "/", "/apk/diploma-quest-latest.apk"} <= routes
+    assert hosts == {"quest": "quest.pixelthis.app"}
+    assert {"/api/bootstrap", "/", "/apk/diploma-quest-latest.apk"} <= {entry[1] for entry in routes}
+
+
+def test_an_unreadable_repository_stops_the_deploy(monkeypatch, capsys):
+    # A timeout or a missing object is not "this release predates the countdown": answering
+    # that way skipped the lock routes on a release that serves them, and the gate then passed
+    # a deploy whose public surface it had never looked at.
+    surface = runpy.run_path(str(OPS))["public_surface"]
+    monkeypatch.setitem(surface.__globals__, "trusted_git",
+                        lambda args, timeout=180: (124, "", "timeout after 60s"))
+
+    with pytest.raises(SystemExit) as exc:
+        surface("a" * 40)
+
+    assert exc.value.code == 7
+    assert "timeout after 60s" in capsys.readouterr().out
 
 
 def test_lock_root_probe_requires_the_redirect_landing(monkeypatch):
@@ -134,20 +156,20 @@ def _hosts(monkeypatch, tmp_path, env_body, capability=True):
     module = runpy.run_path(str(OPS))
     env = tmp_path / "deployment.env"
     env.write_text(env_body)
-    shared = module["public_hosts"].__globals__
+    shared = module["public_surface"].__globals__
     monkeypatch.setitem(shared, "ENV_FILE", str(env))
     monkeypatch.setitem(shared, "trusted_git",
-                        lambda args, timeout=180: (0, "", "") if capability else (1, "", "missing"))
-    return module["public_hosts"]("a" * 40)
+                        lambda args, timeout=180: (0, "server/countdown.mjs\n" if capability else "", ""))
+    return module["public_surface"]("a" * 40)
 
 def test_lock_host_follows_the_configured_domain(monkeypatch, tmp_path):
-    hosts = _hosts(monkeypatch, tmp_path,
-                   "DQ_DOMAIN=quest.pixelthis.app\nDQ_LOCK_DOMAIN=countdown.example.com\n")
+    hosts, _ = _hosts(monkeypatch, tmp_path,
+                      "DQ_DOMAIN=quest.pixelthis.app\nDQ_LOCK_DOMAIN=countdown.example.com\n")
 
     assert hosts == {"quest": "quest.pixelthis.app", "lock": "countdown.example.com"}
 
 def test_lock_host_defaults_when_the_file_does_not_name_one(monkeypatch, tmp_path):
-    hosts = _hosts(monkeypatch, tmp_path, "DQ_DOMAIN=quest.pixelthis.app\n")
+    hosts, _ = _hosts(monkeypatch, tmp_path, "DQ_DOMAIN=quest.pixelthis.app\n")
 
     assert hosts["lock"] == "lock.pixelthis.app"
 
@@ -158,10 +180,11 @@ def test_lock_host_is_refused_when_it_is_not_a_hostname(monkeypatch, tmp_path):
     assert exc.value.code == 7
 
 def test_lock_host_is_absent_for_a_release_without_the_countdown(monkeypatch, tmp_path):
-    hosts = _hosts(monkeypatch, tmp_path, "DQ_LOCK_DOMAIN=countdown.example.com\n",
-                   capability=False)
+    hosts, routes = _hosts(monkeypatch, tmp_path, "DQ_LOCK_DOMAIN=countdown.example.com\n",
+                           capability=False)
 
     assert hosts == {"quest": "quest.pixelthis.app"}
+    assert not [entry for entry in routes if entry[0] == "lock"]
 
 
 def _env(monkeypatch, tmp_path, env_body):
@@ -267,7 +290,7 @@ def test_the_route_gate_records_the_dns_evidence(monkeypatch, tmp_path):
     env.write_text("")
     checked = []
     monkeypatch.setitem(shared, "ENV_FILE", str(env))
-    monkeypatch.setitem(shared, "trusted_git", lambda args, timeout=180: (1, "", "missing"))
+    monkeypatch.setitem(shared, "trusted_git", lambda args, timeout=180: (0, "", ""))
     monkeypatch.setitem(shared, "public_probe",
                         lambda host, path, types, redirect, deadline: (True, "",
                                                                        {"url": "https://" + host + path}))

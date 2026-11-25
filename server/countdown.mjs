@@ -9,6 +9,29 @@ export const COUNTDOWN_DEFAULTS = Object.freeze({
 
 const DAY_MS = 86400000;
 const HAS_ZONE = /(?:Z|[+-]\d{2}:?\d{2})$/i;
+const MONTH_NAMES = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+// An RFC 2822 date spells the weekday and the month, so the ISO reader never matches it. Its
+// numeric offset still names one instant exactly, and the form is the one an operator pastes
+// from a mail client or a calendar invite. It is read strictly here rather than handed to
+// `Date.parse`, which turns `30 Feb 2027` into March 2nd - the normalization the ISO path
+// refuses - so a typo would silently become a countdown nobody configured.
+const RFC_2822 = /^(?:[a-z]{3},\s*)?(\d{1,2})\s+([a-z]{3})\s+(\d{4})\s+(\d{2}):(\d{2})(?::(\d{2}))?\s+([+-])(\d{2})(\d{2})$/i;
+
+function rfc2822Instant(value) {
+  const match = RFC_2822.exec(value);
+  if (!match) return null;
+  const month = MONTH_NAMES.indexOf(match[2].toLowerCase()) + 1;
+  if (!month) return null;
+  const parts = [Number(match[3]), month, Number(match[1]), Number(match[4]), Number(match[5]),
+    Number(match[6] ?? '00')];
+  const back = new Date(Date.UTC(parts[0], parts[1] - 1, parts[2], parts[3], parts[4], parts[5]));
+  const calendar = back.getUTCFullYear() === parts[0] && back.getUTCMonth() === parts[1] - 1
+    && back.getUTCDate() === parts[2] && back.getUTCHours() === parts[3]
+    && back.getUTCMinutes() === parts[4] && back.getUTCSeconds() === parts[5];
+  if (!calendar) return null;
+  const offset = (Number(match[8]) * 60 + Number(match[9])) * (match[7] === '-' ? -1 : 1);
+  return back.getTime() - offset * 60000;
+}
 
 function zoneOffsetMs(utcMs, timeZone) {
   const parts = Object.fromEntries(new Intl.DateTimeFormat('en-US', {
@@ -55,7 +78,12 @@ export function targetInstant(text, timeZone = COUNTDOWN_TIME_ZONE) {
   const value = String(text ?? '').trim();
   if (!value) throw new Error('Countdown target is empty');
   const parts = calendarParts(value);
-  if (!parts) throw new Error(`Countdown target is not a date: ${value}`);
+  if (!parts) {
+    // A shape the ISO reader does not know is still a date when it carries a numeric offset.
+    const instant = rfc2822Instant(value);
+    if (instant !== null) return instant;
+    throw new Error(`Countdown target is not a date: ${value}`);
+  }
   if (HAS_ZONE.test(value)) {
     const parsed = Date.parse(value);
     if (!Number.isFinite(parsed)) throw new Error(`Countdown target is not a date: ${value}`);

@@ -23,6 +23,7 @@ import sys
 import tempfile
 import time
 from pathlib import Path
+from typing import NoReturn
 
 APP_DIR = "/opt/dq/app/repo"
 GIT_SSH = ("ssh -i /opt/dq/secrets/dq-deploy.key -o IdentitiesOnly=yes "
@@ -112,7 +113,7 @@ class SnapshotFailed(Exception):
     """
 
 
-def die(code, msg, **extra):
+def die(code, msg, **extra) -> NoReturn:
     print(json.dumps({"ok": False, "error": msg, **extra}))
     sys.exit(code)
 
@@ -845,17 +846,20 @@ def countdown_routes_available(sha):
     helper's version and never from an HTTP 404: a release that serves the routes but
     answers one of them wrongly must still fail its gate, and a release that predates
     the feature must not fail on routes it never had.
+
+    The tree is listed rather than asked about with `cat-file -e`, which answers the same
+    non-zero status for a path the commit does not carry and for a repository it cannot
+    read at all. That reading turned a timeout or a missing object into "this release
+    predates the countdown": the lock routes left the gate and a deploy whose public
+    surface was never probed reported success.
     """
-    rc, _, _ = trusted_git(["cat-file", "-e", sha + ":" + LOCK_CAPABILITY_PATH],
-                           timeout=60)
-    return rc == 0
+    rc, stdout, stderr = trusted_git(["ls-tree", "-r", "--name-only", sha, "--",
+                                      LOCK_CAPABILITY_PATH], timeout=60)
+    if rc != 0:
+        die(7, "cannot read the target commit's tree", sha=sha,
+            stderr=(stderr or stdout or "")[-300:])
+    return LOCK_CAPABILITY_PATH in (stdout or "").splitlines()
 
-
-def public_paths_for(sha):
-    """The routes this deploy has to serve: baseline always, countdown when present."""
-    if sha and countdown_routes_available(sha):
-        return PUBLIC_PATHS + LOCK_PATHS
-    return PUBLIC_PATHS
 
 def env_text(raw):
     """One environment-file value with compose's quoting and comment rules.
@@ -896,20 +900,28 @@ def env_value(key):
         pass
     return None
 
-def public_hosts(sha):
-    """The hostnames this deploy is probed on.
+
+def public_surface(sha):
+    """The hosts and routes this deploy is probed on, from one capability read.
+
+    Both lists follow the same fact - whether the served commit carries the lock surface -
+    so it is read once. Read twice, a rollback between the two reads could hand the route
+    list a lock path whose hostname was never resolved, and the probe would pin
+    `--resolve` at a name this gate never validated.
 
     The lock vhost answers on its configured name only, so probing the compiled default
     would fail a deployment that correctly serves a custom DQ_LOCK_DOMAIN. A value that
-    is not a hostname is refused here rather than turned into a bogus --resolve pin.
+    is not a hostname is refused here rather than turned into a bogus pin.
     """
     hosts = {"quest": PUBLIC_HOSTS["quest"]}
+    paths = PUBLIC_PATHS
     if sha and countdown_routes_available(sha):
         candidate = (env_value("DQ_LOCK_DOMAIN") or DEFAULT_LOCK_HOST).strip().lower()
         if not HOSTNAME_RE.match(candidate):
             die(7, "DQ_LOCK_DOMAIN is not a hostname", value=candidate[:120])
         hosts["lock"] = candidate
-    return hosts
+        paths = PUBLIC_PATHS + LOCK_PATHS
+    return hosts, paths
 
 
 def vm_public_address():
@@ -973,11 +985,13 @@ def verify_public_routes(sha):
     """
     deadline = time.time() + 90
     routes = {}
-    hosts = public_hosts(sha)
-    for host, path, expected_types, redirect_to in public_paths_for(sha):
+    hosts, paths = public_surface(sha)
+    for host, path, expected_types, redirect_to in paths:
         hostname = hosts.get(host)
         if not hostname:
-            continue
+            # public_surface pairs the two lists, so this can only mean a route was added
+            # to one of them alone. Probing it unpinned, or skipping it, would gate nothing.
+            die(7, "a selected route has no hostname", host=host, path=path)
         ok, detail, evidence = public_probe(hostname, path, expected_types, redirect_to,
                                             deadline)
         if not ok:
