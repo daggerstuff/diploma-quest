@@ -51,7 +51,7 @@ jobs:
       - name: Verify toolchain
         run: |
           "$GITHUB_WORKSPACE/.swift-toolchain/usr/bin/swiftc" --version
-      - name: Parse-check Swift sources and type-check the model layer
+      - name: Parse-check Swift sources and type-check the Foundation-only layer
         run: PATH="$GITHUB_WORKSPACE/.swift-toolchain/usr/bin:$PATH" ios/qa/swift_check.sh
 
   ktlint:

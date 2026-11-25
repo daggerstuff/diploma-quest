@@ -2,9 +2,11 @@ import {validateSchedule} from './public/usci-schedule.js';
 import {checkScheduleIntegrity,computeProgressSummary,normalizePortalSummary,gradeToGpa} from './public/usci-verify.js';
 import http from 'node:http';
 import {birthdayStatus} from './birthday.mjs';
+import {pipeline} from 'node:stream/promises';
 import {pdfVerdict} from './pdf-guard.mjs';
 import {spinRound,HR_BET_OPTIONS,HR_LINES} from './high-roller.mjs';
 import {publishedRelease} from './app-release.mjs';
+import {publishedIosRelease,altStoreSource,publicOrigin} from './ios-release.mjs';
 import {notificationCopy,notificationView} from './notifications.mjs';
 import {countdownPayload} from './countdown.mjs';
 import {renderCountdownWallpaper} from './countdown-art.mjs';
@@ -281,6 +283,24 @@ function throttleApi(req,user){
     throw Object.assign(err(429,'Too many requests. Retry later'),{retryAfter:retry});
   }
   if(apiBuckets.size>5000)for(const [k,v] of apiBuckets)if(t-v.start>=60000)apiBuckets.delete(k);
+}
+// The release metadata paths hash the whole archive to prove it still matches its manifest, which
+// costs far more than a normal request and blocks the event loop while it runs. They keep a small
+// budget of their own on top of the shared anonymous one: a phone reads the source once per
+// refresh, so a refusal here only ever reaches a loop.
+const releaseChecks=new Map();
+const RELEASE_RATE_PER_MIN=Number(process.env.DQ_RELEASE_RATE_PER_MIN||12);
+const RELEASE_PATHS=new Set(['/api/ios-release','/altstore.json','/ipa/diploma-quest-latest.ipa']);
+function throttleRelease(req,pathname){
+  if(!RELEASE_PATHS.has(pathname))return;
+  const ip=clientIp(req),t=Date.now(),entry=releaseChecks.get(ip);
+  const bucket=entry&&t-entry.start<60000?entry:{start:t,count:0};
+  bucket.count++;releaseChecks.set(ip,bucket);
+  if(bucket.count>RELEASE_RATE_PER_MIN){
+    const retry=Math.max(1,Math.ceil((bucket.start+60000-t)/1000));
+    throw Object.assign(err(429,'Too many release checks. Retry later'),{retryAfter:retry});
+  }
+  if(releaseChecks.size>5000)for(const [k,v] of releaseChecks)if(t-v.start>=60000)releaseChecks.delete(k);
 }
 function forbidCrossSite(req){const origin=req.headers.origin;if(origin){const host=req.headers.host;const expected=`${process.env.DQ_SECURE_COOKIE==='1'?'https':'http'}://${host}`;if(origin!==expected)throw err(403,'Invalid request origin')}else if(req.headers['sec-fetch-site']==='cross-site')throw err(403,'Cross-site request blocked')}
 function ledger(pid,kind,coins,amount_cents,detail){run('INSERT INTO ledger VALUES(?,?,?,?,?,?,?)',uid(),pid,kind,coins,amount_cents,detail,now())}
@@ -706,6 +726,9 @@ const WEB_VERSION_NAME='0.3.10',WEB_VERSION_CODE=13;
 // The APK manifest is optional metadata on its own bind mount: a missing, malformed or
 // unreadable release.json must never take bootstrap (the container health probe) down.
 const APK_DIR=process.env.DQ_APK_DIR||path.join(ROOT,'public','apk');
+// The unsigned IPA is published into its own bind mount for the same reason as the APK: the
+// image is read-only, so a sideload build lands in a directory the deploy owns.
+const IPA_DIR=process.env.DQ_IPA_DIR||path.join(ROOT,'public','ipa');
 function readPublishedRelease(){try{return publishedRelease(APK_DIR)}catch{return {available:false,readError:true}}}
 function summarizeBase(user){const p=getPlayer(user);if(!p)return {user:{id:user.id,role:user.role,username:user.username},birthday:birthdayFor(user),onboardingComplete:!!one('SELECT 1 FROM onboarding WHERE user_id=?',user.id),player:null,curriculum,rewards,milestones,modules:{},moduleSummary:{practiced:0,reviewed:0,mastered:0,total:CURRICULUM_MODULES},reviewQueue:[],studyNotes:[],dailyQuest:null,notifications:notificationsSummary(user)};const a=account(p.id),modules=moduleStates(p.id);const claimed=schoolSnapshot(p.id),verified=verifiedSchoolSnapshot(p.id);return {user:{id:user.id,role:user.role,username:user.username},birthday:birthdayFor(user),onboardingComplete:!!one('SELECT 1 FROM onboarding WHERE user_id=?',user.id),player:{id:p.id,name:p.name,avatar:p.avatar,...a},schoolSnapshot:claimed,verifiedSnapshot:verified,verifiedSchoolSnapshot:verified,claimedProgress:claimed?.summary||null,verifiedProgress:verified?.summary||null,streak:streakView(p.id),curriculum,rewards,milestones,activities:all("SELECT kind,ref,xp,coins,week,created FROM activity WHERE player_id=? AND kind!='casino' ORDER BY created DESC LIMIT 300",p.id),evidence:all(`SELECT e.id,e.course_id,e.status,e.grade,e.source,e.filename,e.state,e.reviewer,e.reviewed_at,e.created,a.confidence,a.verdict,a.course_code AS audit_course_code,a.grade AS audit_grade,a.gpa AS audit_gpa,a.notes AS audit_notes,a.flags AS audit_flags FROM evidence e LEFT JOIN evidence_audits a ON a.evidence_id=e.id WHERE e.player_id=? ORDER BY e.created DESC LIMIT 100`,p.id).map(r=>({...r,audit_flags:r.audit_flags?(()=>{try{return JSON.parse(r.audit_flags)}catch{return []}})():[]})),claims:all('SELECT claims.*,birthday_wishes.wish AS birthday_wish FROM claims LEFT JOIN birthday_wishes ON birthday_wishes.claim_id=claims.id WHERE claims.player_id=? ORDER BY claims.created DESC LIMIT 100',p.id),funds:all('SELECT week,amount_cents FROM weekly_funds WHERE player_id=? ORDER BY week DESC LIMIT 52',p.id),ledger:all('SELECT kind,coins,amount_cents,detail,created FROM ledger WHERE player_id=? ORDER BY created DESC LIMIT 100',p.id),casino:casinoView(p.id),highRoller:highRollerView(p.id),dailyQuest:dailyQuestView(p.id),modules,moduleSummary:moduleSummary(modules),reviewQueue:reviewQueue(p.id,modules).slice(0,20),studyNotes:all('SELECT id,course_id,module_name,prompt,response,mode,created FROM study_notes WHERE player_id=? ORDER BY created DESC LIMIT 50',p.id),notifications:notificationsSummary(user)} }
 const STUDY_KEY=process.env.STUDY_API_KEY||process.env.CLOUDFLARE_AI_API_KEY||process.env.GEMINI_API_KEY||process.env.GOOGLE_API_KEY||'';
@@ -1357,12 +1380,16 @@ try{
 return {id,course:course.name,state:'pending',attached:!!bytes,audit}}
 function verifyEvidence(e){if(!e?.filename||!e.sha256)throw err(409,'Evidence file missing');let bytes;try{bytes=fs.readFileSync(path.join(DIR,'evidence',path.basename(e.filename)))}catch{throw err(409,'Evidence file missing')}if(hash(bytes)!==e.sha256)throw err(409,'Evidence file failed integrity check');return bytes}
 function route(req,res){return (async()=>{const url=new URL(req.url,'http://localhost');const pathname=url.pathname;
+// The release metadata routes live on both sides of the /api split, so their budget is
+// applied here, before either branch, rather than in two places.
+if(req.method==='GET')throttleRelease(req,pathname);
 if(req.method==='GET'&&pathname==='/api/bootstrap')return json(res,200,{release:{web:{versionName:WEB_VERSION_NAME,versionCode:WEB_VERSION_CODE},published:readPublishedRelease()},initialized:!!one('SELECT 1 FROM users LIMIT 1'),authenticated:!!auth(req),...(auth(req)?summarize(auth(req)):{})});
 if(pathname.startsWith('/api/')){
 const current=auth(req);
 if(req.method!=='GET'){forbidCrossSite(req);throttleAuth(req,pathname);}
 throttleApi(req,current);
 if(req.method==='GET'&&pathname==='/api/app-release'){const release=readPublishedRelease();if(release.readError)throw err(503,'Release metadata unreadable');return json(res,200,release)}
+if(req.method==='GET'&&pathname==='/api/ios-release')return json(res,200,publishedIosRelease(IPA_DIR));
 // Public on purpose: the lock surface has no account, and the countdown carries no player data.
 if(req.method==='GET'&&pathname==='/api/countdown')return json(res,200,countdownPayload());
 if(req.method==='GET'&&pathname==='/api/countdown.png')return countdownImage(req,res);
@@ -1682,6 +1709,30 @@ if((req.method==='POST'||req.method==='GET')&&pathname==='/api/companion')return
 throw err(404,'Endpoint not found')}
 if(req.method==='GET'&&pathname==='/'){const wantsWeb=new URL(req.url,'http://x').searchParams.has('web')||(req.headers.cookie||'').includes('dq_web=1');if(wantsWeb){res.setHeader('Set-Cookie','dq_web=1; Path=/; Max-Age=31536000; SameSite=Lax');const file=path.join(ROOT,'public','index.html');res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','Content-Security-Policy':CSP});return fs.createReadStream(file).pipe(res)}const file=path.join(ROOT,'public','landing.html');res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','Content-Security-Policy':CSP});return fs.createReadStream(file).pipe(res)}
 if(req.method==='GET'&&/^\/manifest\.(?:webmanifest|json)$/.test(pathname)){const file=path.join(ROOT,'public',pathname.slice(1));if(!fs.existsSync(file)||!fs.statSync(file).isFile())throw err(404,'Not found');res.writeHead(200,{'Content-Type':'application/manifest+json; charset=utf-8','X-Content-Type-Options':'nosniff','Cache-Control':'no-store','Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'none'"});return fs.createReadStream(file).pipe(res)}
+if(req.method==='GET'&&pathname==='/ios'){const file=path.join(ROOT,'public','ios.html');res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','Content-Security-Policy':CSP});return fs.createReadStream(file).pipe(res)}
+// SideStore, AltStore and TrollStore fetch this source over the public internet, so it stays
+// anonymous and reflects whatever build is currently published (or an empty source list).
+if(req.method==='GET'&&pathname==='/altstore.json'){
+  const origin=publicOrigin(req);
+  const source=altStoreSource({origin,release:publishedIosRelease(IPA_DIR)});
+  const payload=source||{name:'Diploma Quest',subtitle:'No iOS test build is published yet.',apps:[]};
+  res.writeHead(200,{'Content-Type':'application/json; charset=utf-8','X-Content-Type-Options':'nosniff','Cache-Control':'no-store','Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'none'"});
+  return res.end(JSON.stringify(payload));
+}
+if(req.method==='GET'&&pathname==='/ipa/diploma-quest-latest.ipa'){
+  const release=publishedIosRelease(IPA_DIR);
+  if(!release.available)throw err(404,'No iOS build is published yet');
+  res.writeHead(302,{'Location':release.downloadPath,'Cache-Control':'no-store'});
+  return res.end();
+}
+// Only a name this server itself generates is served, and only from the publish directory.
+if(req.method==='GET'&&pathname.startsWith('/ipa/')){
+  if(!/^\/ipa\/diploma-quest-\d{1,3}\.\d{1,3}\.\d{1,3}-[0-9a-f]{12}\.ipa$/.test(pathname))throw err(404,'Not found');
+  const file=path.join(IPA_DIR,path.basename(pathname));
+  if(path.dirname(file)!==IPA_DIR||!fs.existsSync(file)||!fs.statSync(file).isFile())throw err(404,'Not found');
+  res.writeHead(200,{'Content-Type':'application/octet-stream','Content-Length':fs.statSync(file).size,'Content-Disposition':`attachment; filename="${path.basename(file)}"`,'X-Content-Type-Options':'nosniff','Cache-Control':'no-store','Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'none'"});
+  return pipeline(fs.createReadStream(file),res).catch(()=>res.destroy());
+}
 // The lock surface is a live PWA served from this origin so the countdown and the wallpaper
 // PNG share one target date. /lock (no slash) redirects, otherwise the manifest scope breaks.
 if(req.method==='GET'&&pathname==='/lock'){
