@@ -80,6 +80,21 @@ jobs:
           curl --silent --show-error --fail --max-time 20 --output /tmp/dq-near.svg https://quest.pixelthis.app/art/command-center-near.svg
           grep -q '<svg' /tmp/dq-far.svg
           grep -q '<svg' /tmp/dq-near.svg
+          echo 'VERIFY: lock surface'
+          # The countdown has its own hostname, so a broken lock vhost, a missing certificate or a
+          # stale artifact on that name is invisible to every quest-host check above.
+          lock_host="${DQ_LOCK_DOMAIN:-lock.pixelthis.app}"
+          curl --silent --show-error --fail --max-time 20 --output /tmp/dq-lock.html "https://$lock_host/lock/"
+          grep -q 'data-days' /tmp/dq-lock.html
+          grep -q 'data-clock' /tmp/dq-lock.html
+          curl --silent --show-error --fail --max-time 20 --output /tmp/dq-countdown.json "https://$lock_host/api/countdown"
+          grep -q '"days"' /tmp/dq-countdown.json
+          curl --silent --show-error --fail --max-time 20 --output /tmp/dq-countdown.png "https://$lock_host/api/countdown.png?w=360&h=640"
+          python3 - <<'PYPNG'
+          from pathlib import Path
+          assert Path('/tmp/dq-countdown.png').read_bytes()[:8] == b'\x89PNG\r\n\x1a\n', 'wallpaper is not a PNG'
+          print('VERIFY: lock page, countdown payload and wallpaper all answered')
+          PYPNG
           python3 - "$body" <<'PY'
           import json,sys
           data=json.load(open(sys.argv[1]))
