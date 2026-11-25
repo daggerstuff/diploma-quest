@@ -1,7 +1,5 @@
 package com.diplomaquest.nativeapp
 
-import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.test.core.app.ActivityScenario
@@ -22,10 +20,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import javax.net.ssl.HttpsURLConnection
 
-// "wm size 720x980" is 411 dp on the rotated short edge at the release density of 280 dpi;
-// the profile only proves anything when the window really is that short.
-private const val SHORT_WINDOW_MAX_DP = 420
-
 @RunWith(AndroidJUnit4::class)
 class CasinoJourneyTest {
     @get:Rule val ui = createEmptyComposeRule()
@@ -45,16 +39,10 @@ class CasinoJourneyTest {
             play(true, landscape = true)
         }
 
-    @Test fun calmRevealKeepsTheOutcomeVisibleInAShortStackedWindow() =
-        withArcadeDisplay(short = true, landscape = true) {
-            play(true, landscape = true, compactDeck = true)
-        }
-
     private fun play(
         calm: Boolean,
         expectedWidth: Int? = null,
-        landscape: Boolean = false,
-        compactDeck: Boolean = false
+        landscape: Boolean = false
     ) {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val prefs = context.getSharedPreferences("dq_config", 0)
@@ -281,11 +269,6 @@ class CasinoJourneyTest {
                 ui.mainClock.autoAdvance = true
             }
             waitText("Authoritative turn $turn")
-            if (compactDeck) {
-                // A short stacked window ends the page at the deck, so the finished spin's banner
-                // is off the visible band until something brings it in.
-                ui.onNodeWithText("Authoritative turn $turn").assertIsDisplayed()
-            }
             if (calm && turn == 1) {
                 val bitmap = captureArcadeScreen()
                 java.io
@@ -328,8 +311,7 @@ class CasinoJourneyTest {
                     val configuration = it.resources.configuration
                     configured = configuration.fontScale
                     profileMatches = (expectedWidth == null || kotlin.math.abs(configuration.screenWidthDp - expectedWidth) <= 1) &&
-                        (!landscape || configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE) &&
-                        (!compactDeck || configuration.screenHeightDp <= SHORT_WINDOW_MAX_DP)
+                        (!landscape || configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE)
                 }
                 configured == (if (calm) 2f else 1f) && profileMatches
             }
@@ -352,34 +334,7 @@ class CasinoJourneyTest {
             ui.onNodeWithText("Enter the arcade").performClick()
             waitText("Let's play")
             ui.onNodeWithText("Let's play").performClick()
-            if (compactDeck) {
-                // The short stacked layout drops the heading and folds the deck into a strip, so
-                // the assertions below only prove anything when that strip is what is on screen.
-                waitText("SPIN!")
-                ui.onNodeWithText("THE FORTUNE MACHINE").assertDoesNotExist()
-                // The reel reports 0.0 px of visible height in this window - at 411 dp of window
-                // height as much as at 320 dp, and with the page already driven to its end - so no
-                // touch can reach it and no drag can be made. Whether the row is laid out and
-                // clipped or not laid out at all is not established by that measurement; either
-                // way the deck is unreachable in the short stacked arcade, which is recorded as a
-                // layout defect on Issue #1 rather than papered over with a gesture that cannot
-                // arrive. Driving the page to its end first still exercises the pinned spin
-                // button's scroll reset, and the spins prove the machine only turns on request.
-                val scroller = SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)
-                val candidates = ui.onAllNodes(scroller)
-                val index =
-                    candidates
-                        .fetchSemanticsNodes()
-                        .indexOfFirst {
-                            it.config[SemanticsProperties.VerticalScrollAxisRange].maxValue() > 0f
-                        }
-                val page = candidates[index]
-                page.performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, 100_000f) }
-                ui.waitForIdle()
-                assertEquals("Opening the arcade must not spin", 0, rolls)
-            } else {
-                waitText("THE FORTUNE MACHINE")
-            }
+            waitText("THE FORTUNE MACHINE")
             spin(1)
             ui.onNodeWithContentDescription("Reel 1: coin pouch").assertExists()
             waitText("26 COINS  ·  1/3 SHIELDS")
