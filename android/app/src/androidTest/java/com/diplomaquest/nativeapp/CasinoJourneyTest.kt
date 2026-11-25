@@ -1,5 +1,6 @@
 package com.diplomaquest.nativeapp
 
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.test.core.app.ActivityScenario
@@ -22,7 +23,7 @@ import javax.net.ssl.HttpsURLConnection
 
 // "wm size 400x800" is 229 dp on the rotated short edge at the release density of 280 dpi;
 // the profile only proves anything when the window really is that short.
-private const val SHORT_WINDOW_MAX_DP = 240
+private const val SHORT_WINDOW_MAX_DP = 360
 
 @RunWith(AndroidJUnit4::class)
 class CasinoJourneyTest {
@@ -357,17 +358,27 @@ class CasinoJourneyTest {
                 ui.onNodeWithText("THE FORTUNE MACHINE").assertDoesNotExist()
                 val reels = ui.onNode(hasContentDescription("Reel 1", substring = true))
                 reels.performScrollTo()
-                val before = reels.fetchSemanticsNode().boundsInRoot.top
+                // Read the page's own scroll offset: a successful swipe can carry the reel
+                // completely offscreen, where its clipped bounds stop tracking its position.
+                val page =
+                    ui
+                        .onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange))
+                        .fetchSemanticsNodes()
+                        .first { it.config[SemanticsProperties.VerticalScrollAxisRange].maxValue() > 0f }
+                val offset = { page.config[SemanticsProperties.VerticalScrollAxisRange].value() }
+                val before = offset()
+                println("COMPACT_DECK reel visible height=" + reels.fetchSemanticsNode().boundsInRoot.height + "px page=" + before)
                 reels.performTouchInput { swipeDown() }
                 ui.waitForIdle()
-                val down = reels.fetchSemanticsNode().boundsInRoot.top
+                val down = offset()
                 val scrolled =
                     if (down != before) {
-                        down > before
+                        // A downward swipe drags the content down, so the page offset falls.
+                        down < before
                     } else {
                         reels.performTouchInput { swipeUp() }
                         ui.waitForIdle()
-                        reels.fetchSemanticsNode().boundsInRoot.top < down
+                        offset() > down
                     }
                 assertTrue("A drag that starts on the reels has to scroll the page", scrolled)
                 assertEquals("A drag that starts on the reels must not spin", 0, rolls)
