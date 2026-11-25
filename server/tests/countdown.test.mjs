@@ -1,11 +1,11 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
-import {mkdtempSync,rmSync} from 'node:fs';
+import {mkdtempSync,readFileSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {inflateSync} from 'node:zlib';
-import {countdownConfig,countdownStatus,targetInstant,COUNTDOWN_DEFAULTS} from '../countdown.mjs';
+import {countdownConfig,countdownPayload,countdownStatus,targetInstant,COUNTDOWN_DEFAULTS} from '../countdown.mjs';
 import {renderCountdownWallpaper} from '../countdown-art.mjs';
 
 const NY = 'America/New_York';
@@ -255,3 +255,33 @@ test('the countdown endpoints and the lock surface are served by one target', as
   assert.equal(manifest.start_url,'/lock/');
   assert.equal(manifest.scope,'/lock/');
 });
+
+// The Android widget and the iOS app decode this payload themselves, and neither can be compiled
+// on Linux, so a renamed field would only show up as a blank widget on a device. Reading the keys
+// out of both clients keeps the contract honest from the one place that can run here.
+test('every native client decodes keys the endpoint actually sends', () => {
+  const payload=countdownPayload({target:'2027-05-15T09:00:00'},new Date('2026-11-25T12:00:00Z'));
+  const sent=new Set(Object.keys(payload));
+  const swift=readFileSync(new URL('../../ios/DiplomaQuest/Models/Countdown.swift',import.meta.url),'utf8');
+  // Only the stored fields are decoded; the computed properties (`targetInstant`, `zone`) are
+  // derived locally and would otherwise be reported as keys the server never sends.
+  const decoded=/struct CountdownPayload[^{]*\{([\s\S]*?)\n\}/.exec(swift)?.[1];
+  assert.ok(decoded,'Models/Countdown.swift no longer declares CountdownPayload as a struct');
+  const clients={
+    'the Android widget':keysOf(readFileSync(new URL('../../android/app/src/main/java/com/diplomaquest/nativeapp/QuestCountdownWidget.kt',import.meta.url),'utf8'),/payload\.(?:optString|getString|optInt|optLong|optBoolean)\("(\w+)"\)/g),
+    'the iOS app':keysOf(decoded,/^\s+var (\w+)\s*:[^\n{]*$/gm)
+  };
+  for (const [client,keys] of Object.entries(clients)) {
+    assert.ok(keys.length>=3,`${client} reads ${keys.length} fields, so the parse found no contract`);
+    for (const key of keys) assert.ok(sent.has(key),`${client} decodes ${key}, which /api/countdown does not send`);
+  }
+  // A client that skips these two cannot count days in the project zone at all.
+  for (const key of ['target','timeZone']) {
+    assert.ok(clients['the Android widget'].includes(key),`the Android widget never reads ${key}`);
+    assert.ok(clients['the iOS app'].includes(key),`the iOS app never reads ${key}`);
+  }
+});
+
+function keysOf(source,pattern) {
+  return [...new Set([...source.matchAll(pattern)].map(match => match[1]))];
+}

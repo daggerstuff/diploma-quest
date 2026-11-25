@@ -12,6 +12,7 @@ theme = (java / 'ui/theme/Theme.kt').read_text()
 gradle = (root / 'app/build.gradle.kts').read_text()
 widget = (java / 'QuestCountdownWidget.kt').read_text()
 widget_provider = (root / 'app/src/main/res/xml/quest_countdown_widget_info.xml').read_text()
+widget_test = root / 'app/src/androidTest/java/com/diplomaquest/nativeapp/CountdownWidgetTest.kt'
 checks = {
     'No direct writes to private ViewModel toast setter': 'vm.toast =' not in ui,
     'CSV preview receives public notification method': 'vm.setNotice(' in ui and 'fun setNotice(' in vm,
@@ -38,6 +39,9 @@ checks = {
     'Countdown widget refreshes itself instead of the 30-minute minimum': 'android:updatePeriodMillis="0"' in widget_provider and 'setAndAllowWhileIdle' in widget,
     'Countdown widget is available on the lock screen': 'keyguard' in widget_provider and 'initialKeyguardLayout' in widget_provider,
     'Countdown widget reads the server-owned target': 'api/countdown' in widget and 'Instant.parse' in widget,
+    # A widget only exists on a launcher, so the instrumented suite is the only place it is ever
+    # laid out. Deleting that test would leave the widget gate green while nothing renders it.
+    'Countdown widget is rendered by the instrumented suite': widget_test.is_file() and 'QuestCountdownWidget.render' in widget_test.read_text(),
     'Study helper asks the server, never a client SDK': 'study/chat' in vm and 'study/quiz' in vm and 'study/notes' in vm and 'firebase' not in gradle.lower() and 'generativelanguage' not in (ui + vm).lower(),
 }
 for name, ok in checks.items():

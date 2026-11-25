@@ -58,6 +58,12 @@ for a staged copy: the manifest only states which certificate signed the APK,
 and a directory the build user can write would otherwise let a job on that
 account pair its own APK with a rewritten manifest.
 
+The emulator runner has one slot. A `master` push that starts the emulator smoke and the
+signed release holds it for about half an hour, and the checks of every open pull request queue
+behind it: `integration`, `web-check` and `ui-smoke` sitting `QUEUED` for ten or twenty minutes
+means the slot is busy, not that a workflow is broken. Let the queue drain; re-running or
+bypassing required checks does not move a job to the front.
+
 One-time host setup (repeat after moving the runners to a new host):
 
 ```bash

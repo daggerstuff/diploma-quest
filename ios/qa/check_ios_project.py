@@ -357,6 +357,24 @@ def main():
     if not dependencies or any(objects[d["target"]]["name"] != app["name"] for d in dependencies):
         fail("unit-test target does not depend on the application target")
 
+    # The extension source is only compiled when the app builds it, and it only reaches the
+    # device when the app embeds it. Without the dependency `xcodebuild build` finishes green
+    # having never compiled the widget, which is how an unbuilt widget stays "verified".
+    app_dependencies = [objects[d] for d in app.get("dependencies", [])]
+    if not any(objects[d["target"]]["name"] == widget["name"] for d in app_dependencies):
+        fail("app target does not depend on %s, so a build never compiles it" % widget["name"])
+    appex = widget["name"] + ".appex"
+    embedded = [
+        (phase, objects[objects[b]["fileRef"]].get("path", ""))
+        for phase in (objects[p] for p in app["buildPhases"])
+        if phase["isa"] == "PBXCopyFilesBuildPhase"
+        for b in phase["files"]
+    ]
+    if not any(path.endswith(appex) for _, path in embedded):
+        fail("app target does not embed %s, so the widget never ships" % appex)
+    elif any(str(phase.get("dstSubfolderSpec")) != "13" for phase, path in embedded if path.endswith(appex)):
+        fail("%s must be embedded in the PlugIns folder (dstSubfolderSpec 13)" % appex)
+
     scheme = SCHEME.read_text()
     for blueprint in re.findall(r'BlueprintIdentifier="([0-9A-F]{24})"', scheme):
         if blueprint not in objects:
@@ -380,7 +398,7 @@ def finish():
             print("FAIL " + failure)
         print("%d problem(s) in the generated iOS project" % len(failures))
         return 1
-    print("iOS project OK: references, product names, bundle identifiers, App Groups, resources, test host, scheme, icon, privacy manifest, regeneration")
+    print("iOS project OK: references, product names, bundle identifiers, App Groups, resources, test host, widget embedding, scheme, icon, privacy manifest, regeneration")
     return 0
 
 

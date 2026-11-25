@@ -154,6 +154,19 @@ jobs:
           if [ "$rc" -ne 0 ]; then exit "$rc"; fi
           exit "$vrc"
 
+      - name: Pull widget captures
+        if: always()
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/widget-captures"
+          # A widget only exists on a launcher, so the instrumented suite inflates and draws it
+          # off-screen and leaves the frame in the app's external files dir. Pulling it here is the
+          # only way to look at what the widget actually renders on a device.
+          timeout --kill-after=10 60 adb -s "${ANDROID_SERIAL}" pull \
+            /sdcard/Android/data/com.diplomaquest.nativeapp/files/widget-captures/. \
+            "$RUNNER_TEMP/widget-captures/" || true
+          ls -l "$RUNNER_TEMP/widget-captures" || true
+
       - name: Capture emulator logcat
         if: always()
         shell: bash
@@ -178,6 +191,7 @@ jobs:
             android/app/build/outputs/androidTest-results/
             ${{ runner.temp }}/emulator.log
             ${{ runner.temp }}/logcat.txt
+            ${{ runner.temp }}/widget-captures/
           if-no-files-found: ignore
           retention-days: 7
 
