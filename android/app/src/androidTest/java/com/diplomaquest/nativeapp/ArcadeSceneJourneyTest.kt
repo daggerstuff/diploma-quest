@@ -198,6 +198,9 @@ class ArcadeSceneJourneyTest {
             switch("Haptic feedback", "Off").assertExists()
             switch("Calm motion", "Off").assertExists()
             click(ui.onNodeWithText("Back to the adventure"))
+            // Scroll while the clock still advances: a scroll needs a frame even when there is
+            // nothing to move, and the frozen pending window below never delivers one.
+            val reel = scene("Reel 1: coin pouch").performScrollTo()
             fixture.holdSpin = true
             ui.mainClock.autoAdvance = false
             try {
@@ -205,11 +208,6 @@ class ArcadeSceneJourneyTest {
                 advanceUntil { fixture.spins.get() == 1 }
                 ui.onNodeWithText("SPINNING…").assertIsNotEnabled()
                 ui.onAllNodesWithContentDescription("Reel 1 rolling").assertCountEquals(0)
-                // The pending window freezes the clock, and a scroll on a node that is already
-                // on screen still asks the scrollable for a frame, which never arrives: the call
-                // hung for the whole held-response budget. Scroll only when the reel is off screen.
-                val reelNode = scene("Reel 1: coin pouch")
-                val reel = if (reelNode.isDisplayed()) reelNode else reelNode.performScrollTo()
                 val before = reel.captureToImage().asAndroidBitmap()
                 repeat(5) {
                     ui.mainClock.advanceTimeBy(100)

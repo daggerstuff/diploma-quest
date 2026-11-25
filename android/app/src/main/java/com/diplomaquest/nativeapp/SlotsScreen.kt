@@ -360,7 +360,7 @@ private val compactArtHeight = 96.dp
             // the dialog, so "Let's play" was pushed out of reach and the welcome never closed.
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("WELCOME TO ELLIE'S ARCADE", color = ArcadePalette.gold, fontWeight = FontWeight.Black, fontSize = 18.sp)
+                    Text("WELCOME TO ELLIE'S ARCADE", color = ArcadePalette.gold, style = MaterialTheme.typography.headlineSmall)
                     EllieMascot("guide", Modifier.size(90.dp), motionEnabled = !reduceMotion)
                     Text("Tay, I saved the best seat for you. Match three reels for a jackpot. Hammers break down rival camps, flags open a three-dig treasure raid, and shields protect your play wallet.")
                     Text("One raid hides a trap: digging it costs 3 arcade coins, or a spin when your arcade wallet is empty, and ends the raid. After the third dig you can bank the loot or risk it for double.")
