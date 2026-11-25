@@ -101,6 +101,9 @@ class CasinoJourneyTest {
         var spins = 10
         var coins = 20
         var rolls = 0
+        // Counted at the request, not at the reply: a drag that never sends one cannot have spun,
+        // whatever the response thread is doing.
+        val spinRequests = java.util.concurrent.atomic.AtomicInteger()
         var digs = 0
         var hp = 4
         var raid = false
@@ -164,6 +167,7 @@ class CasinoJourneyTest {
                             }
 
                             "/api/casino/spin" -> {
+                                spinRequests.incrementAndGet()
                                 rolls++
                                 spins--
                                 val symbol =
@@ -369,9 +373,11 @@ class CasinoJourneyTest {
                 ui.waitForIdle()
                 val offset = { page.fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange].value() }
                 val reels = ui.onNode(hasContentDescription("Reel 1", substring = true))
+                val requestsBefore = spinRequests.get()
                 val before = offset()
                 reels.performTouchInput { swipeDown() }
                 ui.waitForIdle()
+                Thread.sleep(400)
                 val down = offset()
                 // The page starts at its end, so a drag that reaches it can only pull the content
                 // back down; the reel's own clipped bounds would not track that.
@@ -382,13 +388,28 @@ class CasinoJourneyTest {
                         page.fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange].maxValue() + ")",
                     down < before
                 )
-                assertEquals("A drag that starts on the reels must not spin", 0, rolls)
+                assertEquals(
+                    "A drag that starts on the reels must not spin",
+                    requestsBefore,
+                    spinRequests.get()
+                )
+                assertEquals("A drag that starts on the reels must not roll", 0, rolls)
                 // FortuneDeck treats an upward drag as a lever pull, so that direction has to stay
-                // inert on the deck as well - the page is already at its end, so the roll count is
-                // the only signal here.
+                // inert on the deck as well. The page is put back at its end first, so an upward
+                // swipe has nowhere to scroll and a scroll would show up as a changed offset.
+                page.performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, 100_000f) }
+                ui.waitForIdle()
+                val atEnd = offset()
                 reels.performTouchInput { swipeUp() }
                 ui.waitForIdle()
-                assertEquals("An upward drag on the reels must not spin", 0, rolls)
+                Thread.sleep(400)
+                assertEquals(
+                    "An upward drag on the reels must not spin",
+                    requestsBefore,
+                    spinRequests.get()
+                )
+                assertEquals("An upward drag must leave the page at its end", atEnd, offset())
+                assertEquals("An upward drag on the reels must not roll", 0, rolls)
             } else {
                 waitText("THE FORTUNE MACHINE")
             }
