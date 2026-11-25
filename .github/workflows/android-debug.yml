@@ -37,9 +37,9 @@ jobs:
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6
         with:
           gradle-version: '9.9.1'
-          # This runner keeps GRADLE_USER_HOME on disk between jobs. Saving per-run
-          # cache entries filled the repository's Actions storage and blocked the
-          # signed-APK artifact upload, so only restore here.
+          # The runner keeps GRADLE_USER_HOME on disk between jobs, and these keys
+          # change with the build files, so saved entries were never reused: 92 of
+          # them reached 8.6 GB of the repository's 10 GB cache allowance. Restore only.
           cache-read-only: true
       - name: Validate source expectations
         run: python3 android/qa/check_android_sources.py
