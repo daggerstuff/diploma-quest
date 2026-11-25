@@ -380,7 +380,7 @@ class CasinoJourneyTest {
             ui.onNodeWithText("9/50 SPINS · +1 in", substring = true).assertExists()
             spin(2)
             ui.onNodeWithText("Shield blocked the rival").assertExists()
-            ui.onNodeWithText("2 / 4 strength · 10 coin camp bonus").assertExists()
+            ui.onNodeWithText("2 / 4 strength · 10 coin bonus · Wordsmith Citadel").assertExists()
             spin(3)
             ui.onNodeWithText("FINISH YOUR RAID").assertIsNotEnabled()
             repeat(3) { hole ->
