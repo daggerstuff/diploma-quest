@@ -360,11 +360,15 @@ class CasinoJourneyTest {
                 reels.performScrollTo()
                 // Read the page's own scroll offset: a successful swipe can carry the reel
                 // completely offscreen, where its clipped bounds stop tracking its position.
-                val page =
+                // Nested scrollers all expose the axis; the drag moves the innermost one that
+                // contains the reel, which traversal order lists last.
+                val scrollables =
                     ui
                         .onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange))
                         .fetchSemanticsNodes()
-                        .first { it.config[SemanticsProperties.VerticalScrollAxisRange].maxValue() > 0f }
+                        .filter { it.config[SemanticsProperties.VerticalScrollAxisRange].maxValue() > 0f }
+                val reelCenter = reels.fetchSemanticsNode().boundsInRoot.center
+                val page = scrollables.lastOrNull { it.boundsInRoot.contains(reelCenter) } ?: scrollables.first()
                 val offset = { page.config[SemanticsProperties.VerticalScrollAxisRange].value() }
                 val before = offset()
                 println("COMPACT_DECK reel visible height=" + reels.fetchSemanticsNode().boundsInRoot.height + "px page=" + before)
