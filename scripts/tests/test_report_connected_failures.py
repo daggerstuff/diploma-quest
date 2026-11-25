@@ -123,6 +123,31 @@ def test_falls_back_to_a_class_wide_logcat(tmp_path: Path) -> None:
     assert "CLASSWIDE_MARKER" in out
 
 
+def test_accepts_a_parameterized_log_whose_brackets_became_underscores(tmp_path: Path) -> None:
+    device = _device(tmp_path)
+    _report(device, "dig[0]", "AssertionError: DIG_TIMEOUT")
+    (device / f"logcat-{CLASS}-dig_0_.txt").write_text("SANITIZED_MARKER\n")
+
+    out = _run(tmp_path)
+
+    assert f"--- logcat logcat-{CLASS}-dig_0_.txt" in out
+    assert "SANITIZED_MARKER" in out
+
+
+def test_ignores_a_logcat_of_a_class_whose_name_starts_with_the_failing_one(tmp_path: Path) -> None:
+    device = _device(tmp_path)
+    _report(device, "dig", "AssertionError: DIG_TIMEOUT")
+    sibling = "com.diplomaquest.nativeapp.CasinoJourneyTestExtra"
+    (device / f"logcat-{sibling}.txt").write_text("SIBLING_CLASS_MARKER\n")
+    (device / f"logcat-{sibling}-other.txt").write_text("SIBLING_METHOD_MARKER\n")
+
+    out = _run(tmp_path)
+
+    assert "SIBLING_CLASS_MARKER" not in out
+    assert "SIBLING_METHOD_MARKER" not in out
+    assert "--- logcat" not in out
+
+
 def test_reports_no_evidence_when_the_results_tree_is_absent(tmp_path: Path) -> None:
     scripts = tmp_path / "scripts"
     scripts.mkdir(parents=True)

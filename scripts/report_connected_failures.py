@@ -10,6 +10,7 @@ emitting stream elements, so both are printed: the failure text up to its bound,
 then the tail of the logcat recorded for that case.
 """
 from pathlib import Path
+import re
 import sys
 import xml.etree.ElementTree as ET
 
@@ -34,11 +35,23 @@ def excerpt(text: str, head: int, tail_size: int) -> str:
     return f"{text[:head]}\n... ({omitted} characters omitted) ...\n{text[-tail_size:]}"
 
 
-def method_component(stem: str, simple: str) -> str | None:
-    marker = f"{simple}-"
-    if marker not in stem:
-        return None
-    return stem.split(marker, 1)[1] or None
+def log_target(stem: str) -> tuple[str, str | None]:
+    """The class and method a runner log records, named ``logcat-<class>[-<method>].txt``."""
+    parts = stem.split("-", 2)
+    return parts[1], parts[2] if len(parts) > 2 else None
+
+
+def names_method(component: str, method: str) -> bool:
+    """Whether a method component names this method, plain or with inline parameters.
+
+    A parameterized case reaches the file name as ``dig[0]`` on one runner and as ``dig_0_`` on a
+    runner that replaces brackets, and neither may be read as a method that merely starts with the
+    same letters.
+    """
+    if component == method:
+        return True
+    suffix = component[len(method) :]
+    return re.fullmatch(r"\[[^\]]*\]|_\d+(?:_\d+)*_?", suffix) is not None
 
 
 def case_logcat(report: Path, classname: str, name: str) -> list[Path]:
@@ -48,11 +61,13 @@ def case_logcat(report: Path, classname: str, name: str) -> list[Path]:
     for directory in (report.parent, report.parent.parent):
         exact: list[Path] = []
         classwide: list[Path] = []
-        for log in sorted(directory.glob(f"logcat-*{simple}*.txt")):
-            component = method_component(log.stem, simple)
+        for log in sorted(directory.glob("logcat-*.txt")):
+            owner, component = log_target(log.stem)
+            if owner.rsplit(".", 1)[-1] != simple:
+                continue
             if component is None:
                 classwide.append(log)
-            elif component == method or component.startswith(f"{method}["):
+            elif names_method(component, method):
                 exact.append(log)
         if exact or classwide:
             return exact or classwide
