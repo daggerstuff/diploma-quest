@@ -357,18 +357,26 @@ class CasinoJourneyTest {
                 ui.onNodeWithText("THE FORTUNE MACHINE").assertDoesNotExist()
                 val reels = ui.onNode(hasContentDescription("Reel 1", substring = true))
                 reels.performScrollTo()
-                val before = reels.fetchSemanticsNode().boundsInRoot.top
-                println("COMPACT_DECK reel visible height=" + reels.fetchSemanticsNode().boundsInRoot.height + "px")
+                // Read the page's own scroll offset: a successful swipe can carry the reel
+                // completely offscreen, where its clipped bounds stop tracking its position.
+                val page =
+                    ui
+                        .onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange))
+                        .fetchSemanticsNodes()
+                        .first { it.config[SemanticsProperties.VerticalScrollAxisRange].maxValue() > 0f }
+                val offset = { page.config[SemanticsProperties.VerticalScrollAxisRange].value() }
+                val before = offset()
+                println("COMPACT_DECK reel visible height=" + reels.fetchSemanticsNode().boundsInRoot.height + "px page=" + before)
                 reels.performTouchInput { swipeDown() }
                 ui.waitForIdle()
-                val down = reels.fetchSemanticsNode().boundsInRoot.top
+                val down = offset()
                 val scrolled =
                     if (down != before) {
                         down > before
                     } else {
                         reels.performTouchInput { swipeUp() }
                         ui.waitForIdle()
-                        reels.fetchSemanticsNode().boundsInRoot.top < down
+                        offset() < down
                     }
                 assertTrue("A drag that starts on the reels has to scroll the page", scrolled)
                 assertEquals("A drag that starts on the reels must not spin", 0, rolls)
