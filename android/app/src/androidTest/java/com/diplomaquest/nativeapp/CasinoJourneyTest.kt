@@ -373,11 +373,12 @@ class CasinoJourneyTest {
                 val down = offset()
                 val scrolled =
                     if (down != before) {
-                        down > before
+                        // A downward swipe drags the content down, so the page offset falls.
+                        down < before
                     } else {
                         reels.performTouchInput { swipeUp() }
                         ui.waitForIdle()
-                        offset() < down
+                        offset() > down
                     }
                 assertTrue("A drag that starts on the reels has to scroll the page", scrolled)
                 assertEquals("A drag that starts on the reels must not spin", 0, rolls)
