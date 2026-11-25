@@ -55,7 +55,7 @@ class QuestCountdownWidget : AppWidgetProvider() {
 
     override fun onDisabled(context: Context) {
         super.onDisabled(context)
-        cancelMidnight(context)
+        cancelWake(context)
     }
 
     companion object {
@@ -65,11 +65,11 @@ class QuestCountdownWidget : AppWidgetProvider() {
             val manager = AppWidgetManager.getInstance(context)
             val ids = manager.getAppWidgetIds(ComponentName(context, QuestCountdownWidget::class.java))
             if (ids.isEmpty()) {
-                cancelMidnight(context)
+                cancelWake(context)
                 return
             }
             ids.forEach { id -> manager.updateAppWidget(id, render(context)) }
-            scheduleNextMidnight(context)
+            scheduleNextWake(context)
         }
 
         private fun render(context: Context): RemoteViews {
@@ -97,16 +97,16 @@ class QuestCountdownWidget : AppWidgetProvider() {
             )
         }
 
-        /** One inexact wake per day, right after the zone's midnight, is enough for a day counter. */
-        private fun scheduleNextMidnight(context: Context) {
-            val zone = CountdownStore.snapshot(context).zone
-            val next = CountdownSchedule.nextMidnight(zone, Instant.now())
+        /** One inexact wake per day, right after the zone's midnight, plus one at the target itself. */
+        private fun scheduleNextWake(context: Context) {
+            val snapshot = CountdownStore.snapshot(context)
+            val next = CountdownSchedule.nextWake(snapshot.zone, snapshot.target, Instant.now())
             context
                 .getSystemService(AlarmManager::class.java)
                 ?.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next.toEpochMilli(), tickIntent(context))
         }
 
-        private fun cancelMidnight(context: Context) {
+        private fun cancelWake(context: Context) {
             context.getSystemService(AlarmManager::class.java)?.cancel(tickIntent(context))
         }
 
@@ -133,6 +133,15 @@ internal object CountdownSchedule {
             .plusDays(1)
             .atStartOfDay(zone)
             .toInstant()
+
+    fun nextWake(
+        zone: ZoneId,
+        target: Instant,
+        now: Instant
+    ): Instant {
+        val midnight = nextMidnight(zone, now)
+        return if (target.isAfter(now) && target.isBefore(midnight)) target else midnight
+    }
 }
 
 data class CountdownSnapshot(
