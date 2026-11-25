@@ -1,5 +1,7 @@
 package com.diplomaquest.nativeapp
 
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.test.core.app.ActivityScenario
@@ -355,11 +357,25 @@ class CasinoJourneyTest {
                 // the assertions below only prove anything when that strip is what is on screen.
                 waitText("SPIN!")
                 ui.onNodeWithText("THE FORTUNE MACHINE").assertDoesNotExist()
-                // The compact layout measures the reel row at 0.0 px in this window - at 411 dp
-                // of window height as much as at 320 dp - so there is no pixel to touch and no
-                // drag to make: the deck is not reachable here at all. That is a layout defect in
-                // the short stacked arcade, recorded on Issue #1, not something a gesture test can
-                // exercise. The spins below still prove the machine only turns on request.
+                // The reel reports 0.0 px of visible height in this window - at 411 dp of window
+                // height as much as at 320 dp, and with the page already driven to its end - so no
+                // touch can reach it and no drag can be made. Whether the row is laid out and
+                // clipped or not laid out at all is not established by that measurement; either
+                // way the deck is unreachable in the short stacked arcade, which is recorded as a
+                // layout defect on Issue #1 rather than papered over with a gesture that cannot
+                // arrive. Driving the page to its end first still exercises the pinned spin
+                // button's scroll reset, and the spins prove the machine only turns on request.
+                val scroller = SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)
+                val candidates = ui.onAllNodes(scroller)
+                val index =
+                    candidates
+                        .fetchSemanticsNodes()
+                        .indexOfFirst {
+                            it.config[SemanticsProperties.VerticalScrollAxisRange].maxValue() > 0f
+                        }
+                val page = candidates[index]
+                page.performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, 100_000f) }
+                ui.waitForIdle()
                 assertEquals("Opening the arcade must not spin", 0, rolls)
             } else {
                 waitText("THE FORTUNE MACHINE")
