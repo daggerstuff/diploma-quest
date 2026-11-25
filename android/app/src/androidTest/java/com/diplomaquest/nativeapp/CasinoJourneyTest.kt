@@ -20,6 +20,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.util.concurrent.atomic.AtomicInteger
 import javax.net.ssl.HttpsURLConnection
 
 // "wm size 720x980" is 411 dp on the rotated short edge at the release density of 280 dpi;
@@ -103,7 +104,7 @@ class CasinoJourneyTest {
         var rolls = 0
         // Counted at the request, not at the reply: a drag that never sends one cannot have spun,
         // whatever the response thread is doing.
-        val spinRequests = java.util.concurrent.atomic.AtomicInteger()
+        val spinRequests = AtomicInteger()
         var digs = 0
         var hp = 4
         var raid = false
