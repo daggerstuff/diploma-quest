@@ -74,6 +74,7 @@ cat > "$OUT/release.json" <<JSON
   "version": "$VERSION",
   "build": $BUILD,
   "commit": "$COMMIT",
+  "bundleIdentifier": "$BUNDLE",
   "sha256": "$SHA",
   "size": $SIZE,
   "publishedAt": "$(date -u +%Y-%m-%dT%H:%M:%SZ)"

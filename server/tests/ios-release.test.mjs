@@ -40,6 +40,12 @@ test('only an unsigned build whose file matches its own metadata is announced',t
   assert.equal(published.size,2048);
   assert.equal(published.downloadPath,'/ipa/diploma-quest-0.2.0-0123456789ab.ipa');
   assert.equal(published.sha256,metadata.sha256);
+  assert.equal(published.bundleIdentifier,'com.diplomaquest.app');
+  const custom=publish(directory,{bundleIdentifier:'com.example.team'});
+  assert.equal(publishedIosRelease(directory).bundleIdentifier,'com.example.team');
+  publish(directory,{bundleIdentifier:'not a bundle id'});
+  assert.deepEqual(publishedIosRelease(directory),{available:false},'an invalid bundle identifier is refused');
+  publish(directory);
 
   // A build that no longer matches its metadata is withdrawn rather than advertised broken.
   for(const broken of [{size:4096},{sha256:'bad'},{version:'0.2'},{build:0},{build:1.5},{build:'2'},{commit:'HEAD'},{publishedAt:'yesterday'}]){
@@ -51,8 +57,10 @@ test('only an unsigned build whose file matches its own metadata is announced',t
   const sameSize=publish(directory);
   const target=path.join(directory,ipaFilename(sameSize.version,sameSize.commit));
   const flipped=Buffer.alloc(2048,0x5a);flipped[7]=0x5b;
+  const before=fs.statSync(target);
   fs.writeFileSync(target,flipped);
-  assert.deepEqual(publishedIosRelease(directory),{available:false},'corruption at the same size is refused');
+  fs.utimesSync(target,before.atime,before.mtime);
+  assert.deepEqual(publishedIosRelease(directory),{available:false},'corruption at the same size and mtime is refused');
   // Restoring the bytes restores availability.
   fs.writeFileSync(target,Buffer.alloc(2048,0x5a));
   assert.equal(publishedIosRelease(directory).available,true);
@@ -66,7 +74,7 @@ test('only an unsigned build whose file matches its own metadata is announced',t
 });
 
 test('the sideload source points at the build over the origin that served it',()=>{
-  const published={available:true,version:'0.2.0',build:2,commit:COMMIT,sha256:'c'.repeat(64),size:2048,publishedAt:release.publishedAt,filename:ipaFilename('0.2.0',COMMIT),downloadPath:'/ipa/'+ipaFilename('0.2.0',COMMIT)};
+  const published={available:true,bundleIdentifier:'com.diplomaquest.app',version:'0.2.0',build:2,commit:COMMIT,sha256:'c'.repeat(64),size:2048,publishedAt:release.publishedAt,filename:ipaFilename('0.2.0',COMMIT),downloadPath:'/ipa/'+ipaFilename('0.2.0',COMMIT)};
   const source=altStoreSource({origin:'https://quest.pixelthis.app',release:published});
   assert.equal(source.name,'Diploma Quest');
   assert.equal(source.identifier,'com.diplomaquest.source');
@@ -81,6 +89,9 @@ test('the sideload source points at the build over the origin that served it',()
   assert.equal(version.downloadURL,'https://quest.pixelthis.app/ipa/diploma-quest-0.2.0-0123456789ab.ipa');
   assert.equal(source.iconURL,'https://quest.pixelthis.app/icon-512.png');
   assert.equal(source.website,'https://quest.pixelthis.app/ios');
+  const team=altStoreSource({origin:'https://quest.pixelthis.app',release:{...published,bundleIdentifier:'com.example.teamapp'}});
+  assert.equal(team.apps[0].bundleIdentifier,'com.example.teamapp');
+  assert.deepEqual(team.featuredApps,['com.example.teamapp']);
   assert.equal(altStoreSource({origin:'https://quest.pixelthis.app',release:{available:false}}),null,'no build means no source');
   assert.equal(altStoreSource({origin:null,release:published}),null,'no origin means no absolute download url');
 });

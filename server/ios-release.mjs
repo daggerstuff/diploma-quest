@@ -9,15 +9,14 @@ const VERSION = /^\d{1,3}\.\d{1,3}\.\d{1,3}$/;
 const COMMIT = /^[a-f0-9]{40}$/;
 const SHA256 = /^[a-f0-9]{64}$/;
 const MIN_BYTES = 1024;
+const BUNDLE_ID = /^[A-Za-z0-9](?:-?[A-Za-z0-9])*(\.[A-Za-z0-9](?:-?[A-Za-z0-9])*)+$/;
+const DEFAULT_BUNDLE_ID = 'com.diplomaquest.app';
 
 // A published release is only trustworthy while the bytes on disk still hash to the digest the
-// manifest records. The read happens once per file identity and is cached, so a steady release
-// is not rehashed on every request; the first request after a change pays for the read.
-const digestCache = new Map();
-function fileDigest(file, stat) {
-  const key = `${stat.dev}:${stat.ino}:${stat.size}:${stat.mtimeMs}`;
-  const cached = digestCache.get(key);
-  if (cached) return cached;
+// manifest records, so every availability check hashes the archive as it exists right now. A
+// damaged archive repaired in place at the same size and mtime must never pass on the strength
+// of an earlier read, so no result is cached across calls.
+function fileDigest(file) {
   const hash = createHash('sha256');
   const descriptor = fs.openSync(file, 'r');
   const buffer = Buffer.allocUnsafe(1 << 20);
@@ -30,9 +29,7 @@ function fileDigest(file, stat) {
   } finally {
     fs.closeSync(descriptor);
   }
-  const digest = hash.digest('hex');
-  digestCache.set(key, digest);
-  return digest;
+  return hash.digest('hex');
 }
 
 export function ipaFilename(version, commit) {
@@ -53,7 +50,9 @@ export function publishedIosRelease(directory) {
   const commit = String(release.commit ?? '');
   const sha256 = String(release.sha256 ?? '');
   const size = release.size;
+  const bundleIdentifier = String(release.bundleIdentifier ?? DEFAULT_BUNDLE_ID);
   const publishedAt = Date.parse(String(release.publishedAt ?? ''));
+  if (!BUNDLE_ID.test(bundleIdentifier)) return { available: false };
   if (!VERSION.test(version)) return { available: false };
   if (!Number.isSafeInteger(build) || build < 1) return { available: false };
   if (!COMMIT.test(commit)) return { available: false };
@@ -69,9 +68,10 @@ export function publishedIosRelease(directory) {
     return { available: false };
   }
   if (!stat.isFile() || stat.size !== size) return { available: false };
-  if (fileDigest(file, stat) !== sha256) return { available: false };
+  if (fileDigest(file) !== sha256) return { available: false };
   return {
     available: true,
+    bundleIdentifier,
     version,
     build,
     commit,
@@ -118,11 +118,11 @@ export function altStoreSource({ origin, release }) {
     iconURL: icon,
     website: `${base}/ios`,
     tintColor: '#55318E',
-    featuredApps: ['com.diplomaquest.app'],
+    featuredApps: [release.bundleIdentifier],
     apps: [
       {
         name: 'Diploma Quest',
-        bundleIdentifier: 'com.diplomaquest.app',
+        bundleIdentifier: release.bundleIdentifier,
         developerName: 'Diploma Quest (private build)',
         subtitle: 'Chapters, focus sessions and rewards',
         localizedDescription: DESCRIPTION,

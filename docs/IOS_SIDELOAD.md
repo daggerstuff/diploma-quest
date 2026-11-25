@@ -28,7 +28,8 @@ than a week the app stops launching until it is refreshed again.
 | Surface | Purpose |
 |---------|---------|
 | `GET /ios` | the install guide: market comparison, source address, copy button, published build |
-| `GET /altstore.json` | AltStore-compatible source JSON read by SideStore, AltStore and TrollStore |
+| `GET /altstore.json` | AltStore-compatible source JSON read by SideStore and AltStore (TrollStore does not read source feeds; see below) |
+| `GET /ipa/diploma-quest-latest.ipa` | the direct download TrollStore and manual installs use |
 | `GET /api/ios-release` | the same release metadata as JSON, anonymous, for the page and for checks |
 | `GET /ipa/diploma-quest-<version>-<commit>.ipa` | the unsigned archive itself |
 | `GET /ipa/diploma-quest-latest.ipa` | redirect to whichever build is published |
@@ -109,6 +110,13 @@ archive layout: every entry has to live under `Payload/DiplomaQuest.app/`, and t
    `https://quest.pixelthis.app/ios` in Safari and use the buttons there.
 3. Install **Diploma Quest** from that source. The market signs it with the Apple ID already in
    SideStore.
+
+### TrollStore
+
+TrollStore does not read AltStore source feeds. Open
+<https://quest.pixelthis.app/ios> and use **Download the .ipa** (or open
+https://quest.pixelthis.app/ipa/diploma-quest-latest.ipa directly), then share the file to TrollStore.
+There is no source to add; the direct link is the whole flow.
 4. Open the app. The device default server is `https://quest.pixelthis.app`; if the phone has an
    older build stored in Settings, set the origin there and press **Save and test connection**.
 5. Sign in with the account the Game Master created. A physical iPhone refuses plain HTTP on
