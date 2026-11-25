@@ -144,14 +144,26 @@ jobs:
         shell: bash
         run: |
           rm -rf android/app/build/outputs/androidTest-results/connected
+          set +e
           gradle -p android --no-daemon :app:connectedDebugAndroidTest
+          rc=$?
+          python3 scripts/report_connected_failures.py || true
           python3 scripts/verify_connected_tests.py
+          vrc=$?
+          set -e
+          if [ "$rc" -ne 0 ]; then exit "$rc"; fi
+          exit "$vrc"
 
       - name: Capture emulator logcat
         if: always()
         shell: bash
         run: |
           timeout --kill-after=10 120 adb -s "${ANDROID_SERIAL}" logcat -d > "$RUNNER_TEMP/logcat.txt" 2>&1 || true
+          # Artifact storage is quota-limited on this account, so surface crash evidence in
+          # the run log itself: the crash buffer plus every FATAL EXCEPTION block.
+          timeout --kill-after=10 60 adb -s "${ANDROID_SERIAL}" logcat -b crash -d > "$RUNNER_TEMP/crash.txt" 2>&1 || true
+          cat "$RUNNER_TEMP/crash.txt" || true
+          grep -n -A40 'FATAL EXCEPTION' "$RUNNER_TEMP/logcat.txt" | head -400 || true
 
       - name: Upload instrumentation reports
         if: always()

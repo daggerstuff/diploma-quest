@@ -156,8 +156,15 @@ jobs:
         shell: bash
         run: |
           rm -rf android/app/build/outputs/androidTest-results/connected
+          set +e
           gradle -p android --no-daemon --max-workers=2 :app:connectedDebugAndroidTest
+          rc=$?
+          python3 scripts/report_connected_failures.py || true
           python3 scripts/verify_connected_tests.py
+          vrc=$?
+          set -e
+          if [ "$rc" -ne 0 ]; then exit "$rc"; fi
+          exit "$vrc"
 
       - name: Collect isolated emulator diagnostics
         if: failure()
