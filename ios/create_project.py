@@ -73,8 +73,8 @@ add(proj,'Project object',['isa = PBXProject;','attributes = { LastUpgradeCheck 
 configs=[];targetconfigs=[]
 for name in ['Debug','Release']:
     pc=id('projcfg'+name);tc=id('targetcfg'+name)
-    add(pc,name,['isa = XCBuildConfiguration;','buildSettings = { ALWAYS_SEARCH_USER_PATHS = NO; IPHONEOS_DEPLOYMENT_TARGET = 17.0; SDKROOT = iphoneos; SWIFT_VERSION = 5.0; };','name = '+name+';'])
-    settings=['PRODUCT_NAME = "$(TARGET_NAME)";','PRODUCT_BUNDLE_IDENTIFIER = "com.diplomaquest.app";','GENERATE_INFOPLIST_FILE = NO;','INFOPLIST_FILE = DiplomaQuest/Resources/Info.plist;','SWIFT_VERSION = 5.0;','TARGETED_DEVICE_FAMILY = "1,2";','IPHONEOS_DEPLOYMENT_TARGET = 17.0;','CODE_SIGN_STYLE = Automatic;','ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;','ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = NO;']
+    add(pc,name,['isa = XCBuildConfiguration;','buildSettings = { ALWAYS_SEARCH_USER_PATHS = NO; DQ_APP_BUNDLE_ID = "com.diplomaquest.app"; DQ_APP_GROUP = "group.com.diplomaquest.app"; IPHONEOS_DEPLOYMENT_TARGET = 17.0; SDKROOT = iphoneos; SWIFT_VERSION = 5.0; };','name = '+name+';'])
+    settings=['PRODUCT_NAME = "$(TARGET_NAME)";','PRODUCT_BUNDLE_IDENTIFIER = "$(DQ_APP_BUNDLE_ID)";','CODE_SIGN_ENTITLEMENTS = DiplomaQuest/Resources/DiplomaQuest.entitlements;','GENERATE_INFOPLIST_FILE = NO;','INFOPLIST_FILE = DiplomaQuest/Resources/Info.plist;','SWIFT_VERSION = 5.0;','TARGETED_DEVICE_FAMILY = "1,2";','IPHONEOS_DEPLOYMENT_TARGET = 17.0;','CODE_SIGN_STYLE = Automatic;','ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;','ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = NO;']
     if name=='Debug':settings+=['SWIFT_OPTIMIZATION_LEVEL = "-Onone";','DEBUG_INFORMATION_FORMAT = dwarf;','ENABLE_TESTABILITY = YES;','ONLY_ACTIVE_ARCH = YES;']
     else:settings+=['SWIFT_OPTIMIZATION_LEVEL = "-O";','DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";']
     add(tc,name,['isa = XCBuildConfiguration;','buildSettings = { '+ ' '.join(settings)+' };','name = '+name+';'])
@@ -84,7 +84,7 @@ add(conft,'Target configs',['isa = XCConfigurationList;','buildConfigurations = 
 testconfigs=[]
 for name in ['Debug','Release']:
     tc=id('testcfg'+name)
-    settings=['PRODUCT_NAME = "$(TARGET_NAME)";','PRODUCT_BUNDLE_IDENTIFIER = "com.diplomaquest.app.tests";','GENERATE_INFOPLIST_FILE = YES;','SWIFT_VERSION = 5.0;','TARGETED_DEVICE_FAMILY = "1,2";','IPHONEOS_DEPLOYMENT_TARGET = 17.0;','CODE_SIGN_STYLE = Automatic;','TEST_HOST = "$(BUILT_PRODUCTS_DIR)/DiplomaQuest.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/DiplomaQuest";','BUNDLE_LOADER = "$(TEST_HOST)";']
+    settings=['PRODUCT_NAME = "$(TARGET_NAME)";','PRODUCT_BUNDLE_IDENTIFIER = "$(DQ_APP_BUNDLE_ID).tests";','GENERATE_INFOPLIST_FILE = YES;','SWIFT_VERSION = 5.0;','TARGETED_DEVICE_FAMILY = "1,2";','IPHONEOS_DEPLOYMENT_TARGET = 17.0;','CODE_SIGN_STYLE = Automatic;','TEST_HOST = "$(BUILT_PRODUCTS_DIR)/DiplomaQuest.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/DiplomaQuest";','BUNDLE_LOADER = "$(TEST_HOST)";']
     if name=='Debug':settings+=['SWIFT_OPTIMIZATION_LEVEL = "-Onone";','DEBUG_INFORMATION_FORMAT = dwarf;','ONLY_ACTIVE_ARCH = YES;']
     else:settings+=['SWIFT_OPTIMIZATION_LEVEL = "-O";','DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";']
     add(tc,name,['isa = XCBuildConfiguration;','buildSettings = { '+ ' '.join(settings)+' };','name = '+name+';'])
@@ -93,7 +93,7 @@ add(testconft,'Test configs',['isa = XCConfigurationList;','buildConfigurations 
 widgetconfigs=[]
 for name in ['Debug','Release']:
     tc=id('widgetcfg'+name)
-    settings=['PRODUCT_NAME = "$(TARGET_NAME)";','PRODUCT_BUNDLE_IDENTIFIER = "com.diplomaquest.app.widget";','GENERATE_INFOPLIST_FILE = NO;','INFOPLIST_FILE = DiplomaQuestWidget/Info.plist;','SWIFT_VERSION = 5.0;','TARGETED_DEVICE_FAMILY = "1,2";','IPHONEOS_DEPLOYMENT_TARGET = 17.0;','CODE_SIGN_STYLE = Automatic;','SKIP_INSTALL = YES;','LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";']
+    settings=['PRODUCT_NAME = "$(TARGET_NAME)";','PRODUCT_BUNDLE_IDENTIFIER = "$(DQ_APP_BUNDLE_ID).widget";','CODE_SIGN_ENTITLEMENTS = DiplomaQuestWidget/DiplomaQuestWidget.entitlements;','GENERATE_INFOPLIST_FILE = NO;','INFOPLIST_FILE = DiplomaQuestWidget/Info.plist;','SWIFT_VERSION = 5.0;','TARGETED_DEVICE_FAMILY = "1,2";','IPHONEOS_DEPLOYMENT_TARGET = 17.0;','CODE_SIGN_STYLE = Automatic;','SKIP_INSTALL = YES;','LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";']
     if name=='Debug':settings+=['SWIFT_OPTIMIZATION_LEVEL = "-Onone";','DEBUG_INFORMATION_FORMAT = dwarf;','ONLY_ACTIVE_ARCH = YES;']
     else:settings+=['SWIFT_OPTIMIZATION_LEVEL = "-O";','DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";']
     add(tc,name,['isa = XCBuildConfiguration;','buildSettings = { '+ ' '.join(settings)+' };','name = '+name+';'])

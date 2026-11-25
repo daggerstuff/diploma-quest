@@ -1,5 +1,6 @@
 import Foundation
 import Combine
+import WidgetKit
 
 @MainActor
 final class QuestAPI: ObservableObject {
@@ -7,11 +8,19 @@ final class QuestAPI: ObservableObject {
     @Published private(set) var busy = false
     @Published var lastError: String?
     @Published var serverURL: String {
-        didSet { UserDefaults.standard.set(serverURL, forKey: "dq.serverURL") }
+        didSet {
+            ServerOrigin.publish(serverURL)
+            WidgetCenter.shared.reloadAllTimelines()
+        }
     }
 
     init() {
-        serverURL = UserDefaults.standard.string(forKey: "dq.serverURL") ?? "http://127.0.0.1:3000"
+        #if targetEnvironment(simulator)
+        let simulator = true
+        #else
+        let simulator = false
+        #endif
+        serverURL = ServerOrigin.configuredURL(simulator: simulator)
     }
 
     private func endpoint(_ path: String) throws -> URL {
@@ -24,23 +33,7 @@ final class QuestAPI: ObservableObject {
     }
 
     nonisolated static func apiURL(serverURL: String, path: String, allowSimulatorHTTP: Bool = false) throws -> URL {
-        let text = serverURL.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let base = URL(string: text),
-              let scheme = base.scheme?.lowercased(),
-              ["https", "http"].contains(scheme),
-              let host = base.host, !host.isEmpty,
-              base.user == nil, base.password == nil, base.query == nil, base.fragment == nil,
-              base.path.isEmpty || base.path == "/" else {
-            throw APIError(message: "Enter a server origin, such as https://quest.example.com")
-        }
-        let loopback = ["localhost", "127.0.0.1", "::1", "[::1]"].contains(host.lowercased())
-        if scheme == "http" && !(allowSimulatorHTTP && loopback) {
-            throw APIError(message: "iPhone connections require HTTPS. HTTP is limited to simulator loopback.")
-        }
-        guard let result = URL(string: "/api/\(path)", relativeTo: base)?.absoluteURL else {
-            throw APIError(message: "Invalid API URL")
-        }
-        return result
+        try ServerOrigin.apiURL(serverURL: serverURL, path: path, allowSimulatorHTTP: allowSimulatorHTTP)
     }
 
     private let session: URLSession = {

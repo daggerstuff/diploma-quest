@@ -4,10 +4,50 @@ import Foundation
 // they stay free of Combine and SwiftUI. That keeps them compilable on Linux: ios/qa/swift_check.sh
 // type-checks this file on every push, which is the only compile gate available without a Mac.
 enum ServerOrigin {
+    // The widget extension gets its own container, so a value only the app can read would leave the
+    // widget on the compiled default forever. Both surfaces read this App Group suite instead.
+    static let appGroup = "group.com.diplomaquest.app"
+    static let originKey = "dq.serverURL"
+
     // A sideloaded build lands on a physical iPhone with no local server to talk to, so the
     // device default is the deployed HTTPS origin; the simulator keeps its Mac-hosted loopback.
     static func defaultURL(simulator: Bool) -> String {
         simulator ? "http://127.0.0.1:3000" : "https://quest.pixelthis.app"
+    }
+
+    static func sharedStore() -> UserDefaults? {
+        UserDefaults(suiteName: appGroup)
+    }
+
+    /// Validated through `apiURL` itself, so a stored origin cannot pass a laxer check than the one
+    /// a request enforces. Simulator HTTP is allowed here because the value is also the simulator
+    /// loopback; a device still refuses it when it builds the request.
+    static func validatedOrigin(_ text: String?) -> String? {
+        guard let text else { return nil }
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty,
+              (try? apiURL(serverURL: trimmed, path: "countdown", allowSimulatorHTTP: true)) != nil else {
+            return nil
+        }
+        return trimmed
+    }
+
+    /// The one answer both surfaces use: the shared App Group value, then a value left in the app's
+    /// own defaults by an older build (migrated as it is read), then the compiled default.
+    static func configuredURL(simulator: Bool) -> String {
+        if let shared = validatedOrigin(sharedStore()?.string(forKey: originKey)) {
+            return shared
+        }
+        if let legacy = validatedOrigin(UserDefaults.standard.string(forKey: originKey)) {
+            sharedStore()?.set(legacy, forKey: originKey)
+            return legacy
+        }
+        return defaultURL(simulator: simulator)
+    }
+
+    static func publish(_ origin: String) {
+        sharedStore()?.set(origin, forKey: originKey)
+        UserDefaults.standard.set(origin, forKey: originKey)
     }
 
     static func apiURL(serverURL: String, path: String, allowSimulatorHTTP: Bool = false) throws -> URL {

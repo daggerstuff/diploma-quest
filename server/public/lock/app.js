@@ -71,7 +71,7 @@ function markSynced(label) {
   nodes.stateText.textContent = label;
 }
 
-function adopt(next) {
+function adopt(next, {persist = true} = {}) {
   payload = {
     title: String(next.title || 'GRADUATION DAY'),
     target: next.target,
@@ -81,10 +81,26 @@ function adopt(next) {
   timeZone = payload.timeZone;
   targetMs = Date.parse(payload.target);
   if (!Number.isFinite(targetMs)) throw new Error('Countdown payload has no usable target');
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({...payload, savedAt: Date.now()}));
-  } catch {}
+  if (persist) {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({...payload, savedAt: Date.now()}));
+    } catch {}
+  }
   paint();
+}
+
+// The page opens before the network answers, and on a lock screen the request may hang rather
+// than fail. The last saved target therefore paints first; a live payload replaces it after.
+function restore() {
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null'); } catch {}
+  if (!saved?.target) return false;
+  try {
+    adopt(saved, {persist: false});
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 async function sync() {
@@ -95,21 +111,14 @@ async function sync() {
     markSynced('LIVE');
   } catch {
     // Offline is expected on a lock screen; the last target still counts down correctly.
-    let cached = null;
-    try { cached = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null'); } catch {}
-    if (cached?.target) {
-      adopt(cached);
-      markSynced('OFFLINE');
-    } else {
-      markSynced('RETRYING');
-    }
+    markSynced(restore() ? 'OFFLINE' : 'RETRYING');
   }
 }
 
 function wireWallpaper() {
   const url = new URL('/api/countdown.png', location.origin).toString();
   nodes.wallpaperLink.href = url;
-  nodes.wallpaperUrl.textContent = url.replace(location.origin, '');
+  nodes.wallpaperUrl.textContent = url;
   nodes.copy.addEventListener('click', async () => {
     try {
       await navigator.clipboard.writeText(url);
@@ -142,6 +151,7 @@ function registerWorker() {
   navigator.serviceWorker.register('/lock/sw.js', {scope: '/lock/'}).catch(() => {});
 }
 
+if (restore()) markSynced('CACHED');
 wireWallpaper();
 wireInstall();
 registerWorker();

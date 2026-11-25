@@ -26,6 +26,24 @@ test('configuration falls back instead of breaking the surface', () => {
   assert.equal(new Date(broken.target).toISOString(),'2027-05-15T13:00:00.000Z');
 });
 
+test('an impossible date or clock value is rejected instead of normalized', () => {
+  for (const bad of ['2027-02-30T09:00:00','2027-13-01T09:00:00','2027-05-15T25:00:00','2027-05-15T09:61:00']) {
+    assert.throws(() => targetInstant(bad, NY), /not a date/, bad);
+  }
+  assert.equal(new Date(targetInstant('2028-02-29T09:00:00', NY)).toISOString(),'2028-02-29T14:00:00.000Z');
+});
+
+test('an unusable zone falls back with the target instead of keeping the bad name', () => {
+  const broken=countdownConfig({DQ_COUNTDOWN_TIME_ZONE:'Invalid/Zone',DQ_COUNTDOWN_TARGET:'2027-01-01T00:00:00'});
+  assert.equal(broken.timeZone,NY);
+  assert.equal(new Date(broken.target).toISOString(),'2027-01-01T05:00:00.000Z');
+  // The point of the fallback: the status is still formattable, so neither endpoint can 500.
+  const status=countdownStatus({now:new Date('2026-11-25T09:46:00-05:00'),...broken});
+  assert.equal(status.timeZone,NY);
+  assert.match(status.dateLabel,/^JAN 1, 2027 · 12:00 AM EST$/);
+  assert.match(status.label,/^T-\d+D$/);
+});
+
 test('days are calendar days in the project zone and roll over at New York midnight', () => {
   const target=targetInstant('2027-05-15T09:00:00', NY);
   const before=countdownStatus({now:new Date('2026-11-25T09:46:00-05:00'),target,title:'GRADUATION DAY',timeZone:NY});
@@ -108,7 +126,7 @@ function decode(png) {
 test('the countdown endpoints and the lock surface are served by one target', async t => {
   const data=mkdtempSync(join(tmpdir(),'dq-countdown-'));
   process.env.DQ_TEST='1'; process.env.DQ_DATA_DIR=data;
-  const {route,db}=await import('../server.mjs');
+  const {route,db,countdownImageKey}=await import('../server.mjs');
   const server=http.createServer(route);
   await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
   t.after(async()=>{await new Promise(resolve=>server.close(resolve));db.close();rmSync(data,{recursive:true,force:true})});
@@ -121,7 +139,26 @@ test('the countdown endpoints and the lock surface are served by one target', as
   assert.equal(payload.target,'2027-05-15T13:00:00.000Z');
   assert.equal(payload.timeZone,NY);
   assert.equal(Number.isInteger(payload.days),true);
-  assert.match(payload.label,/^T-\d+D$/);
+  // The endpoint runs on the real clock, so the expectation follows the payload's own state
+  // rather than assuming the target is still in the future.
+  assert.equal(typeof payload.reached,'boolean');
+  assert.equal(payload.label,payload.reached?'REACHED':`T-${payload.days}D`);
+
+  // The last minute before the target and the instant itself agree on days/hours/minutes, so
+  // `reached` is the only thing that can invalidate the cached image.
+  const target=Date.parse(payload.target);
+  const finalMinute=countdownStatus({now:new Date(target-30000),target,timeZone:NY});
+  const arrived=countdownStatus({now:new Date(target+1000),target,timeZone:NY});
+  assert.deepEqual(
+    [finalMinute.reached,finalMinute.days,finalMinute.hours,finalMinute.minutes],
+    [false,0,0,0],
+  );
+  assert.deepEqual(
+    [arrived.reached,arrived.days,arrived.hours,arrived.minutes],
+    [true,0,0,0],
+  );
+  assert.notEqual(countdownImageKey(finalMinute,1080,1920),countdownImageKey(arrived,1080,1920));
+  assert.equal(countdownImageKey(arrived,1080,1920),countdownImageKey(arrived,1080,1920));
 
   const image=await fetch(`${base}/api/countdown.png`);
   assert.equal(image.status,200);

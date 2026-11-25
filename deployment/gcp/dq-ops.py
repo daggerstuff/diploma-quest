@@ -33,15 +33,26 @@ GIT_SSH = ("ssh -i /opt/dq/secrets/dq-deploy.key -o IdentitiesOnly=yes "
 # or the verified serve snapshot.
 VOLUME_NAME = "deployment_quest-data"
 # Public paths a deploy must serve after a reload; a broken Caddyfile passes the
-# container healthchecks, so the proxy is exercised through the production name.
+# container healthchecks, so the proxy is exercised through the production names.
+PUBLIC_HOSTS = {"quest": "quest.pixelthis.app", "lock": "lock.pixelthis.app"}
 PUBLIC_PATHS = (
-    ("/api/bootstrap", ("application/json",)),
-    ("/", ("text/html",)),
-    ("/apk/diploma-quest-latest.apk", ("application/vnd.android.package-archive", "application/octet-stream")),
-    # The lock surface is the same api container, so it has to answer after a reload too: the
-    # live page, its payload and the wallpaper renderer are the countdown's only real delivery.
-    ("/lock/", ("text/html",)),
-    ("/api/countdown", ("application/json",)),
+    ("quest", "/api/bootstrap", ("application/json",), None),
+    ("quest", "/", ("text/html",), None),
+    ("quest", "/apk/diploma-quest-latest.apk",
+     ("application/vnd.android.package-archive", "application/octet-stream"), None),
+)
+# The lock surface is a second vhost on the same api container, so a deploy that breaks
+# only that hostname - its certificate, its root redirect or the wallpaper renderer -
+# passes every quest-host probe. These routes follow the snapshot being served rather
+# than this helper: a rollback to a release that predates the countdown must still move
+# its stamp, while a countdown-capable release that fails to serve them still fails.
+LOCK_CAPABILITY_PATH = "server/countdown.mjs"
+LOCK_PATHS = (
+    # The bare host is the countdown itself, so the expected landing is /lock/, not /.
+    ("lock", "/", ("text/html",), "/lock/"),
+    ("lock", "/lock/", ("text/html",), None),
+    ("lock", "/api/countdown", ("application/json",), None),
+    ("lock", "/api/countdown.png", ("image/png",), None),
 )
 ENV_FILE = "/opt/dq/secrets/deployment.env"
 STATE_DIR = "/opt/dq/state"
@@ -759,8 +770,11 @@ def install_operator_helper(sha, tip, fatal=True):
     return True
 
 
-def public_probe(path, expected_types, deadline):
+def public_probe(host, path, expected_types, redirect_to, deadline):
     """Request one public path through Caddy, retrying until the deadline.
+
+    The host is part of the route: the lock surface answers on its own name only, so a
+    probe pinned to the quest name never proves the countdown is reachable in production.
 
     Compose only proves the API container answers and Caddy runs, so a Caddyfile
     change that breaks public routing passes that gate. The request goes through
@@ -768,6 +782,8 @@ def public_probe(path, expected_types, deadline):
     rather than DNS. The budget is rounded up so a reply inside the remaining
     window is not cut off, and the pause never outlasts that window.
     """
+    origin = "https://" + PUBLIC_HOSTS[host]
+    expected_url = origin + (redirect_to or path)
     detail = ""
     while True:
         remaining = deadline - time.time()
@@ -782,8 +798,8 @@ def public_probe(path, expected_types, deadline):
         rc, o, err = sh("curl -fsSL -o /dev/null --max-redirs 3 "
                         "-w '%{http_code}\\n%{content_type}\\n%{url_effective}' "
                         "--max-time " + str(budget) +
-                        " --resolve quest.pixelthis.app:443:127.0.0.1 "
-                        "https://quest.pixelthis.app" + path, timeout=60)
+                        " --resolve " + PUBLIC_HOSTS[host] + ":443:127.0.0.1 "
+                        + origin + path, timeout=60)
         if rc == 0:
             fields = o.strip().splitlines()
             code = fields[0].strip() if fields else ""
@@ -791,8 +807,9 @@ def public_probe(path, expected_types, deadline):
             final_url = fields[2].strip() if len(fields) > 2 else ""
             media_type = content_type.split(";", 1)[0].strip().lower()
             # A redirect to another origin or to a different path, or a body of the wrong
-            # kind, is not proof that Caddy serves this route.
-            expected_url = "https://quest.pixelthis.app" + path
+            # kind, is not proof that Caddy serves this route. A route whose expected
+            # landing differs from its own path - the lock host's bare name - is only
+            # served when the redirect lands where the site block says it does.
             if code == "200" and media_type.startswith(expected_types) and final_url == expected_url:
                 return True, "", {"status": 200, "content_type": content_type, "url": final_url}
             detail = "code=" + code + " type=" + content_type + " url=" + final_url
@@ -812,7 +829,27 @@ def volume_state():
     return mountpoint, (owner.strip() if rc == 0 else None)
 
 
-def verify_public_routes():
+def countdown_routes_available(sha):
+    """Whether the verified target commit carries the lock surface.
+
+    The capability is read from the commit that will actually run, never from this
+    helper's version and never from an HTTP 404: a release that serves the routes but
+    answers one of them wrongly must still fail its gate, and a release that predates
+    the feature must not fail on routes it never had.
+    """
+    rc, _, _ = trusted_git(["cat-file", "-e", sha + ":" + LOCK_CAPABILITY_PATH],
+                           timeout=60)
+    return rc == 0
+
+
+def public_paths_for(sha):
+    """The routes this deploy has to serve: baseline always, countdown when present."""
+    if sha and countdown_routes_available(sha):
+        return PUBLIC_PATHS + LOCK_PATHS
+    return PUBLIC_PATHS
+
+
+def verify_public_routes(sha):
     """Request every public path through Caddy and return the validated evidence.
 
     Compose only proves the API container answers and Caddy runs. A Caddyfile change
@@ -820,19 +857,22 @@ def verify_public_routes():
     on the production name and TLS, pinned to loopback so it cannot test DNS instead.
     A recreated Caddy serves only once its certificates are loaded, so the probe is
     retried: a single early attempt would fail a deploy that is merely still starting.
+    The route list follows the served snapshot, so a rollback is verified against the
+    routes its release actually has.
     """
     deadline = time.time() + 90
     routes = {}
-    for path, expected_types in PUBLIC_PATHS:
-        ok, detail, evidence = public_probe(path, expected_types, deadline)
+    for host, path, expected_types, redirect_to in public_paths_for(sha):
+        ok, detail, evidence = public_probe(host, path, expected_types, redirect_to,
+                                            deadline)
         if not ok:
-            die(7, "public routing check failed", path=path,
+            die(7, "public routing check failed", host=PUBLIC_HOSTS[host], path=path,
                 stderr=(detail or "")[-300:])
-        routes[path] = evidence
+        routes["https://" + PUBLIC_HOSTS[host] + path] = evidence
     return routes
 
 
-def reload_runtime():
+def reload_runtime(sha):
     """Make the running containers serve the checkout, then gate on their health.
 
     compose up leaves a running container alone while compose.yaml is unchanged, so
@@ -841,7 +881,8 @@ def reload_runtime():
     bind-mounts the Caddyfile as a single file and the checkout replaces that file's
     inode, so only a recreate remounts it; a restart keeps serving the old routes.
     The health gate runs last so a reload that leaves the stack unhealthy fails here
-    instead of being stamped as a release.
+    instead of being stamped as a release, and it checks the routes of the commit that
+    is now running rather than a fixed list.
     """
     sync_apk_directory()
     restore_repo_owner()
@@ -858,7 +899,7 @@ def reload_runtime():
     if rc != 0:
         die(5, "compose up failed after reloading the checkout",
             stderr=((err or "") + (o or ""))[-800:])
-    return verify_public_routes()
+    return verify_public_routes(sha)
 
 
 def api_running():
@@ -925,7 +966,7 @@ def do_deploy(sha, allow_reexec=True, record_previous=True, skip_backup_if_down=
     rc, o, err = compose("up", "-d", timeout=420)
     if rc != 0:
         die(5, "compose up failed", stderr=((err or "") + (o or ""))[-800:])
-    routes = reload_runtime()
+    routes = reload_runtime(sha)
     stamp, history = write_stamp(sha, record_previous=record_previous)
     clear_rejected()
     out({"op": "deploy", "deployed_sha": sha, "stamp": stamp,
@@ -1273,7 +1314,7 @@ def main():
             # A previous helper may have stamped this release without these checks, so
             # the routes are verified even when no reload is needed.
             restore_repo_owner()
-            routes = verify_public_routes()
+            routes = verify_public_routes(sha)
             out({"op": op, "sha": sha, "reloaded": False,
                  "deployed_at": served.get("at"), "volume_mount": mountpoint,
                  "volume_owner": owner, "public_routes": routes})
@@ -1285,7 +1326,7 @@ def main():
             die(3, "git fetch failed", stderr=fetch_error)
         require_master_commit(sha, tip)
         ensure_serve_snapshot(sha)
-        routes = reload_runtime()
+        routes = reload_runtime(sha)
         stamp, _ = write_stamp(sha)
         out({"op": op, "sha": sha, "reloaded": True, "stamp": stamp,
              "volume_mount": mountpoint, "volume_owner": owner,

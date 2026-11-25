@@ -16,13 +16,25 @@ self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(SHELL)).then(() => self.skipWaiting()));
 });
 
+// Cache Storage belongs to the origin, not to this worker's scope, so deleting every other
+// name would take the main app's `dq-shell-*` release with it and leave the PWA unable to boot
+// offline. Only obsolete releases of this surface are ours to remove.
+const OWNED = 'dq-lock-';
+
 self.addEventListener('activate', event => {
   event.waitUntil(
     caches.keys()
-      .then(keys => Promise.all(keys.filter(key => key !== CACHE).map(key => caches.delete(key))))
+      .then(keys => Promise.all(keys.filter(key => key.startsWith(OWNED) && key !== CACHE).map(key => caches.delete(key))))
       .then(() => self.clients.claim())
   );
 });
+
+// A worker may be stopped as soon as the response settles, so a write that is not registered
+// with event.waitUntil is not guaranteed to happen. A refused write must not cost the page a
+// response the network did deliver.
+function persist(key, response) {
+  return caches.open(CACHE).then(cache => cache.put(key, response)).catch(() => {});
+}
 
 self.addEventListener('fetch', event => {
   const request = event.request;
@@ -34,8 +46,7 @@ self.addEventListener('fetch', event => {
     event.respondWith(
       fetch(request)
         .then(response => {
-          const copy = response.clone();
-          caches.open(CACHE).then(cache => cache.put('/api/countdown', copy));
+          event.waitUntil(persist('/api/countdown', response.clone()));
           return response;
         })
         .catch(() => caches.match('/api/countdown'))
@@ -46,10 +57,7 @@ self.addEventListener('fetch', event => {
 
   event.respondWith(
     caches.match(request).then(hit => hit || fetch(request).then(response => {
-      if (response.ok) {
-        const copy = response.clone();
-        caches.open(CACHE).then(cache => cache.put(request, copy));
-      }
+      if (response.ok) event.waitUntil(persist(request, response.clone()));
       return response;
     }))
   );

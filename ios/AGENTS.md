@@ -23,12 +23,13 @@ SwiftUI test client for the v3 API; not the primary client. iOS 17+, Xcode 16. E
 - Snake_case JSON properties are kept verbatim (`course_id`, `amount_cents`, `reviewed_at`) instead of `CodingKeys`.
 - Every screen ends `.questCanvas()` (dark background + forced dark scheme); reuse `MetricView`, `ActionButton`, `PageHeader`.
 - Server URL is origin-only; plain HTTP is allowed only for `localhost`/`127.0.0.1`/`::1` (simulator). Physical devices require HTTPS.
-- No local progress store: only `UserDefaults` key `dq.serverURL` plus the OS cookie jar.
+- No local progress store: only `UserDefaults` key `dq.serverURL` plus the OS cookie jar. The origin is written to the App Group suite `group.com.diplomaquest.app` as well, because the widget extension cannot read the app's own defaults.
+- Bundle identity is two project-level settings: `DQ_APP_BUNDLE_ID` (`com.diplomaquest.app`) and `DQ_APP_GROUP` (`group.com.diplomaquest.app`). The app, test and widget targets build `$(DQ_APP_BUNDLE_ID)`, `$(DQ_APP_BUNDLE_ID).tests` and `$(DQ_APP_BUNDLE_ID).widget`; app and widget sign `DiplomaQuest/Resources/DiplomaQuest.entitlements` and `DiplomaQuestWidget/DiplomaQuestWidget.entitlements`, each declaring `com.apple.security.application-groups` = `$(DQ_APP_GROUP)`. Change the id in one place, not per target.
 - Curriculum comes from `GET /api/bootstrap`; nothing is bundled offline.
 
 ## ANTI-PATTERNS
 - Do not expose the prototype server publicly; do not point a device at a plain-HTTP endpoint.
-- Do not ship the committed `com.diplomaquest.app` identifier for device builds; replace it with a team-owned ID.
+- Do not ship the committed `com.diplomaquest.app` identifier for device builds; set `DQ_APP_BUNDLE_ID` (and `DQ_APP_GROUP`) to team-owned values instead of overriding one target's `PRODUCT_BUNDLE_IDENTIFIER`, which would leave the widget on the committed id and break App Group sharing.
 - Never commit certificates or signing material.
 - Edit `create_project.py` for build changes, then regenerate the committed project. It emits both `project.pbxproj` and the shared `DiplomaQuest.xcscheme` (BuildAction, TestAction, launch/profile), so target IDs and the test action cannot drift; `qa/check_ios_project.py` fails if either file differs from the generator. The default ID remains `com.diplomaquest.app`.
 - Keep evidence approval disabled until the file has been inspected; do not bypass that gate.
@@ -39,21 +40,21 @@ SwiftUI test client for the v3 API; not the primary client. iOS 17+, Xcode 16. E
 qa/swift_check.sh
 
 # Structural gate (any OS)
-python3 qa/check_ios_project.py            # references, PRODUCT_NAME, resources, test host, scheme, icon, manifest, idempotence
+python3 qa/check_ios_project.py            # references, PRODUCT_NAME, bundle ids, App Groups, resources, test host, scheme, icon, manifest, idempotence
 
 # macOS only
 python3 create_project.py                  # regenerate project.pbxproj and the shared scheme
 open DiplomaQuest.xcodeproj                # Xcode 16, iOS 17+ simulator
-DEVELOPMENT_TEAM=... BUNDLE_ID=... release/archive.sh
+DEVELOPMENT_TEAM=... DQ_APP_BUNDLE_ID=... release/archive.sh
 ```
 
 ## NOTES
 - `DiplomaQuestTests` covers bootstrap decoding and `QuestAPI.apiURL` origin rules. `.github/workflows/ios.yml` runs an unsigned simulator build/test on macOS; local structural validation does not establish an Xcode pass.
 - `qa/swift_check.sh` parses every `.swift` file with `swiftc -parse` and type-checks `Models.swift` (Foundation-only); full compilation still requires macOS/Xcode — the Linux pass is a fast pre-filter, not a build.
 - The repo-root `codemagic.yaml` runs the same gate, regeneration check, `xcodebuild test` and bundle assertions on Codemagic's macOS M2 workers (500 free minutes/month on a personal account), so the suite is not tied to the GitHub macOS runner.
-- `qa/check_ios_project.py` parses the generated `project.pbxproj` and fails on unresolved references, a missing `PRODUCT_NAME` (which makes Xcode emit an unnamed `.app`), absent resource membership, a broken `TEST_HOST`, stale scheme blueprints, a non-opaque or non-1024px icon, a wrong privacy manifest, or a committed project or scheme that differs from the generator. Run it after any `create_project.py` change.
+- `qa/check_ios_project.py` parses the generated `project.pbxproj` and fails on unresolved references, a missing `PRODUCT_NAME` (which makes Xcode emit an unnamed `.app`), absent resource membership, a broken `TEST_HOST`, stale scheme blueprints, a bundle id that does not derive from `DQ_APP_BUNDLE_ID`, a missing or placeholder-less App Group entitlement, a `ServerOrigin.appGroup` that disagrees with `DQ_APP_GROUP`, a non-opaque or non-1024px icon, a wrong privacy manifest, or a committed project or scheme that differs from the generator. Run it after any `create_project.py` change.
 - The resources phase includes `Assets.xcassets` (opaque 1024px Ellie icon) and `PrivacyInfo.xcprivacy` (UserDefaults CA92.1). Icon artwork sign-off and distribution validation remain pending.
 - `DiplomaQuest/Resources/Info.plist` sets only `NSAllowsLocalNetworking`; there is no `NSAllowsArbitraryLoads`.
 - Concealed gift: long-press the Wildcard Realm world heading (player only) reveals the birthday treasure sheet, which claims the once-only wish voucher; the wish itself is chosen in Rewards. The old seven-tap avatar trigger is gone.
-- Committed project and generator both use `com.diplomaquest.app`; regeneration is byte-identical. Use a team-owned ID for device builds.
+- Committed project and generator both derive every target id from `DQ_APP_BUNDLE_ID` = `com.diplomaquest.app`, with `DQ_APP_GROUP` = `group.com.diplomaquest.app`; regeneration is byte-identical. Use team-owned values for device builds.
 - The icon is packaged from the existing approved Ellie master; owner approval of the icon composition remains required before TestFlight.

@@ -219,13 +219,18 @@ function json(res,status,data){res.writeHead(status,{'Content-Type':'application
 // A wallpaper is a snapshot, so this endpoint exists to be *re-fetched* on a schedule. The
 // buffer is keyed by the countdown minute, which keeps a midnight automation cheap.
 const countdownImages=new Map();
+// The last minute before the target renders the same days/hours/minutes as the instant itself,
+// so `reached` belongs to the key: without it the cached unreached card outlives the target.
+export function countdownImageKey(status,width,height){
+  return `${status.target}|${status.title}|${status.days}|${status.hours}|${status.minutes}|${status.reached}|${width}x${height}`;
+}
 function countdownImage(req,res){
   const params=new URL(req.url,'http://localhost').searchParams;
   const clamp=(raw,fallback,min,max)=>{const value=Math.round(Number(raw));return Number.isFinite(value)&&value>0?Math.min(max,Math.max(min,value)):fallback};
   const width=clamp(params.get('w'),1080,360,2160);
   const height=clamp(params.get('h'),Math.round(width*16/9),360,3840);
   const status=countdownPayload();
-  const key=`${status.target}|${status.title}|${status.days}|${status.hours}|${status.minutes}|${width}x${height}`;
+  const key=countdownImageKey(status,width,height);
   let png=countdownImages.get(key);
   if(!png){
     png=renderCountdownWallpaper(status,{width,height});

@@ -13,6 +13,30 @@ def _module():
     return runpy.run_path(str(Path(__file__).resolve().parents[1] / "gcp/dq-ops.py"))
 
 
+def _public_route_reply(command):
+    """Answer a probe the way both production names do.
+
+    The route gate covers the quest and the lock vhost, so a fake that only understood
+    the quest hostname raised on the lock probes and hid half the route list.
+    """
+    url = command[-1].rsplit("https://", 1)[-1]
+    host, _, rest = url.partition("/")
+    path = "/" + rest
+    if (host, path) == ("lock.pixelthis.app", "/"):
+        return 0, "200\ntext/html; charset=utf-8\nhttps://lock.pixelthis.app/lock/", ""
+    kinds = {
+        ("quest.pixelthis.app", "/api/bootstrap"): "application/json",
+        ("quest.pixelthis.app", "/"): "text/html",
+        ("lock.pixelthis.app", "/lock/"): "text/html",
+        ("lock.pixelthis.app", "/api/countdown"): "application/json",
+        ("lock.pixelthis.app", "/api/countdown.png"): "image/png",
+    }
+    kind = kinds.get((host, path), "application/vnd.android.package-archive")
+    if (host, path) in kinds and kind != "image/png":
+        kind += "; charset=utf-8"
+    return 0, "200\n" + kind + "\nhttps://" + host + path, ""
+
+
 def _helper_version():
     return _module()["HELPER_VERSION"]
 
@@ -366,12 +390,7 @@ def _patched(monkeypatch, tmp_path, fail_restart=False, fail_wait=False):
         if command[1:2] == ["-C"]:
             return 0, deployed["sha"] + "\n", ""
         if command[0] == "/bin/bash" and "curl" in command[-1]:
-            path = command[-1].split("https://quest.pixelthis.app", 1)[1].split(" ", 1)[0]
-            kinds = {"/api/bootstrap": "application/json", "/": "text/html"}
-            kind = kinds.get(path, "application/vnd.android.package-archive")
-            if path in kinds:
-                kind += "; charset=utf-8"
-            return 0, "200\n" + kind + "\nhttps://quest.pixelthis.app" + path, ""
+            return _public_route_reply(command)
         return 0, "", ""
 
     monkeypatch.setitem(module_globals, "run", host_run)
@@ -591,7 +610,7 @@ def test_public_probe_retries_until_the_route_answers(monkeypatch):
     monkeypatch.setitem(probe.__globals__, "sh", fake_sh)
     monkeypatch.setitem(probe.__globals__, "time", clock)
 
-    ok, detail, evidence = probe("/api/bootstrap", ("application/json",), clock.time() + 30)
+    ok, detail, evidence = probe("quest", "/api/bootstrap", ("application/json",), None, clock.time() + 30)
     assert evidence == {"status": 200, "content_type": "application/json; charset=utf-8", "url": "https://quest.pixelthis.app/api/bootstrap"}
 
     assert ok is True and detail == ""
@@ -608,7 +627,7 @@ def test_public_probe_reports_the_last_error_at_the_deadline(monkeypatch):
     monkeypatch.setitem(probe.__globals__, "sh", lambda command, cwd=None, timeout=180: (7, "", "route broken"))
     monkeypatch.setitem(probe.__globals__, "time", clock)
 
-    ok, detail, _ = probe("/", ("text/html",), clock.time() + 5)
+    ok, detail, _ = probe("quest", "/", ("text/html",), None, clock.time() + 5)
 
     assert ok is False
     assert detail == "route broken"
@@ -622,7 +641,8 @@ def test_public_probe_rejects_a_wrong_content_type(monkeypatch):
     monkeypatch.setitem(probe.__globals__, "sh", lambda command, cwd=None, timeout=180: (0, "200\ntext/html; charset=utf-8\nhttps://quest.pixelthis.app/apk/diploma-quest-latest.apk", ""))
     monkeypatch.setitem(probe.__globals__, "time", clock)
 
-    ok, detail, _ = probe("/apk/diploma-quest-latest.apk", ("application/vnd.android.package-archive",), clock.time() + 3)
+    ok, detail, _ = probe("quest", "/apk/diploma-quest-latest.apk",
+          ("application/vnd.android.package-archive",), None, clock.time() + 3)
 
     assert ok is False
     assert "text/html" in detail
@@ -635,7 +655,7 @@ def test_public_probe_rejects_a_redirect_off_origin(monkeypatch):
     monkeypatch.setitem(probe.__globals__, "sh", lambda command, cwd=None, timeout=180: (0, "200\napplication/json\nhttps://elsewhere.example/api/bootstrap", ""))
     monkeypatch.setitem(probe.__globals__, "time", clock)
 
-    ok, detail, _ = probe("/api/bootstrap", ("application/json",), clock.time() + 3)
+    ok, detail, _ = probe("quest", "/api/bootstrap", ("application/json",), None, clock.time() + 3)
 
     assert ok is False
     assert "elsewhere.example" in detail
@@ -648,7 +668,7 @@ def test_public_probe_rejects_a_same_origin_redirect_to_another_path(monkeypatch
     monkeypatch.setitem(probe.__globals__, "sh", lambda command, cwd=None, timeout=180: (0, "200\ntext/html; charset=utf-8\nhttps://quest.pixelthis.app/landing.html", ""))
     monkeypatch.setitem(probe.__globals__, "time", clock)
 
-    ok, detail, _ = probe("/", ("text/html",), clock.time() + 3)
+    ok, detail, _ = probe("quest", "/", ("text/html",), None, clock.time() + 3)
 
     assert ok is False
     assert "/landing.html" in detail
@@ -666,9 +686,15 @@ def test_deploy_reports_the_validated_public_routes(monkeypatch, tmp_path, capsy
     payload = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
     assert payload["volume_mount"] == mount
     assert payload["volume_owner"] == "root:root"
-    assert payload["public_routes"]["/api/bootstrap"]["status"] == 200
-    assert payload["public_routes"]["/"]["content_type"].startswith("text/html")
-    assert payload["public_routes"]["/apk/diploma-quest-latest.apk"]["content_type"].startswith("application/vnd.android.package-archive")
+    assert payload["public_routes"]["https://quest.pixelthis.app/api/bootstrap"]["status"] == 200
+    assert payload["public_routes"]["https://quest.pixelthis.app/"]["content_type"].startswith("text/html")
+    assert payload["public_routes"]["https://quest.pixelthis.app/apk/diploma-quest-latest.apk"]["content_type"].startswith("application/vnd.android.package-archive")
+    # The lock vhost is a separate site block on the same container, so a deploy that
+    # breaks only that hostname has to show up in the evidence it reports.
+    assert payload["public_routes"]["https://lock.pixelthis.app/lock/"]["content_type"].startswith("text/html")
+    assert payload["public_routes"]["https://lock.pixelthis.app/"]["url"] == "https://lock.pixelthis.app/lock/"
+    assert payload["public_routes"]["https://lock.pixelthis.app/api/countdown"]["status"] == 200
+    assert payload["public_routes"]["https://lock.pixelthis.app/api/countdown.png"]["status"] == 200
 
 
 def test_deploy_restarts_itself_when_the_installed_helper_changed(monkeypatch, tmp_path):
@@ -732,7 +758,7 @@ def test_ensure_serving_checks_the_routes_when_the_stamp_matches(monkeypatch, tm
     payload = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
     assert payload["reloaded"] is False
     assert payload["volume_owner"] == "root:root"
-    assert payload["public_routes"]["/api/bootstrap"]["status"] == 200
+    assert payload["public_routes"]["https://quest.pixelthis.app/api/bootstrap"]["status"] == 200
     assert any(call[0] == "/bin/bash" and "curl" in call[-1] for call in calls)
 
 
@@ -799,10 +825,7 @@ def test_rollback_installs_the_helper_from_the_restored_release(monkeypatch, tmp
             compose_file.write_text("services: {}\n")
             return 0, "", ""
         if command[0] == "/bin/bash" and "curl" in command[-1]:
-            path = command[-1].split("https://quest.pixelthis.app", 1)[1].split(" ", 1)[0]
-            kinds = {"/api/bootstrap": "application/json", "/": "text/html"}
-            kind = kinds.get(path, "application/vnd.android.package-archive")
-            return 0, "200\n" + kind + "\nhttps://quest.pixelthis.app" + path, ""
+            return _public_route_reply(command)
         if command[0] == sys.executable and "-c" in command:
             done = subprocess.run(command, capture_output=True, text=True)
             return done.returncode, done.stdout, done.stderr
@@ -922,7 +945,7 @@ def test_ensure_serving_reports_evidence_after_a_reload(monkeypatch, tmp_path, c
     assert payload["reloaded"] is True
     assert payload["volume_mount"] == "/mnt/quest-data"
     assert payload["volume_owner"] == "root:root"
-    assert payload["public_routes"]["/"]["status"] == 200
+    assert payload["public_routes"]["https://quest.pixelthis.app/"]["status"] == 200
 
 
 def test_sync_apk_directory_copies_artifacts_between_layouts(tmp_path, monkeypatch):

@@ -22,10 +22,8 @@ import org.json.JSONObject
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
-import java.time.Duration
 import java.time.Instant
 import java.time.ZoneId
-import java.time.ZonedDateTime
 import java.time.temporal.ChronoUnit
 import java.util.Locale
 
@@ -40,8 +38,7 @@ class QuestCountdownWidget : AppWidgetProvider() {
         appWidgetManager: AppWidgetManager,
         appWidgetIds: IntArray
     ) {
-        appWidgetIds.forEach { id -> appWidgetManager.updateAppWidget(id, render(context)) }
-        scheduleNextMidnight(context)
+        refreshAndSchedule(context)
         CountdownSyncWorker.enqueue(context)
     }
 
@@ -50,32 +47,39 @@ class QuestCountdownWidget : AppWidgetProvider() {
         intent: Intent
     ) {
         super.onReceive(context, intent)
-        if (intent.action == ACTION_TICK) refresh(context)
+        if (intent.action == ACTION_TICK) {
+            refreshAndSchedule(context)
+            CountdownSyncWorker.enqueue(context)
+        }
+    }
+
+    override fun onDisabled(context: Context) {
+        super.onDisabled(context)
+        cancelMidnight(context)
     }
 
     companion object {
         private const val ACTION_TICK = "com.diplomaquest.nativeapp.COUNTDOWN_TICK"
 
-        fun refresh(context: Context) {
+        fun refreshAndSchedule(context: Context) {
             val manager = AppWidgetManager.getInstance(context)
             val ids = manager.getAppWidgetIds(ComponentName(context, QuestCountdownWidget::class.java))
-            if (ids.isEmpty()) return
+            if (ids.isEmpty()) {
+                cancelMidnight(context)
+                return
+            }
             ids.forEach { id -> manager.updateAppWidget(id, render(context)) }
+            scheduleNextMidnight(context)
         }
 
         private fun render(context: Context): RemoteViews {
             val snapshot = CountdownStore.snapshot(context)
             val now = Instant.now()
-            val remaining = Duration.between(now, snapshot.target).seconds.coerceAtLeast(0)
-            val reached = remaining == 0L
+            val reached = !now.isBefore(snapshot.target)
             val views = RemoteViews(context.packageName, R.layout.widget_countdown)
             views.setTextViewText(R.id.widget_title, snapshot.title.uppercase(Locale.US))
             views.setTextViewText(R.id.widget_days, if (reached) "000" else snapshot.daysLeft(now).toString().padStart(3, '0'))
             views.setTextViewText(R.id.widget_label, if (reached) "THE DAY IS HERE" else "DAYS TO GO")
-            views.setTextViewText(
-                R.id.widget_clock,
-                String.format(Locale.US, "%02d:%02d LEFT", (remaining / 3600) % 24, (remaining / 60) % 60)
-            )
             views.setTextViewText(R.id.widget_date, snapshot.dateLabel.uppercase(Locale.US))
             views.setOnClickPendingIntent(R.id.widget_root, launchIntent(context))
             return views
@@ -96,26 +100,39 @@ class QuestCountdownWidget : AppWidgetProvider() {
         /** One inexact wake per day, right after the zone's midnight, is enough for a day counter. */
         private fun scheduleNextMidnight(context: Context) {
             val zone = CountdownStore.snapshot(context).zone
-            val next =
-                ZonedDateTime
-                    .now(zone)
-                    .toLocalDate()
-                    .plusDays(1)
-                    .atStartOfDay(zone)
-                    .toInstant()
-            val intent = Intent(context, QuestCountdownWidget::class.java).setAction(ACTION_TICK)
-            val pending =
-                PendingIntent.getBroadcast(
-                    context,
-                    0,
-                    intent,
-                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
-                )
+            val next = CountdownSchedule.nextMidnight(zone, Instant.now())
             context
                 .getSystemService(AlarmManager::class.java)
-                ?.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next.toEpochMilli(), pending)
+                ?.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next.toEpochMilli(), tickIntent(context))
+        }
+
+        private fun cancelMidnight(context: Context) {
+            context.getSystemService(AlarmManager::class.java)?.cancel(tickIntent(context))
+        }
+
+        private fun tickIntent(context: Context): PendingIntent {
+            val intent = Intent(context, QuestCountdownWidget::class.java).setAction(ACTION_TICK)
+            return PendingIntent.getBroadcast(
+                context,
+                0,
+                intent,
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+            )
         }
     }
+}
+
+internal object CountdownSchedule {
+    fun nextMidnight(
+        zone: ZoneId,
+        now: Instant
+    ): Instant =
+        now
+            .atZone(zone)
+            .toLocalDate()
+            .plusDays(1)
+            .atStartOfDay(zone)
+            .toInstant()
 }
 
 data class CountdownSnapshot(
@@ -187,7 +204,7 @@ class CountdownSyncWorker(
                     if (connection.responseCode !in 200..299) return@withContext Result.retry()
                     val body = connection.inputStream.bufferedReader().use { it.readText() }
                     CountdownStore.save(applicationContext, JSONObject(body))
-                    QuestCountdownWidget.refresh(applicationContext)
+                    QuestCountdownWidget.refreshAndSchedule(applicationContext)
                     Result.success()
                 } finally {
                     connection.disconnect()

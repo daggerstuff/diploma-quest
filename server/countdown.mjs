@@ -33,16 +33,36 @@ export function targetInstant(text, timeZone = COUNTDOWN_TIME_ZONE) {
   const match = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2}))?)?$/.exec(value);
   if (!match) throw new Error(`Countdown target is not a date: ${value}`);
   const [, year, month, day, hour = '00', minute = '00', second = '00'] = match;
-  const wallClock = Date.UTC(Number(year), Number(month) - 1, Number(day),
-    Number(hour), Number(minute), Number(second));
+  const parts = [year, month, day, hour, minute, second].map(Number);
+  const wallClock = Date.UTC(parts[0], parts[1] - 1, parts[2], parts[3], parts[4], parts[5]);
+  // Date.UTC normalizes rather than rejects: 2027-02-30 becomes March 2nd and 25:00 rolls into
+  // the next day, so a typo would silently become a countdown nobody configured and would never
+  // reach the invalid-target fallback. Only a value that survives the round trip is a date.
+  const back = new Date(wallClock);
+  const calendar = back.getUTCFullYear() === parts[0] && back.getUTCMonth() === parts[1] - 1
+    && back.getUTCDate() === parts[2] && back.getUTCHours() === parts[3]
+    && back.getUTCMinutes() === parts[4] && back.getUTCSeconds() === parts[5];
+  if (!calendar) throw new Error(`Countdown target is not a date: ${value}`);
   let instant = wallClock - zoneOffsetMs(wallClock, timeZone);
   // One correction settles both sides of a DST change.
   instant = wallClock - zoneOffsetMs(instant, timeZone);
   return instant;
 }
 
+// `Intl.DateTimeFormat` throws on a zone it does not know, and every formatter below takes the
+// zone straight from the config. A zone that cannot be named is replaced here, so an invalid
+// DQ_COUNTDOWN_TIME_ZONE degrades to the project zone instead of failing both endpoints.
+function usableZone(zone) {
+  try {
+    new Intl.DateTimeFormat('en-US', {timeZone: zone});
+    return zone;
+  } catch {
+    return COUNTDOWN_TIME_ZONE;
+  }
+}
+
 export function countdownConfig(env = process.env) {
-  const timeZone = String(env.DQ_COUNTDOWN_TIME_ZONE || COUNTDOWN_DEFAULTS.timeZone).trim() || COUNTDOWN_DEFAULTS.timeZone;
+  const timeZone = usableZone(String(env.DQ_COUNTDOWN_TIME_ZONE || COUNTDOWN_DEFAULTS.timeZone).trim() || COUNTDOWN_DEFAULTS.timeZone);
   const title = String(env.DQ_COUNTDOWN_TITLE || COUNTDOWN_DEFAULTS.title).trim() || COUNTDOWN_DEFAULTS.title;
   const raw = String(env.DQ_COUNTDOWN_TARGET || COUNTDOWN_DEFAULTS.target).trim() || COUNTDOWN_DEFAULTS.target;
   let target;

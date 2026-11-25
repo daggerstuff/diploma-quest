@@ -69,14 +69,21 @@ into a downloaded image.
   the custom domain is gone it is unreachable.
 - `compose.yaml` passes `DQ_LOCK_DOMAIN` to Caddy and the countdown policy to the api:
   `DQ_COUNTDOWN_TITLE`, `DQ_COUNTDOWN_TARGET` (a zone-less value is wall-clock time) and
-  `DQ_COUNTDOWN_TIME_ZONE`. Changing the target needs only an api restart, never a client release.
+  `DQ_COUNTDOWN_TIME_ZONE`. A changed value reaches the container only when Compose
+  recreates it, so apply a new target with `docker compose up -d api` from the same
+  directory and environment file as the deploy - `docker compose restart api` keeps the
+  old environment. No client release is involved.
 - `GET /api/countdown` is the public payload every surface reads; `GET /api/countdown.png`
   renders it server-side (`?w=`/`?h=`, 360–2160 × 360–3840) for the daily Shortcuts automation
   documented on the page. Both are anonymous: the countdown carries no learner data.
 - A still image is a snapshot, so the PNG is only ever a *refresh source*. The moving number
   lives in `/lock/` (PWA), the Android `QuestCountdownWidget` and the iOS Live Activity/widget.
 
-Verify after a deploy: `curl -sI https://lock.pixelthis.app/lock/` (200, `text/html`),
+`dq-ops deploy` proves these routes itself: on the lock host it requires `GET /` to land on
+/lock/, `/lock/` to answer `text/html`, `/api/countdown` to answer `application/json` and
+`/api/countdown.png` a PNG. The countdown routes are checked whenever the deployed commit
+carries `server/countdown.mjs`, so a rollback to an older release keeps its baseline routes.
+Verify by hand with `curl -sI https://lock.pixelthis.app/lock/` (200, `text/html`),
 `curl -s https://lock.pixelthis.app/api/countdown` (target, days, label) and
 `curl -s https://lock.pixelthis.app/api/countdown.png | head -c 8 | xxd` (PNG signature).
 

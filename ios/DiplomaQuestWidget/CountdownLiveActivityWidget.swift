@@ -19,6 +19,7 @@ struct CountdownLiveActivityCard: View {
                 Text("T-\(state.days)D")
                     .font(.system(size: 24, weight: .heavy, design: .monospaced))
                     .foregroundStyle(WidgetPalette.gold)
+                    .invalidatableContent(true)
                 Text(state.dateLabel)
                     .font(.system(size: 9))
                     .foregroundStyle(WidgetPalette.slate)
@@ -46,6 +47,7 @@ struct CountdownLiveActivityWidget: Widget {
                     Text("T-\(context.state.days)D")
                         .font(.system(size: 18, weight: .heavy, design: .monospaced))
                         .foregroundStyle(WidgetPalette.gold)
+                        .invalidatableContent(true)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
                     countdownTimer(context.attributes.target)
@@ -57,8 +59,9 @@ struct CountdownLiveActivityWidget: Widget {
                         .foregroundStyle(WidgetPalette.cream)
                 }
             } compactLeading: {
-                Text("T-\(context.state.days)")
+                Text("T-\(context.state.days)D")
                     .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                    .invalidatableContent(true)
             } compactTrailing: {
                 countdownTimer(context.attributes.target)
                     .font(.system(size: 10, design: .monospaced))
