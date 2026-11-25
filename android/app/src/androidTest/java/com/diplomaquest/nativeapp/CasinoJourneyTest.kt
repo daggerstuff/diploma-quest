@@ -278,7 +278,17 @@ class CasinoJourneyTest {
                 }
                 ui.mainClock.autoAdvance = true
             }
-            waitText("Authoritative turn $turn")
+            try {
+                waitText("Authoritative turn $turn")
+            } catch (failure: Throwable) {
+                val tree = runCatching { ui.onRoot(useUnmergedTree = true).printToString() }.getOrDefault("no tree")
+                throw AssertionError(
+                    "SPIN_DEBUG turn=$turn rolls=$rolls digs=$digs requests=" +
+                        runCatching { server.requestCount }.getOrDefault(-1) +
+                        " tree=" + tree.take(2000),
+                    failure
+                )
+            }
             if (compactDeck) {
                 // A short stacked window ends the page at the deck, so the finished spin's banner
                 // is off the visible band until something brings it in.
