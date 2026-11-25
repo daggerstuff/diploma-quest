@@ -150,9 +150,11 @@ try{
 
     // The 36px HUD buttons keep a 44px thumb target through their invisible skirt.
     const targets=await page.evaluate(()=>[...document.querySelectorAll('.dq-hud-bell,.dq-hud-settings')].map(el=>{
-      const rect=el.getBoundingClientRect(),skirt=getComputedStyle(el,'::after');
+      const rect=el.getBoundingClientRect(),skirt=getComputedStyle(el,'::after'),style=getComputedStyle(el);
       const inset=Math.abs(parseFloat(skirt.inset)||0);
-      return {label:el.getAttribute('aria-label'),width:Math.round(rect.width)+inset*2,height:Math.round(rect.height)+inset*2};
+      const bw=(parseFloat(style.borderLeftWidth)||0)+(parseFloat(style.borderRightWidth)||0);
+      const bh=(parseFloat(style.borderTopWidth)||0)+(parseFloat(style.borderBottomWidth)||0);
+      return {label:el.getAttribute('aria-label'),width:Math.round(rect.width)-bw+inset*2,height:Math.round(rect.height)-bh+inset*2};
     }));
     for(const target of targets){
       assert.ok(target.width>=44&&target.height>=44,
@@ -204,8 +206,9 @@ try{
     assert.equal(landscape.right,viewport.width,`Landscape tab bar spans the full width at ${where}`);
     assert.ok(landscape.top>viewport.height/2,`Landscape tab bar is anchored at the bottom at ${where}`);
     assert.ok(landscape.hud<=60,`Landscape HUD stays one compact row at ${where} (${landscape.hud}px)`);
-    assert.ok(landscape.sceneBottom<=viewport.height,`The hero scene fits a short screen at ${where} (${landscape.sceneBottom}px)`);
-    assert.ok(landscape.firstPanelTop<viewport.height,`The first panel reaches the screen at ${where} (${landscape.firstPanelTop}px)`);
+    assert.ok(landscape.sceneBottom<=landscape.top,`The hero scene stays clear of the fixed tab bar at ${where} (${landscape.sceneBottom}px vs bar at ${landscape.top}px)`);
+    assert.ok(landscape.firstPanelTop!=null,`A first panel exists at ${where}`);
+    assert.ok(landscape.firstPanelTop<landscape.top,`The first panel clears the fixed tab bar at ${where} (${landscape.firstPanelTop}px vs bar at ${landscape.top}px)`);
     assert.equal(landscape.overflowX,0,`No horizontal overflow at ${where}`);
     for(const tab of await visibleTabs(page)){
       assert.ok(tab.labelWidth<=tab.width,`Landscape tab "${tab.short}" is clipped at ${where}`);

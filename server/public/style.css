@@ -1565,7 +1565,7 @@ img.guide-elephant{width:84px;height:100px}
     box-shadow:inset 1px 1px 0 #6b4a80,2px 2px 0 #160d28;
   }
   /* 36px is small for a thumb; the invisible skirt keeps the 44px hit area. */
-  .dq-hud-bell::after,.dq-hud-settings::after{content:'';position:absolute;inset:-5px}
+  .dq-hud-bell::after,.dq-hud-settings::after{content:'';position:absolute;inset:-7px}
   .dq-hud-bell svg,.dq-hud-settings svg{width:21px;height:21px}
   .dq-hud-settings[aria-current="page"]{background:#783c8b;border-color:#ffe9b3}
 }
@@ -1656,10 +1656,18 @@ img.guide-elephant{width:84px;height:100px}
    primary action - and the illustrated greeting waits for a taller screen. */
 @media(max-height:520px) and (max-width:1024px){
   .dq-command-scene{min-height:0;margin-bottom:12px}
-  .dq-command-ellie{display:none}
-  .dq-command-heading{margin-top:8px}
-  .dq-command-heading h1{font-size:22px;padding:7px 11px;margin:5px 0 0}
-  .dq-command-primary{min-height:52px;margin-bottom:12px;font-size:15px}
+  /* The illustrated greeting waits for a taller screen, but the tip button stays reachable. */
+  .dq-command-ellie{margin:0 auto;padding:0}
+  .dq-command-ellie .dq-ellie-portrait,
+  .dq-command-ellie .dq-ellie-name,
+  .dq-command-ellie .dq-ellie-dialogue p,
+  .dq-command-ellie .dq-ellie-dialogue::before,
+  .dq-command-ellie .dq-dialogue-flourish{display:none}
+  .dq-command-ellie .dq-ellie-dialogue{background:none;border:0;outline:0;padding:0;box-shadow:none}
+  .dq-command-ellie .dq-ellie-hint{min-height:44px;margin-top:0}
+  .dq-command-heading{margin-top:4px}
+  .dq-command-heading h1{font-size:22px;padding:5px 11px;margin:3px 0 0}
+  .dq-command-primary{min-height:46px;margin-bottom:8px;font-size:15px}
   .dq-scene{min-height:0}
   .dq-scene-content{padding:12px 14px 14px}
   .dq-scene h1{font-size:24px;margin:6px 0 8px}
