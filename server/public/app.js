@@ -88,7 +88,7 @@ async function refresh(keepDraft=false){
     if(user?.id)notifications.setUser(user.id);
     const restored=user?.id?notifications.restore():false;
     if(restored){
-      model={authenticated:true,offline:true,user,player:null,onboardingComplete:true,birthday:{eligible:false,hints:[]},notifications:{items:[],unread:0}};
+      model={authenticated:true,offline:true,user,player:null,onboardingComplete:true,birthday:{eligible:false,hints:[]},notifications:{items:[],unread:0},release:model?.release};
       notifications.mount();
       if(!keepDraft)render();
       return;
@@ -176,6 +176,17 @@ function sceneHeader(){
    </div>
  </section>`;
 }
+function versionChip(){
+ const r=model.release||{},web=r.web||{},pub=r.published||{};
+ if(!web.versionName)return '';
+ // Only a published manifest the server could actually read proves anything about
+ // updates: without one the chip states the version and claims nothing else.
+ const verified=pub.available&&Number.isInteger(pub.versionCode)&&Number.isInteger(web.versionCode);
+ const newer=verified&&pub.versionCode>web.versionCode;
+ const label=newer?`Version ${web.versionName} — a newer version (${pub.versionName}) is available`:verified?`Version ${web.versionName} — up to date`:`Version ${web.versionName} — release info unavailable`;
+ const body=`${verified?icon(newer?'up':'check'):''}<span>v${esc(web.versionName)}</span>`;
+ return newer?`<a class="dq-version-chip is-new" href="${esc(pub.downloadPath||'#')}" download aria-label="${esc(label)}" title="${esc(label)}">${body}</a>`:`<span class="dq-version-chip" aria-label="${esc(label)}" title="${esc(label)}">${body}</span>`;
+}
 function shell(content){
  // Third column is the short label for the phone tab bar, where the full names do not fit.
  const tabs=[['dashboard','Command Center','Home'],['quests','Quest Board','Quests'],['arcade','Arcade','Arcade'],['map','Chapter Map','Worlds'],['shop','Reward Vault','Vault'],['import','Records & Evidence','Records'],['profile','Profile & Settings','Profile'],['master','Game Master','Master'],['users','Registered Users','Users']];
@@ -196,6 +207,7 @@ function shell(content){
    <main class="main">${top()}<div class="dq-event-entry" data-event-slot></div>${sceneHeader()}<div class="dq-page-content dq-page-${screen}">${content}</div>
    <div class="footer">Independent educational companion, not affiliated with USCI. Evidence review here is not school-authenticated synchronization.</div>
    </main>
+ ${versionChip()}
  </div>`;
 }
 function authScreen(){
@@ -203,6 +215,7 @@ function authScreen(){
   const formType=!init?"setup":joining?"register":"login";
   const fields=joining?`<label class="field">Invitation code<input name="invite" required autocomplete="off" placeholder="Paste your invitation code"><span class="field-help">The Game Master sent you this code. It works once.</span></label><label class="field">What should we call you?<input name="name" required maxlength="30" autocomplete="nickname" placeholder="Tay"></label>`:"";
   app.innerHTML=`<div class="welcome-layout"><section class="welcome-explain"><div class="welcome-guide">${icon("elliehero","guide-elephant")}<div class="welcome-guide-bubble">Hi! I'm Ellie. I'll keep your quest on track.</div></div><div class="eyebrow brand-row">${icon("emblem")} DIPLOMA QUEST</div><h1>A little progress.<br><span>A big adventure.</span></h1><p>Your personal companion to finishing your high school diploma. Do your real classes in the school portal, then track your effort, build momentum, and earn optional rewards here.</p><div class="intro-benefits"><div><b>01</b> Pick something to study</div><div><b>02</b> Record your study time or practice</div><div><b>03</b> Watch your progress grow</div></div><p class="muted small">No school password needed. No pressure to learn everything today.</p></section><section class="panel auth auth-friendly"><div class="eyebrow">${!init?"GAME MASTER SETUP":joining?"WELCOME, NEW ADVENTURER":"WELCOME BACK"}</div><h2>${!init?"Set up Game Master":joining?"Join your quest":"Sign in"}</h2><p class="muted">${!init?"Create the account that manages rewards.":joining?"This takes about a minute. We will show you around afterwards.":"Your progress will be right where you left it."}</p>${init?`<div class="auth-switch"><button type="button" class="${!joining?"selected":""}" data-auth-mode="login" aria-pressed="${!joining}">Sign in</button><button type="button" class="${joining?"selected":""}" data-auth-mode="register" aria-pressed="${joining}">I am new</button></div>`:""}<form data-form="${formType}" class="friendly-form">${fields}<label class="field">${joining?"Choose a username":"Username"}<input name="username" required minlength="3" maxlength="30" pattern="[A-Za-z0-9_.-]{3,30}" autocomplete="username" placeholder="3–30 letters, numbers, . _ or -"></label><label class="field">${joining||!init?"Create a password":"Password"}<span class="password-control"><input name="password" type="password" required minlength="12" maxlength="256" autocomplete="${joining||!init?"new-password":"current-password"}" placeholder="${joining||!init?"At least 12 characters":"Your password"}"><button type="button" data-show-password class="show-password">Show</button></span>${joining||!init?`<span class="field-help">A phrase with 12 or more characters works well.</span>`:""}</label><p class="form-feedback" role="alert" aria-live="polite" hidden></p><button class="btn primary auth-submit" type="submit">${!init?"Create account":joining?"Create my account":"Sign in"}</button></form><p class="auth-footnote">Independent of USCI. Actual school credits are reviewed separately.</p></section></div>`;
+ app.insertAdjacentHTML('beforeend',versionChip());
 }
 function offlineScreen(){
   return `<section class="panel dq-offline-panel"><h2>You're offline</h2><p>Quest notes are read-only until the connection returns. Your last synced notes are in the bell.</p><button class="btn primary" type="button" data-offline-retry>Try again</button></section>`;
@@ -485,7 +498,8 @@ function renderAvatarPicker(){
       <div class="onboard-actions"><button type="button" class="btn" data-action="logout">Sign out</button><button class="btn primary" data-avatar-confirm>Continue with ${names[pickedAvatar]} →</button></div>
     </section>
   </main>`;
-}
+
+ app.insertAdjacentHTML('beforeend',versionChip());}
 
 const ARCADE_SYMBOLS={bag:{icon:'shop',label:'Pouch'},stack:{icon:'coin',label:'Coins'},attack:{icon:'hammer',label:'Hammer'},raid:{icon:'scroll2',label:'Raid'},shield:{icon:'shield',label:'Shield'},energy:{icon:'sparkle',label:'Energy'}};
 function arcadeSymbol(name){const s=ARCADE_SYMBOLS[name]||{icon:'star',label:name};return `<span class="dq-reel-symbol" data-symbol="${esc(name)}">${icon(s.icon)}<span class="dq-sr">${esc(s.label)}</span></span>`}

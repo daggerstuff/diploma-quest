@@ -10,7 +10,7 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 function freePort(){return new Promise(resolve=>{const s=net.createServer();s.listen(0,'127.0.0.1',()=>{const port=s.address().port;s.close(()=>resolve(port))})})}
 test('end-to-end authorization, ledger, deduplication, and evidence',async t=>{
   const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'dq-test-'));const port=await freePort();
-  const child=spawn(process.execPath,['server.mjs'],{cwd:ROOT,env:{...process.env,PORT:String(port),DQ_DATA_DIR:tmp},stdio:'pipe'});
+  const child=spawn(process.execPath,['server.mjs'],{cwd:ROOT,env:{...process.env,PORT:String(port),DQ_DATA_DIR:tmp,DQ_APK_DIR:path.join(tmp,'empty-apk')},stdio:'pipe'});
   t.after(()=>{child.kill();fs.rmSync(tmp,{recursive:true,force:true})});
   const base=`http://127.0.0.1:${port}`,cookies={master:'',player:''};
   async function req(method,path,payload,who='master'){
@@ -18,6 +18,18 @@ test('end-to-end authorization, ledger, deduplication, and evidence',async t=>{
     const set=r.headers.get('set-cookie');if(set)cookies[who]=set.split(';')[0];const j=await r.json();return {status:r.status,body:j};
   }
   let started=false;for(let i=0;i<100;i++){try{const r=await fetch(base+'/api/bootstrap');if(r.ok){started=true;break}}catch{}await sleep(35)}assert.ok(started,'server started');
+  const boot=await (await fetch(base+'/api/bootstrap')).json();
+  assert.equal(boot.release.web.versionName,'0.3.10','the web client reports its shipped version');
+  assert.equal(boot.release.web.versionCode,13);
+  assert.equal(boot.release.published.available,false,'no APK is published inside a test checkout');
+  // A directory named release.json makes the read throw (EISDIR): the dedicated
+  // update route reports 503 so native pollers retry, while bootstrap stays healthy.
+  fs.mkdirSync(path.join(tmp,'empty-apk'),{recursive:true});
+  fs.mkdirSync(path.join(tmp,'empty-apk','release.json'));
+  const broken=await fetch(base+'/api/app-release');
+  assert.equal(broken.status,503,'an unreadable manifest reports 503 so update pollers retry');
+  const bootAfter=await (await fetch(base+'/api/bootstrap')).json();
+  assert.equal(bootAfter.release.published.available,false,'bootstrap stays healthy with unreadable metadata');
   const introAsset=await fetch(base+'/intro.js');
   assert.equal(introAsset.status,200);
   assert.match(introAsset.headers.get('content-type'),/text\/javascript/);

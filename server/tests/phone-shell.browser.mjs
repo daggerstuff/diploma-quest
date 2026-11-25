@@ -1,5 +1,5 @@
 import {spawn} from 'node:child_process';
-import {mkdtempSync,rmSync} from 'node:fs';
+import fs,{mkdtempSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join,resolve} from 'node:path';
 import {setTimeout as sleep} from 'node:timers/promises';
@@ -12,7 +12,13 @@ const port=Number(process.env.DQ_BROWSER_PORT||18784);
 const base=`http://127.0.0.1:${port}`;
 // This test drives six viewports and every destination, so it raises the per-user API
 // ceiling (throttling itself is covered by rate-limit.test.mjs).
-const server=spawn(process.execPath,['--import','./tests/ordinary-day-clock.mjs','server.mjs'],{cwd,env:{...process.env,HOST:'127.0.0.1',PORT:String(port),DQ_DATA_DIR:data,DQ_API_RATE_PER_MIN:'100000'},stdio:'pipe'});
+// A crafted release outranks the shipped web version (13), so the corner chip must
+// render as an update link instead of a plain marker - independent of checkout state.
+const releaseDir=join(data,'apk');fs.mkdirSync(releaseDir,{recursive:true});
+const fakeCommit='a'.repeat(40);
+fs.writeFileSync(join(releaseDir,'release.json'),JSON.stringify({versionCode:14,versionName:'0.3.11',commit:fakeCommit,sha256:'b'.repeat(64)}));
+fs.writeFileSync(join(releaseDir,`diploma-quest-signed-${fakeCommit.slice(0,12)}.apk`),'apk');
+const server=spawn(process.execPath,['--import','./tests/ordinary-day-clock.mjs','server.mjs'],{cwd,env:{...process.env,HOST:'127.0.0.1',PORT:String(port),DQ_DATA_DIR:data,DQ_APK_DIR:releaseDir,DQ_API_RATE_PER_MIN:'100000'},stdio:'pipe'});
 let serverErrors='';
 server.stderr.on('data',chunk=>{serverErrors+=chunk.toString()});
 
@@ -145,6 +151,13 @@ try{
     assert.ok(await page.locator('.dq-player-sub').evaluate(el=>el.scrollWidth<=el.clientWidth),'Rank fits the HUD');
     const wide=await page.locator('.dq-player').evaluate(player=>({overflowX:getComputedStyle(player).overflowX,hidden:player.scrollWidth>player.clientWidth,nameClipped:player.querySelector('.dq-player-name').scrollWidth>player.querySelector('.dq-player-name').clientWidth}));
     assert.ok(!wide.nameClipped,`Hero name must not be truncated at ${viewport.width}`);
+    const chip=await page.locator('.dq-version-chip').evaluate(el=>({text:el.innerText.trim(),tag:el.tagName,rect:el.getBoundingClientRect(),href:el.getAttribute('href'),new:el.classList.contains('is-new')}));
+    assert.match(chip.text,/^v\d+\.\d+\.\d+$/,'The corner version chip reads a version at '+viewport.width);
+    assert.equal(chip.tag,'A','a newer release is published, so the chip links to its APK');
+    assert.ok(chip.href.endsWith('diploma-quest-signed-aaaaaaaaaaaa.apk'),'the chip links to the published APK at '+viewport.width);
+    assert.ok(chip.new,'the chip carries the update marker class');
+    assert.ok(chip.rect.right<=viewport.width&&chip.rect.bottom<=viewport.height,'The version chip stays inside the viewport at '+viewport.width);
+    assert.ok(chip.rect.bottom<=chip.rect.top+44,'The version chip stays tiny at '+viewport.width);
     assert.equal(wide.overflowX,'hidden');
     assert.ok(!wide.hidden,`Rank and name must fit the player block at ${viewport.width}`);
 
@@ -185,6 +198,19 @@ try{
     }
     assert.deepEqual(errors,[],`Runtime errors at ${viewport.width}`);
     await page.close();
+  }
+
+  // The chip advertises an APK from the override directory: the download route must
+  // serve those exact bytes, and /api/app-release must agree with bootstrap.
+  {
+    const boot=(await request('GET','bootstrap',undefined,player.cookie)).json.release;
+    assert.equal(boot.published.versionCode,14,'bootstrap reads the crafted release');
+    const appRelease=(await request('GET','app-release',undefined,player.cookie)).json;
+    assert.equal(appRelease.versionCode,boot.published.versionCode,'app-release reads the same directory as bootstrap');
+    const apk=await fetch(base+boot.published.downloadPath);
+    assert.equal(apk.status,200,'the advertised APK actually downloads');
+    assert.equal(apk.headers.get('content-type'),'application/vnd.android.package-archive');
+    assert.equal(await apk.text(),'apk','the override file - not the checkout - is served');
   }
 
   // A phone held sideways is wider than the phone breakpoint yet only ~390px tall, and the
