@@ -362,10 +362,19 @@ class CasinoJourneyTest {
                 // the scene, so the reel starts fully clipped; performScrollTo cannot compute a
                 // delta from empty bounds. Drive the page itself to its end instead.
                 val scrollers = ui.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange))
+                // Two scrollers expose the axis here; the reel's drag moves the innermost one
+                // that contains the deck, which traversal order lists last. Anchor on SPIN!
+                // because the clipped reel reports empty bounds.
+                val deckCenter = ui.onNodeWithText("SPIN!").fetchSemanticsNode().boundsInRoot.center
+                val nodes = scrollers.fetchSemanticsNodes()
                 val pageIndex =
-                    scrollers
-                        .fetchSemanticsNodes()
-                        .indexOfFirst { it.config[SemanticsProperties.VerticalScrollAxisRange].maxValue() > 0f }
+                    nodes
+                        .indexOfLast {
+                            it.config[SemanticsProperties.VerticalScrollAxisRange].maxValue() > 0f &&
+                                it.boundsInRoot.contains(deckCenter)
+                        }
+                        .takeIf { it >= 0 }
+                        ?: nodes.indexOfFirst { it.config[SemanticsProperties.VerticalScrollAxisRange].maxValue() > 0f }
                 val page = scrollers[pageIndex]
                 page.performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, 100_000f) }
                 ui.waitForIdle()
