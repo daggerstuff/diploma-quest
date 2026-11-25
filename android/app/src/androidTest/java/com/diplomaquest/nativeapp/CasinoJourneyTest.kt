@@ -288,8 +288,12 @@ class CasinoJourneyTest {
             waitText("Authoritative turn $turn")
             if (compactDeck) {
                 // A short stacked window ends the page at the deck, so the finished spin's banner
-                // is off the visible band until something brings it in.
-                ui.onNodeWithText("Authoritative turn $turn").assertIsDisplayed()
+                // is off the visible band until the calm reveal scrolls it in. The node exists in
+                // the semantics tree before that scroll lands, so poll for display instead of
+                // asserting on the first frame the text composes.
+                ui.waitUntil(10_000) {
+                    runCatching { ui.onNodeWithText("Authoritative turn $turn").assertIsDisplayed() }.isSuccess
+                }
             }
             if (calm && turn == 1) {
                 val bitmap = captureArcadeScreen()
