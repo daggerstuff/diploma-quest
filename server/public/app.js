@@ -179,9 +179,12 @@ function sceneHeader(){
 function versionChip(){
  const r=model.release||{},web=r.web||{},pub=r.published||{};
  if(!web.versionName)return '';
- const newer=pub.available&&Number.isInteger(pub.versionCode)&&Number.isInteger(web.versionCode)&&pub.versionCode>web.versionCode;
- const label=newer?`Version ${web.versionName} — a newer version (${pub.versionName}) is available`:`Version ${web.versionName} — up to date`;
- const body=`${icon(newer?'up':'check')}<span>v${esc(web.versionName)}</span>`;
+ // Only a published manifest the server could actually read proves anything about
+ // updates: without one the chip states the version and claims nothing else.
+ const verified=pub.available&&Number.isInteger(pub.versionCode)&&Number.isInteger(web.versionCode);
+ const newer=verified&&pub.versionCode>web.versionCode;
+ const label=newer?`Version ${web.versionName} — a newer version (${pub.versionName}) is available`:verified?`Version ${web.versionName} — up to date`:`Version ${web.versionName} — release info unavailable`;
+ const body=`${verified?icon(newer?'up':'check'):''}<span>v${esc(web.versionName)}</span>`;
  return newer?`<a class="dq-version-chip is-new" href="${esc(pub.downloadPath||'#')}" download aria-label="${esc(label)}" title="${esc(label)}">${body}</a>`:`<span class="dq-version-chip" aria-label="${esc(label)}" title="${esc(label)}">${body}</span>`;
 }
 function shell(content){

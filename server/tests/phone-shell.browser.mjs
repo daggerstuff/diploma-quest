@@ -183,6 +183,19 @@ try{
     await page.close();
   }
 
+  // The chip advertises an APK from the override directory: the download route must
+  // serve those exact bytes, and /api/app-release must agree with bootstrap.
+  {
+    const boot=(await request('GET','bootstrap',undefined,player.cookie)).json.release;
+    assert.equal(boot.published.versionCode,14,'bootstrap reads the crafted release');
+    const appRelease=(await request('GET','app-release',undefined,player.cookie)).json;
+    assert.equal(appRelease.versionCode,boot.published.versionCode,'app-release reads the same directory as bootstrap');
+    const apk=await fetch(base+boot.published.downloadPath);
+    assert.equal(apk.status,200,'the advertised APK actually downloads');
+    assert.equal(apk.headers.get('content-type'),'application/vnd.android.package-archive');
+    assert.equal(await apk.text(),'apk','the override file - not the checkout - is served');
+  }
+
   // Profile is the HUD gear on phones (as on Android), and it carries the account actions the
   // sidebar footer used to hold - otherwise a phone cannot sign out at all. Each pass signs in
   // again, because signing out revokes the session the next pass would need.

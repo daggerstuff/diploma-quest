@@ -151,6 +151,11 @@ try{
       assert.equal(await page.locator('#app').evaluate(el=>el.inert),false,'Background is interactive again');
       assert.ok(await page.locator('#app').evaluate(el=>el.contains(document.activeElement)),'Focus returns to the app');
     }
+    const plain=await page.locator('.dq-version-chip').evaluate(el=>({text:el.innerText.trim(),icons:el.querySelectorAll('svg').length,link:el.tagName==='A',label:el.getAttribute('aria-label')}));
+    assert.match(plain.text,/^v\d+\.\d+\.\d+$/,'the version chip renders without a published release');
+    assert.equal(plain.icons,0,'an unread manifest must not claim up-to-date with a check icon');
+    assert.equal(plain.link,false,'no download link without a published release');
+    assert.ok(plain.label.includes('release info unavailable'),'the chip claims nothing it has not verified');
     assert.deepEqual(errors,[],`Runtime errors at ${viewport.width}`);
     await page.close();
   }
