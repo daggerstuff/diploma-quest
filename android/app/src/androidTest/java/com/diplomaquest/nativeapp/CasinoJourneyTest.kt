@@ -109,6 +109,10 @@ class CasinoJourneyTest {
             java.util.concurrent.atomic
                 .AtomicInteger(0)
         val dug = mutableSetOf<Int>()
+        // Assertions inside dispatch run on a MockWebServer thread inside the app process: a
+        // failure there is an uncaught exception that crashes the process and aborts the whole
+        // suite, so violations are recorded and asserted on the test thread instead.
+        val dispatchErrors = java.util.concurrent.CopyOnWriteArrayList<String>()
         val clue = "A clue from Ellie, right where your adventure begins."
 
         fun casino() =
@@ -188,7 +192,7 @@ class CasinoJourneyTest {
                             "/api/casino/dig" -> {
                                 val hole = JSONObject(request.body.readUtf8()).getInt("hole")
                                 println("FIXTURE dig hole=" + hole)
-                                assertTrue("Cannot dig the same hole twice", dug.add(hole))
+                                if (!dug.add(hole)) dispatchErrors.add("Cannot dig the same hole twice: $hole")
                                 digs++
                                 println("FIXTURE dig ok hole=" + hole + " digs=" + digs)
                                 coins += 2
@@ -443,6 +447,7 @@ class CasinoJourneyTest {
             ui.waitUntil(10_000) { failedBirthdayRequests.get() > 0 }
             ui.onNode(SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsActions.ScrollToIndex)).performScrollToNode(hasText(clue))
             ui.onNodeWithText(clue).assertIsDisplayed()
+            assertTrue("Mock server dispatch violations:\n" + dispatchErrors.joinToString("\n"), dispatchErrors.isEmpty())
         } catch (failure: Throwable) {
             primaryFailure = failure
             throw failure
