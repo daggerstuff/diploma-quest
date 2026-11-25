@@ -10,26 +10,41 @@ export const COUNTDOWN_DEFAULTS = Object.freeze({
 const DAY_MS = 86400000;
 const HAS_ZONE = /(?:Z|[+-]\d{2}:?\d{2})$/i;
 const MONTH_NAMES = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+// Indexed by `Date#getUTCDay`, so the spelled day can be compared with the date it names.
+const WEEKDAY_NAMES = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
 // An RFC 2822 date spells the weekday and the month, so the ISO reader never matches it. Its
 // numeric offset still names one instant exactly, and the form is the one an operator pastes
 // from a mail client or a calendar invite. It is read strictly here rather than handed to
 // `Date.parse`, which turns `30 Feb 2027` into March 2nd - the normalization the ISO path
 // refuses - so a typo would silently become a countdown nobody configured.
-const RFC_2822 = /^(?:[a-z]{3},\s*)?(\d{1,2})\s+([a-z]{3})\s+(\d{4})\s+(\d{2}):(\d{2})(?::(\d{2}))?\s+([+-])(\d{2})(\d{2})$/i;
+const RFC_2822 = /^(?:([a-z]{3}),\s*)?(\d{1,2})\s+([a-z]{3})\s+(\d{4})\s+(\d{2}):(\d{2})(?::(\d{2}))?\s+([+-])(\d{2})(\d{2})$/i;
 
 function rfc2822Instant(value) {
   const match = RFC_2822.exec(value);
   if (!match) return null;
-  const month = MONTH_NAMES.indexOf(match[2].toLowerCase()) + 1;
+  // The spelled day is decorative in RFC 2822, but a named day that disagrees with the date
+  // it precedes is a typo the operator cannot see from the accepted target: `Fri, 15 May 2027`
+  // names a Saturday, so reading the numbers and dropping the word would accept a countdown
+  // nobody configured.
+  const weekday = match[1] ? WEEKDAY_NAMES.indexOf(match[1].toLowerCase()) : -1;
+  if (match[1] && weekday < 0) return null;
+  const month = MONTH_NAMES.indexOf(match[3].toLowerCase()) + 1;
   if (!month) return null;
-  const parts = [Number(match[3]), month, Number(match[1]), Number(match[4]), Number(match[5]),
-    Number(match[6] ?? '00')];
+  // The offset is two digits of hours and two of minutes, and the minutes count within the
+  // hour: `-0460` is not a zone, and folding its 60 minutes into the hour would move the
+  // target by one silently - the same date in the same form would then name two instants.
+  if (Number(match[10]) > 59) return null;
+  const parts = [Number(match[4]), month, Number(match[2]), Number(match[5]), Number(match[6]),
+    Number(match[7] ?? '00')];
   const back = new Date(Date.UTC(parts[0], parts[1] - 1, parts[2], parts[3], parts[4], parts[5]));
   const calendar = back.getUTCFullYear() === parts[0] && back.getUTCMonth() === parts[1] - 1
     && back.getUTCDate() === parts[2] && back.getUTCHours() === parts[3]
     && back.getUTCMinutes() === parts[4] && back.getUTCSeconds() === parts[5];
   if (!calendar) return null;
-  const offset = (Number(match[8]) * 60 + Number(match[9])) * (match[7] === '-' ? -1 : 1);
+  // The spelled day names the wall-clock date the offset is applied to, so it is checked
+  // before the shift rather than against the instant.
+  if (weekday >= 0 && back.getUTCDay() !== weekday) return null;
+  const offset = (Number(match[9]) * 60 + Number(match[10])) * (match[8] === '-' ? -1 : 1);
   return back.getTime() - offset * 60000;
 }
 

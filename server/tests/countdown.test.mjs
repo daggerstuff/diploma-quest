@@ -56,6 +56,27 @@ test('the looser form still has to name a real date with an offset', () => {
   assert.throws(() => targetInstant('Sat, 15 May 2027 09:00:00', NY), /not a date/);
 });
 
+test('an offset whose minutes are not a minute count is refused, not folded into the hour', () => {
+  // `-0460` is two digits of hours and two of minutes on the form, but 60 is not a minute count:
+  // normalizing it into `-05:00` would move the operator's target an hour without saying so.
+  for (const bad of ['Sat, 15 May 2027 09:00:00 -0460','Sat, 15 May 2027 09:00:00 +0099']) {
+    assert.throws(() => targetInstant(bad, NY), /not a date/, bad);
+  }
+  // 59 is the last minute of an offset that is a zone.
+  assert.equal(new Date(targetInstant('Sat, 15 May 2027 09:00:00 -0459', NY)).toISOString(),
+    '2027-05-15T13:59:00.000Z');
+});
+
+test('a spelled weekday that disagrees with the date is refused', () => {
+  // The day name is decorative in RFC 2822, so it is read by nothing that would complain: a
+  // target written `Fri` for a Saturday would be accepted as Saturday and never corrected.
+  assert.throws(() => targetInstant('Fri, 15 May 2027 09:00:00 -0400', NY), /not a date/);
+  assert.throws(() => targetInstant('Xyz, 15 May 2027 09:00:00 -0400', NY), /not a date/);
+  // The name is matched case-insensitively, and the date it precedes decides the instant.
+  assert.equal(targetInstant('sAt, 15 May 2027 09:00:00 -0400', NY),
+    targetInstant('2027-05-15T13:00:00Z', NY));
+});
+
 test('a trailing 24:00 names the end of its day and any other hour of 24 is refused', () => {
   // ISO 8601 allows 24:00 as the end of the named day, so a target written that way is the
   // following midnight rather than a typo: both spellings must land on the same instant.

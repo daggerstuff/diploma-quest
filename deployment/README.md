@@ -90,7 +90,8 @@ is missing, or still proxied by Cloudflare, passes every loopback check while no
 the host.
 
 Verify by hand the same way, leaving the root request unpinned so it exercises the public DNS path
-and pinning the rest to loopback:
+and pinning the rest to loopback. The unpinned request only proves the family it connected on - a
+correct A record hides a stale AAAA one - so both families are asked for separately:
 
 ```bash
 curl -s -o /dev/null -D - https://lock.pixelthis.app/   # unpinned: the redirect real clients get
@@ -98,6 +99,7 @@ curl -sL -o /dev/null -D - --resolve lock.pixelthis.app:443:127.0.0.1 https://lo
 curl -s --resolve lock.pixelthis.app:443:127.0.0.1 https://lock.pixelthis.app/api/countdown
 curl -s --resolve lock.pixelthis.app:443:127.0.0.1 https://lock.pixelthis.app/api/countdown.png | head -c 8 | xxd
 getent ahostsv4 lock.pixelthis.app   # must answer the VM's address, not a Cloudflare edge IP
+getent ahostsv6 lock.pixelthis.app   # must answer nothing: this VM publishes no IPv6
 ```
 
 Expect a `3xx` with `location: /lock/` from that first, unpinned root request - a `200` there means a
