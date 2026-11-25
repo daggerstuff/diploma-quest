@@ -46,6 +46,16 @@ test('only an unsigned build whose file matches its own metadata is announced',t
     publish(directory,broken);
     assert.deepEqual(publishedIosRelease(directory),{available:false},`${JSON.stringify(broken)} is refused`);
   }
+  // Same bytes on disk but with one byte flipped: the manifest still matches the shape checks,
+  // so the digest is what refuses it.
+  const sameSize=publish(directory);
+  const target=path.join(directory,ipaFilename(sameSize.version,sameSize.commit));
+  const flipped=Buffer.alloc(2048,0x5a);flipped[7]=0x5b;
+  fs.writeFileSync(target,flipped);
+  assert.deepEqual(publishedIosRelease(directory),{available:false},'corruption at the same size is refused');
+  // Restoring the bytes restores availability.
+  fs.writeFileSync(target,Buffer.alloc(2048,0x5a));
+  assert.equal(publishedIosRelease(directory).available,true);
   // A version that tries to climb out of the publish directory never becomes a path.
   fs.writeFileSync(path.join(directory,'release.json'),JSON.stringify({...release,version:'../../etc/passwd'}));
   assert.deepEqual(publishedIosRelease(directory),{available:false});
@@ -63,7 +73,7 @@ test('the sideload source points at the build over the origin that served it',()
   assert.deepEqual(source.featuredApps,['com.diplomaquest.app']);
   const app=source.apps[0];
   assert.equal(app.bundleIdentifier,'com.diplomaquest.app');
-  assert.equal(app.appPermissions.privacy.NSPrivacyTracking,false);
+  assert.deepEqual(app.appPermissions,{entitlements:[],privacy:{}},'no permissions means empty dictionaries, not privacy-manifest fields');
   const version=app.versions[0];
   assert.equal(version.version,'0.2.0');
   assert.equal(version.size,2048);

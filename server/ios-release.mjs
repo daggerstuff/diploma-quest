@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import {createHash} from 'node:crypto';
 
 // An unsigned IPA plus its release.json is the whole contract with a sideload market:
 // SideStore, AltStore and TrollStore all re-sign the binary on the device, so nothing
@@ -8,6 +9,31 @@ const VERSION = /^\d{1,3}\.\d{1,3}\.\d{1,3}$/;
 const COMMIT = /^[a-f0-9]{40}$/;
 const SHA256 = /^[a-f0-9]{64}$/;
 const MIN_BYTES = 1024;
+
+// A published release is only trustworthy while the bytes on disk still hash to the digest the
+// manifest records. The read happens once per file identity and is cached, so a steady release
+// is not rehashed on every request; the first request after a change pays for the read.
+const digestCache = new Map();
+function fileDigest(file, stat) {
+  const key = `${stat.dev}:${stat.ino}:${stat.size}:${stat.mtimeMs}`;
+  const cached = digestCache.get(key);
+  if (cached) return cached;
+  const hash = createHash('sha256');
+  const descriptor = fs.openSync(file, 'r');
+  const buffer = Buffer.allocUnsafe(1 << 20);
+  try {
+    for (;;) {
+      const bytes = fs.readSync(descriptor, buffer, 0, buffer.length, null);
+      if (bytes <= 0) break;
+      hash.update(buffer.subarray(0, bytes));
+    }
+  } finally {
+    fs.closeSync(descriptor);
+  }
+  const digest = hash.digest('hex');
+  digestCache.set(key, digest);
+  return digest;
+}
 
 export function ipaFilename(version, commit) {
   return `diploma-quest-${version}-${String(commit).slice(0, 12)}.ipa`;
@@ -43,6 +69,7 @@ export function publishedIosRelease(directory) {
     return { available: false };
   }
   if (!stat.isFile() || stat.size !== size) return { available: false };
+  if (fileDigest(file, stat) !== sha256) return { available: false };
   return {
     available: true,
     version,
@@ -104,11 +131,7 @@ export function altStoreSource({ origin, release }) {
         category: 'education',
         appPermissions: {
           entitlements: [],
-          privacy: {
-            NSPrivacyTracking: false,
-            NSPrivacyCollectedDataTypes: [],
-            NSPrivacyAccessedAPITypes: []
-          }
+          privacy: {}
         },
         versions: [
           {

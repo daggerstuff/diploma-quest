@@ -15,7 +15,7 @@ const ORIGIN='https://dq.test';
 const ART='/art/ellie-welcome.webp',FONT='/fonts/press-start-2p-latin.woff2';
 // A shipped asset that is neither a shell file nor release art takes the cache-first branch, which
 // art and fonts never reach: the two paths need their own fixtures.
-const PLAIN='/landing.js';
+const PLAIN='/plain-asset.js';
 
 class FakeResponse{
   constructor(body,{ok=true,status=200,type='basic'}={}){this.body=body;this.ok=ok;this.status=status;this.type=type}
@@ -231,6 +231,18 @@ test('a plain asset that cannot reach the network answers instead of crashing',a
   const response=await answered[0];
   assert.equal(response.ok,false,'nothing is left to serve');
   assert.equal(response.type,'error');
+});
+
+test('the cached install guide cannot shadow the current landing module',async()=>{
+  const store=new Map([['/landing.js',new FakeResponse('stale')]]);
+  const answered=await boot({store,fetchImpl:online('current')}).dispatch('fetch',{
+    request:{url:`${ORIGIN}/landing.js`,method:'GET',mode:'cors'}
+  });
+  assert.equal(answered.length,1,'the worker answered the landing module request itself');
+  const response=await answered[0];
+  assert.equal(response.ok,true,'the network response reaches the page');
+  assert.equal(await response.text(),'current','the current module wins over the cached copy');
+  assert.equal(await store.get('/landing.js').text(),'current','the network copy replaces the stale cache entry');
 });
 
 test('a worker-only change refreshes the shell the running worker serves',async()=>{

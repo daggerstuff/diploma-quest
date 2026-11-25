@@ -29,7 +29,7 @@ if(install){
   const card=install.querySelector('[data-release-card]');
   const state=install.querySelector('[data-release-state]');
   const download=install.querySelector('[data-release-download]');
-  fetch('/api/ios-release',{headers:{Accept:'application/json'}}).then(r=>r.json()).then(release=>{
+  fetch('/api/ios-release',{headers:{Accept:'application/json'}}).then(r=>{if(!r.ok)throw new Error(String(r.status));return r.json()}).then(release=>{
     if(card)card.dataset.published=String(!!release.available);
     if(!release.available){
       if(state)state.textContent='No iOS build is published yet. The source address already works and lists the build as soon as one lands.';

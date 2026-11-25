@@ -2,6 +2,7 @@ import {validateSchedule} from './public/usci-schedule.js';
 import {checkScheduleIntegrity,computeProgressSummary,normalizePortalSummary,gradeToGpa} from './public/usci-verify.js';
 import http from 'node:http';
 import {birthdayStatus} from './birthday.mjs';
+import {pipeline} from 'node:stream/promises';
 import {pdfVerdict} from './pdf-guard.mjs';
 import {spinRound,HR_BET_OPTIONS,HR_LINES} from './high-roller.mjs';
 import {publishedRelease} from './app-release.mjs';
@@ -1705,11 +1706,11 @@ if(req.method==='GET'&&pathname==='/ipa/diploma-quest-latest.ipa'){
 }
 // Only a name this server itself generates is served, and only from the publish directory.
 if(req.method==='GET'&&pathname.startsWith('/ipa/')){
-  if(!/^\/ipa\/[\w.-]+\.ipa$/.test(pathname))throw err(404,'Not found');
+  if(!/^\/ipa\/diploma-quest-\d{1,3}\.\d{1,3}\.\d{1,3}-[0-9a-f]{12}\.ipa$/.test(pathname))throw err(404,'Not found');
   const file=path.join(IPA_DIR,path.basename(pathname));
   if(path.dirname(file)!==IPA_DIR||!fs.existsSync(file)||!fs.statSync(file).isFile())throw err(404,'Not found');
   res.writeHead(200,{'Content-Type':'application/octet-stream','Content-Length':fs.statSync(file).size,'Content-Disposition':`attachment; filename="${path.basename(file)}"`,'X-Content-Type-Options':'nosniff','Cache-Control':'no-store','Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'none'"});
-  return fs.createReadStream(file).pipe(res);
+  return pipeline(fs.createReadStream(file),res).catch(()=>res.destroy());
 }
 // The lock surface is a live PWA served from this origin so the countdown and the wallpaper
 // PNG share one target date. /lock (no slash) redirects, otherwise the manifest scope breaks.

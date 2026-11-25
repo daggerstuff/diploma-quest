@@ -20,7 +20,10 @@ APP_NAME="DiplomaQuest"
 SCHEME="${SCHEME:-$APP_NAME}"
 OUT="${DQ_IPA_OUT:-$ROOT/dist/ios}"
 DERIVED="${DQ_DERIVED:-$ROOT/dist/ios-derived}"
-EXPECTED_BUNDLE="com.diplomaquest.app"
+# The sideload source advertises one bundle identifier, so the build has to carry the same one
+# or the installed app is a different app as far as refreshes and updates are concerned. The
+# committed identifier ships as-is; a team-owned device build must say so explicitly.
+EXPECTED_BUNDLE="${DQ_EXPECTED_BUNDLE:-com.diplomaquest.app}"
 
 for tool in xcodebuild plutil ditto shasum; do
   command -v "$tool" >/dev/null || { echo "$tool is required; install the Xcode command line tools" >&2; exit 1; }
@@ -51,7 +54,9 @@ case "$BUILD" in ''|*[!0-9]*) echo "CFBundleVersion has to be an integer (got '$
 [ "$(plutil -extract CFBundleIconName raw "$APP/Info.plist")" = "AppIcon" ] \
   || { echo "the icon catalog did not reach the bundle" >&2; exit 1; }
 if [ "$BUNDLE" != "$EXPECTED_BUNDLE" ]; then
-  echo "warning: the bundle is $BUNDLE but the sideload source advertises $EXPECTED_BUNDLE; update server/ios-release.mjs to match" >&2
+  echo "error: the bundle is $BUNDLE but the sideload source advertises $EXPECTED_BUNDLE" >&2
+  echo "a build with a different identifier installs as a different app and never updates; set DQ_EXPECTED_BUNDLE for a team-owned build" >&2
+  exit 1
 fi
 
 # An .ipa is a zip whose only top-level entry is Payload/<App>.app.

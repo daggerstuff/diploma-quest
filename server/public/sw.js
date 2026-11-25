@@ -27,7 +27,7 @@ const MUTABLE=new Set([...SHELL,...ASSETS]);
 const CACHEABLE=/\.(?:js|css|png|webp|svg|woff2|webmanifest|json)$/;
 // Art and fonts change between releases under stable urls, so they never take the
 // cache-first path that would keep answering with the copy of an older release.
-const REFRESH=/^\/(?:fonts|art)\//;
+const REFRESH=/^\/(?:fonts\/|art\/|landing\.js$)/;
 
 // A cache key arrives as a path in the tests and as a Request object in a browser.
 const nameOf=key=>{const url=new URL(typeof key==='string'?key:key.url,location.origin);return `${url.pathname}${url.search}`};
