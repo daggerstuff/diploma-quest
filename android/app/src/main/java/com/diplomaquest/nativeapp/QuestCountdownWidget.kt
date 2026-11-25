@@ -97,7 +97,15 @@ class QuestCountdownWidget : AppWidgetProvider() {
             )
         }
 
-        /** One inexact wake per day, right after the zone's midnight, plus one at the target itself. */
+        /**
+         * One inexact wake per day, right after the zone's midnight, plus one at the target itself.
+         *
+         * `setAndAllowWhileIdle` is a request, not a promise: the alarm can land minutes late, and
+         * doze defers or drops it entirely. The wake is therefore only a hint to redraw - [render]
+         * recomputes the day from `Instant.now()`, so a late wake shows the right number and a missed
+         * one is repaired by the next refresh or by opening the app, which schedules again through
+         * [refreshAndSchedule].
+         */
         private fun scheduleNextWake(context: Context) {
             val snapshot = CountdownStore.snapshot(context)
             val next = CountdownSchedule.nextWake(snapshot.zone, snapshot.target, Instant.now())

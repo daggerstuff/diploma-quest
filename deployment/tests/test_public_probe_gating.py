@@ -162,3 +162,120 @@ def test_lock_host_is_absent_for_a_release_without_the_countdown(monkeypatch, tm
                    capability=False)
 
     assert hosts == {"quest": "quest.pixelthis.app"}
+
+
+def _env(monkeypatch, tmp_path, env_body):
+    module = runpy.run_path(str(OPS))
+    env = tmp_path / "deployment.env"
+    env.write_text(env_body)
+    value = module["env_value"]
+    monkeypatch.setitem(value.__globals__, "ENV_FILE", str(env))
+    monkeypatch.delenv("DQ_LOCK_DOMAIN", raising=False)
+    return value
+
+
+def test_a_trailing_comment_is_not_part_of_the_hostname(monkeypatch, tmp_path):
+    # Compose ends an unquoted value at whitespace followed by `#`, so the note never
+    # reaches Caddy. Reading it back as part of the name pinned --resolve at a host that
+    # cannot exist and failed a deployment whose vhost was configured correctly.
+    value = _env(monkeypatch, tmp_path,
+                 "DQ_LOCK_DOMAIN=countdown.example.com # lock vhost\n")
+
+    assert value("DQ_LOCK_DOMAIN") == "countdown.example.com"
+
+
+def test_a_quoted_value_keeps_everything_inside_the_quotes(monkeypatch, tmp_path):
+    value = _env(monkeypatch, tmp_path,
+                 'DQ_LOCK_DOMAIN="countdown.example.com"  # note\n'
+                 "DQ_PASSCODE=a#b\n")
+
+    assert value("DQ_LOCK_DOMAIN") == "countdown.example.com"
+    # A `#` with no whitespace before it is part of an unquoted value, not a comment.
+    assert value("DQ_PASSCODE") == "a#b"
+
+
+def _dns(monkeypatch, metadata, answers):
+    module = runpy.run_path(str(OPS))
+    calls = []
+
+    def fake_run(cmd, cwd=None, timeout=180, extra_env=None):
+        calls.append(cmd)
+        if cmd[0] == "curl":
+            return metadata
+        answers_for = answers.get(cmd[-1])
+        if answers_for is None:
+            return (2, "", "Name or service not known")
+        return (0, "".join(f"{address}  STREAM {cmd[-1]}\n" for address in answers_for), "")
+
+    verify = module["verify_public_dns"]
+    monkeypatch.setitem(verify.__globals__, "run", fake_run)
+    return verify, calls
+
+
+def test_public_dns_gate_passes_when_every_name_reaches_this_vm(monkeypatch):
+    verify, _ = _dns(monkeypatch, (0, "203.0.113.10\n", ""), {
+        "quest.pixelthis.app": ["203.0.113.10"],
+        "lock.pixelthis.app": ["198.51.100.7", "203.0.113.10"],
+    })
+
+    evidence = verify({"quest": "quest.pixelthis.app", "lock": "lock.pixelthis.app"})
+
+    assert evidence["address"] == "203.0.113.10"
+    assert evidence["hosts"]["lock.pixelthis.app"] == ["198.51.100.7", "203.0.113.10"]
+    assert "skipped" not in evidence
+
+
+def test_public_dns_gate_refuses_a_name_that_points_somewhere_else(monkeypatch):
+    # A record still proxied by Cloudflare answers with its edge addresses: every loopback
+    # route probe passes while no client ever reaches this host, so this is the gate that
+    # has to refuse the deploy.
+    verify, _ = _dns(monkeypatch, (0, "203.0.113.10\n", ""), {
+        "quest.pixelthis.app": ["104.16.0.1", "104.16.0.2"],
+    })
+
+    with pytest.raises(SystemExit) as exc:
+        verify({"quest": "quest.pixelthis.app"})
+
+    assert exc.value.code == 7
+
+
+def test_public_dns_gate_refuses_a_name_with_no_record(monkeypatch):
+    verify, _ = _dns(monkeypatch, (0, "203.0.113.10\n", ""), {})
+
+    with pytest.raises(SystemExit) as exc:
+        verify({"quest": "quest.pixelthis.app"})
+
+    assert exc.value.code == 7
+
+
+def test_public_dns_gate_is_skipped_where_there_is_no_metadata_address(monkeypatch):
+    # Off GCP there is no address of this instance to compare against, so the gate reports
+    # the skip instead of failing on a fact it cannot see - and never resolves anything.
+    verify, calls = _dns(monkeypatch, (7, "", "Could not resolve host"), {})
+
+    evidence = verify({"quest": "quest.pixelthis.app"})
+
+    assert evidence["skipped"]
+    assert evidence["hosts"] == {}
+    assert [cmd[0] for cmd in calls] == ["curl"]
+
+
+def test_the_route_gate_records_the_dns_evidence(monkeypatch, tmp_path):
+    module = runpy.run_path(str(OPS))
+    shared = module["verify_public_routes"].__globals__
+    env = tmp_path / "deployment.env"
+    env.write_text("")
+    checked = []
+    monkeypatch.setitem(shared, "ENV_FILE", str(env))
+    monkeypatch.setitem(shared, "trusted_git", lambda args, timeout=180: (1, "", "missing"))
+    monkeypatch.setitem(shared, "public_probe",
+                        lambda host, path, types, redirect, deadline: (True, "",
+                                                                       {"url": "https://" + host + path}))
+    monkeypatch.setitem(shared, "verify_public_dns", lambda hosts: checked.append(dict(hosts)) or {
+        "address": "203.0.113.10", "hosts": {}})
+
+    routes = module["verify_public_routes"]("a" * 40)
+
+    assert checked == [{"quest": "quest.pixelthis.app"}]
+    assert routes["dns"]["address"] == "203.0.113.10"
+    assert routes["https://quest.pixelthis.app/api/bootstrap"]["url"].endswith("/api/bootstrap")

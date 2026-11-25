@@ -91,6 +91,27 @@ enum CountdownFeed {
         CountdownEntry(date: now, title: "GRADUATION DAY", dateLabel: "", zone: CountdownCalendar.defaultZone, target: nil)
     }
 
+    /// The last payload the server answered, kept in the App Group beside the origin. A widget
+    /// refresh can land while the phone is offline or the server is restarting, and a failed fetch
+    /// used to blank the surface to `NO DATA` even though the target had not moved; replaying the
+    /// last answer keeps the countdown counting until a live one replaces it.
+    ///
+    /// Only a payload the server actually sent is stored: a first-ever run with no network has
+    /// nothing honest to show and still reads `NO DATA`.
+    enum CountdownCache {
+        static let key = "dq.countdown.cache"
+
+        static func save(_ payload: CountdownPayload) {
+            guard let data = try? JSONEncoder().encode(payload) else { return }
+            ServerOrigin.sharedStore()?.set(data, forKey: key)
+        }
+
+        static func load() -> CountdownPayload? {
+            guard let data = ServerOrigin.sharedStore()?.data(forKey: key) else { return nil }
+            return try? JSONDecoder().decode(CountdownPayload.self, from: data)
+        }
+    }
+
     private static func fetch() async -> CountdownPayload? {
         #if targetEnvironment(simulator)
         let simulator = true
@@ -102,7 +123,8 @@ enum CountdownFeed {
               let (data, response) = try? await URLSession.shared.data(from: url),
               let http = response as? HTTPURLResponse,
               (200..<300).contains(http.statusCode),
-              let payload = try? JSONDecoder().decode(CountdownPayload.self, from: data) else { return nil }
+              let payload = try? JSONDecoder().decode(CountdownPayload.self, from: data) else { return CountdownCache.load() }
+        CountdownCache.save(payload)
         return payload
     }
 }

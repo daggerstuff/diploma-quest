@@ -83,10 +83,25 @@ into a downloaded image.
 /lock/, `/lock/` to answer `text/html`, `/api/countdown` to answer `application/json` and
 `/api/countdown.png` a PNG. The countdown routes are checked whenever the deployed commit
 carries `server/countdown.mjs`, so a rollback to an older release keeps its baseline routes.
-Verify by hand with `curl -s -o /dev/null -D - https://lock.pixelthis.app/lock/` (200, `text/html`; the
-route answers `GET`, and `curl -I` sends `HEAD`, which falls through to the 404 handler),
-`curl -s https://lock.pixelthis.app/api/countdown` (target, days, label) and
-`curl -s https://lock.pixelthis.app/api/countdown.png | head -c 8 | xxd` (PNG signature).
+Those requests pin the hostname to loopback on purpose, which proves Caddy and the certificate
+for the name but says nothing about DNS, so the deploy then requires every hostname it serves to
+resolve back to the VM's own external address and refuses the release otherwise. A record that
+is missing, or still proxied by Cloudflare, passes every loopback check while no client reaches
+the host.
+
+Verify by hand the same way, with the pin on the first request:
+
+```bash
+curl -sL -o /dev/null -D - --resolve lock.pixelthis.app:443:127.0.0.1 https://lock.pixelthis.app/lock/
+curl -s --resolve lock.pixelthis.app:443:127.0.0.1 https://lock.pixelthis.app/api/countdown
+curl -s --resolve lock.pixelthis.app:443:127.0.0.1 https://lock.pixelthis.app/api/countdown.png | head -c 8 | xxd
+getent ahostsv4 lock.pixelthis.app   # must answer the VM's address, not a Cloudflare edge IP
+```
+
+Expect `200` and `text/html`, then `target`/`days`/`label`, then the PNG signature. The route
+answers `GET`, and `curl -I` sends `HEAD`, which falls through to the 404 handler. Without the
+pin these commands test the DNS record as well, and a proxied record answers from Cloudflare's
+edge with the stale Worker page instead of this VM.
 
 ## Signing
 

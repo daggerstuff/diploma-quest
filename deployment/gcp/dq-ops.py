@@ -39,6 +39,11 @@ PUBLIC_HOSTS = {"quest": "quest.pixelthis.app", "lock": "lock.pixelthis.app"}
 # names, so the default above is only the fallback used when the file does not set it.
 DEFAULT_LOCK_HOST = PUBLIC_HOSTS["lock"]
 HOSTNAME_RE = re.compile(r"^(?=.{1,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$")
+IPV4_RE = re.compile(r"^\d{1,3}(?:\.\d{1,3}){3}$")
+METADATA_ADDRESS_URL = (
+    "http://metadata.google.internal/computeMetadata/v1/instance/network-interfaces/0/"
+    "access-configs/0/external-ip"
+)
 PUBLIC_PATHS = (
     ("quest", "/api/bootstrap", ("application/json",), None),
     ("quest", "/", ("text/html",), None),
@@ -852,6 +857,24 @@ def public_paths_for(sha):
         return PUBLIC_PATHS + LOCK_PATHS
     return PUBLIC_PATHS
 
+def env_text(raw):
+    """One environment-file value with compose's quoting and comment rules.
+
+    Compose ends an unquoted value at a `#` that follows whitespace and keeps a quoted
+    value whole, so `DQ_LOCK_DOMAIN=countdown.example.com # lock vhost` configures the
+    hostname and leaves the note behind. Stripping quotes only, as this used to, carried
+    the note into the name: the vhost Caddy serves was read back as a name no DNS record
+    can hold, and the probe pinned `--resolve` at a host that does not exist.
+    """
+    if raw[:1] in ('"', "'"):
+        end = raw.find(raw[0], 1)
+        return raw[1:end] if end > 0 else raw[1:]
+    for index, char in enumerate(raw):
+        if char == "#" and index and raw[index - 1] in " \t":
+            return raw[:index].rstrip()
+    return raw
+
+
 def env_value(key):
     """A setting from the deployment environment file, with compose's precedence.
 
@@ -868,7 +891,7 @@ def env_value(key):
                     continue
                 name, _, value = line.partition("=")
                 if name.strip() == key:
-                    return value.strip().strip('"').strip("'")
+                    return env_text(value.strip())
     except OSError:
         pass
     return None
@@ -887,6 +910,54 @@ def public_hosts(sha):
             die(7, "DQ_LOCK_DOMAIN is not a hostname", value=candidate[:120])
         hosts["lock"] = candidate
     return hosts
+
+
+def vm_public_address():
+    """The external address this instance publishes, from the GCP metadata server.
+
+    A host with no metadata server - a developer machine, a test - has no address of its
+    own to compare a record against, so it answers None and the DNS gate is skipped there
+    rather than failed on a fact it cannot see.
+    """
+    rc, stdout, _ = run(["curl", "-fsS", "--max-time", "5",
+                         "-H", "Metadata-Flavor: Google", METADATA_ADDRESS_URL], timeout=20)
+    value = (stdout or "").strip()
+    return value if rc == 0 and IPV4_RE.match(value) else None
+
+
+def resolved_addresses(hostname):
+    """The addresses a resolver answers for one hostname, in answer order."""
+    rc, stdout, _ = run(["getent", "ahostsv4", hostname], timeout=20)
+    if rc != 0:
+        return []
+    addresses = []
+    for line in (stdout or "").splitlines():
+        fields = line.split()
+        if fields and IPV4_RE.match(fields[0]) and fields[0] not in addresses:
+            addresses.append(fields[0])
+    return addresses
+
+
+def verify_public_dns(hosts):
+    """Prove every probed hostname resolves to the address this VM publishes.
+
+    The route probe pins the public name to loopback on purpose, which is what makes it
+    independent of DNS - and therefore blind to it. A record that is missing, or one
+    still proxied through Cloudflare, passes every route check while no client reaches
+    this host, so the record itself is gated here: every hostname the release claims to
+    serve must answer with this instance's own external address.
+    """
+    address = vm_public_address()
+    if address is None:
+        return {"address": None, "hosts": {}, "skipped": "no metadata address"}
+    resolved = {}
+    for hostname in sorted(set(hosts.values())):
+        answers = resolved_addresses(hostname)
+        if address not in answers:
+            die(7, "public DNS does not reach this VM", host=hostname, address=address,
+                answers=",".join(answers[:5]) or "none")
+        resolved[hostname] = answers
+    return {"address": address, "hosts": resolved}
 
 
 def verify_public_routes(sha):
@@ -913,6 +984,10 @@ def verify_public_routes(sha):
             die(7, "public routing check failed", host=hostname, path=path,
                 stderr=(detail or "")[-300:])
         routes["https://" + hostname + path] = evidence
+    # The pinned probes above cannot see DNS, so the records are gated separately after
+    # Caddy is known to serve: a deployment whose names do not reach this VM has no public
+    # surface even though every loopback request answered.
+    routes["dns"] = verify_public_dns(hosts)
     return routes
 
 

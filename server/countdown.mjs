@@ -25,10 +25,23 @@ function zoneOffsetMs(utcMs, timeZone) {
 // the invalid-target fallback. Only a value that survives the round trip is a date, and the
 // literal components are checked before any offset is applied — otherwise `2027-02-30T09:00:00Z`
 // would be accepted as March 2nd while the same date without an offset is rejected.
+//
+// `24:00` is the one late hour ISO 8601 allows, as the end of the named day, and a target written
+// that way means the following midnight. It is rolled over explicitly so the round-trip check
+// below never has to accept an hour of 24, and the calendar date is validated on its own first so
+// a rollover cannot carry an impossible date such as `2027-02-30T24:00:00` into March.
 function calendarParts(value) {
   const match = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?)?/.exec(value);
   if (!match) return null;
-  const parts = [match[1], match[2], match[3], match[4] ?? '00', match[5] ?? '00', match[6] ?? '00'].map(Number);
+  let parts = [match[1], match[2], match[3], match[4] ?? '00', match[5] ?? '00', match[6] ?? '00'].map(Number);
+  const day = new Date(Date.UTC(parts[0], parts[1] - 1, parts[2]));
+  if (day.getUTCFullYear() !== parts[0] || day.getUTCMonth() !== parts[1] - 1
+    || day.getUTCDate() !== parts[2]) return null;
+  if (parts[3] === 24) {
+    if (parts[4] !== 0 || parts[5] !== 0) return null;
+    const next = new Date(day.getTime() + DAY_MS);
+    parts = [next.getUTCFullYear(), next.getUTCMonth() + 1, next.getUTCDate(), 0, 0, 0];
+  }
   const back = new Date(Date.UTC(parts[0], parts[1] - 1, parts[2], parts[3], parts[4], parts[5]));
   const calendar = back.getUTCFullYear() === parts[0] && back.getUTCMonth() === parts[1] - 1
     && back.getUTCDate() === parts[2] && back.getUTCHours() === parts[3]

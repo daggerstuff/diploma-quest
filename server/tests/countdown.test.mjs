@@ -38,6 +38,21 @@ test('an impossible date or clock value is rejected instead of normalized', () =
   assert.equal(new Date(targetInstant('2028-02-29T09:00:00', NY)).toISOString(),'2028-02-29T14:00:00.000Z');
 });
 
+test('a trailing 24:00 names the end of its day and any other hour of 24 is refused', () => {
+  // ISO 8601 allows 24:00 as the end of the named day, so a target written that way is the
+  // following midnight rather than a typo: both spellings must land on the same instant.
+  assert.equal(new Date(targetInstant('2027-05-15T24:00:00', NY)).toISOString(),'2027-05-16T04:00:00.000Z');
+  assert.equal(targetInstant('2027-05-15T24:00:00', NY), targetInstant('2027-05-16T00:00:00', NY));
+  // The rollover cannot carry a first of the month backwards, and only an exact midnight rolls.
+  assert.equal(new Date(targetInstant('2027-05-31T24:00:00', NY)).toISOString(),'2027-06-01T04:00:00.000Z');
+  for (const bad of ['2027-05-15T24:30:00','2027-05-15T24:00:59','2027-02-30T24:00:00']) {
+    assert.throws(() => targetInstant(bad, NY), /not a date/, bad);
+  }
+  // The fallback keeps a surface alive: a 24:00 target is valid and configures a real instant.
+  const custom=countdownConfig({DQ_COUNTDOWN_TARGET:'2027-05-15T24:00:00',DQ_COUNTDOWN_TIME_ZONE:NY});
+  assert.equal(new Date(custom.target).toISOString(),'2027-05-16T04:00:00.000Z');
+});
+
 test('an unusable zone falls back with the target instead of keeping the bad name', () => {
   const broken=countdownConfig({DQ_COUNTDOWN_TIME_ZONE:'Invalid/Zone',DQ_COUNTDOWN_TARGET:'2027-01-01T00:00:00'});
   assert.equal(broken.timeZone,NY);
