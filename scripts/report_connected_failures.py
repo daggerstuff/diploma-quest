@@ -2,10 +2,25 @@
 
 Diagnostic only: always exits 0 so it can run after a failed Gradle invocation
 without masking the real result. verify_connected_tests.py remains the gate.
+
+Artifact storage is quota-limited on this account, so the run log is the only
+evidence a red leaves behind. A failing case therefore also prints the stdout it
+recorded: the journey tests dump the semantics tree and their fixture counters
+there right before they fail, which is what a repair needs to read.
 """
 from pathlib import Path
 import sys
 import xml.etree.ElementTree as ET
+
+FAILURE_HEAD = 4_000
+STREAM_TAIL = 20_000
+
+
+def tail(text: str, limit: int) -> str:
+    text = text.strip()
+    if len(text) <= limit:
+        return text
+    return f"... ({len(text) - limit} earlier characters omitted)\n{text[-limit:]}"
 
 
 def main() -> None:
@@ -24,13 +39,20 @@ def main() -> None:
             print(f"REPORT {report.name}: unreadable ({error})")
             continue
         for case in root.iter("testcase"):
+            if not any(node.tag in ("failure", "error") for node in case):
+                continue
+            failed += 1
+            print(f"FAILED CASE {case.get('classname')}#{case.get('name')}")
             for node in case:
                 if node.tag in ("failure", "error"):
-                    failed += 1
-                    print(f"FAILED CASE {case.get('classname')}#{case.get('name')}")
                     text = (node.text or "").strip()
                     if text:
-                        print(text[:4000])
+                        print(text[:FAILURE_HEAD])
+                elif node.tag in ("system-out", "system-err"):
+                    text = (node.text or "").strip()
+                    if text:
+                        print(f"--- {node.tag} for {case.get('name')}")
+                        print(tail(text, STREAM_TAIL))
     print(f"Connected test evidence: {failed} failing case(s) across {len(reports)} report(s)")
 
 
