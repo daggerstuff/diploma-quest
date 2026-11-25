@@ -19,6 +19,7 @@ FAILURE_HEAD = 2 * JOURNEY_TREE_CHARS
 CAUSE_BUDGET = 2_000
 FAILURE_TAIL = JOURNEY_TREE_CHARS
 STREAM_TAIL = 20_000
+SUPPRESSED_HEADER = re.compile(r"(?m)^\tSuppressed: ")
 
 
 def tail(text: str, limit: int) -> str:
@@ -33,9 +34,10 @@ def gap(text: str, start: int, end: int) -> str:
 
     A journey exception carries its cleanup failures as suppressed exceptions, so they are the one
     kind of evidence an excerpt must never lose track of: when the budget drops them, the marker
-    says how many.
+    says how many. The header is found at its own line start rather than behind a newline the
+    retained head may have kept, which would otherwise hide the failure this marker exists for.
     """
-    dropped = text[start:end].count("\n\tSuppressed: ")
+    dropped = len(SUPPRESSED_HEADER.findall(text, start, end))
     note = f"... ({end - start} characters omitted"
     if dropped:
         note += f", {dropped} suppressed failure{'s' if dropped > 1 else ''} among them"

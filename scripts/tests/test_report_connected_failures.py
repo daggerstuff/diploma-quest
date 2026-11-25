@@ -212,6 +212,25 @@ def test_names_the_suppressed_failure_an_excerpt_has_to_drop(tmp_path: Path) -> 
     assert "1 suppressed failure among them" in out
 
 
+def test_counts_a_suppressed_failure_whose_newline_the_head_retains(tmp_path: Path) -> None:
+    device = _device(tmp_path)
+    dropped_marker = "DROPPED_AT_THE_BOUNDARY_MARKER"
+    opening = "AssertionError: JOURNEY_FAILURE digs=0 rolls=1\n"
+    failure = (
+        opening
+        + ("f" * (12_000 - 1 - len(opening)))
+        + f"\n\tSuppressed: java.lang.AssertionError: {dropped_marker}\n"
+        + ("g" * 8_000)
+        + "\nTAIL_MARKER"
+    )
+    _report(device, "animatedJackpotCampRaidAndLiveBalances", failure)
+
+    out = _run(tmp_path)
+
+    assert dropped_marker not in out
+    assert "1 suppressed failure among them" in out
+
+
 def test_ignores_another_methods_parameterized_log_when_method_lengths_differ(tmp_path: Path) -> None:
     device = _device(tmp_path)
     _report(device, "dig", "AssertionError: DIG_TIMEOUT")
