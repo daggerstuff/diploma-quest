@@ -448,7 +448,6 @@ class CasinoJourneyTest {
             ui.waitUntil(10_000) { failedBirthdayRequests.get() > 0 }
             ui.onNode(SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsActions.ScrollToIndex)).performScrollToNode(hasText(clue))
             ui.onNodeWithText(clue).assertIsDisplayed()
-            assertTrue("Mock server dispatch violations:\n" + dispatchErrors.joinToString("\n"), dispatchErrors.isEmpty())
         } catch (failure: Throwable) {
             primaryFailure = failure
             throw failure
@@ -459,13 +458,22 @@ class CasinoJourneyTest {
             HttpsURLConnection.setDefaultSSLSocketFactory(previousTls)
             prefs.edit().apply { if (previousServer == null) remove("server") else putString("server", previousServer) }.commit()
             arcadePrefs.edit().putBoolean("calm", previousCalm).commit()
+            // Dispatch violations are checked in finally so an earlier UI failure cannot hide
+            // them; like the restores, they are reported without masking the journey's own result.
+            val dispatchFailure =
+                if (dispatchErrors.isEmpty()) {
+                    null
+                } else {
+                    AssertionError("Mock server dispatch violations:\n" + dispatchErrors.joinToString("\n"))
+                }
             // Both restores are attempted, both failures are reported, and neither can hide the
             // other or the journey's own result.
             val animatorFailure = runCatching { animator(previousAnimatorScale) }.exceptionOrNull()
             val fontFailure = runCatching { font(previousFont) }.exceptionOrNull()
+            dispatchFailure?.let { println("DISPATCH_VIOLATIONS ${it.message}") }
             animatorFailure?.let { println("ANIMATOR_RESTORE_FAILED ${it.message}") }
             fontFailure?.let { println("FONT_SCALE_RESTORE_FAILED ${it.message}") }
-            if (primaryFailure == null) (animatorFailure ?: fontFailure)?.let { throw it }
+            if (primaryFailure == null) (dispatchFailure ?: animatorFailure ?: fontFailure)?.let { throw it }
         }
     }
 }

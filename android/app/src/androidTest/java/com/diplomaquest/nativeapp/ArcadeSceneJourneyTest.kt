@@ -24,7 +24,6 @@ import okhttp3.tls.HeldCertificate
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -403,7 +402,10 @@ class ArcadeSceneJourneyTest {
                                 }
 
                                 "/api/casino/dig" -> {
-                                    if (request.method != "POST") dispatchErrors.add("casino/dig used ${request.method}")
+                                    if (request.method != "POST") {
+                                        dispatchErrors.add("casino/dig used ${request.method}")
+                                        return response.setResponseCode(405).setBody("{\"error\":\"Method not allowed\"}")
+                                    }
                                     val hole = JSONObject(request.body.readUtf8()).getInt("hole")
                                     println("FIXTURE dig hole=" + hole)
                                     if (holes.contains(hole)) dispatchErrors.add("A saved hole was posted again: $hole")
@@ -424,7 +426,10 @@ class ArcadeSceneJourneyTest {
                                 }
 
                                 "/api/casino/gamble" -> {
-                                    if (request.method != "POST") dispatchErrors.add("casino/gamble used ${request.method}")
+                                    if (request.method != "POST") {
+                                        dispatchErrors.add("casino/gamble used ${request.method}")
+                                        return response.setResponseCode(405).setBody("{\"error\":\"Method not allowed\"}")
+                                    }
                                     val payload = JSONObject(request.body.readUtf8())
                                     if (payload.optBoolean("risk")) dispatchErrors.add("The journey must bank the raid")
                                     if (!(raid && digs.get() >= 3)) dispatchErrors.add("Gamble arrived before the raid was ready")
@@ -542,9 +547,9 @@ class ArcadeSceneJourneyTest {
             updates.edit().apply { if (previousPrompt == null) remove("notification_prompted") else putBoolean("notification_prompted", previousPrompt) }.commit()
             shell(if (previousScale == null) "settings delete global animator_duration_scale" else "settings put global animator_duration_scale $previousScale")
             shell("settings put system font_scale $previousFont")
-            assertTrue("Mock server dispatch violations:\n" + dispatchErrors.joinToString("\n"), dispatchErrors.isEmpty())
             val directory = File(context.filesDir, "arcade-scene-evidence").apply { mkdirs() }
             File(directory, "$name-requests.txt").writeText(requests.joinToString("\n") + "\nspins=${spins.get()} digs=${digs.get()} holes=$holes failedBootstraps=${failedBootstraps.get()}\n")
+            assertTrue("Mock server dispatch violations:\n" + dispatchErrors.joinToString("\n"), dispatchErrors.isEmpty())
         }
     }
 }
