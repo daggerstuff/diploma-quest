@@ -42,6 +42,32 @@ APKs in `server/public/apk/` are **not** tracked in git. A deploy must
 never revert the public installer to a committed copy, and the legacy root
 `refresh_apk` helper that published debug builds is gone for good.
 
+The signed release also stages its candidate on the runner host at
+`/var/lib/diploma-quest/release-candidates/<commit>/<run id>/` (APK plus
+manifest), and the publisher reads that staged copy first: the uploaded artifact
+is the fallback, used only when no staged directory exists for the run. Both
+runners live on the production host, so publication does not depend on Actions
+artifact storage, which is a shared 500 MB allowance that can be exhausted
+independently of this repository. The publisher applies every check to the
+staged copy that it applies to an uploaded artifact: the run must be the latest
+successful signed release on `master`, its exact commit must have a successful
+dedicated emulator run, the manifest's commit, run id and APK SHA-256 must match
+the bytes it was given, and `apksigner verify --print-certs` must report the
+pinned certificate for those bytes. The signature check is the one that matters
+for a staged copy: the manifest only states which certificate signed the APK,
+and a directory the build user can write would otherwise let a job on that
+account pair its own APK with a rewritten manifest.
+
+One-time host setup (repeat after moving the runners to a new host):
+
+```bash
+sudo install -d -m 0755 -o dq-android -g dq-android /var/lib/diploma-quest/release-candidates
+```
+
+The release job (user `dq-android`) writes there; the publisher (user
+`dq-runner`) only needs read access, which the 0755 mode gives it. The release
+job keeps the five newest candidates.
+
 The upgrade-test baseline is pinned separately in `upgrade-baseline.json` and
 kept at `/opt/dq/state/upgrade-baselines/<version_code>.apk`, outside the
 publisher's two-version retention directory. See `SIGNING_AND_RECOVERY.md` for
@@ -84,10 +110,17 @@ into a downloaded image.
 `/api/countdown.png` a PNG. The countdown routes are checked whenever the deployed commit
 carries `server/countdown.mjs`, so a rollback to an older release keeps its baseline routes.
 Those requests pin the hostname to loopback on purpose, which proves Caddy and the certificate
-for the name but says nothing about DNS, so the deploy then requires every hostname it serves to
-resolve back to the VM's own external address and refuses the release otherwise. A record that
-is missing, or still proxied by Cloudflare, passes every loopback check while no client reaches
-the host.
+for the name but says nothing about DNS, so the deploy then gates the record itself, in one of
+two modes per hostname. A direct name must resolve to the VM's own external address and to
+nothing else: one extra `A` answer, or any `AAAA` answer, fails the release because this VM
+publishes no IPv6. A name that still answers with Cloudflare's edge can never be proved by
+comparing addresses, so while `cloudflared-dq.service` runs it is accepted only when the same
+routes the pinned probe just passed are requested again without `--resolve`, over real DNS and
+the edge, and answer with the same status, content type and landed URL. A proxied name whose
+tunnel is stopped, and a record that is missing, fail there instead; a proxied name pointing at
+another origin is not distinguished by that probe, which is why the tunnel has to be the one
+this host runs.
+Every one of them passes the loopback checks while no client reaches the host.
 
 Verify by hand the same way, leaving the root request unpinned so it exercises the public DNS path
 and pinning the rest to loopback. The unpinned request only proves the family it connected on - a
