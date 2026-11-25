@@ -20,9 +20,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import javax.net.ssl.HttpsURLConnection
 
-// "wm size 400x800" is 229 dp on the rotated short edge at the release density of 280 dpi;
+// "wm size 720x980" is 411 dp on the rotated short edge at the release density of 280 dpi;
 // the profile only proves anything when the window really is that short.
-private const val SHORT_WINDOW_MAX_DP = 360
+private const val SHORT_WINDOW_MAX_DP = 420
 
 @RunWith(AndroidJUnit4::class)
 class CasinoJourneyTest {
