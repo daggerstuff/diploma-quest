@@ -9,6 +9,7 @@
 <key>CFBundleDisplayName</key><string>Quest countdown</string>
 <key>CFBundleShortVersionString</key><string>0.2.0</string>
 <key>CFBundleVersion</key><string>2</string>
+<key>DQAppGroup</key><string>$(DQ_APP_GROUP)</string>
 <key>NSExtension</key><dict>
 <key>NSExtensionPointIdentifier</key><string>com.apple.widgetkit-extension</string>
 </dict>

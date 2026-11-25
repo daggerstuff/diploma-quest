@@ -5,9 +5,17 @@ import WidgetKit
 /// The real Dynamic Island / lock screen activity the old prototype only drew as a CSS card.
 /// `Text(timerInterval:)` is rendered by the system, so the seconds keep moving while the phone
 /// is locked and the app is not running.
+/// The stored day count is only current until the next rollover in the countdown's own zone, and
+/// ActivityKit cannot recompute it. Once the content is stale the number is withheld instead of
+/// being presented as today's count; the timer text stays honest either way.
+private func liveDayCount(_ days: Int, stale: Bool) -> String {
+    stale ? "T—" : "T-\(days)D"
+}
+
 struct CountdownLiveActivityCard: View {
     let attributes: CountdownActivityAttributes
     let state: CountdownActivityAttributes.ContentState
+    let isStale: Bool
 
     var body: some View {
         HStack(alignment: .center, spacing: 14) {
@@ -16,7 +24,7 @@ struct CountdownLiveActivityCard: View {
                     .font(.system(size: 11, weight: .semibold, design: .monospaced))
                     .foregroundStyle(WidgetPalette.sky)
                     .lineLimit(1)
-                Text("T-\(state.days)D")
+                Text(liveDayCount(state.days, stale: isStale))
                     .font(.system(size: 24, weight: .heavy, design: .monospaced))
                     .foregroundStyle(WidgetPalette.gold)
                     .invalidatableContent(true)
@@ -38,13 +46,13 @@ struct CountdownLiveActivityCard: View {
 struct CountdownLiveActivityWidget: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: CountdownActivityAttributes.self) { context in
-            CountdownLiveActivityCard(attributes: context.attributes, state: context.state)
+            CountdownLiveActivityCard(attributes: context.attributes, state: context.state, isStale: context.isStale)
                 .activityBackgroundTint(WidgetPalette.panel)
                 .activitySystemActionForegroundColor(WidgetPalette.cream)
         } dynamicIsland: { context in
             DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
-                    Text("T-\(context.state.days)D")
+                    Text(liveDayCount(context.state.days, stale: context.isStale))
                         .font(.system(size: 18, weight: .heavy, design: .monospaced))
                         .foregroundStyle(WidgetPalette.gold)
                         .invalidatableContent(true)
@@ -59,14 +67,14 @@ struct CountdownLiveActivityWidget: Widget {
                         .foregroundStyle(WidgetPalette.cream)
                 }
             } compactLeading: {
-                Text("T-\(context.state.days)D")
+                Text(liveDayCount(context.state.days, stale: context.isStale))
                     .font(.system(size: 11, weight: .semibold, design: .monospaced))
                     .invalidatableContent(true)
             } compactTrailing: {
                 countdownTimer(context.attributes.target)
                     .font(.system(size: 10, design: .monospaced))
             } minimal: {
-                Text("\(context.state.days)")
+                Text(context.isStale ? "—" : "\(context.state.days)")
                     .font(.system(size: 11, weight: .heavy, design: .rounded))
             }
             .keylineTint(WidgetPalette.gold)

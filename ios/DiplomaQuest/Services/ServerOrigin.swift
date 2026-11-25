@@ -6,7 +6,20 @@ import Foundation
 enum ServerOrigin {
     // The widget extension gets its own container, so a value only the app can read would leave the
     // widget on the compiled default forever. Both surfaces read this App Group suite instead.
-    static let appGroup = "group.com.diplomaquest.app"
+    //
+    // The group is a build setting (`DQ_APP_GROUP`), expanded into each bundle's Info.plist: a
+    // literal here would keep a team-owned group from ever reaching the suite, and the widget
+    // would then silently fetch the production origin while the app talks to its own server.
+    static var appGroup: String {
+        let committed = "group.com.diplomaquest.app"
+        guard let expanded = Bundle.main.object(forInfoDictionaryKey: "DQAppGroup") as? String else {
+            return committed
+        }
+        let trimmed = expanded.trimmingCharacters(in: .whitespacesAndNewlines)
+        // An unexpanded build setting is not a group identifier; fall back rather than fail.
+        return trimmed.isEmpty || trimmed.hasPrefix("$(") ? committed : trimmed
+    }
+
     static let originKey = "dq.serverURL"
 
     // A sideloaded build lands on a physical iPhone with no local server to talk to, so the

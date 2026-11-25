@@ -30,6 +30,11 @@ test('an impossible date or clock value is rejected instead of normalized', () =
   for (const bad of ['2027-02-30T09:00:00','2027-13-01T09:00:00','2027-05-15T25:00:00','2027-05-15T09:61:00']) {
     assert.throws(() => targetInstant(bad, NY), /not a date/, bad);
   }
+  // An offset must not buy a free pass through the calendar check: Date.parse turns February
+  // 30th into March 2nd, which would silently move a graduation the operator mistyped.
+  for (const bad of ['2027-02-30T09:00:00Z','2027-02-30T09:00:00-05:00','2027-13-01T09:00:00+01:00']) {
+    assert.throws(() => targetInstant(bad, NY), /not a date/, bad);
+  }
   assert.equal(new Date(targetInstant('2028-02-29T09:00:00', NY)).toISOString(),'2028-02-29T14:00:00.000Z');
 });
 

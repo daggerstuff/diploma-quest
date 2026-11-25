@@ -35,6 +35,10 @@ VOLUME_NAME = "deployment_quest-data"
 # Public paths a deploy must serve after a reload; a broken Caddyfile passes the
 # container healthchecks, so the proxy is exercised through the production names.
 PUBLIC_HOSTS = {"quest": "quest.pixelthis.app", "lock": "lock.pixelthis.app"}
+# Caddy serves the lock vhost under whatever DQ_LOCK_DOMAIN the deployment environment
+# names, so the default above is only the fallback used when the file does not set it.
+DEFAULT_LOCK_HOST = PUBLIC_HOSTS["lock"]
+HOSTNAME_RE = re.compile(r"^(?=.{1,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$")
 PUBLIC_PATHS = (
     ("quest", "/api/bootstrap", ("application/json",), None),
     ("quest", "/", ("text/html",), None),
@@ -770,7 +774,7 @@ def install_operator_helper(sha, tip, fatal=True):
     return True
 
 
-def public_probe(host, path, expected_types, redirect_to, deadline):
+def public_probe(hostname, path, expected_types, redirect_to, deadline):
     """Request one public path through Caddy, retrying until the deadline.
 
     The host is part of the route: the lock surface answers on its own name only, so a
@@ -782,7 +786,7 @@ def public_probe(host, path, expected_types, redirect_to, deadline):
     rather than DNS. The budget is rounded up so a reply inside the remaining
     window is not cut off, and the pause never outlasts that window.
     """
-    origin = "https://" + PUBLIC_HOSTS[host]
+    origin = "https://" + hostname
     expected_url = origin + (redirect_to or path)
     detail = ""
     while True:
@@ -798,7 +802,7 @@ def public_probe(host, path, expected_types, redirect_to, deadline):
         rc, o, err = sh("curl -fsSL -o /dev/null --max-redirs 3 "
                         "-w '%{http_code}\\n%{content_type}\\n%{url_effective}' "
                         "--max-time " + str(budget) +
-                        " --resolve " + PUBLIC_HOSTS[host] + ":443:127.0.0.1 "
+                        " --resolve " + hostname + ":443:127.0.0.1 "
                         + origin + path, timeout=60)
         if rc == 0:
             fields = o.strip().splitlines()
@@ -848,6 +852,42 @@ def public_paths_for(sha):
         return PUBLIC_PATHS + LOCK_PATHS
     return PUBLIC_PATHS
 
+def env_value(key):
+    """A setting from the deployment environment file, with compose's precedence.
+
+    Compose interpolates the shell environment first and --env-file second, so a probe
+    that read only the file would disagree with Caddy whenever the unit overrides it.
+    """
+    if key in os.environ:
+        return os.environ[key]
+    try:
+        with open(ENV_FILE) as f:
+            for line in f:
+                line = line.strip()
+                if not line or line.startswith("#") or "=" not in line:
+                    continue
+                name, _, value = line.partition("=")
+                if name.strip() == key:
+                    return value.strip().strip('"').strip("'")
+    except OSError:
+        pass
+    return None
+
+def public_hosts(sha):
+    """The hostnames this deploy is probed on.
+
+    The lock vhost answers on its configured name only, so probing the compiled default
+    would fail a deployment that correctly serves a custom DQ_LOCK_DOMAIN. A value that
+    is not a hostname is refused here rather than turned into a bogus --resolve pin.
+    """
+    hosts = {"quest": PUBLIC_HOSTS["quest"]}
+    if sha and countdown_routes_available(sha):
+        candidate = (env_value("DQ_LOCK_DOMAIN") or DEFAULT_LOCK_HOST).strip().lower()
+        if not HOSTNAME_RE.match(candidate):
+            die(7, "DQ_LOCK_DOMAIN is not a hostname", value=candidate[:120])
+        hosts["lock"] = candidate
+    return hosts
+
 
 def verify_public_routes(sha):
     """Request every public path through Caddy and return the validated evidence.
@@ -862,13 +902,17 @@ def verify_public_routes(sha):
     """
     deadline = time.time() + 90
     routes = {}
+    hosts = public_hosts(sha)
     for host, path, expected_types, redirect_to in public_paths_for(sha):
-        ok, detail, evidence = public_probe(host, path, expected_types, redirect_to,
+        hostname = hosts.get(host)
+        if not hostname:
+            continue
+        ok, detail, evidence = public_probe(hostname, path, expected_types, redirect_to,
                                             deadline)
         if not ok:
-            die(7, "public routing check failed", host=PUBLIC_HOSTS[host], path=path,
+            die(7, "public routing check failed", host=hostname, path=path,
                 stderr=(detail or "")[-300:])
-        routes["https://" + PUBLIC_HOSTS[host] + path] = evidence
+        routes["https://" + hostname + path] = evidence
     return routes
 
 

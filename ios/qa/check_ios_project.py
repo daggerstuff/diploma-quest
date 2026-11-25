@@ -29,6 +29,10 @@ ENTITLEMENTS = {
     "app": ROOT / "DiplomaQuest" / "Resources" / "DiplomaQuest.entitlements",
     "widget": ROOT / "DiplomaQuestWidget" / "DiplomaQuestWidget.entitlements",
 }
+INFO_PLISTS = {
+    "app": INFO,
+    "widget": ROOT / "DiplomaQuestWidget" / "Info.plist",
+}
 SERVER_ORIGIN = ROOT / "DiplomaQuest" / "Services" / "ServerOrigin.swift"
 APP_GROUP_ENTITLEMENT = "com.apple.security.application-groups"
 
@@ -219,27 +223,42 @@ def check_identifiers(objects, project_object, app, tests, widget):
             actual = values.get("PRODUCT_BUNDLE_IDENTIFIER")
             if actual != expected:
                 fail("%s %s PRODUCT_BUNDLE_IDENTIFIER %r is not %r" % (label, configuration, actual, expected))
+    # The file a configuration selects is the one Xcode signs, so the group is validated there:
+    # checking only the committed paths would accept a target whose setting points somewhere
+    # else while the entitlements that do declare the group are never used.
     for label in ("app", "widget"):
         for configuration, values in target_settings[label].items():
             path = values.get("CODE_SIGN_ENTITLEMENTS")
             if not path:
                 fail("%s %s has no CODE_SIGN_ENTITLEMENTS, so the App Group is never signed in" % (label, configuration))
-            elif not (ROOT / path).exists():
+                continue
+            selected = ROOT / path
+            if not selected.exists():
                 fail("%s %s CODE_SIGN_ENTITLEMENTS points at missing %s" % (label, configuration, path))
+                continue
+            with selected.open("rb") as handle:
+                declared = plistlib.load(handle)
+            if "$(DQ_APP_GROUP)" not in (declared.get(APP_GROUP_ENTITLEMENT) or []):
+                fail("%s %s signs %s, which must declare %s with $(DQ_APP_GROUP)"
+                     % (label, configuration, path, APP_GROUP_ENTITLEMENT))
     for label, path in ENTITLEMENTS.items():
         if not path.exists():
             fail("%s entitlements %s is missing" % (label, path.relative_to(ROOT)))
+    # A team-owned group only reaches the runtime if the build setting is expanded into the
+    # bundle, because ServerOrigin reads it from Info.plist rather than from a literal.
+    for label, path in INFO_PLISTS.items():
+        if not path.exists():
+            fail("%s Info.plist %s is missing" % (label, path.relative_to(ROOT)))
             continue
         with path.open("rb") as handle:
-            declared = plistlib.load(handle)
-        if "$(DQ_APP_GROUP)" not in (declared.get(APP_GROUP_ENTITLEMENT) or []):
-            fail("%s entitlements must declare %s with $(DQ_APP_GROUP)" % (label, APP_GROUP_ENTITLEMENT))
+            info = plistlib.load(handle)
+        if info.get("DQAppGroup") != "$(DQ_APP_GROUP)":
+            fail("%s Info.plist must expand $(DQ_APP_GROUP) into DQAppGroup" % label)
     source = SERVER_ORIGIN.read_text() if SERVER_ORIGIN.exists() else ""
-    declared_group = re.search(r'static let appGroup = "([^"]*)"', source)
-    if declared_group is None:
-        fail("ServerOrigin.swift declares no static let appGroup for the shared App Group")
-    elif app_group and declared_group.group(1) != app_group:
-        fail("ServerOrigin.appGroup %r does not match DQ_APP_GROUP %r" % (declared_group.group(1), app_group))
+    if 'forInfoDictionaryKey: "DQAppGroup"' not in source:
+        fail("ServerOrigin.swift must read the App Group from the bundle's DQAppGroup key")
+    elif app_group and not re.search(r'appGroup\s*:\s*String', source):
+        fail("ServerOrigin.appGroup must be resolved at runtime, not declared as a literal")
 
 
 def main():

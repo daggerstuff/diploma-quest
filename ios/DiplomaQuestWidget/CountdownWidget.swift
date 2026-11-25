@@ -81,8 +81,10 @@ enum CountdownFeed {
             entries.append(CountdownEntry(payload: payload, now: target))
             entries.sort { $0.date < $1.date }
         }
-        let last = entries[entries.count - 1].date
-        return Timeline(entries: entries, policy: .after(max(last.addingTimeInterval(60), now.addingTimeInterval(60))))
+        // Replenishment is bounded on its own instead of following the last entry: the eight
+        // midnight entries only cover a reload WidgetKit skips, so waiting for the last one would
+        // keep an old server target (or an old title) on screen until a date months away.
+        return Timeline(entries: entries, policy: .after(now.addingTimeInterval(refreshInterval)))
     }
 
     static func unavailable(now: Date) -> CountdownEntry {

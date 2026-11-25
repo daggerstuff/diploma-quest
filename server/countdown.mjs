@@ -20,29 +20,38 @@ function zoneOffsetMs(utcMs, timeZone) {
   return asUtc - utcMs;
 }
 
+// Date.UTC normalizes rather than rejects: 2027-02-30 becomes March 2nd and 25:00 rolls into the
+// next day, so a typo would silently become a countdown nobody configured and would never reach
+// the invalid-target fallback. Only a value that survives the round trip is a date, and the
+// literal components are checked before any offset is applied — otherwise `2027-02-30T09:00:00Z`
+// would be accepted as March 2nd while the same date without an offset is rejected.
+function calendarParts(value) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?)?/.exec(value);
+  if (!match) return null;
+  const parts = [match[1], match[2], match[3], match[4] ?? '00', match[5] ?? '00', match[6] ?? '00'].map(Number);
+  const back = new Date(Date.UTC(parts[0], parts[1] - 1, parts[2], parts[3], parts[4], parts[5]));
+  const calendar = back.getUTCFullYear() === parts[0] && back.getUTCMonth() === parts[1] - 1
+    && back.getUTCDate() === parts[2] && back.getUTCHours() === parts[3]
+    && back.getUTCMinutes() === parts[4] && back.getUTCSeconds() === parts[5];
+  return calendar ? parts : null;
+}
+
 // A target written without an offset is a wall-clock time in the project time zone, the same
 // way week IDs are counted. A target that carries an offset is already an instant.
 export function targetInstant(text, timeZone = COUNTDOWN_TIME_ZONE) {
   const value = String(text ?? '').trim();
   if (!value) throw new Error('Countdown target is empty');
+  const parts = calendarParts(value);
+  if (!parts) throw new Error(`Countdown target is not a date: ${value}`);
   if (HAS_ZONE.test(value)) {
     const parsed = Date.parse(value);
     if (!Number.isFinite(parsed)) throw new Error(`Countdown target is not a date: ${value}`);
     return parsed;
   }
-  const match = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2}))?)?$/.exec(value);
-  if (!match) throw new Error(`Countdown target is not a date: ${value}`);
-  const [, year, month, day, hour = '00', minute = '00', second = '00'] = match;
-  const parts = [year, month, day, hour, minute, second].map(Number);
+  if (!/^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2}))?)?$/.test(value)) {
+    throw new Error(`Countdown target is not a date: ${value}`);
+  }
   const wallClock = Date.UTC(parts[0], parts[1] - 1, parts[2], parts[3], parts[4], parts[5]);
-  // Date.UTC normalizes rather than rejects: 2027-02-30 becomes March 2nd and 25:00 rolls into
-  // the next day, so a typo would silently become a countdown nobody configured and would never
-  // reach the invalid-target fallback. Only a value that survives the round trip is a date.
-  const back = new Date(wallClock);
-  const calendar = back.getUTCFullYear() === parts[0] && back.getUTCMonth() === parts[1] - 1
-    && back.getUTCDate() === parts[2] && back.getUTCHours() === parts[3]
-    && back.getUTCMinutes() === parts[4] && back.getUTCSeconds() === parts[5];
-  if (!calendar) throw new Error(`Countdown target is not a date: ${value}`);
   let instant = wallClock - zoneOffsetMs(wallClock, timeZone);
   // One correction settles both sides of a DST change.
   instant = wallClock - zoneOffsetMs(instant, timeZone);

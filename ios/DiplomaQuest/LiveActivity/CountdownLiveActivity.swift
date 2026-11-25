@@ -17,7 +17,11 @@ enum CountdownLiveActivity {
             title: payload.title ?? "GRADUATION DAY",
             dateLabel: payload.dateLabel ?? ""
         )
-        let content = ActivityContent(state: state, staleDate: target)
+        // `days` is a stored value, and ActivityKit cannot recompute it: the timer keeps ticking but
+        // the day count only changes when the app pushes a new state. The content therefore goes
+        // stale at the next midnight in the countdown's own zone, which is the first moment the
+        // stored number is wrong, so the surfaces can withhold it instead of showing yesterday's.
+        let content = ActivityContent(state: state, staleDate: CountdownCalendar.nextMidnight(after: .now, in: payload.zone))
         var match: Activity<CountdownActivityAttributes>?
         for activity in Activity<CountdownActivityAttributes>.activities {
             if activity.attributes.target == target && activity.attributes.zone == zone {

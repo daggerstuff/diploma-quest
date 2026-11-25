@@ -610,7 +610,7 @@ def test_public_probe_retries_until_the_route_answers(monkeypatch):
     monkeypatch.setitem(probe.__globals__, "sh", fake_sh)
     monkeypatch.setitem(probe.__globals__, "time", clock)
 
-    ok, detail, evidence = probe("quest", "/api/bootstrap", ("application/json",), None, clock.time() + 30)
+    ok, detail, evidence = probe("quest.pixelthis.app", "/api/bootstrap", ("application/json",), None, clock.time() + 30)
     assert evidence == {"status": 200, "content_type": "application/json; charset=utf-8", "url": "https://quest.pixelthis.app/api/bootstrap"}
 
     assert ok is True and detail == ""
@@ -627,7 +627,7 @@ def test_public_probe_reports_the_last_error_at_the_deadline(monkeypatch):
     monkeypatch.setitem(probe.__globals__, "sh", lambda command, cwd=None, timeout=180: (7, "", "route broken"))
     monkeypatch.setitem(probe.__globals__, "time", clock)
 
-    ok, detail, _ = probe("quest", "/", ("text/html",), None, clock.time() + 5)
+    ok, detail, _ = probe("quest.pixelthis.app", "/", ("text/html",), None, clock.time() + 5)
 
     assert ok is False
     assert detail == "route broken"
@@ -641,7 +641,7 @@ def test_public_probe_rejects_a_wrong_content_type(monkeypatch):
     monkeypatch.setitem(probe.__globals__, "sh", lambda command, cwd=None, timeout=180: (0, "200\ntext/html; charset=utf-8\nhttps://quest.pixelthis.app/apk/diploma-quest-latest.apk", ""))
     monkeypatch.setitem(probe.__globals__, "time", clock)
 
-    ok, detail, _ = probe("quest", "/apk/diploma-quest-latest.apk",
+    ok, detail, _ = probe("quest.pixelthis.app", "/apk/diploma-quest-latest.apk",
           ("application/vnd.android.package-archive",), None, clock.time() + 3)
 
     assert ok is False
@@ -655,7 +655,7 @@ def test_public_probe_rejects_a_redirect_off_origin(monkeypatch):
     monkeypatch.setitem(probe.__globals__, "sh", lambda command, cwd=None, timeout=180: (0, "200\napplication/json\nhttps://elsewhere.example/api/bootstrap", ""))
     monkeypatch.setitem(probe.__globals__, "time", clock)
 
-    ok, detail, _ = probe("quest", "/api/bootstrap", ("application/json",), None, clock.time() + 3)
+    ok, detail, _ = probe("quest.pixelthis.app", "/api/bootstrap", ("application/json",), None, clock.time() + 3)
 
     assert ok is False
     assert "elsewhere.example" in detail
@@ -668,7 +668,7 @@ def test_public_probe_rejects_a_same_origin_redirect_to_another_path(monkeypatch
     monkeypatch.setitem(probe.__globals__, "sh", lambda command, cwd=None, timeout=180: (0, "200\ntext/html; charset=utf-8\nhttps://quest.pixelthis.app/landing.html", ""))
     monkeypatch.setitem(probe.__globals__, "time", clock)
 
-    ok, detail, _ = probe("quest", "/", ("text/html",), None, clock.time() + 3)
+    ok, detail, _ = probe("quest.pixelthis.app", "/", ("text/html",), None, clock.time() + 3)
 
     assert ok is False
     assert "/landing.html" in detail

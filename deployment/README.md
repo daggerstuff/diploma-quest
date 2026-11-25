@@ -83,7 +83,8 @@ into a downloaded image.
 /lock/, `/lock/` to answer `text/html`, `/api/countdown` to answer `application/json` and
 `/api/countdown.png` a PNG. The countdown routes are checked whenever the deployed commit
 carries `server/countdown.mjs`, so a rollback to an older release keeps its baseline routes.
-Verify by hand with `curl -sI https://lock.pixelthis.app/lock/` (200, `text/html`),
+Verify by hand with `curl -s -o /dev/null -D - https://lock.pixelthis.app/lock/` (200, `text/html`; the
+route answers `GET`, and `curl -I` sends `HEAD`, which falls through to the 404 handler),
 `curl -s https://lock.pixelthis.app/api/countdown` (target, days, label) and
 `curl -s https://lock.pixelthis.app/api/countdown.png | head -c 8 | xxd` (PNG signature).
 
