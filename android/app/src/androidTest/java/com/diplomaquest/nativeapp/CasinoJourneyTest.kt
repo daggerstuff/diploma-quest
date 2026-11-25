@@ -355,11 +355,11 @@ class CasinoJourneyTest {
                 // the assertions below only prove anything when that strip is what is on screen.
                 waitText("SPIN!")
                 ui.onNodeWithText("THE FORTUNE MACHINE").assertDoesNotExist()
-                // This window cannot exercise the deck's drag: with the page driven to its end
-                // (646 of 646) the reel still reports 0.0 px of visible height, so any touch on
-                // it is degenerate and proves nothing either way. That is a layout defect of the
-                // short stacked arcade (the deck falls outside the play viewport), tracked on
-                // Issue #1; the spins below still prove the machine only turns on request.
+                // This window cannot exercise the deck's drag: with the play page driven to its
+                // end (646 of 646) the reel reported 0.0 px of visible height, and a touch on a
+                // zero-height node proves nothing either way. Which nested scroller owns the reel
+                // was not established, so the layout question stays open on Issue #1; the spins
+                // below still prove the machine only turns on request.
                 assertEquals("Opening the arcade must not spin", 0, rolls)
             } else {
                 waitText("THE FORTUNE MACHINE")
