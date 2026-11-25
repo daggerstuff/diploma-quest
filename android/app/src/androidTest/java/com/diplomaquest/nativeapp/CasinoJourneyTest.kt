@@ -376,6 +376,7 @@ class CasinoJourneyTest {
                         }
                     assertTrue("A drag that starts on the reels has to scroll the page", scrolled)
                 } else {
+                    println("COMPACT_DECK reel visible height=" + reels.fetchSemanticsNode().boundsInRoot.height + "px; the page cannot scroll here, only the no-spin rule is asserted")
                     reels.performTouchInput { swipeUp() }
                     ui.waitForIdle()
                 }
