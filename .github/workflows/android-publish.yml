@@ -28,7 +28,7 @@ jobs:
         run: |
           set -euo pipefail
           python3 - <<'PY'
-          import base64,hashlib,io,json,os,pathlib,re,tempfile,subprocess,urllib.request,urllib.error,urllib.parse,zipfile
+          import base64,hashlib,io,json,os,pathlib,re,shutil,tempfile,subprocess,urllib.request,urllib.error,urllib.parse,zipfile
           api='https://api.github.com/repos/daggerstuff/diploma-quest'
           headers={'Authorization':'Bearer '+os.environ['GH_TOKEN'],'Accept':'application/vnd.github+json','User-Agent':'DiplomaQuestSignedPublisher'}
           def get(endpoint):
@@ -60,10 +60,11 @@ jobs:
               manifest_file=candidate/'release-manifest.json'
               if not apk_file.is_file() or not manifest_file.is_file():
                   raise SystemExit('Staged release candidate is incomplete')
+              # Bound before allocating: a hostile 1 GiB candidate must not be read to find out.
+              if apk_file.stat().st_size>100*1024*1024:
+                  raise SystemExit('Staged release candidate exceeds size limit')
               apk=apk_file.read_bytes()
               manifest=json.loads(manifest_file.read_text())
-              if len(apk)>100*1024*1024:
-                  raise SystemExit('Staged release candidate exceeds size limit')
           else:
               artifacts=get('/actions/runs/'+str(run_id)+'/artifacts')['artifacts']
               artifacts=[a for a in artifacts if a['name']=='diploma-quest-production-signed' and not a['expired']]
@@ -96,6 +97,23 @@ jobs:
           digest=hashlib.sha256(apk).hexdigest()
           if manifest.get('commit')!=sha or str(manifest.get('run_id'))!=str(run_id) or manifest.get('apk_sha256')!=digest or manifest.get('certificate_sha256')!=pinned:
               raise SystemExit('Signed release manifest does not match trusted build identity')
+          # The manifest states which certificate signed the APK; only the APK itself proves it.
+          # A staged candidate lives in a directory the build user can write, so a job on that
+          # account could pair its own APK with a manifest rewritten to match - the signature is
+          # what makes that useless.
+          signer=shutil.which('apksigner')
+          if not signer:
+              tools=sorted(pathlib.Path('/opt/android-sdk/build-tools').glob('*/apksigner'))
+              signer=str(tools[-1]) if tools else None
+          if not signer or not pathlib.Path(signer).is_file():
+              raise SystemExit('No apksigner available to verify the signed APK')
+          with tempfile.NamedTemporaryFile(suffix='.apk') as candidate_file:
+              candidate_file.write(apk)
+              candidate_file.flush()
+              verified=subprocess.check_output([signer,'verify','--print-certs',candidate_file.name],text=True,stderr=subprocess.STDOUT)
+          signers={d.lower() for d in re.findall(r'certificate SHA-256 digest: ([0-9a-fA-F]{64})',verified)}
+          if signers!={pinned.lower()}:
+              raise SystemExit('Signed APK certificate does not match the pinned production identity')
           target_server=pathlib.Path('/opt/dq/app/repo/server/public/apk')
           target_legacy=pathlib.Path('/opt/dq/app/repo/diploma-quest-v3/public/apk')
           flat=pathlib.Path('/opt/dq/app/repo/server/server.mjs')

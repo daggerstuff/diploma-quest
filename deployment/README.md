@@ -51,8 +51,12 @@ artifact storage, which is a shared 500 MB allowance that can be exhausted
 independently of this repository. The publisher applies every check to the
 staged copy that it applies to an uploaded artifact: the run must be the latest
 successful signed release on `master`, its exact commit must have a successful
-dedicated emulator run, and the manifest's commit, run id, APK SHA-256 and
-certificate must match the pinned identity before anything is written.
+dedicated emulator run, the manifest's commit, run id and APK SHA-256 must match
+the bytes it was given, and `apksigner verify --print-certs` must report the
+pinned certificate for those bytes. The signature check is the one that matters
+for a staged copy: the manifest only states which certificate signed the APK,
+and a directory the build user can write would otherwise let a job on that
+account pair its own APK with a rewritten manifest.
 
 One-time host setup (repeat after moving the runners to a new host):
 
@@ -112,8 +116,10 @@ nothing else: one extra `A` answer, or any `AAAA` answer, fails the release beca
 publishes no IPv6. A name that still answers with Cloudflare's edge can never be proved by
 comparing addresses, so while `cloudflared-dq.service` runs it is accepted only when the same
 routes the pinned probe just passed are requested again without `--resolve`, over real DNS and
-the edge, and answer with the same status and content type. A proxied name whose tunnel is
-stopped, one pointing at another origin, and a record that is missing all fail there instead.
+the edge, and answer with the same status, content type and landed URL. A proxied name whose
+tunnel is stopped, and a record that is missing, fail there instead; a proxied name pointing at
+another origin is not distinguished by that probe, which is why the tunnel has to be the one
+this host runs.
 Every one of them passes the loopback checks while no client reaches the host.
 
 Verify by hand the same way, leaving the root request unpinned so it exercises the public DNS path
