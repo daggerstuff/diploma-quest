@@ -5,6 +5,7 @@ import io
 import json
 import pathlib
 import runpy
+import struct
 import subprocess
 import urllib.error
 import urllib.parse
@@ -17,6 +18,23 @@ import pytest
 import yaml
 
 
+def signed_apk(certificate: bytes) -> bytes:
+    signed_data = struct.pack("<I", 0)
+    signed_data += struct.pack("<I", 4 + len(certificate)) + struct.pack("<I", len(certificate)) + certificate
+    signed_data += struct.pack("<I", 0)
+    signer_body = struct.pack("<I", len(signed_data)) + signed_data
+    signer_body += struct.pack("<I", 0) + struct.pack("<I", 0)
+    signer = struct.pack("<I", len(signer_body)) + signer_body
+    value = struct.pack("<I", len(signer)) + signer
+    pair = struct.pack("<Q", 4 + len(value)) + struct.pack("<I", 0x7109871A) + value
+    size = len(pair) + 8 + 16
+    block = struct.pack("<Q", size) + pair + struct.pack("<Q", size) + b"APK Sig Block 42"
+    central_directory = b"PK\x01\x02" + b"\x00" * 40
+    eocd = b"PK\x05\x06" + b"\x00" * 8 + struct.pack("<II", len(central_directory), len(block)) + b"\x00" * 2
+    return block + central_directory + eocd
+
+
+@pytest.mark.parametrize("wrong_certificate", [True, False])
 @pytest.mark.parametrize("wrong_public_host", [True, False])
 @pytest.mark.parametrize("automatic_selection", [True, False])
 def test_public_origin_must_serve_candidate_before_latest_changes(
@@ -24,10 +42,12 @@ def test_public_origin_must_serve_candidate_before_latest_changes(
     monkeypatch: pytest.MonkeyPatch,
     wrong_public_host: bool,
     automatic_selection: bool,
+    wrong_certificate: bool,
 ) -> None:
     sha = "a" * 40
-    pin = "b" * 64
-    apk = b"fixture signed candidate"
+    signing_certificate = b"\x30\x03\x02\x01\x01"
+    pin = hashlib.sha256(signing_certificate).hexdigest()
+    apk = signed_apk(signing_certificate if not wrong_certificate else b"\x30\x03\x02\x01\x02")
     digest = hashlib.sha256(apk).hexdigest()
     before = b"previous installer"
     (tmp_path / "diploma-quest-latest.apk").write_bytes(before)
@@ -104,14 +124,14 @@ def test_public_origin_must_serve_candidate_before_latest_changes(
         runtime.setattr(urllib.request, "build_opener", lambda _handler: RedirectOpener())
         runtime.setattr(subprocess, "check_output", public_bytes)
         runtime.setattr(pathlib, "Path", publication_path)
-        if wrong_public_host:
+        if wrong_public_host or wrong_certificate:
             with pytest.raises(SystemExit):
                 runpy.run_path(str(script_file), run_name="__main__")
         else:
             runpy.run_path(str(script_file), run_name="__main__")
 
-    assert (tmp_path / "diploma-quest-latest.apk").read_bytes() == (before if wrong_public_host else apk)
-    if wrong_public_host:
+    assert (tmp_path / "diploma-quest-latest.apk").read_bytes() == (before if wrong_public_host or wrong_certificate else apk)
+    if wrong_public_host or wrong_certificate:
         assert not (tmp_path / "release.json").exists()
     else:
         assert json.loads((tmp_path / "release.json").read_text())["sha256"] == digest
