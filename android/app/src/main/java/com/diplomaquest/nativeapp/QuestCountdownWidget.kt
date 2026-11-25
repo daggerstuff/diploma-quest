@@ -231,11 +231,13 @@ object CountdownStore {
         val key = canonicalOrigin(origin)
         adoptLegacySnapshot(prefs, key)
         val zone =
-            prefs.getString(field(key, "zone"), null)
+            prefs
+                .getString(field(key, "zone"), null)
                 ?.let { runCatching { ZoneId.of(it) }.getOrNull() }
                 ?: DEFAULT_ZONE
         val target =
-            prefs.getString(field(key, "target"), null)
+            prefs
+                .getString(field(key, "target"), null)
                 ?.let { runCatching { Instant.parse(it) }.getOrNull() }
                 ?: DEFAULT_TARGET
         return CountdownSnapshot(
@@ -323,8 +325,7 @@ class CountdownSyncWorker(
      * A server that does not serve the endpoint answers 404 on every attempt, and no 4xx becomes a
      * success by waiting, so only a transient answer earns another try.
      */
-    private fun failed(code: Int): Result =
-        if (code == 408 || code == 429 || code in 500..599) retry() else Result.failure()
+    private fun failed(code: Int): Result = if (code == 408 || code == 429 || code in 500..599) retry() else Result.failure()
 
     /** Retries are capped: an unreachable server must not wake the device indefinitely. */
     private fun retry(): Result = if (runAttemptCount < MAX_ATTEMPTS) Result.retry() else Result.failure()
