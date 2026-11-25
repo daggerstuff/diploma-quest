@@ -32,23 +32,34 @@ def body_of(source, opener):
     return ''
 
 
-def test_bodies(source):
-    """Every @Test method body, including annotations that carry arguments."""
-    return [body_of(source, match.end()) for match in re.finditer(r'@Test(?:\([^)]*\))?\s+fun\s+\w+\s*\(', source)]
+def declared_functions(source):
+    """name -> body for every function declared in the file."""
+    return {match.group(1): body_of(source, match.end()) for match in re.finditer(r'\bfun\s+(\w+)\s*\(', source)}
 
 
-def helper_body(source, name):
-    match = re.search(r'fun ' + name + r'\(', source)
-    return body_of(source, match.end()) if match else ''
+def test_names(source):
+    """Every enabled @Test method, including annotations that carry arguments."""
+    return [match.group(1) for match in re.finditer(r'@Test(?:\([^)]*\))?\s+fun\s+(\w+)\s*\(', source)]
+
+
+def reaches_widget_render(functions, name, seen=None):
+    """True when `name` renders the widget, directly or through another local function."""
+    seen = set() if seen is None else seen
+    if name in seen or name not in functions:
+        return False
+    seen.add(name)
+    body = functions[name]
+    if 'QuestCountdownWidget.render' in body:
+        return True
+    return any(reaches_widget_render(functions, called, seen) for called in re.findall(r'\b(\w+)\s*\(', body))
 
 
 # A widget only exists on a launcher, so the instrumented suite is the only place it is ever laid
-# out. This follows the call path rather than two independent strings: an enabled @Test has to
-# reach the helper, and the helper has to reach the widget's render.
-widget_rendered = (
-    any('drawWidget(' in body for body in test_bodies(widget_test_source))
-    and 'QuestCountdownWidget.render' in helper_body(widget_test_source, 'drawWidget')
-)
+# out. The gate follows the call graph from each enabled @Test to QuestCountdownWidget.render
+# instead of naming a helper, so renaming one keeps the suite covered and dropping either link
+# fails the check.
+widget_functions = declared_functions(widget_test_source)
+widget_rendered = any(reaches_widget_render(widget_functions, name) for name in test_names(widget_test_source))
 checks = {
     'No direct writes to private ViewModel toast setter': 'vm.toast =' not in ui,
     'CSV preview receives public notification method': 'vm.setNotice(' in ui and 'fun setNotice(' in vm,
