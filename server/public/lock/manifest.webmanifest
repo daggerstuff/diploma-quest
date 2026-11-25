@@ -1,0 +1,16 @@
+{
+  "name": "Diploma Quest Lock",
+  "short_name": "Quest Lock",
+  "description": "Live countdown to graduation day, straight from the server's target date.",
+  "start_url": "/lock/",
+  "scope": "/lock/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#11162c",
+  "theme_color": "#11162c",
+  "icons": [
+    {"src": "/lock/icon-192.png", "sizes": "192x192", "type": "image/png"},
+    {"src": "/lock/icon-512.png", "sizes": "512x512", "type": "image/png"},
+    {"src": "/lock/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ]
+}

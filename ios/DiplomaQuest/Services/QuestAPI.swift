@@ -1,5 +1,6 @@
 import Foundation
 import Combine
+import WidgetKit
 
 @MainActor
 final class QuestAPI: ObservableObject {
@@ -7,11 +8,19 @@ final class QuestAPI: ObservableObject {
     @Published private(set) var busy = false
     @Published var lastError: String?
     @Published var serverURL: String {
-        didSet { UserDefaults.standard.set(serverURL, forKey: "dq.serverURL") }
+        didSet {
+            ServerOrigin.publish(serverURL)
+            WidgetCenter.shared.reloadAllTimelines()
+        }
     }
 
     init() {
-        serverURL = UserDefaults.standard.string(forKey: "dq.serverURL") ?? "http://127.0.0.1:3000"
+        #if targetEnvironment(simulator)
+        let simulator = true
+        #else
+        let simulator = false
+        #endif
+        serverURL = ServerOrigin.configuredURL(simulator: simulator)
     }
 
     private func endpoint(_ path: String) throws -> URL {
@@ -24,23 +33,7 @@ final class QuestAPI: ObservableObject {
     }
 
     nonisolated static func apiURL(serverURL: String, path: String, allowSimulatorHTTP: Bool = false) throws -> URL {
-        let text = serverURL.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let base = URL(string: text),
-              let scheme = base.scheme?.lowercased(),
-              ["https", "http"].contains(scheme),
-              let host = base.host, !host.isEmpty,
-              base.user == nil, base.password == nil, base.query == nil, base.fragment == nil,
-              base.path.isEmpty || base.path == "/" else {
-            throw APIError(message: "Enter a server origin, such as https://quest.example.com")
-        }
-        let loopback = ["localhost", "127.0.0.1", "::1", "[::1]"].contains(host.lowercased())
-        if scheme == "http" && !(allowSimulatorHTTP && loopback) {
-            throw APIError(message: "iPhone connections require HTTPS. HTTP is limited to simulator loopback.")
-        }
-        guard let result = URL(string: "/api/\(path)", relativeTo: base)?.absoluteURL else {
-            throw APIError(message: "Invalid API URL")
-        }
-        return result
+        try ServerOrigin.apiURL(serverURL: serverURL, path: path, allowSimulatorHTTP: allowSimulatorHTTP)
     }
 
     private let session: URLSession = {
@@ -75,6 +68,61 @@ final class QuestAPI: ObservableObject {
     func refresh() async {
         do { state = try await request("bootstrap") }
         catch { lastError = error.localizedDescription }
+        await refreshCountdown()
+    }
+
+    // The countdown is public and server-owned; the lock screen Live Activity and the widget
+    // extension mirror it, so the app keeps both in step whenever it hears from the server - and
+    // when it cannot hear from the server, from the last answer that origin gave.
+    func refreshCountdown() async {
+        let origin = serverURL
+        if let payload: CountdownPayload = try? await request("countdown") {
+            CountdownCache.save(payload, for: origin)
+            await applyCountdown(payload)
+            return
+        }
+        // A midnight wake can land while the phone is offline, and that is the one moment the
+        // stored `days` is wrong and nothing else would repair it: the app would otherwise keep
+        // showing yesterday's count - in the Live Activity and in the widget - until the server
+        // answered again. The last payload for this origin is replayed with the day count
+        // recomputed for now, and the next midnight's wake is re-armed from it.
+        guard var last = CountdownCache.load(for: origin) else { return }
+        if let target = last.targetInstant {
+            last.days = CountdownCalendar.daysUntil(target, from: .now, in: last.zone)
+        }
+        await applyCountdown(last)
+    }
+
+    /// Moves both mirrored surfaces and the app's own wake from one payload, whether the server
+    /// just sent it or it came out of the cache.
+    private func applyCountdown(_ payload: CountdownPayload) async {
+        await CountdownLiveActivity.sync(payload)
+        // The widget keeps its own timeline between reloads, so a refresh that only moved the
+        // Live Activity left the home screen counting toward the previous target after a server
+        // change until WidgetKit decided to reload on its own.
+        WidgetCenter.shared.reloadAllTimelines()
+        scheduleMidnightRefresh(after: payload)
+    }
+
+    private var midnightRefresh: Task<Void, Never>?
+
+    /// The Live Activity holds `days` as stored state and ActivityKit cannot recompute it, so the
+    /// number goes wrong at the next midnight in the countdown's own zone. While the app is open,
+    /// re-arm a wake just after that midnight and fetch a fresh count; a suspended app cannot run
+    /// a timer at all, which is what `staleDate` and the widget's midnight entries cover.
+    private func scheduleMidnightRefresh(after payload: CountdownPayload) {
+        midnightRefresh?.cancel()
+        guard payload.targetInstant != nil else {
+            midnightRefresh = nil
+            return
+        }
+        let deadline = CountdownCalendar.nextMidnight(after: .now, in: payload.zone).addingTimeInterval(60)
+        midnightRefresh = Task { [weak self] in
+            let wait = max(0, deadline.timeIntervalSinceNow)
+            try? await Task.sleep(for: .seconds(wait))
+            guard !Task.isCancelled, let self else { return }
+            await self.refreshCountdown()
+        }
     }
 
     func refreshBirthday() async {

@@ -23,6 +23,7 @@ import sys
 import tempfile
 import time
 from pathlib import Path
+from typing import NoReturn
 
 APP_DIR = "/opt/dq/app/repo"
 GIT_SSH = ("ssh -i /opt/dq/secrets/dq-deploy.key -o IdentitiesOnly=yes "
@@ -33,11 +34,38 @@ GIT_SSH = ("ssh -i /opt/dq/secrets/dq-deploy.key -o IdentitiesOnly=yes "
 # or the verified serve snapshot.
 VOLUME_NAME = "deployment_quest-data"
 # Public paths a deploy must serve after a reload; a broken Caddyfile passes the
-# container healthchecks, so the proxy is exercised through the production name.
+# container healthchecks, so the proxy is exercised through the production names.
+PUBLIC_HOSTS = {"quest": "quest.pixelthis.app", "lock": "lock.pixelthis.app"}
+# Caddy serves the lock vhost under whatever DQ_LOCK_DOMAIN the deployment environment
+# names, so the default above is only the fallback used when the file does not set it.
+DEFAULT_LOCK_HOST = PUBLIC_HOSTS["lock"]
+HOSTNAME_RE = re.compile(r"^(?=.{1,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$")
+IPV4_RE = re.compile(r"^\d{1,3}(?:\.\d{1,3}){3}$")
+# An AAAA answer is an answer even when it is not a plain address - an IPv4-mapped
+# `::ffff:1.2.3.4` still sends the client somewhere this VM does not serve.
+IPV6_ANSWER_RE = re.compile(r"^[0-9a-fA-F:.]+$")
+METADATA_ADDRESS_URL = (
+    "http://metadata.google.internal/computeMetadata/v1/instance/network-interfaces/0/"
+    "access-configs/0/external-ip"
+)
 PUBLIC_PATHS = (
-    ("/api/bootstrap", ("application/json",)),
-    ("/", ("text/html",)),
-    ("/apk/diploma-quest-latest.apk", ("application/vnd.android.package-archive", "application/octet-stream")),
+    ("quest", "/api/bootstrap", ("application/json",), None),
+    ("quest", "/", ("text/html",), None),
+    ("quest", "/apk/diploma-quest-latest.apk",
+     ("application/vnd.android.package-archive", "application/octet-stream"), None),
+)
+# The lock surface is a second vhost on the same api container, so a deploy that breaks
+# only that hostname - its certificate, its root redirect or the wallpaper renderer -
+# passes every quest-host probe. These routes follow the snapshot being served rather
+# than this helper: a rollback to a release that predates the countdown must still move
+# its stamp, while a countdown-capable release that fails to serve them still fails.
+LOCK_CAPABILITY_PATH = "server/countdown.mjs"
+LOCK_PATHS = (
+    # The bare host is the countdown itself, so the expected landing is /lock/, not /.
+    ("lock", "/", ("text/html",), "/lock/"),
+    ("lock", "/lock/", ("text/html",), None),
+    ("lock", "/api/countdown", ("application/json",), None),
+    ("lock", "/api/countdown.png", ("image/png",), None),
 )
 ENV_FILE = "/opt/dq/secrets/deployment.env"
 STATE_DIR = "/opt/dq/state"
@@ -88,7 +116,7 @@ class SnapshotFailed(Exception):
     """
 
 
-def die(code, msg, **extra):
+def die(code, msg, **extra) -> NoReturn:
     print(json.dumps({"ok": False, "error": msg, **extra}))
     sys.exit(code)
 
@@ -755,15 +783,22 @@ def install_operator_helper(sha, tip, fatal=True):
     return True
 
 
-def public_probe(path, expected_types, deadline):
+def public_probe(hostname, path, expected_types, redirect_to, deadline, pin=True):
     """Request one public path through Caddy, retrying until the deadline.
+
+    The host is part of the route: the lock surface answers on its own name only, so a
+    probe pinned to the quest name never proves the countdown is reachable in production.
 
     Compose only proves the API container answers and Caddy runs, so a Caddyfile
     change that breaks public routing passes that gate. The request goes through
     Caddy on the production name and TLS, pinned to loopback so it tests the proxy
-    rather than DNS. The budget is rounded up so a reply inside the remaining
-    window is not cut off, and the pause never outlasts that window.
+    rather than DNS - which is also why a pinned probe cannot prove a record. `pin=False`
+    resolves the name publicly instead, so the request goes wherever clients go: that is
+    the only proof that a proxied hostname reaches this host.
     """
+    origin = "https://" + hostname
+    pinned = " --resolve " + hostname + ":443:127.0.0.1" if pin else ""
+    expected_url = origin + (redirect_to or path)
     detail = ""
     while True:
         remaining = deadline - time.time()
@@ -777,9 +812,8 @@ def public_probe(path, expected_types, deadline):
         # ("application/json; charset=utf-8"), which a space split would read as the URL.
         rc, o, err = sh("curl -fsSL -o /dev/null --max-redirs 3 "
                         "-w '%{http_code}\\n%{content_type}\\n%{url_effective}' "
-                        "--max-time " + str(budget) +
-                        " --resolve quest.pixelthis.app:443:127.0.0.1 "
-                        "https://quest.pixelthis.app" + path, timeout=60)
+                        "--max-time " + str(budget) + pinned +
+                        " " + origin + path, timeout=60)
         if rc == 0:
             fields = o.strip().splitlines()
             code = fields[0].strip() if fields else ""
@@ -787,8 +821,9 @@ def public_probe(path, expected_types, deadline):
             final_url = fields[2].strip() if len(fields) > 2 else ""
             media_type = content_type.split(";", 1)[0].strip().lower()
             # A redirect to another origin or to a different path, or a body of the wrong
-            # kind, is not proof that Caddy serves this route.
-            expected_url = "https://quest.pixelthis.app" + path
+            # kind, is not proof that Caddy serves this route. A route whose expected
+            # landing differs from its own path - the lock host's bare name - is only
+            # served when the redirect lands where the site block says it does.
             if code == "200" and media_type.startswith(expected_types) and final_url == expected_url:
                 return True, "", {"status": 200, "content_type": content_type, "url": final_url}
             detail = "code=" + code + " type=" + content_type + " url=" + final_url
@@ -808,7 +843,191 @@ def volume_state():
     return mountpoint, (owner.strip() if rc == 0 else None)
 
 
-def verify_public_routes():
+def countdown_routes_available(sha):
+    """Whether the verified target commit carries the lock surface.
+
+    The capability is read from the commit that will actually run, never from this
+    helper's version and never from an HTTP 404: a release that serves the routes but
+    answers one of them wrongly must still fail its gate, and a release that predates
+    the feature must not fail on routes it never had.
+
+    The tree is listed rather than asked about with `cat-file -e`, which answers the same
+    non-zero status for a path the commit does not carry and for a repository it cannot
+    read at all. That reading turned a timeout or a missing object into "this release
+    predates the countdown": the lock routes left the gate and a deploy whose public
+    surface was never probed reported success.
+    """
+    rc, stdout, stderr = trusted_git(["ls-tree", "-r", "--name-only", sha, "--",
+                                      LOCK_CAPABILITY_PATH], timeout=60)
+    if rc != 0:
+        die(7, "cannot read the target commit's tree", sha=sha,
+            stderr=(stderr or stdout or "")[-300:])
+    return LOCK_CAPABILITY_PATH in (stdout or "").splitlines()
+
+
+def env_text(raw):
+    """One environment-file value with compose's quoting and comment rules.
+
+    Compose ends an unquoted value at a `#` that follows whitespace and keeps a quoted
+    value whole, so `DQ_LOCK_DOMAIN=countdown.example.com # lock vhost` configures the
+    hostname and leaves the note behind. Stripping quotes only, as this used to, carried
+    the note into the name: the vhost Caddy serves was read back as a name no DNS record
+    can hold, and the probe pinned `--resolve` at a host that does not exist.
+    """
+    if raw[:1] in ('"', "'"):
+        end = raw.find(raw[0], 1)
+        return raw[1:end] if end > 0 else raw[1:]
+    for index, char in enumerate(raw):
+        if char == "#" and index and raw[index - 1] in " \t":
+            return raw[:index].rstrip()
+    return raw
+
+
+def env_value(key):
+    """A setting from the deployment environment file, with compose's precedence.
+
+    Compose interpolates the shell environment first and --env-file second, so a probe
+    that read only the file would disagree with Caddy whenever the unit overrides it.
+    """
+    if key in os.environ:
+        return os.environ[key]
+    try:
+        with open(ENV_FILE) as f:
+            for line in f:
+                line = line.strip()
+                if not line or line.startswith("#") or "=" not in line:
+                    continue
+                name, _, value = line.partition("=")
+                if name.strip() == key:
+                    return env_text(value.strip())
+    except OSError:
+        pass
+    return None
+
+
+def public_surface(sha):
+    """The hosts and routes this deploy is probed on, from one capability read.
+
+    Both lists follow the same fact - whether the served commit carries the lock surface -
+    so it is read once. Read twice, a rollback between the two reads could hand the route
+    list a lock path whose hostname was never resolved, and the probe would pin
+    `--resolve` at a name this gate never validated.
+
+    The lock vhost answers on its configured name only, so probing the compiled default
+    would fail a deployment that correctly serves a custom DQ_LOCK_DOMAIN. A value that
+    is not a hostname is refused here rather than turned into a bogus pin.
+    """
+    hosts = {"quest": PUBLIC_HOSTS["quest"]}
+    paths = PUBLIC_PATHS
+    if sha and countdown_routes_available(sha):
+        candidate = (env_value("DQ_LOCK_DOMAIN") or DEFAULT_LOCK_HOST).strip().lower()
+        if not HOSTNAME_RE.match(candidate):
+            die(7, "DQ_LOCK_DOMAIN is not a hostname", value=candidate[:120])
+        hosts["lock"] = candidate
+        paths = PUBLIC_PATHS + LOCK_PATHS
+    return hosts, paths
+
+
+def vm_public_address():
+    """The external address this instance publishes, from the GCP metadata server.
+
+    A host with no metadata server - a developer machine, a test - has no address of its
+    own to compare a record against, so it answers None and the DNS gate is skipped there
+    rather than failed on a fact it cannot see.
+    """
+    rc, stdout, _ = run(["curl", "-fsS", "--max-time", "5",
+                         "-H", "Metadata-Flavor: Google", METADATA_ADDRESS_URL], timeout=20)
+    value = (stdout or "").strip()
+    return value if rc == 0 and IPV4_RE.match(value) else None
+
+
+def resolved_addresses(hostname, family="A"):
+    """The addresses one record answers for, in the resolver's own answer order.
+
+    The resolver is asked directly, through `dig`, and never through `getent`: the libc
+    lookup honours NSS and `AI_ADDRCONFIG`, so this VM - which has no IPv6 route - was
+    answered "no AAAA" whatever the zone held, and a stale AAAA record, the one that
+    sends a client elsewhere, could never fail the gate. `dig` asks the question this
+    deploy is judged on. A host without `dig` fails the deploy rather than passing it
+    blind, which is also why `provision-host.sh` installs bind9-dnsutils.
+    """
+    pattern = IPV4_RE if family == "A" else IPV6_ANSWER_RE
+    try:
+        rc, stdout, stderr = run(
+            ["dig", "+short", "+time=5", "+tries=1", hostname, family], timeout=20)
+    except FileNotFoundError:
+        rc, stdout, stderr = 127, "", "dig: not found"
+    if rc != 0:
+        die(7, "the resolver did not answer for this record", host=hostname, family=family,
+            status=rc, stderr=(stderr or "").strip()[-200:])
+    addresses = []
+    for line in (stdout or "").splitlines():
+        value = line.strip()
+        if pattern.match(value) and value not in addresses:
+            addresses.append(value)
+    return addresses
+
+
+def tunnel_active():
+    """Whether the provisioned Cloudflare Tunnel is serving this host right now."""
+    rc, stdout, _ = run(["/usr/bin/systemctl", "is-active", TUNNEL_UNIT], timeout=30)
+    return rc == 0 and (stdout or "").strip() == "active"
+
+
+def verify_public_dns(hosts, paths, deadline):
+    """Prove every probed hostname reaches this deployment, directly or through the tunnel.
+
+    The route probe pins the public name to loopback on purpose, which is what makes it
+    independent of DNS - and therefore blind to it. A record that is missing, one still
+    proxied through Cloudflare, or one carrying a stale second answer passes every route
+    check while clients land somewhere else, so the record is gated here.
+
+    Direct: every answer is this VM's own external address. One extra A answer, or any
+    AAAA answer, is a client sent elsewhere and fails the deploy - this VM publishes no
+    IPv6, so an AAAA record cannot be current.
+
+    Tunnel: a proxied CNAME answers with Cloudflare's edge addresses, so comparing them
+    to the VM proves nothing at all. What proves the public path is the public path: with
+    `cloudflared-dq.service` running, the same routes the pinned probe just validated are
+    requested again without `--resolve`, over real DNS and the edge, and must answer with
+    the same status and content type. A proxied name whose tunnel is stopped, and one
+    still pointing at another origin, fail here instead of passing.
+    """
+    address = vm_public_address()
+    if address is None:
+        return {"address": None, "hosts": {}, "skipped": "no metadata address"}
+    tunnel = tunnel_active()
+    resolved = {}
+    for hostname in sorted(set(hosts.values())):
+        answers4 = resolved_addresses(hostname)
+        answers6 = resolved_addresses(hostname, family="AAAA")
+        published = answers4 + answers6
+        if answers4 == [address] and not answers6:
+            resolved[hostname] = {"mode": "direct", "addresses": [address]}
+            continue
+        if address in answers4:
+            die(7, "public DNS carries an answer this VM does not serve", host=hostname,
+                address=address, answers=",".join(published[:5]))
+        if answers4 and tunnel:
+            proofs = {}
+            for host, path, expected_types, redirect_to in paths:
+                if hosts.get(host) != hostname:
+                    continue
+                ok, detail, evidence = public_probe(hostname, path, expected_types, redirect_to,
+                                                    deadline, pin=False)
+                if not ok:
+                    die(7, "the public name does not reach this VM through the tunnel",
+                        host=hostname, path=path, stderr=(detail or "")[-300:])
+                proofs[path] = evidence
+            resolved[hostname] = {"mode": "tunnel", "addresses": published[:5],
+                                  "routes": proofs}
+            continue
+        die(7, "public DNS does not reach this VM", host=hostname, address=address,
+            answers=",".join(published[:5]) or "none")
+    return {"address": address, "tunnel": tunnel, "hosts": resolved}
+
+
+def verify_public_routes(sha):
     """Request every public path through Caddy and return the validated evidence.
 
     Compose only proves the API container answers and Caddy runs. A Caddyfile change
@@ -816,19 +1035,32 @@ def verify_public_routes():
     on the production name and TLS, pinned to loopback so it cannot test DNS instead.
     A recreated Caddy serves only once its certificates are loaded, so the probe is
     retried: a single early attempt would fail a deploy that is merely still starting.
+    The route list follows the served snapshot, so a rollback is verified against the
+    routes its release actually has.
     """
     deadline = time.time() + 90
     routes = {}
-    for path, expected_types in PUBLIC_PATHS:
-        ok, detail, evidence = public_probe(path, expected_types, deadline)
+    hosts, paths = public_surface(sha)
+    for host, path, expected_types, redirect_to in paths:
+        hostname = hosts.get(host)
+        if not hostname:
+            # public_surface pairs the two lists, so this can only mean a route was added
+            # to one of them alone. Probing it unpinned, or skipping it, would gate nothing.
+            die(7, "a selected route has no hostname", host=host, path=path)
+        ok, detail, evidence = public_probe(hostname, path, expected_types, redirect_to,
+                                            deadline)
         if not ok:
-            die(7, "public routing check failed", path=path,
+            die(7, "public routing check failed", host=hostname, path=path,
                 stderr=(detail or "")[-300:])
-        routes[path] = evidence
+        routes["https://" + hostname + path] = evidence
+    # The pinned probes above cannot see DNS, so the records are gated separately after
+    # Caddy is known to serve: a deployment whose names do not reach this VM has no public
+    # surface even though every loopback request answered.
+    routes["dns"] = verify_public_dns(hosts, paths, time.time() + 60)
     return routes
 
 
-def reload_runtime():
+def reload_runtime(sha):
     """Make the running containers serve the checkout, then gate on their health.
 
     compose up leaves a running container alone while compose.yaml is unchanged, so
@@ -837,7 +1069,8 @@ def reload_runtime():
     bind-mounts the Caddyfile as a single file and the checkout replaces that file's
     inode, so only a recreate remounts it; a restart keeps serving the old routes.
     The health gate runs last so a reload that leaves the stack unhealthy fails here
-    instead of being stamped as a release.
+    instead of being stamped as a release, and it checks the routes of the commit that
+    is now running rather than a fixed list.
     """
     sync_apk_directory()
     restore_repo_owner()
@@ -854,7 +1087,7 @@ def reload_runtime():
     if rc != 0:
         die(5, "compose up failed after reloading the checkout",
             stderr=((err or "") + (o or ""))[-800:])
-    return verify_public_routes()
+    return verify_public_routes(sha)
 
 
 def api_running():
@@ -921,7 +1154,7 @@ def do_deploy(sha, allow_reexec=True, record_previous=True, skip_backup_if_down=
     rc, o, err = compose("up", "-d", timeout=420)
     if rc != 0:
         die(5, "compose up failed", stderr=((err or "") + (o or ""))[-800:])
-    routes = reload_runtime()
+    routes = reload_runtime(sha)
     stamp, history = write_stamp(sha, record_previous=record_previous)
     clear_rejected()
     out({"op": "deploy", "deployed_sha": sha, "stamp": stamp,
@@ -1269,7 +1502,7 @@ def main():
             # A previous helper may have stamped this release without these checks, so
             # the routes are verified even when no reload is needed.
             restore_repo_owner()
-            routes = verify_public_routes()
+            routes = verify_public_routes(sha)
             out({"op": op, "sha": sha, "reloaded": False,
                  "deployed_at": served.get("at"), "volume_mount": mountpoint,
                  "volume_owner": owner, "public_routes": routes})
@@ -1281,7 +1514,7 @@ def main():
             die(3, "git fetch failed", stderr=fetch_error)
         require_master_commit(sha, tip)
         ensure_serve_snapshot(sha)
-        routes = reload_runtime()
+        routes = reload_runtime(sha)
         stamp, _ = write_stamp(sha)
         out({"op": op, "sha": sha, "reloaded": True, "stamp": stamp,
              "volume_mount": mountpoint, "volume_owner": owner,

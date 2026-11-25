@@ -10,6 +10,8 @@ api = (java / 'QuestApi.kt').read_text()
 manifest = (root / 'app/src/main/AndroidManifest.xml').read_text()
 theme = (java / 'ui/theme/Theme.kt').read_text()
 gradle = (root / 'app/build.gradle.kts').read_text()
+widget = (java / 'QuestCountdownWidget.kt').read_text()
+widget_provider = (root / 'app/src/main/res/xml/quest_countdown_widget_info.xml').read_text()
 checks = {
     'No direct writes to private ViewModel toast setter': 'vm.toast =' not in ui,
     'CSV preview receives public notification method': 'vm.setNotice(' in ui and 'fun setNotice(' in vm,
@@ -31,6 +33,11 @@ checks = {
     'Adaptive launcher icon exists': (root/'app/src/main/res/mipmap-anydpi/ic_launcher.xml').is_file() and (root/'app/src/main/res/mipmap-anydpi/ic_launcher_round.xml').is_file(),
     'Launcher foreground and monochrome exist': (root/'app/src/main/res/drawable-nodpi/ic_launcher_foreground.png').is_file() and (root/'app/src/main/res/drawable-nodpi/ic_launcher_monochrome.png').is_file(),
     'Launcher background colour declared': '<color name="ic_launcher_background">#FFC259</color>' in (root/'app/src/main/res/values/ic_launcher_background.xml').read_text(),
+    'Countdown widget is registered for AppWidget updates': '.QuestCountdownWidget' in manifest and 'android.appwidget.action.APPWIDGET_UPDATE' in manifest,
+    'Countdown widget declares its provider metadata': 'android.appwidget.provider' in manifest and (root/'app/src/main/res/xml/quest_countdown_widget_info.xml').is_file(),
+    'Countdown widget refreshes itself instead of the 30-minute minimum': 'android:updatePeriodMillis="0"' in widget_provider and 'setAndAllowWhileIdle' in widget,
+    'Countdown widget is available on the lock screen': 'keyguard' in widget_provider and 'initialKeyguardLayout' in widget_provider,
+    'Countdown widget reads the server-owned target': 'api/countdown' in widget and 'Instant.parse' in widget,
     'Study helper asks the server, never a client SDK': 'study/chat' in vm and 'study/quiz' in vm and 'study/notes' in vm and 'firebase' not in gradle.lower() and 'generativelanguage' not in (ui + vm).lower(),
 }
 for name, ok in checks.items():

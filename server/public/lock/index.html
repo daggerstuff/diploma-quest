@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#11162c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Quest Lock">
+<meta name="application-name" content="Quest Lock">
+<title>Quest Lock · Diploma Quest</title>
+<link rel="manifest" href="/lock/manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="/lock/icon-192.png">
+<link rel="apple-touch-icon" href="/lock/icon-192.png">
+<link rel="stylesheet" href="/lock/style.css">
+</head>
+<body>
+<main class="lock">
+  <header class="lock-head">
+    <span class="eyebrow">DIPLOMA QUEST</span>
+    <span class="state" data-state><span class="state-dot" aria-hidden="true"></span><span data-state-text>SYNCING</span></span>
+  </header>
+
+  <section class="card" aria-labelledby="lock-title">
+    <h1 class="goal" id="lock-title" data-title>GRADUATION DAY</h1>
+    <p class="eyebrow">T-MINUS</p>
+    <p class="days" data-days role="timer" aria-live="off">---</p>
+    <p class="days-label" data-label>DAYS TO GO</p>
+    <div class="rule" aria-hidden="true"></div>
+    <p class="clock" data-clock>--:--:--</p>
+    <p class="date" data-date>SYNCING COUNTDOWN</p>
+    <p class="sr-only" data-summary aria-live="polite"></p>
+  </section>
+
+  <div class="actions">
+    <button class="btn" type="button" data-install hidden>Install as an app</button>
+    <a class="btn btn-quiet" href="/api/countdown.png" data-wallpaper-link target="_blank" rel="noreferrer">Open today's wallpaper</a>
+    <button class="btn btn-quiet" type="button" data-copy>Copy wallpaper URL</button>
+  </div>
+
+  <section class="steps" aria-labelledby="steps-title">
+    <h2 class="steps-title" id="steps-title">Keep the number moving</h2>
+    <p>This page is live: the countdown re-computes every second from the server's target date, so midnight rolls over without a reload. A wallpaper is a still image, so it has to be re-set on a schedule instead of downloaded once.</p>
+    <ol>
+      <li>iPhone: Shortcuts → Automation → Time of Day → 00:05, repeat daily.</li>
+      <li>Action <em>Get Contents of URL</em> → <code data-wallpaper-url>/api/countdown.png</code></li>
+      <li>Action <em>Set Wallpaper</em> → Lock Screen, then turn off “Ask Before Running”.</li>
+    </ol>
+    <p>Android: add the <strong>Quest countdown</strong> widget from the launcher's widget picker. It re-syncs at midnight on its own.</p>
+    <p class="fine">The PNG endpoint renders the same card for any size: <code>/api/countdown.png?w=1170&amp;h=2532</code></p>
+  </section>
+
+  <footer class="foot">Not affiliated with USCI</footer>
+</main>
+<script type="module" src="/lock/app.js"></script>
+</body>
+</html>
