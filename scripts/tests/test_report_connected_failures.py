@@ -68,15 +68,26 @@ def test_prints_the_device_logcat_that_belongs_to_the_failing_case(tmp_path: Pat
 
 def test_keeps_a_tree_sized_failure_text_and_still_bounds_it(tmp_path: Path) -> None:
     device = _device(tmp_path)
-    kept = "HEAD_MARKER"
-    dropped = "TAIL_MARKER"
-    failure = "AssertionError: TREE\n" + ("k" * 9_000) + kept + ("d" * 8_000) + dropped
+    head_marker = "HEAD_MARKER"
+    middle_marker = "MIDDLE_MARKER"
+    tail_marker = "TAIL_MARKER"
+    failure = (
+        "AssertionError: TREE\n"
+        + ("h" * 1_000)
+        + head_marker
+        + ("m" * 11_000)
+        + middle_marker
+        + ("d" * 9_500)
+        + tail_marker
+    )
     _report(device, "dig", failure)
 
     out = _run(tmp_path)
 
-    assert kept in out
-    assert dropped not in out
+    assert head_marker in out
+    assert tail_marker in out
+    assert middle_marker not in out
+    assert "characters omitted" in out
 
 
 def test_ignores_a_logcat_belonging_to_another_test_method(tmp_path: Path) -> None:
@@ -88,6 +99,28 @@ def test_ignores_a_logcat_belonging_to_another_test_method(tmp_path: Path) -> No
 
     assert "SPIN_MARKER" not in out
     assert "--- logcat" not in out
+
+
+def test_ignores_a_logcat_whose_method_merely_starts_with_the_failing_one(tmp_path: Path) -> None:
+    device = _device(tmp_path)
+    _report(device, "dig", "AssertionError: DIG_TIMEOUT")
+    (device / f"logcat-{CLASS}-digSpot.txt").write_text("SPOT_MARKER\n")
+
+    out = _run(tmp_path)
+
+    assert "SPOT_MARKER" not in out
+    assert "--- logcat" not in out
+
+
+def test_falls_back_to_a_class_wide_logcat(tmp_path: Path) -> None:
+    device = _device(tmp_path)
+    _report(device, "dig", "AssertionError: DIG_TIMEOUT")
+    (device / f"logcat-{CLASS}.txt").write_text("CLASSWIDE_MARKER\n")
+
+    out = _run(tmp_path)
+
+    assert f"--- logcat logcat-{CLASS}.txt" in out
+    assert "CLASSWIDE_MARKER" in out
 
 
 def test_reports_no_evidence_when_the_results_tree_is_absent(tmp_path: Path) -> None:

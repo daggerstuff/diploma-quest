@@ -508,14 +508,17 @@ class CasinoJourneyTest {
             // other or the journey's own result.
             val animatorFailure = runCatching { animator(previousAnimatorScale) }.exceptionOrNull()
             val fontFailure = runCatching { font(previousFont) }.exceptionOrNull()
-            // A cleanup failure is thrown on its own, or rides the journey's error as a suppressed
-            // exception, because a println from here never reaches the run log.
-            val cleanupFailure = dispatchFailure ?: animatorFailure ?: fontFailure
+            // Every cleanup failure is thrown on its own, or rides the journey's error as a
+            // suppressed exception, because a println from here never reaches the run log.
+            val cleanupFailures = listOfNotNull(dispatchFailure, animatorFailure, fontFailure)
             val journeyFailure = primaryFailure
             if (journeyFailure == null) {
-                cleanupFailure?.let { throw it }
+                cleanupFailures.firstOrNull()?.let { first ->
+                    cleanupFailures.drop(1).forEach { first.addSuppressed(it) }
+                    throw first
+                }
             } else {
-                cleanupFailure?.let { journeyFailure.addSuppressed(it) }
+                cleanupFailures.forEach { journeyFailure.addSuppressed(it) }
             }
         }
     }

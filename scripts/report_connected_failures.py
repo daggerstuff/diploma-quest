@@ -13,8 +13,9 @@ from pathlib import Path
 import sys
 import xml.etree.ElementTree as ET
 
-# Room for a journey's tree (6,000 characters) before the stack trace that follows it.
-FAILURE_HEAD = 12_000
+JOURNEY_TREE_CHARS = 6_000
+FAILURE_HEAD = 2 * JOURNEY_TREE_CHARS
+FAILURE_TAIL = JOURNEY_TREE_CHARS
 STREAM_TAIL = 20_000
 
 
@@ -25,16 +26,36 @@ def tail(text: str, limit: int) -> str:
     return f"... ({len(text) - limit} earlier characters omitted)\n{text[-limit:]}"
 
 
+def excerpt(text: str, head: int, tail_size: int) -> str:
+    text = text.strip()
+    if len(text) <= head + tail_size:
+        return text
+    omitted = len(text) - head - tail_size
+    return f"{text[:head]}\n... ({omitted} characters omitted) ...\n{text[-tail_size:]}"
+
+
+def method_component(stem: str, simple: str) -> str | None:
+    marker = f"{simple}-"
+    if marker not in stem:
+        return None
+    return stem.split(marker, 1)[1] or None
+
+
 def case_logcat(report: Path, classname: str, name: str) -> list[Path]:
     """Device logs the connected runner recorded for one case, matched by class and method."""
     simple = classname.rsplit(".", 1)[-1]
     method = name.split("[", 1)[0]
-    patterns = [f"logcat-*{simple}*{method}*.txt", f"logcat-*{method}*.txt"]
     for directory in (report.parent, report.parent.parent):
-        for pattern in patterns:
-            found = sorted(directory.glob(pattern))
-            if found:
-                return found
+        exact: list[Path] = []
+        classwide: list[Path] = []
+        for log in sorted(directory.glob(f"logcat-*{simple}*.txt")):
+            component = method_component(log.stem, simple)
+            if component is None:
+                classwide.append(log)
+            elif component == method or component.startswith(f"{method}["):
+                exact.append(log)
+        if exact or classwide:
+            return exact or classwide
     return []
 
 
@@ -64,7 +85,7 @@ def main() -> None:
                 if node.tag in ("failure", "error"):
                     text = (node.text or "").strip()
                     if text:
-                        print(text[:FAILURE_HEAD])
+                        print(excerpt(text, FAILURE_HEAD, FAILURE_TAIL))
                 elif node.tag in ("system-out", "system-err"):
                     text = (node.text or "").strip()
                     if text:
