@@ -66,10 +66,18 @@ test('only an unsigned build whose file matches its own metadata is announced',t
   const sameSize=publish(directory);
   assert.equal(publishedIosRelease(directory).available,true,'the intact archive is available first');
   const target=path.join(directory,ipaFilename(sameSize.version,sameSize.commit));
-  const flipped=Buffer.alloc(2048,0x5a);flipped[7]=0x5b;
+  // Pin the timestamp to a whole second before reading it: restoring a Date that came from the
+  // filesystem drops the sub-millisecond part, which would let a size-and-mtime cache miss and
+  // make this assertion pass for the wrong reason.
+  const pinned=1700000000;
+  fs.utimesSync(target,pinned,pinned);
   const before=fs.statSync(target);
+  const flipped=Buffer.alloc(2048,0x5a);flipped[7]=0x5b;
   fs.writeFileSync(target,flipped);
   fs.utimesSync(target,before.atime,before.mtime);
+  const after=fs.statSync(target);
+  assert.equal(after.size,before.size,'the flip kept the size');
+  assert.equal(after.mtimeMs,before.mtimeMs,'the flip kept the mtime');
   assert.deepEqual(publishedIosRelease(directory),{available:false},'corruption at the same size and mtime is refused');
   // Restoring the bytes restores availability.
   fs.writeFileSync(target,Buffer.alloc(2048,0x5a));
