@@ -157,6 +157,18 @@ test('a quota that fits one shell still activates the worker',async()=>{
   assert.equal(await (await answered[0]).text(),'shell','a first visit can reopen the app offline');
 });
 
+test('activation keeps the lock surface release in the same origin',async()=>{
+  const worker=boot({
+    store:new Map(),
+    fetchImpl:online('app-v1'),
+    initial:{'dq-lock-v1':[['/lock/',new FakeResponse('lock')]],[PREVIOUS]:[['/app.js',new FakeResponse('old')]]}
+  });
+  await worker.dispatch('install',{});
+  await worker.dispatch('activate',{});
+  assert.ok(worker.maps.has('dq-lock-v1'),'the lock surface survives an app activation');
+  assert.equal(worker.maps.has(PREVIOUS),false,'an older app release is still removed');
+});
+
 test('an offline navigation to the bare root opens the install cache',async()=>{
   const first=boot({store:new Map(),fetchImpl:online('shell-v1')});
   await first.dispatch('install',{});

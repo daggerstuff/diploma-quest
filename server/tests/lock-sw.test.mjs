@@ -87,6 +87,15 @@ test('a served shell file is written inside the fetch event',async()=>{
   assert.equal(worker.named.get(LOCK).get('/lock/app.js').body,'app-v1');
 });
 
+test('an offline navigation that was never precached still opens the shell',async()=>{
+  const named=new Map([[LOCK,new Map([['/lock/',new FakeResponse('lock-shell')]])]]);
+  const worker=boot({named,fetchImpl:async()=>{throw Error('offline')}});
+  const pending=await worker.dispatch('fetch',{request:{url:`${ORIGIN}/lock/index.html`,method:'GET',mode:'navigate'}});
+  const response=await pending[0];
+  assert.equal(response.ok,true,'a navigation gets a real response, not a rejection');
+  assert.equal(await response.text(),'lock-shell');
+});
+
 test('a refused write still serves the response the network delivered',async()=>{
   const worker=boot({refuseStorage:true,fetchImpl:async()=>new FakeResponse('live')});
   const pending=await worker.dispatch('fetch',{request:{url:`${ORIGIN}/api/countdown`,method:'GET'}});

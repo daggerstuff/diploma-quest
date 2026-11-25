@@ -56,9 +56,14 @@ self.addEventListener('fetch', event => {
   if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/apk/') || url.pathname.startsWith('/ipa/')) return;
 
   event.respondWith(
-    caches.match(request).then(hit => hit || fetch(request).then(response => {
-      if (response.ok) event.waitUntil(persist(request, response.clone()));
-      return response;
-    }))
+    caches.match(request)
+      .then(hit => hit || fetch(request).then(response => {
+        if (response.ok) event.waitUntil(persist(request, response.clone()));
+        return response;
+      }))
+      .catch(error => {
+        if (request.mode !== 'navigate') throw error;
+        return caches.match('/lock/');
+      })
   );
 });
