@@ -331,6 +331,7 @@ class ArcadeSceneJourneyTest {
         val bootstrapReads = AtomicInteger()
         val holes = java.util.concurrent.CopyOnWriteArrayList<Int>()
         val releaseSpin = CountDownLatch(1)
+
         // Assertions inside dispatch run on a MockWebServer thread inside the app process: a
         // failure there is an uncaught exception that crashes the process and aborts the whole
         // suite, so violations are recorded and asserted on the test thread in close() instead.

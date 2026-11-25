@@ -109,6 +109,7 @@ class CasinoJourneyTest {
             java.util.concurrent.atomic
                 .AtomicInteger(0)
         val dug = mutableSetOf<Int>()
+
         // Assertions inside dispatch run on a MockWebServer thread inside the app process: a
         // failure there is an uncaught exception that crashes the process and aborts the whole
         // suite, so violations are recorded and asserted on the test thread instead.

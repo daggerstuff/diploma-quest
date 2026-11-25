@@ -50,10 +50,13 @@ class BirthdaySessionTest {
         val clientTls = HandshakeCertificates.Builder().addTrustedCertificate(certificate.certificate).build()
         val birthdayStarted = CountDownLatch(1)
         val releaseBirthday = CountDownLatch(1)
+
         // Assertions inside dispatch run on a MockWebServer thread inside the app process: a
         // failure there is an uncaught exception that crashes the process, so the release
         // timeout is recorded and asserted on the test thread instead.
-        val birthdayReleasedInTime = java.util.concurrent.atomic.AtomicBoolean(true)
+        val birthdayReleasedInTime =
+            java.util.concurrent.atomic
+                .AtomicBoolean(true)
         val store = ViewModelStore()
         val server = MockWebServer()
         server.useHttps(serverTls.sslSocketFactory(), false)
