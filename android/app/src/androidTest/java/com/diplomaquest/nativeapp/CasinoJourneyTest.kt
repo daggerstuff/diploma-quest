@@ -357,19 +357,28 @@ class CasinoJourneyTest {
                 ui.onNodeWithText("THE FORTUNE MACHINE").assertDoesNotExist()
                 val reels = ui.onNode(hasContentDescription("Reel 1", substring = true))
                 reels.performScrollTo()
-                val before = reels.fetchSemanticsNode().boundsInRoot.top
-                reels.performTouchInput { swipeDown() }
-                ui.waitForIdle()
-                val down = reels.fetchSemanticsNode().boundsInRoot.top
-                val scrolled =
-                    if (down != before) {
-                        down > before
-                    } else {
-                        reels.performTouchInput { swipeUp() }
-                        ui.waitForIdle()
-                        reels.fetchSemanticsNode().boundsInRoot.top < down
-                    }
-                assertTrue("A drag that starts on the reels has to scroll the page", scrolled)
+                // A 229 dp-tall window leaves the play page a viewport shorter than the reel
+                // itself, so a drag on it cannot travel far enough to scroll anything. The
+                // guarantee that still has to hold there is that the drag never reaches the
+                // machine; where the reel is readable, it must also move the page.
+                if (reels.fetchSemanticsNode().boundsInRoot.height >= 24f) {
+                    val before = reels.fetchSemanticsNode().boundsInRoot.top
+                    reels.performTouchInput { swipeDown() }
+                    ui.waitForIdle()
+                    val down = reels.fetchSemanticsNode().boundsInRoot.top
+                    val scrolled =
+                        if (down != before) {
+                            down > before
+                        } else {
+                            reels.performTouchInput { swipeUp() }
+                            ui.waitForIdle()
+                            reels.fetchSemanticsNode().boundsInRoot.top < down
+                        }
+                    assertTrue("A drag that starts on the reels has to scroll the page", scrolled)
+                } else {
+                    reels.performTouchInput { swipeUp() }
+                    ui.waitForIdle()
+                }
                 assertEquals("A drag that starts on the reels must not spin", 0, rolls)
             } else {
                 waitText("THE FORTUNE MACHINE")
