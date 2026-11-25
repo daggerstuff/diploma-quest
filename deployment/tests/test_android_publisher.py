@@ -18,7 +18,7 @@ import pytest
 import yaml
 
 
-def signed_apk(certificate: bytes) -> bytes:
+def signed_apk(certificate: bytes, pad: bytes = b"") -> bytes:
     signed_data = struct.pack("<I", 0)
     signed_data += struct.pack("<I", 4 + len(certificate)) + struct.pack("<I", len(certificate)) + certificate
     signed_data += struct.pack("<I", 0)
@@ -27,6 +27,8 @@ def signed_apk(certificate: bytes) -> bytes:
     signer = struct.pack("<I", len(signer_body)) + signer_body
     value = struct.pack("<I", len(signer)) + signer
     pair = struct.pack("<Q", 4 + len(value)) + struct.pack("<I", 0x7109871A) + value
+    if pad:
+        pair += struct.pack("<Q", 4 + len(pad)) + struct.pack("<I", 0x42726577) + pad
     size = len(pair) + 8 + 16
     block = struct.pack("<Q", size) + pair + struct.pack("<Q", size) + b"APK Sig Block 42"
     central_directory = b"PK\x01\x02" + b"\x00" * 40
@@ -63,7 +65,7 @@ def test_public_origin_must_serve_candidate_before_latest_changes(
         "version_code": 14,
         "version_name": "0.3.11",
     }
-    artifact_apk = signed_apk(b"\x30\x03\x02\x01\x03")
+    artifact_apk = signed_apk(signing_certificate, pad=b"artifact-copy")
     artifact_manifest = {**manifest, "apk_sha256": hashlib.sha256(artifact_apk).hexdigest()}
     archive = io.BytesIO()
     with zipfile.ZipFile(archive, "w") as zipped:
