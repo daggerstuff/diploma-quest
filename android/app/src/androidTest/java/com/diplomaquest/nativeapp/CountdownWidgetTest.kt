@@ -18,7 +18,7 @@ import org.junit.runner.RunWith
 import org.xmlpull.v1.XmlPullParser
 import java.io.File
 import java.time.Instant
-import java.util.Locale
+import java.time.temporal.ChronoUnit
 import kotlin.math.ceil
 
 /**
@@ -32,16 +32,24 @@ class CountdownWidgetTest {
     @Test
     fun rendersTheDayCountTheServerPublished() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
-        seeded(
-            context,
-            """{"title":"GRADUATION DAY","target":"2027-05-15T13:00:00Z","timeZone":"America/New_York","dateLabel":"MAY 15, 2027 · 9:00 AM EDT"}"""
-        ) { snapshot ->
+        // The target is derived from the clock: a fixed future date starts asserting the reached
+        // state the day it passes, which is correct behavior and would fail this gate from then on.
+        // The values are also deliberately unlike the widget's own defaults, because a fixture that
+        // repeated them would pass even when the seeded store was never read.
+        val payload =
+            JSONObject()
+                .put("title", "FIELD CONTRACT CHECK")
+                .put("target", Instant.now().plus(45, ChronoUnit.DAYS).toString())
+                .put("timeZone", "America/New_York")
+                .put("dateLabel", "SIX WEEKS OUT · 9:00 AM EDT")
+                .toString()
+        seeded(context, payload) { snapshot ->
             val before = Instant.now()
             val frame = drawWidget(context)
             val after = Instant.now()
-            assertEquals(snapshot.title.uppercase(Locale.US), text(frame, R.id.widget_title))
+            assertEquals("FIELD CONTRACT CHECK", text(frame, R.id.widget_title))
             assertEquals("DAYS TO GO", text(frame, R.id.widget_label))
-            assertEquals(snapshot.dateLabel.uppercase(Locale.US), text(frame, R.id.widget_date))
+            assertEquals("SIX WEEKS OUT · 9:00 AM EDT", text(frame, R.id.widget_date))
             val rendered = text(frame, R.id.widget_days)
             assertEquals("the day count is padded to three digits", 3, rendered.length)
             // The number flips at the zone's midnight, so a run that straddles it may legitimately
@@ -150,9 +158,16 @@ class CountdownWidgetTest {
             val available = view.width - view.paddingLeft - view.paddingRight
             val needed = ceil(view.paint.measureText(text)).toInt()
             assertTrue("$text needs ${needed}px and only ${available}px are available", needed <= available)
+            // A TextView can sit inside the widget while its glyphs do not: the width and ellipsis
+            // checks alone would accept a line that is cut off at the top or the bottom.
+            val content = view.height - view.paddingTop - view.paddingBottom
             val layout = view.layout
-            for (line in 0 until (layout?.lineCount ?: 0)) {
-                assertEquals("$text is ellipsized on line $line", 0, layout!!.getEllipsisCount(line))
+            if (layout != null) {
+                assertTrue("$text is taller (${layout.height}px) than its ${content}px box", layout.height <= content)
+                for (line in 0 until layout.lineCount) {
+                    assertEquals("$text is ellipsized on line $line", 0, layout.getEllipsisCount(line))
+                    assertTrue("line $line of $text is clipped", layout.getLineBottom(line) <= content)
+                }
             }
         }
     }

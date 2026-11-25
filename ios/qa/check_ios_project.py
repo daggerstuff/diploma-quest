@@ -365,15 +365,22 @@ def main():
         fail("app target does not depend on %s, so a build never compiles it" % widget["name"])
     appex = widget["name"] + ".appex"
     embedded = [
-        (phase, objects[objects[b]["fileRef"]].get("path", ""))
+        (phase, objects[b]["fileRef"])
         for phase in (objects[p] for p in app["buildPhases"])
         if phase["isa"] == "PBXCopyFilesBuildPhase"
         for b in phase["files"]
     ]
-    if not any(path.endswith(appex) for _, path in embedded):
+    copies = [(phase, ref) for phase, ref in embedded if objects[ref].get("path", "").endswith(appex)]
+    if not copies:
         fail("app target does not embed %s, so the widget never ships" % appex)
-    elif any(str(phase.get("dstSubfolderSpec")) != "13" for phase, path in embedded if path.endswith(appex)):
-        fail("%s must be embedded in the PlugIns folder (dstSubfolderSpec 13)" % appex)
+    else:
+        # A path suffix alone would accept a stale or hand-added reference; the embedded copy has
+        # to be the file the widget target itself produces.
+        product = widget.get("productReference")
+        if any(ref != product for _, ref in copies):
+            fail("the embedded %s is not %s's productReference" % (appex, widget["name"]))
+        if any(str(phase.get("dstSubfolderSpec")) != "13" for phase, _ in copies):
+            fail("%s must be embedded in the PlugIns folder (dstSubfolderSpec 13)" % appex)
 
     scheme = SCHEME.read_text()
     for blueprint in re.findall(r'BlueprintIdentifier="([0-9A-F]{24})"', scheme):

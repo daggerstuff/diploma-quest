@@ -268,7 +268,7 @@ test('every native client decodes keys the endpoint actually sends', () => {
   const decoded=/struct CountdownPayload[^{]*\{([\s\S]*?)\n\}/.exec(swift)?.[1];
   assert.ok(decoded,'Models/Countdown.swift no longer declares CountdownPayload as a struct');
   const clients={
-    'the Android widget':keysOf(readFileSync(new URL('../../android/app/src/main/java/com/diplomaquest/nativeapp/QuestCountdownWidget.kt',import.meta.url),'utf8'),/payload\.(?:optString|getString|optInt|optLong|optBoolean)\("(\w+)"\)/g),
+    'the Android widget':keysOf(readFileSync(new URL('../../android/app/src/main/java/com/diplomaquest/nativeapp/QuestCountdownWidget.kt',import.meta.url),'utf8'),/payload\.(?:optString|getString|optInt|optLong|optBoolean)\("(\w+)"(?:,[^)]*)?\)/g),
     'the iOS app':keysOf(decoded,/^\s+var (\w+)\s*:[^\n{]*$/gm)
   };
   for (const [client,keys] of Object.entries(clients)) {
