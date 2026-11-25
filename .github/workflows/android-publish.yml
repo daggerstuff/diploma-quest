@@ -28,7 +28,7 @@ jobs:
         run: |
           set -euo pipefail
           python3 - <<'PY'
-          import base64,hashlib,io,json,os,pathlib,re,tempfile,subprocess,urllib.request,urllib.error,urllib.parse,zipfile
+          import base64,hashlib,io,json,os,pathlib,re,struct,tempfile,subprocess,urllib.request,urllib.error,urllib.parse,zipfile
           api='https://api.github.com/repos/daggerstuff/diploma-quest'
           headers={'Authorization':'Bearer '+os.environ['GH_TOKEN'],'Accept':'application/vnd.github+json','User-Agent':'DiplomaQuestSignedPublisher'}
           def get(endpoint):
@@ -51,37 +51,108 @@ jobs:
           eligible=[r for r in tests if r['head_sha']==sha and r['head_branch']=='master' and r['event'] in ('push','workflow_dispatch')]
           if not eligible or eligible[0]['conclusion']!='success':
               raise SystemExit('Exact-commit dedicated emulator verification is not successful')
-          artifacts=get('/actions/runs/'+str(run_id)+'/artifacts')['artifacts']
-          artifacts=[a for a in artifacts if a['name']=='diploma-quest-production-signed' and not a['expired']]
-          if len(artifacts)!=1:
-              raise SystemExit('Expected exactly one signed artifact')
-          class NoRedirect(urllib.request.HTTPRedirectHandler):
-              def redirect_request(self,req,fp,code,msg,hdrs,newurl):
-                  return None
-          try:
-              urllib.request.build_opener(NoRedirect).open(urllib.request.Request(artifacts[0]['archive_download_url'],headers=headers),timeout=30)
-              raise SystemExit('Expected artifact download redirect')
-          except urllib.error.HTTPError as response:
-              if response.code!=302:
-                  raise
-              location=response.headers['Location']
-          if urllib.parse.urlparse(location).scheme!='https':
-              raise SystemExit('Artifact redirect is not HTTPS')
-          with urllib.request.urlopen(location,timeout=60) as response:
-              archive=response.read(100*1024*1024+1)
-          if len(archive)>100*1024*1024:
-              raise SystemExit('Artifact exceeds size limit')
-          with zipfile.ZipFile(io.BytesIO(archive)) as zipped:
-              names=zipped.namelist()
-              if sorted(names)!=['diploma-quest-release.apk','release-manifest.json'] or any(i.file_size>100*1024*1024 for i in zipped.infolist()):
-                  raise SystemExit('Unexpected signed artifact contents')
-              apk=zipped.read('diploma-quest-release.apk')
-              manifest=json.loads(zipped.read('release-manifest.json'))
+          # The signed release stages its candidate on this host, so publication does not
+          # depend on artifact storage being available. The staged copy is validated by every
+          # check below exactly as an uploaded artifact is; the artifact is only a fallback.
+          candidate=pathlib.Path('/var/lib/diploma-quest/release-candidates')/sha/str(run_id)
+          if candidate.is_dir():
+              apk_file=candidate/'diploma-quest-release.apk'
+              manifest_file=candidate/'release-manifest.json'
+              if not apk_file.is_file() or not manifest_file.is_file():
+                  raise SystemExit('Staged release candidate is incomplete')
+              # Bound before allocating: a hostile 1 GiB candidate must not be read to find out.
+              if apk_file.stat().st_size>100*1024*1024:
+                  raise SystemExit('Staged release candidate exceeds size limit')
+              apk=apk_file.read_bytes()
+              manifest=json.loads(manifest_file.read_text())
+          else:
+              artifacts=get('/actions/runs/'+str(run_id)+'/artifacts')['artifacts']
+              artifacts=[a for a in artifacts if a['name']=='diploma-quest-production-signed' and not a['expired']]
+              if len(artifacts)!=1:
+                  raise SystemExit('Expected exactly one signed artifact or a staged candidate')
+              class NoRedirect(urllib.request.HTTPRedirectHandler):
+                  def redirect_request(self,req,fp,code,msg,hdrs,newurl):
+                      return None
+              try:
+                  urllib.request.build_opener(NoRedirect).open(urllib.request.Request(artifacts[0]['archive_download_url'],headers=headers),timeout=30)
+                  raise SystemExit('Expected artifact download redirect')
+              except urllib.error.HTTPError as response:
+                  if response.code!=302:
+                      raise
+                  location=response.headers['Location']
+              if urllib.parse.urlparse(location).scheme!='https':
+                  raise SystemExit('Artifact redirect is not HTTPS')
+              with urllib.request.urlopen(location,timeout=60) as response:
+                  archive=response.read(100*1024*1024+1)
+              if len(archive)>100*1024*1024:
+                  raise SystemExit('Artifact exceeds size limit')
+              with zipfile.ZipFile(io.BytesIO(archive)) as zipped:
+                  names=zipped.namelist()
+                  if sorted(names)!=['diploma-quest-release.apk','release-manifest.json'] or any(i.file_size>100*1024*1024 for i in zipped.infolist()):
+                      raise SystemExit('Unexpected signed artifact contents')
+                  apk=zipped.read('diploma-quest-release.apk')
+                  manifest=json.loads(zipped.read('release-manifest.json'))
           identity=get('/contents/deployment/android-signing-identity.json?ref='+sha)
           pinned=json.loads(base64.b64decode(identity['content']))['certificate_sha256']
           digest=hashlib.sha256(apk).hexdigest()
           if manifest.get('commit')!=sha or str(manifest.get('run_id'))!=str(run_id) or manifest.get('apk_sha256')!=digest or manifest.get('certificate_sha256')!=pinned:
               raise SystemExit('Signed release manifest does not match trusted build identity')
+          # The manifest states which certificate signed the APK; only the APK itself proves it.
+          # A staged candidate lives in a directory the build user can write, so a job on that
+          # account could pair its own APK with a manifest rewritten to match. The certificate is
+          # read here from the APK's own signing block rather than by running apksigner, because
+          # that executable belongs to the same build account and could be replaced to answer
+          # with whatever digest it is asked for.
+          def apk_signing_certificates(data):
+              eocd=data.rfind(b'PK\x05\x06')
+              if eocd<0:
+                  raise ValueError('no ZIP end-of-central-directory')
+              cd_size,cd_offset=struct.unpack('<II',data[eocd+12:eocd+20])
+              if cd_offset<32 or cd_offset>len(data):
+                  raise ValueError('central directory offset out of range')
+              if data[cd_offset-16:cd_offset]!=b'APK Sig Block 42':
+                  raise ValueError('no APK signing block')
+              block_size=struct.unpack('<Q',data[cd_offset-24:cd_offset-16])[0]
+              start=cd_offset-block_size-8
+              if start<0 or struct.unpack('<Q',data[start:start+8])[0]!=block_size:
+                  raise ValueError('signing block size mismatch')
+              pairs=data[start+8:cd_offset-24]
+              pos=0
+              found=[]
+              while pos+12<=len(pairs):
+                  pair_len=struct.unpack('<Q',pairs[pos:pos+8])[0]
+                  pair_id=struct.unpack('<I',pairs[pos+8:pos+12])[0]
+                  value=pairs[pos+12:pos+8+pair_len]
+                  pos+=8+pair_len
+                  if pair_id not in (0x7109871A,0xF05368C0):  # v2, v3
+                      continue
+                  signers_len=struct.unpack('<I',value[0:4])[0]
+                  signer=value[4:4+signers_len]
+                  signer_len=struct.unpack('<I',signer[0:4])[0]
+                  signer_body=signer[4:4+signer_len]
+                  signed_data_len=struct.unpack('<I',signer_body[0:4])[0]
+                  signed_data=signer_body[4:4+signed_data_len]
+                  cursor=0
+                  digests_len=struct.unpack('<I',signed_data[cursor:cursor+4])[0]
+                  cursor+=4+digests_len
+                  certificates_len=struct.unpack('<I',signed_data[cursor:cursor+4])[0]
+                  cursor+=4
+                  end=cursor+certificates_len
+                  while cursor<end:
+                      cert_len=struct.unpack('<I',signed_data[cursor:cursor+4])[0]
+                      cursor+=4
+                      found.append(signed_data[cursor:cursor+cert_len])
+                      cursor+=cert_len
+                  break
+              if not found:
+                  raise ValueError('no signing certificate in the APK signing block')
+              return found
+          try:
+              signers={hashlib.sha256(cert).hexdigest() for cert in apk_signing_certificates(apk)}
+          except ValueError as failure:
+              raise SystemExit('Cannot read the signed APK: '+str(failure))
+          if signers!={pinned.lower()}:
+              raise SystemExit('Signed APK certificate does not match the pinned production identity: '+','.join(sorted(signers)))
           target_server=pathlib.Path('/opt/dq/app/repo/server/public/apk')
           target_legacy=pathlib.Path('/opt/dq/app/repo/diploma-quest-v3/public/apk')
           flat=pathlib.Path('/opt/dq/app/repo/server/server.mjs')
