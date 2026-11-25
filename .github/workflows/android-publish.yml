@@ -164,11 +164,36 @@ jobs:
               pruned.append(stale.name)
           print(json.dumps({'published_commit':sha,'signed_run':run_id,'apk_sha256':digest,'certificate_sha256':pinned,'public_bytes_verified':True,'pruned':pruned}))
           PY
-      # A push that touches only this file has no signed candidate: signed-release.yml no longer
-      # watches it, so nothing was built and there is nothing to publish. Say so instead of running
-      # the publisher against an unrelated earlier release.
-      - name: Notice that a publisher-only push has no signed candidate
+      # A push runs this workflow whenever .github/workflows/android-publish.yml is among its changed
+      # files, and a push that also changed Android sources is one of those: it has its own Signed
+      # release build run, which publishes the commit when it finishes. Only a push that changed
+      # nothing else has no candidate to publish.
+      - name: Notice what this push publishes
         if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RANGE_BEFORE: ${{ github.event.before }}
+          RANGE_AFTER: ${{ github.event.after }}
         shell: bash
         run: |
-          echo "::notice::Only .github/workflows/android-publish.yml changed, so no signed APK was built and nothing was published. Dispatch Publish verified Android APK to publish the latest signed release."
+          python3 - <<'PY'
+          import json,os,urllib.request
+          api='https://api.github.com/repos/daggerstuff/diploma-quest'
+          headers={'Authorization':'Bearer '+os.environ['GH_TOKEN'],'Accept':'application/vnd.github+json','User-Agent':'DiplomaQuestSignedPublisher'}
+          before=os.environ['RANGE_BEFORE'].strip()
+          after=os.environ['RANGE_AFTER'].strip()
+          endpoint=('/compare/'+before+'...'+after) if before.strip('0') else ('/commits/'+after)
+          try:
+              with urllib.request.urlopen(urllib.request.Request(api+endpoint,headers=headers),timeout=30) as response:
+                  changed=[entry['filename'] for entry in json.load(response).get('files') or []]
+              others=sorted(name for name in changed if name!='.github/workflows/android-publish.yml')
+          except Exception as failure:
+              print('::warning::Could not read the change set of this push: '+str(failure))
+              others=None
+          if others:
+              print('::notice::This push also changed '+', '.join(others[:5])+', so its Signed release build run publishes that commit when it finishes; this run has nothing to publish.')
+          elif others is None:
+              print('::notice::This run has nothing to publish. A push that changed Android sources is published by its Signed release build run; a push that changed only this file leaves the last published APK in place.')
+          else:
+              print('::notice::Only .github/workflows/android-publish.yml changed, so no signed APK was built and nothing was published. Dispatch Publish verified Android APK to publish the latest signed release.')
+          PY
