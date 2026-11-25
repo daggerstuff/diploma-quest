@@ -383,6 +383,12 @@ class CasinoJourneyTest {
                     down < before
                 )
                 assertEquals("A drag that starts on the reels must not spin", 0, rolls)
+                // FortuneDeck treats an upward drag as a lever pull, so that direction has to stay
+                // inert on the deck as well - the page is already at its end, so the roll count is
+                // the only signal here.
+                reels.performTouchInput { swipeUp() }
+                ui.waitForIdle()
+                assertEquals("An upward drag on the reels must not spin", 0, rolls)
             } else {
                 waitText("THE FORTUNE MACHINE")
             }
