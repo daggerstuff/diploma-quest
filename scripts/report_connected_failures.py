@@ -58,7 +58,9 @@ def excerpt(text: str, head: int, tail_size: int, cause_budget: int = CAUSE_BUDG
                 parts = [text[:head], gap(text, head, cause_start), text[cause_start:cause_end]]
             if tail_start > cause_end:
                 parts.append(gap(text, cause_end, tail_start))
-            parts.append(text[tail_start:])
+                parts.append(text[tail_start:])
+            else:
+                parts[-1] += text[cause_end:]
             return "\n".join(parts)
     return f"{text[:head]}\n{gap(text, head, tail_start)}\n{text[tail_start:]}"
 

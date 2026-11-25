@@ -179,6 +179,19 @@ def test_keeps_the_original_cause_in_a_nested_journey_timeout(tmp_path: Path) ->
     assert tail_marker in out
 
 
+def test_keeps_a_cause_class_name_whole_when_the_tail_starts_inside_it(tmp_path: Path) -> None:
+    device = _device(tmp_path)
+    cause_line = "\nCaused by: androidx.compose.ui.test.ComposeTimeoutException: Condition still not satisfied"
+    cause_start = 13_001
+    tail_start = cause_start + 44
+    failure = "f" * 13_000 + cause_line + "c" * (tail_start + 6_000 - 13_000 - len(cause_line))
+    _report(device, "animatedJackpotCampRaidAndLiveBalances", failure)
+
+    out = _run(tmp_path)
+
+    assert "androidx.compose.ui.test.ComposeTimeoutException" in out
+
+
 def test_names_the_suppressed_failure_an_excerpt_has_to_drop(tmp_path: Path) -> None:
     device = _device(tmp_path)
     dropped_marker = "DROPPED_CLEANUP_MARKER"
