@@ -130,6 +130,9 @@ jobs:
           candidate="$root/$GITHUB_SHA/$GITHUB_RUN_ID"
           install -d -m 0755 "$(dirname "$candidate")"
           staged="$(mktemp -d "$(dirname "$candidate")/.staged.XXXXXX")"
+          # mktemp creates 0700; the publisher is a different user and has to be able to
+          # traverse the directory to read the candidate.
+          chmod 0755 "$staged"
           install -m 0644 "$RUNNER_TEMP/diploma-quest-release.apk" "$staged/diploma-quest-release.apk"
           install -m 0644 "$RUNNER_TEMP/release-manifest.json" "$staged/release-manifest.json"
           rm -rf "$candidate"
