@@ -34,6 +34,7 @@ def signed_apk(certificate: bytes) -> bytes:
     return block + central_directory + eocd
 
 
+@pytest.mark.parametrize("staged", [True, False])
 @pytest.mark.parametrize("wrong_certificate", [True, False])
 @pytest.mark.parametrize("wrong_public_host", [True, False])
 @pytest.mark.parametrize("automatic_selection", [True, False])
@@ -43,6 +44,7 @@ def test_public_origin_must_serve_candidate_before_latest_changes(
     wrong_public_host: bool,
     automatic_selection: bool,
     wrong_certificate: bool,
+    staged: bool,
 ) -> None:
     sha = "a" * 40
     signing_certificate = b"\x30\x03\x02\x01\x01"
@@ -72,7 +74,7 @@ def test_public_origin_must_serve_candidate_before_latest_changes(
         api + "/actions/workflows/signed-release.yml/runs?branch=master&status=success&per_page=1": {"workflow_runs": [run]},
         api + "/actions/workflows/android-emulator-selfhosted.yml/runs?head_sha=" + sha + "&per_page=20": {"workflow_runs": [run]},
         api + "/actions/runs/7/artifacts": {
-            "artifacts": [{"name": "diploma-quest-production-signed", "expired": False, "archive_download_url": "https://api.github.com/artifact"}],
+            "artifacts": [] if staged else [{"name": "diploma-quest-production-signed", "expired": False, "archive_download_url": "https://api.github.com/artifact"}],
         },
         api + "/contents/deployment/android-signing-identity.json?ref=" + sha: {
             "content": base64.b64encode(json.dumps({"certificate_sha256": pin}).encode()).decode(),
@@ -108,7 +110,15 @@ def test_public_origin_must_serve_candidate_before_latest_changes(
     def publication_path(value: str) -> Path:
         if value in ("/opt/dq/app/repo/server/public/apk", "/opt/dq/app/repo/diploma-quest-v3/public/apk"):
             return tmp_path
+        if value == "/var/lib/diploma-quest/release-candidates":
+            return tmp_path / "release-candidates"
         return PosixPath(value)
+
+    if staged:
+        candidate = tmp_path / "release-candidates" / sha / "7"
+        candidate.mkdir(parents=True)
+        (candidate / "diploma-quest-release.apk").write_bytes(apk)
+        (candidate / "release-manifest.json").write_text(json.dumps(manifest))
 
     workflow = Path(__file__).resolve().parents[2] / ".github/workflows/android-publish.yml"
     steps = yaml.safe_load(workflow.read_text())["jobs"]["publish"]["steps"]
