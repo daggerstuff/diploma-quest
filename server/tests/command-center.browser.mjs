@@ -1,5 +1,5 @@
 import {spawn} from 'node:child_process';
-import {mkdtempSync,rmSync} from 'node:fs';
+import fs,{mkdtempSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join,resolve} from 'node:path';
 import {setTimeout as sleep} from 'node:timers/promises';
@@ -10,7 +10,8 @@ const cwd=resolve(import.meta.dirname,'..');
 const data=mkdtempSync(join(tmpdir(),'dq-browser-'));
 const port=Number(process.env.DQ_BROWSER_PORT||18783);
 const base=`http://127.0.0.1:${port}`;
-const server=spawn(process.execPath,['--import','./tests/ordinary-day-clock.mjs','server.mjs'],{cwd,env:{...process.env,HOST:'127.0.0.1',PORT:String(port),DQ_DATA_DIR:data},stdio:'pipe'});
+const apkDir=join(data,'empty-apk');fs.mkdirSync(apkDir,{recursive:true});
+const server=spawn(process.execPath,['--import','./tests/ordinary-day-clock.mjs','server.mjs'],{cwd,env:{...process.env,HOST:'127.0.0.1',PORT:String(port),DQ_DATA_DIR:data,DQ_APK_DIR:apkDir},stdio:'pipe'});
 let serverErrors='';
 server.stderr.on('data',chunk=>{serverErrors+=chunk.toString()});
 

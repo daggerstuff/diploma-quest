@@ -22,6 +22,14 @@ test('end-to-end authorization, ledger, deduplication, and evidence',async t=>{
   assert.equal(boot.release.web.versionName,'0.3.10','the web client reports its shipped version');
   assert.equal(boot.release.web.versionCode,13);
   assert.equal(boot.release.published.available,false,'no APK is published inside a test checkout');
+  // A directory named release.json makes the read throw (EISDIR): the dedicated
+  // update route reports 503 so native pollers retry, while bootstrap stays healthy.
+  fs.mkdirSync(path.join(tmp,'empty-apk'),{recursive:true});
+  fs.mkdirSync(path.join(tmp,'empty-apk','release.json'));
+  const broken=await fetch(base+'/api/app-release');
+  assert.equal(broken.status,503,'an unreadable manifest reports 503 so update pollers retry');
+  const bootAfter=await (await fetch(base+'/api/bootstrap')).json();
+  assert.equal(bootAfter.release.published.available,false,'bootstrap stays healthy with unreadable metadata');
   const introAsset=await fetch(base+'/intro.js');
   assert.equal(introAsset.status,200);
   assert.match(introAsset.headers.get('content-type'),/text\/javascript/);
