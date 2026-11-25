@@ -45,7 +45,10 @@ class QuestCountdownWidget : AppWidgetProvider() {
         CountdownSyncWorker.enqueue(context)
     }
 
-    override fun onReceive(context: Context, intent: Intent) {
+    override fun onReceive(
+        context: Context,
+        intent: Intent
+    ) {
         super.onReceive(context, intent)
         if (intent.action == ACTION_TICK) refresh(context)
     }
@@ -79,8 +82,9 @@ class QuestCountdownWidget : AppWidgetProvider() {
         }
 
         private fun launchIntent(context: Context): PendingIntent {
-            val intent = Intent(context, MainActivity::class.java)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            val intent =
+                Intent(context, MainActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
             return PendingIntent.getActivity(
                 context,
                 0,
@@ -92,15 +96,23 @@ class QuestCountdownWidget : AppWidgetProvider() {
         /** One inexact wake per day, right after the zone's midnight, is enough for a day counter. */
         private fun scheduleNextMidnight(context: Context) {
             val zone = CountdownStore.snapshot(context).zone
-            val next = ZonedDateTime.now(zone).toLocalDate().plusDays(1).atStartOfDay(zone).toInstant()
+            val next =
+                ZonedDateTime
+                    .now(zone)
+                    .toLocalDate()
+                    .plusDays(1)
+                    .atStartOfDay(zone)
+                    .toInstant()
             val intent = Intent(context, QuestCountdownWidget::class.java).setAction(ACTION_TICK)
-            val pending = PendingIntent.getBroadcast(
-                context,
-                0,
-                intent,
-                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
-            )
-            context.getSystemService(AlarmManager::class.java)
+            val pending =
+                PendingIntent.getBroadcast(
+                    context,
+                    0,
+                    intent,
+                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+                )
+            context
+                .getSystemService(AlarmManager::class.java)
                 ?.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next.toEpochMilli(), pending)
         }
     }
@@ -112,8 +124,7 @@ data class CountdownSnapshot(
     val zone: ZoneId,
     val dateLabel: String
 ) {
-    fun daysLeft(now: Instant): Long =
-        ChronoUnit.DAYS.between(now.atZone(zone).toLocalDate(), target.atZone(zone).toLocalDate()).coerceAtLeast(0)
+    fun daysLeft(now: Instant): Long = ChronoUnit.DAYS.between(now.atZone(zone).toLocalDate(), target.atZone(zone).toLocalDate()).coerceAtLeast(0)
 }
 
 /**
@@ -137,10 +148,15 @@ object CountdownStore {
         )
     }
 
-    fun save(context: Context, payload: JSONObject) {
+    fun save(
+        context: Context,
+        payload: JSONObject
+    ) {
         val target = runCatching { Instant.parse(payload.getString("target")) }.getOrNull() ?: return
         val zone = runCatching { ZoneId.of(payload.getString("timeZone")) }.getOrDefault(DEFAULT_ZONE)
-        context.getSharedPreferences(PREFS, 0).edit()
+        context
+            .getSharedPreferences(PREFS, 0)
+            .edit()
             .putString("title", payload.optString("title").takeIf { it.isNotBlank() })
             .putString("target", target.toString())
             .putString("zone", zone.id)
@@ -155,10 +171,12 @@ class CountdownSyncWorker(
 ) : CoroutineWorker(appContext, params) {
     override suspend fun doWork(): Result =
         withContext(Dispatchers.IO) {
-            val origin = applicationContext.getSharedPreferences("dq_config", 0)
-                .getString("server", null)
-                ?.trimEnd('/')
-                ?: QuestApi.DEFAULT_SERVER.trimEnd('/')
+            val origin =
+                applicationContext
+                    .getSharedPreferences("dq_config", 0)
+                    .getString("server", null)
+                    ?.trimEnd('/')
+                    ?: QuestApi.DEFAULT_SERVER.trimEnd('/')
             try {
                 val connection = URL("$origin/api/countdown").openConnection() as HttpURLConnection
                 try {
@@ -183,9 +201,10 @@ class CountdownSyncWorker(
 
     companion object {
         fun enqueue(context: Context) {
-            val request = OneTimeWorkRequestBuilder<CountdownSyncWorker>()
-                .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
-                .build()
+            val request =
+                OneTimeWorkRequestBuilder<CountdownSyncWorker>()
+                    .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+                    .build()
             WorkManager.getInstance(context).enqueueUniqueWork("dq-countdown-sync", ExistingWorkPolicy.REPLACE, request)
         }
     }
