@@ -52,6 +52,10 @@ jobs:
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6
         with:
           gradle-version: '9.9.1'
+          # This runner keeps GRADLE_USER_HOME on disk between jobs. Saving per-run
+          # cache entries filled the repository's Actions storage and blocked the
+          # signed-APK artifact upload, so only restore here.
+          cache-read-only: true
       - name: Install release SDK
         run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" "build-tools;37.0.0"'
       - name: Compile release variant
