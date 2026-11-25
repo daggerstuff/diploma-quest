@@ -123,8 +123,8 @@ jobs:
           host = sys.argv[1]
           if code not in {"301", "302", "303", "307", "308"}:
               sys.exit("lock entry answered " + (code or "nothing") + ", expected a redirect to /lock/")
-          if target.rstrip("/") != "https://" + host + "/lock":
-              sys.exit("lock entry redirects to " + repr(target) + ", expected /lock/ on " + host)
+          if target != "https://" + host + "/lock/":
+              sys.exit("lock entry redirects to " + repr(target) + ", expected exactly https://" + host + "/lock/")
           print("VERIFY: lock entry redirects to /lock/")
           ' "$lock_host" "$landing"
           echo "VERIFY: lock surface on $lock_host"
@@ -159,7 +159,22 @@ jobs:
           data = Path('/tmp/dq-countdown.png').read_bytes()
           magic = b'\x89PNG\r\n\x1a\n'
           assert data[:8] == magic, 'wallpaper is not a PNG'
-          assert data[12:16] == b'IHDR', 'wallpaper has no leading IHDR'
+          # The signature and the IHDR alone accept a 200 that carries only a header: a proxy or an
+          # artifact can answer with a truncated body and the probe would still report a wallpaper.
+          # Walking the chunks proves the image data and the terminator are actually present.
+          offset, kinds = 8, []
+          while offset < len(data):
+              assert offset + 8 <= len(data), 'wallpaper chunk header runs past the end'
+              length = struct.unpack('>I', data[offset:offset + 4])[0]
+              kind = data[offset + 4:offset + 8]
+              offset += 12 + length
+              assert offset <= len(data), 'wallpaper chunk %r runs past the end' % kind
+              kinds.append(kind)
+              if kind == b'IEND':
+                  break
+          assert kinds and kinds[0] == b'IHDR', 'wallpaper has no leading IHDR'
+          assert b'IDAT' in kinds, 'wallpaper carries no image data'
+          assert kinds[-1] == b'IEND' and offset == len(data), 'wallpaper is truncated after its last chunk'
           width, height = struct.unpack('>II', data[16:24])
           # The endpoint clamps `w`/`h` and renders 1080x1920 by default, so the request asks for a
           # size no client asks for: a proxy or an artifact serving the archived default card answers
