@@ -33,8 +33,17 @@ def body_of(source, opener):
 
 
 def declared_functions(source):
-    """name -> body for every function declared in the file."""
-    return {match.group(1): body_of(source, match.end()) for match in re.finditer(r'\bfun\s+(\w+)\s*\(', source)}
+    """name -> every body declared under that name, because Kotlin allows overloads."""
+    declarations = [(match.group(1), match.end()) for match in re.finditer(r'\bfun\s+(\w+)\s*\(', source)]
+    bounds = [opener for _, opener in declarations] + [len(source)]
+    functions = {}
+    for index, (name, opener) in enumerate(declarations):
+        brace = source.find('{', opener)
+        # An expression body has no brace of its own; taking the next declaration's block would
+        # credit this function with code it never runs.
+        body = body_of(source, opener) if 0 <= brace < bounds[index + 1] else ''
+        functions.setdefault(name, []).append(body)
+    return functions
 
 
 def test_names(source):
@@ -48,10 +57,11 @@ def reaches_widget_render(functions, name, seen=None):
     if name in seen or name not in functions:
         return False
     seen.add(name)
-    body = functions[name]
-    if 'QuestCountdownWidget.render' in body:
-        return True
-    return any(reaches_widget_render(functions, called, seen) for called in re.findall(r'\b(\w+)\s*\(', body))
+    return any(
+        'QuestCountdownWidget.render' in body
+        or any(reaches_widget_render(functions, called, seen) for called in re.findall(r'\b(\w+)\s*\(', body))
+        for body in functions[name]
+    )
 
 
 # A widget only exists on a launcher, so the instrumented suite is the only place it is ever laid
