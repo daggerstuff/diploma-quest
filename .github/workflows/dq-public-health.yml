@@ -29,38 +29,38 @@ jobs:
           body="$scratch/bootstrap.json"
           code="$(curl --silent --show-error --fail-with-body --max-time 20 --output "$body" --write-out '%{http_code}' https://quest.pixelthis.app/api/bootstrap)"
           test "$code" = "200"
-          curl --silent --show-error --fail --max-time 20 --output $scratch/dq-intro.js https://quest.pixelthis.app/intro.js
-          grep -q 'renderIntro' $scratch/dq-intro.js
-          curl --silent --show-error --fail --max-time 20 --output $scratch/dq-scene.svg https://quest.pixelthis.app/art/adventure-study.svg
-          grep -q '<svg' $scratch/dq-scene.svg
-          curl --silent --show-error --fail --max-time 20 --output $scratch/dq-treasure.svg https://quest.pixelthis.app/art/reward-vault.svg
-          grep -q '<svg' $scratch/dq-treasure.svg
-          curl --silent --show-error --fail --max-time 20 --output $scratch/dq-live-app.js https://quest.pixelthis.app/app.js
-          grep -q 'dq-overworld' $scratch/dq-live-app.js
-          grep -q 'Profile & Settings' $scratch/dq-live-app.js
-          curl --silent --show-error --fail --max-time 20 --output $scratch/dq-live-style.css https://quest.pixelthis.app/style.css
-          grep -q 'dq-scene-content' $scratch/dq-live-style.css
-          grep -q 'dq-vault-illustration' $scratch/dq-live-style.css
-          curl --silent --show-error --fail --max-time 20 --output $scratch/dq-frame.svg https://quest.pixelthis.app/art/rpg-frame.svg
-          grep -q '<svg' $scratch/dq-frame.svg
-          grep -q 'dq-command-primary' $scratch/dq-live-app.js
-          grep -q 'function rpgPanel(' $scratch/dq-live-app.js
-          grep -q 'dq-command-panels' $scratch/dq-live-style.css
-          grep -q 'dq-ellie-character' $scratch/dq-live-style.css
-          grep -q 'dq-depth-far' $scratch/dq-live-app.js
-          grep -q 'dq-command-arrow' $scratch/dq-live-style.css
-          grep -q 'dq-hud-settings' $scratch/dq-live-style.css
-          grep -q 'ELLIE_STATES' $scratch/dq-live-app.js
-          grep -q 'data-ellie-tip' $scratch/dq-live-app.js
-          grep -q 'dq-celebration-ellie' $scratch/dq-live-app.js
-          grep -q 'dq-ellie-sparkle' $scratch/dq-live-style.css
-          grep -q 'dq-ellie-portrait' $scratch/dq-live-style.css
-          grep -q 'data-ellie-state' $scratch/dq-intro.js
+          curl --silent --show-error --fail --max-time 20 --output "$scratch/dq-intro.js" https://quest.pixelthis.app/intro.js
+          grep -q 'renderIntro' "$scratch/dq-intro.js"
+          curl --silent --show-error --fail --max-time 20 --output "$scratch/dq-scene.svg" https://quest.pixelthis.app/art/adventure-study.svg
+          grep -q '<svg' "$scratch/dq-scene.svg"
+          curl --silent --show-error --fail --max-time 20 --output "$scratch/dq-treasure.svg" https://quest.pixelthis.app/art/reward-vault.svg
+          grep -q '<svg' "$scratch/dq-treasure.svg"
+          curl --silent --show-error --fail --max-time 20 --output "$scratch/dq-live-app.js" https://quest.pixelthis.app/app.js
+          grep -q 'dq-overworld' "$scratch/dq-live-app.js"
+          grep -q 'Profile & Settings' "$scratch/dq-live-app.js"
+          curl --silent --show-error --fail --max-time 20 --output "$scratch/dq-live-style.css" https://quest.pixelthis.app/style.css
+          grep -q 'dq-scene-content' "$scratch/dq-live-style.css"
+          grep -q 'dq-vault-illustration' "$scratch/dq-live-style.css"
+          curl --silent --show-error --fail --max-time 20 --output "$scratch/dq-frame.svg" https://quest.pixelthis.app/art/rpg-frame.svg
+          grep -q '<svg' "$scratch/dq-frame.svg"
+          grep -q 'dq-command-primary' "$scratch/dq-live-app.js"
+          grep -q 'function rpgPanel(' "$scratch/dq-live-app.js"
+          grep -q 'dq-command-panels' "$scratch/dq-live-style.css"
+          grep -q 'dq-ellie-character' "$scratch/dq-live-style.css"
+          grep -q 'dq-depth-far' "$scratch/dq-live-app.js"
+          grep -q 'dq-command-arrow' "$scratch/dq-live-style.css"
+          grep -q 'dq-hud-settings' "$scratch/dq-live-style.css"
+          grep -q 'ELLIE_STATES' "$scratch/dq-live-app.js"
+          grep -q 'data-ellie-tip' "$scratch/dq-live-app.js"
+          grep -q 'dq-celebration-ellie' "$scratch/dq-live-app.js"
+          grep -q 'dq-ellie-sparkle' "$scratch/dq-live-style.css"
+          grep -q 'dq-ellie-portrait' "$scratch/dq-live-style.css"
+          grep -q 'data-ellie-state' "$scratch/dq-intro.js"
           echo 'VERIFY: canonical Ellie WebP'
-          curl --silent --show-error --fail --max-time 20 --output $scratch/dq-ellie-master.webp https://quest.pixelthis.app/art/ellie-master.webp
-          test "$(file -b $scratch/dq-ellie-master.webp | cut -d' ' -f1)" = "RIFF"
-          grep -q 'ellie-welcome.webp' $scratch/dq-live-style.css
-          if grep -Eq 'ellie-(welcome|guide|thinking|celebrate|encourage)\.svg' $scratch/dq-live-style.css; then echo '::error::stylesheet references retired ellie SVG art'; exit 1; fi
+          curl --silent --show-error --fail --max-time 20 --output "$scratch/dq-ellie-master.webp" https://quest.pixelthis.app/art/ellie-master.webp
+          test "$(file -b "$scratch/dq-ellie-master.webp" | cut -d' ' -f1)" = "RIFF"
+          grep -q 'ellie-welcome.webp' "$scratch/dq-live-style.css"
+          if grep -Eq 'ellie-(welcome|guide|thinking|celebrate|encourage)\.svg' "$scratch/dq-live-style.css"; then echo '::error::stylesheet references retired ellie SVG art'; exit 1; fi
           for state in master welcome guide thinking celebrate encourage; do
             curl --silent --show-error --fail --max-time 20 --output "$scratch/dq-ellie-$state.webp" "https://quest.pixelthis.app/art/ellie-$state.webp"
           done
@@ -74,16 +74,16 @@ jobs:
               assert struct.unpack('<I', data[4:8])[0] + 8 == len(data), f'Truncated image: {state}'
           print('VERIFY: all six live Ellie images have complete containers')
           PYART
-          curl --silent --show-error --fail --max-time 20 --output $scratch/dq-birthday.js https://quest.pixelthis.app/birthday.js
-          grep -q 'createBirthdayController' $scratch/dq-birthday.js
-          grep -q 'dq-ellie-gallery' $scratch/dq-live-app.js
-          grep -q 'data-ellie-preview' $scratch/dq-live-app.js
+          curl --silent --show-error --fail --max-time 20 --output "$scratch/dq-birthday.js" https://quest.pixelthis.app/birthday.js
+          grep -q 'createBirthdayController' "$scratch/dq-birthday.js"
+          grep -q 'dq-ellie-gallery' "$scratch/dq-live-app.js"
+          grep -q 'data-ellie-preview' "$scratch/dq-live-app.js"
           echo 'VERIFY: command-center far layer'
-          curl --silent --show-error --fail --max-time 20 --output $scratch/dq-far.svg https://quest.pixelthis.app/art/command-center-far.svg
+          curl --silent --show-error --fail --max-time 20 --output "$scratch/dq-far.svg" https://quest.pixelthis.app/art/command-center-far.svg
           echo 'VERIFY: command-center near layer'
-          curl --silent --show-error --fail --max-time 20 --output $scratch/dq-near.svg https://quest.pixelthis.app/art/command-center-near.svg
-          grep -q '<svg' $scratch/dq-far.svg
-          grep -q '<svg' $scratch/dq-near.svg
+          curl --silent --show-error --fail --max-time 20 --output "$scratch/dq-near.svg" https://quest.pixelthis.app/art/command-center-near.svg
+          grep -q '<svg' "$scratch/dq-far.svg"
+          grep -q '<svg' "$scratch/dq-near.svg"
           # The countdown has its own hostname, so a broken lock vhost, a missing certificate or a
           # stale artifact on that name is invisible to every quest-host check above: quest still
           # serves /lock/ itself. The countdown is a live surface, so the probe reads the page, the
