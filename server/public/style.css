@@ -560,11 +560,11 @@ body{background:#131127;image-rendering:auto}
 }
 .dq-lockscreen-link:hover{filter:brightness(1.2);border-color:var(--gold)}
 .dq-adventure .main{width:min(1500px,100%);padding:0 26px 55px;overflow:hidden}
-.dq-topbar{min-height:66px;padding:10px 14px;display:flex;align-items:center;justify-content:space-between;gap:16px;border:2px solid #a46d48;border-top:0;background:#241a3e;box-shadow:0 5px #0d0b23;margin-bottom:20px}
+.dq-topbar{min-height:66px;padding:10px 14px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:16px;border:2px solid #a46d48;border-top:0;background:#241a3e;box-shadow:0 5px #0d0b23;margin-bottom:20px}
 .dq-player{display:flex;align-items:center;gap:12px;font-family:Georgia,'Times New Roman',serif;font-weight:800;font-size:23px;color:var(--dq-parchment)}
 .dq-avatar{width:41px;height:41px;background:#188b9c;border:3px solid #e7b45c;display:grid;place-items:center;flex:none}
 .dq-avatar svg{width:32px;height:32px}
-.dq-level{font-family:Georgia,'Times New Roman',serif;font-weight:700;font-size:17px;text-align:center;color:var(--dq-parchment);border:2px solid #cfa05a;border-radius:30px;background:#562e78;padding:6px 17px}
+.dq-level{font-family:Georgia,'Times New Roman',serif;font-weight:700;font-size:17px;text-align:center;white-space:nowrap;color:var(--dq-parchment);border:2px solid #cfa05a;border-radius:30px;background:#562e78;padding:6px 17px}
 .dq-topbar .tag{border-color:#c48b48;background:#332348;color:#ffe7a0;white-space:nowrap}
 .dq-scene{position:relative;min-height:315px;border:4px solid #b27a47;outline:3px solid #110e23;overflow:hidden;background:#231936;box-shadow:inset 0 0 0 4px #3f2857,0 9px 0 #100d24;margin-bottom:27px}
 .dq-scene-world{position:absolute;inset:0;background-image:linear-gradient(90deg,#22122ea8 0%,#22162a70 48%,#251c3259 100%),url('/art/adventure-study.svg');background-size:cover,cover;background-position:center;pointer-events:none}
@@ -696,7 +696,7 @@ body{background:#131127;image-rendering:auto}
 .dq-timeline-entry strong{font-size:15px;color:#4a285d}
 .dq-timeline-entry small{font-size:12px;color:#876d82;overflow-wrap:anywhere}
 .dq-rewards-card .pill{vertical-align:middle}
-.dq-profile-settings{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.dq-profile-settings{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
 .dq-profile-settings .panel{margin:0;padding:24px}
 .dq-profile-settings .dq-profile-hero{grid-column:1/-1;display:flex;align-items:center;gap:24px}
 .dq-profile-portrait{height:106px;width:106px;background:#654478;border:4px solid #c89651;display:grid;place-items:center;flex:none}
@@ -709,7 +709,10 @@ body{background:#131127;image-rendering:auto}
 .dq-profile-settings .dq-tour-again .btn{margin-top:17px}
 .dq-page-content .dq-profile-settings .field{margin-top:14px}
 .dq-page-content .dq-profile-settings .field input,.dq-page-content .dq-profile-settings .field select{max-width:600px}
-@media(max-width:1120px){.dq-command-cta{flex-wrap:wrap}.dq-command-cta .btn{width:100%}.dq-command-grid{grid-template-columns:1fr 1fr}.dq-rewards-card{grid-column:1/-1}}
+/* Two profile columns need about 780px of content. Narrower than that the second column
+   collapsed to its min-content and ran past the clipped edge of .main; one column keeps
+   every panel readable and lets the expression gallery wrap. */
+@media(max-width:1120px){.dq-command-cta{flex-wrap:wrap}.dq-command-cta .btn{width:100%}.dq-command-grid{grid-template-columns:1fr 1fr}.dq-rewards-card{grid-column:1/-1}.dq-profile-settings{grid-template-columns:1fr}.dq-ellie-gallery{flex-wrap:wrap}}
 @media(max-width:700px){.dq-command-mark{height:52px;width:52px}.dq-command-mark svg{height:39px;width:39px}.dq-command-cta{padding:14px;gap:13px}.dq-command-cta h2{font-size:23px}.dq-command-cta .btn.primary{font-size:16px;white-space:normal}.dq-command-grid{grid-template-columns:1fr}.dq-rewards-card{grid-column:auto}.dq-page-content .dq-command-grid .panel{min-height:0}.dq-profile-settings{grid-template-columns:1fr}.dq-profile-settings .panel{padding:19px}.dq-profile-settings .dq-profile-hero{gap:14px}.dq-profile-portrait{width:68px;height:68px}.dq-profile-portrait svg{width:53px;height:53px}.dq-profile-hero h2{font-size:24px!important}}
 
 /* Playable overworld: each landmark is a real navigation button with live progress. */
@@ -1520,18 +1523,65 @@ img.guide-elephant{width:84px;height:100px}
 }
 
 
-/* ══ Phone app shell (≤700px) ══════════════════════════════════════════════
-   The desktop rail is a 264px sidebar. Stacked above the HUD on a phone it
-   became a wrapped grid of tab chips plus a second settings panel, which put
-   the first real panel below the fold. Phones now get the same shape as the
-   Android client: one compact HUD row, content, and a bottom tab bar within
-   thumb reach. Everything above 700px keeps the sidebar. */
+/* ══ Compact HUD (<1280px) ═════════════════════════════════════════════════
+   The desktop HUD holds the hero, a level pill, two coin counters, quest notes
+   and settings in one row, which needs about 980px of content beside the 264px
+   rail. Narrower viewports used to run the row past the clipped edge of .main
+   and the settings button became unreachable. Those widths now use the phone
+   HUD: level under the hero name, numeric counters, 36px buttons with a 44px
+   touch skirt. A long hero name truncates instead of pushing the counters out. */
 .nav-label .nav-compact{display:none}
 .dq-player-text{display:flex;align-items:center;min-width:0}
 .dq-player-sub{display:none}
 .tag-value{white-space:nowrap}
 
-@media(max-width:700px){
+@media(max-width:1279px){
+  .dq-topbar{
+    flex-wrap:nowrap;justify-content:space-between;gap:7px;
+    min-height:0;padding:6px 8px;margin:0 0 12px;border-width:0 2px 2px;
+    box-shadow:0 4px #0d0b23;
+  }
+  .dq-player{font-size:15px;gap:8px;flex:1 1 auto;min-width:0;overflow:hidden}
+  .dq-avatar{width:34px;height:34px;border-width:2px}
+  .dq-avatar svg{width:26px;height:26px}
+  .dq-player-text{flex-direction:column;align-items:flex-start;gap:1px}
+  .dq-player-name{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .dq-player-sub{display:block;font:700 11px/1.1 var(--font-body);color:#e7c184;white-space:normal}
+    .dq-topbar .dq-level{display:none}
+  .dq-hud-actions{margin-left:auto;gap:5px;flex:none}
+  /* The 7px skirts of the two HUD buttons must only meet, never overlap: the
+     settings button paints last, so a shared gap would swallow quest-note taps. */
+  .dq-hud-bell{margin-right:9px}
+  .dq-topbar .tag{padding:6px 7px;font-size:9px;gap:5px;border-width:2px}
+@media(max-width:360px){
+    .dq-topbar{padding-block:2px}
+    .dq-player{gap:3px}
+    .dq-player .dq-avatar{width:26px;height:26px;flex:none}
+    .dq-player .dq-avatar svg{width:20px;height:20px}
+    .dq-topbar .tag{padding-inline:3px;gap:2px}
+    .dq-player .dq-player-text{flex:1}
+  }
+  .dq-topbar .tag svg{width:13px;height:13px}
+  .dq-topbar .tag .tag-word{display:none}
+  .dq-hud-bell,.dq-hud-settings{
+    position:relative;width:36px;height:36px;border-width:2px;
+    box-shadow:inset 1px 1px 0 #6b4a80,2px 2px 0 #160d28;
+  }
+  /* 36px is small for a thumb; the invisible skirt keeps the 44px hit area. */
+  .dq-hud-bell::after,.dq-hud-settings::after{content:'';position:absolute;inset:-7px}
+  .dq-hud-bell svg,.dq-hud-settings svg{width:21px;height:21px}
+  .dq-hud-settings[aria-current="page"]{background:#783c8b;border-color:#ffe9b3}
+}
+
+/* ══ Phone app shell (≤700px, and short landscape screens) ═════════════════
+   The desktop rail is a 264px sidebar. Stacked above the HUD on a phone it
+   became a wrapped grid of tab chips plus a second settings panel, which put
+   the first real panel below the fold. Phones now get the same shape as the
+   Android client: one compact HUD row, content, and a bottom tab bar within
+   thumb reach. A phone held sideways is wider than 700px yet only ~390px tall,
+   where the rail cannot reach its own destinations, so short screens take the
+   same shell. */
+@media(max-width:700px),(max-height:520px) and (max-width:1024px){
   /* --- bottom tab bar replaces the rail --- */
   .dq-adventure{display:block}
   .dq-adventure .sidebar{
@@ -1544,7 +1594,7 @@ img.guide-elephant{width:84px;height:100px}
   .dq-adventure .dq-side-banner,
   .dq-adventure .sidebar .spacer,
   .dq-adventure .sidefoot{display:none}
-  .dq-adventure .navs{display:flex;flex-wrap:nowrap;gap:0;padding:0;overflow:visible}
+  .dq-adventure .navs{display:flex;flex-direction:row;flex-wrap:nowrap;gap:0;padding:0;overflow:visible}
   .dq-adventure .nav{
     flex:1 1 0;min-width:0;width:auto;max-width:none;
     display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;
@@ -1563,40 +1613,6 @@ img.guide-elephant{width:84px;height:100px}
   .nav-label .nav-wide{display:none}
   .nav-label .nav-compact{display:inline}
   .dq-adventure .main{padding:0 10px calc(76px + env(safe-area-inset-bottom,0px))}
-
-  /* --- one compact HUD row: hero + level under the name, coins and controls right --- */
-  .dq-topbar{
-    flex-wrap:nowrap;justify-content:space-between;gap:7px;
-    min-height:0;padding:6px 8px;margin:0 0 12px;border-width:0 2px 2px;
-    box-shadow:0 4px #0d0b23;
-  }
-  .dq-player{font-size:15px;gap:8px;flex:1 1 auto;min-width:0;overflow:hidden}
-  .dq-avatar{width:34px;height:34px;border-width:2px}
-  .dq-avatar svg{width:26px;height:26px}
-  .dq-player-text{flex-direction:column;align-items:flex-start;gap:1px}
-  .dq-player-name{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .dq-player-sub{display:block;font:700 11px/1.1 var(--font-body);color:#e7c184;white-space:normal}
-    .dq-topbar .dq-level{display:none}
-  .dq-hud-actions{margin-left:auto;gap:5px;flex:none}
-  .dq-topbar .tag{padding:6px 7px;font-size:9px;gap:5px;border-width:2px}
-@media(max-width:360px){
-    .dq-topbar{padding-block:2px}
-    .dq-player{gap:3px}
-    .dq-player .dq-avatar{width:26px;height:26px;flex:none}
-    .dq-player .dq-avatar svg{width:20px;height:20px}
-    .dq-topbar .tag{padding-inline:3px;gap:2px}
-    .dq-player .dq-player-text{flex:1}
-  }
-  .dq-topbar .tag svg{width:13px;height:13px}
-  .dq-topbar .tag .tag-word{display:none}
-  .dq-hud-bell,.dq-hud-settings{
-    position:relative;width:36px;height:36px;border-width:2px;
-    box-shadow:inset 1px 1px 0 #6b4a80,2px 2px 0 #160d28;
-  }
-  /* 36px is small for a thumb; the invisible skirt keeps the 44px hit area. */
-  .dq-hud-bell::after,.dq-hud-settings::after{content:'';position:absolute;inset:-5px}
-  .dq-hud-bell svg,.dq-hud-settings svg{width:21px;height:21px}
-  .dq-hud-settings[aria-current="page"]{background:#783c8b;border-color:#ffe9b3}
 
   /* --- scene headers stop eating the first screen --- */
   .dq-command-scene{margin-bottom:14px;box-shadow:inset 0 0 0 2px #e3b46d55,4px 5px 0 #0f0b24}
@@ -1617,16 +1633,45 @@ img.guide-elephant{width:84px;height:100px}
   .footer{font-size:11px;line-height:1.6;padding:14px 2px 6px}
 
   /* --- finger-sized targets; 16px fields keep iOS Safari from zooming --- */
-  .btn{min-height:42px;padding:11px 14px;font-size:10px}
+  .btn{min-height:44px;padding:12px 14px;font-size:10px}
+  /* .btn is inline, so min-height never reached anchors (the landing CTA). */
+  a.btn{display:inline-flex;align-items:center;justify-content:center}
   .btn.small{min-height:40px;padding:9px 11px;font-size:9px}
   .pill{font-size:8px;padding:7px 9px}
   .dq-text-action{min-height:44px;display:flex;align-items:center;justify-content:center}
   .dq-ellie-hint{min-height:40px;font-size:13px}
   .dq-ellie-gallery-choice{min-height:40px;padding:8px 11px}
+  .dq-lockscreen-link{min-height:44px;padding:11px 12px}
+  .dq-note-close,.dq-note-row-x{position:relative;width:34px;height:34px}
+  .dq-note-close::after,.dq-note-row-x::after{content:'';position:absolute;inset:-5px}
   .field input,.field select{font-size:16px;min-height:46px}
   .field textarea{font-size:16px;min-height:90px}
 
   /* --- fixed chrome layers must stay above the tab bar --- */
   .overlay{z-index:80}
   .toast{z-index:60;left:10px;right:10px;bottom:calc(84px + env(safe-area-inset-bottom,0px));max-width:none;font-size:9px}
+}
+
+/* ══ Short screens (landscape phones) ══════════════════════════════════════
+   A 360-390px tall viewport cannot hold the illustrated hero scene: the 200px
+   portrait plus the greeting bubble pushed the call to action and the first
+   panel off screen. The scene reads as a banner there - eyebrow, title and the
+   primary action - and the illustrated greeting waits for a taller screen. */
+@media(max-height:520px) and (max-width:1024px){
+  .dq-command-scene{min-height:0;margin-bottom:12px}
+  /* The illustrated greeting waits for a taller screen, but the tip button stays reachable. */
+  .dq-command-ellie{margin:0 auto;padding:0}
+  .dq-command-ellie .dq-ellie-portrait,
+  .dq-command-ellie .dq-ellie-name,
+  .dq-command-ellie .dq-ellie-dialogue p,
+  .dq-command-ellie .dq-ellie-dialogue::before,
+  .dq-command-ellie .dq-dialogue-flourish{display:none}
+  .dq-command-ellie .dq-ellie-dialogue{background:none;border:0;outline:0;padding:0;box-shadow:none}
+  .dq-command-ellie .dq-ellie-hint{min-height:44px;margin-top:0}
+  .dq-command-heading{margin-top:4px}
+  .dq-command-heading h1{font-size:22px;padding:5px 11px;margin:3px 0 0}
+  .dq-command-primary{min-height:46px;margin-bottom:8px;font-size:15px}
+  .dq-scene{min-height:0}
+  .dq-scene-content{padding:12px 14px 14px}
+  .dq-scene h1{font-size:24px;margin:6px 0 8px}
 }
