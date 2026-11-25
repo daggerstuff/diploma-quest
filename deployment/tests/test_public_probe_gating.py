@@ -1,4 +1,6 @@
+import json
 import runpy
+import sys
 from pathlib import Path
 
 import pytest
@@ -236,6 +238,48 @@ def test_lock_host_is_absent_for_a_release_without_the_countdown(monkeypatch, tm
 
     assert hosts == {"quest": "quest.pixelthis.app"}
     assert not [entry for entry in routes if entry[0] == "lock"]
+
+
+def _lock_host_op(monkeypatch, tmp_path, env_body):
+    module = runpy.run_path(str(OPS))
+    env = tmp_path / "deployment.env"
+    env.write_text(env_body)
+    monkeypatch.setitem(module["lock_host"].__globals__, "ENV_FILE", str(env))
+    monkeypatch.delenv("DQ_LOCK_DOMAIN", raising=False)
+    monkeypatch.setattr(sys, "argv", ["dq-ops.py", "lock_host"])
+    return module["main"]
+
+def test_the_lock_host_operation_answers_the_validated_name(monkeypatch, tmp_path, capsys):
+    # The public health probe reads the name through this op, so it has to answer the value the
+    # deploy gate pins rather than a name compiled into the probe.
+    main = _lock_host_op(monkeypatch, tmp_path, "DQ_LOCK_DOMAIN=countdown.example.com\n")
+
+    with pytest.raises(SystemExit) as exc:
+        main()
+
+    assert exc.value.code == 0
+    assert json.loads(capsys.readouterr().out.strip()) == {
+        "ok": True, "op": "lock_host", "lock_host": "countdown.example.com"}
+
+def test_the_lock_host_operation_answers_the_default_when_none_is_configured(monkeypatch, tmp_path,
+                                                                           capsys):
+    main = _lock_host_op(monkeypatch, tmp_path, "DQ_DOMAIN=quest.pixelthis.app\n")
+
+    with pytest.raises(SystemExit) as exc:
+        main()
+
+    assert exc.value.code == 0
+    assert json.loads(capsys.readouterr().out.strip())["lock_host"] == "lock.pixelthis.app"
+
+def test_the_lock_host_operation_refuses_a_name_that_is_not_a_hostname(monkeypatch, tmp_path,
+                                                                       capsys):
+    main = _lock_host_op(monkeypatch, tmp_path, "DQ_LOCK_DOMAIN=lock.pixelthis.app/lock/\n")
+
+    with pytest.raises(SystemExit) as exc:
+        main()
+
+    assert exc.value.code == 7
+    assert json.loads(capsys.readouterr().out.strip())["ok"] is False
 
 
 def _env(monkeypatch, tmp_path, env_body):

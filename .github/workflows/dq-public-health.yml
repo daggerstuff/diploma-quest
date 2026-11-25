@@ -80,6 +80,146 @@ jobs:
           curl --silent --show-error --fail --max-time 20 --output /tmp/dq-near.svg https://quest.pixelthis.app/art/command-center-near.svg
           grep -q '<svg' /tmp/dq-far.svg
           grep -q '<svg' /tmp/dq-near.svg
+          # The countdown has its own hostname, so a broken lock vhost, a missing certificate or a
+          # stale artifact on that name is invisible to every quest-host check above: quest still
+          # serves /lock/ itself. The countdown is a live surface, so the probe reads the page, the
+          # payload and the wallpaper render rather than only checking that a host answers.
+          echo 'VERIFY: lock hostname'
+          # The vhost answers on its configured name only, so the name has to follow the deployment
+          # rather than this runner: the runner unit carries only the SDK paths, and a DQ_LOCK_DOMAIN
+          # set for Compose never reaches it. dq-ops.py reads the value the deploy gate pins, from the
+          # environment first and then the deployment file. A helper that predates that operation - a
+          # rollback, or a host that has not taken this release - is reported and the compiled default
+          # is probed instead, so the lock surface is still checked; every other refusal fails here,
+          # because a name this deployment refuses is a name the probe must not answer for.
+          if resolved=$(sudo -n /usr/bin/python3 /opt/dq/bin/dq-ops.py lock_host 2>&1); then
+            :
+          elif printf '%s' "$resolved" | grep -qE 'unknown or missing operation|No such file or directory|sudo: a password is required'; then
+            echo "::warning::dq-ops.py cannot answer lock_host; probing lock.pixelthis.app ($resolved)"
+            resolved='{"ok":true,"op":"lock_host","lock_host":"lock.pixelthis.app"}'
+          else
+            echo "::error::dq-ops.py could not resolve the lock hostname: $resolved"
+            exit 1
+          fi
+          lock_host=$(printf '%s' "$resolved" | python3 -c '
+          import json, re, sys
+          try:
+              value = json.load(sys.stdin).get("lock_host")
+          except (json.JSONDecodeError, AttributeError):
+              sys.exit("dq-ops.py lock_host did not answer JSON")
+          value = (value or "").strip().lower()
+          hostname = r"(?=.{1,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}"
+          if not re.fullmatch(hostname, value):
+              sys.exit("lock hostname is not a hostname: " + repr(value[:120]))
+          print(value)
+          ')
+          # The quest app links the bare host, and the deploy gate pins that entry to /lock/, so a
+          # probe that opened /lock/ directly would pass while the entry every visitor follows
+          # answered a cached default page or a stale release.
+          landing=$(curl --silent --show-error --max-time 20 --output /dev/null --write-out '%{http_code} %{redirect_url}' "https://$lock_host/")
+          python3 -c '
+          import sys
+          code, _, target = sys.argv[2].strip().partition(" ")
+          host = sys.argv[1]
+          if code not in {"301", "302", "303", "307", "308"}:
+              sys.exit("lock entry answered " + (code or "nothing") + ", expected a redirect to /lock/")
+          if target != "https://" + host + "/lock/":
+              sys.exit("lock entry redirects to " + repr(target) + ", expected exactly https://" + host + "/lock/")
+          print("VERIFY: lock entry redirects to /lock/")
+          ' "$lock_host" "$landing"
+          echo "VERIFY: lock surface on $lock_host"
+          curl --silent --show-error --fail --max-time 20 --output /tmp/dq-lock.html "https://$lock_host/lock/"
+          grep -q 'data-days' /tmp/dq-lock.html
+          grep -q 'data-clock' /tmp/dq-lock.html
+          curl --silent --show-error --fail --max-time 20 --output /tmp/dq-countdown.json "https://$lock_host/api/countdown"
+          python3 - <<'PYJSON'
+          import datetime as dt
+          import json
+          from pathlib import Path
+          payload = json.loads(Path('/tmp/dq-countdown.json').read_text())
+          # The lock page adopts a payload only when `target` parses, so a body that carries `days`
+          # and no target passes a substring check while the page keeps its cached date. The clock
+          # fields are derived from that target, and `generatedAt` is stamped per request, so a
+          # frozen artifact or a cached body cannot carry a fresh stamp.
+          target = dt.datetime.fromisoformat(str(payload.get('target', '')))
+          if target.tzinfo is None:
+              raise SystemExit('countdown target carries no zone')
+          assert isinstance(payload.get('days'), int), 'countdown days is not an integer'
+          label = str(payload.get('label', ''))
+          assert payload.get('reached') is True or label.startswith('T-'), 'countdown label names no countdown'
+          generated = dt.datetime.fromisoformat(str(payload.get('generatedAt', '')))
+          age = (dt.datetime.now(dt.timezone.utc) - generated).total_seconds()
+          assert -300 < age < 300, f'countdown payload was generated {age:.0f}s ago'
+          print(f'VERIFY: countdown payload is usable at T-{payload["days"]}D and fresh')
+          PYJSON
+          curl --silent --show-error --fail --max-time 20 --output /tmp/dq-countdown.png "https://$lock_host/api/countdown.png?w=720&h=1280"
+          python3 - <<'PYPNG'
+          import struct, zlib
+          from pathlib import Path
+          data = Path('/tmp/dq-countdown.png').read_bytes()
+          magic = b'\x89PNG\r\n\x1a\n'
+          assert data[:8] == magic, 'wallpaper is not a PNG'
+          # The signature and the IHDR alone accept a 200 that carries only a header: a proxy or an
+          # artifact can answer with a truncated body and the probe would still report a wallpaper.
+          # Walking the chunks proves the image data and the terminator are actually present.
+          offset, chunks = 8, []
+          while offset < len(data):
+              assert offset + 8 <= len(data), 'wallpaper chunk header runs past the end'
+              length = struct.unpack('>I', data[offset:offset + 4])[0]
+              kind = data[offset + 4:offset + 8]
+              assert offset + 12 + length <= len(data), 'wallpaper chunk %r runs past the end' % kind
+              signed = data[offset + 4:offset + 8 + length]
+              stored = struct.unpack('>I', data[offset + 8 + length:offset + 12 + length])[0]
+              assert zlib.crc32(signed) & 0xffffffff == stored, 'wallpaper chunk %r fails its CRC' % kind
+              chunks.append((kind, signed[4:]))
+              offset += 12 + length
+              if kind == b'IEND':
+                  break
+          assert chunks and chunks[0][0] == b'IHDR', 'wallpaper has no leading IHDR'
+          assert b'IDAT' in [kind for kind, _ in chunks], 'wallpaper carries no image data'
+          assert chunks[-1][0] == b'IEND' and offset == len(data), 'wallpaper is truncated after its last chunk'
+          width, height, depth, colour = struct.unpack('>IIBB', chunks[0][1][:10])
+          # The endpoint clamps `w`/`h` and renders 1080x1920 by default, so the request asks for a
+          # size no client asks for: a proxy or an artifact serving the archived default card answers
+          # 200 with a complete PNG that the signature check alone accepted.
+          assert (width, height) == (720, 1280), 'wallpaper is %dx%d, expected 720x1280' % (width, height)
+          assert (depth, colour) == (8, 2), 'wallpaper is not 8-bit RGB'
+          stride = width * 3
+          raw = zlib.decompress(b''.join(body for kind, body in chunks if kind == b'IDAT'))
+          assert len(raw) == (stride + 1) * height, 'wallpaper pixel data is %d bytes, expected %d' % (len(raw), (stride + 1) * height)
+          # Every row stores differences behind a filter byte, so a solid image under Sub, Up,
+          # Average or Paeth encodes as zeros. The rows are unfiltered before the colours are
+          # compared, otherwise a flat wallpaper reads as two colours and passes.
+          pixels = bytearray(stride * height)
+          previous = bytearray(stride)
+          for row in range(height):
+              filter_type = raw[row * (stride + 1)]
+              line = bytearray(raw[row * (stride + 1) + 1:(row + 1) * (stride + 1)])
+              if filter_type == 1:
+                  for i in range(3, stride):
+                      line[i] = (line[i] + line[i - 3]) & 255
+              elif filter_type == 2:
+                  for i in range(stride):
+                      line[i] = (line[i] + previous[i]) & 255
+              elif filter_type == 3:
+                  for i in range(stride):
+                      left = line[i - 3] if i >= 3 else 0
+                      line[i] = (line[i] + ((left + previous[i]) >> 1)) & 255
+              elif filter_type == 4:
+                  for i in range(stride):
+                      left = line[i - 3] if i >= 3 else 0
+                      corner = previous[i - 3] if i >= 3 else 0
+                      estimate = left + previous[i] - corner
+                      distances = (abs(estimate - left), abs(estimate - previous[i]), abs(estimate - corner))
+                      line[i] = (line[i] + (left, previous[i], corner)[distances.index(min(distances))]) & 255
+              else:
+                  assert filter_type == 0, 'wallpaper row %d uses unknown filter %d' % (row, filter_type)
+              pixels[row * stride:(row + 1) * stride] = line
+              previous = line
+          colours = {bytes(pixels[i:i + 3]) for i in range(0, len(pixels), 3)}
+          assert len(colours) > 1, 'wallpaper pixels decode to a single colour'
+          print('VERIFY: lock entry, page, payload and wallpaper all answered')
+          PYPNG
           python3 - "$body" <<'PY'
           import json,sys
           data=json.load(open(sys.argv[1]))
