@@ -78,8 +78,45 @@ UID, saved synthetic server origin and launch after replacement.
 An actual isolated-emulator 12-to-13 upgrade passed those checks on November 18.
 Physical-device upgrade acceptance remains separate.
 
+## APK signature verification
+
+The publisher proves the signed APK itself, not only the certificate that the APK and
+the manifest claim. `deployment/verify_apk_signature.py` parses the APK Signing Block,
+recomputes the v2 content digest over the payload, the central directory and the
+end-of-central-directory record, and verifies the v2 signature over the signed data
+with the public key inside the signer certificate. That certificate's fingerprint must
+equal the pin in `android-signing-identity.json`. The publishing workflow reads the
+verifier from the commit the run is trusted by, not from the working tree, so a staged
+candidate cannot ship a weakened copy of the check next to itself.
+
+A pinned certificate on its own was never proof. The signing block, the certificate and
+the payload are separate parts of one ZIP, and the staging directory belongs to the
+build account: an APK signed by a foreign key but carrying the production certificate
+in its v2 block, paired with a manifest rewritten to the pin, published an installer the
+production key never signed. Such a candidate now fails on the content digest and on
+the signature.
+
+Scope: APK Signature Scheme **v2 only** (every `minSdk 24` build emits it), SHA-256 and
+SHA-512 content digests, RSA PKCS#1 v1.5 signer keys. An APK signed only with v1 or v3,
+or with an ECDSA/DSA key, is rejected instead of being accepted unproven. The module is
+standard library only because `apksigner` belongs to the same build account it guards,
+so it cannot be redirected by a tool replaced on that account. It is not a substitute
+for Android's own installer verification on the device.
+
+Check an APK by hand:
+
+```bash
+python3 deployment/verify_apk_signature.py <file.apk> <pinned-certificate-sha256>
+```
+
+It prints `ACCEPT signer_certificate_sha256=…` and exits 0, or `REJECT <reason>` and
+exits 1.
+
 Operations regression tests can be run without adding project dependencies:
 
 ```bash
-uv run --no-project --with pytest==9.2.0 --with pyyaml==6.0.3 pytest deployment/tests -q
+uv run --no-project --with pytest==9.2.0 --with pyyaml==6.0.3 --with cryptography==49.0.0 pytest deployment/tests -q
 ```
+
+The APK fixtures mint their own RSA keys and certificates through `cryptography`, which
+is only a test dependency: the verifier and the publisher stay standard library only.

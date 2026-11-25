@@ -28,7 +28,7 @@ jobs:
         run: |
           set -euo pipefail
           python3 - <<'PY'
-          import base64,hashlib,io,json,os,pathlib,re,struct,tempfile,subprocess,urllib.request,urllib.error,urllib.parse,zipfile
+          import base64,hashlib,io,json,os,pathlib,re,tempfile,types,subprocess,urllib.request,urllib.error,urllib.parse,zipfile
           api='https://api.github.com/repos/daggerstuff/diploma-quest'
           headers={'Authorization':'Bearer '+os.environ['GH_TOKEN'],'Accept':'application/vnd.github+json','User-Agent':'DiplomaQuestSignedPublisher'}
           def get(endpoint):
@@ -69,6 +69,9 @@ jobs:
               artifacts=get('/actions/runs/'+str(run_id)+'/artifacts')['artifacts']
               artifacts=[a for a in artifacts if a['name']=='diploma-quest-production-signed' and not a['expired']]
               if len(artifacts)!=1:
+                  if os.environ.get('GITHUB_EVENT_NAME')=='push':
+                      print('::notice::A workflow-file push has no signed candidate to re-publish; the publisher is exercised by workflow_run.')
+                      raise SystemExit(0)
                   raise SystemExit('Expected exactly one signed artifact or a staged candidate')
               class NoRedirect(urllib.request.HTTPRedirectHandler):
                   def redirect_request(self,req,fp,code,msg,hdrs,newurl):
@@ -97,62 +100,22 @@ jobs:
           digest=hashlib.sha256(apk).hexdigest()
           if manifest.get('commit')!=sha or str(manifest.get('run_id'))!=str(run_id) or manifest.get('apk_sha256')!=digest or manifest.get('certificate_sha256')!=pinned:
               raise SystemExit('Signed release manifest does not match trusted build identity')
-          # The manifest states which certificate signed the APK; only the APK itself proves it.
-          # A staged candidate lives in a directory the build user can write, so a job on that
-          # account could pair its own APK with a manifest rewritten to match. The certificate is
-          # read here from the APK's own signing block rather than by running apksigner, because
-          # that executable belongs to the same build account and could be replaced to answer
-          # with whatever digest it is asked for.
-          def apk_signing_certificates(data):
-              eocd=data.rfind(b'PK\x05\x06')
-              if eocd<0:
-                  raise ValueError('no ZIP end-of-central-directory')
-              cd_size,cd_offset=struct.unpack('<II',data[eocd+12:eocd+20])
-              if cd_offset<32 or cd_offset>len(data):
-                  raise ValueError('central directory offset out of range')
-              if data[cd_offset-16:cd_offset]!=b'APK Sig Block 42':
-                  raise ValueError('no APK signing block')
-              block_size=struct.unpack('<Q',data[cd_offset-24:cd_offset-16])[0]
-              start=cd_offset-block_size-8
-              if start<0 or struct.unpack('<Q',data[start:start+8])[0]!=block_size:
-                  raise ValueError('signing block size mismatch')
-              pairs=data[start+8:cd_offset-24]
-              pos=0
-              found=[]
-              while pos+12<=len(pairs):
-                  pair_len=struct.unpack('<Q',pairs[pos:pos+8])[0]
-                  pair_id=struct.unpack('<I',pairs[pos+8:pos+12])[0]
-                  value=pairs[pos+12:pos+8+pair_len]
-                  pos+=8+pair_len
-                  if pair_id not in (0x7109871A,0xF05368C0):  # v2, v3
-                      continue
-                  signers_len=struct.unpack('<I',value[0:4])[0]
-                  signer=value[4:4+signers_len]
-                  signer_len=struct.unpack('<I',signer[0:4])[0]
-                  signer_body=signer[4:4+signer_len]
-                  signed_data_len=struct.unpack('<I',signer_body[0:4])[0]
-                  signed_data=signer_body[4:4+signed_data_len]
-                  cursor=0
-                  digests_len=struct.unpack('<I',signed_data[cursor:cursor+4])[0]
-                  cursor+=4+digests_len
-                  certificates_len=struct.unpack('<I',signed_data[cursor:cursor+4])[0]
-                  cursor+=4
-                  end=cursor+certificates_len
-                  while cursor<end:
-                      cert_len=struct.unpack('<I',signed_data[cursor:cursor+4])[0]
-                      cursor+=4
-                      found.append(signed_data[cursor:cursor+cert_len])
-                      cursor+=cert_len
-                  break
-              if not found:
-                  raise ValueError('no signing certificate in the APK signing block')
-              return found
+          # The manifest states which certificate signed the APK; only the APK proves it. A staged
+          # candidate lives in a directory the build user can write, so a job on that account could
+          # pair its own APK with a manifest rewritten to match, and pinning the certificate alone
+          # leaves the payload substitutable because certificate and payload are separate ZIP
+          # inputs. The verifier is read from the commit this run is trusted by, verifies the v2
+          # signature and content digest over exactly these bytes, and is stdlib-only because
+          # apksigner belongs to that same build account.
+          trusted=os.environ.get('GITHUB_SHA') or sha
+          source=get('/contents/deployment/verify_apk_signature.py?ref='+trusted)
+          verifier=types.ModuleType('verify_apk_signature')
+          exec(compile(base64.b64decode(source['content']),'verify_apk_signature.py','exec'),verifier.__dict__)
           try:
-              signers={hashlib.sha256(cert).hexdigest() for cert in apk_signing_certificates(apk)}
-          except ValueError as failure:
-              raise SystemExit('Cannot read the signed APK: '+str(failure))
-          if signers!={pinned.lower()}:
-              raise SystemExit('Signed APK certificate does not match the pinned production identity: '+','.join(sorted(signers)))
+              signer=verifier.verify_bytes(apk,pinned)
+          except verifier.Bad as failure:
+              raise SystemExit('Signed APK does not prove the pinned production signer: '+str(failure))
+          print('Accepted APK signed by '+signer)
           target_server=pathlib.Path('/opt/dq/app/repo/server/public/apk')
           target_legacy=pathlib.Path('/opt/dq/app/repo/diploma-quest-v3/public/apk')
           flat=pathlib.Path('/opt/dq/app/repo/server/server.mjs')
