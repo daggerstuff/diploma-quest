@@ -192,9 +192,8 @@ class PlayerJourneyTest {
             try {
                 ui.waitUntil(15_000) { ui.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
             } catch (failure: Throwable) {
-                println("JOURNEY_STATE fontScale=$fontScale waitingFor=$text authenticated=$authenticated onboarded=$onboarded")
-                runCatching { println(ui.onRoot(useUnmergedTree = true).printToString()) }
-                throw failure
+                val detail = "WAIT_TIMEOUT fontScale=$fontScale waitingFor=$text"
+                throw AssertionError("$detail\nTREE\n${ui.treeTail()}", failure)
             }
         }
 
@@ -441,9 +440,8 @@ class PlayerJourneyTest {
             assertEquals(0, focusClaims)
         } catch (failure: Throwable) {
             primaryFailure = failure
-            println("JOURNEY_FAILURE fontScale=$fontScale authenticated=$authenticated onboarded=$onboarded")
-            runCatching { println(ui.onRoot(useUnmergedTree = true).printToString()) }
-            throw failure
+            val detail = "JOURNEY_FAILURE fontScale=$fontScale onboarded=$onboarded"
+            throw AssertionError("$detail\nTREE\n${ui.treeTail()}", failure)
         } finally {
             activity?.close()
             server.shutdown()
@@ -454,8 +452,8 @@ class PlayerJourneyTest {
             // a passed test fails when the device is left on the test scale, and a failed one keeps
             // its own error.
             runCatching { setFontScale(priorFontScale) }.exceptionOrNull()?.let { error ->
-                println("FONT_SCALE_RESTORE_FAILED ${error.message}")
-                if (primaryFailure == null) throw error
+                val journeyFailure = primaryFailure
+                if (journeyFailure == null) throw error else journeyFailure.addSuppressed(error)
             }
         }
     }

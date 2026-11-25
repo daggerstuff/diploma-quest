@@ -1,0 +1,100 @@
+"""Regression fixtures for scripts/report_connected_failures.py.
+
+The connected runner under AGP 9.5.1 writes the failure trace and no per-test stream element, and
+it records each test's device output in a sibling file named ``logcat-<class>-<method>.txt``. That
+is the layout these fixtures build: a device directory holding ``TEST-<Class>.xml`` next to the
+logcat files, which is what ``current-platform-acceptance.yml`` already globs as
+``logcat-*<Class>*.txt``. A synthetic ``<system-out>`` node would not exercise it.
+
+Each test runs the reporter against a throwaway workspace, because the reporter derives its results
+path from its own location (``Path(__file__).resolve().parents[1]``).
+"""
+from __future__ import annotations
+
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[2]
+REPORTER = REPO / "scripts" / "report_connected_failures.py"
+RESULTS = Path("android/app/build/outputs/androidTest-results/connected/debug")
+CLASS = "com.diplomaquest.nativeapp.CasinoJourneyTest"
+
+
+def _device(tmp_path: Path) -> Path:
+    scripts = tmp_path / "scripts"
+    scripts.mkdir(parents=True)
+    shutil.copy2(REPORTER, scripts / REPORTER.name)
+    device = tmp_path / RESULTS / "emulator-5554"
+    device.mkdir(parents=True)
+    return device
+
+
+def _run(tmp_path: Path) -> str:
+    proc = subprocess.run(
+        [sys.executable, str(tmp_path / "scripts" / REPORTER.name)],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    return proc.stdout
+
+
+def _report(device: Path, name: str, failure: str) -> None:
+    (device / f"TEST-{CLASS}.xml").write_text(
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        f'<testsuite name="{CLASS}" tests="1" failures="1">\n'
+        f'  <testcase classname="{CLASS}" name="{name}" time="30.5">\n'
+        f'    <failure>{failure}</failure>\n'
+        "  </testcase>\n"
+        "</testsuite>\n"
+    )
+
+
+def test_prints_the_device_logcat_that_belongs_to_the_failing_case(tmp_path: Path) -> None:
+    device = _device(tmp_path)
+    _report(device, "dig[0]", "AssertionError: DIG_TIMEOUT")
+    (device / f"logcat-{CLASS}-dig.txt").write_text(
+        "11-25 13:02:10.001 I/TestRunner: started\nDIG_TIMEOUT\nLOGCAT_MARKER\n"
+    )
+
+    out = _run(tmp_path)
+
+    assert f"FAILED CASE {CLASS}#dig[0]" in out
+    assert f"--- logcat logcat-{CLASS}-dig.txt" in out
+    assert "LOGCAT_MARKER" in out
+
+
+def test_keeps_a_tree_sized_failure_text_and_still_bounds_it(tmp_path: Path) -> None:
+    device = _device(tmp_path)
+    kept = "HEAD_MARKER"
+    dropped = "TAIL_MARKER"
+    failure = "AssertionError: TREE\n" + ("k" * 9_000) + kept + ("d" * 8_000) + dropped
+    _report(device, "dig", failure)
+
+    out = _run(tmp_path)
+
+    assert kept in out
+    assert dropped not in out
+
+
+def test_ignores_a_logcat_belonging_to_another_test_method(tmp_path: Path) -> None:
+    device = _device(tmp_path)
+    _report(device, "dig", "AssertionError: DIG_TIMEOUT")
+    (device / f"logcat-{CLASS}-spin.txt").write_text("SPIN_MARKER\n")
+
+    out = _run(tmp_path)
+
+    assert "SPIN_MARKER" not in out
+    assert "--- logcat" not in out
+
+
+def test_reports_no_evidence_when_the_results_tree_is_absent(tmp_path: Path) -> None:
+    scripts = tmp_path / "scripts"
+    scripts.mkdir(parents=True)
+    shutil.copy2(REPORTER, scripts / REPORTER.name)
+
+    out = _run(tmp_path)
+
+    assert out.startswith("Connected test evidence: no XML results found")

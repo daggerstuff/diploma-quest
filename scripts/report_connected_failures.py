@@ -4,15 +4,17 @@ Diagnostic only: always exits 0 so it can run after a failed Gradle invocation
 without masking the real result. verify_connected_tests.py remains the gate.
 
 Artifact storage is quota-limited on this account, so the run log is the only
-evidence a red leaves behind. A failing case therefore also prints the stdout it
-recorded: the journey tests dump the semantics tree and their fixture counters
-there right before they fail, which is what a repair needs to read.
+evidence a red leaves behind. The connected runner's XML keeps only the failure
+text and writes each test's device output to a sibling logcat file instead of
+emitting stream elements, so both are printed: the failure text up to its bound,
+then the tail of the logcat recorded for that case.
 """
 from pathlib import Path
 import sys
 import xml.etree.ElementTree as ET
 
-FAILURE_HEAD = 4_000
+# Room for a journey's tree (6,000 characters) before the stack trace that follows it.
+FAILURE_HEAD = 12_000
 STREAM_TAIL = 20_000
 
 
@@ -21,6 +23,19 @@ def tail(text: str, limit: int) -> str:
     if len(text) <= limit:
         return text
     return f"... ({len(text) - limit} earlier characters omitted)\n{text[-limit:]}"
+
+
+def case_logcat(report: Path, classname: str, name: str) -> list[Path]:
+    """Device logs the connected runner recorded for one case, matched by class and method."""
+    simple = classname.rsplit(".", 1)[-1]
+    method = name.split("[", 1)[0]
+    patterns = [f"logcat-*{simple}*{method}*.txt", f"logcat-*{method}*.txt"]
+    for directory in (report.parent, report.parent.parent):
+        for pattern in patterns:
+            found = sorted(directory.glob(pattern))
+            if found:
+                return found
+    return []
 
 
 def main() -> None:
@@ -42,7 +57,9 @@ def main() -> None:
             if not any(node.tag in ("failure", "error") for node in case):
                 continue
             failed += 1
-            print(f"FAILED CASE {case.get('classname')}#{case.get('name')}")
+            classname = case.get("classname") or ""
+            name = case.get("name") or ""
+            print(f"FAILED CASE {classname}#{name}")
             for node in case:
                 if node.tag in ("failure", "error"):
                     text = (node.text or "").strip()
@@ -51,8 +68,16 @@ def main() -> None:
                 elif node.tag in ("system-out", "system-err"):
                     text = (node.text or "").strip()
                     if text:
-                        print(f"--- {node.tag} for {case.get('name')}")
+                        print(f"--- {node.tag} for {name}")
                         print(tail(text, STREAM_TAIL))
+            for log in case_logcat(report, classname, name):
+                try:
+                    text = log.read_text(errors="replace")
+                except OSError as error:
+                    print(f"--- logcat {log.name}: unreadable ({error})")
+                    continue
+                print(f"--- logcat {log.name} for {name}")
+                print(tail(text, STREAM_TAIL))
     print(f"Connected test evidence: {failed} failing case(s) across {len(reports)} report(s)")
 
 

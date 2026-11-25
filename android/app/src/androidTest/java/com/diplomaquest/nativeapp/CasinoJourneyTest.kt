@@ -237,9 +237,8 @@ class CasinoJourneyTest {
             try {
                 ui.waitUntil(20_000) { ui.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
             } catch (failure: Throwable) {
-                val tree = runCatching { ui.onRoot(useUnmergedTree = true).printToString() }.getOrNull()
-                tree?.chunked(3000)?.forEach { chunk -> println(chunk) }
-                throw failure
+                val detail = "WAIT_TIMEOUT text=\"$text\""
+                throw AssertionError("$detail\nTREE\n${ui.treeTail()}", failure)
             }
         }
 
@@ -262,7 +261,7 @@ class CasinoJourneyTest {
                         bitmap.recycle()
                     }
                     java.io.File(context.filesDir, "arcade-spin-start-failed.txt").writeText(ui.onAllNodes(isRoot(), useUnmergedTree = true).printToString())
-                    throw failure
+                    throw AssertionError("SPIN_START_FAILED turn=$turn\nTREE\n${ui.treeTail()}", failure)
                 }
                 repeat(40) { frame ->
                     ui.mainClock.advanceTimeBy(100)
@@ -386,16 +385,14 @@ class CasinoJourneyTest {
                             ?.contains(androidx.compose.ui.semantics.SemanticsProperties.Disabled) == false
                     }
                 } catch (failure: Throwable) {
-                    val tree = runCatching { ui.onRoot(useUnmergedTree = true).printToString() }.getOrDefault("no tree")
-                    throw AssertionError("DIG_STATE hole=$hole waitingFor=$spot digs=$digs tree=$tree", failure)
+                    val detail = "DIG_STATE hole=$hole waitingFor=$spot digs=$digs"
+                    throw AssertionError("$detail\nTREE\n${ui.treeTail()}", failure)
                 }
                 ui.onNodeWithContentDescription(spot).assertIsEnabled().performClick()
                 try {
                     ui.waitUntil(10_000) { digs == hole + 1 }
                 } catch (failure: Throwable) {
-                    println("DIG_TIMEOUT hole=" + hole + " digs=" + digs)
-                    runCatching { println(ui.onRoot(useUnmergedTree = true).printToString()) }
-                    throw failure
+                    throw AssertionError("DIG_TIMEOUT hole=$hole digs=$digs\nTREE\n${ui.treeTail()}", failure)
                 }
                 ui.waitUntil(10_000) { ui.onAllNodesWithContentDescription("Dug spot ${hole + 1}").fetchSemanticsNodes().isNotEmpty() }
                 if (hole < 2) {
@@ -414,8 +411,8 @@ class CasinoJourneyTest {
                         ?.contains(androidx.compose.ui.semantics.SemanticsProperties.Disabled) == false
                 }
             } catch (failure: Throwable) {
-                runCatching { println(ui.onRoot(useUnmergedTree = true).printToString()) }
-                throw failure
+                val detail = "SPIN_NEVER_ENABLED digs=$digs"
+                throw AssertionError("$detail\nTREE\n${ui.treeTail()}", failure)
             }
             ui.onNodeWithText("SPIN!").assertIsEnabled()
             ui.onNodeWithText("32 COINS  ·  1/3 SHIELDS").assertExists()
@@ -440,7 +437,8 @@ class CasinoJourneyTest {
             ui.onNodeWithText(clue).assertIsDisplayed()
         } catch (failure: Throwable) {
             primaryFailure = failure
-            throw failure
+            val detail = "JOURNEY_FAILURE digs=$digs rolls=$rolls"
+            throw AssertionError("$detail\nTREE\n${ui.treeTail()}", failure)
         } finally {
             ui.mainClock.autoAdvance = true
             activity?.close()
@@ -460,10 +458,15 @@ class CasinoJourneyTest {
             // other or the journey's own result.
             val animatorFailure = runCatching { animator(previousAnimatorScale) }.exceptionOrNull()
             val fontFailure = runCatching { font(previousFont) }.exceptionOrNull()
-            dispatchFailure?.let { println("DISPATCH_VIOLATIONS ${it.message}") }
-            animatorFailure?.let { println("ANIMATOR_RESTORE_FAILED ${it.message}") }
-            fontFailure?.let { println("FONT_SCALE_RESTORE_FAILED ${it.message}") }
-            if (primaryFailure == null) (dispatchFailure ?: animatorFailure ?: fontFailure)?.let { throw it }
+            // A cleanup failure is thrown on its own, or rides the journey's error as a suppressed
+            // exception, because a println from here never reaches the run log.
+            val cleanupFailure = dispatchFailure ?: animatorFailure ?: fontFailure
+            val journeyFailure = primaryFailure
+            if (journeyFailure == null) {
+                cleanupFailure?.let { throw it }
+            } else {
+                cleanupFailure?.let { journeyFailure.addSuppressed(it) }
+            }
         }
     }
 }
