@@ -28,7 +28,7 @@ jobs:
         run: |
           set -euo pipefail
           python3 - <<'PY'
-          import base64,hashlib,io,json,os,pathlib,re,shutil,tempfile,subprocess,urllib.request,urllib.error,urllib.parse,zipfile
+          import base64,hashlib,io,json,os,pathlib,re,struct,tempfile,subprocess,urllib.request,urllib.error,urllib.parse,zipfile
           api='https://api.github.com/repos/daggerstuff/diploma-quest'
           headers={'Authorization':'Bearer '+os.environ['GH_TOKEN'],'Accept':'application/vnd.github+json','User-Agent':'DiplomaQuestSignedPublisher'}
           def get(endpoint):
@@ -99,21 +99,60 @@ jobs:
               raise SystemExit('Signed release manifest does not match trusted build identity')
           # The manifest states which certificate signed the APK; only the APK itself proves it.
           # A staged candidate lives in a directory the build user can write, so a job on that
-          # account could pair its own APK with a manifest rewritten to match - the signature is
-          # what makes that useless.
-          signer=shutil.which('apksigner')
-          if not signer:
-              tools=sorted(pathlib.Path('/opt/android-sdk/build-tools').glob('*/apksigner'))
-              signer=str(tools[-1]) if tools else None
-          if not signer or not pathlib.Path(signer).is_file():
-              raise SystemExit('No apksigner available to verify the signed APK')
-          with tempfile.NamedTemporaryFile(suffix='.apk') as candidate_file:
-              candidate_file.write(apk)
-              candidate_file.flush()
-              verified=subprocess.check_output([signer,'verify','--print-certs',candidate_file.name],text=True,stderr=subprocess.STDOUT)
-          signers={d.lower() for d in re.findall(r'certificate SHA-256 digest: ([0-9a-fA-F]{64})',verified)}
+          # account could pair its own APK with a manifest rewritten to match. The certificate is
+          # read here from the APK's own signing block rather than by running apksigner, because
+          # that executable belongs to the same build account and could be replaced to answer
+          # with whatever digest it is asked for.
+          def apk_signing_certificates(data):
+              eocd=data.rfind(b'PK\x05\x06')
+              if eocd<0:
+                  raise ValueError('no ZIP end-of-central-directory')
+              cd_size,cd_offset=struct.unpack('<II',data[eocd+12:eocd+20])
+              if cd_offset<32 or cd_offset>len(data):
+                  raise ValueError('central directory offset out of range')
+              if data[cd_offset-16:cd_offset]!=b'APK Sig Block 42':
+                  raise ValueError('no APK signing block')
+              block_size=struct.unpack('<Q',data[cd_offset-24:cd_offset-16])[0]
+              start=cd_offset-block_size-8
+              if start<0 or struct.unpack('<Q',data[start:start+8])[0]!=block_size:
+                  raise ValueError('signing block size mismatch')
+              pairs=data[start+8:cd_offset-24]
+              pos=0
+              found=[]
+              while pos+12<=len(pairs):
+                  pair_len=struct.unpack('<Q',pairs[pos:pos+8])[0]
+                  pair_id=struct.unpack('<I',pairs[pos+8:pos+12])[0]
+                  value=pairs[pos+12:pos+8+pair_len]
+                  pos+=8+pair_len
+                  if pair_id not in (0x7109871A,0xF05368C0):  # v2, v3
+                      continue
+                  signers_len=struct.unpack('<I',value[0:4])[0]
+                  signer=value[4:4+signers_len]
+                  signer_len=struct.unpack('<I',signer[0:4])[0]
+                  signer_body=signer[4:4+signer_len]
+                  signed_data_len=struct.unpack('<I',signer_body[0:4])[0]
+                  signed_data=signer_body[4:4+signed_data_len]
+                  cursor=0
+                  digests_len=struct.unpack('<I',signed_data[cursor:cursor+4])[0]
+                  cursor+=4+digests_len
+                  certificates_len=struct.unpack('<I',signed_data[cursor:cursor+4])[0]
+                  cursor+=4
+                  end=cursor+certificates_len
+                  while cursor<end:
+                      cert_len=struct.unpack('<I',signed_data[cursor:cursor+4])[0]
+                      cursor+=4
+                      found.append(signed_data[cursor:cursor+cert_len])
+                      cursor+=cert_len
+                  break
+              if not found:
+                  raise ValueError('no signing certificate in the APK signing block')
+              return found
+          try:
+              signers={hashlib.sha256(cert).hexdigest() for cert in apk_signing_certificates(apk)}
+          except ValueError as failure:
+              raise SystemExit('Cannot read the signed APK: '+str(failure))
           if signers!={pinned.lower()}:
-              raise SystemExit('Signed APK certificate does not match the pinned production identity')
+              raise SystemExit('Signed APK certificate does not match the pinned production identity: '+','.join(sorted(signers)))
           target_server=pathlib.Path('/opt/dq/app/repo/server/public/apk')
           target_legacy=pathlib.Path('/opt/dq/app/repo/diploma-quest-v3/public/apk')
           flat=pathlib.Path('/opt/dq/app/repo/server/server.mjs')
