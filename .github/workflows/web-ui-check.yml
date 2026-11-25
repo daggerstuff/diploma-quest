@@ -49,6 +49,8 @@ jobs:
           node --check server/public/birthday.js
           node --check server/public/notifications.js
           node --check server/public/sw.js
+          node --check server/public/lock/app.js
+          node --check server/public/lock/sw.js
       - name: Verify Ellie onboarding and public entry structure
         if: steps.scope.outputs.run == 'true'
         run: |
@@ -107,6 +109,24 @@ jobs:
           assert '<link rel="apple-touch-icon" href="/apple-touch-icon.png">' in landing
           assert (base/'favicon.png').read_bytes()[:8] == b'\x89PNG\r\n\x1a\n'
           assert (base/'apple-touch-icon.png').read_bytes()[:8] == b'\x89PNG\r\n\x1a\n'
+          # Lock surface: a live countdown page, not the old "save a PNG once" export.
+          lock=(base/'lock'/'index.html').read_text()
+          lockjs=(base/'lock'/'app.js').read_text()
+          locksw=(base/'lock'/'sw.js').read_text()
+          lockmanifest=(base/'lock'/'manifest.webmanifest').read_text()
+          assert 'href="/lock/"' in landing
+          assert 'data-days' in lock and 'data-clock' in lock
+          assert '/lock/manifest.webmanifest' in lock
+          assert '/lock/app.js' in lock
+          assert 'download=' not in lock and 'link.download' not in lock
+          assert 'setInterval(paint, 1000)' in lockjs
+          assert '/api/countdown' in lockjs
+          assert '/api/countdown.png' in lockjs
+          assert "register('/lock/sw.js'" in lockjs
+          assert "'/api/countdown'" in locksw
+          assert '"start_url": "/lock/"' in lockmanifest
+          for icon in ('icon-192.png','icon-512.png'):
+              assert (base/'lock'/icon).read_bytes()[:8] == b'\x89PNG\r\n\x1a\n'
           print('Web UI structure verified')
           PY
 

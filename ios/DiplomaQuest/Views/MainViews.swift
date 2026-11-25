@@ -40,7 +40,15 @@ struct RootView: View {
         }
         .task { await api.refresh() }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active { Task { await api.refreshBirthday() } }
+            // Both on return to the foreground: the birthday sheet is a once-only claim, and the
+            // countdown drifts while a phone sits in a pocket, so the widget and the in-app numbers
+            // must not disagree after a resume.
+            if phase == .active {
+                Task {
+                    await api.refreshBirthday()
+                    await api.refreshCountdown()
+                }
+            }
         }
         .alert("Connection issue", isPresented: Binding(get: { api.lastError != nil }, set: { if !$0 { api.lastError = nil } })) {
             Button("OK") { api.lastError = nil }

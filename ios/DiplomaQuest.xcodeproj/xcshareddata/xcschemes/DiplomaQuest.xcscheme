@@ -5,6 +5,9 @@
       <BuildActionEntry buildForTesting="YES" buildForRunning="YES" buildForProfiling="YES" buildForArchiving="YES" buildForAnalyzing="YES">
         <BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="BDD4649BAC2256488BD39F75" BuildableName="DiplomaQuest.app" BlueprintName="DiplomaQuest" ReferencedContainer="container:DiplomaQuest.xcodeproj"/>
       </BuildActionEntry>
+      <BuildActionEntry buildForTesting="YES" buildForRunning="YES" buildForProfiling="YES" buildForArchiving="YES" buildForAnalyzing="YES">
+        <BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="2D31750D2A69574A90D5B563" BuildableName="DiplomaQuestWidget.appex" BlueprintName="DiplomaQuestWidget" ReferencedContainer="container:DiplomaQuest.xcodeproj"/>
+      </BuildActionEntry>
       <BuildActionEntry buildForTesting="YES" buildForRunning="NO" buildForProfiling="NO" buildForArchiving="NO" buildForAnalyzing="NO">
         <BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="CEECF8874DDB51C89315E1FE" BuildableName="DiplomaQuestTests.xctest" BlueprintName="DiplomaQuestTests" ReferencedContainer="container:DiplomaQuest.xcodeproj"/>
       </BuildActionEntry>
