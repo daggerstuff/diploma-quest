@@ -377,15 +377,9 @@ class CasinoJourneyTest {
                 reels.performTouchInput { swipeDown() }
                 ui.waitForIdle()
                 val down = offset()
-                val scrolled =
-                    if (down != before) {
-                        // A downward swipe drags the content down, so the page offset falls.
-                        down < before
-                    } else {
-                        reels.performTouchInput { swipeUp() }
-                        ui.waitForIdle()
-                        offset() > down
-                    }
+                // The page starts at its end, so a drag that reaches it can only pull the content
+                // back down; an upward fallback would be a no-op there.
+                val scrolled = down < before
                 assertTrue(
                     "A drag that starts on the reels has to scroll the page (reel=" +
                         reels.fetchSemanticsNode().boundsInRoot.height +
