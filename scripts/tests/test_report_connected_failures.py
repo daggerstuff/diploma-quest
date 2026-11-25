@@ -153,9 +153,12 @@ def test_keeps_the_original_cause_in_a_nested_journey_timeout(tmp_path: Path) ->
     device = _device(tmp_path)
     tree_marker = "FAILURE_POINT_TREE_MARKER"
     cause_marker = "Caused by: androidx.compose.ui.test.ComposeTimeoutException: Condition still not satisfied"
-    tail_marker = "SUPPRESSED_CLEANUP_MARKER"
+    cleanup_marker = "SUPPRESSED_CLEANUP_MARKER"
+    tail_marker = "LOGCAT_TAIL_MARKER"
     failure = (
         "java.lang.AssertionError: JOURNEY_FAILURE digs=0 rolls=1\n"
+        "\tat com.diplomaquest.nativeapp.CasinoJourneyTest.restore(CasinoJourneyTest.kt:511)\n"
+        f"\tSuppressed: java.lang.AssertionError: {cleanup_marker}\n"
         + ("f" * 1_500)
         + "\nCaused by: java.lang.AssertionError: WAIT_TIMEOUT text=\"Authoritative turn 1\"\nTREE\n"
         + ("t" * 5_800)
@@ -172,7 +175,28 @@ def test_keeps_the_original_cause_in_a_nested_journey_timeout(tmp_path: Path) ->
 
     assert tree_marker in out
     assert cause_marker in out
+    assert cleanup_marker in out
     assert tail_marker in out
+
+
+def test_names_the_suppressed_failure_an_excerpt_has_to_drop(tmp_path: Path) -> None:
+    device = _device(tmp_path)
+    dropped_marker = "DROPPED_CLEANUP_MARKER"
+    failure = (
+        "java.lang.AssertionError: JOURNEY_FAILURE digs=0 rolls=1\n"
+        + ("f" * 14_000)
+        + f"\n\tSuppressed: java.lang.AssertionError: {dropped_marker}\n"
+        + ("g" * 2_000)
+        + "\nCaused by: java.lang.AssertionError: WAIT_TIMEOUT\nTREE\n"
+        + ("t" * 8_000)
+        + "\nLOGCAT_TAIL_MARKER"
+    )
+    _report(device, "animatedJackpotCampRaidAndLiveBalances", failure)
+
+    out = _run(tmp_path)
+
+    assert dropped_marker not in out
+    assert "1 suppressed failure among them" in out
 
 
 def test_ignores_another_methods_parameterized_log_when_method_lengths_differ(tmp_path: Path) -> None:

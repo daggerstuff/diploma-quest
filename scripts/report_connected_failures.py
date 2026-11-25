@@ -28,6 +28,20 @@ def tail(text: str, limit: int) -> str:
     return f"... ({len(text) - limit} earlier characters omitted)\n{text[-limit:]}"
 
 
+def gap(text: str, start: int, end: int) -> str:
+    """The marker for ``text[start:end]``, naming any suppressed failure it drops.
+
+    A journey exception carries its cleanup failures as suppressed exceptions, so they are the one
+    kind of evidence an excerpt must never lose track of: when the budget drops them, the marker
+    says how many.
+    """
+    dropped = text[start:end].count("\n\tSuppressed: ")
+    note = f"... ({end - start} characters omitted"
+    if dropped:
+        note += f", {dropped} suppressed failure{'s' if dropped > 1 else ''} among them"
+    return note + ") ..."
+
+
 def excerpt(text: str, head: int, tail_size: int, cause_budget: int = CAUSE_BUDGET) -> str:
     text = text.strip()
     if len(text) <= head + tail_size:
@@ -41,13 +55,12 @@ def excerpt(text: str, head: int, tail_size: int, cause_budget: int = CAUSE_BUDG
             if cause_start <= head:
                 parts = [text[:cause_end]]
             else:
-                parts = [text[:head], f"... ({cause_start - head} characters omitted) ...", text[cause_start:cause_end]]
+                parts = [text[:head], gap(text, head, cause_start), text[cause_start:cause_end]]
             if tail_start > cause_end:
-                parts.append(f"... ({tail_start - cause_end} characters omitted) ...")
+                parts.append(gap(text, cause_end, tail_start))
             parts.append(text[tail_start:])
             return "\n".join(parts)
-    omitted = len(text) - head - tail_size
-    return f"{text[:head]}\n... ({omitted} characters omitted) ...\n{text[tail_start:]}"
+    return f"{text[:head]}\n{gap(text, head, tail_start)}\n{text[tail_start:]}"
 
 
 def log_target(stem: str) -> tuple[str, str | None]:
