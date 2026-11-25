@@ -260,7 +260,13 @@ class ArcadeSceneJourneyTest {
         .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Switch))
         .assert(state(value))
 
-    private fun waitText(text: String) = ui.waitUntil(15_000) { ui.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
+    private fun waitText(text: String) {
+        try {
+            ui.waitUntil(15_000) { ui.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
+        } catch (failure: Throwable) {
+            throw AssertionError("WAIT_TIMEOUT text=\"$text\"\nTREE\n${ui.treeTail()}", failure)
+        }
+    }
 
     private fun enterArcade() {
         waitText("COMMAND CENTER")
@@ -302,10 +308,8 @@ class ArcadeSceneJourneyTest {
         } while (ui.mainClock.currentTime < animationDeadline && SystemClock.elapsedRealtime() < wallDeadline)
         val animationExpired = ui.mainClock.currentTime >= animationDeadline
         val wallExpired = SystemClock.elapsedRealtime() >= wallDeadline
-        val tree = runCatching { ui.onRoot(useUnmergedTree = true).printToString() }.getOrDefault("no tree")
-        throw AssertionError(
-            "Arcade did not reach the expected visible phase (animationExpired=$animationExpired, wallExpired=$wallExpired) tree=$tree"
-        )
+        val detail = "Arcade did not reach the expected visible phase"
+        throw AssertionError("$detail (animationExpired=$animationExpired, wallExpired=$wallExpired)\nTREE\n${ui.treeTail()}")
     }
 
     private fun capture(name: String) {
