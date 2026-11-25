@@ -18,6 +18,10 @@ test('end-to-end authorization, ledger, deduplication, and evidence',async t=>{
     const set=r.headers.get('set-cookie');if(set)cookies[who]=set.split(';')[0];const j=await r.json();return {status:r.status,body:j};
   }
   let started=false;for(let i=0;i<100;i++){try{const r=await fetch(base+'/api/bootstrap');if(r.ok){started=true;break}}catch{}await sleep(35)}assert.ok(started,'server started');
+  const boot=await (await fetch(base+'/api/bootstrap')).json();
+  assert.equal(boot.release.web.versionName,'0.3.10','the web client reports its shipped version');
+  assert.equal(boot.release.web.versionCode,13);
+  assert.equal(boot.release.published.available,false,'no APK is published inside a test checkout');
   const introAsset=await fetch(base+'/intro.js');
   assert.equal(introAsset.status,200);
   assert.match(introAsset.headers.get('content-type'),/text\/javascript/);

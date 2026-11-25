@@ -145,6 +145,11 @@ try{
     assert.ok(await page.locator('.dq-player-sub').evaluate(el=>el.scrollWidth<=el.clientWidth),'Rank fits the HUD');
     const wide=await page.locator('.dq-player').evaluate(player=>({overflowX:getComputedStyle(player).overflowX,hidden:player.scrollWidth>player.clientWidth,nameClipped:player.querySelector('.dq-player-name').scrollWidth>player.querySelector('.dq-player-name').clientWidth}));
     assert.ok(!wide.nameClipped,`Hero name must not be truncated at ${viewport.width}`);
+    const chip=await page.locator('.dq-version-chip').evaluate(el=>({text:el.innerText.trim(),tag:el.tagName,rect:el.getBoundingClientRect()}));
+    assert.match(chip.text,/^v\d+\.\d+\.\d+$/,'The corner version chip reads a version at '+viewport.width);
+    assert.equal(chip.tag,'SPAN','no update is published, so the chip is not a download link');
+    assert.ok(chip.rect.right<=viewport.width&&chip.rect.bottom<=viewport.height,'The version chip stays inside the viewport at '+viewport.width);
+    assert.ok(chip.rect.bottom<=chip.rect.top+44,'The version chip stays tiny at '+viewport.width);
     assert.equal(wide.overflowX,'hidden');
     assert.ok(!wide.hidden,`Rank and name must fit the player block at ${viewport.width}`);
 

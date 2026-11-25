@@ -1630,3 +1630,11 @@ img.guide-elephant{width:84px;height:100px}
   .overlay{z-index:80}
   .toast{z-index:60;left:10px;right:10px;bottom:calc(84px + env(safe-area-inset-bottom,0px));max-width:none;font-size:9px}
 }
+
+/* ══ Version chip ════════════════════════════════════════════════════════════
+   Tiny corner marker: the shipped web version, with a green up-arrow when a
+   newer release is published (the chip then links to its APK). */
+.dq-version-chip{position:fixed;right:8px;bottom:8px;z-index:20;display:inline-flex;align-items:center;gap:4px;padding:4px 8px;font:700 9px var(--font-pixel);letter-spacing:.4px;color:var(--cream-dim);background:#241a3ecc;border:2px solid #64547a;text-decoration:none;line-height:1}
+.dq-version-chip svg{width:11px;height:11px}
+.dq-version-chip.is-new{color:#ffe9b3;border-color:var(--gold)}
+@media(max-width:700px),(max-height:520px) and (max-width:1024px){.dq-version-chip{right:6px;bottom:calc(84px + env(safe-area-inset-bottom,0px))}}

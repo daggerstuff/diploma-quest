@@ -23,6 +23,8 @@ const ICONS = {
   heart: svg(16, `<path d="M5 3h2v2h2V3h2v2h2v4h-2v2h-2v2H9v-2H7v-2H5V5z" fill="${P.rose}" transform="translate(0,1)"/>`),
   bell: svg(16, `<rect x="7" y="1" width="2" height="2" fill="${P.gold2}"/><path d="M4 6h8v1h2v6H2V7h2V6z" fill="${P.gold}"/><rect x="2" y="11" width="12" height="2" fill="${P.gold2}"/><rect x="7" y="13" width="2" height="2" fill="${P.gold}"/>`),
   sparkle: svg(16, `<path d="M8 1l2 5 5 2-5 2-2 5-2-5-5-2 5-2z" fill="${P.gold}"/>`),
+  up: svg(16, `<path d="M8 1l5 5h-3v8H6V6H3z" fill="${P.grass}"/>`),
+  check: svg(16, `<path d="M2 8l2-2 3 3 5-6 2 2-7 8z" fill="${P.slate}"/>`),
   scroll: svg(24, `<rect x="4" y="2" width="16" height="20" fill="#e8dcb8"/><rect x="4" y="2" width="16" height="3" fill="#c9b98a"/><rect x="4" y="19" width="16" height="3" fill="#c9b98a"/><rect x="7" y="7" width="10" height="2" fill="${P.brown}"/><rect x="7" y="11" width="10" height="2" fill="${P.brown}"/><rect x="7" y="15" width="6" height="2" fill="${P.brown}"/>`),
   hammer: svg(24, `<rect x="3" y="14" width="6" height="7" fill="${P.brown}"/><rect x="10" y="4" width="11" height="6" fill="${P.slate}"/><rect x="12" y="10" width="4" height="6" fill="${P.brown}"/><rect x="10" y="4" width="11" height="2" fill="#c8c4ae"/>`),
   flask: svg(24, `<path d="M9 2h6v3h-1v5l5 9a2 2 0 0 1-2 3H7a2 2 0 0 1-2-3l5-9V5H9z" fill="${P.teal}"/><rect x="9" y="2" width="6" height="2" fill="#c8f4ff"/><rect x="9" y="14" width="7" height="4" fill="${P.grass}"/>`),
