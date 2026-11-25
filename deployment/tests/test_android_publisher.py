@@ -34,6 +34,7 @@ def signed_apk(certificate: bytes) -> bytes:
     return block + central_directory + eocd
 
 
+@pytest.mark.parametrize("both_sources", [True, False])
 @pytest.mark.parametrize("staged", [True, False])
 @pytest.mark.parametrize("wrong_certificate", [True, False])
 @pytest.mark.parametrize("wrong_public_host", [True, False])
@@ -45,6 +46,7 @@ def test_public_origin_must_serve_candidate_before_latest_changes(
     automatic_selection: bool,
     wrong_certificate: bool,
     staged: bool,
+    both_sources: bool,
 ) -> None:
     sha = "a" * 40
     signing_certificate = b"\x30\x03\x02\x01\x01"
@@ -61,10 +63,12 @@ def test_public_origin_must_serve_candidate_before_latest_changes(
         "version_code": 14,
         "version_name": "0.3.11",
     }
+    artifact_apk = signed_apk(b"\x30\x03\x02\x01\x03")
+    artifact_manifest = {**manifest, "apk_sha256": hashlib.sha256(artifact_apk).hexdigest()}
     archive = io.BytesIO()
     with zipfile.ZipFile(archive, "w") as zipped:
-        zipped.writestr("diploma-quest-release.apk", apk)
-        zipped.writestr("release-manifest.json", json.dumps(manifest))
+        zipped.writestr("diploma-quest-release.apk", artifact_apk if both_sources else apk)
+        zipped.writestr("release-manifest.json", json.dumps(artifact_manifest if both_sources else manifest))
     archive_bytes = archive.getvalue()
     run = {"id": 7, "head_sha": sha, "head_branch": "master", "event": "push", "conclusion": "success"}
     recovery_run = {**run, "id": 8, "head_sha": "c" * 40, "head_branch": "ops/recovery", "event": "workflow_dispatch"}
@@ -74,7 +78,7 @@ def test_public_origin_must_serve_candidate_before_latest_changes(
         api + "/actions/workflows/signed-release.yml/runs?branch=master&status=success&per_page=1": {"workflow_runs": [run]},
         api + "/actions/workflows/android-emulator-selfhosted.yml/runs?head_sha=" + sha + "&per_page=20": {"workflow_runs": [run]},
         api + "/actions/runs/7/artifacts": {
-            "artifacts": [] if staged else [{"name": "diploma-quest-production-signed", "expired": False, "archive_download_url": "https://api.github.com/artifact"}],
+            "artifacts": [] if (staged and not both_sources) else [{"name": "diploma-quest-production-signed", "expired": False, "archive_download_url": "https://api.github.com/artifact"}],
         },
         api + "/contents/deployment/android-signing-identity.json?ref=" + sha: {
             "content": base64.b64encode(json.dumps({"certificate_sha256": pin}).encode()).decode(),
@@ -114,7 +118,7 @@ def test_public_origin_must_serve_candidate_before_latest_changes(
             return tmp_path / "release-candidates"
         return PosixPath(value)
 
-    if staged:
+    if staged or both_sources:
         candidate = tmp_path / "release-candidates" / sha / "7"
         candidate.mkdir(parents=True)
         (candidate / "diploma-quest-release.apk").write_bytes(apk)
@@ -140,7 +144,8 @@ def test_public_origin_must_serve_candidate_before_latest_changes(
         else:
             runpy.run_path(str(script_file), run_name="__main__")
 
-    assert (tmp_path / "diploma-quest-latest.apk").read_bytes() == (before if wrong_public_host or wrong_certificate else apk)
+    published = (before if wrong_public_host or wrong_certificate else apk)
+    assert (tmp_path / "diploma-quest-latest.apk").read_bytes() == published
     if wrong_public_host or wrong_certificate:
         assert not (tmp_path / "release.json").exists()
     else:
