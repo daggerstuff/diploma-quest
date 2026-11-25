@@ -22,6 +22,19 @@ atomically. This generated file is ignored by Git. The API announces only
 validated metadata whose immutable APK file exists; unpublished builds are
 not advertised. No account session or school access is needed for this check.
 
+# Lock screen countdown
+
+`lock.pixelthis.app` is a live surface, not a wallpaper download. The target date lives on the
+server (`/api/countdown`), and four clients read it: the installable `/lock/` page (ticks every
+second, survives offline through a service worker), the Android `Quest countdown` widget
+(re-renders at local midnight from an AlarmManager wake plus a WorkManager sync), the iOS
+WidgetKit widget, and an iOS Live Activity with a Dynamic Island card. Changing
+`DQ_COUNTDOWN_TARGET`/`DQ_COUNTDOWN_TITLE`/`DQ_COUNTDOWN_TIME_ZONE` and restarting the api moves
+every surface at once; no client release is involved. `/api/countdown.png` still renders the
+card server-side for the one case a still image is unavoidable — a daily Shortcuts automation
+that fetches it and re-sets the wallpaper, which is why the page hands out a URL instead of a
+file. The old `docs/lockscreen-prototype.html` export is retired and must not be redeployed.
+
 # Birthday present
 
 The relocated Android and web Easter egg awards a birthday wish voucher with

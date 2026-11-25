@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_countdown_bg"
+    android:gravity="center_horizontal"
+    android:orientation="vertical"
+    android:padding="14dp">
+
+    <TextView
+        android:id="@+id/widget_title"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:ellipsize="end"
+        android:fontFamily="@font/pixelify_sans"
+        android:gravity="center"
+        android:maxLines="1"
+        android:text="GRADUATION DAY"
+        android:textColor="#5FE0DB"
+        android:textSize="11sp" />
+
+    <TextView
+        android:id="@+id/widget_days"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:fontFamily="@font/press_start_2p"
+        android:gravity="center"
+        android:includeFontPadding="false"
+        android:maxLines="1"
+        android:text="---"
+        android:textColor="#FFD46C"
+        android:textSize="40sp" />
+
+    <TextView
+        android:id="@+id/widget_label"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:fontFamily="@font/press_start_2p"
+        android:gravity="center"
+        android:maxLines="1"
+        android:text="DAYS TO GO"
+        android:textColor="#FFF3D8"
+        android:textSize="8sp" />
+
+    <TextView
+        android:id="@+id/widget_clock"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:fontFamily="@font/press_start_2p"
+        android:gravity="center"
+        android:maxLines="1"
+        android:text="--:-- LEFT"
+        android:textColor="#E4D6BC"
+        android:textSize="9sp" />
+
+    <TextView
+        android:id="@+id/widget_date"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="2dp"
+        android:ellipsize="end"
+        android:fontFamily="@font/pixelify_sans"
+        android:gravity="center"
+        android:maxLines="1"
+        android:text="MAY 15, 2027"
+        android:textColor="#BAAFD0"
+        android:textSize="10sp" />
+</LinearLayout>

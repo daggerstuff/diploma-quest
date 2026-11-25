@@ -38,6 +38,10 @@ PUBLIC_PATHS = (
     ("/api/bootstrap", ("application/json",)),
     ("/", ("text/html",)),
     ("/apk/diploma-quest-latest.apk", ("application/vnd.android.package-archive", "application/octet-stream")),
+    # The lock surface is the same api container, so it has to answer after a reload too: the
+    # live page, its payload and the wallpaper renderer are the countdown's only real delivery.
+    ("/lock/", ("text/html",)),
+    ("/api/countdown", ("application/json",)),
 )
 ENV_FILE = "/opt/dq/secrets/deployment.env"
 STATE_DIR = "/opt/dq/state"

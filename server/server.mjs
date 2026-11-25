@@ -6,6 +6,8 @@ import {pdfVerdict} from './pdf-guard.mjs';
 import {spinRound,HR_BET_OPTIONS,HR_LINES} from './high-roller.mjs';
 import {publishedRelease} from './app-release.mjs';
 import {notificationCopy,notificationView} from './notifications.mjs';
+import {countdownPayload} from './countdown.mjs';
+import {renderCountdownWallpaper} from './countdown-art.mjs';
 import {defaultDataDir} from './data-dir.mjs';
 import fs from 'node:fs';
 import {inflateSync} from 'node:zlib';
@@ -214,6 +216,25 @@ function auth(req){const token=/\bdq_session=([^;]+)/.exec(req.headers.cookie||'
 function setCookie(res,token,clear=false){res.setHeader('Set-Cookie',`dq_session=${token}; HttpOnly; SameSite=Strict; Path=/; ${clear?'Max-Age=0':'Max-Age=604800'}${process.env.DQ_SECURE_COOKIE==='1'?'; Secure':''}`)}
 function startSession(res,user){const token=secret();run('INSERT INTO sessions VALUES(?,?,?)',hash(token),user.id,Date.now()+7*86400000);setCookie(res,token)}
 function json(res,status,data){res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; frame-ancestors 'none'"});res.end(JSON.stringify(data))}
+// A wallpaper is a snapshot, so this endpoint exists to be *re-fetched* on a schedule. The
+// buffer is keyed by the countdown minute, which keeps a midnight automation cheap.
+const countdownImages=new Map();
+function countdownImage(req,res){
+  const params=new URL(req.url,'http://localhost').searchParams;
+  const clamp=(raw,fallback,min,max)=>{const value=Math.round(Number(raw));return Number.isFinite(value)&&value>0?Math.min(max,Math.max(min,value)):fallback};
+  const width=clamp(params.get('w'),1080,360,2160);
+  const height=clamp(params.get('h'),Math.round(width*16/9),360,3840);
+  const status=countdownPayload();
+  const key=`${status.target}|${status.title}|${status.days}|${status.hours}|${status.minutes}|${width}x${height}`;
+  let png=countdownImages.get(key);
+  if(!png){
+    png=renderCountdownWallpaper(status,{width,height});
+    countdownImages.set(key,png);
+    if(countdownImages.size>8)countdownImages.delete(countdownImages.keys().next().value);
+  }
+  res.writeHead(200,{'Content-Type':'image/png','Content-Length':png.length,'Cache-Control':'public, max-age=60','X-Content-Type-Options':'nosniff','Content-Disposition':'inline; filename="diploma-quest-countdown.png"','Referrer-Policy':'no-referrer'});
+  return res.end(png);
+}
 function body(req,limit=7000000){return new Promise((resolve,reject)=>{let size=0,parts=[];req.on('data',b=>{size+=b.length;if(size>limit){reject(err(413,'Request too large'));req.destroy()}else parts.push(b)});req.on('end',()=>{try{resolve(JSON.parse(Buffer.concat(parts).toString('utf8')||'{}'))}catch{reject(err(400,'Invalid JSON'))}});req.on('error',reject)})}
 // Behind the Caddy container every request shares one socket address, so the
 // client address comes from X-Forwarded-For - but only when DQ_TRUST_PROXY=1
@@ -1337,6 +1358,9 @@ const current=auth(req);
 if(req.method!=='GET'){forbidCrossSite(req);throttleAuth(req,pathname);}
 throttleApi(req,current);
 if(req.method==='GET'&&pathname==='/api/app-release'){const release=readPublishedRelease();if(release.readError)throw err(503,'Release metadata unreadable');return json(res,200,release)}
+// Public on purpose: the lock surface has no account, and the countdown carries no player data.
+if(req.method==='GET'&&pathname==='/api/countdown')return json(res,200,countdownPayload());
+if(req.method==='GET'&&pathname==='/api/countdown.png')return countdownImage(req,res);
 if(req.method==='POST'&&pathname==='/api/setup'){if(one('SELECT 1 FROM users LIMIT 1'))throw err(409,'Already initialized');const b=await body(req);if(!validUser(b.username)||!validPass(b.password))throw err(400,'Username 3–30 characters, password at least 12 characters');const id=uid();return tx(()=>{if(one('SELECT 1 FROM users LIMIT 1'))throw err(409,'Already initialized');run('INSERT INTO users VALUES(?,?,?,?,?)',id,b.username,passhash(b.password),'master',now());startSession(res,{id});json(res,201,{ok:true})})}
 if(req.method==='POST'&&pathname==='/api/login'){const b=await body(req);const u=one('SELECT * FROM users WHERE username=?',String(b.username||''));if(!u||typeof b.password!=='string'||!passcheck(b.password,u.hash))throw err(401,'Invalid login');startSession(res,u);return json(res,200,{ok:true})}
 if(req.method==='POST'&&pathname==='/api/logout'){const token=/\bdq_session=([^;]+)/.exec(req.headers.cookie||'')?.[1];if(token){const idHash=hash(token);run('DELETE FROM sessions WHERE id_hash=?',idHash);revokeNotificationStreams(idHash)}setCookie(res,'',true);return json(res,200,{ok:true})}
@@ -1653,6 +1677,29 @@ if((req.method==='POST'||req.method==='GET')&&pathname==='/api/companion')return
 throw err(404,'Endpoint not found')}
 if(req.method==='GET'&&pathname==='/'){const wantsWeb=new URL(req.url,'http://x').searchParams.has('web')||(req.headers.cookie||'').includes('dq_web=1');if(wantsWeb){res.setHeader('Set-Cookie','dq_web=1; Path=/; Max-Age=31536000; SameSite=Lax');const file=path.join(ROOT,'public','index.html');res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','Content-Security-Policy':CSP});return fs.createReadStream(file).pipe(res)}const file=path.join(ROOT,'public','landing.html');res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','Content-Security-Policy':CSP});return fs.createReadStream(file).pipe(res)}
 if(req.method==='GET'&&/^\/manifest\.(?:webmanifest|json)$/.test(pathname)){const file=path.join(ROOT,'public',pathname.slice(1));if(!fs.existsSync(file)||!fs.statSync(file).isFile())throw err(404,'Not found');res.writeHead(200,{'Content-Type':'application/manifest+json; charset=utf-8','X-Content-Type-Options':'nosniff','Cache-Control':'no-store','Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'none'"});return fs.createReadStream(file).pipe(res)}
+// The lock surface is a live PWA served from this origin so the countdown and the wallpaper
+// PNG share one target date. /lock (no slash) redirects, otherwise the manifest scope breaks.
+if(req.method==='GET'&&pathname==='/lock'){
+  res.writeHead(308,{'Location':'/lock/','Cache-Control':'no-store'});
+  return res.end();
+}
+if(req.method==='GET'&&pathname==='/lock/'){
+  const file=path.join(ROOT,'public','lock','index.html');
+  res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','Content-Security-Policy':CSP});
+  return fs.createReadStream(file).pipe(res);
+}
+if(req.method==='GET'&&pathname==='/lock/sw.js'){
+  const file=path.join(ROOT,'public','lock','sw.js');
+  res.writeHead(200,{'Content-Type':'text/javascript; charset=utf-8','Cache-Control':'no-store','Service-Worker-Allowed':'/lock/','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','Content-Security-Policy':CSP});
+  return fs.createReadStream(file).pipe(res);
+}
+if(req.method==='GET'&&/^\/lock\/[\w.-]+\.(?:js|css|png|webmanifest)$/.test(pathname)){
+  const file=path.join(ROOT,'public',pathname.slice(1));
+  if(!fs.existsSync(file)||!fs.statSync(file).isFile())throw err(404,'Not found');
+  const mime=pathname.endsWith('.png')?'image/png':pathname.endsWith('.css')?'text/css; charset=utf-8':pathname.endsWith('.webmanifest')?'application/manifest+json; charset=utf-8':'text/javascript; charset=utf-8';
+  res.writeHead(200,{'Content-Type':mime,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','Content-Security-Policy':CSP});
+  return fs.createReadStream(file).pipe(res);
+}
 if(req.method==='GET'&&(pathname==='/app.js'||pathname==='/usci-schedule.js'||pathname==='/usci-verify.js'||pathname==='/landing.js'||pathname==='/intro.js'||pathname==='/icons.js'||pathname==='/birthday.js'||pathname==='/notifications.js'||pathname==='/sw.js'||pathname==='/style.css'||pathname==='/favicon.png'||pathname==='/apple-touch-icon.png'||pathname==='/icon-192.png'||pathname==='/icon-512.png'||pathname.startsWith('/fonts/')||pathname.startsWith('/apk/')||pathname.startsWith('/art/'))){const safe=pathname.slice(1);if(safe.startsWith('fonts/')&&!/^fonts\/[\w.-]+\.woff2$/.test(safe)||safe.startsWith('apk/')&&!/^apk\/[\w.-]+\.apk$/.test(safe)||safe.startsWith('art/')&&!/^art\/[a-z0-9-]+\.(?:svg|webp)$/.test(safe)){res.writeHead(404,{'Content-Type':'text/plain'});return res.end('not found')}const file=path.join(safe.startsWith('apk/')?APK_DIR:path.join(ROOT,'public'),safe.startsWith('apk/')?safe.slice(4):safe);if(!fs.existsSync(file)||!fs.statSync(file).isFile())throw err(404,'Not found');const mime=file.endsWith('.html')?'text/html; charset=utf-8':file.endsWith('.js')?'text/javascript; charset=utf-8':file.endsWith('.svg')?'image/svg+xml; charset=utf-8':file.endsWith('.webp')?'image/webp':file.endsWith('.png')?'image/png':file.endsWith('.woff2')?'font/woff2':file.endsWith('.apk')?'application/vnd.android.package-archive':(file.endsWith('.json')||file.endsWith('.webmanifest'))?'application/manifest+json; charset=utf-8':'text/css; charset=utf-8';res.writeHead(200,{'Content-Type':mime,'X-Content-Type-Options':'nosniff','Cache-Control':'no-store','Referrer-Policy':'no-referrer','Content-Security-Policy':CSP});return fs.createReadStream(file).pipe(res)}
 throw err(404,'Not found')})().catch(e=>{const status=e.status||(e.code==='ERR_SQLITE_ERROR'&&[2067,1555].includes(e.errcode)?409:500);if(status>=500)console.error(e);if(!res.headersSent){if(e.retryAfter)res.setHeader('Retry-After',String(e.retryAfter));json(res,status,{error:status>=500?'Internal server error':e.message})}})}
 if(process.env.DQ_TEST!=='1')http.createServer(route).listen(PORT,HOST,()=>console.log(`Diploma Quest v3 http://${HOST}:${PORT}`));

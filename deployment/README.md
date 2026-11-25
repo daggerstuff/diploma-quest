@@ -47,6 +47,33 @@ kept at `/opt/dq/state/upgrade-baselines/<version_code>.apk`, outside the
 publisher's two-version retention directory. See `SIGNING_AND_RECOVERY.md` for
 the off-host copy and the upgrade drill.
 
+## Lock surface (`lock.pixelthis.app`)
+
+`lock.pixelthis.app` is served by the same api container as the quest itself, so the countdown
+page, the wallpaper PNG and every native surface read one target date instead of a date baked
+into a downloaded image.
+
+- `Caddyfile` adds a second site block on `{$DQ_LOCK_DOMAIN:lock.pixelthis.app}` that redirects
+  the bare host to `/lock/` and proxies everything else to `api:3000`. Point the host's DNS at the
+  same VM as `DQ_DOMAIN`; Caddy issues its certificate over HTTP-01 with no extra configuration.
+- First deploy of this block, cut over the old artifact: `lock.pixelthis.app` used to be a
+  hand-deployed Cloudflare Pages page that is not in this repo. Delete that Pages project (or at
+  least its custom domain) and set the DNS record to the VM with the Cloudflare proxy **off**
+  (DNS only). A proxied record keeps serving the stale page from the edge and blocks Caddy's
+  HTTP-01 challenge, which is how the frozen "save a PNG" page stayed live in the first place.
+- `compose.yaml` passes `DQ_LOCK_DOMAIN` to Caddy and the countdown policy to the api:
+  `DQ_COUNTDOWN_TITLE`, `DQ_COUNTDOWN_TARGET` (a zone-less value is wall-clock time) and
+  `DQ_COUNTDOWN_TIME_ZONE`. Changing the target needs only an api restart, never a client release.
+- `GET /api/countdown` is the public payload every surface reads; `GET /api/countdown.png`
+  renders it server-side (`?w=`/`?h=`, 360–2160 × 360–3840) for the daily Shortcuts automation
+  documented on the page. Both are anonymous: the countdown carries no learner data.
+- A still image is a snapshot, so the PNG is only ever a *refresh source*. The moving number
+  lives in `/lock/` (PWA), the Android `QuestCountdownWidget` and the iOS Live Activity/widget.
+
+Verify after a deploy: `curl -sI https://lock.pixelthis.app/lock/` (200, `text/html`),
+`curl -s https://lock.pixelthis.app/api/countdown` (target, days, label) and
+`curl -s https://lock.pixelthis.app/api/countdown.png | head -c 8 | xxd` (PNG signature).
+
 ## Signing
 
 `android-signing-identity.json` pins the production certificate

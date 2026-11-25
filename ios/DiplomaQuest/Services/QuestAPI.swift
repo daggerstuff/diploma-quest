@@ -75,6 +75,14 @@ final class QuestAPI: ObservableObject {
     func refresh() async {
         do { state = try await request("bootstrap") }
         catch { lastError = error.localizedDescription }
+        await refreshCountdown()
+    }
+
+    // The countdown is public and server-owned; the lock screen Live Activity and the widget
+    // extension mirror it, so the app only has to keep the activity's day count in step.
+    func refreshCountdown() async {
+        guard let payload: CountdownPayload = try? await request("countdown") else { return }
+        await CountdownLiveActivity.sync(payload)
     }
 
     func refreshBirthday() async {
