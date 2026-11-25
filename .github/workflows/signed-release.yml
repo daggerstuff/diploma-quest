@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [master]
-    paths: ['android/**', '.github/workflows/signed-release.yml', 'deployment/android-signing-identity.json', '.github/workflows/android-publish.yml', '.github/workflows/android-emulator-selfhosted.yml']
+    paths: ['android/**', '.github/workflows/signed-release.yml', 'deployment/android-signing-identity.json', '.github/workflows/android-emulator-selfhosted.yml']
 permissions:
   contents: read
   actions: read

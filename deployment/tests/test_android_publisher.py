@@ -160,3 +160,24 @@ def test_public_origin_must_serve_candidate_before_latest_changes(
         assert json.loads((tmp_path / "release.json").read_text())["sha256"] == digest
 
 
+def test_a_publisher_only_push_notices_instead_of_publishing() -> None:
+    """A workflow-file push has no signed candidate, so it must say so and publish nothing."""
+    workflows = Path(__file__).resolve().parents[2] / ".github/workflows"
+    publisher = yaml.safe_load((workflows / "android-publish.yml").read_text())
+    release = yaml.safe_load((workflows / "signed-release.yml").read_text())
+
+    # The publisher follows its own file, so such a push reaches it at all ...
+    assert publisher[True]["push"]["paths"] == [".github/workflows/android-publish.yml"]
+    # ... and the signed release does not, so that push builds no candidate to publish.
+    assert ".github/workflows/android-publish.yml" not in release[True]["push"]["paths"]
+
+    job = publisher["jobs"]["publish"]
+    assert "github.event_name == 'push'" in job["if"]
+    publishing, noticing = job["steps"]
+    assert publishing["if"] == "github.event_name != 'push'"
+    assert noticing["if"] == "github.event_name == 'push'"
+    assert "::notice::" in noticing["run"]
+    # The notice step must stay after the publisher, which the other test finds by first run step.
+    assert "verify_bytes" in publishing["run"]
+
+

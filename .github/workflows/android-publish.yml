@@ -4,6 +4,9 @@ on:
     workflows: [Signed release build]
     types: [completed]
   workflow_dispatch:
+  push:
+    branches: [master]
+    paths: ['.github/workflows/android-publish.yml']
 permissions:
   contents: read
   actions: read
@@ -12,11 +15,12 @@ concurrency:
   cancel-in-progress: false
 jobs:
   publish:
-    if: (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master') || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'master' && (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch'))
+    if: (github.event_name == 'push') || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master') || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'master' && (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch'))
     runs-on: [self-hosted, linux, x64, diploma-quest-deploy]
     timeout-minutes: 10
     steps:
       - name: Validate signed artifact and atomically publish
+        if: github.event_name != 'push'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           EXPECTED_SHA: ${{ github.event.workflow_run.head_sha }}
@@ -160,3 +164,11 @@ jobs:
               pruned.append(stale.name)
           print(json.dumps({'published_commit':sha,'signed_run':run_id,'apk_sha256':digest,'certificate_sha256':pinned,'public_bytes_verified':True,'pruned':pruned}))
           PY
+      # A push that touches only this file has no signed candidate: signed-release.yml no longer
+      # watches it, so nothing was built and there is nothing to publish. Say so instead of running
+      # the publisher against an unrelated earlier release.
+      - name: Notice that a publisher-only push has no signed candidate
+        if: github.event_name == 'push'
+        shell: bash
+        run: |
+          echo "::notice::Only .github/workflows/android-publish.yml changed, so no signed APK was built and nothing was published. Dispatch Publish verified Android APK to publish the latest signed release."

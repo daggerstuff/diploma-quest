@@ -82,12 +82,23 @@ def test_accepts_a_certificate_chain() -> None:
     assert verifier.verify_bytes(apk, PRODUCTION.pin) == PRODUCTION.pin
 
 
-def test_accepts_dual_digest_signing() -> None:
+def test_accepts_a_dual_signed_apk_whose_sha512_signature_is_intact() -> None:
     from apk_fixture import RSA_SHA256, RSA_SHA512
 
-    apk = signed_apk(PRODUCTION, algorithms=(RSA_SHA256, RSA_SHA512))
+    # The SHA-256 signature is broken on purpose: a verifier that reads the first record, or the
+    # weakest algorithm, rejects this APK, so accepting it shows the SHA-512 signature was used.
+    apk = signed_apk(PRODUCTION, algorithms=(RSA_SHA256, RSA_SHA512), corrupt=RSA_SHA256)
 
     assert verifier.verify_bytes(apk, PRODUCTION.pin) == PRODUCTION.pin
+
+
+def test_rejects_a_dual_signed_apk_whose_sha512_signature_is_broken() -> None:
+    from apk_fixture import RSA_SHA256, RSA_SHA512
+
+    apk = signed_apk(PRODUCTION, algorithms=(RSA_SHA256, RSA_SHA512), corrupt=RSA_SHA512)
+
+    with pytest.raises(verifier.Bad, match="signature does not verify over signed data"):
+        verifier.verify_bytes(apk, PRODUCTION.pin)
 
 
 def test_accepts_an_eocd_behind_a_comment_carrying_the_magic() -> None:

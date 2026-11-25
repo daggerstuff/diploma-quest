@@ -76,7 +76,15 @@ def _chunked_digest(name: str, sections: list[bytes]) -> bytes:
     return top.digest()
 
 
-def _apk(identity: Signer, key: Signer, payload: bytes, pad: bytes, algorithms, certificate_chain=()) -> bytes:
+def _apk(
+    identity: Signer,
+    key: Signer,
+    payload: bytes,
+    pad: bytes,
+    algorithms,
+    certificate_chain=(),
+    corrupt=None,
+) -> bytes:
     """Assemble an APK naming `identity` as the signer while `key` produces the signature."""
     central_directory = b"PK\x01\x02" + b"\x00" * 40
     block_start = len(payload)
@@ -88,10 +96,14 @@ def _apk(identity: Signer, key: Signer, payload: bytes, pad: bytes, algorithms, 
         signed_data += _length_prefixed(certificates)
         signed_data += _length_prefixed(b"")
         signer_body = _length_prefixed(signed_data)
-        records = [
-            (algorithm, key.sign(signed_data, _DIGESTS[algorithm][1]()))
-            for algorithm in algorithms
-        ]
+        records = []
+        for algorithm in algorithms:
+            signature = key.sign(signed_data, _DIGESTS[algorithm][1]())
+            if algorithm == corrupt:
+                # Same length, one bit different: a verifier that reads this record has to reject,
+                # so the fixture can show which of several signatures the verifier chose.
+                signature = signature[:-1] + bytes([signature[-1] ^ 0x01])
+            records.append((algorithm, signature))
         signer_body += _length_prefixed(_records(records))
         signer_body += _length_prefixed(identity.public_key)
         pairs = struct.pack("<QI", 4 + len(_length_prefixed(_length_prefixed(signer_body))), V2_ID)
@@ -117,9 +129,16 @@ def _apk(identity: Signer, key: Signer, payload: bytes, pad: bytes, algorithms, 
     return payload + block + central_directory + eocd(block_start + len(block))
 
 
-def signed_apk(signer: Signer, payload: bytes = b"payload\n", pad: bytes = b"", algorithms=(RSA_SHA256,), certificate_chain=()) -> bytes:
+def signed_apk(
+    signer: Signer,
+    payload: bytes = b"payload\n",
+    pad: bytes = b"",
+    algorithms=(RSA_SHA256,),
+    certificate_chain=(),
+    corrupt=None,
+) -> bytes:
     """Return an APK carrying a real v2 signature by `signer`, framed as apksigner frames it."""
-    return _apk(signer, signer, payload, pad, tuple(algorithms), tuple(certificate_chain))
+    return _apk(signer, signer, payload, pad, tuple(algorithms), tuple(certificate_chain), corrupt)
 
 
 def forged_apk(claimed: Signer, attacker: Signer, payload: bytes = b"payload\n") -> bytes:
