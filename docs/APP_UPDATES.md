@@ -36,6 +36,18 @@ card server-side for the one case a still image is unavoidable — a daily Short
 that fetches it and re-sets the wallpaper, which is why the page hands out a URL instead of a
 file. The old `docs/lockscreen-prototype.html` export is retired and must not be redeployed.
 
+Each surface is verified where it can actually run. `npm test` covers the payload and the HTTP
+surfaces, and one of those tests reads the field names back out of `QuestCountdownWidget.kt` and
+`Models/Countdown.swift`, so renaming a key fails on Linux instead of leaving a blank widget on a
+phone. The widget itself is covered by `CountdownWidgetTest` in the instrumented suite: it inflates
+the RemoteViews at the size the provider declares, draws them, and asserts the rendered day count,
+the zero padding, that nothing is ellipsized or pushed outside the frame, and that the digits
+really painted — then leaves PNG captures that the emulator workflow uploads as
+`widget-captures`. `ios/qa/check_ios_project.py` fails if the app target stops depending on or
+embedding `DiplomaQuestWidget.appex`, because a build that never compiles the extension still
+reports success. Compiling the Swift itself happens only in Codemagic; the reference captures of
+the Android widget are in `docs/lock-widget/`.
+
 # Birthday present
 
 The relocated Android and web Easter egg awards a birthday wish voucher with

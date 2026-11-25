@@ -75,7 +75,8 @@ class QuestCountdownWidget : AppWidgetProvider() {
             scheduleNextWake(context)
         }
 
-        private fun render(context: Context): RemoteViews {
+        /** Visible to the instrumented test, which draws the widget at the size the provider declares. */
+        internal fun render(context: Context): RemoteViews {
             val snapshot = CountdownStore.snapshot(context)
             val now = Instant.now()
             val reached = !now.isBefore(snapshot.target)
