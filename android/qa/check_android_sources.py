@@ -13,6 +13,42 @@ gradle = (root / 'app/build.gradle.kts').read_text()
 widget = (java / 'QuestCountdownWidget.kt').read_text()
 widget_provider = (root / 'app/src/main/res/xml/quest_countdown_widget_info.xml').read_text()
 widget_test = root / 'app/src/androidTest/java/com/diplomaquest/nativeapp/CountdownWidgetTest.kt'
+widget_test_source = widget_test.read_text() if widget_test.is_file() else ''
+
+
+def body_of(source, opener):
+    """The brace-matched body that starts at the opening brace after `opener`."""
+    start = source.find('{', opener)
+    if start < 0:
+        return ''
+    depth = 0
+    for index in range(start, len(source)):
+        if source[index] == '{':
+            depth += 1
+        elif source[index] == '}':
+            depth -= 1
+            if depth == 0:
+                return source[start:index + 1]
+    return ''
+
+
+def test_bodies(source):
+    """Every @Test method body, including annotations that carry arguments."""
+    return [body_of(source, match.end()) for match in re.finditer(r'@Test(?:\([^)]*\))?\s+fun\s+\w+\s*\(', source)]
+
+
+def helper_body(source, name):
+    match = re.search(r'fun ' + name + r'\(', source)
+    return body_of(source, match.end()) if match else ''
+
+
+# A widget only exists on a launcher, so the instrumented suite is the only place it is ever laid
+# out. This follows the call path rather than two independent strings: an enabled @Test has to
+# reach the helper, and the helper has to reach the widget's render.
+widget_rendered = (
+    any('drawWidget(' in body for body in test_bodies(widget_test_source))
+    and 'QuestCountdownWidget.render' in helper_body(widget_test_source, 'drawWidget')
+)
 checks = {
     'No direct writes to private ViewModel toast setter': 'vm.toast =' not in ui,
     'CSV preview receives public notification method': 'vm.setNotice(' in ui and 'fun setNotice(' in vm,
@@ -39,10 +75,7 @@ checks = {
     'Countdown widget refreshes itself instead of the 30-minute minimum': 'android:updatePeriodMillis="0"' in widget_provider and 'setAndAllowWhileIdle' in widget,
     'Countdown widget is available on the lock screen': 'keyguard' in widget_provider and 'initialKeyguardLayout' in widget_provider,
     'Countdown widget reads the server-owned target': 'api/countdown' in widget and 'Instant.parse' in widget,
-    # A widget only exists on a launcher, so the instrumented suite is the only place it is ever
-    # laid out. Deleting that test would leave the widget gate green while nothing renders it, so
-    # the render call only counts next to a runnable @Test that would actually reach it.
-    'Countdown widget is rendered by the instrumented suite': widget_test.is_file() and 'QuestCountdownWidget.render' in widget_test.read_text() and re.search(r'@Test\s+fun \w+\(', widget_test.read_text()) is not None,
+    'Countdown widget is rendered by the instrumented suite': widget_rendered,
     'Study helper asks the server, never a client SDK': 'study/chat' in vm and 'study/quiz' in vm and 'study/notes' in vm and 'firebase' not in gradle.lower() and 'generativelanguage' not in (ui + vm).lower(),
 }
 for name, ok in checks.items():
