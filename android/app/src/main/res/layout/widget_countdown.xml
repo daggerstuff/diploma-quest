@@ -6,7 +6,7 @@
     android:background="@drawable/widget_countdown_bg"
     android:gravity="center_horizontal"
     android:orientation="vertical"
-    android:padding="14dp">
+    android:padding="10dp">
 
     <TextView
         android:id="@+id/widget_title"
@@ -30,7 +30,7 @@
         android:maxLines="1"
         android:text="---"
         android:textColor="#FFD46C"
-        android:textSize="40sp" />
+        android:textSize="38sp" />
 
     <TextView
         android:id="@+id/widget_label"
@@ -47,7 +47,7 @@
         android:id="@+id/widget_date"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="6dp"
+        android:layout_marginTop="4dp"
         android:ellipsize="end"
         android:fontFamily="@font/pixelify_sans"
         android:gravity="center"
