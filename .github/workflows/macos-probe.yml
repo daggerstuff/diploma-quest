@@ -1,5 +1,6 @@
 name: macos probe
 on:
+  pull_request:
   workflow_dispatch:
 jobs:
   probe:
