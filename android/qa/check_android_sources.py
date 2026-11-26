@@ -11,7 +11,7 @@ _DECL_BOUNDARY_RE = re.compile(
     r'expect|actual|const|lateinit|companion|data|sealed|enum|inner|value|annotation)\s+)*'
     r'(?:fun|val|var|class|interface|object|typealias|init|constructor)\b'
 )
-_FUN_RE = re.compile(r'\bfun\s+(?:<(?P<type_params>[^>{}]*)>\s*)?(?P<name>\w+)\s*\(')
+_FUN_KEYWORD_RE = re.compile(r'\bfun\s+')
 _IDENT_RE = re.compile(r'\b([A-Za-z_]\w*)')
 _TEST_RE = re.compile(
     r'@Test(?:\([^)]*\))?\s+(?:(?:private|internal|public|open|suspend|final|override)\s+)*fun\s+(\w+)\s*\('
@@ -97,7 +97,10 @@ class FunctionDecl:
         for arg in call.args:
             if arg.name:
                 idx = name_to_idx.get(arg.name)
-                if idx is None or idx in bound or arg.spread:
+                if idx is None or idx in bound:
+                    return None
+                if arg.spread and not self.params[idx].is_vararg:
+                    # `name = *array` can only spread into a vararg parameter.
                     return None
                 # Kotlin accepts a positional argument after a named one only when every named
                 # argument so far sat at its declared position; one that skipped parameters ends
@@ -112,8 +115,10 @@ class FunctionDecl:
                 return None
             if arg.spread:
                 # A spread argument can only feed a vararg parameter, and anything positional
-                # after it lands in that same vararg rather than the parameter after it.
-                if vararg_idx is None:
+                # after it lands in that same vararg rather than the parameter after it. Kotlin
+                # never lets a positional argument skip a parameter, defaulted or not, so the
+                # vararg is only reachable once every parameter before it is bound.
+                if vararg_idx is None or any(idx not in bound for idx in range(vararg_idx)):
                     return None
                 bound.add(vararg_idx)
                 pos_types.append(f'vararg:{self.params[vararg_idx].type_name}')
@@ -447,25 +452,58 @@ def _extract_body(clean: str, close_paren: int) -> str:
     return ''
 
 
+def _balanced_angle_end(text: str, open_angle: int) -> int:
+    """The closing `>` of a declaration's type-parameter list, nesting included."""
+    depth = 0
+    for index in range(open_angle, len(text)):
+        if text[index] == '<':
+            depth += 1
+        elif text[index] == '>':
+            depth -= 1
+            if depth == 0:
+                return index
+    return -1
+
+
+def _function_headers(clean: str):
+    """Yield (name, name end, open paren, inline type-parameter text) for each `fun` declaration.
+
+    The type-parameter list is read with balanced brackets, so a nested bound such as
+    `<T : Comparable<T>>` does not end the list at the inner `>`.
+    """
+    for match in _FUN_KEYWORD_RE.finditer(clean):
+        index = match.end()
+        inline = ''
+        if index < len(clean) and clean[index] == '<':
+            end = _balanced_angle_end(clean, index)
+            if end < 0:
+                continue
+            inline = clean[index + 1 : end]
+            index = end + 1
+        header = re.match(r'\s*(\w+)\s*\(', clean[index:])
+        if not header:
+            continue
+        name = header.group(1)
+        name_start = index + header.start(1)
+        yield name, name_start + len(name), index + header.end() - 1, inline
+
+
 def declared_functions(source: str) -> dict[str, list[FunctionDecl]]:
     """name -> every overload declared under that name, keeping signature arity and body."""
     clean = strip_comments_and_strings(source)
     test_positions = {match.end(1) for match in _TEST_RE.finditer(clean)}
     functions: dict[str, list[FunctionDecl]] = {}
-    for match in _FUN_RE.finditer(clean):
-        name = match.group('name')
-        open_paren = match.end() - 1
+    for name, name_end, open_paren, inline in _function_headers(clean):
         close_paren = _matching_delimiter(clean, open_paren, '(', ')')
         if close_paren < 0:
             continue
         params = _parse_parameters(clean[open_paren + 1 : close_paren])
         body = _extract_body(clean, close_paren)
-        inline = match.group('type_params') or ''
         where = re.search(r'\bwhere\b([^{=]*)', clean[close_paren + 1 :].split('\n', 1)[0])
         decl = FunctionDecl(
             params=params,
             body=body,
-            is_test=match.end('name') in test_positions,
+            is_test=name_end in test_positions,
             type_params=_canonical_bounds(inline, where.group(1) if where else ''),
             type_param_count=len(_split_top_level(inline)) if inline.strip() else 0,
         )
@@ -489,20 +527,22 @@ def _statement_prefix(body: str, start: int) -> str:
     return body[line_start:start]
 
 
+_TYPED_PROPERTY_RE = re.compile(r'(?:val|var)\s+\w+\s*:[^=]*$')
+
+
 def _is_accessor(body: str, start: int) -> bool:
     """True when `get`/`set` at `start` is a property accessor, not a call.
 
-    An accessor starts its own line directly after the property it belongs to; a call is part of
-    an expression. Soft keywords are legal identifiers, so only the context separates them.
+    An accessor follows a typed property declaration, on the same line (`val x: Int get() = 1`)
+    or on its own line. A local property cannot have a custom accessor, and a declaration with an
+    initializer is not waiting for one, so `val seed = 1` followed by `get(seed)` stays a call.
     """
     line_start = body.rfind('\n', 0, start) + 1
-    if body[line_start:start].strip():
-        return False
-    before = body[:line_start].rstrip()
-    if not before:
-        return False
-    previous = before.split('\n')[-1].strip()
-    return bool(re.match(r'(?:val|var)\b', previous) or re.match(r'(?:get|set)\s*\(', previous))
+    before = body[line_start:start]
+    if before.strip():
+        return bool(_TYPED_PROPERTY_RE.search(before))
+    previous = body[:line_start].rstrip().split('\n')[-1].strip()
+    return bool(_TYPED_PROPERTY_RE.match(previous) or re.match(r'(?:get|set)\s*\(', previous))
 
 
 def _stored_lambdas(body: str) -> dict[str, tuple[int, int]]:
@@ -620,9 +660,10 @@ def _call_sites(body: str) -> list[CallSite]:
         if prev_word and prev_word.group(1) in _DECL_PREFIX_KEYWORDS:
             continue
         receiver = _receiver_of(body, match.start())
+        if _in_supertype_list(_statement_prefix(body, match.start())):
+            # A supertype's name is not a call, whether it is written `Preview {}` or `Preview()`.
+            continue
         if body[opener_index] == '{':
-            if _in_supertype_list(_statement_prefix(body, match.start())):
-                continue
             if _matching_delimiter(body, opener_index, '{', '}') < 0:
                 continue
             sites.append(
@@ -639,9 +680,9 @@ def _call_sites(body: str) -> list[CallSite]:
             continue
         args: list[Arg] = []
         for raw in _split_top_level(body[opener_index + 1 : close_paren]):
-            named_match = re.match(r'^\s*(\w+)\s*=(?!=)', raw)
+            named_match = re.match(r'^\s*(\w+)\s*=(?!=)\s*(\*?)', raw)
             if named_match:
-                args.append(Arg(name=named_match.group(1)))
+                args.append(Arg(name=named_match.group(1), spread=bool(named_match.group(2))))
             else:
                 args.append(Arg(spread=raw.lstrip().startswith('*')))
         after = body[close_paren + 1 :].lstrip()
@@ -689,14 +730,28 @@ def _resolve_candidates(overloads: list[FunctionDecl], call: CallSite) -> list[i
             matched.append((idx, bound))
     if len(matched) <= 1:
         return [idx for idx, _ in matched]
+
+    def specificity(key: SignatureKey) -> tuple[str, tuple[str, ...], tuple[tuple[str, str], ...], str]:
+        type_params, pos_types, named_pairs, lambda_type, _ = key
+        # `vararg:Int` and `Int` bind the same argument type; only the arity shape differs.
+        return type_params, tuple(item.replace('vararg:', '') for item in pos_types), named_pairs, lambda_type
+
+    groups: dict[tuple, list[tuple[int, SignatureKey, int]]] = {}
+    for idx, (key, defaults) in matched:
+        groups.setdefault(specificity(key), []).append((idx, key, defaults))
+    # A fixed-arity candidate is more specific than a vararg one binding the same types.
+    survivors: list[tuple[int, SignatureKey, int]] = []
+    for group in groups.values():
+        fixed = [item for item in group if not item[1][4]]
+        survivors.extend(fixed or group)
     # Kotlin prefers the overload requiring the fewest omitted defaults, but only between
     # candidates whose bound parameters agree. The key carries the declared type parameters, so
     # two generic overloads with different bounds are never ranked against each other.
     min_defaults_by_key: dict[SignatureKey, int] = {}
-    for _, (key, defaults) in matched:
+    for _, key, defaults in survivors:
         if key not in min_defaults_by_key or defaults < min_defaults_by_key[key]:
             min_defaults_by_key[key] = defaults
-    return [idx for idx, (key, defaults) in matched if defaults == min_defaults_by_key[key]]
+    return [idx for idx, key, defaults in survivors if defaults == min_defaults_by_key[key]]
 
 
 def reaches_widget_render(

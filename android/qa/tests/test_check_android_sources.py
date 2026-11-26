@@ -401,7 +401,7 @@ def test_rejects_explicit_type_arguments_that_do_not_match_the_declaration() -> 
     source = """
     class CountdownWidgetTest {
         @Test fun previewOnly() {
-            helper<String, Int>("x", 1)
+            helper<String, Int>("x")
         }
 
         private fun <T> helper(value: T) {
@@ -665,6 +665,102 @@ def test_counts_a_helper_called_as_a_supertype_constructor_argument() -> None:
         private fun drawWidget(block: () -> Unit) {
             QuestCountdownWidget.render(context)
             block()
+        }
+    }
+    """
+    assert _rendered(source)
+
+
+# --- PR #90 third review round --------------------------------------------------------------
+
+
+def test_reads_a_declaration_with_a_nested_bound() -> None:
+    source = """
+    class CountdownWidgetTest {
+        @Test fun renders() {
+            helper<Int>(1)
+        }
+
+        private fun <T : Comparable<T>> helper(value: T) {
+            QuestCountdownWidget.render(context)
+        }
+    }
+    """
+    assert _rendered(source)
+
+
+def test_rejects_a_spread_that_skips_a_parameter() -> None:
+    source = """
+    class CountdownWidgetTest {
+        @Test fun previewOnly() {
+            helper(*values)
+        }
+
+        private fun helper(mode: Int = 0, vararg values: Int) {
+            QuestCountdownWidget.render(context)
+        }
+    }
+    """
+    # Kotlin cannot pass a positional argument past a parameter, defaulted or not.
+    assert not _rendered(source)
+
+
+def test_a_named_spread_binds_only_to_a_vararg() -> None:
+    source = """
+    class CountdownWidgetTest {
+        @Test fun renders() {
+            helper(values = *intArrayOf(1))
+        }
+
+        private fun helper(values: IntArray) {
+        }
+
+        private fun helper(vararg values: Int) {
+            QuestCountdownWidget.render(context)
+        }
+    }
+    """
+    assert _rendered(source)
+
+
+def test_does_not_treat_a_same_line_getter_as_a_call() -> None:
+    body = "val preview = object { val label: Int get() = 1 }\n"
+    assert [site.name for site in check_android_sources._call_sites(body)] == []
+
+
+def test_treats_a_call_after_a_local_val_as_a_call() -> None:
+    body = "val seed = 1\n    get(seed)\n"
+    assert [site.name for site in check_android_sources._call_sites(body)] == ["get"]
+
+
+def test_does_not_read_a_supertype_constructor_as_a_call() -> None:
+    source = """
+    class CountdownWidgetTest {
+        @Test fun previewOnly() {
+            val preview = object : Preview() {}
+        }
+
+        private fun Preview(block: () -> Unit) {
+            QuestCountdownWidget.render(context)
+            block()
+        }
+    }
+    """
+    assert not _rendered(source)
+
+
+def test_prefers_a_fixed_arity_overload_over_a_vararg_one() -> None:
+    source = """
+    class CountdownWidgetTest {
+        @Test fun renders() {
+            helper(1)
+        }
+
+        private fun helper(value: Int) {
+            QuestCountdownWidget.render(context)
+        }
+
+        private fun helper(vararg values: Int) {
         }
     }
     """
