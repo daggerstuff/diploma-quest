@@ -95,8 +95,11 @@ ARCHIVE_OK = re.compile(r"^/opt/dq/backups/dq-data-[0-9]{8}T[0-9]{6}Z\.tar\.gz$"
 # Bumped only when a deploy depends on a new helper capability. A host never installs a
 # helper below this version, so a rollback cannot leave a copy that cannot repair host
 # ownership, install the next release, or verify its public routes. Version 3 added
-# repair_permissions and the checkout ownership repair that recovery runs.
-HELPER_VERSION = 3
+# repair_permissions and the checkout ownership repair that recovery runs. Version 4
+# verifies the iOS sideload routes: rolling back to a version-3 release would otherwise
+# install its helper, and every later `ensure_serving`/`restart` on that host would go
+# back to the shorter route list without saying so.
+HELPER_VERSION = 4
 # The canonical repository is the trust anchor for helper installs: compiled in
 # here, or named by the root-owned /etc/dq-ops/trusted.json when that file exists.
 # remote.origin.url lives in the runner-writable .git/config and is never read.

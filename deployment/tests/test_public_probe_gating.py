@@ -116,6 +116,32 @@ def test_one_tree_read_answers_every_capability(monkeypatch):
     assert len(read) == 1
 
 
+def test_a_failing_sideload_route_stops_the_deploy(monkeypatch, capsys):
+    # Selecting the routes is not the gate: a release that carries them but answers one with a 404
+    # is exactly the state master shipped in, so the failure has to reach the deploy.
+    module = runpy.run_path(str(OPS))
+    shared = module["verify_public_routes"].__globals__
+    monkeypatch.setitem(shared, "public_surface", lambda sha: (
+        {"quest": "quest.pixelthis.app"},
+        tuple(module["PUBLIC_PATHS"]) + tuple(module["SIDELOAD_PATHS"])))
+    probed = []
+
+    def probe(host, path, types, redirect, deadline, pin=True):
+        probed.append(path)
+        return (False, "404 not found", {}) if path == "/altstore.json" else (True, "", {})
+
+    monkeypatch.setitem(shared, "public_probe", probe)
+
+    with pytest.raises(SystemExit) as exc:
+        module["verify_public_routes"]("a" * 40)
+
+    assert exc.value.code == 7
+    assert probed[-1] == "/altstore.json"
+    # The evidence names the path, because "public routing check failed" alone does not say which
+    # of a dozen routes answered wrongly.
+    assert "/altstore.json" in capsys.readouterr().out
+
+
 def test_a_tree_without_the_lock_surface_never_reads_the_lock_name(monkeypatch):
     module = runpy.run_path(str(OPS))
     surface = module["public_surface"]

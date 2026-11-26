@@ -247,6 +247,22 @@ def test_deploy_keeps_a_helper_from_before_the_ownership_repair(monkeypatch, tmp
     assert target.stat().st_mtime_ns == before
 
 
+def test_deploy_keeps_a_helper_from_before_the_sideload_routes(monkeypatch, tmp_path):
+    # The release that predates the sideload probes declared version 3. A rollback to it must
+    # not lower the copy, or every later `ensure_serving` on that host goes back to the shorter
+    # route list and /ios can answer 404 again without any gate noticing.
+    install, target, _ = _install_with(
+        monkeypatch,
+        tmp_path,
+        "HELPER_VERSION = 3\n# helper before the sideload routes\n",
+    )
+    before = target.stat().st_mtime_ns
+
+    assert install("a" * 40, "f" * 40) is False
+    assert target.read_text() == "# old helper\n"
+    assert target.stat().st_mtime_ns == before
+
+
 def test_deploy_aborts_when_the_helper_cannot_be_read(monkeypatch, tmp_path):
     install = _module()["install_operator_helper"]
     target = tmp_path / "dq-ops.py"
