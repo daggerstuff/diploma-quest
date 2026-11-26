@@ -68,11 +68,15 @@ One-time host setup (repeat after moving the runners to a new host):
 
 ```bash
 sudo install -d -m 0755 -o dq-android -g dq-android /var/lib/diploma-quest/release-candidates
+sudo install -d -m 0755 -o dq-android -g dq-android /var/lib/diploma-quest/ci-diagnostics
 ```
 
 The release job (user `dq-android`) writes there; the publisher (user
 `dq-runner`) only needs read access, which the 0755 mode gives it. The release
-job keeps the five newest candidates.
+job keeps the five newest candidates. The emulator and platform-acceptance jobs
+stage their instrumentation report sets under `ci-diagnostics/<run id>/` (14-day
+prune) while artifact storage is quota-capped, and the report-diagnostics reader
+inspects the newest trusted staged snapshot before falling back to artifacts.
 
 The upgrade-test baseline is pinned separately in `upgrade-baseline.json` and
 kept at `/opt/dq/state/upgrade-baselines/<version_code>.apk`, outside the

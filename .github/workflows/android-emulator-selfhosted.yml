@@ -191,18 +191,28 @@ jobs:
         run: |
           # Artifact storage is quota-capped on this account, so keep the same report set on
           # the shared host for SSH inspection. Setting the DQ_SAVE_ARTIFACTS repository
-          # variable to 'true' restores the Actions artifact upload below.
+          # variable to 'true' restores the Actions artifact upload below. The directory is
+          # provisioned by deployment/README.md; if it is absent on a fresh host this step
+          # warns and skips rather than failing a verified suite.
           dest="/var/lib/diploma-quest/ci-diagnostics/$GITHUB_RUN_ID"
+          if ! mkdir -p "$dest" 2>/dev/null; then
+            echo "::warning::CI diagnostics directory is not provisioned; skipping host staging"
+            exit 0
+          fi
+          # GitHub keeps the run id across reruns, so replace the snapshot: a passing
+          # attempt must not inherit crash logs left by the failed one.
+          rm -rf "$dest"
           mkdir -p "$dest"
           for p in \
             android/app/build/reports/androidTests \
             android/app/build/outputs/androidTest-results \
             "$RUNNER_TEMP/emulator.log" \
             "$RUNNER_TEMP/logcat.txt" \
+            "$RUNNER_TEMP/crash.txt" \
             "$RUNNER_TEMP/widget-captures"; do
             [ -e "$p" ] && cp -a "$p" "$dest/" || true
           done
-          find /var/lib/diploma-quest/ci-diagnostics -mindepth 1 -maxdepth 1 -type d -mtime +14 -exec rm -rf {} +
+          find /var/lib/diploma-quest/ci-diagnostics -mindepth 1 -maxdepth 1 -type d -mtime +14 -exec rm -rf {} + 2>/dev/null || true
           echo "Diagnostics staged at $dest"
 
       - name: Upload instrumentation reports
