@@ -60,7 +60,8 @@ def test_countdown_routes_follow_the_served_commit(monkeypatch):
     # The capability is a fact about the served tree, read once for the host list and the route
     # list together - `cat-file -e` answered the same status for a missing path and an unreadable
     # repository, so a broken checkout silently dropped routes instead of stopping the deploy.
-    assert read[0] == ["ls-tree", "-r", "--name-only", "a" * 40, "--", "server/countdown.mjs"]
+    assert read[0] == ["ls-tree", "-r", "--name-only", "a" * 40]
+    assert len(read) == 2
     assert not [entry for entry in legacy if entry[0] == "lock"]
     assert hosts == {"quest": "quest.pixelthis.app", "lock": "lock.pixelthis.app"}
     assert older_hosts == {"quest": "quest.pixelthis.app"}
@@ -69,6 +70,76 @@ def test_countdown_routes_follow_the_served_commit(monkeypatch):
     assert {"quest", "lock"} == {entry[0] for entry in capable}
     # A route whose host was never resolved would be probed against a name the gate cannot pin.
     assert {entry[0] for entry in capable} == set(hosts)
+
+
+def test_sideload_routes_follow_the_served_commit(monkeypatch):
+    surface = runpy.run_path(str(OPS))["public_surface"]
+    served = {"listing": "server/ios-release.mjs\nserver/public/ios.html\n"}
+    read = []
+    monkeypatch.setitem(surface.__globals__, "trusted_git",
+                        lambda args, timeout=180: read.append(args) or (0, served["listing"], ""))
+
+    hosts, routes = surface("a" * 40)
+
+    # This is how master stayed ahead of production unnoticed: the guide, the AltStore source and
+    # the release manifest all answered 404 on the deployed host while every probe above passed,
+    # so they are gated the same way the countdown routes are.
+    assert ("quest", "/ios", ("text/html",), None) in routes
+    assert ("quest", "/altstore.json", ("application/json",), None) in routes
+    assert ("quest", "/api/ios-release", ("application/json",), None) in routes
+    # They answer on the quest host the baseline probes already pin, so no second vhost appears.
+    assert hosts == {"quest": "quest.pixelthis.app"}
+    assert len(read) == 1
+
+    served["listing"] = "server/public/landing.html\n"
+    older_hosts, legacy = surface("a" * 40)
+
+    # A rollback to a release that predates the feature must still move its stamp.
+    assert older_hosts == {"quest": "quest.pixelthis.app"}
+    assert set(legacy) == set(surface.__globals__["PUBLIC_PATHS"])
+
+
+def test_one_tree_read_answers_every_capability(monkeypatch):
+    surface = runpy.run_path(str(OPS))["public_surface"]
+    listing = "server/countdown.mjs\nserver/ios-release.mjs\n"
+    read = []
+    monkeypatch.setitem(surface.__globals__, "trusted_git",
+                        lambda args, timeout=180: read.append(args) or (0, listing, ""))
+
+    hosts, routes = surface("a" * 40)
+
+    assert hosts == {"quest": "quest.pixelthis.app", "lock": "lock.pixelthis.app"}
+    assert {"/ios", "/altstore.json", "/api/ios-release", "/lock/",
+            "/api/countdown.png"} <= {entry[1] for entry in routes}
+    # One listing, not one per capability: a rollback between two reads could hand the route list
+    # a lock path whose hostname the gate never resolved.
+    assert len(read) == 1
+
+
+def test_a_failing_sideload_route_stops_the_deploy(monkeypatch, capsys):
+    # Selecting the routes is not the gate: a release that carries them but answers one with a 404
+    # is exactly the state master shipped in, so the failure has to reach the deploy.
+    module = runpy.run_path(str(OPS))
+    shared = module["verify_public_routes"].__globals__
+    monkeypatch.setitem(shared, "public_surface", lambda sha: (
+        {"quest": "quest.pixelthis.app"},
+        tuple(module["PUBLIC_PATHS"]) + tuple(module["SIDELOAD_PATHS"])))
+    probed = []
+
+    def probe(host, path, types, redirect, deadline, pin=True):
+        probed.append(path)
+        return (False, "404 not found", {}) if path == "/altstore.json" else (True, "", {})
+
+    monkeypatch.setitem(shared, "public_probe", probe)
+
+    with pytest.raises(SystemExit) as exc:
+        module["verify_public_routes"]("a" * 40)
+
+    assert exc.value.code == 7
+    assert probed[-1] == "/altstore.json"
+    # The evidence names the path, because "public routing check failed" alone does not say which
+    # of a dozen routes answered wrongly.
+    assert "/altstore.json" in capsys.readouterr().out
 
 
 def test_a_tree_without_the_lock_surface_never_reads_the_lock_name(monkeypatch):

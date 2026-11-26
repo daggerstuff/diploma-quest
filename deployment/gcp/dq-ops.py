@@ -67,6 +67,17 @@ LOCK_PATHS = (
     ("lock", "/api/countdown", ("application/json",), None),
     ("lock", "/api/countdown.png", ("image/png",), None),
 )
+# The iOS sideload surface answers on the quest host, so a deploy that drops the guide, the
+# AltStore source or the release manifest still passes every route above. Like the lock paths
+# these follow the snapshot being served, so a rollback to a release that predates the feature
+# still moves its stamp. `/ipa/diploma-quest-latest.ipa` is deliberately not probed: it answers
+# 302 only once a build is published and 404 until then, which no route gate can expect.
+SIDELOAD_CAPABILITY_PATH = "server/ios-release.mjs"
+SIDELOAD_PATHS = (
+    ("quest", "/ios", ("text/html",), None),
+    ("quest", "/altstore.json", ("application/json",), None),
+    ("quest", "/api/ios-release", ("application/json",), None),
+)
 ENV_FILE = "/opt/dq/secrets/deployment.env"
 STATE_DIR = "/opt/dq/state"
 BACKUP_DIR = "/opt/dq/backups"
@@ -84,8 +95,11 @@ ARCHIVE_OK = re.compile(r"^/opt/dq/backups/dq-data-[0-9]{8}T[0-9]{6}Z\.tar\.gz$"
 # Bumped only when a deploy depends on a new helper capability. A host never installs a
 # helper below this version, so a rollback cannot leave a copy that cannot repair host
 # ownership, install the next release, or verify its public routes. Version 3 added
-# repair_permissions and the checkout ownership repair that recovery runs.
-HELPER_VERSION = 3
+# repair_permissions and the checkout ownership repair that recovery runs. Version 4
+# verifies the iOS sideload routes: rolling back to a version-3 release would otherwise
+# install its helper, and every later `ensure_serving`/`restart` on that host would go
+# back to the shorter route list without saying so.
+HELPER_VERSION = 4
 # The canonical repository is the trust anchor for helper installs: compiled in
 # here, or named by the root-owned /etc/dq-ops/trusted.json when that file exists.
 # remote.origin.url lives in the runner-writable .git/config and is never read.
@@ -843,13 +857,15 @@ def volume_state():
     return mountpoint, (owner.strip() if rc == 0 else None)
 
 
-def countdown_routes_available(sha):
-    """Whether the verified target commit carries the lock surface.
+def served_tree(sha):
+    """Every path the verified target commit carries, read once for all capability gates.
 
-    The capability is read from the commit that will actually run, never from this
+    Capabilities are read from the commit that will actually run, never from this
     helper's version and never from an HTTP 404: a release that serves the routes but
-    answers one of them wrongly must still fail its gate, and a release that predates
-    the feature must not fail on routes it never had.
+    answers one of them wrongly must still fail its gate, and a release that predates a
+    feature must not fail on routes it never had. One listing answers every capability,
+    so a rollback cannot land between two reads and leave a route probed against a host
+    the gate never resolved.
 
     The tree is listed rather than asked about with `cat-file -e`, which answers the same
     non-zero status for a path the commit does not carry and for a repository it cannot
@@ -857,12 +873,11 @@ def countdown_routes_available(sha):
     predates the countdown": the lock routes left the gate and a deploy whose public
     surface was never probed reported success.
     """
-    rc, stdout, stderr = trusted_git(["ls-tree", "-r", "--name-only", sha, "--",
-                                      LOCK_CAPABILITY_PATH], timeout=60)
+    rc, stdout, stderr = trusted_git(["ls-tree", "-r", "--name-only", sha], timeout=60)
     if rc != 0:
         die(7, "cannot read the target commit's tree", sha=sha,
             stderr=(stderr or stdout or "")[-300:])
-    return LOCK_CAPABILITY_PATH in (stdout or "").splitlines()
+    return set((stdout or "").splitlines())
 
 
 def env_text(raw):
@@ -921,7 +936,7 @@ def lock_host():
 def public_surface(sha):
     """The hosts and routes this deploy is probed on, from one capability read.
 
-    Both lists follow the same fact - whether the served commit carries the lock surface -
+    Every list follows the same listing - which capabilities the served commit carries -
     so it is read once. Read twice, a rollback between the two reads could hand the route
     list a lock path whose hostname was never resolved, and the probe would pin
     `--resolve` at a name this gate never validated.
@@ -932,9 +947,14 @@ def public_surface(sha):
     """
     hosts = {"quest": PUBLIC_HOSTS["quest"]}
     paths = PUBLIC_PATHS
-    if sha and countdown_routes_available(sha):
+    if not sha:
+        return hosts, paths
+    served = served_tree(sha)
+    if SIDELOAD_CAPABILITY_PATH in served:
+        paths = paths + SIDELOAD_PATHS
+    if LOCK_CAPABILITY_PATH in served:
         hosts["lock"] = lock_host()
-        paths = PUBLIC_PATHS + LOCK_PATHS
+        paths = paths + LOCK_PATHS
     return hosts, paths
 
 
