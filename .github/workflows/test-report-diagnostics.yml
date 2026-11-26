@@ -38,7 +38,7 @@ jobs:
               if name.endswith('.xml') and 'TEST' in pathlib.PurePosixPath(name).name:
                   try:
                       root=ET.fromstring(data)
-                  except ET.ParseError:
+                  except (ET.ParseError, LookupError):
                       print('UNPARSEABLE',name)
                       return found
                   print('REPORT',root.attrib)
@@ -107,8 +107,11 @@ jobs:
           print('ARTIFACT',artifact,'RUN',metadata['workflow_run']['id'])
           data=subprocess.check_output(['gh','api',base+'/zip'])
           with zipfile.ZipFile(io.BytesIO(data)) as archive:
+              found=False
               for entry in archive.infolist():
                   if entry.file_size>15_000_000:
                       continue
-                  scan(entry.filename,archive.read(entry))
+                  found=scan(entry.filename,archive.read(entry)) or found
+              if not found:
+                  raise SystemExit('Artifact contained no parseable test reports or journey logs')
           PY
