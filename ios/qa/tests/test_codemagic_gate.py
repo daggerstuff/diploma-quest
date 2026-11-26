@@ -1,6 +1,9 @@
 import base64
+import email.message
 import importlib.util
+import io
 import subprocess
+import urllib.error
 from pathlib import Path
 
 import pytest
@@ -310,6 +313,38 @@ def test_an_authorization_error_is_not_retried(monkeypatch):
         gate.wait_for("token", "build", SHA, timeout=600, interval=5, clock=lambda: 0.0, sleep=lambda _: None)
 
 
+def test_call_keeps_the_http_status_so_a_404_can_be_retried(monkeypatch):
+    gate = _gate()
+
+    def urlopen(request, timeout=60):
+        raise urllib.error.HTTPError(
+            request.full_url, 404, "Not Found", email.message.Message(), io.BytesIO(b'{"error":"NOT_FOUND"}')
+        )
+
+    # The retry only works because call() preserves the status; a test that injects a classified
+    # error would keep passing if that wiring disappeared.
+    monkeypatch.setattr(gate.urllib.request, "urlopen", urlopen)
+    with pytest.raises(gate.GateError) as raised:
+        gate.call("GET", "/builds/x", "token")
+    assert raised.value.status == 404
+    assert "404" in str(raised.value)
+
+
+def test_the_retry_sleep_is_clamped_to_the_deadline(monkeypatch):
+    gate = _gate()
+    monkeypatch.setattr(
+        gate, "build_of", lambda *args: (_ for _ in ()).throw(gate.GateError("GET answered 503", 503))
+    )
+    ticks = iter([0.0, 590.0, 590.0, 600.0])
+    slept = []
+    state, _, _ = gate.wait_for(
+        "token", "build", SHA, timeout=600, interval=20, clock=lambda: next(ticks), sleep=slept.append
+    )
+    assert state == "fail"
+    # 590s in with a 600s deadline, the poll waits the remaining 10s, not the whole interval.
+    assert slept == [10.0]
+
+
 def test_a_build_that_stays_unreadable_fails_at_the_deadline(monkeypatch):
     gate = _gate()
     monkeypatch.setattr(
@@ -326,7 +361,7 @@ def test_a_build_that_stays_unreadable_fails_at_the_deadline(monkeypatch):
 def test_a_build_still_running_at_the_deadline_fails(monkeypatch):
     gate = _gate()
     monkeypatch.setattr(gate, "build_of", lambda token, build_id: {"status": "building"})
-    ticks = iter([0.0, 10.0, 700.0])
+    ticks = iter([0.0, 10.0, 10.0, 700.0])
     state, reason, _ = gate.wait_for(
         "token", "build", SHA, timeout=600, interval=5, clock=lambda: next(ticks), sleep=lambda _: None
     )

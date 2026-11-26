@@ -239,18 +239,20 @@ def wait_for(
             # first GET answered 404 milliseconds later, so the gate failed on a build that
             # existed and then ran green. Unregistered is pending, not a verdict.
             print("build %s: %s" % (build_id, error), flush=True)
-            if clock() >= deadline:
-                return "fail", "the build could not be read within %d seconds" % timeout, {}
-            sleep(interval)
-            continue
-        state, reason = verdict(build, expected_sha, contains)
-        print("build %s: %s" % (build_id, reason), flush=True)
-        if state != "pending":
-            return state, reason, build
+            build = None
+        if build is not None:
+            state, reason = verdict(build, expected_sha, contains)
+            print("build %s: %s" % (build_id, reason), flush=True)
+            if state != "pending":
+                return state, reason, build
         if clock() >= deadline:
-            # A build still running at the deadline is not a pass; it is an unanswered gate.
+            # A build still running, or still unreadable, at the deadline is not a pass; it is an
+            # unanswered gate. The sleep is clamped to the deadline so one last poll cannot land
+            # an interval past it and turn a timeout into a verdict.
+            if build is None:
+                return "fail", "the build could not be read within %d seconds" % timeout, {}
             return "fail", "the build did not finish within %d seconds" % timeout, build
-        sleep(interval)
+        sleep(min(interval, max(0.0, deadline - clock())))
 
 
 def main(argv=None, environ=None):
