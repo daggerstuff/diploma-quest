@@ -1,4 +1,5 @@
 import importlib.util
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -48,6 +49,75 @@ def test_a_green_build_of_another_commit_fails_the_gate():
     assert state == "fail"
     # The message has to name both commits, or the reader cannot tell which build was green.
     assert other[:12] in reason and SHA[:12] in reason
+
+
+def test_the_api_commit_object_is_read_as_its_hash():
+    gate = _gate()
+    # GET /builds/{id} answers `commit` as an object, not a SHA string; reading its repr failed
+    # every finished build with "the build compiled {'authorAvat, ...".
+    build = {"status": "finished", "commit": {"hash": SHA, "commitMessage": "m", "authorName": "n"}}
+    assert gate.verdict(build, SHA)[0] == "pass"
+    other = "d" * 40
+    state, reason = gate.verdict({"status": "finished", "commit": {"hash": other}}, SHA)
+    assert state == "fail"
+    assert other[:12] in reason and SHA[:12] in reason
+    assert "{" not in reason
+
+
+def test_a_later_commit_counts_only_when_the_caller_vouches_for_it():
+    gate = _gate()
+    built = "b" * 40
+    assert gate.verdict({"status": "finished", "commit": {"hash": built}}, SHA)[0] == "fail"
+    state, reason = gate.verdict(
+        {"status": "finished", "commit": {"hash": built}}, SHA, contains=lambda expected, commit: True
+    )
+    assert state == "pass"
+    assert built[:12] in reason and SHA[:12] in reason
+    # A failed build stays failed, whichever commit it compiled.
+    assert gate.verdict(
+        {"status": "failed", "commit": {"hash": built}}, SHA, contains=lambda expected, commit: True
+    )[0] == "fail"
+
+
+def _commit(repo, message):
+    subprocess.run(["git", "-C", str(repo), "add", "-A"], check=True)
+    subprocess.run(
+        ["git", "-C", str(repo), "-c", "user.email=gate@example.com", "-c", "user.name=Gate",
+         "commit", "-q", "-m", message],
+        check=True,
+    )
+    return subprocess.run(
+        ["git", "-C", str(repo), "rev-parse", "HEAD"], check=True, capture_output=True, text=True
+    ).stdout.strip()
+
+
+def test_ancestry_is_decided_by_git_and_unknown_commits_are_not_ancestors(tmp_path):
+    gate = _gate()
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    subprocess.run(["git", "init", "-q", str(repo)], check=True)
+    first_file = repo / "a.txt"
+    first_file.write_text("first\n")
+    first = _commit(repo, "first")
+    first_file.write_text("second\n")
+    second = _commit(repo, "second")
+    assert gate.is_ancestor(repo, first, second) is True
+    assert gate.is_ancestor(repo, second, first) is False
+    # An unfetched commit must not vouch for a build, or a shallow clone would green the gate.
+    assert gate.is_ancestor(repo, "f" * 40, second) is False
+
+
+def test_only_a_push_may_be_proven_by_a_later_commit(monkeypatch):
+    gate = _gate()
+    head, later = "b" * 40, "d" * 40
+    monkeypatch.setattr(gate, "start_build", lambda *args: "build-6")
+    monkeypatch.setattr(gate, "build_of", lambda *args: {"status": "finished", "commit": {"hash": later}})
+    monkeypatch.setattr(gate, "is_ancestor", lambda *args: True)
+    base = {"CODEMAGIC_API_TOKEN": "token", "GATE_SHA": head}
+    # A pull request's head moving on does not prove the commit under test; the new head has its
+    # own run, so this one fails instead of vouching for code it never compiled.
+    assert gate.main([], environ={**base, "GITHUB_EVENT_NAME": "pull_request"}) == 1
+    assert gate.main([], environ={**base, "GITHUB_EVENT_NAME": "push"}) == 0
 
 
 def test_a_build_without_a_reported_commit_is_accepted():
