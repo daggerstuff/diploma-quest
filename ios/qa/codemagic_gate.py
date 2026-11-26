@@ -30,6 +30,9 @@ DEFAULT_APP = "6afa873f1839e00ddbaeba8b"
 DEFAULT_WORKFLOW = "ios-simulator"
 DONE = {"finished"}
 FAILED = {"failed", "canceled", "cancelled", "timeout", "skipped", "stopped"}
+# A build id returned by POST /builds is not readable for a moment, and a busy API is not a
+# verdict; both are retried until the deadline. Everything else, a bad token above all, is final.
+RETRYABLE = {404, 429, 500, 502, 503, 504}
 
 SETUP = """\
 ::error::CODEMAGIC_API_TOKEN is not set, so the iOS build cannot be started and this gate refuses to report success.
@@ -39,7 +42,11 @@ The token only needs to start and read builds of the app above; see docs/APP_UPD
 
 
 class GateError(RuntimeError):
-    """A request the gate cannot turn into a verdict."""
+    """A request the gate cannot turn into a verdict, with the HTTP status when there was one."""
+
+    def __init__(self, message, status=None):
+        super().__init__(message)
+        self.status = status
 
 
 def call(method, path, token, payload=None, timeout=60):
@@ -53,7 +60,7 @@ def call(method, path, token, payload=None, timeout=60):
             answer = response.read()
     except urllib.error.HTTPError as error:
         detail = error.read()[:400].decode("utf-8", "replace")
-        raise GateError("%s %s answered %s: %s" % (method, path, error.code, detail))
+        raise GateError("%s %s answered %s: %s" % (method, path, error.code, detail), error.code)
     except urllib.error.URLError as error:
         raise GateError("%s %s could not be reached: %s" % (method, path, error.reason))
     try:
@@ -223,15 +230,29 @@ def wait_for(
     """Poll until the build reaches a verdict or the deadline passes."""
     deadline = clock() + timeout
     while True:
-        build = build_of(token, build_id)
-        state, reason = verdict(build, expected_sha, contains)
-        print("build %s: %s" % (build_id, reason), flush=True)
-        if state != "pending":
-            return state, reason, build
+        try:
+            build = build_of(token, build_id)
+        except GateError as error:
+            if error.status not in RETRYABLE:
+                raise
+            # The 2026-11-26 master run died here: POST /builds answered with an id and the
+            # first GET answered 404 milliseconds later, so the gate failed on a build that
+            # existed and then ran green. Unregistered is pending, not a verdict.
+            print("build %s: %s" % (build_id, error), flush=True)
+            build = None
+        if build is not None:
+            state, reason = verdict(build, expected_sha, contains)
+            print("build %s: %s" % (build_id, reason), flush=True)
+            if state != "pending":
+                return state, reason, build
         if clock() >= deadline:
-            # A build still running at the deadline is not a pass; it is an unanswered gate.
+            # A build still running, or still unreadable, at the deadline is not a pass; it is an
+            # unanswered gate. The sleep is clamped to the deadline so one last poll cannot land
+            # an interval past it and turn a timeout into a verdict.
+            if build is None:
+                return "fail", "the build could not be read within %d seconds" % timeout, {}
             return "fail", "the build did not finish within %d seconds" % timeout, build
-        sleep(interval)
+        sleep(min(interval, max(0.0, deadline - clock())))
 
 
 def main(argv=None, environ=None):
