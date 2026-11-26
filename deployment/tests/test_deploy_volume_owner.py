@@ -7,6 +7,10 @@ import sys
 from pathlib import Path
 
 import pytest
+import yaml
+
+
+REPO = Path(__file__).resolve().parents[2]
 
 
 def _module():
@@ -152,6 +156,87 @@ def test_deploy_aborts_when_repo_ownership_cannot_be_repaired(monkeypatch, tmp_p
         restore()
 
     assert failure.value.code == 7
+
+
+def _artifact_dirs_with(monkeypatch, tmp_path):
+    module = _module()
+    prepare = module["ensure_artifact_host_dirs"]
+    repo = tmp_path / "repo"
+    (repo / ".git").mkdir(parents=True)
+    calls = []
+
+    def host_run(command, cwd=None, timeout=180, extra_env=None):
+        calls.append(command)
+        return 0, "", ""
+
+    monkeypatch.setitem(prepare.__globals__, "run", host_run)
+    monkeypatch.setitem(prepare.__globals__, "APP_DIR", str(repo))
+    return prepare, repo, calls
+
+
+def test_deploy_prepares_every_publisher_directory(monkeypatch, tmp_path):
+    prepare, repo, calls = _artifact_dirs_with(monkeypatch, tmp_path)
+
+    prepare()
+
+    # Both are bind-mounted into a read-only container root, so a missing one stops `compose up`
+    # outright; and Docker would create it root-owned, which locks the publisher out of the
+    # directory it must write.
+    for rel in ("server/public/apk", "server/public/ipa"):
+        assert (repo / rel).is_dir(), rel
+        assert ["/bin/chown", "dq-runner:dq-runner", str(repo / rel)] in calls
+
+
+def test_deploy_refuses_a_symlinked_publisher_directory(monkeypatch, tmp_path):
+    prepare, repo, calls = _artifact_dirs_with(monkeypatch, tmp_path)
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    public = repo / "server" / "public"
+    public.mkdir(parents=True)
+    link = public / "ipa"
+    link.symlink_to(elsewhere)
+
+    prepare()
+
+    # A root chown through a symlink would hand dq-runner whatever it points at, and naming the
+    # link itself is the same mistake - chown follows it. Both spellings are refused here, because
+    # asserting on the target alone accepted a helper that chowned `repo/server/public/ipa`.
+    chowned = [call[-1] for call in calls if call[0] == "/bin/chown"]
+    assert str(public / "apk") in chowned
+    assert str(link) not in chowned
+    assert str(elsewhere) not in chowned
+    assert link.is_symlink()
+    assert list(elsewhere.iterdir()) == []
+
+
+def test_every_api_bind_mount_is_carried_by_the_commit():
+    # The API runs with a read-only root, so runc cannot create a bind mountpoint under /app: a
+    # source the commit does not carry stopped `compose up` with EROFS on /app/public/ipa and
+    # rolled the whole release back. Only committed entries reach the serve snapshot, so this
+    # reads the commit - an untracked directory in the working tree would satisfy a tree check
+    # while the deployed archive is still missing the mountpoint.
+    compose = yaml.safe_load((REPO / "deployment" / "compose.yaml").read_text())
+    prefix = "/opt/dq/app/repo/"
+    mounts = [mount for mount in compose["services"]["api"]["volumes"]
+              if isinstance(mount, str) and mount.startswith(prefix)]
+    assert mounts
+
+    committed = subprocess.run(
+        ["git", "-C", str(REPO), "ls-tree", "-r", "--name-only", "HEAD"],
+        capture_output=True, text=True, check=True).stdout.split()
+    for mount in mounts:
+        source, target = mount.split(":")[:2]
+        # `/app` is a read-only bind of `server/` in the same service, so a mountpoint under /app
+        # corresponds to `server/<path>` in the tree. The target is what runc has to create: a
+        # target naming a directory the commit does not carry fails the deploy whatever the source
+        # holds, so the check derives the tree path from the target and confirms the pair matches.
+        # The target has to sit under /app for that derivation to mean anything - `/srv/public/ipa`
+        # would otherwise resolve to the same tree path and pass without being the mount at all.
+        assert target.startswith("/app/"), "compose bind target is outside the served tree: " + mount
+        rel = "server/" + target[len("/app/"):]
+        assert source == prefix + rel, "compose bind target does not match its source: " + mount
+        assert [path for path in committed if path.startswith(rel + "/")], (
+            "compose bind target carries no committed entry: " + target)
 
 
 def _install_with(monkeypatch, tmp_path, content):

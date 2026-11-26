@@ -26,6 +26,12 @@ from pathlib import Path
 from typing import NoReturn
 
 APP_DIR = "/opt/dq/app/repo"
+# Untracked artifact directories the publishers write into and Compose bind-mounts into the API.
+# The API runs with a read-only root, so runc cannot create a mountpoint under /app: the tree has
+# to carry the directory itself, and this list keeps it present and runner-writable before Compose
+# starts. A directory missing here does not degrade the deploy, it stops it: `compose up` failed
+# with EROFS on `/app/public/ipa` and the whole release rolled back.
+ARTIFACT_DIRS = ("server/public/apk", "server/public/ipa")
 GIT_SSH = ("ssh -i /opt/dq/secrets/dq-deploy.key -o IdentitiesOnly=yes "
            "-o UserKnownHostsFile=/opt/dq/secrets/deploy_known_hosts "
            "-o StrictHostKeyChecking=yes -o BatchMode=yes")
@@ -236,23 +242,26 @@ def _snapshot_ready(root):
             and os.path.isfile(compose_yaml) and not os.path.islink(compose_yaml))
 
 
-def ensure_apk_host_dir():
-    """Keep the publisher's artifact directory present and runner-writable.
+def ensure_artifact_host_dirs():
+    """Keep the publishers' artifact directories present and runner-writable.
 
-    Compose bind-mounts it into the API at /app/public/apk, and Docker creates
-    a missing mountpoint root-owned, which would lock the dq-runner publisher
-    out of the directory it must write. Nothing is created before the checkout
-    itself exists, so an early status call cannot leave a stub repo behind.
+    Compose bind-mounts each of them into the API at /app/public/<name>, and Docker
+    creates a missing mountpoint root-owned, which would lock the dq-runner publisher
+    out of the directory it must write. A missing directory also stops the container
+    outright: the API root is read-only, so runc cannot make the mountpoint under /app
+    and `compose up` fails with EROFS. Nothing is created before the checkout itself
+    exists, so an early status call cannot leave a stub repo behind.
     """
     if not os.path.isdir(os.path.join(APP_DIR, ".git")):
         return
-    host_dir = _confined_apk_dir(APP_DIR, "server/public/apk")
-    if host_dir is None:
-        return
-    run(["/bin/chown", "dq-runner:dq-runner", host_dir], timeout=30)
+    for rel in ARTIFACT_DIRS:
+        host_dir = _confined_dir(APP_DIR, rel)
+        if host_dir is None:
+            continue
+        run(["/bin/chown", "dq-runner:dq-runner", host_dir], timeout=30)
 
 
-def _confined_apk_dir(root, rel):
+def _confined_dir(root, rel):
     """Create rel under root component by component, refusing symlinks.
 
     The deploy runner controls the checkout, so a symlinked component here
@@ -282,7 +291,7 @@ def compose(*args, timeout=180):
     root = compose_root()
     if root != APP_DIR:
         sync_serve_apk(root)
-    ensure_apk_host_dir()
+    ensure_artifact_host_dirs()
     return run(["/usr/bin/docker", "compose",
                 "--env-file", ENV_FILE,
                 "-f", os.path.join(root, "deployment", "compose.yaml"), *args],
