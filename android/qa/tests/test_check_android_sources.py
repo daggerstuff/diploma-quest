@@ -1499,3 +1499,52 @@ def test_a_rendering_chain_still_counts_through_three_helpers() -> None:
     }
     """
     assert _rendered(source)
+
+
+# --- PR #90 twelfth review round -----------------------------------------------------------
+
+
+def test_a_recursive_helper_that_invokes_in_its_base_case_still_counts() -> None:
+    source = """
+    class CountdownWidgetTest {
+        @Test fun renders() {
+            walk(2) { drawWidget(context) }
+        }
+
+        private fun walk(depth: Int, block: () -> Unit) {
+            if (depth == 0) {
+                block()
+            } else {
+                walk(depth - 1) { block() }
+            }
+        }
+
+        private fun drawWidget(context: Context) {
+            QuestCountdownWidget.render(context)
+        }
+    }
+    """
+    assert _rendered(source)
+
+
+def test_a_recursive_helper_that_never_invokes_does_not_count() -> None:
+    source = """
+    class CountdownWidgetTest {
+        @Test fun previewOnly() {
+            walk(2) { drawWidget(context) }
+        }
+
+        private fun walk(depth: Int, block: () -> Unit) {
+            if (depth == 0) {
+                return
+            } else {
+                walk(depth - 1) { block() }
+            }
+        }
+
+        private fun drawWidget(context: Context) {
+            QuestCountdownWidget.render(context)
+        }
+    }
+    """
+    assert not _rendered(source)
