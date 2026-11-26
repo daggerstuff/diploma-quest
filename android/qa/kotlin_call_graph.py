@@ -54,6 +54,8 @@ class CallSite:
     has_trailing_lambda: bool = False
     type_arg_count: int | None = None
     receiver: str = ''
+    # Byte offset of the call, so a name can be resolved against the scopes around it.
+    position: int = 0
 
 
 @dataclass(frozen=True, eq=False)
@@ -120,9 +122,13 @@ class FunctionDecl:
                 return None
             last_idx = len(self.params) - 1
             last_param = self.params[last_idx]
-            # Only a function type can take a lambda; a plain `String` cannot, so that overload
-            # is not applicable and must not make a resolved call look ambiguous.
-            if last_param.type_name and '->' not in last_param.type_name:
+            # Only a function type (or a SAM interface a lambda converts to) can take a lambda;
+            # a plain `String` cannot, so that overload must not make a call look ambiguous.
+            if (
+                last_param.type_name
+                and '->' not in last_param.type_name
+                and last_param.type_name not in {'Runnable', 'Function0'}
+            ):
                 return None
             if last_idx in bound and not last_param.is_vararg:
                 return None
@@ -396,23 +402,37 @@ def _argument_lambdas(node: Any) -> list[Any]:
     return lambdas
 
 
-def _local_callables(body: Any, data: bytes) -> set[str]:
-    """Function-typed locals declared directly in this body, which shadow members of that name."""
-    names: set[str] = set()
-    block = _first_child(body, 'block') if body is not None else None
-    scope = block if block is not None else body
-    if scope is None:
-        return names
-    for prop in scope.children:
-        if prop.type != 'property_declaration':
+def _local_scopes(body: Any, data: bytes) -> list[tuple[str, int, int]]:
+    """(name, start, end) for callables a local declaration hides, with their block scope.
+
+    A function-typed value and a local `fun` both shadow a member of the same name, but only
+    inside the block that declares them.
+    """
+    scopes: list[tuple[str, int, int]] = []
+    if body is None:
+        return scopes
+    for node in _walk(body, {'property_declaration', 'function_declaration'}):
+        if node.type == 'property_declaration':
+            name_node = _declared_name(node)
+            variable = _first_child(node, 'variable_declaration')
+            declared_type = _type_node(variable) if variable is not None else None
+            if name_node is None or declared_type is None or '->' not in _text(declared_type, data):
+                continue
+        else:
+            name_node = _first_child(node, *NAME_NODES)
+            if name_node is None:
+                continue
+        scope = node.parent
+        while scope is not None and scope.type not in {'block', 'statements', 'lambda_literal'}:
+            scope = scope.parent
+        if scope is None:
             continue
-        name_node = _declared_name(prop)
-        variable = _first_child(prop, 'variable_declaration')
-        declared_type = _type_node(variable) if variable is not None else None
-        if name_node is not None and declared_type is not None:
-            if '->' in _text(declared_type, data):
-                names.add(_text(name_node, data).strip())
-    return names
+        scopes.append((_text(name_node, data).strip(), scope.start_byte, scope.end_byte))
+    return scopes
+
+
+def _shadowed_at(scopes: list[tuple[str, int, int]], position: int) -> set[str]:
+    return {name for name, start, end in scopes if start <= position <= end}
 
 
 def _raw_calls(body: Any, data: bytes) -> list[tuple[Any, str, str]]:
@@ -441,20 +461,35 @@ def _raw_calls(body: Any, data: bytes) -> list[tuple[Any, str, str]]:
     return found
 
 
-def _lambda_runs(functions: dict[str, list[FunctionDecl]] | None, call: CallSite) -> bool:
+def _lambda_runs(
+    functions: dict[str, list[FunctionDecl]] | None,
+    call: CallSite,
+    shadowed: set[str] | None = None,
+) -> bool:
     """True when the callee that Kotlin selects calls the function-typed parameter."""
     if not functions or call.name not in functions:
-        # A scope function from the standard library always runs the lambda it is given.
-        return call.name in INVOKING_SCOPE_FUNCTIONS and not call.receiver
+        # A scope function from the standard library always runs the lambda it is given, unless
+        # a local or member of that name shadows it.
+        return call.name in INVOKING_SCOPE_FUNCTIONS and not call.receiver and not (shadowed and call.name in shadowed)
     candidates = _resolve_candidates(functions[call.name], call)
     for index in candidates:
         decl = functions[call.name][index]
-        names = {param.name for param in decl.params if '->' in param.type_name}
+        names = {
+            param.name
+            for param in decl.params
+            if '->' in param.type_name or param.type_name in {'Runnable', 'Function0'}
+        }
         if not names:
             continue
-        for _, name, receiver in _raw_calls(decl.body, decl.source.encode()):
-            # `check(...)` and `check.invoke(...)` are the same invocation of the parameter.
-            if name in names or (name == 'invoke' and receiver in names):
+        data = decl.source.encode()
+        # A deferred call (`val later = { check.invoke() }`) does not run when the helper is
+        # called, so only calls in executed code count.
+        dead = _dead_lambdas(decl.body, data, None)
+        for node, name, receiver in _raw_calls(decl.body, data):
+            if any(item.start_byte <= node.start_byte <= item.end_byte for item in dead):
+                continue
+            # `check(...)`, `check.invoke(...)` and `block.run()` all run the parameter.
+            if name in names or (name in {'invoke', 'run'} and receiver in names):
                 return True
     return False
 
@@ -464,10 +499,11 @@ def _dead_lambdas(body: Any, data: bytes, functions: dict[str, list[FunctionDecl
     raw = _raw_calls(body, data)
     # An argument lambda runs only if its callee calls the parameter it binds, which is visible
     # when the callee is declared here; otherwise it is a scope that never executes.
+    scopes = _local_scopes(body, data)
     silent_scopes: list[Any] = []
     for node, _, _ in raw:
         site = _call_site(node, data)
-        if site is None or not _lambda_runs(functions, site):
+        if site is None or not _lambda_runs(functions, site, _shadowed_at(scopes, site.position)):
             silent_scopes.extend(_argument_lambdas(node))
 
     def inside_silent(node: Any) -> bool:
@@ -555,6 +591,7 @@ def _call_site(node: Any, data: bytes) -> CallSite | None:
             has_trailing_lambda=False,
             type_arg_count=type_arg_count,
             receiver=receiver,
+            position=node.start_byte,
         )
     inner = _trailing_lambda_owner(node)
     if inner is not None:
@@ -572,6 +609,7 @@ def _call_site(node: Any, data: bytes) -> CallSite | None:
                 else None
             ),
             receiver=inner_callee[1],
+            position=node.start_byte,
         )
     callee = _callee(node, data)
     if callee is None:
@@ -587,6 +625,7 @@ def _call_site(node: Any, data: bytes) -> CallSite | None:
             else None
         ),
         receiver=callee[1],
+        position=node.start_byte,
     )
 
 
@@ -599,6 +638,14 @@ def _calls(
         for node, _, _ in _raw_calls(body, data)
         for literal in _argument_lambdas(node)
     ]
+    # Inside `with(receiver) { ... }` an unqualified call may resolve to the receiver, which
+    # this scanner cannot see, so it is not evidence of coverage.
+    with_ranges = [
+        (literal.start_byte, literal.end_byte)
+        for node, name, receiver in _raw_calls(body, data)
+        if name == 'with' and not receiver
+        for literal in _argument_lambdas(node)
+    ]
     sites: list[CallSite] = []
     for node, _, _ in _raw_calls(body, data):
         if any(item.start_byte <= node.start_byte <= item.end_byte for item in dead):
@@ -606,17 +653,21 @@ def _calls(
         site = _call_site(node, data)
         if site is None:
             continue
+        ambiguous = any(start <= node.start_byte <= end for start, end in with_ranges)
         if site.receiver == 'this' and any(
             start <= node.start_byte <= end for start, end in argument_ranges
         ):
-            # Inside a lambda passed to a call, `this` may be that call's receiver rather than
-            # the test class, so the call cannot be resolved by name.
+            ambiguous = True
+        if ambiguous:
+            # `this` may be a lambda's receiver, and `with` resolves unqualified calls against
+            # its receiver; either way the name alone does not identify the callee.
             site = CallSite(
                 name=site.name,
                 args=site.args,
                 has_trailing_lambda=site.has_trailing_lambda,
                 type_arg_count=site.type_arg_count,
                 receiver='?',
+                position=site.position,
             )
         sites.append(site)
     return sites
@@ -700,12 +751,14 @@ def reaches_widget_render(
     data = decl.source.encode()
     if _renders_directly(decl.body, data, functions):
         return True
-    shadowed = _local_callables(decl.body, data)
+    scopes = _local_scopes(decl.body, data)
     for call in _calls(decl.body, data, functions):
         if call.receiver and call.receiver != 'this':
             continue
         # A local shadows the member only for an unqualified call; `this.` resolves to the member.
-        if (not call.receiver and call.name in shadowed) or call.name not in functions:
+        if not call.receiver and call.name in _shadowed_at(scopes, call.position):
+            continue
+        if call.name not in functions:
             continue
         candidates = _resolve_candidates(functions[call.name], call)
         if len(candidates) == 1:
