@@ -28,6 +28,8 @@ _DECL_PREFIX_KEYWORDS = frozenset({'fun', 'class', 'interface', 'object', 'enum'
 # Type parameters, bound positional types, bound named (name, type) pairs, trailing-lambda type,
 # vararg presence: the identity of the parameters a call was bound to.
 SignatureKey = tuple[str, tuple[str, ...], tuple[tuple[str, str], ...], str, bool]
+# The same identity without the vararg flag, for comparing fixed-arity and vararg candidates.
+Specificity = tuple[str, tuple[str, ...], tuple[tuple[str, str], ...], str]
 
 
 @dataclass(frozen=True)
@@ -545,28 +547,47 @@ def _is_accessor(body: str, start: int) -> bool:
     return bool(_TYPED_PROPERTY_RE.match(previous) or re.match(r'(?:get|set)\s*\(', previous))
 
 
-def _stored_lambdas(body: str) -> dict[str, tuple[int, int]]:
-    """name -> brace range for every `val name = { ... }` binding in the body."""
-    stored: dict[str, tuple[int, int]] = {}
-    for match in re.finditer(r'\b(?:val|var)\s+(\w+)\s*(?::[^=\n]*)?=\s*\{', body):
-        brace = body.index('{', match.end() - 1)
+def _lambda_bindings(body: str) -> list[tuple[str, int, int]]:
+    """(name, brace start, brace end) for every lambda assigned to a local name.
+
+    A `var` can be reassigned, so each assignment is its own binding; the one that runs is the
+    last assignment before the invocation, not simply any binding with that name.
+    """
+    bindings: list[tuple[str, int, int]] = []
+    for match in re.finditer(r'(?<![=<>!])=(?!=)\s*\{', body):
+        brace = body.index('{', match.start())
         end = _matching_delimiter(body, brace, '{', '}')
-        if end > brace:
-            stored[match.group(1)] = (brace, end)
-    return stored
+        if end <= brace:
+            continue
+        statement = _statement_prefix(body, match.start()).strip()
+        declared = re.fullmatch(r'(?:val|var)?\s*(\w+)\s*(?::[^=]*)?', statement)
+        if not declared:
+            continue
+        bindings.append((declared.group(1), brace, end))
+    return bindings
 
 
 def _dead_lambda_ranges(body: str) -> list[tuple[int, int]]:
-    """Stored lambda bodies that are never invoked, so are not run where they are written."""
-    ranges: list[tuple[int, int]] = []
-    for name, (start, end) in _stored_lambdas(body).items():
-        invoked = any(
-            not (start <= match.start() <= end)
-            for match in re.finditer(r'\b%s\s*(?:\(|\{)' % re.escape(name), body)
-        )
-        if not invoked:
-            ranges.append((start, end))
-    return ranges
+    """Lambda bodies that do not run where they are written.
+
+    A body runs only if an invocation of that local name reaches it: the invocation must not be
+    inside the body itself, must not be a call on some other receiver, and the binding that
+    reaches it is the last assignment before the call.
+    """
+    bindings = _lambda_bindings(body)
+    live: set[int] = set()
+    for index, (name, start, end) in enumerate(bindings):
+        for match in re.finditer(r'\b%s\s*(?:\(|\{)' % re.escape(name), body):
+            if start <= match.start() <= end or _receiver_of(body, match.start()):
+                continue
+            reaching = [
+                other
+                for other, (bound, other_start, _) in enumerate(bindings)
+                if bound == name and other_start < match.start()
+            ]
+            if reaching:
+                live.add(max(reaching))
+    return [(start, end) for index, (_, start, end) in enumerate(bindings) if index not in live]
 
 
 def _live_body(body: str) -> str:
@@ -705,17 +726,23 @@ def _canonical_bounds(inline: str, where: str) -> str:
     same text and overloads that differ only in spelling still rank together. Constraints are
     joined with `|` rather than `,` so a `where` clause's commas never look like type parameters.
     """
-    constraints: set[tuple[str, str]] = set()
+    order: list[str] = []
+    bounds: dict[str, list[str]] = {}
     for part in _split_top_level(inline) + _split_top_level(where):
         name, _, bound = part.partition(':')
-        constraints.add((name.strip(), re.sub(r'\s+', ' ', bound).strip()))
-    # A parameter declared in `<...>` and constrained in `where` has an empty entry from the
-    # declaration; the constraint is the real signature, so drop the empty one.
-    bounded = {name for name, bound in constraints if bound}
+        name = name.strip()
+        if not name:
+            continue
+        if name not in bounds:
+            order.append(name)
+            bounds[name] = []
+        if bound.strip():
+            bounds[name].append(re.sub(r'\s+', ' ', bound).strip())
+    # Declaration order is part of the signature: Kotlin binds explicit type arguments in that
+    # order, so `<T, U>` and `<U, T>` are not interchangeable. Bounds within one parameter are
+    # sorted, because inline and `where` spellings may list them differently.
     return '|'.join(
-        '%s : %s' % (name, bound) if bound else name
-        for name, bound in sorted(constraints)
-        if bound or name not in bounded
+        '%s : %s' % (name, ', '.join(sorted(bounds[name]))) if bounds[name] else name for name in order
     )
 
 
@@ -731,12 +758,12 @@ def _resolve_candidates(overloads: list[FunctionDecl], call: CallSite) -> list[i
     if len(matched) <= 1:
         return [idx for idx, _ in matched]
 
-    def specificity(key: SignatureKey) -> tuple[str, tuple[str, ...], tuple[tuple[str, str], ...], str]:
+    def specificity(key: SignatureKey) -> Specificity:
         type_params, pos_types, named_pairs, lambda_type, _ = key
         # `vararg:Int` and `Int` bind the same argument type; only the arity shape differs.
         return type_params, tuple(item.replace('vararg:', '') for item in pos_types), named_pairs, lambda_type
 
-    groups: dict[tuple, list[tuple[int, SignatureKey, int]]] = {}
+    groups: dict[Specificity, list[tuple[int, SignatureKey, int]]] = {}
     for idx, (key, defaults) in matched:
         groups.setdefault(specificity(key), []).append((idx, key, defaults))
     # A fixed-arity candidate is more specific than a vararg one binding the same types.

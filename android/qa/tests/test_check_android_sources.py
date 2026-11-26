@@ -765,3 +765,93 @@ def test_prefers_a_fixed_arity_overload_over_a_vararg_one() -> None:
     }
     """
     assert _rendered(source)
+
+
+# --- PR #90 fourth review round -------------------------------------------------------------
+
+
+def test_does_not_credit_a_callback_assigned_after_its_declaration() -> None:
+    source = """
+    class CountdownWidgetTest {
+        @Test fun previewOnly() {
+            var render: () -> Unit = {}
+            render = { drawWidget(context) }
+        }
+
+        private fun drawWidget(context: Context) {
+            QuestCountdownWidget.render(context)
+        }
+    }
+    """
+    assert not _rendered(source)
+
+
+def test_does_not_credit_a_callback_replaced_before_it_runs() -> None:
+    source = """
+    class CountdownWidgetTest {
+        @Test fun previewOnly() {
+            var render = { drawWidget(context) }
+            render = {}
+            render()
+        }
+
+        private fun drawWidget(context: Context) {
+            QuestCountdownWidget.render(context)
+        }
+    }
+    """
+    assert not _rendered(source)
+
+
+def test_does_not_credit_same_named_callbacks_in_different_scopes() -> None:
+    source = """
+    class CountdownWidgetTest {
+        @Test fun previewOnly() {
+            run { val preview = { drawWidget(context) } }
+            run { val preview = {} }
+        }
+
+        private fun run(block: () -> Unit) {
+            block()
+        }
+
+        private fun drawWidget(context: Context) {
+            QuestCountdownWidget.render(context)
+        }
+    }
+    """
+    assert not _rendered(source)
+
+
+def test_does_not_credit_a_local_lambda_when_a_method_of_the_same_name_runs() -> None:
+    source = """
+    class CountdownWidgetTest {
+        @Test fun previewOnly() {
+            val run = { drawWidget(context) }
+            Runnable {}.run()
+        }
+
+        private fun drawWidget(context: Context) {
+            QuestCountdownWidget.render(context)
+        }
+    }
+    """
+    assert not _rendered(source)
+
+
+def test_keeps_type_parameter_order_when_comparing_bounds() -> None:
+    source = """
+    class CountdownWidgetTest {
+        @Test fun previewOnly() {
+            drawWidget<String, Int>("x")
+        }
+
+        private fun <U : Number, T : CharSequence> drawWidget(value: T) {
+            QuestCountdownWidget.render(context)
+        }
+
+        private fun <T : CharSequence, U : Number> drawWidget(value: T, other: U? = null) {
+        }
+    }
+    """
+    assert not _rendered(source)
