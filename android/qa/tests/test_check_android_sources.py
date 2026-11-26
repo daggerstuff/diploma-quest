@@ -924,3 +924,114 @@ def test_reads_a_where_clause_on_its_own_line() -> None:
     }
     """
     assert _rendered(source)
+
+
+# --- PR #90 sixth review round -------------------------------------------------------------
+
+
+def test_a_trailing_callback_selects_the_overload_that_takes_it() -> None:
+    source = """
+    class CountdownWidgetTest {
+        @Test fun previewOnly() {
+            helper(1) {}
+        }
+
+        private fun helper(value: Int) {
+            QuestCountdownWidget.render(context)
+        }
+
+        private fun helper(value: Int, block: () -> Unit) {
+        }
+    }
+    """
+    assert not _rendered(source)
+
+
+def test_a_trailing_callback_can_be_the_rendering_overload() -> None:
+    source = """
+    class CountdownWidgetTest {
+        @Test fun renders() {
+            helper(1) {}
+        }
+
+        private fun helper(value: Int) {
+        }
+
+        private fun helper(value: Int, block: () -> Unit) {
+            QuestCountdownWidget.render(context)
+            block()
+        }
+    }
+    """
+    assert _rendered(source)
+
+
+def test_an_empty_vararg_does_not_compete_with_a_fixed_parameter() -> None:
+    source = """
+    class CountdownWidgetTest {
+        @Test fun renders() {
+            drawWidget(context)
+        }
+
+        private fun drawWidget(context: Context) {
+            QuestCountdownWidget.render(context)
+        }
+
+        private fun drawWidget(context: Context, vararg flags: Int) {
+        }
+    }
+    """
+    assert _rendered(source)
+
+
+def test_recovers_a_generic_call_on_this() -> None:
+    source = """
+    class CountdownWidgetTest {
+        @Test fun renders() {
+            this.helper<String>("x")
+        }
+
+        private fun <T> helper(value: T) {
+            QuestCountdownWidget.render(context)
+        }
+    }
+    """
+    assert _rendered(source)
+
+
+def test_an_invoked_setup_callback_can_replace_the_renderer() -> None:
+    source = """
+    class CountdownWidgetTest {
+        @Test fun previewOnly() {
+            var draw = { drawWidget(context) }
+            run { draw = {} }
+            draw()
+        }
+
+        private fun run(block: () -> Unit) {
+            block()
+        }
+
+        private fun drawWidget(context: Context) {
+            QuestCountdownWidget.render(context)
+        }
+    }
+    """
+    assert not _rendered(source)
+
+
+def test_a_local_function_bound_does_not_change_the_outer_signature() -> None:
+    source = """
+    class CountdownWidgetTest {
+        @Test fun renders() {
+            helper<String>("x")
+        }
+
+        private fun <T> helper(value: T) {
+            fun <U> inner(u: U) where U : Number {
+            }
+            QuestCountdownWidget.render(context)
+        }
+    }
+    """
+    assert _rendered(source)

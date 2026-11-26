@@ -85,7 +85,10 @@ class FunctionDecl:
                 positional_allowed = positional_allowed and idx == next_pos
                 next_pos = idx + 1
                 bound.add(idx)
-                named_pairs.append((arg.name, self.params[idx].type_name))
+                target = self.params[idx]
+                named_pairs.append(
+                    (arg.name, f'vararg:{target.type_name}' if target.is_vararg else target.type_name)
+                )
                 continue
             if not positional_allowed:
                 return None
@@ -224,9 +227,14 @@ def _canonical_bounds(node: Any, data: bytes) -> tuple[str, int]:
                 continue
             name_node = _first_child(parameter, *NAME_NODES)
             remember(_text(name_node, data).strip() if name_node else '', _type_node(parameter))
-    for constraint in _walk(node, {'type_constraint'}):
-        name_node = _first_child(constraint, *NAME_NODES)
-        remember(_text(name_node, data).strip() if name_node else '', _type_node(constraint))
+    # A `where` clause belongs to this declaration only; a local function inside the body may
+    # have its own constraints, and they must not leak into this signature.
+    for container in node.children:
+        if 'type_constraint' not in container.type:
+            continue
+        for constraint in _walk(container, {'type_constraint'}):
+            name_node = _first_child(constraint, *NAME_NODES)
+            remember(_text(name_node, data).strip() if name_node else '', _type_node(constraint))
 
     canonical = '|'.join(
         f'{name} : {", ".join(sorted(bounds[name]))}' if bounds[name] else name for name in order
@@ -299,15 +307,16 @@ def _bindings(body: Any, data: bytes) -> list[tuple[str, Any]]:
     return found
 
 
-def _inside_other_lambda(bindings: list[tuple[str, Any]], index: int) -> bool:
-    """True when this binding sits inside a lambda other than its own body."""
+def _enclosing(bindings: list[tuple[str, Any]], index: int) -> list[int]:
+    """The other bindings whose lambda contains this one."""
     _, node = bindings[index]
-    for other, (_, candidate) in enumerate(bindings):
-        if other == index:
-            continue
-        if candidate.start_byte <= node.start_byte and node.end_byte <= candidate.end_byte:
-            return True
-    return False
+    return [
+        other
+        for other, (_, candidate) in enumerate(bindings)
+        if other != index
+        and candidate.start_byte <= node.start_byte
+        and node.end_byte <= candidate.end_byte
+    ]
 
 
 def _callee(node: Any) -> tuple[Any, str] | None:
@@ -325,7 +334,7 @@ def _callee(node: Any) -> tuple[Any, str] | None:
     return names[-1], receiver
 
 
-def _generic_call_parts(node: Any) -> tuple[Any, Any, int] | None:
+def _generic_call_parts(node: Any) -> tuple[Any, str, Any, int] | None:
     """Recover `helper<String>(x)`, which the grammar reports as two comparisons.
 
     One type argument is ambiguous with `a < b > c`, so tree-sitter-kotlin parses it as nested
@@ -340,20 +349,46 @@ def _generic_call_parts(node: Any) -> tuple[Any, Any, int] | None:
     parts = list(inner.children)
     if inner.type != 'binary_expression' or len(parts) != 3 or parts[1].type != '<':
         return None
-    if parts[0].type not in NAME_NODES or parts[2].type not in TYPE_NODES | NAME_NODES:
+    if parts[2].type not in TYPE_NODES | NAME_NODES:
         return None
-    return parts[0], children[2], 1
+    callee = parts[0]
+    if callee.type in NAME_NODES:
+        return callee, '', children[2], 1
+    if callee.type == 'navigation_expression' and callee.children[0].type == 'this_expression':
+        names = [child for child in callee.children if child.type in NAME_NODES]
+        if names:
+            return names[-1], 'this', children[2], 1
+    return None
+
+
+def _trailing_lambda_owner(node: Any) -> Any:
+    """The inner call of `f(args) { ... }`, which the grammar wraps in an outer call."""
+    if not node.children or node.children[0].type != 'call_expression':
+        return None
+    if _first_child(node, 'annotated_lambda') is None:
+        return None
+    return node.children[0]
 
 
 def _raw_calls(body: Any, data: bytes) -> list[tuple[Any, str, str]]:
     if body is None:
         return []
     found: list[tuple[Any, str, str]] = []
+    wrapped: set[int] = set()
     for node in _walk(body, {'call_expression', 'binary_expression'}):
+        if id(node) in wrapped:
+            continue
+        inner = _trailing_lambda_owner(node)
+        if inner is not None:
+            wrapped.add(id(inner))
+            callee = _callee(inner)
+            if callee is not None:
+                found.append((node, _text(callee[0], data).strip(), callee[1]))
+            continue
         if node.type == 'binary_expression':
             recovered = _generic_call_parts(node)
             if recovered is not None:
-                found.append((node, _text(recovered[0], data).strip(), ''))
+                found.append((node, _text(recovered[0], data).strip(), recovered[1]))
             continue
         callee = _callee(node)
         if callee is not None:
@@ -364,27 +399,37 @@ def _raw_calls(body: Any, data: bytes) -> list[tuple[Any, str, str]]:
 def _dead_lambdas(body: Any, data: bytes) -> list[Any]:
     bindings = _bindings(body, data)
     raw = _raw_calls(body, data)
+    depths = {index: len(_enclosing(bindings, index)) for index in range(len(bindings))}
     live: set[int] = set()
-    for index, (name, lambda_node) in enumerate(bindings):
+    # Shallowest bindings first. A binding inside a lambda that does not run is not a candidate
+    # for any call, and a lambda counts as running only once an invocation reaches it.
+    for index in sorted(range(len(bindings)), key=lambda item: depths[item]):
+        name, lambda_node = bindings[index]
+        if any(other not in live for other in _enclosing(bindings, index)):
+            continue
+        reached = False
         for node, call_name, receiver in raw:
             if call_name != name or receiver:
                 continue
             if lambda_node.start_byte <= node.start_byte <= lambda_node.end_byte:
                 continue
-            reaching = [
+            candidates = [
                 other
-                for other, (bound, other_node) in enumerate(bindings)
-                if bound == name
-                and other_node.start_byte < node.start_byte
-                and not _inside_other_lambda(bindings, other)
+                for other in range(len(bindings))
+                if bindings[other][0] == name
+                and bindings[other][1].start_byte < node.start_byte
+                and all(encloser in live for encloser in _enclosing(bindings, other))
             ]
-            if reaching and max(reaching) == index:
-                live.add(index)
-    dead = [node for index, (_, node) in enumerate(bindings) if index not in live]
+            if candidates and max(candidates) == index:
+                reached = True
+                break
+        if reached:
+            live.add(index)
+    dead_nodes = [bindings[index][1] for index in range(len(bindings)) if index not in live]
     # A property accessor runs only when the property is read or written, which this scanner
     # cannot prove, so its body is never evidence of coverage.
-    dead.extend(_walk(body, {'getter', 'setter'}))
-    return dead
+    dead_nodes.extend(_walk(body, {'getter', 'setter'}))
+    return dead_nodes
 
 
 def _arguments_of(parenthesized: Any, data: bytes) -> Any:
@@ -422,13 +467,30 @@ def _call_site(node: Any, data: bytes) -> CallSite | None:
         recovered = _generic_call_parts(node)
         if recovered is None:
             return None
-        callee_node, parenthesized, type_arg_count = recovered
+        callee_node, receiver, parenthesized, type_arg_count = recovered
         return CallSite(
             name=_text(callee_node, data).strip(),
             args=_arguments(_arguments_of(parenthesized, data), data),
             has_trailing_lambda=False,
             type_arg_count=type_arg_count,
-            receiver='',
+            receiver=receiver,
+        )
+    inner = _trailing_lambda_owner(node)
+    if inner is not None:
+        inner_callee = _callee(inner)
+        if inner_callee is None:
+            return None
+        type_arguments = _first_child(inner, 'type_arguments')
+        return CallSite(
+            name=_text(inner_callee[0], data).strip(),
+            args=_arguments(_first_child(inner, 'value_arguments'), data),
+            has_trailing_lambda=True,
+            type_arg_count=(
+                sum(1 for child in type_arguments.children if child.type == 'type_projection')
+                if type_arguments is not None
+                else None
+            ),
+            receiver=inner_callee[1],
         )
     callee = _callee(node)
     if callee is None:
@@ -495,13 +557,13 @@ def _resolve_candidates(overloads: list[FunctionDecl], call: CallSite) -> list[i
     survivors: list[tuple[int, SignatureKey, int]] = []
     for group in groups.values():
         fixed = [item for item in group if not item[1][4]]
-        # A vararg fed positionally is less specific than a fixed parameter, so Kotlin prefers
-        # the fixed one. A vararg fed by a named argument may receive the array itself, and
-        # without types both stay possible, so neither is dropped.
-        positional_vararg = [
-            item for item in group if item[1][4] and any(t.startswith('vararg:') for t in item[1][1])
+        # A fixed parameter is more specific than a vararg, including an empty one. The exception
+        # is a vararg bound by name, which may receive the array itself: without types both stay
+        # possible, so neither is dropped.
+        named_vararg = [
+            item for item in group if item[1][4] and any(t.startswith('vararg:') for _, t in item[1][2])
         ]
-        if fixed and positional_vararg:
+        if fixed and not named_vararg:
             survivors.extend(fixed)
         else:
             survivors.extend(group)
