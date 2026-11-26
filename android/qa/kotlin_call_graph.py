@@ -25,6 +25,8 @@ Specificity = tuple[str, tuple[str, ...], tuple[tuple[str, str], ...], str]
 
 TYPE_NODES = {'user_type', 'nullable_type', 'function_type'}
 NAME_NODES = {'identifier', 'simple_identifier'}
+# Kotlin scope functions that always invoke the lambda they are given.
+INVOKING_SCOPE_FUNCTIONS = frozenset({'run', 'with', 'apply', 'also', 'let', 'use', 'repeat', 'forEach'})
 
 
 @dataclass(frozen=True)
@@ -323,7 +325,7 @@ def _enclosing(bindings: list[tuple[str, Any]], index: int) -> list[int]:
     ]
 
 
-def _callee(node: Any) -> tuple[Any, str] | None:
+def _callee(node: Any, data: bytes) -> tuple[Any, str] | None:
     if not node.children:
         return None
     callee = node.children[0]
@@ -334,7 +336,13 @@ def _callee(node: Any) -> tuple[Any, str] | None:
     names = [child for child in callee.children if child.type in NAME_NODES]
     if not names:
         return None
-    receiver = 'this' if callee.children[0].type == 'this_expression' else '?'
+    head = callee.children[0]
+    if head.type == 'this_expression':
+        receiver = 'this'
+    elif head.type in NAME_NODES:
+        receiver = _text(head, data)
+    else:
+        receiver = '?'
     return names[-1], receiver
 
 
@@ -389,9 +397,15 @@ def _argument_lambdas(node: Any) -> list[Any]:
 
 
 def _local_callables(body: Any, data: bytes) -> set[str]:
-    """Names of local values declared with a function type, which shadow members of that name."""
+    """Function-typed locals declared directly in this body, which shadow members of that name."""
     names: set[str] = set()
-    for prop in _walk(body, {'property_declaration'}):
+    block = _first_child(body, 'block') if body is not None else None
+    scope = block if block is not None else body
+    if scope is None:
+        return names
+    for prop in scope.children:
+        if prop.type != 'property_declaration':
+            continue
         name_node = _declared_name(prop)
         variable = _first_child(prop, 'variable_declaration')
         declared_type = _type_node(variable) if variable is not None else None
@@ -412,7 +426,7 @@ def _raw_calls(body: Any, data: bytes) -> list[tuple[Any, str, str]]:
         inner = _trailing_lambda_owner(node)
         if inner is not None:
             wrapped.add(id(inner))
-            callee = _callee(inner)
+            callee = _callee(inner, data)
             if callee is not None:
                 found.append((node, _text(callee[0], data).strip(), callee[1]))
             continue
@@ -421,22 +435,27 @@ def _raw_calls(body: Any, data: bytes) -> list[tuple[Any, str, str]]:
             if recovered is not None:
                 found.append((node, _text(recovered[0], data).strip(), recovered[1]))
             continue
-        callee = _callee(node)
+        callee = _callee(node, data)
         if callee is not None:
             found.append((node, _text(callee[0], data).strip(), callee[1]))
     return found
 
 
 def _lambda_runs(functions: dict[str, list[FunctionDecl]] | None, call: CallSite) -> bool:
-    """True when a declared callee calls a function-typed parameter, so its lambda runs."""
+    """True when the callee that Kotlin selects calls the function-typed parameter."""
     if not functions or call.name not in functions:
-        return False
-    for decl in functions[call.name]:
+        # A scope function from the standard library always runs the lambda it is given.
+        return call.name in INVOKING_SCOPE_FUNCTIONS and not call.receiver
+    candidates = _resolve_candidates(functions[call.name], call)
+    for index in candidates:
+        decl = functions[call.name][index]
         names = {param.name for param in decl.params if '->' in param.type_name}
         if not names:
             continue
-        if any(name in names for _, name, _ in _raw_calls(decl.body, decl.source.encode())):
-            return True
+        for _, name, receiver in _raw_calls(decl.body, decl.source.encode()):
+            # `check(...)` and `check.invoke(...)` are the same invocation of the parameter.
+            if name in names or (name == 'invoke' and receiver in names):
+                return True
     return False
 
 
@@ -539,7 +558,7 @@ def _call_site(node: Any, data: bytes) -> CallSite | None:
         )
     inner = _trailing_lambda_owner(node)
     if inner is not None:
-        inner_callee = _callee(inner)
+        inner_callee = _callee(inner, data)
         if inner_callee is None:
             return None
         type_arguments = _first_child(inner, 'type_arguments')
@@ -554,7 +573,7 @@ def _call_site(node: Any, data: bytes) -> CallSite | None:
             ),
             receiver=inner_callee[1],
         )
-    callee = _callee(node)
+    callee = _callee(node, data)
     if callee is None:
         return None
     type_arguments = _first_child(node, 'type_arguments')
@@ -685,7 +704,8 @@ def reaches_widget_render(
     for call in _calls(decl.body, data, functions):
         if call.receiver and call.receiver != 'this':
             continue
-        if call.name in shadowed or call.name not in functions:
+        # A local shadows the member only for an unqualified call; `this.` resolves to the member.
+        if (not call.receiver and call.name in shadowed) or call.name not in functions:
             continue
         candidates = _resolve_candidates(functions[call.name], call)
         if len(candidates) == 1:
