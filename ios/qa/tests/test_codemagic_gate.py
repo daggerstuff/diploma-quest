@@ -345,6 +345,31 @@ def test_the_retry_sleep_is_clamped_to_the_deadline(monkeypatch):
     assert slept == [10.0]
 
 
+def test_a_verdict_found_at_the_deadline_is_accepted(monkeypatch):
+    gate = _gate()
+    answers = [
+        gate.GateError("GET answered 503", 503),
+        {"status": "finished", "commit": {"hash": SHA}},
+    ]
+
+    def build_of(token, build_id):
+        answer = answers.pop(0)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    monkeypatch.setattr(gate, "build_of", build_of)
+    # One second before the deadline the poll waits that second, not the 20s interval, and the
+    # build it finds there is a real verdict: the timeout bounds waiting, not reading.
+    ticks = iter([0.0, 599.0, 599.0, 600.0])
+    slept = []
+    state, _, _ = gate.wait_for(
+        "token", "build", SHA, timeout=600, interval=20, clock=lambda: next(ticks), sleep=slept.append
+    )
+    assert state == "pass"
+    assert slept == [1.0]
+
+
 def test_a_build_that_stays_unreadable_fails_at_the_deadline(monkeypatch):
     gate = _gate()
     monkeypatch.setattr(
