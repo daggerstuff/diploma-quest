@@ -77,6 +77,9 @@ job keeps the five newest candidates. The emulator and platform-acceptance jobs
 stage their instrumentation report sets under `ci-diagnostics/<run id>/` (14-day
 prune) while artifact storage is quota-capped, and the report-diagnostics reader
 inspects the newest trusted staged snapshot before falling back to artifacts.
+Staged snapshots are runner-writable, so they are diagnostic hints only — the
+reader labels them as not artifact-verified, and any gating decision still needs
+the Actions log or an uploaded artifact.
 
 The upgrade-test baseline is pinned separately in `upgrade-baseline.json` and
 kept at `/opt/dq/state/upgrade-baselines/<version_code>.apk`, outside the
