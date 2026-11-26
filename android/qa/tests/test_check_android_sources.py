@@ -541,3 +541,131 @@ def test_credits_a_call_on_this() -> None:
     }
     """
     assert _rendered(source)
+
+
+# --- PR #90 second review round -------------------------------------------------------------
+
+
+def test_a_positional_after_a_spread_stays_in_the_vararg() -> None:
+    source = """
+    class CountdownWidgetTest {
+        @Test fun renders() {
+            drawWidget(*modes, 0)
+        }
+
+        private fun drawWidget(vararg modes: Int) {
+            QuestCountdownWidget.render(context)
+        }
+
+        private fun drawWidget(vararg modes: Int, mode: Int = 0) {
+        }
+    }
+    """
+    assert _rendered(source)
+
+
+def test_a_later_in_order_name_does_not_reopen_positional_arguments() -> None:
+    source = """
+    class CountdownWidgetTest {
+        @Test fun previewOnly() {
+            drawWidget(width = 1, height = 2, 3)
+        }
+
+        private fun drawWidget(width: Int, height: Int, margin: Int, a: Int = 0, b: Int = 0) {
+        }
+
+        private fun drawWidget(f1: Int = 0, width: Int, height: Int, margin: Int) {
+            QuestCountdownWidget.render(context)
+        }
+    }
+    """
+    # width is declared third in the second overload, so no positional argument may follow it.
+    assert not _rendered(source)
+
+
+def test_counts_a_render_inside_a_stored_lambda_that_is_invoked() -> None:
+    source = """
+    class CountdownWidgetTest {
+        @Test fun renders() {
+            val capture = { drawWidget(context) }
+            capture()
+        }
+
+        private fun drawWidget(context: Context) {
+            QuestCountdownWidget.render(context)
+        }
+    }
+    """
+    assert _rendered(source)
+
+
+def test_does_not_credit_a_direct_render_inside_an_uninvoked_callback() -> None:
+    source = """
+    class CountdownWidgetTest {
+        @Test fun previewOnly() {
+            val later = { QuestCountdownWidget.render(context) }
+        }
+    }
+    """
+    assert not _rendered(source)
+
+
+def test_credits_a_direct_render_inside_an_invoked_callback() -> None:
+    source = """
+    class CountdownWidgetTest {
+        @Test fun renders() {
+            val later = { QuestCountdownWidget.render(context) }
+            later()
+        }
+    }
+    """
+    assert _rendered(source)
+
+
+def test_treats_inline_and_where_bounds_as_the_same_constraint() -> None:
+    source = """
+    class CountdownWidgetTest {
+        @Test fun renders() {
+            drawWidget("x")
+        }
+
+        private fun <T : CharSequence> drawWidget(value: T, preview: Boolean = false) {
+        }
+
+        private fun <T> drawWidget(value: T) where T : CharSequence {
+            QuestCountdownWidget.render(context)
+        }
+    }
+    """
+    assert _rendered(source)
+
+
+def test_counts_type_parameters_not_where_constraints() -> None:
+    source = """
+    class CountdownWidgetTest {
+        @Test fun renders() {
+            helper<String>("x")
+        }
+
+        private fun <T> helper(value: T) where T : CharSequence, T : Comparable<T> {
+            QuestCountdownWidget.render(context)
+        }
+    }
+    """
+    assert _rendered(source)
+
+
+def test_counts_a_helper_called_as_a_supertype_constructor_argument() -> None:
+    source = """
+    class CountdownWidgetTest {
+        @Test fun renders() {
+            val preview = object : Preview(drawWidget {}) {}
+        }
+
+        private fun drawWidget(block: () -> Unit) {
+            QuestCountdownWidget.render(context)
+            block()
+        }
+    }
+    """
+    assert _rendered(source)

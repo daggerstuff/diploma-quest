@@ -65,9 +65,11 @@ class FunctionDecl:
     params: tuple[ParamSpec, ...]
     body: str
     is_test: bool = False
-    # The declared type parameters, including a `where` clause, so two `<T>` overloads with
-    # different bounds are never treated as the same signature.
+    # The declared bounds in one canonical form (inline `<T : X>` and `where T : X` become the
+    # same text), so two `<T>` overloads with different bounds are never treated as the same
+    # signature while equivalent spellings still are.
     type_params: str = ''
+    type_param_count: int = 0
 
     @property
     def min_args(self) -> int:
@@ -97,9 +99,11 @@ class FunctionDecl:
                 idx = name_to_idx.get(arg.name)
                 if idx is None or idx in bound or arg.spread:
                     return None
-                # Kotlin accepts a positional argument after a named one only when the named
-                # argument sits at its declared position; otherwise the call does not compile.
-                positional_allowed = idx == next_pos
+                # Kotlin accepts a positional argument after a named one only when every named
+                # argument so far sat at its declared position; one that skipped parameters ends
+                # positional arguments for the rest of the call, and a later in-order name does
+                # not reopen them.
+                positional_allowed = positional_allowed and idx == next_pos
                 next_pos = idx + 1
                 bound.add(idx)
                 named_pairs.append((arg.name, self.params[idx].type_name))
@@ -107,12 +111,13 @@ class FunctionDecl:
             if not positional_allowed:
                 return None
             if arg.spread:
-                # A spread argument can only feed a vararg parameter.
+                # A spread argument can only feed a vararg parameter, and anything positional
+                # after it lands in that same vararg rather than the parameter after it.
                 if vararg_idx is None:
                     return None
                 bound.add(vararg_idx)
                 pos_types.append(f'vararg:{self.params[vararg_idx].type_name}')
-                next_pos = vararg_idx + 1
+                next_pos = vararg_idx
                 continue
             idx = next_pos
             while idx < len(self.params) and idx in bound and idx != vararg_idx:
@@ -455,17 +460,14 @@ def declared_functions(source: str) -> dict[str, list[FunctionDecl]]:
             continue
         params = _parse_parameters(clean[open_paren + 1 : close_paren])
         body = _extract_body(clean, close_paren)
-        type_params = re.sub(r'\s+', ' ', match.group('type_params') or '').strip()
-        # A `where` clause carries bounds the angle-bracket list cannot, so keep it as well.
+        inline = match.group('type_params') or ''
         where = re.search(r'\bwhere\b([^{=]*)', clean[close_paren + 1 :].split('\n', 1)[0])
-        if where:
-            clause = re.sub(r'\s+', ' ', where.group(1)).strip()
-            type_params = f'{type_params} where {clause}'
         decl = FunctionDecl(
             params=params,
             body=body,
             is_test=match.end('name') in test_positions,
-            type_params=type_params,
+            type_params=_canonical_bounds(inline, where.group(1) if where else ''),
+            type_param_count=len(_split_top_level(inline)) if inline.strip() else 0,
         )
         functions.setdefault(name, []).append(decl)
     return functions
@@ -503,15 +505,51 @@ def _is_accessor(body: str, start: int) -> bool:
     return bool(re.match(r'(?:val|var)\b', previous) or re.match(r'(?:get|set)\s*\(', previous))
 
 
-def _dead_lambda_ranges(body: str) -> list[tuple[int, int]]:
-    """Brace regions that are lambda literals bound by `=` and so are not run at this point."""
-    ranges: list[tuple[int, int]] = []
-    for match in re.finditer(r'(?<![=<>!])=(?!=)\s*\{', body):
-        brace = body.index('{', match.start())
+def _stored_lambdas(body: str) -> dict[str, tuple[int, int]]:
+    """name -> brace range for every `val name = { ... }` binding in the body."""
+    stored: dict[str, tuple[int, int]] = {}
+    for match in re.finditer(r'\b(?:val|var)\s+(\w+)\s*(?::[^=\n]*)?=\s*\{', body):
+        brace = body.index('{', match.end() - 1)
         end = _matching_delimiter(body, brace, '{', '}')
         if end > brace:
-            ranges.append((brace, end))
+            stored[match.group(1)] = (brace, end)
+    return stored
+
+
+def _dead_lambda_ranges(body: str) -> list[tuple[int, int]]:
+    """Stored lambda bodies that are never invoked, so are not run where they are written."""
+    ranges: list[tuple[int, int]] = []
+    for name, (start, end) in _stored_lambdas(body).items():
+        invoked = any(
+            not (start <= match.start() <= end)
+            for match in re.finditer(r'\b%s\s*(?:\(|\{)' % re.escape(name), body)
+        )
+        if not invoked:
+            ranges.append((start, end))
     return ranges
+
+
+def _live_body(body: str) -> str:
+    """The body with uninvoked stored-lambda text blanked out."""
+    live = list(body)
+    for start, end in _dead_lambda_ranges(body):
+        for index in range(start, min(end + 1, len(live))):
+            if live[index] != '\n':
+                live[index] = ' '
+    return ''.join(live)
+
+
+def _in_supertype_list(statement: str) -> bool:
+    """True when the statement's cursor sits at the top level of a supertype list.
+
+    `object : Preview {}` names a supertype, but `object : Preview(drawWidget {})` evaluates a
+    constructor argument, so an unbalanced bracket before the name means it is a call.
+    """
+    match = re.search(r'\b(?:object|class|interface)\b[^=;{}]*:', statement)
+    if not match:
+        return False
+    tail = statement[match.end() :]
+    return tail.count('(') == tail.count(')') and tail.count('[') == tail.count(']')
 
 
 def _call_matches(body: str):
@@ -583,10 +621,7 @@ def _call_sites(body: str) -> list[CallSite]:
             continue
         receiver = _receiver_of(body, match.start())
         if body[opener_index] == '{':
-            # `object : Preview {}` names a supertype; it does not call one.
-            if re.search(
-                r'\b(?:object|class|interface)\b[^=;{}]*:', _statement_prefix(body, match.start())
-            ):
+            if _in_supertype_list(_statement_prefix(body, match.start())):
                 continue
             if _matching_delimiter(body, opener_index, '{', '}') < 0:
                 continue
@@ -622,15 +657,32 @@ def _call_sites(body: str) -> list[CallSite]:
     return sites
 
 
-def _type_param_count(type_params: str) -> int:
-    return len(_split_top_level(type_params)) if type_params.strip() else 0
+def _canonical_bounds(inline: str, where: str) -> str:
+    """One sorted spelling of a declaration's type bounds.
+
+    `<T : Number>` and `where T : Number` constrain the same type, so both forms normalise to the
+    same text and overloads that differ only in spelling still rank together. Constraints are
+    joined with `|` rather than `,` so a `where` clause's commas never look like type parameters.
+    """
+    constraints: set[tuple[str, str]] = set()
+    for part in _split_top_level(inline) + _split_top_level(where):
+        name, _, bound = part.partition(':')
+        constraints.add((name.strip(), re.sub(r'\s+', ' ', bound).strip()))
+    # A parameter declared in `<...>` and constrained in `where` has an empty entry from the
+    # declaration; the constraint is the real signature, so drop the empty one.
+    bounded = {name for name, bound in constraints if bound}
+    return '|'.join(
+        '%s : %s' % (name, bound) if bound else name
+        for name, bound in sorted(constraints)
+        if bound or name not in bounded
+    )
 
 
 def _resolve_candidates(overloads: list[FunctionDecl], call: CallSite) -> list[int]:
     matched: list[tuple[int, tuple[SignatureKey, int]]] = []
     for idx, fn in enumerate(overloads):
         # Explicit type arguments must match the declaration's type-parameter count.
-        if call.type_arg_count is not None and _type_param_count(fn.type_params) != call.type_arg_count:
+        if call.type_arg_count is not None and fn.type_param_count != call.type_arg_count:
             continue
         bound = fn.bind(call)
         if bound is not None:
@@ -668,7 +720,7 @@ def reaches_widget_render(
         return False
     seen = seen | {key}
     body = overloads[overload_index].body
-    if 'QuestCountdownWidget.render' in body:
+    if 'QuestCountdownWidget.render' in _live_body(body):
         return True
     for call in _call_sites(body):
         if call.receiver and call.receiver != 'this':
