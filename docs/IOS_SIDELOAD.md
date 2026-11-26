@@ -57,7 +57,11 @@ its HTTPS check — that a sideloaded build opens with. It is a pre-filter, not 
 
 The XCTest that guards that default (`testDeviceDefaultIsTheDeployedHTTPSOrigin`) lives in
 `ios-simulator`, not in `ios-unsigned-ipa`: the unsigned run only proves the app compiles and
-packs, so start `ios-simulator` from the UI as well when the Swift changes.
+packs. `ios-simulator` is started automatically by `.github/workflows/ios-compile-gate.yml`
+whenever `ios/**` or `codemagic.yaml` changes, and that workflow fails unless the build finished
+green for the commit under test. It needs the repository secret `CODEMAGIC_API_TOKEN`; until that
+exists the gate fails loudly with the setup steps, because an iOS change nobody compiled must not
+look verified. `ios-unsigned-ipa` stays manual on purpose: it publishes an archive.
 
 Bump `CFBundleShortVersionString` and `CFBundleVersion` in
 `ios/DiplomaQuest/Resources/Info.plist` before a new release; markets compare versions, and a

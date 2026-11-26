@@ -1,9 +1,10 @@
 name: iOS structural gate
 # GitHub-hosted macOS runners do not start on this account (billing), so the
 # real iOS build/test gate lives in Codemagic (codemagic.yaml, ios-simulator
-# workflow, mac_mini_m2) — triggered manually via the Codemagic UI/API (the
-# app has automatic builds disabled). This workflow keeps the fast Linux-side
-# structural check (project regen, manifest, icon, reference integrity).
+# workflow, mac_mini_m2) and is started by ios-compile-gate.yml through the
+# Codemagic API, which fails unless that build finished green. This workflow
+# keeps the fast Linux-side structural check (project regen, manifest, icon,
+# reference integrity).
 # NOTE: the check executes Python from the PR checkout (the validator runs the
 # PR's create_project.py). It runs on the self-hosted VPS by explicit owner
 # decision for this private single-collaborator repo; GITHUB_TOKEN is

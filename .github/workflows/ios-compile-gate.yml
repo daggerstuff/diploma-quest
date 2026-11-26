@@ -1,0 +1,50 @@
+name: iOS compile gate
+# GitHub-hosted macOS runners do not start on this account, so the only host that compiles the
+# SwiftUI widget and the Live Activity is Codemagic. Its app has automatic builds disabled, which
+# left that compile as a step somebody had to start in the Codemagic UI - and a gate nobody starts
+# never runs. This workflow starts `ios-simulator` for the commit under test and fails unless that
+# build finished green, so a Swift change is compiled by the pipeline instead of by hand.
+#
+# Division of labour: `ios.yml` runs the Linux structural checks, `native-lint` parses every Swift
+# file and type-checks the Foundation layer, and this gate is the only one that actually builds.
+# If automatic builds are ever enabled in Codemagic, drop the `triggering` block from
+# codemagic.yaml so one commit is not compiled twice.
+#
+# NOTE: the gate executes Python from the PR checkout, the same owner decision documented in
+# ios.yml. GITHUB_TOKEN is contents:read and checkout does not persist credentials.
+on:
+  push:
+    branches: [master]
+    paths:
+      - 'ios/**'
+      - 'codemagic.yaml'
+      - '.github/workflows/ios-compile-gate.yml'
+  pull_request:
+    paths:
+      - 'ios/**'
+      - 'codemagic.yaml'
+      - '.github/workflows/ios-compile-gate.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ios-compile-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  codemagic:
+    runs-on: [self-hosted, linux, x64, diploma-quest-android]
+    # codemagic.yaml caps ios-simulator at 30 minutes; the rest is room to queue behind another
+    # build on the shared mac_mini_m2 machine, which the gate cannot reserve.
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Compile the app on Codemagic and gate on the verdict
+        env:
+          CODEMAGIC_API_TOKEN: ${{ secrets.CODEMAGIC_API_TOKEN }}
+          CODEMAGIC_APP_ID: ${{ secrets.CODEMAGIC_APP_ID }}
+          # On a pull request github.sha is the merge commit, which the head branch Codemagic
+          # builds does not contain; the head commit is the one that has to compile.
+          GATE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: python3 ios/qa/codemagic_gate.py --timeout 2400
