@@ -1302,3 +1302,140 @@ def test_a_runnable_parameter_runs_its_lambda() -> None:
     }
     """
     assert _rendered(source)
+
+
+# --- PR #90 tenth review round -------------------------------------------------------------
+
+
+def test_a_scope_call_on_a_function_value_does_not_invoke_it() -> None:
+    source = """
+    class CountdownWidgetTest {
+        @Test fun previewOnly() {
+            seeded(context) { drawWidget(context) }
+        }
+
+        private fun seeded(context: Context, check: () -> Unit) {
+            check.run { }
+        }
+
+        private fun drawWidget(context: Context) {
+            QuestCountdownWidget.render(context)
+        }
+    }
+    """
+    assert not _rendered(source)
+
+
+def test_a_lambda_counts_only_when_every_applicable_overload_runs_it() -> None:
+    source = """
+    class CountdownWidgetTest {
+        @Test fun previewOnly() {
+            helper(context) { drawWidget(context) }
+        }
+
+        private fun helper(context: Context, block: () -> Unit) {
+        }
+
+        private fun helper(context: Context, block: Runnable) {
+            block.run()
+        }
+
+        private fun drawWidget(context: Context) {
+            QuestCountdownWidget.render(context)
+        }
+    }
+    """
+    assert not _rendered(source)
+
+
+def test_a_callback_run_inside_another_helper_still_counts() -> None:
+    source = """
+    class CountdownWidgetTest {
+        @Test fun renders() {
+            outer(context) { drawWidget(context) }
+        }
+
+        private fun outer(context: Context, block: () -> Unit) {
+            onMain { block() }
+        }
+
+        private fun onMain(block: () -> Unit) {
+            block()
+        }
+
+        private fun drawWidget(context: Context) {
+            QuestCountdownWidget.render(context)
+        }
+    }
+    """
+    assert _rendered(source)
+
+
+def test_a_local_declared_after_the_call_does_not_hide_the_member() -> None:
+    source = """
+    class CountdownWidgetTest {
+        @Test fun renders() {
+            drawWidget(context)
+            val drawWidget: (Context) -> Unit = {}
+        }
+
+        private fun drawWidget(context: Context) {
+            QuestCountdownWidget.render(context)
+        }
+    }
+    """
+    assert _rendered(source)
+
+
+def test_a_local_function_hides_only_a_call_it_accepts() -> None:
+    source = """
+    class CountdownWidgetTest {
+        @Test fun renders() {
+            fun drawWidget() { }
+            drawWidget(context)
+        }
+
+        private fun drawWidget(context: Context) {
+            QuestCountdownWidget.render(context)
+        }
+    }
+    """
+    assert _rendered(source)
+
+
+def test_a_declared_with_helper_does_not_introduce_a_receiver() -> None:
+    source = """
+    class CountdownWidgetTest {
+        @Test fun renders() {
+            with(context) { drawWidget(context) }
+        }
+
+        private fun with(context: Context, block: () -> Unit) {
+            block()
+        }
+
+        private fun drawWidget(context: Context) {
+            QuestCountdownWidget.render(context)
+        }
+    }
+    """
+    assert _rendered(source)
+
+
+def test_a_qualified_runnable_parameter_runs_its_lambda() -> None:
+    source = """
+    class CountdownWidgetTest {
+        @Test fun renders() {
+            seeded(context) { drawWidget(context) }
+        }
+
+        private fun seeded(context: Context, block: java.lang.Runnable) {
+            block.run()
+        }
+
+        private fun drawWidget(context: Context) {
+            QuestCountdownWidget.render(context)
+        }
+    }
+    """
+    assert _rendered(source)

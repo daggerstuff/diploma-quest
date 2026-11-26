@@ -127,7 +127,7 @@ class FunctionDecl:
             if (
                 last_param.type_name
                 and '->' not in last_param.type_name
-                and last_param.type_name not in {'Runnable', 'Function0'}
+                and not _is_sam(last_param.type_name)
             ):
                 return None
             if last_idx in bound and not last_param.is_vararg:
@@ -402,13 +402,19 @@ def _argument_lambdas(node: Any) -> list[Any]:
     return lambdas
 
 
-def _local_scopes(body: Any, data: bytes) -> list[tuple[str, int, int]]:
-    """(name, start, end) for callables a local declaration hides, with their block scope.
+def _is_sam(type_name: str) -> bool:
+    """A lambda converts to `Runnable` or `Function0`, however the type is spelled."""
+    return type_name.rsplit('.', 1)[-1] in {'Runnable', 'Function0'}
+
+
+def _local_scopes(body: Any, data: bytes) -> list[tuple[str, int, int, int | None]]:
+    """(name, start, end, arity) for callables a local declaration hides, with its block scope.
 
     A function-typed value and a local `fun` both shadow a member of the same name, but only
-    inside the block that declares them.
+    after the declaration, inside the block that declares it, and a local `fun` only for a call
+    whose argument count it accepts.
     """
-    scopes: list[tuple[str, int, int]] = []
+    scopes: list[tuple[str, int, int, int | None]] = []
     if body is None:
         return scopes
     for node in _walk(body, {'property_declaration', 'function_declaration'}):
@@ -418,21 +424,28 @@ def _local_scopes(body: Any, data: bytes) -> list[tuple[str, int, int]]:
             declared_type = _type_node(variable) if variable is not None else None
             if name_node is None or declared_type is None or '->' not in _text(declared_type, data):
                 continue
+            arity: int | None = None
         else:
             name_node = _first_child(node, *NAME_NODES)
             if name_node is None:
                 continue
+            params = _first_child(node, 'function_value_parameters')
+            arity = len([child for child in params.children if child.type == 'parameter']) if params else 0
         scope = node.parent
         while scope is not None and scope.type not in {'block', 'statements', 'lambda_literal'}:
             scope = scope.parent
         if scope is None:
             continue
-        scopes.append((_text(name_node, data).strip(), scope.start_byte, scope.end_byte))
+        scopes.append((_text(name_node, data).strip(), node.end_byte, scope.end_byte, arity))
     return scopes
 
 
-def _shadowed_at(scopes: list[tuple[str, int, int]], position: int) -> set[str]:
-    return {name for name, start, end in scopes if start <= position <= end}
+def _shadowed_at(scopes: list[tuple[str, int, int, int | None]], position: int, argc: int | None) -> set[str]:
+    return {
+        name
+        for name, start, end, arity in scopes
+        if start <= position <= end and (arity is None or argc is None or arity == argc)
+    }
 
 
 def _raw_calls(body: Any, data: bytes) -> list[tuple[Any, str, str]]:
@@ -465,6 +478,7 @@ def _lambda_runs(
     functions: dict[str, list[FunctionDecl]] | None,
     call: CallSite,
     shadowed: set[str] | None = None,
+    depth: int = 0,
 ) -> bool:
     """True when the callee that Kotlin selects calls the function-typed parameter."""
     if not functions or call.name not in functions:
@@ -472,29 +486,46 @@ def _lambda_runs(
         # a local or member of that name shadows it.
         return call.name in INVOKING_SCOPE_FUNCTIONS and not call.receiver and not (shadowed and call.name in shadowed)
     candidates = _resolve_candidates(functions[call.name], call)
+    if not candidates:
+        return False
+    verdicts: list[bool] = []
     for index in candidates:
         decl = functions[call.name][index]
-        names = {
-            param.name
-            for param in decl.params
-            if '->' in param.type_name or param.type_name in {'Runnable', 'Function0'}
-        }
-        if not names:
+        direct = {param.name for param in decl.params if '->' in param.type_name}
+        sam = {param.name for param in decl.params if _is_sam(param.type_name)}
+        if not direct and not sam:
+            verdicts.append(False)
             continue
         data = decl.source.encode()
         # A deferred call (`val later = { check.invoke() }`) does not run when the helper is
         # called, so only calls in executed code count.
-        dead = _dead_lambdas(decl.body, data, None)
+        dead = _dead_lambdas(decl.body, data, functions if depth < 2 else None, depth + 1)
+        found = False
         for node, name, receiver in _raw_calls(decl.body, data):
             if any(item.start_byte <= node.start_byte <= item.end_byte for item in dead):
                 continue
-            # `check(...)`, `check.invoke(...)` and `block.run()` all run the parameter.
-            if name in names or (name in {'invoke', 'run'} and receiver in names):
-                return True
-    return False
+            # `check(...)` runs the parameter; so do `check.invoke(...)` and `block.run()`,
+            # while `check.run { ... }` is the standard extension and runs only the new lambda.
+            if not receiver and name in direct:
+                found = True
+            elif name == 'invoke' and receiver in (direct | sam):
+                found = True
+            elif name == 'run' and receiver in sam:
+                found = True
+            if found:
+                break
+        verdicts.append(found)
+    # When more than one overload is still applicable, the lambda runs only if every one of
+    # them runs it.
+    return all(verdicts)
 
 
-def _dead_lambdas(body: Any, data: bytes, functions: dict[str, list[FunctionDecl]] | None = None) -> list[Any]:
+def _dead_lambdas(
+    body: Any,
+    data: bytes,
+    functions: dict[str, list[FunctionDecl]] | None = None,
+    depth: int = 0,
+) -> list[Any]:
     bindings = _bindings(body, data)
     raw = _raw_calls(body, data)
     # An argument lambda runs only if its callee calls the parameter it binds, which is visible
@@ -503,7 +534,8 @@ def _dead_lambdas(body: Any, data: bytes, functions: dict[str, list[FunctionDecl
     silent_scopes: list[Any] = []
     for node, _, _ in raw:
         site = _call_site(node, data)
-        if site is None or not _lambda_runs(functions, site, _shadowed_at(scopes, site.position)):
+        shadowed = _shadowed_at(scopes, site.position, len(site.args)) if site is not None else set()
+        if site is None or not _lambda_runs(functions, site, shadowed, depth):
             silent_scopes.extend(_argument_lambdas(node))
 
     def inside_silent(node: Any) -> bool:
@@ -643,7 +675,7 @@ def _calls(
     with_ranges = [
         (literal.start_byte, literal.end_byte)
         for node, name, receiver in _raw_calls(body, data)
-        if name == 'with' and not receiver
+        if name == 'with' and not receiver and 'with' not in (functions or {})
         for literal in _argument_lambdas(node)
     ]
     sites: list[CallSite] = []
@@ -756,7 +788,7 @@ def reaches_widget_render(
         if call.receiver and call.receiver != 'this':
             continue
         # A local shadows the member only for an unqualified call; `this.` resolves to the member.
-        if not call.receiver and call.name in _shadowed_at(scopes, call.position):
+        if not call.receiver and call.name in _shadowed_at(scopes, call.position, len(call.args)):
             continue
         if call.name not in functions:
             continue
