@@ -1,0 +1,555 @@
+"""Kotlin call graph for the widget-coverage gate, built from a real parse tree.
+
+The checker used to scan source with regexes, and every review round found another construct a
+regex misreads: argument order, property accessors, supertype lists, stored lambdas, generic
+bounds. This module parses with tree-sitter, so syntax comes from the grammar instead of a
+pattern. Overload selection is still name-based: a call that cannot be narrowed to one
+candidate is not evidence of coverage, which keeps the gate conservative.
+
+`tree-sitter` and `tree-sitter-kotlin` are the only dependencies; the module fails to import
+without them rather than falling back to a weaker check.
+"""
+
+from dataclasses import dataclass
+from typing import Any
+
+import tree_sitter as ts
+import tree_sitter_kotlin as tsk
+
+LANGUAGE = ts.Language(tsk.language())
+
+# Type parameters, bound positional types, bound named (name, type) pairs, trailing-lambda type,
+# vararg presence: the identity of the parameters a call was bound to.
+SignatureKey = tuple[str, tuple[str, ...], tuple[tuple[str, str], ...], str, bool]
+Specificity = tuple[str, tuple[str, ...], tuple[tuple[str, str], ...], str]
+
+TYPE_NODES = {'user_type', 'nullable_type', 'function_type'}
+NAME_NODES = {'identifier', 'simple_identifier'}
+
+
+@dataclass(frozen=True)
+class ParamSpec:
+    name: str
+    type_name: str
+    has_default: bool = False
+    is_vararg: bool = False
+
+    @property
+    def is_required(self) -> bool:
+        return not self.has_default and not self.is_vararg
+
+
+@dataclass(frozen=True)
+class Arg:
+    name: str = ''
+    spread: bool = False
+
+
+@dataclass(frozen=True)
+class CallSite:
+    name: str
+    args: tuple[Arg, ...] = ()
+    has_trailing_lambda: bool = False
+    type_arg_count: int | None = None
+    receiver: str = ''
+
+
+@dataclass(frozen=True, eq=False)
+class FunctionDecl:
+    params: tuple[ParamSpec, ...]
+    body: Any
+    source: str
+    is_test: bool = False
+    type_params: str = ''
+    type_param_count: int = 0
+
+    @property
+    def min_args(self) -> int:
+        return sum(1 for param in self.params if param.is_required)
+
+    def bind(self, call: CallSite) -> tuple[SignatureKey, int] | None:
+        bound: set[int] = set()
+        pos_types: list[str] = []
+        named_pairs: list[tuple[str, str]] = []
+        name_to_idx = {param.name: idx for idx, param in enumerate(self.params) if param.name}
+        vararg_idx = next((idx for idx, param in enumerate(self.params) if param.is_vararg), None)
+        next_pos = 0
+        positional_allowed = True
+        for arg in call.args:
+            if arg.name:
+                idx = name_to_idx.get(arg.name)
+                if idx is None or idx in bound:
+                    return None
+                if arg.spread and not self.params[idx].is_vararg:
+                    return None
+                positional_allowed = positional_allowed and idx == next_pos
+                next_pos = idx + 1
+                bound.add(idx)
+                named_pairs.append((arg.name, self.params[idx].type_name))
+                continue
+            if not positional_allowed:
+                return None
+            if arg.spread:
+                if vararg_idx is None or any(idx not in bound for idx in range(vararg_idx)):
+                    return None
+                bound.add(vararg_idx)
+                pos_types.append(f'vararg:{self.params[vararg_idx].type_name}')
+                next_pos = vararg_idx
+                continue
+            idx = next_pos
+            while idx < len(self.params) and idx in bound and idx != vararg_idx:
+                idx += 1
+            if idx >= len(self.params):
+                return None
+            param = self.params[idx]
+            bound.add(idx)
+            if param.is_vararg:
+                pos_types.append(f'vararg:{param.type_name}')
+                next_pos = idx
+            else:
+                pos_types.append(param.type_name)
+                next_pos = idx + 1
+
+        if call.has_trailing_lambda:
+            if not self.params:
+                return None
+            last_idx = len(self.params) - 1
+            last_param = self.params[last_idx]
+            if last_idx in bound and not last_param.is_vararg:
+                return None
+            bound.add(last_idx)
+            lambda_type = last_param.type_name
+        else:
+            lambda_type = ''
+
+        if any(param.is_required and idx not in bound for idx, param in enumerate(self.params)):
+            return None
+
+        omitted_defaults = sum(
+            1 for idx, param in enumerate(self.params) if param.has_default and idx not in bound
+        )
+        key: SignatureKey = (
+            self.type_params,
+            tuple(pos_types),
+            tuple(sorted(named_pairs)),
+            lambda_type,
+            any(param.is_vararg for param in self.params),
+        )
+        return key, omitted_defaults
+
+
+def _parse(source: str):
+    return ts.Parser(LANGUAGE).parse(source.encode()).root_node
+
+
+def _text(node: Any, data: bytes) -> str:
+    return data[node.start_byte : node.end_byte].decode('utf-8', 'replace')
+
+
+def _walk(node: Any, wanted: set[str]):
+    stack = [node]
+    while stack:
+        current = stack.pop()
+        if current.type in wanted:
+            yield current
+        stack.extend(reversed(current.children))
+
+
+def _first_child(node: Any, *types: str) -> Any:
+    return next((child for child in node.children if child.type in types), None)
+
+
+def _type_node(node: Any) -> Any:
+    return next((child for child in node.children if child.type in TYPE_NODES), None)
+
+
+def _parameters(node: Any, data: bytes) -> tuple[ParamSpec, ...]:
+    container = _first_child(node, 'function_value_parameters')
+    if container is None:
+        return ()
+    children = list(container.children)
+    params: list[ParamSpec] = []
+    vararg = False
+    for index, child in enumerate(children):
+        if child.type == 'parameter_modifiers':
+            vararg = any(
+                _text(modifier, data).strip() == 'vararg'
+                for modifier in _walk(child, {'parameter_modifier'})
+            )
+            continue
+        if child.type != 'parameter':
+            continue
+        name_node = _first_child(child, *NAME_NODES)
+        type_node = _type_node(child)
+        following = children[index + 1] if index + 1 < len(children) else None
+        params.append(
+            ParamSpec(
+                name=_text(name_node, data).strip() if name_node else '',
+                type_name=_text(type_node, data).strip() if type_node else '',
+                has_default=following is not None and following.type == '=',
+                is_vararg=vararg,
+            )
+        )
+        vararg = False
+    return tuple(params)
+
+
+def _is_test(node: Any, data: bytes) -> bool:
+    modifiers = _first_child(node, 'modifiers')
+    if modifiers is None:
+        return False
+    return any(
+        _text(annotation, data).lstrip('@').startswith('Test')
+        for annotation in _walk(modifiers, {'annotation'})
+    )
+
+
+def _canonical_bounds(node: Any, data: bytes) -> tuple[str, int]:
+    order: list[str] = []
+    bounds: dict[str, list[str]] = {}
+
+    def remember(name: str, bound: Any) -> None:
+        if not name:
+            return
+        if name not in bounds:
+            order.append(name)
+            bounds[name] = []
+        if bound is not None:
+            bounds[name].append(' '.join(_text(bound, data).split()))
+
+    inline = _first_child(node, 'type_parameters')
+    if inline is not None:
+        for parameter in inline.children:
+            if parameter.type != 'type_parameter':
+                continue
+            name_node = _first_child(parameter, *NAME_NODES)
+            remember(_text(name_node, data).strip() if name_node else '', _type_node(parameter))
+    for constraint in _walk(node, {'type_constraint'}):
+        name_node = _first_child(constraint, *NAME_NODES)
+        remember(_text(name_node, data).strip() if name_node else '', _type_node(constraint))
+
+    canonical = '|'.join(
+        f'{name} : {", ".join(sorted(bounds[name]))}' if bounds[name] else name for name in order
+    )
+    return canonical, len(order)
+
+
+def _body(node: Any) -> Any:
+    for child in reversed(node.children):
+        if child.type in {'modifiers', 'identifier', 'simple_identifier', 'function_value_parameters', 'type_parameters'}:
+            continue
+        if child.type in TYPE_NODES:
+            continue
+        return child
+    return None
+
+
+def declared_functions(source: str) -> dict[str, list[FunctionDecl]]:
+    data = source.encode()
+    functions: dict[str, list[FunctionDecl]] = {}
+    for node in _walk(_parse(source), {'function_declaration'}):
+        name_node = _first_child(node, *NAME_NODES)
+        if name_node is None:
+            continue
+        type_params, type_param_count = _canonical_bounds(node, data)
+        decl = FunctionDecl(
+            params=_parameters(node, data),
+            body=_body(node),
+            source=source,
+            is_test=_is_test(node, data),
+            type_params=type_params,
+            type_param_count=type_param_count,
+        )
+        functions.setdefault(_text(name_node, data).strip(), []).append(decl)
+    return functions
+
+
+def test_names(source: str) -> list[str]:
+    data = source.encode()
+    names: list[str] = []
+    for node in _walk(_parse(source), {'function_declaration'}):
+        if not _is_test(node, data):
+            continue
+        name_node = _first_child(node, *NAME_NODES)
+        if name_node is not None:
+            names.append(_text(name_node, data).strip())
+    return names
+
+
+def _declared_name(prop: Any) -> Any:
+    variable = _first_child(prop, 'variable_declaration')
+    if variable is not None:
+        return _first_child(variable, *NAME_NODES)
+    return _first_child(prop, *NAME_NODES)
+
+
+def _bindings(body: Any, data: bytes) -> list[tuple[str, Any]]:
+    found: list[tuple[str, Any]] = []
+    for prop in _walk(body, {'property_declaration'}):
+        name_node = _declared_name(prop)
+        lambda_node = _first_child(prop, 'lambda_literal')
+        if name_node is not None and lambda_node is not None:
+            found.append((_text(name_node, data).strip(), lambda_node))
+    for assignment in _walk(body, {'assignment'}):
+        left = _first_child(assignment, *NAME_NODES)
+        right = _first_child(assignment, 'lambda_literal')
+        if left is not None and right is not None:
+            found.append((_text(left, data).strip(), right))
+    found.sort(key=lambda item: item[1].start_byte)
+    return found
+
+
+def _inside_other_lambda(bindings: list[tuple[str, Any]], index: int) -> bool:
+    """True when this binding sits inside a lambda other than its own body."""
+    _, node = bindings[index]
+    for other, (_, candidate) in enumerate(bindings):
+        if other == index:
+            continue
+        if candidate.start_byte <= node.start_byte and node.end_byte <= candidate.end_byte:
+            return True
+    return False
+
+
+def _callee(node: Any) -> tuple[Any, str] | None:
+    if not node.children:
+        return None
+    callee = node.children[0]
+    if callee.type in NAME_NODES:
+        return callee, ''
+    if callee.type != 'navigation_expression':
+        return None
+    names = [child for child in callee.children if child.type in NAME_NODES]
+    if not names:
+        return None
+    receiver = 'this' if callee.children[0].type == 'this_expression' else '?'
+    return names[-1], receiver
+
+
+def _generic_call_parts(node: Any) -> tuple[Any, Any, int] | None:
+    """Recover `helper<String>(x)`, which the grammar reports as two comparisons.
+
+    One type argument is ambiguous with `a < b > c`, so tree-sitter-kotlin parses it as nested
+    binary expressions; the shape below is that parse and nothing else.
+    """
+    children = list(node.children)
+    if node.type != 'binary_expression' or len(children) != 3:
+        return None
+    if children[1].type != '>' or children[2].type != 'parenthesized_expression':
+        return None
+    inner = children[0]
+    parts = list(inner.children)
+    if inner.type != 'binary_expression' or len(parts) != 3 or parts[1].type != '<':
+        return None
+    if parts[0].type not in NAME_NODES or parts[2].type not in TYPE_NODES | NAME_NODES:
+        return None
+    return parts[0], children[2], 1
+
+
+def _raw_calls(body: Any, data: bytes) -> list[tuple[Any, str, str]]:
+    if body is None:
+        return []
+    found: list[tuple[Any, str, str]] = []
+    for node in _walk(body, {'call_expression', 'binary_expression'}):
+        if node.type == 'binary_expression':
+            recovered = _generic_call_parts(node)
+            if recovered is not None:
+                found.append((node, _text(recovered[0], data).strip(), ''))
+            continue
+        callee = _callee(node)
+        if callee is not None:
+            found.append((node, _text(callee[0], data).strip(), callee[1]))
+    return found
+
+
+def _dead_lambdas(body: Any, data: bytes) -> list[Any]:
+    bindings = _bindings(body, data)
+    raw = _raw_calls(body, data)
+    live: set[int] = set()
+    for index, (name, lambda_node) in enumerate(bindings):
+        for node, call_name, receiver in raw:
+            if call_name != name or receiver:
+                continue
+            if lambda_node.start_byte <= node.start_byte <= lambda_node.end_byte:
+                continue
+            reaching = [
+                other
+                for other, (bound, other_node) in enumerate(bindings)
+                if bound == name
+                and other_node.start_byte < node.start_byte
+                and not _inside_other_lambda(bindings, other)
+            ]
+            if reaching and max(reaching) == index:
+                live.add(index)
+    dead = [node for index, (_, node) in enumerate(bindings) if index not in live]
+    # A property accessor runs only when the property is read or written, which this scanner
+    # cannot prove, so its body is never evidence of coverage.
+    dead.extend(_walk(body, {'getter', 'setter'}))
+    return dead
+
+
+def _arguments_of(parenthesized: Any, data: bytes) -> Any:
+    """The argument list inside a parenthesized expression, parsed as a call's arguments."""
+    root = _parse('f' + _text(parenthesized, data))
+    call = next(_walk(root, {'call_expression'}), None)
+    return _first_child(call, 'value_arguments') if call is not None else None
+
+
+def _argument(argument: Any, data: bytes) -> Arg:
+    """One argument; only an identifier followed by `=` makes it a named argument."""
+    children = list(argument.children)
+    name = ''
+    for index, child in enumerate(children):
+        if child.type == '=':
+            if index and children[index - 1].type in NAME_NODES:
+                name = _text(children[index - 1], data).strip()
+            break
+    return Arg(name=name, spread=any(child.type == 'spread_expression' for child in children))
+
+
+def _arguments(arguments: Any, data: bytes) -> tuple[Arg, ...]:
+    if arguments is None:
+        return ()
+    return tuple(
+        _argument(argument, data)
+        for argument in arguments.children
+        if argument.type == 'value_argument'
+    )
+
+
+def _call_site(node: Any, data: bytes) -> CallSite | None:
+    type_arg_count = None
+    if node.type == 'binary_expression':
+        recovered = _generic_call_parts(node)
+        if recovered is None:
+            return None
+        callee_node, parenthesized, type_arg_count = recovered
+        return CallSite(
+            name=_text(callee_node, data).strip(),
+            args=_arguments(_arguments_of(parenthesized, data), data),
+            has_trailing_lambda=False,
+            type_arg_count=type_arg_count,
+            receiver='',
+        )
+    callee = _callee(node)
+    if callee is None:
+        return None
+    type_arguments = _first_child(node, 'type_arguments')
+    return CallSite(
+        name=_text(callee[0], data).strip(),
+        args=_arguments(_first_child(node, 'value_arguments'), data),
+        has_trailing_lambda=_first_child(node, 'annotated_lambda') is not None,
+        type_arg_count=(
+            sum(1 for child in type_arguments.children if child.type == 'type_projection')
+            if type_arguments is not None
+            else None
+        ),
+        receiver=callee[1],
+    )
+
+
+def _calls(body: Any, data: bytes) -> list[CallSite]:
+    dead = _dead_lambdas(body, data)
+    sites: list[CallSite] = []
+    for node, _, _ in _raw_calls(body, data):
+        if any(item.start_byte <= node.start_byte <= item.end_byte for item in dead):
+            continue
+        site = _call_site(node, data)
+        if site is not None:
+            sites.append(site)
+    return sites
+
+
+def _renders_directly(body: Any, data: bytes) -> bool:
+    if body is None:
+        return False
+    dead = _dead_lambdas(body, data)
+    for node in _walk(body, {'call_expression'}):
+        if not node.children or node.children[0].type != 'navigation_expression':
+            continue
+        if ' '.join(_text(node.children[0], data).split()) != 'QuestCountdownWidget.render':
+            continue
+        if any(item.start_byte <= node.start_byte <= item.end_byte for item in dead):
+            continue
+        return True
+    return False
+
+
+def _resolve_candidates(overloads: list[FunctionDecl], call: CallSite) -> list[int]:
+    matched: list[tuple[int, tuple[SignatureKey, int]]] = []
+    for idx, fn in enumerate(overloads):
+        if call.type_arg_count is not None and fn.type_param_count != call.type_arg_count:
+            continue
+        bound = fn.bind(call)
+        if bound is not None:
+            matched.append((idx, bound))
+    if len(matched) <= 1:
+        return [idx for idx, _ in matched]
+
+    def specificity(key: SignatureKey) -> Specificity:
+        type_params, pos_types, named_pairs, lambda_type, _ = key
+        return type_params, tuple(item.replace('vararg:', '') for item in pos_types), named_pairs, lambda_type
+
+    groups: dict[Specificity, list[tuple[int, SignatureKey, int]]] = {}
+    for idx, (key, defaults) in matched:
+        groups.setdefault(specificity(key), []).append((idx, key, defaults))
+    survivors: list[tuple[int, SignatureKey, int]] = []
+    for group in groups.values():
+        fixed = [item for item in group if not item[1][4]]
+        # A vararg fed positionally is less specific than a fixed parameter, so Kotlin prefers
+        # the fixed one. A vararg fed by a named argument may receive the array itself, and
+        # without types both stay possible, so neither is dropped.
+        positional_vararg = [
+            item for item in group if item[1][4] and any(t.startswith('vararg:') for t in item[1][1])
+        ]
+        if fixed and positional_vararg:
+            survivors.extend(fixed)
+        else:
+            survivors.extend(group)
+    min_defaults_by_key: dict[SignatureKey, int] = {}
+    for _, key, defaults in survivors:
+        if key not in min_defaults_by_key or defaults < min_defaults_by_key[key]:
+            min_defaults_by_key[key] = defaults
+    return [idx for idx, key, defaults in survivors if defaults == min_defaults_by_key[key]]
+
+
+def reaches_widget_render(
+    functions: dict[str, list[FunctionDecl]],
+    name: str,
+    overload_index: int | None = None,
+    seen: frozenset[tuple[str, int]] | None = None,
+) -> bool:
+    if name not in functions:
+        return False
+    overloads = functions[name]
+    if overload_index is None:
+        roots = [index for index, fn in enumerate(overloads) if fn.is_test]
+        if not roots:
+            roots = [index for index, fn in enumerate(overloads) if fn.min_args == 0]
+        return any(reaches_widget_render(functions, name, index, frozenset()) for index in roots)
+    seen = frozenset() if seen is None else seen
+    key = (name, overload_index)
+    if key in seen:
+        return False
+    seen = seen | {key}
+    decl = overloads[overload_index]
+    data = decl.source.encode()
+    if _renders_directly(decl.body, data):
+        return True
+    for call in _calls(decl.body, data):
+        if call.receiver and call.receiver != 'this':
+            continue
+        if call.name not in functions:
+            continue
+        candidates = _resolve_candidates(functions[call.name], call)
+        if len(candidates) == 1:
+            if reaches_widget_render(functions, call.name, candidates[0], seen):
+                return True
+        elif len(candidates) > 1:
+            if all(reaches_widget_render(functions, call.name, idx, seen) for idx in candidates):
+                return True
+    return False
+
+
+def renders_widget(source: str) -> bool:
+    functions = declared_functions(source)
+    return any(reaches_widget_render(functions, name) for name in test_names(source))

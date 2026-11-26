@@ -1,4 +1,4 @@
-"""Regression tests for android/qa/check_android_sources.py."""
+"""Regression tests for the Kotlin call graph the widget gate uses."""
 from __future__ import annotations
 
 import sys
@@ -6,15 +6,11 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-import check_android_sources
+import kotlin_call_graph
 
 
 def _rendered(source: str) -> bool:
-    functions = check_android_sources.declared_functions(source)
-    return any(
-        check_android_sources.reaches_widget_render(functions, name)
-        for name in check_android_sources.test_names(source)
-    )
+    return kotlin_call_graph.renders_widget(source)
 
 
 def test_accepts_expression_bodied_forwarding_helper() -> None:
@@ -476,11 +472,6 @@ def test_treats_a_helper_named_get_as_a_call() -> None:
     assert _rendered(source)
 
 
-def test_does_not_treat_a_property_accessor_as_a_call() -> None:
-    body = "val label: Int\n    get() = 1\n"
-    assert [site.name for site in check_android_sources._call_sites(body)] == []
-
-
 def test_does_not_read_an_object_expression_as_a_call() -> None:
     source = """
     class CountdownWidgetTest {
@@ -723,16 +714,6 @@ def test_a_named_spread_binds_only_to_a_vararg() -> None:
     assert _rendered(source)
 
 
-def test_does_not_treat_a_same_line_getter_as_a_call() -> None:
-    body = "val preview = object { val label: Int get() = 1 }\n"
-    assert [site.name for site in check_android_sources._call_sites(body)] == []
-
-
-def test_treats_a_call_after_a_local_val_as_a_call() -> None:
-    body = "val seed = 1\n    get(seed)\n"
-    assert [site.name for site in check_android_sources._call_sites(body)] == ["get"]
-
-
 def test_does_not_read_a_supertype_constructor_as_a_call() -> None:
     source = """
     class CountdownWidgetTest {
@@ -855,3 +836,91 @@ def test_keeps_type_parameter_order_when_comparing_bounds() -> None:
     }
     """
     assert not _rendered(source)
+
+
+# --- PR #90 fifth review round -------------------------------------------------------------
+
+
+def test_does_not_credit_a_render_inside_a_property_accessor() -> None:
+    source = """
+    class CountdownWidgetTest {
+        @Test fun previewOnly() {
+            val preview = object {
+                val label: Int get() = drawWidget(context)
+            }
+        }
+
+        private fun drawWidget(context: Context): Int {
+            QuestCountdownWidget.render(context)
+            return 0
+        }
+    }
+    """
+    assert not _rendered(source)
+
+
+def test_counts_a_named_lambda_argument_the_helper_invokes() -> None:
+    source = """
+    class CountdownWidgetTest {
+        @Test fun renders() {
+            seeded(
+                context,
+                check = { QuestCountdownWidget.render(context) }
+            )
+        }
+
+        private fun seeded(context: Context, check: () -> Unit) {
+            check()
+        }
+    }
+    """
+    assert _rendered(source)
+
+
+def test_an_assignment_inside_an_unexecuted_lambda_does_not_replace_the_callback() -> None:
+    source = """
+    class CountdownWidgetTest {
+        @Test fun renders() {
+            var draw = { drawWidget(context) }
+            val unused = { draw = {} }
+            draw()
+        }
+
+        private fun drawWidget(context: Context) {
+            QuestCountdownWidget.render(context)
+        }
+    }
+    """
+    assert _rendered(source)
+
+
+def test_counts_a_delegate_factory_argument() -> None:
+    source = """
+    class CountdownWidgetTest {
+        @Test fun renders() {
+            val preview = object : Preview by makePreview() {}
+        }
+
+        private fun makePreview(): Preview {
+            QuestCountdownWidget.render(context)
+            return Preview()
+        }
+    }
+    """
+    assert _rendered(source)
+
+
+def test_reads_a_where_clause_on_its_own_line() -> None:
+    source = """
+    class CountdownWidgetTest {
+        @Test fun renders() {
+            helper<String>("x")
+        }
+
+        private fun <T> helper(value: T)
+            where T : CharSequence {
+            QuestCountdownWidget.render(context)
+        }
+    }
+    """
+    assert _rendered(source)
