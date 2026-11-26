@@ -1439,3 +1439,63 @@ def test_a_qualified_runnable_parameter_runs_its_lambda() -> None:
     }
     """
     assert _rendered(source)
+
+
+# --- PR #90 eleventh review round ----------------------------------------------------------
+
+
+def test_a_declared_run_deep_in_a_chain_is_not_the_standard_function() -> None:
+    source = """
+    class CountdownWidgetTest {
+        @Test fun previewOnly() {
+            level1(context) { drawWidget(context) }
+        }
+
+        private fun level1(context: Context, block: () -> Unit) {
+            level2 { block() }
+        }
+
+        private fun level2(block: () -> Unit) {
+            level3 { block() }
+        }
+
+        private fun level3(block: () -> Unit) {
+            run { block() }
+        }
+
+        private fun run(block: () -> Unit) {
+        }
+
+        private fun drawWidget(context: Context) {
+            QuestCountdownWidget.render(context)
+        }
+    }
+    """
+    assert not _rendered(source)
+
+
+def test_a_rendering_chain_still_counts_through_three_helpers() -> None:
+    source = """
+    class CountdownWidgetTest {
+        @Test fun renders() {
+            level1(context) { drawWidget(context) }
+        }
+
+        private fun level1(context: Context, block: () -> Unit) {
+            level2 { block() }
+        }
+
+        private fun level2(block: () -> Unit) {
+            level3 { block() }
+        }
+
+        private fun level3(block: () -> Unit) {
+            block()
+        }
+
+        private fun drawWidget(context: Context) {
+            QuestCountdownWidget.render(context)
+        }
+    }
+    """
+    assert _rendered(source)

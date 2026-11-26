@@ -478,13 +478,17 @@ def _lambda_runs(
     functions: dict[str, list[FunctionDecl]] | None,
     call: CallSite,
     shadowed: set[str] | None = None,
-    depth: int = 0,
+    path: frozenset[tuple[str, int, int]] = frozenset(),
 ) -> bool:
     """True when the callee that Kotlin selects calls the function-typed parameter."""
     if not functions or call.name not in functions:
         # A scope function from the standard library always runs the lambda it is given, unless
         # a local or member of that name shadows it.
         return call.name in INVOKING_SCOPE_FUNCTIONS and not call.receiver and not (shadowed and call.name in shadowed)
+    key = (call.name, call.position, len(call.args))
+    if key in path:
+        # A recursive call proves nothing about the callback it would reach.
+        return False
     candidates = _resolve_candidates(functions[call.name], call)
     if not candidates:
         return False
@@ -499,7 +503,7 @@ def _lambda_runs(
         data = decl.source.encode()
         # A deferred call (`val later = { check.invoke() }`) does not run when the helper is
         # called, so only calls in executed code count.
-        dead = _dead_lambdas(decl.body, data, functions if depth < 2 else None, depth + 1)
+        dead = _dead_lambdas(decl.body, data, functions, path | {key})
         found = False
         for node, name, receiver in _raw_calls(decl.body, data):
             if any(item.start_byte <= node.start_byte <= item.end_byte for item in dead):
@@ -524,7 +528,7 @@ def _dead_lambdas(
     body: Any,
     data: bytes,
     functions: dict[str, list[FunctionDecl]] | None = None,
-    depth: int = 0,
+    path: frozenset[tuple[str, int, int]] = frozenset(),
 ) -> list[Any]:
     bindings = _bindings(body, data)
     raw = _raw_calls(body, data)
@@ -535,7 +539,7 @@ def _dead_lambdas(
     for node, _, _ in raw:
         site = _call_site(node, data)
         shadowed = _shadowed_at(scopes, site.position, len(site.args)) if site is not None else set()
-        if site is None or not _lambda_runs(functions, site, shadowed, depth):
+        if site is None or not _lambda_runs(functions, site, shadowed, path):
             silent_scopes.extend(_argument_lambdas(node))
 
     def inside_silent(node: Any) -> bool:
