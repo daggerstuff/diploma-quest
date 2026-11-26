@@ -275,6 +275,54 @@ def test_wait_for_polls_until_the_build_finishes(monkeypatch):
     assert slept == [5, 5]
 
 
+def test_a_build_id_is_retried_until_the_api_knows_it(monkeypatch):
+    gate = _gate()
+    # POST /builds answered with an id and the first GETs answered 404 on the 2026-11-26 master
+    # run, so a build that existed failed the gate before it ever ran.
+    answers = [
+        gate.GateError("GET /builds/b answered 404", 404),
+        gate.GateError("GET /builds/b answered 404", 404),
+        {"status": "finished", "commit": {"hash": SHA}},
+    ]
+
+    def build_of(token, build_id):
+        answer = answers.pop(0)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    monkeypatch.setattr(gate, "build_of", build_of)
+    slept = []
+    state, _, _ = gate.wait_for(
+        "token", "build", SHA, timeout=600, interval=5, clock=lambda: 0.0, sleep=slept.append
+    )
+    assert state == "pass"
+    assert slept == [5, 5]
+
+
+def test_an_authorization_error_is_not_retried(monkeypatch):
+    gate = _gate()
+    monkeypatch.setattr(
+        gate, "build_of", lambda *args: (_ for _ in ()).throw(gate.GateError("GET answered 401", 401))
+    )
+    # A bad token is not a build that is still registering; retrying it would hide the cause.
+    with pytest.raises(gate.GateError):
+        gate.wait_for("token", "build", SHA, timeout=600, interval=5, clock=lambda: 0.0, sleep=lambda _: None)
+
+
+def test_a_build_that_stays_unreadable_fails_at_the_deadline(monkeypatch):
+    gate = _gate()
+    monkeypatch.setattr(
+        gate, "build_of", lambda *args: (_ for _ in ()).throw(gate.GateError("GET answered 503", 503))
+    )
+    ticks = iter([0.0, 700.0])
+    state, reason, _ = gate.wait_for(
+        "token", "build", SHA, timeout=600, interval=5, clock=lambda: next(ticks), sleep=lambda _: None
+    )
+    assert state == "fail"
+    assert "600" in reason
+
+
 def test_a_build_still_running_at_the_deadline_fails(monkeypatch):
     gate = _gate()
     monkeypatch.setattr(gate, "build_of", lambda token, build_id: {"status": "building"})
