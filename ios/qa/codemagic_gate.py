@@ -14,6 +14,7 @@ gate exists to catch, so a missing token has to be loud rather than quiet.
 """
 
 import argparse
+import base64
 import json
 import os
 import subprocess
@@ -97,27 +98,78 @@ def commit_hash(build):
     return str(commit or "")
 
 
+# The paths the iOS compile reads. A later commit may only vouch for the commit under test when
+# it changed none of them, so a green build of a moved master still proves what was tested.
+COMPILE_INPUTS = ("ios/", "codemagic.yaml")
+
+
+def _git(repo, arguments, env=None, timeout=120):
+    """One git command in `repo`; a missing git or a hang is a failed check, never a pass."""
+    environment = dict(os.environ, GIT_TERMINAL_PROMPT="0")
+    environment.update(env or {})
+    try:
+        return subprocess.run(
+            ["git", "-C", repo] + arguments,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            check=False,
+            env=environment,
+            timeout=timeout,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+
+
 def is_ancestor(repo, ancestor, descendant):
     """True when `descendant` contains `ancestor`.
 
     Codemagic can only build a branch, so a push to master can be compiled as a later master
-    commit when another push lands while the build queues. Only paths outside `ios/**` and
-    `codemagic.yaml` can move master without triggering this gate, so such a descendant differs
-    from the commit under test only in files the iOS compile never reads. A commit git does not
-    know, or an unavailable git, is not an ancestor.
+    commit when another push lands while the build queues. A commit git does not know, or an
+    unavailable git, is not an ancestor; fetch_branch brings a tip that landed after checkout.
     """
     if not ancestor or not descendant:
         return False
-    try:
-        result = subprocess.run(
-            ["git", "-C", repo, "merge-base", "--is-ancestor", ancestor, descendant],
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            check=False,
-        )
-    except OSError:
+    result = _git(repo, ["merge-base", "--is-ancestor", ancestor, descendant])
+    return result is not None and result.returncode == 0
+
+
+def same_compile_inputs(repo, expected, built):
+    """True when nothing the iOS compile reads changed between the two commits.
+
+    Ancestry alone would let a later commit that edits `ios/**` vouch for an earlier one: the
+    earlier commit was never compiled, and its own run is the one that has to say so. Unknown
+    commits, an unreadable diff and a missing git all fail closed.
+    """
+    if not expected or not built:
         return False
-    return result.returncode == 0
+    result = _git(repo, ["diff", "--name-only", expected, built])
+    if result is None or result.returncode != 0:
+        return False
+    changed = result.stdout.decode("utf-8", "replace").splitlines()
+    return not any(path == name or path.startswith(name) for path in changed for name in COMPILE_INPUTS)
+
+
+def fetch_branch(repo, branch, token=""):
+    """Bring the branch tip the build may have compiled into the checkout.
+
+    The build queues for minutes, so master can advance after this job's checkout; without the
+    fetch, a green build of the new tip is rejected for a commit the runner never saw. The token
+    travels in the environment (GIT_CONFIG_*) rather than argv or .git/config, and a fetch that
+    fails leaves the verdict fail-closed.
+    """
+    if not branch:
+        return False
+    env = {}
+    if token:
+        header = base64.b64encode(("x-access-token:%s" % token).encode()).decode()
+        env = {
+            "GIT_CONFIG_COUNT": "1",
+            "GIT_CONFIG_KEY_0": "http.extraheader",
+            "GIT_CONFIG_VALUE_0": "AUTHORIZATION: basic %s" % header,
+        }
+    refspec = "+refs/heads/%s:refs/remotes/origin/%s" % (branch, branch)
+    result = _git(repo, ["fetch", "--quiet", "--no-tags", "origin", refspec], env=env)
+    return result is not None and result.returncode == 0
 
 
 def verdict(build, expected_sha="", contains=None):
@@ -202,9 +254,14 @@ def main(argv=None, environ=None):
 
     # A push to the default branch may be compiled as a later master commit (see is_ancestor); a
     # pull request is only ever proven by its own head commit, which the next push re-checks anyway.
-    contains = None
-    if environ.get("GITHUB_EVENT_NAME") == "push":
-        contains = lambda expected, built: is_ancestor(arguments.repo, expected, built)
+    repo, github_token = arguments.repo, environ.get("GITHUB_TOKEN", "")
+
+    def contains(expected, built):
+        if not is_ancestor(repo, expected, built) and not fetch_branch(repo, branch, github_token):
+            return False
+        return is_ancestor(repo, expected, built) and same_compile_inputs(repo, expected, built)
+
+    vouch = contains if environ.get("GITHUB_EVENT_NAME") == "push" else None
 
     try:
         build_id = start_build(token, app, arguments.workflow, branch)
@@ -216,7 +273,7 @@ def main(argv=None, environ=None):
             expected_sha,
             timeout=arguments.timeout,
             interval=arguments.interval,
-            contains=contains,
+            contains=vouch,
         )
     except GateError as error:
         print("::error::%s" % error, file=sys.stderr)

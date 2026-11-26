@@ -51,4 +51,7 @@ jobs:
           # On a pull request github.sha is the merge commit, which the head branch Codemagic
           # builds does not contain; the head commit is the one that has to compile.
           GATE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          # Read-only token for the one fetch that brings a master tip which landed after this
+          # checkout; the gate never persists it, and `permissions: contents: read` is the scope.
+          GITHUB_TOKEN: ${{ github.token }}
         run: python3 ios/qa/codemagic_gate.py --timeout 2400

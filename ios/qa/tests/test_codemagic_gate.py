@@ -107,17 +107,91 @@ def test_ancestry_is_decided_by_git_and_unknown_commits_are_not_ancestors(tmp_pa
     assert gate.is_ancestor(repo, "f" * 40, second) is False
 
 
+def _repo_at(tmp_path, name):
+    path = tmp_path / name
+    path.mkdir()
+    subprocess.run(["git", "init", "-q", "-b", "master", str(path)], check=True)
+    return path
+
+
+def test_a_tip_that_lands_after_checkout_is_fetched_before_judging(tmp_path):
+    gate = _gate()
+    remote = tmp_path / "remote.git"
+    subprocess.run(["git", "init", "-q", "--bare", "-b", "master", str(remote)], check=True)
+    work = _repo_at(tmp_path, "work")
+    subprocess.run(["git", "-C", str(work), "remote", "add", "origin", str(remote)], check=True)
+    (work / "app.txt").write_text("a\n")
+    tested = _commit(work, "the commit under test")
+    subprocess.run(["git", "-C", str(work), "push", "-q", "-u", "origin", "master"], check=True)
+    runner = tmp_path / "runner"
+    subprocess.run(["git", "clone", "-q", str(remote), str(runner)], check=True)
+    # The remote advances while Codemagic queues, in a path the iOS compile never reads.
+    (work / "deployment.txt").write_text("b\n")
+    later = _commit(work, "deployment only")
+    subprocess.run(["git", "-C", str(work), "push", "-q", "origin", "master"], check=True)
+
+    # The runner cannot judge a commit it never fetched, which is the rejection this fetch removes.
+    assert gate.is_ancestor(runner, tested, later) is False
+    assert gate.fetch_branch(runner, "master") is True
+    assert gate.is_ancestor(runner, tested, later) is True
+    assert gate.same_compile_inputs(runner, tested, later) is True
+
+
+def test_a_later_commit_that_changes_compile_inputs_cannot_vouch(tmp_path):
+    gate = _gate()
+    repo = _repo_at(tmp_path, "repo")
+    (repo / "ios").mkdir()
+    (repo / "ios" / "App.swift").write_text("// a\n")
+    tested = _commit(repo, "first")
+    (repo / "ios" / "App.swift").write_text("// b\n")
+    swift_change = _commit(repo, "ios change")
+    (repo / "codemagic.yaml").write_text("workflows: {}\n")
+    workflow_change = _commit(repo, "workflow change")
+    (repo / "README.md").write_text("x\n")
+    docs_change = _commit(repo, "docs only")
+
+    assert gate.same_compile_inputs(repo, tested, swift_change) is False
+    assert gate.same_compile_inputs(repo, tested, workflow_change) is False
+    # A later commit that only touches something else is fine; the two above are its ancestors.
+    assert gate.same_compile_inputs(repo, workflow_change, docs_change) is True
+    # A commit git cannot read fails closed rather than vouching for itself.
+    assert gate.same_compile_inputs(repo, tested, "f" * 40) is False
+
+
 def test_only_a_push_may_be_proven_by_a_later_commit(monkeypatch):
     gate = _gate()
     head, later = "b" * 40, "d" * 40
     monkeypatch.setattr(gate, "start_build", lambda *args: "build-6")
     monkeypatch.setattr(gate, "build_of", lambda *args: {"status": "finished", "commit": {"hash": later}})
     monkeypatch.setattr(gate, "is_ancestor", lambda *args: True)
+    monkeypatch.setattr(gate, "same_compile_inputs", lambda *args: True)
     base = {"CODEMAGIC_API_TOKEN": "token", "GATE_SHA": head}
     # A pull request's head moving on does not prove the commit under test; the new head has its
     # own run, so this one fails instead of vouching for code it never compiled.
     assert gate.main([], environ={**base, "GITHUB_EVENT_NAME": "pull_request"}) == 1
     assert gate.main([], environ={**base, "GITHUB_EVENT_NAME": "push"}) == 0
+
+
+def test_a_push_fetches_a_tip_the_checkout_never_saw(monkeypatch):
+    gate = _gate()
+    head, later = "b" * 40, "d" * 40
+    known = {"value": False}
+    fetched = []
+    monkeypatch.setattr(gate, "start_build", lambda *args: "build-7")
+    monkeypatch.setattr(gate, "build_of", lambda *args: {"status": "finished", "commit": {"hash": later}})
+    monkeypatch.setattr(gate, "is_ancestor", lambda *args: known["value"])
+    monkeypatch.setattr(gate, "same_compile_inputs", lambda *args: True)
+
+    def fetch_branch(repo, branch, token=""):
+        fetched.append((branch, token))
+        known["value"] = True
+        return True
+
+    monkeypatch.setattr(gate, "fetch_branch", fetch_branch)
+    base = {"CODEMAGIC_API_TOKEN": "token", "GATE_SHA": head, "GITHUB_TOKEN": "gh-token"}
+    assert gate.main([], environ={**base, "GITHUB_EVENT_NAME": "push", "GITHUB_REF_NAME": "master"}) == 0
+    # The branch the build compiled is refetched with the workflow's read-only token.
+    assert fetched == [("master", "gh-token")]
 
 
 def test_a_build_without_a_reported_commit_is_accepted():
