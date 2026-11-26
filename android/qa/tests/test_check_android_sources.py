@@ -328,3 +328,216 @@ def test_rejects_unused_operator_after_expression_bodied_helper() -> None:
     }
     """
     assert not _rendered(source)
+
+
+# --- PR #90 review regressions -------------------------------------------------------------
+
+
+def test_binds_a_positional_argument_after_an_in_order_named_one() -> None:
+    source = """
+    class CountdownWidgetTest {
+        @Test fun renders() {
+            drawWidget(context = context, 0)
+        }
+
+        private fun drawWidget(context: Context, mode: Int) {
+            QuestCountdownWidget.render(context)
+        }
+    }
+    """
+    assert _rendered(source)
+
+
+def test_rejects_a_positional_argument_after_an_out_of_order_named_one() -> None:
+    source = """
+    class CountdownWidgetTest {
+        @Test fun previewOnly() {
+            drawWidget(mode = 0, context)
+        }
+
+        private fun drawWidget(context: Context, mode: Int) {
+            QuestCountdownWidget.render(context)
+        }
+    }
+    """
+    # Kotlin cannot place a positional argument after a named one that is out of its position.
+    assert not _rendered(source)
+
+
+def test_a_spread_argument_requires_a_vararg_parameter() -> None:
+    source = """
+    class CountdownWidgetTest {
+        @Test fun renders() {
+            helper(*values)
+        }
+
+        private fun helper(value: Int) {
+        }
+
+        private fun helper(vararg values: Int) {
+            QuestCountdownWidget.render(context)
+        }
+    }
+    """
+    assert _rendered(source)
+
+
+def test_recognizes_a_call_with_explicit_type_arguments() -> None:
+    source = """
+    class CountdownWidgetTest {
+        @Test fun renders() {
+            helper<String>("x")
+        }
+
+        private fun <T> helper(value: T) {
+            QuestCountdownWidget.render(context)
+        }
+    }
+    """
+    assert _rendered(source)
+
+
+def test_rejects_explicit_type_arguments_that_do_not_match_the_declaration() -> None:
+    source = """
+    class CountdownWidgetTest {
+        @Test fun previewOnly() {
+            helper<String, Int>("x", 1)
+        }
+
+        private fun <T> helper(value: T) {
+            QuestCountdownWidget.render(context)
+        }
+    }
+    """
+    assert not _rendered(source)
+
+
+def test_accepts_a_space_before_a_type_argument_list() -> None:
+    source = """
+    class CountdownWidgetTest {
+        @Test fun renders() {
+            helper(emptyMap <String, Int>(), 0)
+        }
+
+        private fun helper(items: Map<String, Int>, mode: Int) {
+            QuestCountdownWidget.render(context)
+        }
+    }
+    """
+    assert _rendered(source)
+
+
+def test_accepts_a_generic_type_check_before_a_boolean_operator() -> None:
+    source = """
+    class CountdownWidgetTest {
+        @Test fun renders() {
+            helper(payload is Map<*, *> && enabled, 0)
+        }
+
+        private fun helper(ok: Boolean, mode: Int) {
+            QuestCountdownWidget.render(context)
+        }
+    }
+    """
+    assert _rendered(source)
+
+
+def test_does_not_rank_generic_overloads_with_different_bounds_together() -> None:
+    source = """
+    class CountdownWidgetTest {
+        @Test fun previewOnly() {
+            drawWidget("preview")
+        }
+
+        private fun <T : CharSequence> drawWidget(value: T, preview: Boolean = false) {
+        }
+
+        private fun <T : Number> drawWidget(value: T) {
+            QuestCountdownWidget.render(context)
+        }
+    }
+    """
+    # A String cannot satisfy the Number bound, so the rendering overload is not applicable.
+    assert not _rendered(source)
+
+
+def test_treats_a_helper_named_get_as_a_call() -> None:
+    source = """
+    class CountdownWidgetTest {
+        @Test fun renders() {
+            get(context)
+        }
+
+        private fun get(context: Context) {
+            QuestCountdownWidget.render(context)
+        }
+    }
+    """
+    assert _rendered(source)
+
+
+def test_does_not_treat_a_property_accessor_as_a_call() -> None:
+    body = "val label: Int\n    get() = 1\n"
+    assert [site.name for site in check_android_sources._call_sites(body)] == []
+
+
+def test_does_not_read_an_object_expression_as_a_call() -> None:
+    source = """
+    class CountdownWidgetTest {
+        @Test fun previewOnly() {
+            val preview = object : Preview {}
+        }
+
+        private fun Preview(block: () -> Unit) {
+            QuestCountdownWidget.render(context)
+            block()
+        }
+    }
+    """
+    assert not _rendered(source)
+
+
+def test_does_not_count_a_call_inside_a_stored_lambda() -> None:
+    source = """
+    class CountdownWidgetTest {
+        @Test fun previewOnly() {
+            val later = { withWidget {} }
+        }
+
+        private fun withWidget(block: () -> Unit) {
+            QuestCountdownWidget.render(context)
+            block()
+        }
+    }
+    """
+    assert not _rendered(source)
+
+
+def test_does_not_credit_a_qualified_call_it_cannot_resolve() -> None:
+    source = """
+    class CountdownWidgetTest {
+        @Test fun previewOnly() {
+            Preview().drawWidget(context)
+        }
+
+        private fun drawWidget(context: Context) {
+            QuestCountdownWidget.render(context)
+        }
+    }
+    """
+    assert not _rendered(source)
+
+
+def test_credits_a_call_on_this() -> None:
+    source = """
+    class CountdownWidgetTest {
+        @Test fun renders() {
+            this.drawWidget(context)
+        }
+
+        private fun drawWidget(context: Context) {
+            QuestCountdownWidget.render(context)
+        }
+    }
+    """
+    assert _rendered(source)

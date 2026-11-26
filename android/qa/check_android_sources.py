@@ -11,17 +11,23 @@ _DECL_BOUNDARY_RE = re.compile(
     r'expect|actual|const|lateinit|companion|data|sealed|enum|inner|value|annotation)\s+)*'
     r'(?:fun|val|var|class|interface|object|typealias|init|constructor)\b'
 )
-_FUN_RE = re.compile(r'\bfun\s+(?:<[^>{}]*>\s*)?(\w+)\s*\(')
-_CALL_RE = re.compile(r'\b(\w+)\s*(\(|\{)')
+_FUN_RE = re.compile(r'\bfun\s+(?:<(?P<type_params>[^>{}]*)>\s*)?(?P<name>\w+)\s*\(')
+_IDENT_RE = re.compile(r'\b([A-Za-z_]\w*)')
 _TEST_RE = re.compile(
     r'@Test(?:\([^)]*\))?\s+(?:(?:private|internal|public|open|suspend|final|override)\s+)*fun\s+(\w+)\s*\('
 )
+# `get` and `set` are soft keywords: valid identifiers outside a property accessor, so they are
+# calls here and `_is_accessor` decides whether one is an accessor declaration instead.
 _KOTLIN_KEYWORDS = frozenset({
     'if', 'else', 'for', 'while', 'when', 'try', 'catch', 'finally', 'do',
     'return', 'throw', 'class', 'object', 'interface', 'fun', 'val', 'var',
-    'init', 'constructor', 'get', 'set',
+    'init', 'constructor',
 })
 _DECL_PREFIX_KEYWORDS = frozenset({'fun', 'class', 'interface', 'object', 'enum', 'annotation'})
+
+# Type parameters, bound positional types, bound named (name, type) pairs, trailing-lambda type,
+# vararg presence: the identity of the parameters a call was bound to.
+SignatureKey = tuple[str, tuple[str, ...], tuple[tuple[str, str], ...], str, bool]
 
 
 @dataclass(frozen=True)
@@ -37,11 +43,21 @@ class ParamSpec:
 
 
 @dataclass(frozen=True)
+class Arg:
+    """One call argument, kept in source order so binding can follow Kotlin's rules."""
+
+    name: str = ''
+    spread: bool = False
+
+
+@dataclass(frozen=True)
 class CallSite:
     name: str
-    positional_count: int
-    named_args: tuple[str, ...] = ()
+    args: tuple[Arg, ...] = ()
     has_trailing_lambda: bool = False
+    type_arg_count: int | None = None
+    # The expression before the dot of a qualified call; '' when the call is unqualified.
+    receiver: str = ''
 
 
 @dataclass(frozen=True)
@@ -49,6 +65,9 @@ class FunctionDecl:
     params: tuple[ParamSpec, ...]
     body: str
     is_test: bool = False
+    # The declared type parameters, including a `where` clause, so two `<T>` overloads with
+    # different bounds are never treated as the same signature.
+    type_params: str = ''
 
     @property
     def min_args(self) -> int:
@@ -64,23 +83,50 @@ class FunctionDecl:
     def param_names(self) -> tuple[str, ...]:
         return tuple(param.name for param in self.params)
 
-    def bind(
-        self, call: CallSite
-    ) -> tuple[tuple[str, ...], tuple[tuple[str, str], ...], str, bool, int] | None:
-        """Bind call arguments to parameters, returning signature key + omitted-default count."""
+    def bind(self, call: CallSite) -> tuple[SignatureKey, int] | None:
+        """Bind arguments in source order, returning the signature key and omitted-default count."""
         bound: set[int] = set()
         pos_types: list[str] = []
-        p_idx = 0
-        for _ in range(call.positional_count):
-            if p_idx >= len(self.params):
+        named_pairs: list[tuple[str, str]] = []
+        name_to_idx = {param.name: idx for idx, param in enumerate(self.params) if param.name}
+        vararg_idx = next((idx for idx, param in enumerate(self.params) if param.is_vararg), None)
+        next_pos = 0
+        positional_allowed = True
+        for arg in call.args:
+            if arg.name:
+                idx = name_to_idx.get(arg.name)
+                if idx is None or idx in bound or arg.spread:
+                    return None
+                # Kotlin accepts a positional argument after a named one only when the named
+                # argument sits at its declared position; otherwise the call does not compile.
+                positional_allowed = idx == next_pos
+                next_pos = idx + 1
+                bound.add(idx)
+                named_pairs.append((arg.name, self.params[idx].type_name))
+                continue
+            if not positional_allowed:
                 return None
-            param = self.params[p_idx]
-            bound.add(p_idx)
+            if arg.spread:
+                # A spread argument can only feed a vararg parameter.
+                if vararg_idx is None:
+                    return None
+                bound.add(vararg_idx)
+                pos_types.append(f'vararg:{self.params[vararg_idx].type_name}')
+                next_pos = vararg_idx + 1
+                continue
+            idx = next_pos
+            while idx < len(self.params) and idx in bound and idx != vararg_idx:
+                idx += 1
+            if idx >= len(self.params):
+                return None
+            param = self.params[idx]
+            bound.add(idx)
             if param.is_vararg:
                 pos_types.append(f'vararg:{param.type_name}')
+                next_pos = idx
             else:
                 pos_types.append(param.type_name)
-                p_idx += 1
+                next_pos = idx + 1
 
         if call.has_trailing_lambda:
             if not self.params:
@@ -94,36 +140,20 @@ class FunctionDecl:
         else:
             lambda_type = ''
 
-        name_to_idx = {param.name: idx for idx, param in enumerate(self.params) if param.name}
-        named_pairs: list[tuple[str, str]] = []
-        for arg_name in call.named_args:
-            if arg_name not in name_to_idx:
-                return None
-            idx = name_to_idx[arg_name]
-            if idx in bound:
-                return None
-            bound.add(idx)
-            named_pairs.append((arg_name, self.params[idx].type_name))
-
         if any(param.is_required and idx not in bound for idx, param in enumerate(self.params)):
             return None
 
         omitted_defaults = sum(
             1 for idx, param in enumerate(self.params) if param.has_default and idx not in bound
         )
-        has_vararg = any(param.is_vararg for param in self.params)
-        return tuple(pos_types), tuple(sorted(named_pairs)), lambda_type, has_vararg, omitted_defaults
-
-    def accepts(
-        self,
-        arg_count: int,
-        named_args: tuple[str, ...] = (),
-        positional_count: int | None = None,
-        has_trailing_lambda: bool = False,
-    ) -> bool:
-        if positional_count is None:
-            positional_count = max(0, arg_count - len(named_args) - (1 if has_trailing_lambda else 0))
-        return self.bind(CallSite('', positional_count, named_args, has_trailing_lambda)) is not None
+        key = (
+            self.type_params,
+            tuple(pos_types),
+            tuple(sorted(named_pairs)),
+            lambda_type,
+            any(param.is_vararg for param in self.params),
+        )
+        return key, omitted_defaults
 
 
 def strip_comments_and_strings(source: str) -> str:
@@ -212,17 +242,24 @@ def _matching_delimiter(source: str, opener: int, open_ch: str, close_ch: str) -
 
 
 def _has_generic_prefix(text: str, open_angle: int) -> bool:
-    if open_angle <= 0:
-        return False
-    prev = text[open_angle - 1]
-    if prev == '>':
-        return True
-    if not (prev.isalnum() or prev == '_'):
-        return False
+    """True when `<` opens a type-argument list rather than a comparison.
+
+    Kotlin allows whitespace before the list (`emptyMap <String, Int>()`), so the token before
+    the bracket decides, not the character touching it.
+    """
     j = open_angle - 1
-    while j > 0 and (text[j - 1].isalnum() or text[j - 1] == '_'):
+    while j >= 0 and text[j] in ' \t\r\n':
         j -= 1
-    return text[j].isalpha() or text[j] == '_'
+    if j < 0:
+        return False
+    if text[j] == '>':
+        return True
+    if not (text[j].isalnum() or text[j] == '_'):
+        return False
+    start = j
+    while start > 0 and (text[start - 1].isalnum() or text[start - 1] == '_'):
+        start -= 1
+    return text[start].isalpha() or text[start] == '_'
 
 
 def _matching_generic_end(text: str, open_angle: int) -> int:
@@ -259,7 +296,7 @@ def _matching_generic_end(text: str, open_angle: int) -> int:
                     k = i + 1
                     while k < n and text[k].isspace():
                         k += 1
-                    if k == n or text[k] in '(),=:?.>{[];' or text[k : k + 2] == '->':
+                    if k == n or text[k] in '(),=:?.>{[];&|' or text[k : k + 2] == '->':
                         return i
                     return -1
             elif ch == '-' and i + 1 < n and text[i + 1] == '>':
@@ -411,17 +448,24 @@ def declared_functions(source: str) -> dict[str, list[FunctionDecl]]:
     test_positions = {match.end(1) for match in _TEST_RE.finditer(clean)}
     functions: dict[str, list[FunctionDecl]] = {}
     for match in _FUN_RE.finditer(clean):
-        name = match.group(1)
+        name = match.group('name')
         open_paren = match.end() - 1
         close_paren = _matching_delimiter(clean, open_paren, '(', ')')
         if close_paren < 0:
             continue
         params = _parse_parameters(clean[open_paren + 1 : close_paren])
         body = _extract_body(clean, close_paren)
+        type_params = re.sub(r'\s+', ' ', match.group('type_params') or '').strip()
+        # A `where` clause carries bounds the angle-bracket list cannot, so keep it as well.
+        where = re.search(r'\bwhere\b([^{=]*)', clean[close_paren + 1 :].split('\n', 1)[0])
+        if where:
+            clause = re.sub(r'\s+', ' ', where.group(1)).strip()
+            type_params = f'{type_params} where {clause}'
         decl = FunctionDecl(
             params=params,
             body=body,
-            is_test=match.end(1) in test_positions,
+            is_test=match.end('name') in test_positions,
+            type_params=type_params,
         )
         functions.setdefault(name, []).append(decl)
     return functions
@@ -433,62 +477,174 @@ def test_names(source: str) -> list[str]:
     return [match.group(1) for match in _TEST_RE.finditer(clean)]
 
 
+def _statement_prefix(body: str, start: int) -> str:
+    """The text of the statement containing `start`, from its first character."""
+    line_start = body.rfind('\n', 0, start) + 1
+    for opener in '{;':
+        found = body.rfind(opener, 0, start)
+        if found + 1 > line_start:
+            line_start = found + 1
+    return body[line_start:start]
+
+
+def _is_accessor(body: str, start: int) -> bool:
+    """True when `get`/`set` at `start` is a property accessor, not a call.
+
+    An accessor starts its own line directly after the property it belongs to; a call is part of
+    an expression. Soft keywords are legal identifiers, so only the context separates them.
+    """
+    line_start = body.rfind('\n', 0, start) + 1
+    if body[line_start:start].strip():
+        return False
+    before = body[:line_start].rstrip()
+    if not before:
+        return False
+    previous = before.split('\n')[-1].strip()
+    return bool(re.match(r'(?:val|var)\b', previous) or re.match(r'(?:get|set)\s*\(', previous))
+
+
+def _dead_lambda_ranges(body: str) -> list[tuple[int, int]]:
+    """Brace regions that are lambda literals bound by `=` and so are not run at this point."""
+    ranges: list[tuple[int, int]] = []
+    for match in re.finditer(r'(?<![=<>!])=(?!=)\s*\{', body):
+        brace = body.index('{', match.start())
+        end = _matching_delimiter(body, brace, '{', '}')
+        if end > brace:
+            ranges.append((brace, end))
+    return ranges
+
+
+def _call_matches(body: str):
+    """Yield (name match, opener index, explicit type-argument count) for every call."""
+    position = 0
+    n = len(body)
+    while True:
+        match = _IDENT_RE.search(body, position)
+        if not match:
+            return
+        position = match.end()
+        index = match.end()
+        while index < n and body[index] in ' \t\r\n':
+            index += 1
+        type_arg_count = None
+        if index < n and body[index] == '<':
+            end = _matching_generic_end(body, index)
+            if end >= 0:
+                type_arg_count = len(_split_top_level(body[index + 1 : end]))
+                index = end + 1
+                while index < n and body[index] in ' \t\r\n':
+                    index += 1
+        if index < n and body[index] in '({':
+            yield match, index, type_arg_count
+
+
+def _receiver_of(body: str, start: int) -> str:
+    """The expression before a `.` on a qualified call; '' when the call is unqualified."""
+    index = start - 1
+    while index >= 0 and body[index] in ' \t\r\n':
+        index -= 1
+    if index >= 0 and body[index] == '?':
+        index -= 1
+    if index < 0 or body[index] != '.':
+        return ''
+    index -= 1
+    while index >= 0 and body[index] in ' \t\r\n':
+        index -= 1
+    end = index + 1
+    while index >= 0 and (body[index].isalnum() or body[index] in '_]'):
+        if body[index] == ']':
+            depth = 0
+            while index >= 0:
+                if body[index] == ']':
+                    depth += 1
+                elif body[index] == '[':
+                    depth -= 1
+                    if depth == 0:
+                        break
+                index -= 1
+        index -= 1
+    return body[index + 1 : end].strip() or '?'
+
+
 def _call_sites(body: str) -> list[CallSite]:
+    dead = _dead_lambda_ranges(body)
     sites: list[CallSite] = []
-    for match in _CALL_RE.finditer(body):
+    for match, opener_index, type_arg_count in _call_matches(body):
+        if any(start < match.start() < end for start, end in dead):
+            continue
         name = match.group(1)
         if name in _KOTLIN_KEYWORDS:
+            continue
+        if name in ('get', 'set') and _is_accessor(body, match.start()):
             continue
         prefix = body[: match.start()].rstrip()
         prev_word = re.search(r'\b(\w+)$', prefix)
         if prev_word and prev_word.group(1) in _DECL_PREFIX_KEYWORDS:
             continue
-        opener = match.group(2)
-        if opener == '{':
-            open_brace = match.end() - 1
-            if _matching_delimiter(body, open_brace, '{', '}') < 0:
+        receiver = _receiver_of(body, match.start())
+        if body[opener_index] == '{':
+            # `object : Preview {}` names a supertype; it does not call one.
+            if re.search(
+                r'\b(?:object|class|interface)\b[^=;{}]*:', _statement_prefix(body, match.start())
+            ):
                 continue
-            sites.append(CallSite(name=name, positional_count=0, named_args=(), has_trailing_lambda=True))
+            if _matching_delimiter(body, opener_index, '{', '}') < 0:
+                continue
+            sites.append(
+                CallSite(
+                    name=name,
+                    type_arg_count=type_arg_count,
+                    has_trailing_lambda=True,
+                    receiver=receiver,
+                )
+            )
             continue
-        open_paren = match.end() - 1
-        close_paren = _matching_delimiter(body, open_paren, '(', ')')
+        close_paren = _matching_delimiter(body, opener_index, '(', ')')
         if close_paren < 0:
             continue
-        raw_args = _split_top_level(body[open_paren + 1 : close_paren])
-        positional_count = 0
-        named: list[str] = []
-        for arg in raw_args:
-            named_match = re.match(r'^\s*(\w+)\s*=(?!=)', arg)
+        args: list[Arg] = []
+        for raw in _split_top_level(body[opener_index + 1 : close_paren]):
+            named_match = re.match(r'^\s*(\w+)\s*=(?!=)', raw)
             if named_match:
-                named.append(named_match.group(1))
+                args.append(Arg(name=named_match.group(1)))
             else:
-                positional_count += 1
+                args.append(Arg(spread=raw.lstrip().startswith('*')))
         after = body[close_paren + 1 :].lstrip()
         sites.append(
             CallSite(
                 name=name,
-                positional_count=positional_count,
-                named_args=tuple(named),
+                args=tuple(args),
                 has_trailing_lambda=after.startswith('{'),
+                type_arg_count=type_arg_count,
+                receiver=receiver,
             )
         )
     return sites
 
 
+def _type_param_count(type_params: str) -> int:
+    return len(_split_top_level(type_params)) if type_params.strip() else 0
+
+
 def _resolve_candidates(overloads: list[FunctionDecl], call: CallSite) -> list[int]:
-    applicable = [(idx, fn.bind(call)) for idx, fn in enumerate(overloads)]
-    matched = [(idx, sig) for idx, sig in applicable if sig is not None]
+    matched: list[tuple[int, tuple[SignatureKey, int]]] = []
+    for idx, fn in enumerate(overloads):
+        # Explicit type arguments must match the declaration's type-parameter count.
+        if call.type_arg_count is not None and _type_param_count(fn.type_params) != call.type_arg_count:
+            continue
+        bound = fn.bind(call)
+        if bound is not None:
+            matched.append((idx, bound))
     if len(matched) <= 1:
         return [idx for idx, _ in matched]
-    # When overloads bind identical parameter types, Kotlin prefers the candidate requiring
-    # the fewest omitted default arguments. Keep distinct signatures conservative.
-    min_defaults_by_sig: dict[tuple[tuple[str, ...], tuple[tuple[str, str], ...], str, bool], int] = {}
-    for _, sig in matched:
-        key = sig[:4]
-        defaults = sig[4]
-        if key not in min_defaults_by_sig or defaults < min_defaults_by_sig[key]:
-            min_defaults_by_sig[key] = defaults
-    return [idx for idx, sig in matched if sig[4] == min_defaults_by_sig[sig[:4]]]
+    # Kotlin prefers the overload requiring the fewest omitted defaults, but only between
+    # candidates whose bound parameters agree. The key carries the declared type parameters, so
+    # two generic overloads with different bounds are never ranked against each other.
+    min_defaults_by_key: dict[SignatureKey, int] = {}
+    for _, (key, defaults) in matched:
+        if key not in min_defaults_by_key or defaults < min_defaults_by_key[key]:
+            min_defaults_by_key[key] = defaults
+    return [idx for idx, (key, defaults) in matched if defaults == min_defaults_by_key[key]]
 
 
 def reaches_widget_render(
@@ -515,6 +671,10 @@ def reaches_widget_render(
     if 'QuestCountdownWidget.render' in body:
         return True
     for call in _call_sites(body):
+        if call.receiver and call.receiver != 'this':
+            # A qualified call can only reach a function on that receiver, and this scanner does
+            # not resolve receivers; counting it could credit a method the test never calls.
+            continue
         if call.name not in functions:
             continue
         candidates = _resolve_candidates(functions[call.name], call)
