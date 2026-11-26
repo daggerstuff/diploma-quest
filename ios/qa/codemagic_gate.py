@@ -1,0 +1,162 @@
+#!/usr/bin/env python3
+"""Start the Codemagic iOS build for the commit under test and report its verdict.
+
+GitHub-hosted macOS runners do not start on this account, so the only host that can compile the
+SwiftUI widget and the Live Activity is Codemagic. That app has automatic builds switched off,
+which made the compile a step somebody had to remember to start in the Codemagic UI - and a gate
+nobody starts is not a gate. This script starts `ios-simulator` for the commit being checked and
+exits non-zero unless that build finished green, so a Swift change is compiled by the pipeline
+instead of by hand.
+
+Exit codes: 0 the build finished, 1 it did not (or could not be started), 2 the gate is not
+configured. 2 is a failure on purpose: reporting success without compiling is the exact bug this
+gate exists to catch, so a missing token has to be loud rather than quiet.
+"""
+
+import argparse
+import json
+import os
+import sys
+import time
+import urllib.error
+import urllib.request
+
+API = "https://api.codemagic.io"
+# The Codemagic app that owns codemagic.yaml. Not a secret: it is in every Codemagic URL, and the
+# token below is what actually authorises the request.
+DEFAULT_APP = "6afa873f1839e00ddbaeba8b"
+DEFAULT_WORKFLOW = "ios-simulator"
+DONE = {"finished"}
+FAILED = {"failed", "canceled", "cancelled", "timeout", "skipped", "stopped"}
+
+SETUP = """\
+::error::CODEMAGIC_API_TOKEN is not set, so the iOS build cannot be started and this gate refuses to report success.
+Add a Codemagic API token (Codemagic -> Teams -> Personal account -> API tokens, scope "apps") as
+the repository secret CODEMAGIC_API_TOKEN, and optionally CODEMAGIC_APP_ID to override the app.
+The token only needs to start and read builds of the app above; see docs/APP_UPDATES.md."""
+
+
+class GateError(RuntimeError):
+    """A request the gate cannot turn into a verdict."""
+
+
+def call(method, path, token, payload=None, timeout=60):
+    """One Codemagic API request, with the API's own error text kept in the message."""
+    body = None if payload is None else json.dumps(payload).encode()
+    request = urllib.request.Request(API + path, data=body, method=method)
+    request.add_header("x-auth-token", token)
+    request.add_header("Content-Type", "application/json")
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            answer = response.read()
+    except urllib.error.HTTPError as error:
+        detail = error.read()[:400].decode("utf-8", "replace")
+        raise GateError("%s %s answered %s: %s" % (method, path, error.code, detail))
+    except urllib.error.URLError as error:
+        raise GateError("%s %s could not be reached: %s" % (method, path, error.reason))
+    try:
+        return json.loads(answer or b"{}")
+    except ValueError:
+        raise GateError("%s %s did not answer JSON: %r" % (method, path, answer[:200]))
+
+
+def start_build(token, app, workflow, branch):
+    """Queue one build and return its id."""
+    answer = call("POST", "/builds", token, {"appId": app, "workflowId": workflow, "branch": branch})
+    build_id = answer.get("buildId")
+    if not build_id:
+        # Without an id there is nothing to wait for, and treating that as success is how a
+        # misconfigured workflow id would green the gate forever.
+        raise GateError("Codemagic accepted the request but returned no buildId: %r" % (answer,))
+    return build_id
+
+
+def build_of(token, build_id):
+    """The current state of one build."""
+    return call("GET", "/builds/" + build_id, token).get("build") or {}
+
+
+def same_commit(left, right):
+    """Codemagic reports the full SHA, the caller may pass a short one, so prefixes match both ways."""
+    if not left or not right:
+        return True
+    return left.startswith(right) or right.startswith(left)
+
+
+def verdict(build, expected_sha=""):
+    """(state, reason) where state is "pass", "fail" or "pending"."""
+    status = str(build.get("status") or "").lower()
+    if status not in DONE and status not in FAILED:
+        return "pending", "Codemagic is %s" % (status or "unreachable")
+    commit = str(build.get("commit") or "")
+    if not same_commit(commit, expected_sha):
+        # A green build of some other commit proves nothing about the one being checked.
+        return "fail", "the build compiled %s, not the commit under test %s" % (
+            commit[:12],
+            expected_sha[:12],
+        )
+    if status in FAILED:
+        return "fail", "Codemagic reported %s" % status
+    return "pass", "Codemagic reported finished"
+
+
+def wait_for(token, build_id, expected_sha="", timeout=2700, interval=20, clock=time.monotonic, sleep=time.sleep):
+    """Poll until the build reaches a verdict or the deadline passes."""
+    deadline = clock() + timeout
+    while True:
+        build = build_of(token, build_id)
+        state, reason = verdict(build, expected_sha)
+        print("build %s: %s" % (build_id, reason), flush=True)
+        if state != "pending":
+            return state, reason, build
+        if clock() >= deadline:
+            # A build still running at the deadline is not a pass; it is an unanswered gate.
+            return "fail", "the build did not finish within %d seconds" % timeout, build
+        sleep(interval)
+
+
+def main(argv=None, environ=None):
+    parser = argparse.ArgumentParser(description="Compile the iOS app on Codemagic and gate on the verdict.")
+    parser.add_argument("--app", help="Codemagic app id (default: $CODEMAGIC_APP_ID or the project app)")
+    parser.add_argument("--workflow", default=DEFAULT_WORKFLOW, help="workflow id from codemagic.yaml")
+    parser.add_argument("--branch", help="branch to build (default: $GITHUB_HEAD_REF, $GITHUB_REF_NAME, master)")
+    parser.add_argument("--sha", default="", help="commit the build must compile (default: $GATE_SHA, then $GITHUB_SHA)")
+    parser.add_argument("--timeout", type=int, default=2700, help="seconds to wait for the build")
+    parser.add_argument("--interval", type=int, default=20, help="seconds between polls")
+    arguments = parser.parse_args(argv)
+    environ = os.environ if environ is None else environ
+
+    token = environ.get("CODEMAGIC_API_TOKEN", "")
+    if not token:
+        print(SETUP, file=sys.stderr)
+        return 2
+    app = arguments.app or environ.get("CODEMAGIC_APP_ID") or DEFAULT_APP
+    branch = (
+        arguments.branch
+        or environ.get("GITHUB_HEAD_REF")
+        or environ.get("GITHUB_REF_NAME")
+        or "master"
+    )
+    # GATE_SHA wins because on a pull request GitHub's own GITHUB_SHA is the merge commit, which
+    # does not exist on the head branch Codemagic builds.
+    expected_sha = arguments.sha or environ.get("GATE_SHA") or environ.get("GITHUB_SHA", "")
+
+    try:
+        build_id = start_build(token, app, arguments.workflow, branch)
+        print("started %s on %s for %s" % (arguments.workflow, branch, build_id), flush=True)
+        print("https://codemagic.io/app/%s/build/%s" % (app, build_id), flush=True)
+        state, reason, _ = wait_for(
+            token, build_id, expected_sha, timeout=arguments.timeout, interval=arguments.interval
+        )
+    except GateError as error:
+        print("::error::%s" % error, file=sys.stderr)
+        return 1
+    if state != "pass":
+        print("::error::iOS compile gate: %s" % reason, file=sys.stderr)
+        return 1
+    print("iOS compile gate: %s" % reason)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

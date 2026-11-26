@@ -55,8 +55,14 @@ the zero padding, that nothing is ellipsized or pushed outside the frame, and th
 really painted — then leaves PNG captures that the emulator workflow uploads as
 `widget-captures`. `ios/qa/check_ios_project.py` fails if the app target stops depending on or
 embedding `DiplomaQuestWidget.appex`, because a build that never compiles the extension still
-reports success. Compiling the Swift itself happens only in Codemagic; the reference captures of
-the Android widget are in `docs/lock-widget/`.
+reports success. Compiling the Swift itself happens only on macOS, so `.github/workflows/ios-compile-gate.yml`
+starts Codemagic's `ios-simulator` through the API for the commit under test and fails unless that
+build finished green — the compile is no longer a step somebody has to remember to start in the
+Codemagic UI. That gate needs a repository secret, `CODEMAGIC_API_TOKEN` (a Codemagic personal API
+token with `apps` scope), and `CODEMAGIC_APP_ID` only to override the app; without the token it
+fails with the setup steps instead of passing, because a compile gate that greens itself without
+compiling is the same bug the checks above were written to catch. The reference captures of the
+Android widget are in `docs/lock-widget/`.
 
 # Birthday present
 
