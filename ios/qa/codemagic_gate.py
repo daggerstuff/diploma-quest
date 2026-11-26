@@ -100,7 +100,7 @@ def commit_hash(build):
 
 # The paths the iOS compile reads. A later commit may only vouch for the commit under test when
 # it changed none of them, so a green build of a moved master still proves what was tested.
-COMPILE_INPUTS = ("ios/", "codemagic.yaml")
+COMPILE_INPUTS = ("ios", "codemagic.yaml")
 
 
 def _git(repo, arguments, env=None, timeout=120):
@@ -137,38 +137,44 @@ def same_compile_inputs(repo, expected, built):
     """True when nothing the iOS compile reads changed between the two commits.
 
     Ancestry alone would let a later commit that edits `ios/**` vouch for an earlier one: the
-    earlier commit was never compiled, and its own run is the one that has to say so. Unknown
+    earlier commit was never compiled, and its own run is the one that has to say so. The diff is
+    asked over the compile-input pathspec and answered by its exit code, because parsing
+    `--name-only` misses two cases: rename detection reports only the destination of a file moved
+    out of `ios/`, and Git quotes a non-ASCII path so a prefix test no longer matches it. Unknown
     commits, an unreadable diff and a missing git all fail closed.
     """
     if not expected or not built:
         return False
-    result = _git(repo, ["diff", "--name-only", expected, built])
-    if result is None or result.returncode != 0:
-        return False
-    changed = result.stdout.decode("utf-8", "replace").splitlines()
-    return not any(path == name or path.startswith(name) for path in changed for name in COMPILE_INPUTS)
+    result = _git(
+        repo,
+        ["diff", "--quiet", "--no-ext-diff", "--no-renames", expected, built, "--"] + list(COMPILE_INPUTS),
+    )
+    return result is not None and result.returncode == 0
+
+
+def auth_env(token):
+    """Git config that authenticates one command, kept out of argv and .git/config."""
+    if not token:
+        return {}
+    header = base64.b64encode(("x-access-token:%s" % token).encode()).decode()
+    return {
+        "GIT_CONFIG_COUNT": "1",
+        "GIT_CONFIG_KEY_0": "http.extraheader",
+        "GIT_CONFIG_VALUE_0": "AUTHORIZATION: basic %s" % header,
+    }
 
 
 def fetch_branch(repo, branch, token=""):
     """Bring the branch tip the build may have compiled into the checkout.
 
     The build queues for minutes, so master can advance after this job's checkout; without the
-    fetch, a green build of the new tip is rejected for a commit the runner never saw. The token
-    travels in the environment (GIT_CONFIG_*) rather than argv or .git/config, and a fetch that
-    fails leaves the verdict fail-closed.
+    fetch, a green build of the new tip is rejected for a commit the runner never saw. A fetch
+    that fails leaves the verdict fail-closed.
     """
     if not branch:
         return False
-    env = {}
-    if token:
-        header = base64.b64encode(("x-access-token:%s" % token).encode()).decode()
-        env = {
-            "GIT_CONFIG_COUNT": "1",
-            "GIT_CONFIG_KEY_0": "http.extraheader",
-            "GIT_CONFIG_VALUE_0": "AUTHORIZATION: basic %s" % header,
-        }
     refspec = "+refs/heads/%s:refs/remotes/origin/%s" % (branch, branch)
-    result = _git(repo, ["fetch", "--quiet", "--no-tags", "origin", refspec], env=env)
+    result = _git(repo, ["fetch", "--quiet", "--no-tags", "origin", refspec], env=auth_env(token))
     return result is not None and result.returncode == 0
 
 
@@ -182,6 +188,11 @@ def verdict(build, expected_sha="", contains=None):
     if status not in DONE and status not in FAILED:
         return "pending", "Codemagic is %s" % (status or "unreachable")
     commit = commit_hash(build)
+    if expected_sha and not commit:
+        # A build that names no commit proves nothing about the one under test.
+        return "fail", "the build reported no commit, so the commit under test %s is unproven" % (
+            expected_sha[:12],
+        )
     same = same_commit(commit, expected_sha)
     moved_on = not same and bool(contains and contains(expected_sha, commit))
     if not same and not moved_on:

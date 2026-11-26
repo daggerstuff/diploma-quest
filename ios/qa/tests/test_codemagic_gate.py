@@ -1,3 +1,4 @@
+import base64
 import importlib.util
 import subprocess
 from pathlib import Path
@@ -79,6 +80,27 @@ def test_a_later_commit_counts_only_when_the_caller_vouches_for_it():
     )[0] == "fail"
 
 
+def test_the_fetch_authenticates_through_the_environment_not_argv(monkeypatch):
+    gate = _gate()
+    env = gate.auth_env("secret-token")
+    expected = base64.b64encode(b"x-access-token:secret-token").decode()
+    assert env["GIT_CONFIG_KEY_0"] == "http.extraheader"
+    assert env["GIT_CONFIG_VALUE_0"] == "AUTHORIZATION: basic " + expected
+    assert gate.auth_env("") == {}
+    # The token must never reach argv, where ps and logs would show it.
+    calls = []
+
+    def _git(repo, arguments, env=None, timeout=120):
+        calls.append((arguments, env))
+        return subprocess.CompletedProcess(arguments, 0)
+
+    monkeypatch.setattr(gate, "_git", _git)
+    assert gate.fetch_branch(".", "master", "secret-token") is True
+    arguments, passed_env = calls[0]
+    assert not any("secret-token" in str(argument) for argument in arguments)
+    assert passed_env["GIT_CONFIG_VALUE_0"].endswith(expected)
+
+
 def _commit(repo, message):
     subprocess.run(["git", "-C", str(repo), "add", "-A"], check=True)
     subprocess.run(
@@ -158,6 +180,32 @@ def test_a_later_commit_that_changes_compile_inputs_cannot_vouch(tmp_path):
     assert gate.same_compile_inputs(repo, tested, "f" * 40) is False
 
 
+def test_a_move_out_of_the_compile_inputs_is_a_change(tmp_path):
+    gate = _gate()
+    repo = _repo_at(tmp_path, "repo")
+    (repo / "ios").mkdir()
+    (repo / "ios" / "App.swift").write_text("// a\n")
+    (repo / "docs").mkdir()
+    tested = _commit(repo, "first")
+    # Rename detection would report only the destination, so a prefix test on --name-only missed
+    # a file leaving ios/ entirely.
+    (repo / "ios" / "App.swift").rename(repo / "docs" / "App.swift")
+    moved = _commit(repo, "move the Swift file out of ios")
+    assert gate.same_compile_inputs(repo, tested, moved) is False
+
+
+def test_a_non_ascii_ios_path_is_a_change(tmp_path):
+    gate = _gate()
+    repo = _repo_at(tmp_path, "repo")
+    (repo / "ios").mkdir()
+    (repo / "ios" / "Cafe.swift").write_text("// a\n")
+    tested = _commit(repo, "first")
+    # Git quotes non-ASCII paths in --name-only output, so the quote hid the ios/ prefix.
+    (repo / "ios" / "Caf\u00e9.swift").write_text("// b\n")
+    accented = _commit(repo, "non-ascii ios path")
+    assert gate.same_compile_inputs(repo, tested, accented) is False
+
+
 def test_only_a_push_may_be_proven_by_a_later_commit(monkeypatch):
     gate = _gate()
     head, later = "b" * 40, "d" * 40
@@ -194,9 +242,16 @@ def test_a_push_fetches_a_tip_the_checkout_never_saw(monkeypatch):
     assert fetched == [("master", "gh-token")]
 
 
-def test_a_build_without_a_reported_commit_is_accepted():
+def test_a_build_that_reports_no_commit_does_not_pass():
     gate = _gate()
-    assert gate.verdict({"status": "finished"}, SHA)[0] == "pass"
+    # Without a reported commit there is no evidence the build compiled the commit under test, and
+    # an empty hash used to match every expected SHA.
+    for build in ({"status": "finished"}, {"status": "finished", "commit": {}}, {"status": "finished", "commit": ""}):
+        state, reason = gate.verdict(build, SHA)
+        assert state == "fail", build
+        assert SHA[:12] in reason
+    # With no commit to check, an absent one is still not a failure.
+    assert gate.verdict({"status": "finished"}, "")[0] == "pass"
 
 
 def test_start_build_refuses_an_answer_without_a_build_id(monkeypatch):
