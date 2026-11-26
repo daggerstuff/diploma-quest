@@ -113,7 +113,7 @@ jobs:
                       continue
                   found=scan(entry.filename,archive.read(entry)) or found
               if not found:
-                  names=[entry.filename for entry in archive.infolist() if entry.file_size<=15_000_000]
+                  names=[entry.filename for entry in archive.infolist()]
                   print('ARCHIVE CONTENTS:',', '.join(names)[:4000])
                   raise SystemExit('Artifact contained no parseable test reports or journey logs; download it manually for boot logs')
           PY
