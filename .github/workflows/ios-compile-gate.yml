@@ -40,6 +40,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+          # Full history: a master push can be compiled as a later master commit when another
+          # push lands while the build queues, and the gate proves that commit contains the one
+          # under test with `git merge-base --is-ancestor`.
+          fetch-depth: 0
       - name: Compile the app on Codemagic and gate on the verdict
         env:
           CODEMAGIC_API_TOKEN: ${{ secrets.CODEMAGIC_API_TOKEN }}
@@ -47,4 +51,7 @@ jobs:
           # On a pull request github.sha is the merge commit, which the head branch Codemagic
           # builds does not contain; the head commit is the one that has to compile.
           GATE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          # Read-only token for the one fetch that brings a master tip which landed after this
+          # checkout; the gate never persists it, and `permissions: contents: read` is the scope.
+          GITHUB_TOKEN: ${{ github.token }}
         run: python3 ios/qa/codemagic_gate.py --timeout 2400

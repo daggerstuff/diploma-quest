@@ -14,8 +14,10 @@ gate exists to catch, so a missing token has to be loud rather than quiet.
 """
 
 import argparse
+import base64
 import json
 import os
+import subprocess
 import sys
 import time
 import urllib.error
@@ -83,29 +85,146 @@ def same_commit(left, right):
     return left.startswith(right) or right.startswith(left)
 
 
-def verdict(build, expected_sha=""):
-    """(state, reason) where state is "pass", "fail" or "pending"."""
+def commit_hash(build):
+    """The SHA a build compiled.
+
+    The API answers `commit` as an object (`hash`, `commitMessage`, `authorName`, ...), not as a
+    string. Reading it with `str()` compares the object's repr against a SHA, so every finished
+    build failed the gate with a message that began `the build compiled {'authorAvat`.
+    """
+    commit = build.get("commit")
+    if isinstance(commit, dict):
+        return str(commit.get("hash") or "")
+    return str(commit or "")
+
+
+# The paths the iOS compile reads. A later commit may only vouch for the commit under test when
+# it changed none of them, so a green build of a moved master still proves what was tested.
+COMPILE_INPUTS = ("ios", "codemagic.yaml")
+
+
+def _git(repo, arguments, env=None, timeout=120):
+    """One git command in `repo`; a missing git or a hang is a failed check, never a pass."""
+    environment = dict(os.environ, GIT_TERMINAL_PROMPT="0")
+    environment.update(env or {})
+    try:
+        return subprocess.run(
+            ["git", "-C", repo] + arguments,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            check=False,
+            env=environment,
+            timeout=timeout,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+
+
+def is_ancestor(repo, ancestor, descendant):
+    """True when `descendant` contains `ancestor`.
+
+    Codemagic can only build a branch, so a push to master can be compiled as a later master
+    commit when another push lands while the build queues. A commit git does not know, or an
+    unavailable git, is not an ancestor; fetch_branch brings a tip that landed after checkout.
+    """
+    if not ancestor or not descendant:
+        return False
+    result = _git(repo, ["merge-base", "--is-ancestor", ancestor, descendant])
+    return result is not None and result.returncode == 0
+
+
+def same_compile_inputs(repo, expected, built):
+    """True when nothing the iOS compile reads changed between the two commits.
+
+    Ancestry alone would let a later commit that edits `ios/**` vouch for an earlier one: the
+    earlier commit was never compiled, and its own run is the one that has to say so. The diff is
+    asked over the compile-input pathspec and answered by its exit code, because parsing
+    `--name-only` misses two cases: rename detection reports only the destination of a file moved
+    out of `ios/`, and Git quotes a non-ASCII path so a prefix test no longer matches it. Unknown
+    commits, an unreadable diff and a missing git all fail closed.
+    """
+    if not expected or not built:
+        return False
+    result = _git(
+        repo,
+        ["diff", "--quiet", "--no-ext-diff", "--no-renames", expected, built, "--"] + list(COMPILE_INPUTS),
+    )
+    return result is not None and result.returncode == 0
+
+
+def auth_env(token):
+    """Git config that authenticates one command, kept out of argv and .git/config."""
+    if not token:
+        return {}
+    header = base64.b64encode(("x-access-token:%s" % token).encode()).decode()
+    return {
+        "GIT_CONFIG_COUNT": "1",
+        "GIT_CONFIG_KEY_0": "http.extraheader",
+        "GIT_CONFIG_VALUE_0": "AUTHORIZATION: basic %s" % header,
+    }
+
+
+def fetch_branch(repo, branch, token=""):
+    """Bring the branch tip the build may have compiled into the checkout.
+
+    The build queues for minutes, so master can advance after this job's checkout; without the
+    fetch, a green build of the new tip is rejected for a commit the runner never saw. A fetch
+    that fails leaves the verdict fail-closed.
+    """
+    if not branch:
+        return False
+    refspec = "+refs/heads/%s:refs/remotes/origin/%s" % (branch, branch)
+    result = _git(repo, ["fetch", "--quiet", "--no-tags", "origin", refspec], env=auth_env(token))
+    return result is not None and result.returncode == 0
+
+
+def verdict(build, expected_sha="", contains=None):
+    """(state, reason) where state is "pass", "fail" or "pending".
+
+    `contains(expected, built)` may vouch for a build of a later commit; without it the build has
+    to be of the commit under test, because a green build of an unrelated commit proves nothing.
+    """
     status = str(build.get("status") or "").lower()
     if status not in DONE and status not in FAILED:
         return "pending", "Codemagic is %s" % (status or "unreachable")
-    commit = str(build.get("commit") or "")
-    if not same_commit(commit, expected_sha):
-        # A green build of some other commit proves nothing about the one being checked.
+    commit = commit_hash(build)
+    if expected_sha and not commit:
+        # A build that names no commit proves nothing about the one under test.
+        return "fail", "the build reported no commit, so the commit under test %s is unproven" % (
+            expected_sha[:12],
+        )
+    same = same_commit(commit, expected_sha)
+    moved_on = not same and bool(contains and contains(expected_sha, commit))
+    if not same and not moved_on:
         return "fail", "the build compiled %s, not the commit under test %s" % (
-            commit[:12],
+            commit[:12] or "an unknown commit",
             expected_sha[:12],
         )
     if status in FAILED:
         return "fail", "Codemagic reported %s" % status
+    if moved_on:
+        return "pass", "Codemagic reported finished on %s, which contains the commit under test %s" % (
+            commit[:12],
+            expected_sha[:12],
+        )
     return "pass", "Codemagic reported finished"
 
 
-def wait_for(token, build_id, expected_sha="", timeout=2700, interval=20, clock=time.monotonic, sleep=time.sleep):
+def wait_for(
+    token,
+    build_id,
+    expected_sha="",
+    timeout=2700,
+    interval=20,
+    clock=time.monotonic,
+    sleep=time.sleep,
+    contains=None,
+):
     """Poll until the build reaches a verdict or the deadline passes."""
     deadline = clock() + timeout
     while True:
         build = build_of(token, build_id)
-        state, reason = verdict(build, expected_sha)
+        state, reason = verdict(build, expected_sha, contains)
         print("build %s: %s" % (build_id, reason), flush=True)
         if state != "pending":
             return state, reason, build
@@ -123,6 +242,9 @@ def main(argv=None, environ=None):
     parser.add_argument("--sha", default="", help="commit the build must compile (default: $GATE_SHA, then $GITHUB_SHA)")
     parser.add_argument("--timeout", type=int, default=2700, help="seconds to wait for the build")
     parser.add_argument("--interval", type=int, default=20, help="seconds between polls")
+    parser.add_argument(
+        "--repo", default=".", help="checkout used to tell whether the built commit contains the tested one"
+    )
     arguments = parser.parse_args(argv)
     environ = os.environ if environ is None else environ
 
@@ -141,12 +263,28 @@ def main(argv=None, environ=None):
     # does not exist on the head branch Codemagic builds.
     expected_sha = arguments.sha or environ.get("GATE_SHA") or environ.get("GITHUB_SHA", "")
 
+    # A push to the default branch may be compiled as a later master commit (see is_ancestor); a
+    # pull request is only ever proven by its own head commit, which the next push re-checks anyway.
+    repo, github_token = arguments.repo, environ.get("GITHUB_TOKEN", "")
+
+    def contains(expected, built):
+        if not is_ancestor(repo, expected, built) and not fetch_branch(repo, branch, github_token):
+            return False
+        return is_ancestor(repo, expected, built) and same_compile_inputs(repo, expected, built)
+
+    vouch = contains if environ.get("GITHUB_EVENT_NAME") == "push" else None
+
     try:
         build_id = start_build(token, app, arguments.workflow, branch)
         print("started %s on %s for %s" % (arguments.workflow, branch, build_id), flush=True)
         print("https://codemagic.io/app/%s/build/%s" % (app, build_id), flush=True)
         state, reason, _ = wait_for(
-            token, build_id, expected_sha, timeout=arguments.timeout, interval=arguments.interval
+            token,
+            build_id,
+            expected_sha,
+            timeout=arguments.timeout,
+            interval=arguments.interval,
+            contains=vouch,
         )
     except GateError as error:
         print("::error::%s" % error, file=sys.stderr)
