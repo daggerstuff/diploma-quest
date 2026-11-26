@@ -36,7 +36,11 @@ jobs:
           def scan(name,data):
               found=False
               if name.endswith('.xml') and 'TEST' in pathlib.PurePosixPath(name).name:
-                  root=ET.fromstring(data)
+                  try:
+                      root=ET.fromstring(data)
+                  except ET.ParseError:
+                      print('UNPARSEABLE',name)
+                      return found
                   print('REPORT',root.attrib)
                   found=True
                   for case in root.iter('testcase'):
