@@ -181,3 +181,55 @@ def test_a_publisher_only_push_notices_instead_of_publishing() -> None:
     assert "verify_bytes" in publishing["run"]
 
 
+@pytest.mark.parametrize(
+    ("changed_files", "expect_promises_publish"),
+    [
+        ([".github/workflows/android-publish.yml", "README.md"], False),
+        ([".github/workflows/android-publish.yml", "android/app/build.gradle.kts"], True),
+        ([".github/workflows/android-publish.yml"], False),
+    ],
+)
+def test_push_notice_only_promises_publication_when_signed_release_triggers(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    changed_files: list[str],
+    expect_promises_publish: bool,
+) -> None:
+    """Unrelated changes alongside android-publish.yml must not claim Signed release build will run."""
+    workflows = Path(__file__).resolve().parents[2] / ".github/workflows"
+    publisher = yaml.safe_load((workflows / "android-publish.yml").read_text())
+    noticing = publisher["jobs"]["publish"]["steps"][1]
+    code = noticing["run"].split("python3 - <<'PY'\n", 1)[1].split("\nPY", 1)[0]
+    script_file = tmp_path / "notice.py"
+    script_file.write_text(code)
+
+    api = "https://api.github.com/repos/daggerstuff/diploma-quest"
+    release_yml = (workflows / "signed-release.yml").read_bytes()
+    fixtures = {
+        f"{api}/compare/1111...2222": {"files": [{"filename": name} for name in changed_files]},
+        f"{api}/contents/.github/workflows/signed-release.yml?ref=2222": {
+            "content": base64.b64encode(release_yml).decode(),
+        },
+    }
+
+    def response(request: urllib.request.Request | str, timeout: int) -> io.BytesIO:
+        url = request if isinstance(request, str) else request.full_url
+        return io.BytesIO(json.dumps(fixtures[url]).encode())
+
+    monkeypatch.setenv("GH_TOKEN", "test")
+    monkeypatch.setenv("RANGE_BEFORE", "1111")
+    monkeypatch.setenv("RANGE_AFTER", "2222")
+    with monkeypatch.context() as runtime:
+        runtime.setattr(urllib.request, "urlopen", response)
+        runpy.run_path(str(script_file), run_name="__main__")
+
+    output = capsys.readouterr().out
+    assert "::notice::" in output
+    if expect_promises_publish:
+        assert "Signed release build run publishes that commit" in output
+    else:
+        assert "Signed release build run publishes" not in output
+        assert "nothing was published" in output
+
+

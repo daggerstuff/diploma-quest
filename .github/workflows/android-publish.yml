@@ -165,9 +165,9 @@ jobs:
           print(json.dumps({'published_commit':sha,'signed_run':run_id,'apk_sha256':digest,'certificate_sha256':pinned,'public_bytes_verified':True,'pruned':pruned}))
           PY
       # A push runs this workflow whenever .github/workflows/android-publish.yml is among its changed
-      # files, and a push that also changed Android sources is one of those: it has its own Signed
-      # release build run, which publishes the commit when it finishes. Only a push that changed
-      # nothing else has no candidate to publish.
+      # files, and a push that also touches a path matched by Signed release build's push filter has
+      # its own Signed release build run, which publishes the commit when it finishes. Pushes that
+      # change only this file or other non-release files have no candidate to publish.
       - name: Notice what this push publishes
         if: github.event_name == 'push'
         env:
@@ -177,21 +177,39 @@ jobs:
         shell: bash
         run: |
           python3 - <<'PY'
-          import json,os,urllib.request
+          import ast,base64,fnmatch,json,os,re,urllib.request
           api='https://api.github.com/repos/daggerstuff/diploma-quest'
           headers={'Authorization':'Bearer '+os.environ['GH_TOKEN'],'Accept':'application/vnd.github+json','User-Agent':'DiplomaQuestSignedPublisher'}
           before=os.environ['RANGE_BEFORE'].strip()
           after=os.environ['RANGE_AFTER'].strip()
           endpoint=('/compare/'+before+'...'+after) if before.strip('0') else ('/commits/'+after)
+          def release_paths(ref):
+              with urllib.request.urlopen(urllib.request.Request(api+'/contents/.github/workflows/signed-release.yml?ref='+ref,headers=headers),timeout=30) as response:
+                  text=base64.b64decode(json.load(response)['content']).decode('utf-8')
+              inline=re.search(r'(?m)^\s*paths:\s*(\[[^\n]+\])',text)
+              if inline:
+                  return list(ast.literal_eval(inline.group(1)))
+              block=re.search(r'(?ms)^\s*paths:\s*\n((?:\s*-\s+[^\n]+\n?)+)',text)
+              if block:
+                  return [line.strip()[1:].strip().strip("'\"") for line in block.group(1).splitlines() if line.strip().startswith('-')]
+              raise ValueError('signed-release.yml has no push paths filter')
           try:
               with urllib.request.urlopen(urllib.request.Request(api+endpoint,headers=headers),timeout=30) as response:
                   changed=[entry['filename'] for entry in json.load(response).get('files') or []]
+              patterns=release_paths(after)
               others=sorted(name for name in changed if name!='.github/workflows/android-publish.yml')
+              triggers=sorted(name for name in changed if any(fnmatch.fnmatchcase(name,pattern) for pattern in patterns))
           except Exception as failure:
               print('::warning::Could not read the change set of this push: '+str(failure))
               others=None
-          if others:
-              print('::notice::This push also changed '+', '.join(others[:5])+', so its Signed release build run publishes that commit when it finishes; this run has nothing to publish.')
+              triggers=None
+          if triggers:
+              if others:
+                  print('::notice::This push also changed '+', '.join(others[:5])+', so its Signed release build run publishes that commit when it finishes; this run has nothing to publish.')
+              else:
+                  print('::notice::Its Signed release build run publishes this commit when it finishes; this run has nothing to publish.')
+          elif others:
+              print('::notice::This push also changed '+', '.join(others[:5])+', which does not trigger Signed release build, so no signed APK was built and nothing was published. Dispatch Publish verified Android APK to publish the latest signed release.')
           elif others is None:
               print('::notice::This run has nothing to publish. A push that changed Android sources is published by its Signed release build run; a push that changed only this file leaves the last published APK in place.')
           else:
