@@ -147,9 +147,13 @@ jobs:
           set +e
           # AGP uninstalls the app when connected tests finish, which deletes the external files
           # dir the widget captures are written to before the pull below can reach it.
+          # protobuf-java (an AGP transitive) calls terminally deprecated sun.misc.Unsafe
+          # methods on JDK 25; the JDK prints a four-line warning once per run. It is cosmetic,
+          # so filter exactly those lines instead of flagging every run.
           gradle -p android --no-daemon :app:connectedDebugAndroidTest \
-            -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true
-          rc=$?
+            -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true 2>&1 \
+            | grep -vE 'WARNING: (A terminally deprecated method in sun\.misc\.Unsafe|sun\.misc\.Unsafe::|Please consider reporting this to the maintainers of class com\.google\.protobuf)'
+          rc=${PIPESTATUS[0]}
           python3 scripts/report_connected_failures.py || true
           python3 scripts/verify_connected_tests.py
           vrc=$?
@@ -181,8 +185,28 @@ jobs:
           cat "$RUNNER_TEMP/crash.txt" || true
           grep -n -A40 'FATAL EXCEPTION' "$RUNNER_TEMP/logcat.txt" | head -400 || true
 
-      - name: Upload instrumentation reports
+      - name: Stage diagnostics on the runner host
         if: always()
+        shell: bash
+        run: |
+          # Artifact storage is quota-capped on this account, so keep the same report set on
+          # the shared host for SSH inspection. Setting the DQ_SAVE_ARTIFACTS repository
+          # variable to 'true' restores the Actions artifact upload below.
+          dest="/var/lib/diploma-quest/ci-diagnostics/$GITHUB_RUN_ID"
+          mkdir -p "$dest"
+          for p in \
+            android/app/build/reports/androidTests \
+            android/app/build/outputs/androidTest-results \
+            "$RUNNER_TEMP/emulator.log" \
+            "$RUNNER_TEMP/logcat.txt" \
+            "$RUNNER_TEMP/widget-captures"; do
+            [ -e "$p" ] && cp -a "$p" "$dest/" || true
+          done
+          find /var/lib/diploma-quest/ci-diagnostics -mindepth 1 -maxdepth 1 -type d -mtime +14 -exec rm -rf {} +
+          echo "Diagnostics staged at $dest"
+
+      - name: Upload instrumentation reports
+        if: always() && vars.DQ_SAVE_ARTIFACTS == 'true'
         # The gate is the connected-test verification above; this artifact is for
         # diagnosis. A full artifact allowance must not turn a verified green suite red.
         continue-on-error: true

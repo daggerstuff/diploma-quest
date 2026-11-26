@@ -62,7 +62,11 @@ jobs:
         shell: bash
         run: |
           rm -rf android/app/build/outputs/androidTest-results/connected
-          gradle -p android --no-daemon :app:connectedDebugAndroidTest
+          # protobuf-java (an AGP transitive) calls terminally deprecated sun.misc.Unsafe
+          # methods on JDK 25; the JDK prints a four-line warning once per run. It is cosmetic,
+          # so filter exactly those lines instead of flagging every run.
+          gradle -p android --no-daemon :app:connectedDebugAndroidTest 2>&1 \
+            | grep -vE 'WARNING: (A terminally deprecated method in sun\.misc\.Unsafe|sun\.misc\.Unsafe::|Please consider reporting this to the maintainers of class com\.google\.protobuf)'
           adb -s "emulator-$EMU_PORT" shell am force-stop com.diplomaquest.nativeapp || true
           if adb -s "emulator-$EMU_PORT" shell pm clear com.diplomaquest.nativeapp && adb -s "emulator-$EMU_PORT" shell am start -n com.diplomaquest.nativeapp/.MainActivity; then sleep 5; mkdir -p android/qa/screenshots; adb -s "emulator-$EMU_PORT" exec-out screencap -p > android/qa/screenshots/first-launch.png || true; else echo "::warning::Skipping optional screenshot; emulator reset was unavailable"; fi
 
@@ -81,7 +85,8 @@ jobs:
       - name: Require the complete successful instrumentation suite
         run: python3 scripts/verify_connected_tests.py
       - name: Upload instrumentation reports
-        if: always()
+        if: always() && vars.DQ_SAVE_ARTIFACTS == 'true'
+        continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: android-emulator-reports
