@@ -48,9 +48,9 @@ jobs:
       - name: Run Android source checker regression tests
         env:
           PYTHONDONTWRITEBYTECODE: "1"
-        run: uv run --no-project --with pytest==9.2.0 --with tree-sitter==0.27.0 --with tree-sitter-kotlin==1.1.0 pytest -p no:cacheprovider android/qa/tests -q
+        run: uv run --no-project --python 3.11 --with pytest==9.2.0 --with tree-sitter==0.27.0 --with tree-sitter-kotlin==1.1.0 pytest -p no:cacheprovider android/qa/tests -q
       - name: Validate source expectations
-        run: uv run --no-project --with tree-sitter==0.27.0 --with tree-sitter-kotlin==1.1.0 python3 android/qa/check_android_sources.py
+        run: uv run --no-project --python 3.11 --with tree-sitter==0.27.0 --with tree-sitter-kotlin==1.1.0 python3 android/qa/check_android_sources.py
       - name: Build debug APK and run unit tests
         working-directory: android
         run: |

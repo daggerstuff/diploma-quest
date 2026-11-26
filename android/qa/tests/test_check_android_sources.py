@@ -1035,3 +1035,76 @@ def test_a_local_function_bound_does_not_change_the_outer_signature() -> None:
     }
     """
     assert _rendered(source)
+
+
+# --- PR #90 seventh review round -----------------------------------------------------------
+
+
+def test_a_trailing_lambda_does_not_fit_a_plain_parameter() -> None:
+    source = """
+    class CountdownWidgetTest {
+        @Test fun renders() {
+            helper(1) {}
+        }
+
+        private fun helper(value: Int, block: () -> Unit = {}) {
+            QuestCountdownWidget.render(context)
+            block()
+        }
+
+        private fun helper(value: Int, label: String) {
+        }
+    }
+    """
+    assert _rendered(source)
+
+
+def test_this_inside_a_receiver_lambda_is_not_the_test_class() -> None:
+    source = """
+    class CountdownWidgetTest {
+        @Test fun previewOnly() {
+            with(preview) { this.filter<String>({ it.isNotEmpty() }) }
+        }
+
+        private fun <T> filter(test: (T) -> Boolean) {
+            QuestCountdownWidget.render(context)
+        }
+    }
+    """
+    assert not _rendered(source)
+
+
+def test_a_local_callable_shadows_a_member_of_the_same_name() -> None:
+    source = """
+    class CountdownWidgetTest {
+        @Test fun previewOnly() {
+            val helper: (Int, () -> Unit) -> Unit = { _, _ -> }
+            helper(1) {}
+        }
+
+        private fun helper(value: Int, block: () -> Unit) {
+            QuestCountdownWidget.render(context)
+        }
+    }
+    """
+    assert not _rendered(source)
+
+
+def test_an_argument_lambda_counts_only_when_the_callee_calls_it() -> None:
+    source = """
+    class CountdownWidgetTest {
+        @Test fun renders() {
+            var draw = { drawWidget(context) }
+            run { draw = {} }
+            draw()
+        }
+
+        private fun run(block: () -> Unit) {
+        }
+
+        private fun drawWidget(context: Context) {
+            QuestCountdownWidget.render(context)
+        }
+    }
+    """
+    assert _rendered(source)

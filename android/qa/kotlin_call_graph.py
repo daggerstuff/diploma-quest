@@ -118,6 +118,10 @@ class FunctionDecl:
                 return None
             last_idx = len(self.params) - 1
             last_param = self.params[last_idx]
+            # Only a function type can take a lambda; a plain `String` cannot, so that overload
+            # is not applicable and must not make a resolved call look ambiguous.
+            if last_param.type_name and '->' not in last_param.type_name:
+                return None
             if last_idx in bound and not last_param.is_vararg:
                 return None
             bound.add(last_idx)
@@ -370,6 +374,33 @@ def _trailing_lambda_owner(node: Any) -> Any:
     return node.children[0]
 
 
+def _argument_lambdas(node: Any) -> list[Any]:
+    """Lambdas passed to a call, as a trailing lambda or as an argument value."""
+    lambdas = [child for child in node.children if child.type == 'annotated_lambda']
+    arguments = _first_child(node, 'value_arguments')
+    if arguments is not None:
+        for argument in arguments.children:
+            if argument.type != 'value_argument':
+                continue
+            literal = _first_child(argument, 'lambda_literal')
+            if literal is not None:
+                lambdas.append(literal)
+    return lambdas
+
+
+def _local_callables(body: Any, data: bytes) -> set[str]:
+    """Names of local values declared with a function type, which shadow members of that name."""
+    names: set[str] = set()
+    for prop in _walk(body, {'property_declaration'}):
+        name_node = _declared_name(prop)
+        variable = _first_child(prop, 'variable_declaration')
+        declared_type = _type_node(variable) if variable is not None else None
+        if name_node is not None and declared_type is not None:
+            if '->' in _text(declared_type, data):
+                names.add(_text(name_node, data).strip())
+    return names
+
+
 def _raw_calls(body: Any, data: bytes) -> list[tuple[Any, str, str]]:
     if body is None:
         return []
@@ -396,15 +427,44 @@ def _raw_calls(body: Any, data: bytes) -> list[tuple[Any, str, str]]:
     return found
 
 
-def _dead_lambdas(body: Any, data: bytes) -> list[Any]:
+def _lambda_runs(functions: dict[str, list[FunctionDecl]] | None, call: CallSite) -> bool:
+    """True when a declared callee calls a function-typed parameter, so its lambda runs."""
+    if not functions or call.name not in functions:
+        return False
+    for decl in functions[call.name]:
+        names = {param.name for param in decl.params if '->' in param.type_name}
+        if not names:
+            continue
+        if any(name in names for _, name, _ in _raw_calls(decl.body, decl.source.encode())):
+            return True
+    return False
+
+
+def _dead_lambdas(body: Any, data: bytes, functions: dict[str, list[FunctionDecl]] | None = None) -> list[Any]:
     bindings = _bindings(body, data)
     raw = _raw_calls(body, data)
+    # An argument lambda runs only if its callee calls the parameter it binds, which is visible
+    # when the callee is declared here; otherwise it is a scope that never executes.
+    silent_scopes: list[Any] = []
+    for node, _, _ in raw:
+        site = _call_site(node, data)
+        if site is None or not _lambda_runs(functions, site):
+            silent_scopes.extend(_argument_lambdas(node))
+
+    def inside_silent(node: Any) -> bool:
+        return any(
+            scope.start_byte <= node.start_byte and node.end_byte <= scope.end_byte
+            for scope in silent_scopes
+        )
+
     depths = {index: len(_enclosing(bindings, index)) for index in range(len(bindings))}
     live: set[int] = set()
     # Shallowest bindings first. A binding inside a lambda that does not run is not a candidate
     # for any call, and a lambda counts as running only once an invocation reaches it.
     for index in sorted(range(len(bindings)), key=lambda item: depths[item]):
         name, lambda_node = bindings[index]
+        if inside_silent(lambda_node):
+            continue
         if any(other not in live for other in _enclosing(bindings, index)):
             continue
         reached = False
@@ -418,6 +478,7 @@ def _dead_lambdas(body: Any, data: bytes) -> list[Any]:
                 for other in range(len(bindings))
                 if bindings[other][0] == name
                 and bindings[other][1].start_byte < node.start_byte
+                and not inside_silent(bindings[other][1])
                 and all(encloser in live for encloser in _enclosing(bindings, other))
             ]
             if candidates and max(candidates) == index:
@@ -426,6 +487,7 @@ def _dead_lambdas(body: Any, data: bytes) -> list[Any]:
         if reached:
             live.add(index)
     dead_nodes = [bindings[index][1] for index in range(len(bindings)) if index not in live]
+    dead_nodes.extend(silent_scopes)
     # A property accessor runs only when the property is read or written, which this scanner
     # cannot prove, so its body is never evidence of coverage.
     dead_nodes.extend(_walk(body, {'getter', 'setter'}))
@@ -509,22 +571,44 @@ def _call_site(node: Any, data: bytes) -> CallSite | None:
     )
 
 
-def _calls(body: Any, data: bytes) -> list[CallSite]:
-    dead = _dead_lambdas(body, data)
+def _calls(
+    body: Any, data: bytes, functions: dict[str, list[FunctionDecl]] | None = None
+) -> list[CallSite]:
+    dead = _dead_lambdas(body, data, functions)
+    argument_ranges = [
+        (literal.start_byte, literal.end_byte)
+        for node, _, _ in _raw_calls(body, data)
+        for literal in _argument_lambdas(node)
+    ]
     sites: list[CallSite] = []
     for node, _, _ in _raw_calls(body, data):
         if any(item.start_byte <= node.start_byte <= item.end_byte for item in dead):
             continue
         site = _call_site(node, data)
-        if site is not None:
-            sites.append(site)
+        if site is None:
+            continue
+        if site.receiver == 'this' and any(
+            start <= node.start_byte <= end for start, end in argument_ranges
+        ):
+            # Inside a lambda passed to a call, `this` may be that call's receiver rather than
+            # the test class, so the call cannot be resolved by name.
+            site = CallSite(
+                name=site.name,
+                args=site.args,
+                has_trailing_lambda=site.has_trailing_lambda,
+                type_arg_count=site.type_arg_count,
+                receiver='?',
+            )
+        sites.append(site)
     return sites
 
 
-def _renders_directly(body: Any, data: bytes) -> bool:
+def _renders_directly(
+    body: Any, data: bytes, functions: dict[str, list[FunctionDecl]] | None = None
+) -> bool:
     if body is None:
         return False
-    dead = _dead_lambdas(body, data)
+    dead = _dead_lambdas(body, data, functions)
     for node in _walk(body, {'call_expression'}):
         if not node.children or node.children[0].type != 'navigation_expression':
             continue
@@ -595,12 +679,13 @@ def reaches_widget_render(
     seen = seen | {key}
     decl = overloads[overload_index]
     data = decl.source.encode()
-    if _renders_directly(decl.body, data):
+    if _renders_directly(decl.body, data, functions):
         return True
-    for call in _calls(decl.body, data):
+    shadowed = _local_callables(decl.body, data)
+    for call in _calls(decl.body, data, functions):
         if call.receiver and call.receiver != 'this':
             continue
-        if call.name not in functions:
+        if call.name in shadowed or call.name not in functions:
             continue
         candidates = _resolve_candidates(functions[call.name], call)
         if len(candidates) == 1:
