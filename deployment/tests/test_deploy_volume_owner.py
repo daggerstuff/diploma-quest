@@ -505,6 +505,11 @@ def _patched(monkeypatch, tmp_path, fail_restart=False, fail_wait=False):
     monkeypatch.setitem(module_globals, "STATE_DIR", str(tmp_path / "state"))
     monkeypatch.setitem(module_globals, "TRUSTED_GIT_DIR", str(trusted_git_dir))
     monkeypatch.setitem(module_globals, "SERVE_DIR", str(serve_dir))
+    # sync_apk_directory derives both APK layouts from APP_DIR, so the production default
+    # made these tests stat the host's real /opt/dq checkout: absent on a workstation, but
+    # present and unreadable to the runner's build user, where it raised PermissionError
+    # before the deploy path under test was reached.
+    monkeypatch.setitem(module_globals, "APP_DIR", str(tmp_path / "app"))
     return module, deployed["sha"], calls
 
 
@@ -945,6 +950,7 @@ def test_rollback_installs_the_helper_from_the_restored_release(monkeypatch, tmp
     monkeypatch.setitem(globals_, "STATE_DIR", str(tmp_path / "state"))
     monkeypatch.setitem(globals_, "TRUSTED_GIT_DIR", str(trusted_git_dir))
     monkeypatch.setitem(globals_, "SERVE_DIR", str(tmp_path / "serve"))
+    monkeypatch.setitem(globals_, "APP_DIR", str(tmp_path / "app"))
     monkeypatch.setattr(os, "execv", lambda *args: pytest.fail("rollback switched helpers"))
     _recorded_history(tmp_path, retained_sha)
     monkeypatch.setattr(sys, "argv", ["dq-ops.py", "rollback"])

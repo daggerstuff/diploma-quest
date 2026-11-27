@@ -109,12 +109,26 @@ def test_public_origin_must_serve_candidate_before_latest_changes(
             return before
         return (tmp_path / name).read_bytes()
 
+    production = PosixPath("/opt/dq/app/repo")
+    apk_directories = (
+        str(production / "server/public/apk"),
+        str(production / "diploma-quest-v3/public/apk"),
+    )
+
     def publication_path(value: str) -> Path:
-        if value in ("/opt/dq/app/repo/server/public/apk", "/opt/dq/app/repo/diploma-quest-v3/public/apk"):
+        # The publisher probes production paths to choose a layout, so the mapping covers
+        # all of them: remapping only the two APK directories left the .mjs markers
+        # resolving to the real tree, which raised PermissionError wherever /opt/dq is
+        # present but unreadable - as on the self-hosted runner, whose build user cannot
+        # stat the deployed checkout.
+        candidate = PosixPath(value)
+        if value in apk_directories:
             return tmp_path
+        if candidate.is_relative_to(production):
+            return tmp_path / candidate.relative_to(production)
         if value == "/var/lib/diploma-quest/release-candidates":
             return tmp_path / "release-candidates"
-        return PosixPath(value)
+        return candidate
 
     if staged or both_sources:
         candidate = tmp_path / "release-candidates" / sha / "7"
