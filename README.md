@@ -14,7 +14,7 @@ Personal study-companion project: a Node 24 server-owned ledger, a vanilla web c
 
 ```sh
 npm --prefix server test
-python3 android/qa/check_android_sources.py
+uv run --no-project --python 3.11 --with tree-sitter==0.27.0 --with tree-sitter-kotlin==1.1.0 python3 android/qa/check_android_sources.py
 python3 scripts/check_world_map.py
 ```
 
