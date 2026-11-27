@@ -4,8 +4,8 @@ import hashlib
 import io
 import json
 import pathlib
+import re
 import runpy
-import struct
 import subprocess
 import urllib.error
 import urllib.parse
@@ -17,43 +17,34 @@ from typing import NoReturn, assert_never
 import pytest
 import yaml
 
-
-def signed_apk(certificate: bytes, pad: bytes = b"") -> bytes:
-    signed_data = struct.pack("<I", 0)
-    signed_data += struct.pack("<I", 4 + len(certificate)) + struct.pack("<I", len(certificate)) + certificate
-    signed_data += struct.pack("<I", 0)
-    signer_body = struct.pack("<I", len(signed_data)) + signed_data
-    signer_body += struct.pack("<I", 0) + struct.pack("<I", 0)
-    signer = struct.pack("<I", len(signer_body)) + signer_body
-    value = struct.pack("<I", len(signer)) + signer
-    pair = struct.pack("<Q", 4 + len(value)) + struct.pack("<I", 0x7109871A) + value
-    if pad:
-        pair += struct.pack("<Q", 4 + len(pad)) + struct.pack("<I", 0x42726577) + pad
-    size = len(pair) + 8 + 16
-    block = struct.pack("<Q", size) + pair + struct.pack("<Q", size) + b"APK Sig Block 42"
-    central_directory = b"PK\x01\x02" + b"\x00" * 40
-    eocd = b"PK\x05\x06" + b"\x00" * 8 + struct.pack("<II", len(central_directory), len(block)) + b"\x00" * 2
-    return block + central_directory + eocd
+from apk_fixture import FOREIGN, PRODUCTION, forged_apk, signed_apk
 
 
 @pytest.mark.parametrize("both_sources", [True, False])
 @pytest.mark.parametrize("staged", [True, False])
-@pytest.mark.parametrize("wrong_certificate", [True, False])
+@pytest.mark.parametrize("candidate_kind", ["valid", "foreign-signed", "certificate-forgery", "payload-tamper"])
 @pytest.mark.parametrize("wrong_public_host", [True, False])
 @pytest.mark.parametrize("automatic_selection", [True, False])
 def test_public_origin_must_serve_candidate_before_latest_changes(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     wrong_public_host: bool,
+    candidate_kind: str,
     automatic_selection: bool,
-    wrong_certificate: bool,
     staged: bool,
     both_sources: bool,
 ) -> None:
     sha = "a" * 40
-    signing_certificate = b"\x30\x03\x02\x01\x01"
-    pin = hashlib.sha256(signing_certificate).hexdigest()
-    apk = signed_apk(signing_certificate if not wrong_certificate else b"\x30\x03\x02\x01\x02")
+    trusted = "b" * 40
+    pin = PRODUCTION.pin
+    if candidate_kind == "foreign-signed":
+        apk = signed_apk(FOREIGN)
+    elif candidate_kind == "certificate-forgery":
+        apk = forged_apk(PRODUCTION, FOREIGN)
+    elif candidate_kind == "payload-tamper":
+        apk = b"payload!" + signed_apk(PRODUCTION)[len(b"payload\n") :]
+    else:
+        apk = signed_apk(PRODUCTION)
     digest = hashlib.sha256(apk).hexdigest()
     before = b"previous installer"
     (tmp_path / "diploma-quest-latest.apk").write_bytes(before)
@@ -65,7 +56,7 @@ def test_public_origin_must_serve_candidate_before_latest_changes(
         "version_code": 14,
         "version_name": "0.3.11",
     }
-    artifact_apk = signed_apk(signing_certificate, pad=b"artifact-copy")
+    artifact_apk = apk if candidate_kind != "valid" else signed_apk(PRODUCTION, pad=b"artifact-copy")
     artifact_manifest = {**manifest, "apk_sha256": hashlib.sha256(artifact_apk).hexdigest()}
     archive = io.BytesIO()
     with zipfile.ZipFile(archive, "w") as zipped:
@@ -84,6 +75,11 @@ def test_public_origin_must_serve_candidate_before_latest_changes(
         },
         api + "/contents/deployment/android-signing-identity.json?ref=" + sha: {
             "content": base64.b64encode(json.dumps({"certificate_sha256": pin}).encode()).decode(),
+        },
+        api + "/contents/deployment/verify_apk_signature.py?ref=" + trusted: {
+            "content": base64.b64encode(
+                (Path(__file__).resolve().parents[2] / "deployment/verify_apk_signature.py").read_bytes()
+            ).decode(),
         },
     }
 
@@ -113,12 +109,26 @@ def test_public_origin_must_serve_candidate_before_latest_changes(
             return before
         return (tmp_path / name).read_bytes()
 
+    production = PosixPath("/opt/dq/app/repo")
+    apk_directories = (
+        str(production / "server/public/apk"),
+        str(production / "diploma-quest-v3/public/apk"),
+    )
+
     def publication_path(value: str) -> Path:
-        if value in ("/opt/dq/app/repo/server/public/apk", "/opt/dq/app/repo/diploma-quest-v3/public/apk"):
+        # The publisher probes production paths to choose a layout, so the mapping covers
+        # all of them: remapping only the two APK directories left the .mjs markers
+        # resolving to the real tree, which raised PermissionError wherever /opt/dq is
+        # present but unreadable - as on the self-hosted runner, whose build user cannot
+        # stat the deployed checkout.
+        candidate = PosixPath(value)
+        if value in apk_directories:
             return tmp_path
+        if candidate.is_relative_to(production):
+            return tmp_path / candidate.relative_to(production)
         if value == "/var/lib/diploma-quest/release-candidates":
             return tmp_path / "release-candidates"
-        return PosixPath(value)
+        return candidate
 
     if staged or both_sources:
         candidate = tmp_path / "release-candidates" / sha / "7"
@@ -133,6 +143,8 @@ def test_public_origin_must_serve_candidate_before_latest_changes(
     script_file = tmp_path / "publisher.py"
     script_file.write_text(code)
     monkeypatch.setenv("GH_TOKEN", "test")
+    monkeypatch.setenv("GITHUB_SHA", trusted)
+    monkeypatch.delenv("GITHUB_EVENT_NAME", raising=False)
     monkeypatch.setenv("EXPECTED_SHA", "" if automatic_selection else sha)
     monkeypatch.setenv("EXPECTED_RUN", "" if automatic_selection else "7")
     with monkeypatch.context() as runtime:
@@ -140,15 +152,98 @@ def test_public_origin_must_serve_candidate_before_latest_changes(
         runtime.setattr(urllib.request, "build_opener", lambda _handler: RedirectOpener())
         runtime.setattr(subprocess, "check_output", public_bytes)
         runtime.setattr(pathlib, "Path", publication_path)
-        if wrong_public_host or wrong_certificate:
-            with pytest.raises(SystemExit):
+        if wrong_public_host or candidate_kind != "valid":
+            with pytest.raises(SystemExit) as stopped:
                 runpy.run_path(str(script_file), run_name="__main__")
+            reason = str(stopped.value.code)
         else:
             runpy.run_path(str(script_file), run_name="__main__")
+            reason = None
 
-    published = (before if wrong_public_host or wrong_certificate else apk)
-    assert (tmp_path / "diploma-quest-latest.apk").read_bytes() == published
-    if wrong_public_host or wrong_certificate:
+    if reason is not None:
+        assert (tmp_path / "diploma-quest-latest.apk").read_bytes() == before
         assert not (tmp_path / "release.json").exists()
+        if candidate_kind in ("certificate-forgery", "payload-tamper"):
+            assert "does not prove the pinned production signer" in reason
+        elif candidate_kind == "foreign-signed":
+            assert re.search("(?i)certificate|signature|signer", reason)
+        else:
+            assert re.search("(?i)public", reason)
     else:
+        assert (tmp_path / "diploma-quest-latest.apk").read_bytes() == apk
         assert json.loads((tmp_path / "release.json").read_text())["sha256"] == digest
+
+
+def test_a_publisher_only_push_notices_instead_of_publishing() -> None:
+    """A workflow-file push has no signed candidate, so it must say so and publish nothing."""
+    workflows = Path(__file__).resolve().parents[2] / ".github/workflows"
+    publisher = yaml.safe_load((workflows / "android-publish.yml").read_text())
+    release = yaml.safe_load((workflows / "signed-release.yml").read_text())
+
+    # The publisher follows its own file, so such a push reaches it at all ...
+    assert publisher[True]["push"]["paths"] == [".github/workflows/android-publish.yml"]
+    # ... and the signed release does not, so that push builds no candidate to publish.
+    assert ".github/workflows/android-publish.yml" not in release[True]["push"]["paths"]
+
+    job = publisher["jobs"]["publish"]
+    assert "github.event_name == 'push'" in job["if"]
+    publishing, noticing = job["steps"]
+    assert publishing["if"] == "github.event_name != 'push'"
+    assert noticing["if"] == "github.event_name == 'push'"
+    assert "::notice::" in noticing["run"]
+    # The notice step must stay after the publisher, which the other test finds by first run step.
+    assert "verify_bytes" in publishing["run"]
+
+
+@pytest.mark.parametrize(
+    ("changed_files", "expect_promises_publish"),
+    [
+        ([".github/workflows/android-publish.yml", "README.md"], False),
+        ([".github/workflows/android-publish.yml", "android/app/build.gradle.kts"], True),
+        ([".github/workflows/android-publish.yml"], False),
+    ],
+)
+def test_push_notice_only_promises_publication_when_signed_release_triggers(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    changed_files: list[str],
+    expect_promises_publish: bool,
+) -> None:
+    """Unrelated changes alongside android-publish.yml must not claim Signed release build will run."""
+    workflows = Path(__file__).resolve().parents[2] / ".github/workflows"
+    publisher = yaml.safe_load((workflows / "android-publish.yml").read_text())
+    noticing = publisher["jobs"]["publish"]["steps"][1]
+    code = noticing["run"].split("python3 - <<'PY'\n", 1)[1].split("\nPY", 1)[0]
+    script_file = tmp_path / "notice.py"
+    script_file.write_text(code)
+
+    api = "https://api.github.com/repos/daggerstuff/diploma-quest"
+    release_yml = (workflows / "signed-release.yml").read_bytes()
+    fixtures = {
+        f"{api}/compare/1111...2222": {"files": [{"filename": name} for name in changed_files]},
+        f"{api}/contents/.github/workflows/signed-release.yml?ref=2222": {
+            "content": base64.b64encode(release_yml).decode(),
+        },
+    }
+
+    def response(request: urllib.request.Request | str, timeout: int) -> io.BytesIO:
+        url = request if isinstance(request, str) else request.full_url
+        return io.BytesIO(json.dumps(fixtures[url]).encode())
+
+    monkeypatch.setenv("GH_TOKEN", "test")
+    monkeypatch.setenv("RANGE_BEFORE", "1111")
+    monkeypatch.setenv("RANGE_AFTER", "2222")
+    with monkeypatch.context() as runtime:
+        runtime.setattr(urllib.request, "urlopen", response)
+        runpy.run_path(str(script_file), run_name="__main__")
+
+    output = capsys.readouterr().out
+    assert "::notice::" in output
+    if expect_promises_publish:
+        assert "Signed release build run publishes that commit" in output
+    else:
+        assert "Signed release build run publishes" not in output
+        assert "nothing was published" in output
+
+
