@@ -58,20 +58,52 @@ for a staged copy: the manifest only states which certificate signed the APK,
 and a directory the build user can write would otherwise let a job on that
 account pair its own APK with a rewritten manifest.
 
+The emulator runner has one slot. A `master` push that starts the emulator smoke and the
+signed release holds it for about half an hour, and the checks of every open pull request queue
+behind it: `integration`, `web-check` and `ui-smoke` sitting `QUEUED` for ten or twenty minutes
+means the slot is busy, not that a workflow is broken. Let the queue drain; re-running or
+bypassing required checks does not move a job to the front.
+
 One-time host setup (repeat after moving the runners to a new host):
 
 ```bash
 sudo install -d -m 0755 -o dq-android -g dq-android /var/lib/diploma-quest/release-candidates
+sudo install -d -m 0755 -o dq-android -g dq-android /var/lib/diploma-quest/ci-diagnostics
 ```
 
 The release job (user `dq-android`) writes there; the publisher (user
 `dq-runner`) only needs read access, which the 0755 mode gives it. The release
-job keeps the five newest candidates.
+job keeps the five newest candidates. The emulator and platform-acceptance jobs
+stage their instrumentation report sets under `ci-diagnostics/<run id>/` (14-day
+prune) while artifact storage is quota-capped, and the report-diagnostics reader
+inspects the newest trusted staged snapshot before falling back to artifacts.
+Staged snapshots are runner-writable, so they are diagnostic hints only — the
+reader labels them as not artifact-verified, and any gating decision still needs
+the Actions log or an uploaded artifact.
 
 The upgrade-test baseline is pinned separately in `upgrade-baseline.json` and
 kept at `/opt/dq/state/upgrade-baselines/<version_code>.apk`, outside the
 publisher's two-version retention directory. See `SIGNING_AND_RECOVERY.md` for
 the off-host copy and the upgrade drill.
+
+## Public iOS sideload build
+
+`https://quest.pixelthis.app/altstore.json` is the AltStore-format source that
+SideStore, AltStore Classic and TrollStore read, and `https://quest.pixelthis.app/ios`
+is the install guide. The source advertises a build only while
+`server/public/ipa/release.json` and the archive it names agree on version,
+build, commit, byte size and SHA-256; otherwise it lists no app and the guide
+hides the download. Both routes come from the checkout, so a deploy publishes
+them without any file in place.
+
+Unsigned IPAs in `server/public/ipa/` are **not** tracked in git, and the
+directory does not exist in a fresh clone, so the deploy helper creates it and
+hands it to `dq-runner` before Compose starts the api (a mountpoint Docker
+created itself would be `root:root` and unwritable). Publish with
+`install -m 644 … /opt/dq/app/repo/server/public/ipa/` as `dq-runner` after the
+first deploy of the helper, then confirm `/api/ios-release` lists the build.
+`deployment/compose.yaml` mounts the directory read-only into the api, so a new
+build needs no restart. Runbook: `docs/IOS_SIDELOAD.md`.
 
 ## Lock surface (`lock.pixelthis.app`)
 

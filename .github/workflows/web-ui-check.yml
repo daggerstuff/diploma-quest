@@ -109,6 +109,21 @@ jobs:
           assert '<link rel="apple-touch-icon" href="/apple-touch-icon.png">' in landing
           assert (base/'favicon.png').read_bytes()[:8] == b'\x89PNG\r\n\x1a\n'
           assert (base/'apple-touch-icon.png').read_bytes()[:8] == b'\x89PNG\r\n\x1a\n'
+          # iOS sideload route: the guide names a market, carries the source address itself,
+          # and the landing badge points at it instead of at the browser shell.
+          ios_page=(base/'ios.html').read_text()
+          assert 'href="/ios"' in landing
+          assert 'sidestore' in ios_page.lower()
+          assert 'https://quest.pixelthis.app/altstore.json' in ios_page
+          assert 'data-source-url' in ios_page
+          assert 'data-source-scheme' in ios_page
+          assert 'data-release-download' in ios_page
+          assert '<script type="module" src="/landing.js"></script>' in ios_page
+          assert 'not affiliated with USCI' in ios_page
+          assert '.install-table' in css
+          assert '.install-release' in css
+          assert "url.pathname.startsWith('/ipa/')" in sw
+          assert "url.pathname==='/altstore.json'" in sw
           # Lock surface: a live countdown page, not the old "save a PNG once" export.
           lock=(base/'lock'/'index.html').read_text()
           lockjs=(base/'lock'/'app.js').read_text()

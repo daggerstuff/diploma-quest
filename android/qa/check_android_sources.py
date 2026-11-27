@@ -12,6 +12,54 @@ theme = (java / 'ui/theme/Theme.kt').read_text()
 gradle = (root / 'app/build.gradle.kts').read_text()
 widget = (java / 'QuestCountdownWidget.kt').read_text()
 widget_provider = (root / 'app/src/main/res/xml/quest_countdown_widget_info.xml').read_text()
+widget_test = root / 'app/src/androidTest/java/com/diplomaquest/nativeapp/CountdownWidgetTest.kt'
+widget_test_source = widget_test.read_text() if widget_test.is_file() else ''
+
+
+def body_of(source, opener):
+    """The brace-matched body that starts at the opening brace after `opener`."""
+    start = source.find('{', opener)
+    if start < 0:
+        return ''
+    depth = 0
+    for index in range(start, len(source)):
+        if source[index] == '{':
+            depth += 1
+        elif source[index] == '}':
+            depth -= 1
+            if depth == 0:
+                return source[start:index + 1]
+    return ''
+
+
+def declared_functions(source):
+    """name -> body for every function declared in the file."""
+    return {match.group(1): body_of(source, match.end()) for match in re.finditer(r'\bfun\s+(\w+)\s*\(', source)}
+
+
+def test_names(source):
+    """Every enabled @Test method, including annotations that carry arguments."""
+    return [match.group(1) for match in re.finditer(r'@Test(?:\([^)]*\))?\s+fun\s+(\w+)\s*\(', source)]
+
+
+def reaches_widget_render(functions, name, seen=None):
+    """True when `name` renders the widget, directly or through another local function."""
+    seen = set() if seen is None else seen
+    if name in seen or name not in functions:
+        return False
+    seen.add(name)
+    body = functions[name]
+    if 'QuestCountdownWidget.render' in body:
+        return True
+    return any(reaches_widget_render(functions, called, seen) for called in re.findall(r'\b(\w+)\s*\(', body))
+
+
+# A widget only exists on a launcher, so the instrumented suite is the only place it is ever laid
+# out. The gate follows the call graph from each enabled @Test to QuestCountdownWidget.render
+# instead of naming a helper, so renaming one keeps the suite covered and dropping either link
+# fails the check.
+widget_functions = declared_functions(widget_test_source)
+widget_rendered = any(reaches_widget_render(widget_functions, name) for name in test_names(widget_test_source))
 checks = {
     'No direct writes to private ViewModel toast setter': 'vm.toast =' not in ui,
     'CSV preview receives public notification method': 'vm.setNotice(' in ui and 'fun setNotice(' in vm,
@@ -38,6 +86,7 @@ checks = {
     'Countdown widget refreshes itself instead of the 30-minute minimum': 'android:updatePeriodMillis="0"' in widget_provider and 'setAndAllowWhileIdle' in widget,
     'Countdown widget is available on the lock screen': 'keyguard' in widget_provider and 'initialKeyguardLayout' in widget_provider,
     'Countdown widget reads the server-owned target': 'api/countdown' in widget and 'Instant.parse' in widget,
+    'Countdown widget is rendered by the instrumented suite': widget_rendered,
     'Study helper asks the server, never a client SDK': 'study/chat' in vm and 'study/quiz' in vm and 'study/notes' in vm and 'firebase' not in gradle.lower() and 'generativelanguage' not in (ui + vm).lower(),
 }
 for name, ok in checks.items():

@@ -31,7 +31,7 @@ jobs:
           base="${{ github.event.pull_request.base.sha }}"
           head="${{ github.event.pull_request.head.sha }}"
           git diff --name-only --no-renames -z "$(git merge-base "$base" "$head")" "$head" > "$RUNNER_TEMP/changed-paths.bin"
-          if grep -zEq '^(server/|diploma-quest-v3/|deployment/tests/|deployment/verify_apk_signature\.py|deployment/gcp/|\.github/workflows/(backend|android-publish)\.yml)' "$RUNNER_TEMP/changed-paths.bin"; then
+          if grep -zEq '^(server/|diploma-quest-v3/|deployment/tests/|deployment/verify_apk_signature\.py|deployment/gcp/|scripts/tests/|ios/qa/|scripts/report_connected_failures[.]py|\.github/workflows/(backend|android-publish)\.yml)' "$RUNNER_TEMP/changed-paths.bin"; then
             echo "run=true" >> "$GITHUB_OUTPUT"
           else
             echo "run=false" >> "$GITHUB_OUTPUT"
@@ -51,8 +51,8 @@ jobs:
         uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2
         with:
           enable-cache: false
-      - name: Verify publication and recovery failure handling
+      - name: Verify publication, recovery, connected-report and iOS gate failure handling
         if: steps.scope.outputs.run == 'true'
         env:
           PYTHONDONTWRITEBYTECODE: "1"
-        run: uv run --no-project --with pytest==9.2.0 --with pyyaml==6.0.3 --with cryptography==49.0.0 pytest -p no:cacheprovider deployment/tests -q
+        run: uv run --no-project --with pytest==9.2.0 --with pyyaml==6.0.3 --with cryptography==49.0.0 pytest -p no:cacheprovider deployment/tests scripts/tests ios/qa/tests -q

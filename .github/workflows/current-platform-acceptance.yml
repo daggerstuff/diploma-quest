@@ -157,8 +157,12 @@ jobs:
         run: |
           rm -rf android/app/build/outputs/androidTest-results/connected
           set +e
-          gradle -p android --no-daemon --max-workers=2 :app:connectedDebugAndroidTest
-          rc=$?
+          # protobuf-java (an AGP transitive) calls terminally deprecated sun.misc.Unsafe
+          # methods on JDK 25; the JDK prints a four-line warning once per run. It is cosmetic,
+          # so filter exactly those lines instead of flagging every run.
+          gradle -p android --no-daemon --max-workers=2 :app:connectedDebugAndroidTest 2>&1 \
+            | grep -vE 'WARNING: (A terminally deprecated method in sun\.misc\.Unsafe|sun\.misc\.Unsafe::|Please consider reporting this to the maintainers of class com\.google\.protobuf)'
+          rc=${PIPESTATUS[0]}
           python3 scripts/report_connected_failures.py || true
           python3 scripts/verify_connected_tests.py
           vrc=$?
@@ -194,8 +198,37 @@ jobs:
           tail -n 150 "$RUNNER_TEMP/current-platform-crash.txt" || true
           tail -n 100 "$RUNNER_TEMP/current-platform-logcat.txt" || true
 
-      - name: Upload instrumentation reports
+      - name: Stage diagnostics on the runner host
         if: always()
+        shell: bash
+        run: |
+          # Artifact storage is quota-capped on this account, so keep the same report set on
+          # the shared host for SSH inspection. Setting the DQ_SAVE_ARTIFACTS repository
+          # variable to 'true' restores the Actions artifact upload below. The directory is
+          # provisioned by deployment/README.md; if it is absent on a fresh host this step
+          # warns and skips rather than failing a verified acceptance.
+          dest="/var/lib/diploma-quest/ci-diagnostics/$GITHUB_RUN_ID"
+          if ! mkdir -p "$dest" 2>/dev/null; then
+            echo "::warning::CI diagnostics directory is not provisioned; skipping host staging"
+            exit 0
+          fi
+          # GitHub keeps the run id across reruns, so replace the snapshot: a passing
+          # attempt must not inherit crash logs left by the failed one.
+          rm -rf "$dest"
+          mkdir -p "$dest"
+          for p in \
+            android/app/build/reports/androidTests \
+            android/app/build/outputs/androidTest-results \
+            "$RUNNER_TEMP/emulator.log" \
+            "$RUNNER_TEMP/current-platform-logcat.txt" \
+            "$RUNNER_TEMP/current-platform-crash.txt"; do
+            [ -e "$p" ] && cp -a "$p" "$dest/" || true
+          done
+          find /var/lib/diploma-quest/ci-diagnostics -mindepth 1 -maxdepth 1 -type d -mtime +14 -exec rm -rf {} + 2>/dev/null || true
+          echo "Diagnostics staged at $dest"
+
+      - name: Upload instrumentation reports
+        if: always() && vars.DQ_SAVE_ARTIFACTS == 'true'
         # The acceptance verdict comes from the suite check above; this artifact is
         # for diagnosis. A full artifact allowance must not fail a green acceptance.
         continue-on-error: true

@@ -26,6 +26,12 @@ from pathlib import Path
 from typing import NoReturn
 
 APP_DIR = "/opt/dq/app/repo"
+# Untracked artifact directories the publishers write into and Compose bind-mounts into the API.
+# The API runs with a read-only root, so runc cannot create a mountpoint under /app: the tree has
+# to carry the directory itself, and this list keeps it present and runner-writable before Compose
+# starts. A directory missing here does not degrade the deploy, it stops it: `compose up` failed
+# with EROFS on `/app/public/ipa` and the whole release rolled back.
+ARTIFACT_DIRS = ("server/public/apk", "server/public/ipa")
 GIT_SSH = ("ssh -i /opt/dq/secrets/dq-deploy.key -o IdentitiesOnly=yes "
            "-o UserKnownHostsFile=/opt/dq/secrets/deploy_known_hosts "
            "-o StrictHostKeyChecking=yes -o BatchMode=yes")
@@ -67,6 +73,17 @@ LOCK_PATHS = (
     ("lock", "/api/countdown", ("application/json",), None),
     ("lock", "/api/countdown.png", ("image/png",), None),
 )
+# The iOS sideload surface answers on the quest host, so a deploy that drops the guide, the
+# AltStore source or the release manifest still passes every route above. Like the lock paths
+# these follow the snapshot being served, so a rollback to a release that predates the feature
+# still moves its stamp. `/ipa/diploma-quest-latest.ipa` is deliberately not probed: it answers
+# 302 only once a build is published and 404 until then, which no route gate can expect.
+SIDELOAD_CAPABILITY_PATH = "server/ios-release.mjs"
+SIDELOAD_PATHS = (
+    ("quest", "/ios", ("text/html",), None),
+    ("quest", "/altstore.json", ("application/json",), None),
+    ("quest", "/api/ios-release", ("application/json",), None),
+)
 ENV_FILE = "/opt/dq/secrets/deployment.env"
 STATE_DIR = "/opt/dq/state"
 BACKUP_DIR = "/opt/dq/backups"
@@ -76,7 +93,7 @@ TUNNEL_UNIT = "cloudflared-dq.service"
 OPS = {
     "status", "diagnostics", "deploy", "restart", "health", "ensure_serving",
     "rollback", "reject", "restore", "backup_check", "runner_check", "recover", "restore_check",
-    "repair_permissions",
+    "repair_permissions", "lock_host",
 }
 ALLOWED_SERVICES = {"api", "caddy"}
 SHA_OK = re.compile(r"^[0-9a-f]{40}$")
@@ -84,8 +101,11 @@ ARCHIVE_OK = re.compile(r"^/opt/dq/backups/dq-data-[0-9]{8}T[0-9]{6}Z\.tar\.gz$"
 # Bumped only when a deploy depends on a new helper capability. A host never installs a
 # helper below this version, so a rollback cannot leave a copy that cannot repair host
 # ownership, install the next release, or verify its public routes. Version 3 added
-# repair_permissions and the checkout ownership repair that recovery runs.
-HELPER_VERSION = 3
+# repair_permissions and the checkout ownership repair that recovery runs. Version 4
+# verifies the iOS sideload routes: rolling back to a version-3 release would otherwise
+# install its helper, and every later `ensure_serving`/`restart` on that host would go
+# back to the shorter route list without saying so.
+HELPER_VERSION = 4
 # The canonical repository is the trust anchor for helper installs: compiled in
 # here, or named by the root-owned /etc/dq-ops/trusted.json when that file exists.
 # remote.origin.url lives in the runner-writable .git/config and is never read.
@@ -222,23 +242,26 @@ def _snapshot_ready(root):
             and os.path.isfile(compose_yaml) and not os.path.islink(compose_yaml))
 
 
-def ensure_apk_host_dir():
-    """Keep the publisher's artifact directory present and runner-writable.
+def ensure_artifact_host_dirs():
+    """Keep the publishers' artifact directories present and runner-writable.
 
-    Compose bind-mounts it into the API at /app/public/apk, and Docker creates
-    a missing mountpoint root-owned, which would lock the dq-runner publisher
-    out of the directory it must write. Nothing is created before the checkout
-    itself exists, so an early status call cannot leave a stub repo behind.
+    Compose bind-mounts each of them into the API at /app/public/<name>, and Docker
+    creates a missing mountpoint root-owned, which would lock the dq-runner publisher
+    out of the directory it must write. A missing directory also stops the container
+    outright: the API root is read-only, so runc cannot make the mountpoint under /app
+    and `compose up` fails with EROFS. Nothing is created before the checkout itself
+    exists, so an early status call cannot leave a stub repo behind.
     """
     if not os.path.isdir(os.path.join(APP_DIR, ".git")):
         return
-    host_dir = _confined_apk_dir(APP_DIR, "server/public/apk")
-    if host_dir is None:
-        return
-    run(["/bin/chown", "dq-runner:dq-runner", host_dir], timeout=30)
+    for rel in ARTIFACT_DIRS:
+        host_dir = _confined_dir(APP_DIR, rel)
+        if host_dir is None:
+            continue
+        run(["/bin/chown", "dq-runner:dq-runner", host_dir], timeout=30)
 
 
-def _confined_apk_dir(root, rel):
+def _confined_dir(root, rel):
     """Create rel under root component by component, refusing symlinks.
 
     The deploy runner controls the checkout, so a symlinked component here
@@ -268,7 +291,7 @@ def compose(*args, timeout=180):
     root = compose_root()
     if root != APP_DIR:
         sync_serve_apk(root)
-    ensure_apk_host_dir()
+    ensure_artifact_host_dirs()
     return run(["/usr/bin/docker", "compose",
                 "--env-file", ENV_FILE,
                 "-f", os.path.join(root, "deployment", "compose.yaml"), *args],
@@ -843,13 +866,15 @@ def volume_state():
     return mountpoint, (owner.strip() if rc == 0 else None)
 
 
-def countdown_routes_available(sha):
-    """Whether the verified target commit carries the lock surface.
+def served_tree(sha):
+    """Every path the verified target commit carries, read once for all capability gates.
 
-    The capability is read from the commit that will actually run, never from this
+    Capabilities are read from the commit that will actually run, never from this
     helper's version and never from an HTTP 404: a release that serves the routes but
-    answers one of them wrongly must still fail its gate, and a release that predates
-    the feature must not fail on routes it never had.
+    answers one of them wrongly must still fail its gate, and a release that predates a
+    feature must not fail on routes it never had. One listing answers every capability,
+    so a rollback cannot land between two reads and leave a route probed against a host
+    the gate never resolved.
 
     The tree is listed rather than asked about with `cat-file -e`, which answers the same
     non-zero status for a path the commit does not carry and for a repository it cannot
@@ -857,12 +882,11 @@ def countdown_routes_available(sha):
     predates the countdown": the lock routes left the gate and a deploy whose public
     surface was never probed reported success.
     """
-    rc, stdout, stderr = trusted_git(["ls-tree", "-r", "--name-only", sha, "--",
-                                      LOCK_CAPABILITY_PATH], timeout=60)
+    rc, stdout, stderr = trusted_git(["ls-tree", "-r", "--name-only", sha], timeout=60)
     if rc != 0:
         die(7, "cannot read the target commit's tree", sha=sha,
             stderr=(stderr or stdout or "")[-300:])
-    return LOCK_CAPABILITY_PATH in (stdout or "").splitlines()
+    return set((stdout or "").splitlines())
 
 
 def env_text(raw):
@@ -905,10 +929,23 @@ def env_value(key):
     return None
 
 
+def lock_host():
+    """The lock vhost's configured name, validated, with the compiled default as the floor.
+
+    The deploy gate and the public health probe ask the same question - which name does this
+    deployment answer on - so both read it here. A value that is not a hostname is refused
+    rather than pinned or probed.
+    """
+    candidate = (env_value("DQ_LOCK_DOMAIN") or DEFAULT_LOCK_HOST).strip().lower()
+    if not HOSTNAME_RE.match(candidate):
+        die(7, "DQ_LOCK_DOMAIN is not a hostname", value=candidate[:120])
+    return candidate
+
+
 def public_surface(sha):
     """The hosts and routes this deploy is probed on, from one capability read.
 
-    Both lists follow the same fact - whether the served commit carries the lock surface -
+    Every list follows the same listing - which capabilities the served commit carries -
     so it is read once. Read twice, a rollback between the two reads could hand the route
     list a lock path whose hostname was never resolved, and the probe would pin
     `--resolve` at a name this gate never validated.
@@ -919,12 +956,14 @@ def public_surface(sha):
     """
     hosts = {"quest": PUBLIC_HOSTS["quest"]}
     paths = PUBLIC_PATHS
-    if sha and countdown_routes_available(sha):
-        candidate = (env_value("DQ_LOCK_DOMAIN") or DEFAULT_LOCK_HOST).strip().lower()
-        if not HOSTNAME_RE.match(candidate):
-            die(7, "DQ_LOCK_DOMAIN is not a hostname", value=candidate[:120])
-        hosts["lock"] = candidate
-        paths = PUBLIC_PATHS + LOCK_PATHS
+    if not sha:
+        return hosts, paths
+    served = served_tree(sha)
+    if SIDELOAD_CAPABILITY_PATH in served:
+        paths = paths + SIDELOAD_PATHS
+    if LOCK_CAPABILITY_PATH in served:
+        hosts["lock"] = lock_host()
+        paths = paths + LOCK_PATHS
     return hosts, paths
 
 
@@ -1431,6 +1470,12 @@ def main():
             body = {"raw": (o or "")[:300], "err": (e or "")[:300]}
         out({"op": op, "rc": rc, "api_bootstrap": body}, code=rc)
 
+    elif op == "lock_host":
+        # The public health probe runs on the deploy runner and needs the name this deployment
+        # answers on, not the compiled default: DQ_LOCK_DOMAIN lives in the deployment file,
+        # which the runner unit never imports. Answering from here keeps one source of truth,
+        # and an invalid value fails the read instead of probing a host nobody serves.
+        out({"op": op, "lock_host": lock_host()})
     elif op == "diagnostics":
         c_rc, c_out, _ = compose("ps", "-a", "--format", "json", timeout=60)
         services = []
