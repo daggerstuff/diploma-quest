@@ -87,7 +87,7 @@ cd server && npm test           # node --test tests/*.test.mjs
 cd server && CHROME_PATH=... node tests/birthday.browser.mjs
 
 # android (no wrapper committed; use Android Studio Gradle or CI 9.9.1)
-python3 android/qa/check_android_sources.py
+uv run --no-project --python 3.11 --with tree-sitter==0.27.0 --with tree-sitter-kotlin==1.1.0 python3 android/qa/check_android_sources.py
 python3 scripts/check_world_map.py   # from the repo root; checks web/android/ios world assignment
 gradle --no-daemon :app:testDebugUnitTest :app:assembleDebug
 gradle :app:connectedDebugAndroidTest     # emulator/device
