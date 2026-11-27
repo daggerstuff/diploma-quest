@@ -49,9 +49,10 @@ DEVELOPMENT_TEAM=... DQ_APP_BUNDLE_ID=... release/archive.sh
 ```
 
 ## NOTES
-- `DiplomaQuestTests` covers bootstrap decoding and `QuestAPI.apiURL` origin rules. `.github/workflows/ios.yml` runs an unsigned simulator build/test on macOS; local structural validation does not establish an Xcode pass.
+- `DiplomaQuestTests` covers bootstrap decoding and `QuestAPI.apiURL` origin rules. `.github/workflows/ios.yml` is the Linux structural gate, not a build: local structural validation does not establish an Xcode pass.
 - `qa/swift_check.sh` parses every `.swift` file with `swiftc -parse` and type-checks `Models.swift` (Foundation-only); full compilation still requires macOS/Xcode — the Linux pass is a fast pre-filter, not a build.
 - The repo-root `codemagic.yaml` runs the same gate, regeneration check, `xcodebuild test` and bundle assertions on Codemagic's macOS M2 workers (500 free minutes/month on a personal account), so the suite is not tied to the GitHub macOS runner.
+- `.github/workflows/ios-compile-gate.yml` starts that `ios-simulator` workflow through the Codemagic API (`qa/codemagic_gate.py`) for the commit under test and fails unless it finished green, so the compile is not a manual step. It needs the repository secret `CODEMAGIC_API_TOKEN` and fails loudly without it rather than reporting a pass. `ios-unsigned-ipa` stays manual because it publishes an archive.
 - `qa/check_ios_project.py` parses the generated `project.pbxproj` and fails on unresolved references, a missing `PRODUCT_NAME` (which makes Xcode emit an unnamed `.app`), absent resource membership, a broken `TEST_HOST`, stale scheme blueprints, a bundle id that does not derive from `DQ_APP_BUNDLE_ID`, a missing or placeholder-less App Group entitlement, a `ServerOrigin.appGroup` that disagrees with `DQ_APP_GROUP`, a non-opaque or non-1024px icon, a wrong privacy manifest, or a committed project or scheme that differs from the generator. Run it after any `create_project.py` change.
 - The resources phase includes `Assets.xcassets` (opaque 1024px Ellie icon) and `PrivacyInfo.xcprivacy` (UserDefaults CA92.1). Icon artwork sign-off and distribution validation remain pending.
 - `DiplomaQuest/Resources/Info.plist` sets only `NSAllowsLocalNetworking`; there is no `NSAllowsArbitraryLoads`.

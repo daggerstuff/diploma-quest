@@ -6,7 +6,7 @@ This is a **native SwiftUI iOS app**, not a webview or a PWA wrapper. It is an a
 
 - Mac with **Xcode 16 or later** (recommended), iOS 17+ deployment target
 - Node.js 22.13+ for the existing v3 backend
-- To install on a device, an Apple development team/certificate; update the bundle identifier and signing team in Xcode
+- To install on a device, either an Apple development team/certificate (update the bundle identifier and signing team in Xcode) or a sideload market such as SideStore, which re-signs an unsigned build with a free Apple ID — see `docs/IOS_SIDELOAD.md`
 - Physical iPhone: a privately deployed **HTTPS** version of the v3 API. **Do not expose the existing local prototype server to the public Internet without hardening** (see backend README).
 
 ## Open in Xcode
@@ -37,7 +37,7 @@ The iOS client does not create a separate progress store. It uses `GET /api/boot
 - Its local HTTP setting is intentionally allowed only for `localhost` / `127.0.0.1` / `::1`. A physical iPhone must use HTTPS.
 - The `NSAllowsLocalNetworking` exception is solely for local development. Do not use a public plain-HTTP endpoint.
 - The server has development-grade account and evidence security. Harden and deploy it privately before allowing remote devices, adding school records, or distributing beyond a trusted test group.
-- No `.ipa` is supplied. Apple SDK signing and simulator execution require Xcode/macOS; this Linux environment can validate Swift parsing and the Xcode project structure but cannot compile or sign an iOS binary.
+- No signed `.ipa` is committed, and this Linux checkout cannot build one. `release/unsigned-ipa.sh` on a Mac (or the Codemagic `ios-unsigned-ipa` workflow) produces the unsigned `.ipa` that SideStore, AltStore and TrollStore install, and `ios/qa/check_ios_release.py` verifies a published build before anyone installs it. The full runbook is `docs/IOS_SIDELOAD.md`.
 
 ## Project layout
 
@@ -45,11 +45,14 @@ The iOS client does not create a separate progress store. It uses `GET /api/boot
 - `DiplomaQuest/DiplomaQuestApp.swift`: app entry point
 - `DiplomaQuest/Models/Models.swift`: typed API and curriculum models
 - `DiplomaQuest/Services/QuestAPI.swift`: authenticated API client
+- `DiplomaQuest/Services/ServerOrigin.swift`: server origin rules (device default, HTTPS enforcement), Foundation-only so Linux tooling can compile them
 - `DiplomaQuest/Views/`: native pages, worlds, rewards, quests, evidence and Game Master
 - `DiplomaQuest/Resources/Info.plist`: bundle and local-network configuration
 - `DiplomaQuest/Resources/Assets.xcassets/`: single 1024px app icon (Ellie on the dark theme with a gold frame)
 - `DiplomaQuest/Resources/PrivacyInfo.xcprivacy`: no tracking, no collected data, UserDefaults reason CA92.1
 - `DiplomaQuestTests/`: XCTest coverage for model decoding and server-origin validation
+- `release/unsigned-ipa.sh`: unsigned `.ipa` for sideload markets; `release/archive.sh` + `release/TESTFLIGHT.md` for the signed TestFlight route
+- `qa/check_ios_release.py`: verifies a published archive against its `release.json`
 
 ## Tests run here
 

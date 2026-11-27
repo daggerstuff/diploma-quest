@@ -32,7 +32,54 @@ jobs:
           import io,json,os,pathlib,re,subprocess,xml.etree.ElementTree as ET,zipfile
           request=pathlib.Path('deployment/android-report-request.txt').read_text().strip().splitlines()[-1]
           artifact=os.environ.get('REQUESTED_ARTIFACT') or request.split('|',1)[0].strip()
+
+          def scan(name,data):
+              found=False
+              if name.endswith('.xml') and 'TEST' in pathlib.PurePosixPath(name).name:
+                  try:
+                      root=ET.fromstring(data)
+                  except (ET.ParseError, LookupError):
+                      print('UNPARSEABLE',name)
+                      return found
+                  print('REPORT',root.attrib)
+                  found=True
+                  for case in root.iter('testcase'):
+                      for failure in case:
+                          if failure.tag in ('failure','error'):
+                              print('FAILED CASE',case.attrib,(failure.text or '')[:6000])
+              if 'logcat-' in name and 'PlayerJourneyTest' in name:
+                  lines=data.decode(errors='replace').splitlines()
+                  for index,line in enumerate(lines):
+                      if 'JOURNEY_FAILURE' in line:
+                          print('LAYOUT',name)
+                          print(chr(10).join(lines[index:index+240]))
+                          found=True
+              return found
+
           if artifact=='latest':
+              # The emulator job stages its report set on this host even when artifact
+              # storage is quota-capped, so check the newest trusted staged snapshot
+              # before falling back to the artifact archive. The snapshot lives on a
+              # runner-writable directory, so its contents are diagnostic hints only:
+              # run metadata comes from the API, but file bytes could be forged by any
+              # job on the android runner. Gating decisions must use the artifact path.
+              staged=pathlib.Path('/var/lib/diploma-quest/ci-diagnostics')
+              candidates=sorted((d for d in staged.iterdir() if d.is_dir() and d.name.isdigit()),key=lambda d:int(d.name),reverse=True) if staged.is_dir() else []
+              for d in candidates:
+                  try:
+                      run=json.loads(subprocess.check_output(['gh','api','repos/daggerstuff/diploma-quest/actions/runs/'+d.name],stderr=subprocess.DEVNULL))
+                  except subprocess.CalledProcessError:
+                      continue
+                  if not (run.get('conclusion')=='success' and run.get('head_branch')=='master' and run.get('event') in ('push','workflow_dispatch') and run.get('name')=='Android emulator (self-hosted VPS)'):
+                      continue
+                  print('STAGED RUN',d.name,'(runner-writable snapshot; not artifact-verified)')
+                  found=False
+                  for f in sorted(d.rglob('*')):
+                      if f.is_file() and f.stat().st_size<=15_000_000:
+                          found=scan(str(f.relative_to(d)),f.read_bytes()) or found
+                  if found:
+                      raise SystemExit(0)
+                  print('STAGED RUN',d.name,'held no parseable reports; continuing')
               # A green suite can still have no report when the artifact allowance is
               # full (that upload is deliberately non-fatal), so walk back to the newest
               # successful run that does have one instead of failing on the newest run.
@@ -60,20 +107,13 @@ jobs:
           print('ARTIFACT',artifact,'RUN',metadata['workflow_run']['id'])
           data=subprocess.check_output(['gh','api',base+'/zip'])
           with zipfile.ZipFile(io.BytesIO(data)) as archive:
+              found=False
               for entry in archive.infolist():
                   if entry.file_size>15_000_000:
                       continue
-                  if entry.filename.endswith('.xml') and 'TEST' in pathlib.PurePosixPath(entry.filename).name:
-                      root=ET.fromstring(archive.read(entry))
-                      print('REPORT',root.attrib)
-                      for case in root.iter('testcase'):
-                          for failure in case:
-                              if failure.tag in ('failure','error'):
-                                  print('FAILED CASE',case.attrib,(failure.text or '')[:6000])
-                  if 'logcat-' in entry.filename and 'PlayerJourneyTest' in entry.filename:
-                      lines=archive.read(entry).decode(errors='replace').splitlines()
-                      for index,line in enumerate(lines):
-                          if 'JOURNEY_FAILURE' in line:
-                              print('LAYOUT',entry.filename)
-                              print(chr(10).join(lines[index:index+240]))
+                  found=scan(entry.filename,archive.read(entry)) or found
+              if not found:
+                  names=[entry.filename for entry in archive.infolist()]
+                  print('ARCHIVE CONTENTS:',', '.join(names)[:4000])
+                  raise SystemExit('Artifact contained no parseable test reports or journey logs; download it manually for boot logs')
           PY
