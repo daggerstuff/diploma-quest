@@ -50,6 +50,8 @@ def decode_png(path):
         elif kind == b"IDAT":
             idat += body
         pos += 12 + length
+    if header is None:
+        raise SystemExit(str(path) + ": no IHDR chunk")
     width, height, channels = header
     raw = zlib.decompress(idat)
     stride = width * channels

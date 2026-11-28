@@ -20,7 +20,7 @@ Primary native client: single-activity Jetpack Compose, no WebView, speaking to 
 | Pre-login landing | `app/src/main/java/com/diplomaquest/nativeapp/GiftLanding.kt` | reads `app/src/main/assets/curriculum.json` |
 | Birthday UI | `app/src/main/java/com/diplomaquest/nativeapp/BirthdayScreen.kt` | `firstReveal` vs Game Master `preview` |
 | Static QA gate | `qa/check_android_sources.py` | source/asset contracts incl. curriculum.json parity with the web copy |
-| Kotlin call graph | `qa/kotlin_call_graph.py` | tree-sitter parse of the instrumentation test; decides whether an `@Test` reaches `QuestCountdownWidget.render` |
+| Widget coverage rule | `qa/check_android_sources.py` | tree-sitter call-node check: the instrumented suite must call `QuestCountdownWidget.render`; that it executes is proven by the connected test gate, not by this rule |
 | Launcher icon builder | `qa/build_icons.py` | derives adaptive layers and web icons from the iOS master |
 | Build config | `app/build.gradle.kts` | SDK 37/37/26, AGP 9.5.1, Kotlin 2.4.21, versionCode 13, versionName 0.3.10 (signed releases build on GCP after exact-commit verification) |
 | Backup rules | `app/src/main/res/xml/data_extraction_rules.xml` + `backup_rules.xml` | pre-12 and 12+ exclusion of `dq_session_v1`/`dq_arcade` from cloud backup and device transfer |
