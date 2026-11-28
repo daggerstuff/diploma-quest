@@ -11,7 +11,7 @@ const data=mkdtempSync(join(tmpdir(),'dq-browser-'));
 const port=Number(process.env.DQ_BROWSER_PORT||18783);
 const base=`http://127.0.0.1:${port}`;
 const apkDir=join(data,'empty-apk');fs.mkdirSync(apkDir,{recursive:true});
-const server=spawn(process.execPath,['--import','./tests/ordinary-day-clock.mjs','server.mjs'],{cwd,env:{...process.env,HOST:'127.0.0.1',PORT:String(port),DQ_DATA_DIR:data,DQ_APK_DIR:apkDir},stdio:'pipe'});
+const server=spawn(process.execPath,['--import','./tests/ordinary-day-clock.mjs','server.mjs'],{cwd,env:{...process.env,HOST:'127.0.0.1',PORT:String(port),DQ_DATA_DIR:data,DQ_APK_DIR:apkDir,DQ_LOCK_DOMAIN:'locks.example.test'},stdio:'pipe'});
 let serverErrors='';
 server.stderr.on('data',chunk=>{serverErrors+=chunk.toString()});
 
@@ -115,6 +115,8 @@ try{
     assert.ok((await welcome.locator('.dq-ellie-character').evaluate(el=>getComputedStyle(el).backgroundImage)).includes('ellie-encourage.webp'));
     await page.getByRole('button',{name:'Profile and settings'}).click();
     await page.getByRole('heading',{name:'Profile & Settings'}).waitFor();
+    // The wallpaper link follows the deployment's lock host, not a baked-in domain.
+    assert.equal(await page.locator('a.dq-lockscreen-link').getAttribute('href'),'https://locks.example.test/');
     const gallery=page.locator('.dq-ellie-gallery');
     assert.equal(await gallery.getAttribute('data-ellie-state'),'welcome');
     for(const state of ['guide','thinking','celebrate','encourage','welcome']){
