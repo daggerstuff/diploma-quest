@@ -176,7 +176,8 @@ Same contract, SwiftUI implementation.
 - Bell in the HUD, sheet with the note list, swipe or button to dismiss, `Clear all`.
 - Honour `accessibilityReduceMotion` for entry/exit.
 
-**Acceptance:** parity with DQ-5; SwiftLint clean; simulator pass documented in `docs/HANDOFF.md`.
+**Acceptance:** parity with DQ-5; SwiftLint clean; simulator pass recorded in the iOS compile gate run
+(`.github/workflows/ios-compile-gate.yml` → Codemagic `ios-simulator`).
 
 ## DQ-7 · Quiet-hours, coalescing and per-kind opt-out
 **Priority:** Medium
@@ -234,7 +235,7 @@ the VoiceOver/TalkBack notes attached to this ticket.
 **Estimate:** 2
 **State:** Open
 
-- Keep `docs/HANDOFF.md` current with the checked/unchecked claims for each client.
+- Record each client's acceptance evidence here, with the run ID that shows it.
 - Counters only, no payloads: notes produced per kind, notes read, notes cleared. Log to
   the existing JSON console lines; never log titles or bodies (they can name a course).
 - Release note copy for 0.4.0: "Quest Notes — one quiet inbox for every device."
