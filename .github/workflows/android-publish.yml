@@ -10,6 +10,7 @@ on:
 permissions:
   contents: read
   actions: read
+  attestations: read
 concurrency:
   group: diploma-quest-apk-publication
   cancel-in-progress: false
@@ -99,26 +100,31 @@ jobs:
           if manifest.get('commit')!=sha or str(manifest.get('run_id'))!=str(run_id) or manifest.get('apk_sha256')!=digest or manifest.get('certificate_sha256')!=pinned:
               raise SystemExit('Signed release manifest does not match trusted build identity')
           # The manifest is self-consistent, so a job on the build account could rewrite it
-          # beside a substituted APK. The release run attests these exact bytes with GitHub
-          # build provenance; a candidate with no attestation naming this run and this
-          # workflow was not produced by the trusted run, wherever it was staged.
+          # beside a substituted APK. gh attestation verify checks each bundle's Sigstore
+          # signature and certificate identity against the signed-release workflow before
+          # parsing anything, so a predicate can only come from a real attestation minted by
+          # that workflow. The JSON output is the verified statement; only its run binding is
+          # checked here because the signer workflow and source ref are already enforced.
+          descriptor,apk_path=tempfile.mkstemp(prefix='dq-attest-',suffix='.apk')
           try:
-              attestations=get('/attestations/sha256:'+digest).get('attestations',[])
-          except urllib.error.HTTPError as failure:
-              if failure.code!=404: raise
-              attestations=[]
+              with os.fdopen(descriptor,'wb') as output:
+                  output.write(apk)
+              try:
+                  listing=subprocess.check_output(['gh','attestation','verify',apk_path,'--repo','daggerstuff/diploma-quest','--signer-workflow','daggerstuff/diploma-quest/.github/workflows/signed-release.yml','--source-ref','refs/heads/master','--format','json'],text=True,timeout=120)
+              except subprocess.CalledProcessError:
+                  raise SystemExit('APK has no verified build provenance attestation from the trusted signed release workflow')
+          finally:
+              os.unlink(apk_path)
+          try:
+              attestations=json.loads(listing)
+          except json.JSONDecodeError:
+              raise SystemExit('Attestation verification returned unreadable output')
           bound=False
           for attestation in attestations:
-              try:
-                  envelope=attestation['bundle']['dsseEnvelope']
-                  predicate=json.loads(base64.b64decode(envelope['payload'])).get('predicate',{})
-              except Exception:
-                  continue
+              predicate=attestation.get('verificationResult',{}).get('statement',{}).get('predicate',{})
               invocation=predicate.get('runDetails',{}).get('metadata',{}).get('invocationId','')
               matched=re.search(r'/actions/runs/(\d+)/attempts/\d+',invocation)
-              workflow=predicate.get('buildDefinition',{}).get('externalParameters',{}).get('workflow',{})
-              repository=str(workflow.get('repository','')).rstrip('/')
-              if matched and int(matched.group(1))==run_id and workflow.get('path')=='.github/workflows/signed-release.yml' and repository.endswith('/daggerstuff/diploma-quest'):
+              if matched and int(matched.group(1))==run_id:
                   bound=True
                   break
           if not bound:
