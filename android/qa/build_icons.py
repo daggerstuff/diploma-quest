@@ -32,12 +32,17 @@ FAVICON_HEAD_FRACTION = 0.52
 KEY_TOLERANCE = 12
 SIGNATURE = b"\x89PNG\r\n\x1a\n"
 
+Box = tuple[int, int, int, int]
+Rows = list[bytearray]
 
-def decode_png(path):
+
+def decode_png(path: Path) -> tuple[int, int, int, Rows]:
     data = path.read_bytes()
     if data[:8] != SIGNATURE:
         raise SystemExit(str(path) + ": not a PNG")
-    pos, idat, header = 8, b"", None
+    pos: int = 8
+    idat = b""
+    header: tuple[int, int, int] | None = None
     while pos < len(data):
         length = struct.unpack(">I", data[pos:pos + 4])[0]
         kind = data[pos + 4:pos + 8]
@@ -55,7 +60,9 @@ def decode_png(path):
     width, height, channels = header
     raw = zlib.decompress(idat)
     stride = width * channels
-    rows, previous, index = [], bytearray(stride), 0
+    rows: Rows = []
+    previous = bytearray(stride)
+    index = 0
     for _ in range(height):
         filter_type = raw[index]
         index += 1
@@ -85,18 +92,18 @@ def decode_png(path):
     return width, height, channels, rows
 
 
-def encode_png(path, width, height, pixels):
+def encode_png(path: Path, width: int, height: int, pixels: bytearray) -> None:
     raw = b"".join(b"\x00" + bytes(pixels[y * width * 4:(y + 1) * width * 4]) for y in range(height))
 
-    def chunk(kind, body):
+    def chunk(kind: bytes, body: bytes) -> bytes:
         return struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body) & 0xFFFFFFFF)
 
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(SIGNATURE + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, 0))
-                     + chunk(b"IDAT", zlib.compress(raw, 9)) + chunk(b"IEND", b""))
+    _ = path.write_bytes(SIGNATURE + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, 0))
+                         + chunk(b"IDAT", zlib.compress(raw, 9)) + chunk(b"IEND", b""))
 
 
-def key_out_panel(rows, box):
+def key_out_panel(rows: Rows, box: Box) -> tuple[int, int, bytearray]:
     x0, y0, x1, y1 = box
     width, height = x1 - x0, y1 - y0
     rgba = bytearray(width * height * 4)
@@ -107,7 +114,7 @@ def key_out_panel(rows, box):
             target = (y * width + x) * 4
             rgba[target:target + 3] = source[base:base + 3]
             rgba[target + 3] = 255
-    queue = deque()
+    queue: deque[tuple[int, int]] = deque()
     for x in range(width):
         queue.append((x, 0))
         queue.append((x, height - 1))
@@ -133,8 +140,9 @@ def key_out_panel(rows, box):
     return width, height, rgba
 
 
-def bounds(width, height, rgba):
-    xs, ys = [], []
+def bounds(width: int, height: int, rgba: bytearray) -> Box:
+    xs: list[int] = []
+    ys: list[int] = []
     for y in range(height):
         for x in range(width):
             if rgba[(y * width + x) * 4 + 3]:
@@ -145,7 +153,7 @@ def bounds(width, height, rgba):
     return min(xs), min(ys), max(xs) + 1, max(ys) + 1
 
 
-def resample(width, height, rgba, target_width, target_height):
+def resample(width: int, height: int, rgba: bytearray, target_width: int, target_height: int) -> bytearray:
     out = bytearray(target_width * target_height * 4)
     for ty in range(target_height):
         y0 = ty * height // target_height
@@ -173,7 +181,9 @@ def resample(width, height, rgba, target_width, target_height):
     return out
 
 
-def place(source_width, source_height, source, canvas, offset_x, offset_y):
+def place(
+    source_width: int, source_height: int, source: bytearray, canvas: int, offset_x: int, offset_y: int
+) -> bytearray:
     out = bytearray(canvas * canvas * 4)
     for y in range(source_height):
         target_y = offset_y + y
@@ -193,8 +203,8 @@ def place(source_width, source_height, source, canvas, offset_x, offset_y):
     return out
 
 
-def ellie_foreground():
-    width, height, channels, rows = decode_png(MASTER)
+def ellie_foreground() -> tuple[bytearray, Box]:
+    _, _, channels, rows = decode_png(MASTER)
     if channels != 3:
         raise SystemExit("master must be opaque RGB")
     panel_width, panel_height, panel = key_out_panel(rows, PANEL_BOX)
@@ -213,8 +223,8 @@ def ellie_foreground():
     return place(target_width, target_height, scaled, CANVAS, left, top), (left, top, target_width, target_height)
 
 
-def framed_foreground():
-    width, height, channels, rows = decode_png(MASTER)
+def framed_foreground() -> bytearray:
+    _, _, _, rows = decode_png(MASTER)
     left, top, right, bottom = FRAME_BOX
     frame_width, frame_height = right - left, bottom - top
     frame = bytearray(frame_width * frame_height * 4)
@@ -229,8 +239,8 @@ def framed_foreground():
                  (CANVAS - target_size) // 2, (CANVAS - target_size) // 2)
 
 
-def framed_monochrome():
-    width, height, channels, rows = decode_png(MASTER)
+def framed_monochrome() -> bytearray:
+    _, _, _, rows = decode_png(MASTER)
     panel_width, panel_height, panel = key_out_panel(rows, PANEL_BOX)
     left, top, right, bottom = bounds(panel_width, panel_height, panel)
     art_width, art_height = right - left, bottom - top
@@ -250,7 +260,7 @@ def framed_monochrome():
     return monochrome(place(scaled_width, scaled_height, scaled, CANVAS, offset_x, offset_y))
 
 
-def monochrome(foreground):
+def monochrome(foreground: bytearray) -> bytearray:
     out = bytearray(len(foreground))
     for index in range(0, len(out), 4):
         alpha = foreground[index + 3]
@@ -258,7 +268,7 @@ def monochrome(foreground):
     return out
 
 
-def masked_preview(foreground, shape):
+def masked_preview(foreground: bytearray, shape: str) -> bytearray:
     out = bytearray(CANVAS * CANVAS * 4)
     for y in range(CANVAS):
         for x in range(CANVAS):
@@ -275,7 +285,7 @@ def masked_preview(foreground, shape):
     return out
 
 
-def on_dark(layer):
+def on_dark(layer: bytearray) -> bytearray:
     out = bytearray(bytes((27, 27, 34, 255)) * (CANVAS * CANVAS))
     for index in range(0, len(out), 4):
         alpha = layer[index + 3]
@@ -284,24 +294,24 @@ def on_dark(layer):
     return out
 
 
-def write_adaptive_icon():
+def write_adaptive_icon() -> None:
     (RES / "values").mkdir(parents=True, exist_ok=True)
-    (RES / "values/ic_launcher_background.xml").write_text(
+    _ = (RES / "values/ic_launcher_background.xml").write_text(
         '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n'
-        '    <color name="ic_launcher_background">#FFC259</color>\n</resources>\n')
+        + '    <color name="ic_launcher_background">#FFC259</color>\n</resources>\n')
     adaptive = ('<?xml version="1.0" encoding="utf-8"?>\n'
-                '<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">\n'
-                '    <background android:drawable="@color/ic_launcher_background"/>\n'
-                '    <foreground android:drawable="@drawable/ic_launcher_foreground"/>\n'
-                '    <monochrome android:drawable="@drawable/ic_launcher_monochrome"/>\n'
-                '</adaptive-icon>\n')
+                + '<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">\n'
+                + '    <background android:drawable="@color/ic_launcher_background"/>\n'
+                + '    <foreground android:drawable="@drawable/ic_launcher_foreground"/>\n'
+                + '    <monochrome android:drawable="@drawable/ic_launcher_monochrome"/>\n'
+                + '</adaptive-icon>\n')
     for name in ("ic_launcher", "ic_launcher_round"):
         path = RES / "mipmap-anydpi-v26" / (name + ".xml")
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(adaptive)
+        _ = path.write_text(adaptive)
 
 
-def head_mark(foreground, box):
+def head_mark(foreground: bytearray, box: Box) -> tuple[int, bytearray]:
     left, top, width, height = box
     crop_height = int(height * FAVICON_HEAD_FRACTION)
     side = max(width, crop_height)
@@ -320,10 +330,10 @@ def head_mark(foreground, box):
     return side, out
 
 
-def write_web_icons(foreground, box):
+def write_web_icons(foreground: bytearray, box: Box) -> None:
     side, mark = head_mark(foreground, box)
     encode_png(WEB / "favicon.png", 32, 32, resample(side, side, mark, 32, 32))
-    width, height, channels, rows = decode_png(MASTER)
+    width, height, _, rows = decode_png(MASTER)
     master = bytearray(width * height * 4)
     for y in range(height):
         for x in range(width):
@@ -335,7 +345,7 @@ def write_web_icons(foreground, box):
     encode_png(WEB / "icon-512.png", 512, 512, resample(width, height, master, 512, 512))
 
 
-def main():
+def main() -> None:
     foreground, box = ellie_foreground()
     framed = framed_foreground()
     encode_png(RES / "drawable-nodpi/ic_launcher_foreground.png", CANVAS, CANVAS, framed)
