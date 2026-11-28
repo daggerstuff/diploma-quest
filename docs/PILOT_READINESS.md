@@ -30,7 +30,7 @@ was approved by this review.
 | Per-learner storage quota | PASS | `DQ_EVIDENCE_QUOTA_BYTES` (default 100 MB) checked before every write; sizes in `evidence_bytes` (a separate table, so a code-only rollback still inserts) |
 | Secrets in repository | PASS | tracked-file scan for private keys/API tokens found only the scanner's own pattern |
 | Off-host backup | PASS | nightly 03:15 UTC, GCS, 7 local / 14 remote; last success 2026-11-20T03:17:35Z |
-| Restore drill | PASS | isolated container and fresh-VM restores 2026-11-18; the drill log in `deployment/SIGNING_AND_RECOVERY.md` records each run and `docs/HANDOFF.md` tracks it |
+| Restore drill | PASS | isolated container and fresh-VM restores 2026-11-18; the drill log in `deployment/SIGNING_AND_RECOVERY.md` records each run |
 | Signing-key recovery | PASS | encrypted export + passphrase in Secret Manager; recovery drill 2026-11-18 |
 | Account export / deletion | GAP | runbook only, master-run; no self-service |
 | Privacy notice / consent | GAP | none |
@@ -221,7 +221,7 @@ enforced. The procedure is not automated or tested in CI.
   fresh VM with no service account. Both restored the same account, ledger,
   evidence metadata, claims, funds and notes, and survived a restart. The fresh
   VM had no network, ports or production credentials. See the drill log in
-  `deployment/SIGNING_AND_RECOVERY.md` and the restore row in `docs/HANDOFF.md`.
+  `deployment/SIGNING_AND_RECOVERY.md`.
   Original-password login and a full RTO measurement were not part of the drill.
 - After any restore, re-apply the deletion list before the service takes traffic
   again: run the per-learner deletion procedure above for every learner on it, or

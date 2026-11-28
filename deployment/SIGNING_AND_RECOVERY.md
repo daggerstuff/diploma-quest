@@ -23,7 +23,7 @@ sudo python3 deployment/verify-backup.py /opt/dq/backups/EXACT_ARCHIVE.tar.gz
 1. As an administrator (not the deploy runner), list archives: `sudo ls -lt /opt/dq/backups/` (or `gcloud storage ls -l gs://diploma-quest-backups-one-moon`).
 2. Copy the newest archive to a scratch host or VM; do not extract on the production host.
 3. Run `python3 deployment/verify-backup.py <archive.tar.gz>`. Expect `ok` for the SQLite integrity and foreign-key checks and for attachment hashes.
-4. Record the archive name, date, host and result in the drill log below, and note the run in `docs/HANDOFF.md`. If verification fails, treat backups as untrusted and escalate immediately.
+4. Record the archive name, date, host and result in the drill log below. If verification fails, treat backups as untrusted and escalate immediately.
 5. A full restore rehearsal (fresh VM + `docker compose up` against the restored volume) is recommended once a year; the archive check alone proves extractability and integrity, not service boot.
 
 ### Drill log
