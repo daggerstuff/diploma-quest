@@ -45,7 +45,7 @@ class CasinoJourneyTest {
             play(true, landscape = true)
         }
 
-    @Test fun calmRevealDiagnosticsInAShortStackedWindow() =
+    @Test fun calmRevealArrivesInAShortStackedWindow() =
         withArcadeDisplay(short = true, landscape = true) {
             play(true, landscape = true, compactDeck = true)
         }
@@ -387,9 +387,15 @@ class CasinoJourneyTest {
                 ui.waitForIdle()
                 dumpCompact("scrolled-end")
                 spin(1)
-                ui.waitUntil(10_000) { ui.onAllNodesWithText("Authoritative turn 1").fetchSemanticsNodes().isNotEmpty() }
-                dumpCompact("after-spin")
-                throw AssertionError("COMPACT-DIAGNOSTICS\n$compactLog")
+                // The short window is what this test proves: after the drag, the outcome has to
+                // arrive. The diagnostics ride along only when it does not.
+                try {
+                    ui.waitUntil(10_000) { ui.onAllNodesWithText("Authoritative turn 1").fetchSemanticsNodes().isNotEmpty() }
+                } catch (failure: Throwable) {
+                    dumpCompact("after-spin")
+                    throw AssertionError("COMPACT-DIAGNOSTICS\n$compactLog", failure)
+                }
+                ui.onNodeWithContentDescription("Reel 1: coin pouch").assertExists()
             }
             waitText("THE FORTUNE MACHINE")
             spin(1)
