@@ -16,7 +16,7 @@ diploma-quest/
 ├── deployment/            # Caddy + compose template, signing/backup ops scripts
 ├── .github/workflows/     # 28 workflows: CI, VPS deploy, release, health, signing
 ├── design/                # brand contract (DESIGN.md) + token bindings for design work
-├── docs/                  # pilot-readiness review, arcade/brand notes, signing and handoff request ledgers, OpenDesign ops
+├── docs/                  # status ledger, pilot-readiness review, arcade/brand notes, OpenDesign ops
 └── scripts/               # one-time repo publish bootstrap
 ```
 
@@ -30,6 +30,7 @@ diploma-quest/
 | Android transport/cookies | `android/app/src/main/java/com/diplomaquest/nativeapp/QuestApi.kt` | HttpURLConnection, HTTPS only |
 | iOS screens | `ios/DiplomaQuest/Views/` | TabView + Theme |
 | Deploy / release / health triggers | `deployment/*-request.txt` | editing the file IS the trigger |
+| Live status + evidence ledger | `docs/HANDOFF.md` | every claim with the gate, PR or drill that proves it; unchecked claims are listed as unchecked |
 | Pilot-readiness review (DIP-24) | `docs/PILOT_READINESS.md` | security, privacy, deployment and operations verdict, with the blockers for outside learners |
 | Production topology | `deployment/README.md` | quest.pixelthis.app, VPS, Caddy |
 | Design-agent workspace (OpenDesign) | `docs/OPEN_DESIGN.md` | local daemon on 127.0.0.1:7456, `opendesign` CLI, MCP wiring |
