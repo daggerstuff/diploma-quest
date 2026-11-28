@@ -16,7 +16,7 @@ diploma-quest/
 ├── deployment/            # Caddy + compose template, signing/backup ops scripts
 ├── .github/workflows/     # 28 workflows: CI, VPS deploy, release, health, signing
 ├── design/                # brand contract (DESIGN.md) + token bindings for design work
-├── docs/                  # HANDOFF status ledger, pilot-readiness review, birthday/Ellie/release notes, OpenDesign ops
+├── docs/                  # pilot-readiness review, arcade/brand notes, signing and handoff request ledgers, OpenDesign ops
 └── scripts/               # one-time repo publish bootstrap
 ```
 
@@ -30,7 +30,7 @@ diploma-quest/
 | Android transport/cookies | `android/app/src/main/java/com/diplomaquest/nativeapp/QuestApi.kt` | HttpURLConnection, HTTPS only |
 | iOS screens | `ios/DiplomaQuest/Views/` | TabView + Theme |
 | Deploy / release / health triggers | `deployment/*-request.txt` | editing the file IS the trigger |
-| Live status + evidence ledger | `docs/HANDOFF.md` | checked/unchecked claims with run IDs |
+| Pilot-readiness review (DIP-24) | `docs/PILOT_READINESS.md` | security, privacy, deployment and operations verdict, with the blockers for outside learners |
 | Production topology | `deployment/README.md` | quest.pixelthis.app, VPS, Caddy |
 | Design-agent workspace (OpenDesign) | `docs/OPEN_DESIGN.md` | local daemon on 127.0.0.1:7456, `opendesign` CLI, MCP wiring |
 | Brand contract for design/prototype work | `design/DESIGN.md` + `design/tokens.css` | derived from the shipped clients; imported into OpenDesign as `user:diploma-quest` |
@@ -109,4 +109,5 @@ cd ios && python3 create_project.py && open DiplomaQuest.xcodeproj
 - iOS identity: committed `ios/DiplomaQuest.xcodeproj/project.pbxproj` and `ios/create_project.py` both use `com.diplomaquest.app`; regeneration is byte-identical. Replace it with a team-owned ID for device builds.
 - Web CSP is shared by HTML documents and static assets (`script-src 'self'`); the landing page script is external at `server/public/landing.js`.
 - Curriculum: 28 entries / 170 modules / 24 credits. Android bundles a copy at `android/app/src/main/assets/curriculum.json`; iOS fetches it from the API.
+- Private narrative docs live outside this repository and are gitignored (`.gitignore`): the birthday notes, the handoff status ledger, device and emulator acceptance, the release and hardening notes, and the artwork notes. Committed docs cite committed evidence — a workflow run, a test, a drill log — never one of those files, so nothing here dangles for a reader without them.
 - Public APK at `/apk/diploma-quest-latest.apk` uses the pinned production signing identity. Signed release requires exact-commit dedicated emulator success; the publisher validates provenance and public bytes before reporting success. NEVER invoke the legacy root `refresh_apk` helper: it selects debug artifacts and can overwrite signed distribution. Maintenance no longer exposes it. Physical-device and cross-version upgrade acceptance remain separate.
