@@ -45,7 +45,7 @@ class CasinoJourneyTest {
             play(true, landscape = true)
         }
 
-    @Test fun calmRevealDiagnosticsInAShortStackedWindow() =
+    @Test fun calmRevealArrivesInAShortStackedWindow() =
         withArcadeDisplay(short = true, landscape = true) {
             play(true, landscape = true, compactDeck = true)
         }
@@ -387,9 +387,16 @@ class CasinoJourneyTest {
                 ui.waitForIdle()
                 dumpCompact("scrolled-end")
                 spin(1)
-                ui.waitUntil(10_000) { ui.onAllNodesWithText("Authoritative turn 1").fetchSemanticsNodes().isNotEmpty() }
-                dumpCompact("after-spin")
-                throw AssertionError("COMPACT-DIAGNOSTICS\n$compactLog")
+                // spin() already waits for the outcome, so the assertion here is about the
+                // layout: in the short window the deck has to stay on screen after the drag.
+                try {
+                    waitText("Authoritative turn 1")
+                    ui.onNodeWithText("SPIN!").assertIsDisplayed()
+                } catch (failure: Throwable) {
+                    dumpCompact("after-spin")
+                    throw AssertionError("COMPACT-DIAGNOSTICS\n$compactLog", failure)
+                }
+                return
             }
             waitText("THE FORTUNE MACHINE")
             spin(1)
