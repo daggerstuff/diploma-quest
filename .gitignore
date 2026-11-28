@@ -69,6 +69,9 @@ OmO-session-*.html
 # Local git worktrees
 /.worktrees/
 
+# OpenDesign generated device-frame and deck scaffolds
+/.od-frames/
+
 # Local phone captures and intermediate image-generator output
 /IMG_1241.PNG
 /IMG_1242.PNG
