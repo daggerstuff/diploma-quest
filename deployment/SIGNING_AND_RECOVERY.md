@@ -29,11 +29,13 @@ sudo python3 deployment/verify-backup.py /opt/dq/backups/EXACT_ARCHIVE.tar.gz
 ### Drill log
 
 Every archive check and restore rehearsal is recorded here, with the archive it read. The
-2026-11-18 rows are the drills `docs/PILOT_READINESS.md` reports; that document does not name the
-archives, so neither do they.
+service-boot rows are the drills `docs/PILOT_READINESS.md` reports; that document does not name the
+archive, so those rows do not either. The integrity check below names its archive because the
+verification section of this file does.
 
 | Date | Archive | Host | Result |
 |------|---------|------|--------|
+| 2026-11-18 | `dq-data-20261118T031908Z.tar.gz` | GCP, isolated restore check | PASS — SQLite integrity and foreign keys valid, every attachment hash matched (zero attachments in the archive), live database neither opened nor changed; proves integrity, not a service boot |
 | 2026-11-18 | not recorded | isolated container | PASS — same account, ledger, evidence metadata, claims, funds and notes restored, survived a restart |
 | 2026-11-18 | not recorded | fresh VM, no network, no service account | PASS — same data restored and survived a restart; original-password login and a full RTO measurement were not part of the drill |
 
