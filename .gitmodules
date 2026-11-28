@@ -1,0 +1,3 @@
+[submodule "quest-to-the-cap"]
+	path = quest-to-the-cap
+	url = git@github.com:daggerstuff/quest-to-the-cap.git

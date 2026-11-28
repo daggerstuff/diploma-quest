@@ -17,6 +17,7 @@ diploma-quest/
 ├── .github/workflows/     # 28 workflows: CI, VPS deploy, release, health, signing
 ├── design/                # brand contract (DESIGN.md) + token bindings for design work
 ├── docs/                  # pilot-readiness review, arcade/brand notes, signing and handoff request ledgers, OpenDesign ops
+├── quest-to-the-cap/      # submodule: the standalone landing and lock-screen page product
 └── scripts/               # one-time repo publish bootstrap
 ```
 
@@ -110,4 +111,5 @@ cd ios && python3 create_project.py && open DiplomaQuest.xcodeproj
 - Web CSP is shared by HTML documents and static assets (`script-src 'self'`); the landing page script is external at `server/public/landing.js`.
 - Curriculum: 28 entries / 170 modules / 24 credits. Android bundles a copy at `android/app/src/main/assets/curriculum.json`; iOS fetches it from the API.
 - Private narrative docs live outside this repository and are gitignored (`.gitignore`): the birthday notes, the handoff status ledger, device and emulator acceptance, the release and hardening notes, and the artwork notes. Committed docs cite committed evidence — a workflow run, a test, a drill log — never one of those files, so nothing here dangles for a reader without them.
+- `quest-to-the-cap` is a **submodule** pointing at `daggerstuff/quest-to-the-cap`, its own repository with its own deploys. Nothing in this repo builds or tests it, so a plain checkout without `--recurse-submodules` works; run `git submodule update --init quest-to-the-cap` to work on it, and commit there before updating the pointer here.
 - Public APK at `/apk/diploma-quest-latest.apk` uses the pinned production signing identity. Signed release requires exact-commit dedicated emulator success; the publisher validates provenance and public bytes before reporting success. NEVER invoke the legacy root `refresh_apk` helper: it selects debug artifacts and can overwrite signed distribution. Maintenance no longer exposes it. Physical-device and cross-version upgrade acceptance remain separate.
