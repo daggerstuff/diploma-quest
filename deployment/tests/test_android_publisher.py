@@ -116,6 +116,8 @@ def test_public_origin_must_serve_candidate_before_latest_changes(
 
     def public_bytes(command: list[str], **_kwargs: object) -> bytes:
         if command[0] == "gh":
+            if command[1] == "--version":
+                return b"gh version 2.106.0 (2026-11-25)\n"
             if candidate_kind == "attestation-absent":
                 raise subprocess.CalledProcessError(1, "gh")
             verified = [{"verificationResult": {"statement": {"predicate": predicate(attested_run)}}}]

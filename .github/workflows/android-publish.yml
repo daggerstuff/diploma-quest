@@ -105,6 +105,12 @@ jobs:
           # parsing anything, so a predicate can only come from a real attestation minted by
           # that workflow. The JSON output is the verified statement; only its run binding is
           # checked here because the signer workflow and source ref are already enforced.
+          # gh before 2.102.0 matches --signer-workflow as a SAN prefix (GHSA-wjmr-j3rp-mh2g),
+          # so a lookalike workflow name could pass the identity check; refuse to verify.
+          gh_version=subprocess.check_output(['gh','--version'],text=True)
+          gh_match=re.search(r'gh version (\d+)\.(\d+)\.(\d+)',gh_version)
+          if not gh_match or tuple(map(int,gh_match.groups()))<(2,102,0):
+              raise SystemExit('gh 2.102.0 or later is required for attestation verification')
           descriptor,apk_path=tempfile.mkstemp(prefix='dq-attest-',suffix='.apk')
           try:
               with os.fdopen(descriptor,'wb') as output:
