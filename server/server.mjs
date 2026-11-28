@@ -22,6 +22,9 @@ const ROOT=path.dirname(fileURLToPath(import.meta.url));
 const DIR=process.env.DQ_DATA_DIR||defaultDataDir(ROOT);
 const PORT=Number(process.env.PORT||3000);
 const HOST=process.env.HOST||'127.0.0.1';
+// The lock-screen wallpaper is a separate deployment; its host comes from the same
+// DQ_LOCK_DOMAIN the Caddyfile reads, so a renamed lock host does not strand the link.
+function lockWallpaperUrl(){const host=String(process.env.DQ_LOCK_DOMAIN||'').trim().replace(/^https?:\/\//i,'').replace(/\/.*$/,'');return `https://${host||'lock.pixelthis.app'}/`}
 const CSP="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
 fs.mkdirSync(DIR,{recursive:true,mode:0o700});
 fs.mkdirSync(path.join(DIR,'evidence'),{recursive:true,mode:0o700});
@@ -1383,7 +1386,7 @@ function route(req,res){return (async()=>{const url=new URL(req.url,'http://loca
 // The release metadata routes live on both sides of the /api split, so their budget is
 // applied here, before either branch, rather than in two places.
 if(req.method==='GET')throttleRelease(req,pathname);
-if(req.method==='GET'&&pathname==='/api/bootstrap')return json(res,200,{release:{web:{versionName:WEB_VERSION_NAME,versionCode:WEB_VERSION_CODE},published:readPublishedRelease()},initialized:!!one('SELECT 1 FROM users LIMIT 1'),authenticated:!!auth(req),...(auth(req)?summarize(auth(req)):{})});
+if(req.method==='GET'&&pathname==='/api/bootstrap')return json(res,200,{release:{web:{versionName:WEB_VERSION_NAME,versionCode:WEB_VERSION_CODE},published:readPublishedRelease()},initialized:!!one('SELECT 1 FROM users LIMIT 1'),authenticated:!!auth(req),lockWallpaper:lockWallpaperUrl(),...(auth(req)?summarize(auth(req)):{})});
 if(pathname.startsWith('/api/')){
 const current=auth(req);
 if(req.method!=='GET'){forbidCrossSite(req);throttleAuth(req,pathname);}

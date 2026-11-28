@@ -94,6 +94,8 @@ jobs:
           assert 'dq_notes_user' in notifications
           assert 'data-note-offline' in notifications
           assert 'dq_offline_user' in app
+          # The lock wallpaper link resolves from /api/bootstrap, never a baked-in href.
+          assert 'href="https://lock.pixelthis.app' not in app
           assert 'offlineScreen' in app
           assert 'APP_SHELL' in sw
           assert '/api/' in sw and '/apk/' in sw

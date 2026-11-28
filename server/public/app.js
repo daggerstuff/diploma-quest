@@ -6,6 +6,9 @@ import {createNotificationCenter} from './notifications.js';
 import {icon,CRESTS,WORLDCREST,AVATARS} from './icons.js';
 const EMOJI_TO_KEY={'🦊':'fox','🐉':'dragon','🐈':'cat','🦄':'unicorn','🦉':'owl','🐼':'panda','🐺':'wolf','🦋':'butterfly','🐘':'elephant'};
 const avatarSvg=em=>icon(AVATARS[EMOJI_TO_KEY[em]]||'fox');
+// The lock wallpaper lives on the deployment's own host, advertised by /api/bootstrap;
+// the hardcoded default only covers an offline shell that never reached the server.
+const lockWallpaperUrl=()=>model?.lockWallpaper||'https://lock.pixelthis.app/';
 const app=document.querySelector('#app'),overlay=document.querySelector('#overlay');
 if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol))navigator.serviceWorker.register('/sw.js').catch(()=>{});
 let model=null,screen='dashboard',worldIndex=0,selectedCourse=null,authMode='login',introPage=0,introReplay=false,pickAvatar=false,pickedAvatar='🦊',focusPreset='classic';
@@ -246,7 +249,7 @@ function profileScreen(){
  // The wallpaper generator is a public external page, so it stays reachable before the
  // adventurer registers - the Game Master sets a lock screen up from the web app too.
  if(!p)return `<div class="dq-profile-settings"><section class="panel"><h2>Character not ready</h2><p>The adventurer has not joined yet.</p></section><section class="panel dq-lockscreen-panel"><h2>Lock Screen Wallpaper</h2><p>Take your streak to your phone: the wallpaper keeps today's countdown and Ellie's encouragement in sight.</p>
-   <a href="https://lock.pixelthis.app/" target="_blank" rel="noopener" class="dq-lockscreen-link" title="Generate your personalized 1080×1920 mobile countdown lock screen">✦ Lock Screen Wallpaper ↗</a></section>
+   <a href="${esc(lockWallpaperUrl())}" target="_blank" rel="noopener" class="dq-lockscreen-link" title="Generate your personalized 1080×1920 mobile countdown lock screen">✦ Lock Screen Wallpaper ↗</a></section>
   ${sessionPanel()}</div>`;
  const avatars=[['🦊','Fox'],['🐉','Dragon'],['🐈','Cat'],['🦄','Unicorn'],['🦉','Owl'],['🐼','Panda'],['🐺','Wolf'],['🦋','Butterfly'],['🐘','Ellie']];
  return `<div class="dq-profile-settings">
@@ -277,7 +280,7 @@ function profileScreen(){
    <section class="panel dq-tour-again"><h2>Ellie's Field Guide</h2><p>Want to revisit the controls and your first steps? Ellie will walk you through the adventure again.</p>
    <button type="button" class="btn gold" data-intro-replay>Replay walkthrough</button></section>
    <section class="panel dq-lockscreen-panel"><h2>Lock Screen Wallpaper</h2><p>Take your streak to your phone: the wallpaper keeps today's countdown and Ellie's encouragement in sight.</p>
-   <a href="https://lock.pixelthis.app/" target="_blank" rel="noopener" class="dq-lockscreen-link" title="Generate your personalized 1080×1920 mobile countdown lock screen">✦ Lock Screen Wallpaper ↗</a></section>
+   <a href="${esc(lockWallpaperUrl())}" target="_blank" rel="noopener" class="dq-lockscreen-link" title="Generate your personalized 1080×1920 mobile countdown lock screen">✦ Lock Screen Wallpaper ↗</a></section>
    <section class="panel"><h2>Privacy & Learning</h2><p>Academic records are manually reviewed in this companion app. USCI remains the authority for official course credits.</p><button class="btn" data-nav="import">Review evidence</button></section>
   ${sessionPanel()}
  </div>`;
