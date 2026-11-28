@@ -22,7 +22,7 @@ from apk_fixture import FOREIGN, PRODUCTION, forged_apk, signed_apk
 
 @pytest.mark.parametrize("both_sources", [True, False])
 @pytest.mark.parametrize("staged", [True, False])
-@pytest.mark.parametrize("candidate_kind", ["valid", "foreign-signed", "certificate-forgery", "payload-tamper", "attestation-mismatch", "attestation-absent"])
+@pytest.mark.parametrize("candidate_kind", ["valid", "foreign-signed", "certificate-forgery", "payload-tamper", "manifest-signature-invalid"])
 @pytest.mark.parametrize("wrong_public_host", [True, False])
 @pytest.mark.parametrize("automatic_selection", [True, False])
 def test_public_origin_must_serve_candidate_before_latest_changes(
@@ -62,21 +62,12 @@ def test_public_origin_must_serve_candidate_before_latest_changes(
     with zipfile.ZipFile(archive, "w") as zipped:
         zipped.writestr("diploma-quest-release.apk", artifact_apk if both_sources else apk)
         zipped.writestr("release-manifest.json", json.dumps(artifact_manifest if both_sources else manifest))
+        zipped.writestr("release-manifest.bundle.json", b"{}")
     archive_bytes = archive.getvalue()
     run = {"id": 7, "head_sha": sha, "head_branch": "master", "event": "push", "conclusion": "success"}
     recovery_run = {**run, "id": 8, "head_sha": "c" * 40, "head_branch": "ops/recovery", "event": "workflow_dispatch"}
     api = "https://api.github.com/repos/daggerstuff/diploma-quest"
 
-    def predicate(run_id: int) -> dict:
-        return {
-            "runDetails": {"metadata": {"invocationId": f"https://github.com/daggerstuff/diploma-quest/actions/runs/{run_id}/attempts/1"}},
-            "buildDefinition": {"externalParameters": {"workflow": {"repository": "https://github.com/daggerstuff/diploma-quest", "path": ".github/workflows/signed-release.yml"}}},
-        }
-
-    # The publisher verifies the attestation cryptographically through gh, then reads the run
-    # binding from the verified predicate. A substituted candidate has no attestation at all
-    # (gh exits nonzero) or one naming a different run.
-    attested_run = 8 if candidate_kind == "attestation-mismatch" else 7
     fixtures = {
         api + "/actions/workflows/signed-release.yml/runs?status=success&per_page=1": {"workflow_runs": [recovery_run]},
         api + "/actions/workflows/signed-release.yml/runs?branch=master&status=success&per_page=1": {"workflow_runs": [run]},
@@ -115,13 +106,12 @@ def test_public_origin_must_serve_candidate_before_latest_changes(
             )
 
     def public_bytes(command: list[str], **_kwargs: object) -> bytes | str:
-        if command[0] == "gh":
-            if command[1] == "--version":
-                return "gh version 2.106.0 (2026-11-25)\n"
-            if candidate_kind == "attestation-absent":
-                raise subprocess.CalledProcessError(1, "gh")
-            verified = [{"verificationResult": {"statement": {"predicate": predicate(attested_run)}}}]
-            return json.dumps(verified).encode()
+        if command[0] == "cosign":
+            # A substituted manifest cannot carry a valid keyless signature, so cosign
+            # verify-blob exits nonzero; the real signature check happens inside cosign.
+            if candidate_kind == "manifest-signature-invalid":
+                raise subprocess.CalledProcessError(1, "cosign", stderr=b"signature verification failed")
+            return b""
         name = PosixPath(urllib.parse.urlparse(command[-1]).path).name
         if wrong_public_host:
             return before
@@ -153,6 +143,7 @@ def test_public_origin_must_serve_candidate_before_latest_changes(
         candidate.mkdir(parents=True)
         (candidate / "diploma-quest-release.apk").write_bytes(apk)
         (candidate / "release-manifest.json").write_text(json.dumps(manifest))
+        (candidate / "release-manifest.bundle.json").write_bytes(b"{}")
 
     workflow = Path(__file__).resolve().parents[2] / ".github/workflows/android-publish.yml"
     steps = yaml.safe_load(workflow.read_text())["jobs"]["publish"]["steps"]
@@ -183,8 +174,8 @@ def test_public_origin_must_serve_candidate_before_latest_changes(
         assert not (tmp_path / "release.json").exists()
         if candidate_kind in ("certificate-forgery", "payload-tamper"):
             assert "does not prove the pinned production signer" in reason
-        elif candidate_kind in ("attestation-mismatch", "attestation-absent"):
-            assert "build provenance attestation" in reason
+        elif candidate_kind == "manifest-signature-invalid":
+            assert "manifest signature does not verify" in reason
         elif candidate_kind == "foreign-signed":
             assert re.search("(?i)certificate|signature|signer", reason)
         else:
@@ -207,7 +198,9 @@ def test_a_publisher_only_push_notices_instead_of_publishing() -> None:
 
     job = publisher["jobs"]["publish"]
     assert "github.event_name == 'push'" in job["if"]
-    publishing, noticing = job["steps"]
+    installer, publishing, noticing = job["steps"]
+    assert installer["if"] == "github.event_name != 'push'"
+    assert "cosign-installer" in installer["uses"]
     assert publishing["if"] == "github.event_name != 'push'"
     assert noticing["if"] == "github.event_name == 'push'"
     assert "::notice::" in noticing["run"]
@@ -233,7 +226,7 @@ def test_push_notice_only_promises_publication_when_signed_release_triggers(
     """Unrelated changes alongside android-publish.yml must not claim Signed release build will run."""
     workflows = Path(__file__).resolve().parents[2] / ".github/workflows"
     publisher = yaml.safe_load((workflows / "android-publish.yml").read_text())
-    noticing = publisher["jobs"]["publish"]["steps"][1]
+    noticing = publisher["jobs"]["publish"]["steps"][2]
     code = noticing["run"].split("python3 - <<'PY'\n", 1)[1].split("\nPY", 1)[0]
     script_file = tmp_path / "notice.py"
     script_file.write_text(code)
