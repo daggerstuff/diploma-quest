@@ -65,8 +65,13 @@ jobs:
           # protobuf-java (an AGP transitive) calls terminally deprecated sun.misc.Unsafe
           # methods on JDK 25; the JDK prints a four-line warning once per run. It is cosmetic,
           # so filter exactly those lines instead of flagging every run.
+          set +e
           gradle -p android --no-daemon :app:connectedDebugAndroidTest 2>&1 \
             | grep -vE 'WARNING: (A terminally deprecated method in sun\.misc\.Unsafe|sun\.misc\.Unsafe::|Please consider reporting this to the maintainers of class com\.google\.protobuf)'
+          rc=${PIPESTATUS[0]}
+          set -e
+          python3 scripts/report_connected_failures.py || true
+          if [ "$rc" -ne 0 ]; then exit "$rc"; fi
           adb -s "emulator-$EMU_PORT" shell am force-stop com.diplomaquest.nativeapp || true
           if adb -s "emulator-$EMU_PORT" shell pm clear com.diplomaquest.nativeapp && adb -s "emulator-$EMU_PORT" shell am start -n com.diplomaquest.nativeapp/.MainActivity; then sleep 5; mkdir -p android/qa/screenshots; adb -s "emulator-$EMU_PORT" exec-out screencap -p > android/qa/screenshots/first-launch.png || true; else echo "::warning::Skipping optional screenshot; emulator reset was unavailable"; fi
 

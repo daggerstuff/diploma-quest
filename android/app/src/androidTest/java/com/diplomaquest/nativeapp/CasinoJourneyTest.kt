@@ -1,5 +1,7 @@
 package com.diplomaquest.nativeapp
 
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.test.core.app.ActivityScenario
@@ -20,6 +22,10 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import javax.net.ssl.HttpsURLConnection
 
+// "wm size 720x980" is 411 dp on the rotated short edge at the release density of 280 dpi;
+// the profile only proves anything when the window really is that short.
+private const val SHORT_WINDOW_MAX_DP = 420
+
 @RunWith(AndroidJUnit4::class)
 class CasinoJourneyTest {
     @get:Rule val ui = createEmptyComposeRule()
@@ -39,10 +45,16 @@ class CasinoJourneyTest {
             play(true, landscape = true)
         }
 
+    @Test fun calmRevealDiagnosticsInAShortStackedWindow() =
+        withArcadeDisplay(short = true, landscape = true) {
+            play(true, landscape = true, compactDeck = true)
+        }
+
     private fun play(
         calm: Boolean,
         expectedWidth: Int? = null,
-        landscape: Boolean = false
+        landscape: Boolean = false,
+        compactDeck: Boolean = false
     ) {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val prefs = context.getSharedPreferences("dq_config", 0)
@@ -279,6 +291,27 @@ class CasinoJourneyTest {
             assertEquals(turn, rolls)
             if (!calm) assertTrue("Rolling has a visible minimum duration", android.os.SystemClock.elapsedRealtime() - began >= 1600)
         }
+
+        val compactLog = StringBuilder()
+
+        fun dumpCompact(tag: String) {
+            ui.onAllNodes(hasContentDescription("Reel 1", substring = true)).fetchSemanticsNodes().forEach {
+                compactLog.append("COMPACT $tag reel desc=${it.config.getOrElse(SemanticsProperties.ContentDescription) { emptyList() }} root=${it.boundsInRoot} win=${it.boundsInWindow}\n")
+            }
+            ui.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)).fetchSemanticsNodes().forEachIndexed { i, n ->
+                val range = n.config[SemanticsProperties.VerticalScrollAxisRange]
+                compactLog.append("COMPACT $tag scroller$i root=${n.boundsInRoot} win=${n.boundsInWindow} value=${range.value()} max=${range.maxValue()}\n")
+            }
+            ui.onAllNodesWithText("SPIN!").fetchSemanticsNodes().forEach {
+                compactLog.append("COMPACT $tag spin root=${it.boundsInRoot} win=${it.boundsInWindow}\n")
+            }
+            ui.onAllNodesWithText("Authoritative turn", substring = true).fetchSemanticsNodes().forEach {
+                compactLog.append("COMPACT $tag banner root=${it.boundsInRoot} win=${it.boundsInWindow}\n")
+            }
+            ui.onAllNodesWithText("THE FORTUNE MACHINE").fetchSemanticsNodes().forEach {
+                compactLog.append("COMPACT $tag heading root=${it.boundsInRoot} win=${it.boundsInWindow}\n")
+            }
+        }
         var primaryFailure: Throwable? = null
         try {
             animator(1f)
@@ -310,7 +343,8 @@ class CasinoJourneyTest {
                     val configuration = it.resources.configuration
                     configured = configuration.fontScale
                     profileMatches = (expectedWidth == null || kotlin.math.abs(configuration.screenWidthDp - expectedWidth) <= 1) &&
-                        (!landscape || configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE)
+                        (!landscape || configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE) &&
+                        (!compactDeck || configuration.screenHeightDp <= SHORT_WINDOW_MAX_DP)
                 }
                 configured == (if (calm) 2f else 1f) && profileMatches
             }
@@ -333,6 +367,30 @@ class CasinoJourneyTest {
             ui.onNodeWithText("Enter the arcade").performClick()
             waitText("Let's play")
             ui.onNodeWithText("Let's play").performClick()
+            if (compactDeck) {
+                waitText("SPIN!")
+                ui.onNodeWithText("THE FORTUNE MACHINE").assertDoesNotExist()
+                activity.onActivity {
+                    compactLog.append("COMPACT config w=${it.resources.configuration.screenWidthDp} h=${it.resources.configuration.screenHeightDp} font=${it.resources.configuration.fontScale}\n")
+                }
+                dumpCompact("initial")
+                val scroller = SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)
+                val candidates = ui.onAllNodes(scroller)
+                val index =
+                    candidates
+                        .fetchSemanticsNodes()
+                        .indexOfFirst {
+                            it.config[SemanticsProperties.VerticalScrollAxisRange].maxValue() > 0f
+                        }
+                compactLog.append("COMPACT scroller-index=$index of ${candidates.fetchSemanticsNodes().size}\n")
+                candidates[index].performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, 100_000f) }
+                ui.waitForIdle()
+                dumpCompact("scrolled-end")
+                spin(1)
+                ui.waitUntil(10_000) { ui.onAllNodesWithText("Authoritative turn 1").fetchSemanticsNodes().isNotEmpty() }
+                dumpCompact("after-spin")
+                throw AssertionError("COMPACT-DIAGNOSTICS\n$compactLog")
+            }
             waitText("THE FORTUNE MACHINE")
             spin(1)
             ui.onNodeWithContentDescription("Reel 1: coin pouch").assertExists()
