@@ -22,7 +22,7 @@ from apk_fixture import FOREIGN, PRODUCTION, forged_apk, signed_apk
 
 @pytest.mark.parametrize("both_sources", [True, False])
 @pytest.mark.parametrize("staged", [True, False])
-@pytest.mark.parametrize("candidate_kind", ["valid", "foreign-signed", "certificate-forgery", "payload-tamper"])
+@pytest.mark.parametrize("candidate_kind", ["valid", "foreign-signed", "certificate-forgery", "payload-tamper", "attestation-mismatch", "attestation-absent"])
 @pytest.mark.parametrize("wrong_public_host", [True, False])
 @pytest.mark.parametrize("automatic_selection", [True, False])
 def test_public_origin_must_serve_candidate_before_latest_changes(
@@ -66,6 +66,17 @@ def test_public_origin_must_serve_candidate_before_latest_changes(
     run = {"id": 7, "head_sha": sha, "head_branch": "master", "event": "push", "conclusion": "success"}
     recovery_run = {**run, "id": 8, "head_sha": "c" * 40, "head_branch": "ops/recovery", "event": "workflow_dispatch"}
     api = "https://api.github.com/repos/daggerstuff/diploma-quest"
+
+    def predicate(run_id: int) -> dict:
+        return {
+            "runDetails": {"metadata": {"invocationId": f"https://github.com/daggerstuff/diploma-quest/actions/runs/{run_id}/attempts/1"}},
+            "buildDefinition": {"externalParameters": {"workflow": {"repository": "https://github.com/daggerstuff/diploma-quest", "path": ".github/workflows/signed-release.yml"}}},
+        }
+
+    # The publisher verifies the attestation cryptographically through gh, then reads the run
+    # binding from the verified predicate. A substituted candidate has no attestation at all
+    # (gh exits nonzero) or one naming a different run.
+    attested_run = 8 if candidate_kind == "attestation-mismatch" else 7
     fixtures = {
         api + "/actions/workflows/signed-release.yml/runs?status=success&per_page=1": {"workflow_runs": [recovery_run]},
         api + "/actions/workflows/signed-release.yml/runs?branch=master&status=success&per_page=1": {"workflow_runs": [run]},
@@ -103,7 +114,14 @@ def test_public_origin_must_serve_candidate_before_latest_changes(
                 request.full_url, 302, "redirect", headers, None,
             )
 
-    def public_bytes(command: list[str]) -> bytes:
+    def public_bytes(command: list[str], **_kwargs: object) -> bytes | str:
+        if command[0] == "gh":
+            if command[1] == "--version":
+                return "gh version 2.106.0 (2026-11-25)\n"
+            if candidate_kind == "attestation-absent":
+                raise subprocess.CalledProcessError(1, "gh")
+            verified = [{"verificationResult": {"statement": {"predicate": predicate(attested_run)}}}]
+            return json.dumps(verified).encode()
         name = PosixPath(urllib.parse.urlparse(command[-1]).path).name
         if wrong_public_host:
             return before
@@ -165,6 +183,8 @@ def test_public_origin_must_serve_candidate_before_latest_changes(
         assert not (tmp_path / "release.json").exists()
         if candidate_kind in ("certificate-forgery", "payload-tamper"):
             assert "does not prove the pinned production signer" in reason
+        elif candidate_kind in ("attestation-mismatch", "attestation-absent"):
+            assert "build provenance attestation" in reason
         elif candidate_kind == "foreign-signed":
             assert re.search("(?i)certificate|signature|signer", reason)
         else:

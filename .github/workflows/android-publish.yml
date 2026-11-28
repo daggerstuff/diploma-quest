@@ -10,6 +10,7 @@ on:
 permissions:
   contents: read
   actions: read
+  attestations: read
 concurrency:
   group: diploma-quest-apk-publication
   cancel-in-progress: false
@@ -98,6 +99,42 @@ jobs:
           digest=hashlib.sha256(apk).hexdigest()
           if manifest.get('commit')!=sha or str(manifest.get('run_id'))!=str(run_id) or manifest.get('apk_sha256')!=digest or manifest.get('certificate_sha256')!=pinned:
               raise SystemExit('Signed release manifest does not match trusted build identity')
+          # The manifest is self-consistent, so a job on the build account could rewrite it
+          # beside a substituted APK. gh attestation verify checks each bundle's Sigstore
+          # signature and certificate identity against the signed-release workflow before
+          # parsing anything, so a predicate can only come from a real attestation minted by
+          # that workflow. The JSON output is the verified statement; only its run binding is
+          # checked here because the signer workflow and source ref are already enforced.
+          # gh before 2.102.0 matches --signer-workflow as a SAN prefix (GHSA-wjmr-j3rp-mh2g),
+          # so a lookalike workflow name could pass the identity check; refuse to verify.
+          gh_version=subprocess.check_output(['gh','--version'],text=True)
+          gh_match=re.search(r'gh version (\d+)\.(\d+)\.(\d+)',gh_version)
+          if not gh_match or tuple(map(int,gh_match.groups()))<(2,102,0):
+              raise SystemExit('gh 2.102.0 or later is required for attestation verification')
+          descriptor,apk_path=tempfile.mkstemp(prefix='dq-attest-',suffix='.apk')
+          try:
+              with os.fdopen(descriptor,'wb') as output:
+                  output.write(apk)
+              try:
+                  listing=subprocess.check_output(['gh','attestation','verify',apk_path,'--repo','daggerstuff/diploma-quest','--signer-workflow','daggerstuff/diploma-quest/.github/workflows/signed-release.yml','--source-ref','refs/heads/master','--format','json'],text=True,timeout=120)
+              except subprocess.CalledProcessError:
+                  raise SystemExit('APK has no verified build provenance attestation from the trusted signed release workflow')
+          finally:
+              os.unlink(apk_path)
+          try:
+              attestations=json.loads(listing)
+          except json.JSONDecodeError:
+              raise SystemExit('Attestation verification returned unreadable output')
+          bound=False
+          for attestation in attestations:
+              predicate=attestation.get('verificationResult',{}).get('statement',{}).get('predicate',{})
+              invocation=predicate.get('runDetails',{}).get('metadata',{}).get('invocationId','')
+              matched=re.search(r'/actions/runs/(\d+)/attempts/\d+',invocation)
+              if matched and int(matched.group(1))==run_id:
+                  bound=True
+                  break
+          if not bound:
+              raise SystemExit('No build provenance attestation binds this APK to the trusted signed release run')
           # The manifest states which certificate signed the APK; only the APK proves it. A staged
           # candidate lives in a directory the build user can write, so a job on that account could
           # pair its own APK with a manifest rewritten to match, and pinning the certificate alone
