@@ -51,11 +51,14 @@ jobs:
         run: uv run --no-project --python 3.11 --with pytest==9.2.0 --with tree-sitter==0.27.0 --with tree-sitter-kotlin==1.1.0 pytest -p no:cacheprovider android/qa/tests -q
       - name: Validate source expectations
         run: uv run --no-project --python 3.11 --with tree-sitter==0.27.0 --with tree-sitter-kotlin==1.1.0 python3 android/qa/check_android_sources.py
-      - name: Build debug APK and run unit tests
+      - name: Build debug APK, compile the instrumentation tests, and run unit tests
         working-directory: android
         run: |
           rm -rf app/build/test-results/testDebugUnitTest
-          gradle --no-daemon --max-workers=2 :app:testDebugUnitTest :app:assembleDebug
+          # assembleDebugAndroidTest is the only compile gate the instrumentation sources get
+          # before the emulator workflows pick them up on master. Without it a test file that
+          # does not compile merges clean: debug-apk builds the app, not androidTest.
+          gradle --no-daemon --max-workers=2 :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest
       - name: Verify complete world mapping unit-test report
         working-directory: android
         run: |
