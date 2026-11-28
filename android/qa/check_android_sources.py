@@ -1,9 +1,41 @@
 """Source consistency gate. Not a replacement for Gradle compilation or device tests."""
+from collections.abc import Iterator
 from pathlib import Path
 import re
 import struct
 
-import kotlin_call_graph
+from tree_sitter import Language, Node, Parser
+import tree_sitter_kotlin
+
+_KOTLIN = Language(tree_sitter_kotlin.language())
+
+
+def _kotlin_nodes(source: str) -> Iterator[Node]:
+    stack = [Parser(_KOTLIN).parse(source.encode()).root_node]
+    while stack:
+        node = stack.pop()
+        yield node
+        stack.extend(reversed(node.children))
+
+
+def renders_widget(source: str) -> bool:
+    """True when the source calls `QuestCountdownWidget.render`.
+
+    Structural on purpose. That the call executes is proven by the connected instrumentation gate,
+    which fails unless every `@Test` passes on a device, so this rule only has to catch the call
+    disappearing from the suite. It deliberately resolves no scopes, receivers or overloads: doing
+    that from syntax alone was wrong often enough to produce eleven review rounds on #90, and every
+    one of those cases needs type information a parser does not have.
+    """
+    if not source:
+        return False
+    data = source.encode()
+    for node in _kotlin_nodes(source):
+        if node.type == 'call_expression' and node.children:
+            callee = node.children[0]
+            if data[callee.start_byte:callee.end_byte].decode().strip() == 'QuestCountdownWidget.render':
+                return True
+    return False
 
 
 def main() -> None:
@@ -21,9 +53,8 @@ def main() -> None:
     widget_test_source = widget_test.read_text() if widget_test.is_file() else ''
 
     # A widget only exists on a launcher, so the instrumented suite is the only place it is ever laid
-    # out. The gate follows the test's call graph to QuestCountdownWidget.render from a real Kotlin
-    # parse tree (see kotlin_call_graph), so renaming a helper keeps the suite covered and dropping
-    # the render call fails the check.
+    # out. The connected test gate proves the suite runs and passes on a device; this rule only has
+    # to notice the render call being dropped from the source, so it matches the call node itself.
     checks = {
         'No direct writes to private ViewModel toast setter': 'vm.toast =' not in ui,
         'CSV preview receives public notification method': 'vm.setNotice(' in ui and 'fun setNotice(' in vm,
@@ -50,7 +81,7 @@ def main() -> None:
         'Countdown widget refreshes itself instead of the 30-minute minimum': 'android:updatePeriodMillis="0"' in widget_provider and 'setAndAllowWhileIdle' in widget,
         'Countdown widget is available on the lock screen': 'keyguard' in widget_provider and 'initialKeyguardLayout' in widget_provider,
         'Countdown widget reads the server-owned target': 'api/countdown' in widget and 'Instant.parse' in widget,
-        'Countdown widget is rendered by the instrumented suite': kotlin_call_graph.renders_widget(widget_test_source),
+        'Countdown widget is rendered by the instrumented suite': renders_widget(widget_test_source),
         'Study helper asks the server, never a client SDK': 'study/chat' in vm and 'study/quiz' in vm and 'study/notes' in vm and 'firebase' not in gradle.lower() and 'generativelanguage' not in (ui + vm).lower(),
     }
     for name, ok in checks.items():
