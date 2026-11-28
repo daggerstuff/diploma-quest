@@ -98,6 +98,31 @@ jobs:
           digest=hashlib.sha256(apk).hexdigest()
           if manifest.get('commit')!=sha or str(manifest.get('run_id'))!=str(run_id) or manifest.get('apk_sha256')!=digest or manifest.get('certificate_sha256')!=pinned:
               raise SystemExit('Signed release manifest does not match trusted build identity')
+          # The manifest is self-consistent, so a job on the build account could rewrite it
+          # beside a substituted APK. The release run attests these exact bytes with GitHub
+          # build provenance; a candidate with no attestation naming this run and this
+          # workflow was not produced by the trusted run, wherever it was staged.
+          try:
+              attestations=get('/attestations/'+digest).get('attestations',[])
+          except urllib.error.HTTPError as failure:
+              if failure.code!=404: raise
+              attestations=[]
+          bound=False
+          for attestation in attestations:
+              try:
+                  envelope=attestation['bundle']['dsseEnvelope']
+                  predicate=json.loads(base64.b64decode(envelope['payload'])).get('predicate',{})
+              except Exception:
+                  continue
+              invocation=predicate.get('runDetails',{}).get('metadata',{}).get('invocationId','')
+              matched=re.search(r'/actions/runs/(\d+)/attempts/\d+',invocation)
+              workflow=predicate.get('buildDefinition',{}).get('externalParameters',{}).get('workflow',{})
+              repository=str(workflow.get('repository','')).rstrip('/')
+              if matched and int(matched.group(1))==run_id and workflow.get('path')=='.github/workflows/signed-release.yml' and repository.endswith('/daggerstuff/diploma-quest'):
+                  bound=True
+                  break
+          if not bound:
+              raise SystemExit('No build provenance attestation binds this APK to the trusted signed release run')
           # The manifest states which certificate signed the APK; only the APK proves it. A staged
           # candidate lives in a directory the build user can write, so a job on that account could
           # pair its own APK with a manifest rewritten to match, and pinning the certificate alone

@@ -7,6 +7,10 @@ on:
 permissions:
   contents: read
   actions: read
+  # The publisher binds the staged candidate to this run through the build-provenance
+  # attestation emitted below; without these scopes the action cannot mint it.
+  id-token: write
+  attestations: write
 concurrency:
   group: signed-release-${{ github.ref }}
   cancel-in-progress: false
@@ -117,6 +121,14 @@ jobs:
           (temp/'release-manifest.json').write_text(json.dumps(manifest,indent=2)+chr(10))
           print('Production certificate verified: '+expected)
           PY
+      # The manifest and the signature prove what the APK is; only this attestation proves
+      # which run produced it. The publisher refuses a candidate whose digest has no
+      # attestation naming this run, whichever account wrote the staging directory.
+      - name: Attest the signed APK's provenance
+        if: steps.keys.outputs.ready == 'true'
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: ${{ runner.temp }}/diploma-quest-release.apk
       # The publisher runs on this same host and validates this candidate with the same
       # checks it applies to an uploaded artifact (latest trusted run, exact-commit emulator
       # pass, manifest commit/run/sha256/certificate, public bytes), so a refused artifact
