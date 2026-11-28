@@ -83,12 +83,14 @@ def launch():
 
 def installed_version():
     match = re.search(r"versionCode=(\d+)", adb("shell", "dumpsys", "package", PACKAGE))
-    require(match is not None, "Installed version unavailable")
+    if match is None:
+        raise RuntimeError("Installed version unavailable")
     return int(match.group(1))
 
 def installed_uid():
     match = re.search(r"uid:(\d+)", adb("shell", "pm", "list", "packages", "-U", PACKAGE))
-    require(match is not None, "Package UID unavailable")
+    if match is None:
+        raise RuntimeError("Package UID unavailable")
     return match.group(1)
 
 def verify_apk(apk, tools):
@@ -97,7 +99,8 @@ def verify_apk(apk, tools):
     require(digests == {PIN}, "APK certificate does not match production")
     badging = command(str(tools / "aapt2"), "dump", "badging", str(apk))
     match = re.search(r"package: name='([^']+)' versionCode='(\d+)'", badging)
-    require(match is not None and match.group(1) == PACKAGE, "Unexpected APK package")
+    if match is None or match.group(1) != PACKAGE:
+        raise RuntimeError("Unexpected APK package")
     return int(match.group(2))
 
 def main():
