@@ -25,6 +25,9 @@ services:
       # X-Forwarded-For (set from the observed connection, not the client) is
       # the only way to rate limit per real client.
       DQ_TRUST_PROXY: "1"
+      # The lock wallpaper link host advertised on /api/bootstrap; must match the host
+      # Caddy serves the lock vhost on, so a renamed deployment does not strand the link.
+      DQ_LOCK_DOMAIN: ${DQ_LOCK_DOMAIN:-lock.pixelthis.app}
       # Per-learner evidence byte cap (100 MB); override in deployment.env if needed.
       DQ_EVIDENCE_QUOTA_BYTES: ${DQ_EVIDENCE_QUOTA_BYTES:-104857600}
       # The countdown target every surface reads: the live PWA, /api/countdown.png, the Android
