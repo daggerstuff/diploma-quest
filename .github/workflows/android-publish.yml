@@ -103,7 +103,7 @@ jobs:
           # build provenance; a candidate with no attestation naming this run and this
           # workflow was not produced by the trusted run, wherever it was staged.
           try:
-              attestations=get('/attestations/'+digest).get('attestations',[])
+              attestations=get('/attestations/sha256:'+digest).get('attestations',[])
           except urllib.error.HTTPError as failure:
               if failure.code!=404: raise
               attestations=[]

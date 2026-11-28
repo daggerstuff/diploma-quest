@@ -95,7 +95,7 @@ def test_public_origin_must_serve_candidate_before_latest_changes(
         },
     }
     for subject in {digest, hashlib.sha256(artifact_apk).hexdigest()}:
-        fixtures[api + "/attestations/" + subject] = {"attestations": [attestation(attested_run)]}
+        fixtures[api + "/attestations/sha256:" + subject] = {"attestations": [attestation(attested_run)]}
 
     def response(request: urllib.request.Request | str, timeout: int) -> io.BytesIO:
         match request:
