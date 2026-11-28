@@ -220,14 +220,22 @@ private val compactArtHeight = 96.dp
                         // banner and the visible part of the page are, both in window pixels.
                         var outcomeBounds by remember { mutableStateOf<Rect?>(null) }
                         var playportBounds by remember { mutableStateOf<Rect?>(null) }
+                        // The banner's position callback does not run when it leaves composition,
+                        // so a stale rectangle would aim the next reveal at next turn's banner.
+                        LaunchedEffect(game.busy, game.turn == null) {
+                            if (game.busy || game.turn == null) outcomeBounds = null
+                        }
                         // Two identical spins decode to structurally equal turns, and Compose's
                         // structural equality keeps the object it already holds, so a scroll keyed
                         // on the turn skipped the second banner. The spin receipt is a fresh object
                         // per spin, so it identifies the spin rather than its numbers.
                         var shownReceipt by remember { mutableStateOf(vm.lastSpin) }
-                        LaunchedEffect(crowded, game.busy, vm.lastSpin, reduceMotion) {
+                        LaunchedEffect(crowded, compactChrome, game.busy, vm.lastSpin, reduceMotion) {
                             val receipt = vm.lastSpin
-                            if (!crowded) {
+                            // The reveal matters wherever the play page scrolls: crowded stacked
+                            // windows and compact-chrome windows both scroll the outcome away.
+                            val pageScrolls = crowded || compactChrome
+                            if (!pageScrolls) {
                                 shownReceipt = receipt
                             } else if (receipt != null && !game.busy && receipt !== shownReceipt) {
                                 // The receipt counts as shown only once the reveal has run: a
