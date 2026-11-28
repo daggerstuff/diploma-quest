@@ -33,7 +33,9 @@ def renders_widget(source: str) -> bool:
     for node in _kotlin_nodes(source):
         if node.type == 'call_expression' and node.children:
             callee = node.children[0]
-            if data[callee.start_byte:callee.end_byte].decode().strip() == 'QuestCountdownWidget.render':
+            # Kotlin allows a line break before the member-access dot, so compare the tokens
+            # rather than the formatted source.
+            if ''.join(data[callee.start_byte:callee.end_byte].decode().split()) == 'QuestCountdownWidget.render':
                 return True
     return False
 

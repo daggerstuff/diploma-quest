@@ -40,3 +40,7 @@ def test_a_call_spanning_lines_is_recognised() -> None:
 
 def test_an_empty_source_renders_nothing() -> None:
     assert not renders_widget("")
+
+
+def test_a_line_break_before_the_member_access_dot_is_recognised() -> None:
+    assert renders_widget("val root = QuestCountdownWidget\n    .render(context)\n")
