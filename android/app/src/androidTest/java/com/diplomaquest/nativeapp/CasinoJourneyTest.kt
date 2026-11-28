@@ -387,14 +387,16 @@ class CasinoJourneyTest {
                 ui.waitForIdle()
                 dumpCompact("scrolled-end")
                 val reelVisible =
-                    ui.onAllNodes(hasContentDescription("Reel 1", substring = true))
+                    ui
+                        .onAllNodes(hasContentDescription("Reel 1", substring = true))
                         .fetchSemanticsNodes()
                         .any { it.boundsInWindow.width > 0f && it.boundsInWindow.height > 0f }
                 if (!reelVisible) {
                     throw AssertionError("COMPACT reel has no visible bounds after scrolling to the deck\n$compactLog")
                 }
                 val pageMoved =
-                    ui.onAllNodes(scroller)
+                    ui
+                        .onAllNodes(scroller)
                         .fetchSemanticsNodes()
                         .filter { it.config.contains(SemanticsProperties.VerticalScrollAxisRange) }
                         .any { it.config[SemanticsProperties.VerticalScrollAxisRange].value() > 0f }
@@ -409,7 +411,8 @@ class CasinoJourneyTest {
                     waitText("Authoritative turn 1")
                     ui.onNodeWithText("SPIN!").assertIsDisplayed()
                     val bannerVisible =
-                        ui.onAllNodesWithText("Authoritative turn", substring = true)
+                        ui
+                            .onAllNodesWithText("Authoritative turn", substring = true)
                             .fetchSemanticsNodes()
                             .any { it.boundsInWindow.width > 0f && it.boundsInWindow.height > 0f }
                     if (!bannerVisible) {
