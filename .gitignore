@@ -74,3 +74,4 @@ OmO-session-*.html
 /IMG_1242.PNG
 /generated-images/
 /server/node_modules
+.venv/

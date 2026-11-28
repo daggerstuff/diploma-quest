@@ -1,0 +1,12 @@
+{
+  "venvPath": "android/qa",
+  "venv": ".venv",
+  "executionEnvironments": [
+    {
+      "root": "android/qa",
+      "extraPaths": [
+        "android/qa"
+      ]
+    }
+  ]
+}

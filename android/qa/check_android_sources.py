@@ -91,7 +91,7 @@ def main() -> None:
 
     # RIFF length validation catches a truncated WebP before Gradle produces an APK.
     web = root.parent / 'server/public/art'
-    seen = set()
+    seen: set[bytes] = set()
     for state in ('master', 'welcome', 'guide', 'thinking', 'celebrate', 'encourage'):
         resource = root / f'app/src/main/res/drawable-nodpi/ellie_{state}.webp'
         data = resource.read_bytes()
