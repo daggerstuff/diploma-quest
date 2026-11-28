@@ -386,12 +386,36 @@ class CasinoJourneyTest {
                 candidates[index].performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, 100_000f) }
                 ui.waitForIdle()
                 dumpCompact("scrolled-end")
+                val reelVisible = ui
+                    .onAllNodes(hasContentDescription("Reel 1", substring = true))
+                    .fetchSemanticsNodes()
+                    .any { it.boundsInWindow.width > 0f && it.boundsInWindow.height > 0f }
+                if (!reelVisible) {
+                    throw AssertionError("COMPACT reel has no visible bounds after scrolling to the deck\n$compactLog")
+                }
+                val pageMoved = ui
+                    .onAllNodes(scroller)
+                    .fetchSemanticsNodes()
+                    .filter { it.config.contains(SemanticsProperties.VerticalScrollAxisRange) }
+                    .any { it.config[SemanticsProperties.VerticalScrollAxisRange].value() > 0f }
+                if (!pageMoved) {
+                    throw AssertionError("COMPACT page scroll did not move\n$compactLog")
+                }
                 spin(1)
-                // spin() already waits for the outcome, so the assertion here is about the
-                // layout: in the short window the deck has to stay on screen after the drag.
+                // spin() already waits for the outcome, so the assertions here are about the
+                // layout: the reel has to be reachable and the calm reveal has to leave the
+                // banner on screen in the short window.
                 try {
                     waitText("Authoritative turn 1")
                     ui.onNodeWithText("SPIN!").assertIsDisplayed()
+                    val bannerVisible = ui
+                        .onAllNodesWithText("Authoritative turn", substring = true)
+                        .fetchSemanticsNodes()
+                        .any { it.boundsInWindow.width > 0f && it.boundsInWindow.height > 0f }
+                    if (!bannerVisible) {
+                        dumpCompact("after-spin")
+                        throw AssertionError("COMPACT outcome banner is not visible after the calm reveal\n$compactLog")
+                    }
                 } catch (failure: Throwable) {
                     dumpCompact("after-spin")
                     throw AssertionError("COMPACT-DIAGNOSTICS\n$compactLog", failure)

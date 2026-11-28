@@ -24,6 +24,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.*
@@ -106,38 +107,49 @@ private val compactArtHeight = 96.dp
     val refill = "${casino.optInt("spins")}/${casino.optInt("spinsCap", 50)} SPINS · ${if (nextIn > 0) "+1 in %d:%02d".format(nextIn / 60, nextIn % 60) else "Ready"}"
     val wallet = vm.state.optJSONObject("player")
     val arcadeCoins = wallet?.optInt("arcadeCoins") ?: 0
+    // At the largest font scales a phone-height window cannot pay for the pinned header rows,
+    // the tab bar and the control bar at once: the play box collapsed to the bar's own height
+    // and the reels measured zero pixels. In that window the header rows join the play page's
+    // scroll content instead of pinning above it, so the machine keeps a real viewport.
+    // The width bound keeps this to the stacked layout: the side-by-side branch has no page
+    // scroll for the rows to join, so a short wide window keeps its pinned chrome.
+    val compactChrome = LocalConfiguration.current.let { it.screenHeightDp < 480 && it.screenWidthDp < 600 && it.fontScale > 1.25f }
+    val arcadeChrome: @Composable () -> Unit = {
+        // The bar and the wallet strip are pinned rows: nothing above the cabinet scrolls, so
+        // the machine, the reels and the spin button always sit exactly where they started.
+        // In a compact window they join the play page's scroll content instead (see below).
+        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            // Every control keeps a real touch target at the largest font scale. The three text
+            // buttons share the leftover width and ellipsize, so the settings button can no
+            // longer be measured at zero width and vanish off the row.
+            TextButton(onClick = onBack, contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp), modifier = Modifier.weight(1f)) {
+                Text("Back to quests", fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            TextButton(onClick = { highRollerOpen = true }, contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp), modifier = Modifier.weight(1f)) {
+                Text("High Roller", fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            TextButton(onClick = { shop = true }, contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp), modifier = Modifier.weight(1f)) {
+                Text("Shop", fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            IconButton(onClick = { settings = true }, modifier = Modifier.size(48.dp).semantics { contentDescription = "Arcade settings" }) {
+                Icon(Icons.Default.Settings, contentDescription = null, tint = ArcadePalette.gold)
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                "${game.coins} COINS  ·  ${casino.optInt("shields")}/3 SHIELDS",
+                color = ArcadePalette.mint,
+                fontWeight = FontWeight.Bold,
+                fontSize = 13.sp,
+                maxLines = 1,
+                modifier = Modifier.weight(1f)
+            )
+            Text("$arcadeCoins ARCADE · ${casino.optInt("trophies")} CAMPS", color = ArcadePalette.mint, fontSize = 11.sp, maxLines = 1)
+        }
+    }
     Surface(color = ArcadePalette.ink, contentColor = ArcadePalette.parchment) {
         Column(Modifier.fillMaxSize()) {
-            // The bar and the wallet strip are pinned rows: nothing above the cabinet scrolls, so
-            // the machine, the reels and the spin button always sit exactly where they started.
-            Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                // Every control keeps a real touch target at the largest font scale. The three text
-                // buttons share the leftover width and ellipsize, so the settings button can no
-                // longer be measured at zero width and vanish off the row.
-                TextButton(onClick = onBack, contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp), modifier = Modifier.weight(1f)) {
-                    Text("Back to quests", fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                TextButton(onClick = { highRollerOpen = true }, contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp), modifier = Modifier.weight(1f)) {
-                    Text("High Roller", fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                TextButton(onClick = { shop = true }, contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp), modifier = Modifier.weight(1f)) {
-                    Text("Shop", fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                IconButton(onClick = { settings = true }, modifier = Modifier.size(48.dp).semantics { contentDescription = "Arcade settings" }) {
-                    Icon(Icons.Default.Settings, contentDescription = null, tint = ArcadePalette.gold)
-                }
-            }
-            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    "${game.coins} COINS  ·  ${casino.optInt("shields")}/3 SHIELDS",
-                    color = ArcadePalette.mint,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 13.sp,
-                    maxLines = 1,
-                    modifier = Modifier.weight(1f)
-                )
-                Text("$arcadeCoins ARCADE · ${casino.optInt("trophies")} CAMPS", color = ArcadePalette.mint, fontSize = 11.sp, maxLines = 1)
-            }
+            if (!compactChrome) arcadeChrome()
             BoxWithConstraints(
                 Modifier
                     .weight(1f)
@@ -218,7 +230,9 @@ private val compactArtHeight = 96.dp
                             if (!crowded) {
                                 shownReceipt = receipt
                             } else if (receipt != null && !game.busy && receipt !== shownReceipt) {
-                                shownReceipt = receipt
+                                // The receipt counts as shown only once the reveal has run: a
+                                // cancelled attempt (the busy flag can flip mid-wait) leaves it
+                                // fresh so the next fire tries again instead of skipping forever.
                                 // The bar is pinned below this column, so the outcome can land
                                 // under the art; bring it back the way the spin already does.
                                 // Calm motion asks for no movement, so the reveal jumps to the
@@ -229,27 +243,35 @@ private val compactArtHeight = 96.dp
                                 // The banner's own bounds and the visible page decide the offset.
                                 if (reduceMotion) {
                                     var frames = 0
-                                    while (outcomeBounds == null && frames < 3) {
+                                    // Off-screen bounds report as a fully clipped rect, so only
+                                    // composition is worth waiting for; real bounds mean the
+                                    // banner is already partly visible and a delta can finish it.
+                                    while (outcomeBounds == null && frames < 30) {
                                         withFrameNanos {}
                                         frames++
                                     }
                                     val banner = outcomeBounds
                                     val playport = playportBounds
-                                    if (banner != null && playport != null) {
-                                        val delta =
+                                    val delta =
+                                        if (banner != null && banner.width > 0f && banner.height > 0f && playport != null) {
                                             revealDelta(banner.top, banner.bottom, playport.top, playport.bottom)
-                                        if (delta != 0f) {
-                                            // One more frame lets the freshly composed banner
-                                            // settle where it will be measured.
-                                            withFrameNanos {}
-                                            playScroll.scrollTo(
-                                                revealScrollTarget(playScroll.value, delta, playScroll.maxValue)
-                                            )
+                                        } else {
+                                            null
                                         }
+                                    if (delta != null && delta != 0f) {
+                                        // One more frame lets the freshly composed banner
+                                        // settle where it will be measured.
+                                        withFrameNanos {}
+                                        playScroll.scrollTo(
+                                            revealScrollTarget(playScroll.value, delta, playScroll.maxValue)
+                                        )
+                                    } else {
+                                        outcomeRequester.bringIntoView()
                                     }
                                 } else {
                                     outcomeRequester.bringIntoView()
                                 }
+                                shownReceipt = receipt
                             }
                         }
                         Column(
@@ -259,9 +281,10 @@ private val compactArtHeight = 96.dp
                                 .onGloballyPositioned { position ->
                                     val bounds = position.boundsInWindow()
                                     if (bounds != playportBounds) playportBounds = bounds
-                                }.then(if (crowded) Modifier.verticalScroll(playScroll) else Modifier),
+                                }.then(if (crowded || compactChrome) Modifier.verticalScroll(playScroll) else Modifier),
                             verticalArrangement = Arrangement.spacedBy(if (crowded) gap else 0.dp)
                         ) {
+                            if (compactChrome) arcadeChrome()
                             ArcadeScenePane(
                                 game,
                                 foreground,
