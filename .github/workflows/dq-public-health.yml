@@ -84,18 +84,12 @@ jobs:
           curl --silent --show-error --fail --max-time 20 --output "$scratch/dq-near.svg" https://quest.pixelthis.app/art/command-center-near.svg
           grep -q '<svg' "$scratch/dq-far.svg"
           grep -q '<svg' "$scratch/dq-near.svg"
-          # The countdown has its own hostname, so a broken lock vhost, a missing certificate or a
-          # stale artifact on that name is invisible to every quest-host check above: quest still
-          # serves /lock/ itself. The countdown is a live surface, so the probe reads the page, the
-          # payload and the wallpaper render rather than only checking that a host answers.
+          # The lock hostname is no longer served by this host at all: lock.pixelthis.app is a
+          # Cloudflare Workers custom domain for the quest-to-the-cap worker, which serves the static
+          # countdown landing page the app links to. The live countdown API and the wallpaper render
+          # stay on the quest host, so those are probed there; the lock probe here asserts the
+          # landing page answers through the edge with its assets intact.
           echo 'VERIFY: lock hostname'
-          # The vhost answers on its configured name only, so the name has to follow the deployment
-          # rather than this runner: the runner unit carries only the SDK paths, and a DQ_LOCK_DOMAIN
-          # set for Compose never reaches it. dq-ops.py reads the value the deploy gate pins, from the
-          # environment first and then the deployment file. A helper that predates that operation - a
-          # rollback, or a host that has not taken this release - is reported and the compiled default
-          # is probed instead, so the lock surface is still checked; every other refusal fails here,
-          # because a name this deployment refuses is a name the probe must not answer for.
           if resolved=$(sudo -n /usr/bin/python3 /opt/dq/bin/dq-ops.py lock_host 2>&1); then
             :
           elif printf '%s' "$resolved" | grep -qE 'unknown or missing operation|No such file or directory|sudo: a password is required'; then
@@ -117,32 +111,20 @@ jobs:
               sys.exit("lock hostname is not a hostname: " + repr(value[:120]))
           print(value)
           ')
-          # The quest app links the bare host, and the deploy gate pins that entry to /lock/, so a
-          # probe that opened /lock/ directly would pass while the entry every visitor follows
-          # answered a cached default page or a stale release.
-          landing=$(curl --silent --show-error --max-time 20 --output /dev/null --write-out '%{http_code} %{redirect_url}' "https://$lock_host/")
-          python3 -c '
+          curl --silent --show-error --fail --max-time 20 "https://$lock_host/" | python3 -c '
           import sys
-          code, _, target = sys.argv[2].strip().partition(" ")
-          host = sys.argv[1]
-          if code not in {"301", "302", "303", "307", "308"}:
-              sys.exit("lock entry answered " + (code or "nothing") + ", expected a redirect to /lock/")
-          if target != "https://" + host + "/lock/":
-              sys.exit("lock entry redirects to " + repr(target) + ", expected exactly https://" + host + "/lock/")
-          print("VERIFY: lock entry redirects to /lock/")
-          ' "$lock_host" "$landing"
-          echo "VERIFY: lock surface on $lock_host"
+          body = sys.stdin.read()
+          assert "Quest to the Cap" in body, "landing page is not the quest-to-the-cap artifact"
+          assert "assets/" in body, "landing page references no assets"
+          print("VERIFY: lock hostname serves the landing page")
+          '
+          curl --silent --show-error --fail --max-time 20 --output /dev/null --write-out '%{http_code}' "https://$lock_host/assets/ellie-welcome.webp" | grep -q 200
+          echo "VERIFY: landing page assets resolve"
+          echo "VERIFY: countdown payload and wallpaper on the quest host"
           # Every probe below reads its body straight from the pipe: the runner's /tmp is a
           # RAM-backed tmpfs shared with the emulator job, and a 3 KB write that failed for lack of
           # space took this gate down with curl exit 23 while production was answering normally.
-          curl --silent --show-error --fail --max-time 20 "https://$lock_host/lock/" | python3 -c '
-          import sys
-          body = sys.stdin.read()
-          assert "data-days" in body, "lock page has no day counter"
-          assert "data-clock" in body, "lock page has no clock"
-          print("VERIFY: lock page is the live countdown surface")
-          '
-          curl --silent --show-error --fail --max-time 20 "https://$lock_host/api/countdown" | python3 -c '
+          curl --silent --show-error --fail --max-time 20 "https://quest.pixelthis.app/api/countdown" | python3 -c '
           import datetime as dt
           import json
           import sys
@@ -162,7 +144,7 @@ jobs:
           assert -300 < age < 300, "countdown payload was generated %.0fs ago" % age
           print("VERIFY: countdown payload is usable at T-%dD and fresh" % payload["days"])
           '
-          curl --silent --show-error --fail --max-time 20 "https://$lock_host/api/countdown.png?w=720&h=1280" | python3 -c '
+          curl --silent --show-error --fail --max-time 20 "https://quest.pixelthis.app/api/countdown.png?w=720&h=1280" | python3 -c '
           import struct
           import sys
           import zlib
@@ -228,7 +210,7 @@ jobs:
               previous = line
           colours = {bytes(pixels[i:i + 3]) for i in range(0, len(pixels), 3)}
           assert len(colours) > 1, "wallpaper pixels decode to a single colour"
-          print("VERIFY: lock entry, page, payload and wallpaper all answered")
+          print("VERIFY: lock landing page and quest countdown payload and wallpaper all answered")
           '
           python3 - "$body" <<'PY'
           import json,sys
