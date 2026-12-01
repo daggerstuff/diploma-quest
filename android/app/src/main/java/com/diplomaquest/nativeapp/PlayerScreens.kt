@@ -311,7 +311,8 @@ internal fun EllieCompanionCard(vm: QuestViewModel) {
 
 @Composable internal fun QuestsScreen(
     vm: QuestViewModel,
-    openArcade: () -> Unit
+    openArcade: () -> Unit,
+    openCoursework: () -> Unit
 ) {
     var hintIndex by rememberSaveable { mutableIntStateOf(0) }
     val courses = remember(vm.state) { vm.state.optJSONArray("curriculum").objects() }
@@ -332,6 +333,13 @@ internal fun EllieCompanionCard(vm: QuestViewModel) {
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         item { Header("QUEST BOARD", "One meaningful study session at a time.") }
+        item {
+            QuestCard {
+                Text("COURSEWORK DRAFTS", color = QuestColors.Gold, fontSize = 13.sp, fontWeight = FontWeight.Black)
+                Text("Write an answer here and finish it on any device. Nothing is submitted for you.", color = QuestColors.Muted, fontSize = 13.sp)
+                Button(onClick = openCoursework) { Text("Open drafts") }
+            }
+        }
         if (!vm.master && vm.state.optJSONObject("player")?.optBoolean("regularFunded", true) == false) {
             item {
                 QuestCard {

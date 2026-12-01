@@ -101,9 +101,25 @@ New assets:
 - Export includes link status and consent record alongside existing learner
   data.
 
-## Consent UX (copy to implement)
+## Consent UX
 
-The connect flow must show, before any authorization redirect:
+**Implemented 2026-12-01.** Consent is recorded per category in the `consents` table
+(`player_id`, `category`, `granted`, `version`, `updated`) with the copy a player agreed to,
+served from the API so every client shows the same words. `GET /api/consent` reads it,
+`POST /api/consent {category, granted}` sets one category, and bootstrap carries the whole
+set so a client can render the gate on first paint. The web Profile & Settings screen has
+the written consent panel; Android and iOS read the same payload.
+
+One category is enforced today because it is the one that stores content: `coursework`.
+Without it, `POST /api/drafts` returns 403 and nothing is written. Withdrawing it never
+hides or destroys what is already stored — `GET /api/drafts`, `GET /api/drafts/{id}` and
+`DELETE` stay available, so a player can always read and remove their own words. Evidence
+uploads are listed in the matrix but not yet gated; they already require a Game Master
+review, and gating them would strand the existing evidence flow before the connect flow
+exists.
+
+The connect flow (DIP-49, blocked on provider confirmation) must show, before any
+authorization redirect:
 
 > **Connect your USCI account?** Diploma Quest will read your course list,
 > assignments and grades to show your progress here. It cannot submit
@@ -111,10 +127,11 @@ The connect flow must show, before any authorization redirect:
 > deletes the stored connection but keeps your local drafts. Diploma Quest is
 > not affiliated with USCI; grades shown come from USCI.
 
-Per-category toggles for gradebook read, assignment list, and draft sync, each
-defaulting off until the provider confirms the scope exists. Revocation and
-expiry states get their own screen copy (DIP-49 acceptance: "clear recovery
-instructions").
+The toggles for gradebook read, assignment list and draft sync exist in that panel and
+default to off; the read categories stay unenforced until the provider confirms the scope
+exists, which is why their rows say what they cover instead of pretending to gate a
+connection that does not exist. Revocation and expiry states get their own screen copy
+when DIP-49 lands ("clear recovery instructions").
 
 ## Copy and claims rules
 

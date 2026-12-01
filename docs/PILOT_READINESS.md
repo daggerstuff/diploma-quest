@@ -184,6 +184,7 @@ DELETE FROM birthday_events       WHERE user_id=:uid;
 DELETE FROM notifications         WHERE user_id=:uid;
 DELETE FROM notification_clears   WHERE user_id=:uid;
 DELETE FROM notification_prefs    WHERE user_id=:uid;
+DELETE FROM consents              WHERE player_id=:pid;
 DELETE FROM ext_links             WHERE player_id=:pid;
 DELETE FROM ext_records           WHERE player_id=:pid;
 DELETE FROM coursework_drafts     WHERE player_id=:pid;
