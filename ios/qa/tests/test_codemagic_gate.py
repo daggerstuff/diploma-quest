@@ -394,6 +394,75 @@ def test_a_build_still_running_at_the_deadline_fails(monkeypatch):
     assert "600" in reason
 
 
+def test_a_build_left_waiting_at_the_deadline_is_cancelled_and_names_the_queue(monkeypatch):
+    gate = _gate()
+    monkeypatch.setattr(gate, "build_of", lambda token, build_id: {"status": "waiting"})
+    ticks = iter([0.0, 700.0])
+    cancelled = []
+    state, reason, _ = gate.wait_for(
+        "token",
+        "build",
+        SHA,
+        timeout=600,
+        interval=5,
+        clock=lambda: next(ticks),
+        sleep=lambda _: None,
+        cancel=lambda: (cancelled.append(1), "cancelled")[1],
+    )
+    assert state == "fail"
+    # The abandoned build must not keep a machine the next attempt needs.
+    assert cancelled == [1]
+    assert "never started" in reason
+    assert "queue" in reason
+    assert "600" in reason
+
+
+def test_a_finished_build_is_never_cancelled(monkeypatch):
+    gate = _gate()
+    monkeypatch.setattr(gate, "build_of", lambda token, build_id: {"status": "finished", "commit": {"hash": SHA}})
+    cancelled = []
+    state, _, _ = gate.wait_for(
+        "token",
+        "build",
+        SHA,
+        timeout=600,
+        interval=5,
+        clock=lambda: 0.0,
+        sleep=lambda _: None,
+        cancel=lambda: (cancelled.append(1), "cancelled")[1],
+    )
+    assert state == "pass"
+    assert cancelled == []
+
+
+def test_cancelling_a_build_that_already_ended_is_not_an_error(monkeypatch):
+    gate = _gate()
+
+    def urlopen(request, timeout=None):
+        raise urllib.error.HTTPError(
+            request.full_url, 409, "Conflict", email.message.Message(), io.BytesIO(b"build already ended")
+        )
+
+    monkeypatch.setattr(gate.urllib.request, "urlopen", urlopen)
+    assert gate.cancel_build("token", "build") == "it had already ended"
+
+
+def test_cancelling_a_build_posts_the_cancel_for_that_build(monkeypatch):
+    gate = _gate()
+    seen = []
+
+    def urlopen(request, timeout=None):
+        seen.append((request.get_method(), request.full_url, dict(request.header_items())))
+        return io.BytesIO(b"{}")
+
+    monkeypatch.setattr(gate.urllib.request, "urlopen", urlopen)
+    assert gate.cancel_build("token", "abc123") == "cancelled"
+    method, url, headers = seen[0]
+    assert method == "POST"
+    assert url == "https://api.codemagic.io/builds/abc123/cancel"
+    assert "token" in [value for key, value in headers.items() if key.lower() == "x-auth-token"]
+
+
 def test_the_gate_refuses_to_pass_without_a_token(capsys):
     gate = _gate()
     assert gate.main([], environ={}) == 2

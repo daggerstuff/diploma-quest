@@ -30,6 +30,9 @@ DEFAULT_APP = "6afa873f1839e00ddbaeba8b"
 DEFAULT_WORKFLOW = "ios-simulator"
 DONE = {"finished"}
 FAILED = {"failed", "canceled", "cancelled", "timeout", "skipped", "stopped"}
+# Nothing has picked the build up yet: it is queued for a build machine, so its status says
+# nothing about the commit under test.
+WAITING = {"waiting", "queued"}
 # A build id returned by POST /builds is not readable for a moment, and a busy API is not a
 # verdict; both are retried until the deadline. Everything else, a bad token above all, is final.
 RETRYABLE = {404, 429, 500, 502, 503, 504}
@@ -83,6 +86,23 @@ def start_build(token, app, workflow, branch):
 def build_of(token, build_id):
     """The current state of one build."""
     return call("GET", "/builds/" + build_id, token).get("build") or {}
+
+
+def cancel_build(token, build_id):
+    """Cancel a build the gate is abandoning, releasing the machine it would hold.
+
+    A build left waiting at the deadline keeps its place in the shared queue and starves the
+    next attempt, so giving up cancels it. A build that already ended answers 409, which is
+    not an error: there is nothing left to release.
+    """
+    try:
+        call("POST", "/builds/" + build_id + "/cancel", token)
+    except GateError as error:
+        if error.status == 409:
+            return "it had already ended"
+        print("build %s: cancel answered %s" % (build_id, error), flush=True)
+        return "the cancel did not go through"
+    return "cancelled"
 
 
 def same_commit(left, right):
@@ -226,8 +246,13 @@ def wait_for(
     clock=time.monotonic,
     sleep=time.sleep,
     contains=None,
+    cancel=None,
 ):
-    """Poll until the build reaches a verdict or the deadline passes."""
+    """Poll until the build reaches a verdict or the deadline passes.
+
+    `cancel()` is called once when the deadline leaves a build unproven, so an abandoned build
+    does not sit in the queue holding a machine the next attempt needs.
+    """
     deadline = clock() + timeout
     while True:
         try:
@@ -251,7 +276,20 @@ def wait_for(
             # an interval past it and turn a timeout into a verdict.
             if build is None:
                 return "fail", "the build could not be read within %d seconds" % timeout, {}
-            return "fail", "the build did not finish within %d seconds" % timeout, build
+            released = ""
+            if cancel is not None:
+                released = " after cancelling it: %s" % cancel()
+            if str(build.get("status") or "").lower() in WAITING:
+                # No machine ever picked the build up, so this run says nothing about the
+                # commit under test; naming the queue keeps a starved account from reading
+                # like a compile failure.
+                return (
+                    "fail",
+                    "the build never started within %d seconds: the shared build queue had "
+                    "no free machine%s" % (timeout, released),
+                    build,
+                )
+            return "fail", "the build did not finish within %d seconds%s" % (timeout, released), build
         sleep(min(interval, max(0.0, deadline - clock())))
 
 
@@ -306,6 +344,7 @@ def main(argv=None, environ=None):
             timeout=arguments.timeout,
             interval=arguments.interval,
             contains=vouch,
+            cancel=lambda: cancel_build(token, build_id),
         )
     except GateError as error:
         print("::error::%s" % error, file=sys.stderr)
