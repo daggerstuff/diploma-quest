@@ -33,10 +33,12 @@ concurrency:
 jobs:
   codemagic:
     runs-on: [self-hosted, linux, x64, diploma-quest-android]
-    # codemagic.yaml caps ios-simulator at 30 minutes. The rest is room to queue behind another
-    # build on the shared mac_mini_m2 machine, which the gate cannot reserve; a run that gives up
-    # before its build started cancels that build, so one wait does not starve the next attempt.
-    timeout-minutes: 80
+    # codemagic.yaml caps ios-simulator at 30 minutes, and the shared mac_mini_m2 machine is not
+    # reservable, so the budget covers the build plus the queue in front of it: the run that lost
+    # on 2026-12-01 finished its own build 44m19s after starting it, four minutes past a 40-minute
+    # budget. A run that gives up cancels the build it was waiting for, so one wait cannot leave
+    # the queue deeper than it found it.
+    timeout-minutes: 70
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -55,4 +57,4 @@ jobs:
           # Read-only token for the one fetch that brings a master tip which landed after this
           # checkout; the gate never persists it, and `permissions: contents: read` is the scope.
           GITHUB_TOKEN: ${{ github.token }}
-        run: python3 ios/qa/codemagic_gate.py --timeout 4200
+        run: python3 ios/qa/codemagic_gate.py --timeout 3600

@@ -241,7 +241,7 @@ def wait_for(
     token,
     build_id,
     expected_sha="",
-    timeout=2700,
+    timeout=3600,
     interval=20,
     clock=time.monotonic,
     sleep=time.sleep,
@@ -299,7 +299,7 @@ def main(argv=None, environ=None):
     parser.add_argument("--workflow", default=DEFAULT_WORKFLOW, help="workflow id from codemagic.yaml")
     parser.add_argument("--branch", help="branch to build (default: $GITHUB_HEAD_REF, $GITHUB_REF_NAME, master)")
     parser.add_argument("--sha", default="", help="commit the build must compile (default: $GATE_SHA, then $GITHUB_SHA)")
-    parser.add_argument("--timeout", type=int, default=2700, help="seconds to wait for the build")
+    parser.add_argument("--timeout", type=int, default=3600, help="seconds to wait for the build")
     parser.add_argument("--interval", type=int, default=20, help="seconds between polls")
     parser.add_argument(
         "--repo", default=".", help="checkout used to tell whether the built commit contains the tested one"
