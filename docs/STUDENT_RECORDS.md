@@ -89,9 +89,12 @@ New assets:
 - `docs/PILOT_READINESS.md`'s export/delete runbook is extended, not replaced:
   new tables are added to both the inventory and the ordered `DELETE` list.
   `server/tests/deletion.test.mjs` seeds a row in every learner-keyed table,
-  runs the documented sequence, and asserts zero rows remain — it also sweeps
-  the live schema for any `player_id`/`user_id` table the list missed, so a
-  new table cannot silently escape deletion.
+  runs a copy of the documented `DELETE` sequence, and asserts zero rows
+  remain — it also sweeps the live schema for any `player_id`/`user_id`
+  table the list missed, so a new table cannot silently escape deletion.
+  The test's SQL is a maintained copy, not parsed from the runbook: a
+  runbook edit that drops a table fails the schema sweep only if the table
+  is also missing from the test's seed list.
 - Account disconnect (DIP-49) deletes token material and link metadata but
   keeps local drafts/notes unless the learner also asks to delete them; the
   unlink UX must state this choice explicitly.

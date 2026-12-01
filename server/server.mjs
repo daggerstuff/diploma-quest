@@ -1734,7 +1734,8 @@ if(req.method==='POST'&&pathname==='/api/drafts'){
       // A fresh create (no revision/id) resurrects the tombstone: content is
       // replaced but the revision lineage continues, so stale saves still fail.
       if(b.revision!=null||b.draft_id!=null)return {status:409,payload:{error:'Draft was discarded',revision:null}};
-      if(!withinBodyBudget(null))return {status:409,payload:{error:'Draft storage limit reached'}};
+      const active=one("SELECT COUNT(*) c FROM coursework_drafts WHERE player_id=? AND status='draft'",p.id).c;
+      if(active>=DRAFT_MAX||!withinBodyBudget(null))return {status:409,payload:{error:'Draft storage limit reached'}};
       run("UPDATE coursework_drafts SET status='draft',title=?,body=?,attachments=?,assignment_version=?,revision=revision+1,updated=? WHERE id=?",title,b.body,attachments,effectiveVersion,now(),existing.id);
       return {status:200,payload:{ok:true,draft:draftSummary(one('SELECT * FROM coursework_drafts WHERE id=?',existing.id))}};
     }
