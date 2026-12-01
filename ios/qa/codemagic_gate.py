@@ -30,6 +30,11 @@ DEFAULT_APP = "6afa873f1839e00ddbaeba8b"
 DEFAULT_WORKFLOW = "ios-simulator"
 DONE = {"finished"}
 FAILED = {"failed", "canceled", "cancelled", "timeout", "skipped", "stopped"}
+# The machine has taken the build: from here the wait is for the compile, so the budget that
+# bounds it starts. `queued`, `waiting` and `initializing` are deliberately absent, because none
+# of them means a machine is working on the build, and an unknown status reads the same way: the
+# queue budget can never turn an unfinished compile into a pass.
+STARTED = {"preparing", "building", "testing", "publishing"}
 # A build id returned by POST /builds is not readable for a moment, and a busy API is not a
 # verdict; both are retried until the deadline. Everything else, a bad token above all, is final.
 RETRYABLE = {404, 429, 500, 502, 503, 504}
@@ -83,6 +88,23 @@ def start_build(token, app, workflow, branch):
 def build_of(token, build_id):
     """The current state of one build."""
     return call("GET", "/builds/" + build_id, token).get("build") or {}
+
+
+def cancel_build(token, build_id):
+    """Cancel a build the gate is abandoning, releasing the machine it would hold.
+
+    A build left waiting at the deadline keeps its place in the shared queue and starves the
+    next attempt, so giving up cancels it. A build that already ended answers 409, which is
+    not an error: there is nothing left to release.
+    """
+    try:
+        call("POST", "/builds/" + build_id + "/cancel", token)
+    except GateError as error:
+        if error.status == 409:
+            return "it had already ended"
+        print("build %s: cancel answered %s" % (build_id, error), flush=True)
+        return "the cancel did not go through"
+    return "cancelled"
 
 
 def same_commit(left, right):
@@ -221,14 +243,30 @@ def wait_for(
     token,
     build_id,
     expected_sha="",
-    timeout=2700,
+    timeout=3600,
     interval=20,
     clock=time.monotonic,
     sleep=time.sleep,
     contains=None,
+    cancel=None,
+    queue_timeout=None,
 ):
-    """Poll until the build reaches a verdict or the deadline passes."""
-    deadline = clock() + timeout
+    """Poll until the build reaches a verdict or a budget runs out.
+
+    Two budgets, because the two waits answer different questions. `queue_timeout` bounds the wait
+    for a machine; `timeout` bounds the compile, which starts at the poll that first reports a
+    status in STARTED. Codemagic's mac_mini_m2 is shared and not reservable, and on 2026-12-01
+    this very gate spent 38 of its 40 minutes queued and was killed mid-compile: one budget spent
+    on the queue reports a starved account as a failing commit.
+    `queue_timeout=None` keeps a single budget for both, the behaviour callers had before.
+
+    `cancel()` is called once when a budget runs out with the build unproven, so an abandoned build
+    does not sit in the queue holding a machine the next attempt needs.
+    """
+    if queue_timeout is None:
+        queue_timeout = timeout
+    queue_deadline = clock() + queue_timeout
+    build_deadline = None
     while True:
         try:
             build = build_of(token, build_id)
@@ -245,14 +283,45 @@ def wait_for(
             print("build %s: %s" % (build_id, reason), flush=True)
             if state != "pending":
                 return state, reason, build
-        if clock() >= deadline:
-            # A build still running, or still unreadable, at the deadline is not a pass; it is an
-            # unanswered gate. The sleep is clamped to the deadline so one last poll cannot land
-            # an interval past it and turn a timeout into a verdict.
+        now = clock()
+        if build_deadline is None and build is not None:
+            # The machine picked the build up between polls; from here the compile is what is being
+            # waited for, and the queue in front of it is a spent cost rather than part of this
+            # budget. The clock read is the one the deadline check needs anyway.
+            #
+            # Membership, not exclusion: a build record Codemagic has made and not yet given a
+            # machine reports `initializing`, and on 2026-12-01 a run that read it once
+            # and then `queued` for 179 polls was reported as "the build did not finish within
+            # 3600 seconds" - an hour of queue time charged to the compile budget, and a starved
+            # account named as a compile failure of the commit under test.
+            if str(build.get("status") or "").lower() in STARTED:
+                build_deadline = now + timeout
+        # A build still running, still queued, or still unreadable at its budget is not a pass; it
+        # is an unanswered gate. The sleep is clamped so one last poll cannot land an interval past
+        # the budget and turn a timeout into a verdict.
+        if build_deadline is None:
+            if now < queue_deadline:
+                sleep(min(interval, max(0.0, queue_deadline - clock())))
+                continue
             if build is None:
-                return "fail", "the build could not be read within %d seconds" % timeout, {}
-            return "fail", "the build did not finish within %d seconds" % timeout, build
-        sleep(min(interval, max(0.0, deadline - clock())))
+                return "fail", "the build could not be read within %d seconds" % queue_timeout, {}
+            released = ""
+            if cancel is not None:
+                released = " after cancelling it: %s" % cancel()
+            # No machine ever picked the build up, so this run says nothing about the commit under
+            # test; naming the queue keeps a starved account from reading like a compile failure.
+            return (
+                "fail",
+                "the build never started within %d seconds: the shared build queue had "
+                "no free machine%s" % (queue_timeout, released),
+                build,
+            )
+        if now >= build_deadline:
+            released = ""
+            if cancel is not None:
+                released = " after cancelling it: %s" % cancel()
+            return "fail", "the build did not finish within %d seconds%s" % (timeout, released), build
+        sleep(min(interval, max(0.0, build_deadline - clock())))
 
 
 def main(argv=None, environ=None):
@@ -261,7 +330,13 @@ def main(argv=None, environ=None):
     parser.add_argument("--workflow", default=DEFAULT_WORKFLOW, help="workflow id from codemagic.yaml")
     parser.add_argument("--branch", help="branch to build (default: $GITHUB_HEAD_REF, $GITHUB_REF_NAME, master)")
     parser.add_argument("--sha", default="", help="commit the build must compile (default: $GATE_SHA, then $GITHUB_SHA)")
-    parser.add_argument("--timeout", type=int, default=2700, help="seconds to wait for the build")
+    parser.add_argument("--timeout", type=int, default=3600, help="seconds to wait for the build")
+    parser.add_argument(
+        "--queue-timeout",
+        type=int,
+        default=3600,
+        help="seconds to wait for a free machine before the build starts",
+    )
     parser.add_argument("--interval", type=int, default=20, help="seconds between polls")
     parser.add_argument(
         "--repo", default=".", help="checkout used to tell whether the built commit contains the tested one"
@@ -304,8 +379,10 @@ def main(argv=None, environ=None):
             build_id,
             expected_sha,
             timeout=arguments.timeout,
+            queue_timeout=arguments.queue_timeout,
             interval=arguments.interval,
             contains=vouch,
+            cancel=lambda: cancel_build(token, build_id),
         )
     except GateError as error:
         print("::error::%s" % error, file=sys.stderr)

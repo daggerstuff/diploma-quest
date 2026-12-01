@@ -29,12 +29,6 @@ workflows:
       xcode: latest
       vars:
         SCHEME: DiplomaQuest
-    triggering:
-      events:
-        - push
-      branch_patterns:
-        - pattern: master
-          include: true
     scripts:
       - name: Validate the generated project
         script: python3 ios/qa/check_ios_project.py
