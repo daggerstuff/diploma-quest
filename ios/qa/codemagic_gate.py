@@ -30,9 +30,11 @@ DEFAULT_APP = "6afa873f1839e00ddbaeba8b"
 DEFAULT_WORKFLOW = "ios-simulator"
 DONE = {"finished"}
 FAILED = {"failed", "canceled", "cancelled", "timeout", "skipped", "stopped"}
-# Nothing has picked the build up yet: it is queued for a build machine, so its status says
-# nothing about the commit under test.
-WAITING = {"waiting", "queued"}
+# The machine has taken the build: from here the wait is for the compile, so the budget that
+# bounds it starts. `queued`, `waiting` and `initializing` are deliberately absent, because none
+# of them means a machine is working on the build, and an unknown status reads the same way: the
+# queue budget can never turn an unfinished compile into a pass.
+STARTED = {"preparing", "building", "testing", "publishing"}
 # A build id returned by POST /builds is not readable for a moment, and a busy API is not a
 # verdict; both are retried until the deadline. Everything else, a bad token above all, is final.
 RETRYABLE = {404, 429, 500, 502, 503, 504}
@@ -252,10 +254,10 @@ def wait_for(
     """Poll until the build reaches a verdict or a budget runs out.
 
     Two budgets, because the two waits answer different questions. `queue_timeout` bounds the wait
-    for a machine; `timeout` bounds the compile, which starts at the poll that sees the build leave
-    WAITING. Codemagic's mac_mini_m2 is shared and not reservable, and on 2026-12-01 attempt 3 of
-    this very gate spent 38 of its 40 minutes queued behind another build and was killed
-    mid-compile: one budget spent on the queue reports a starved account as a failing commit.
+    for a machine; `timeout` bounds the compile, which starts at the poll that first reports a
+    status in STARTED. Codemagic's mac_mini_m2 is shared and not reservable, and on 2026-12-01
+    this very gate spent 38 of its 40 minutes queued and was killed mid-compile: one budget spent
+    on the queue reports a starved account as a failing commit.
     `queue_timeout=None` keeps a single budget for both, the behaviour callers had before.
 
     `cancel()` is called once when a budget runs out with the build unproven, so an abandoned build
@@ -286,7 +288,13 @@ def wait_for(
             # The machine picked the build up between polls; from here the compile is what is being
             # waited for, and the queue in front of it is a spent cost rather than part of this
             # budget. The clock read is the one the deadline check needs anyway.
-            if str(build.get("status") or "").lower() not in WAITING:
+            #
+            # Membership, not exclusion: a build record Codemagic has made and not yet given a
+            # machine reports `initializing`, and on 2026-12-01 a run that read it once
+            # and then `queued` for 179 polls was reported as "the build did not finish within
+            # 3600 seconds" - an hour of queue time charged to the compile budget, and a starved
+            # account named as a compile failure of the commit under test.
+            if str(build.get("status") or "").lower() in STARTED:
                 build_deadline = now + timeout
         # A build still running, still queued, or still unreadable at its budget is not a pass; it
         # is an unanswered gate. The sleep is clamped so one last poll cannot land an interval past

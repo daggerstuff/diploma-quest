@@ -472,6 +472,31 @@ def test_the_build_budget_starts_when_the_machine_picks_the_build_up(monkeypatch
     assert "2400" in reason
 
 
+def test_a_build_that_has_no_machine_yet_does_not_spend_the_compile_budget(monkeypatch):
+    gate = _gate()
+    # 2026-12-01 run 46736266133: the first poll read `initializing` and the 179 after it read
+    # `queued`, yet the gate reported "the build did not finish within 3600 seconds". `initializing`
+    # is a build record Codemagic has made and not yet given a machine, so reading it as a started
+    # build charged an hour of queue time to the compile budget and named a starved account as a
+    # compile failure of the commit under test.
+    answers = [{"status": "initializing"}] + [{"status": "queued"}] * 30
+    monkeypatch.setattr(gate, "build_of", lambda token, build_id: answers.pop(0))
+    state, reason, _ = gate.wait_for(
+        "token",
+        "build",
+        SHA,
+        timeout=2400,
+        interval=20,
+        clock=_advancing_clock(),
+        sleep=lambda _: None,
+        queue_timeout=600,
+    )
+    assert state == "fail"
+    # The queue budget is the one that ran out, and its own message says so.
+    assert "never started" in reason
+    assert "600" in reason
+
+
 def test_a_finished_build_is_never_cancelled(monkeypatch):
     gate = _gate()
     monkeypatch.setattr(gate, "build_of", lambda token, build_id: {"status": "finished", "commit": {"hash": SHA}})
