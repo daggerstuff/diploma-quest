@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import net from 'node:net';
-import {notificationCopy,notificationView} from '../notifications.mjs';
+import {notificationCopy,notificationView,quietDeliverAfter} from '../notifications.mjs';
 
 const ROOT=path.resolve(import.meta.dirname,'..');
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
@@ -30,12 +30,38 @@ test('notification copy is server-owned, toned and bounded',()=>{
   assert.equal(custom.title.length,80);
   assert.equal(custom.body.length,240);
   assert.equal(custom.tone,'info');
+  // A coalesced burst is one sentence with a count, not a stack of identical rows.
+  const burst=notificationCopy('evidence-rejected',{course:'US History',count:3});
+  assert.match(burst.body,/^3 records need another look/);
+  assert.equal(burst.title,notificationCopy('evidence-rejected',{course:'US History'}).title,'the heading stays the same');
+  assert.equal(notificationCopy('week-funded',{cents:2500,count:2}).body,notificationCopy('week-funded',{cents:2500}).body,'a kind with no burst copy keeps its body');
   assert.deepEqual(notificationView({id:'a',kind:'system',title:'t',body:'b',tone:'info',action:null,created:'2026-01-01T00:00:00.000Z',read_at:'2026-01-02T00:00:00.000Z'}),{id:'a',kind:'system',title:'t',body:'b',tone:'info',action:null,created:'2026-01-01T00:00:00.000Z',read:true,readAt:'2026-01-02T00:00:00.000Z'});
+});
+
+// The window is pure: a fixed instant in, the release instant out, so the policy can be
+// pinned without depending on the hour the suite happens to run.
+const nyWall=iso=>new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(iso));
+test('quiet hours resolve to 07:00 New York on the correct day',()=>{
+  // 02:00 EST on Dec 1 (07:00Z) is the small hours: the morning that is still ahead.
+  assert.equal(nyWall(quietDeliverAfter(new Date('2026-12-01T07:00:00Z'))),'07:00');
+  assert.equal(quietDeliverAfter(new Date('2026-12-01T07:00:00Z')),'2026-12-01T12:00:00.000Z');
+  // 00:30 EST on Dec 2 is still the small hours of the 2nd.
+  assert.equal(quietDeliverAfter(new Date('2026-12-02T05:30:00Z')),'2026-12-02T12:00:00.000Z');
+  // 23:00 EST on Dec 1 (04:00Z on the 2nd) waits for the next morning.
+  assert.equal(quietDeliverAfter(new Date('2026-12-02T04:00:00Z')),'2026-12-02T12:00:00.000Z');
+  // 22:00 EST on Dec 1 is the evening half: tomorrow morning is the 2nd.
+  assert.equal(quietDeliverAfter(new Date('2026-12-02T03:00:00Z')),'2026-12-02T12:00:00.000Z');
+  // Midday is outside the window, and equal ends disable it entirely.
+  assert.equal(quietDeliverAfter(new Date('2026-12-01T17:00:00Z')),null);
+  assert.equal(quietDeliverAfter(new Date('2026-12-01T07:00:00Z'),0,0),null);
+  // A window inside one day ends later the same day.
+  assert.equal(quietDeliverAfter(new Date('2026-12-01T18:30:00Z'),780,840),'2026-12-01T19:00:00.000Z');
 });
 
 test('the notification inbox stays in sync across devices',async t=>{
   const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'dq-notes-')),port=await freePort();
-  const child=spawn(process.execPath,['server.mjs'],{cwd:ROOT,env:{...process.env,PORT:String(port),DQ_DATA_DIR:tmp,DQ_TEST:'0'},stdio:'pipe'});
+  // Quiet hours would hold the notes this test inspects; the window is exercised on its own below.
+  const child=spawn(process.execPath,['server.mjs'],{cwd:ROOT,env:{...process.env,PORT:String(port),DQ_DATA_DIR:tmp,DQ_TEST:'0',DQ_QUIET_START:'0',DQ_QUIET_END:'0'},stdio:'pipe'});
   t.after(()=>{child.kill();fs.rmSync(tmp,{recursive:true,force:true})});
   const base=`http://127.0.0.1:${port}`,jars={master:'',playerA:'',playerB:''};
   async function req(method,path,payload,who='master'){
@@ -151,4 +177,79 @@ test('the notification inbox stays in sync across devices',async t=>{
   assert.match(text(live),/evidence-rejected/,'a signed-in session still receives the note');
   const revoked=await readA.read();
   assert.equal(revoked.done,true,'the revoked session is disconnected instead of reading on');
+});
+
+test('quiet hours hold notes, a burst coalesces, and an opt-out silences one kind only',async t=>{
+  const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'dq-notes-quiet-')),port=await freePort();
+  // A window that contains the moment the test runs, so the result does not depend on the
+  // hour: it starts now and ends two hours later, wrapping past midnight if it must.
+  const nyMinute=()=>{const p=new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date()).reduce((a,x)=>(a[x.type]=x.value,a),{});return Number(p.hour)*60+Number(p.minute)};
+  const quietStart=nyMinute(),quietEnd=(quietStart+120)%1440;
+  const endLabel=`${String(Math.floor(quietEnd/60)).padStart(2,'0')}:${String(quietEnd%60).padStart(2,'0')}`;
+  const child=spawn(process.execPath,['server.mjs'],{cwd:ROOT,env:{...process.env,PORT:String(port),DQ_DATA_DIR:tmp,DQ_TEST:'0',DQ_QUIET_START:String(quietStart),DQ_QUIET_END:String(quietEnd)},stdio:'pipe'});
+  const logs=[];
+  child.stdout.on('data',chunk=>logs.push(String(chunk)));
+  t.after(()=>{child.kill();fs.rmSync(tmp,{recursive:true,force:true})});
+  const base=`http://127.0.0.1:${port}`,jars={master:'',player:''};
+  async function req(method,path,payload,who='master'){
+    const r=await fetch(base+'/api/'+path,{method,headers:{...(payload===undefined?{}:{'Content-Type':'application/json'}),...(jars[who]?{Cookie:jars[who]}:{})},body:payload===undefined?undefined:JSON.stringify(payload)});
+    const set=r.headers.get('set-cookie');if(set)jars[who]=set.split(';')[0];
+    const text=await r.text();
+    let parsed=null;try{parsed=JSON.parse(text)}catch{parsed=text}
+    return {status:r.status,body:parsed};
+  }
+  let started=false;
+  for(let i=0;i<100;i++){try{const r=await fetch(base+'/api/bootstrap');if(r.ok){started=true;break}}catch{}await sleep(35)}
+  assert.ok(started,'server started');
+  assert.equal((await req('POST','setup',{username:'master',password:'strong-password-1234'})).status,201);
+  const invitation=(await req('POST','invite',{})).body.invite;
+  assert.equal((await req('POST','register',{invite:invitation,name:'Tay',username:'tay',password:'player-strong-password'},'player')).status,201);
+  assert.equal((await req('POST','onboarding/complete',{},'player')).status,200);
+
+  const {DatabaseSync}=await import('node:sqlite');
+  const db=new DatabaseSync(path.join(tmp,'quest.sqlite'),{readOnly:true});
+  t.after(()=>db.close());
+
+  // Opting out silences one kind without silencing the event behind it.
+  const prefs=await req('POST','notifications/prefs',{kind:'week-funded',enabled:false},'player');
+  assert.equal(prefs.status,200);
+  assert.equal(prefs.body.prefs['week-funded'],false);
+  assert.equal(prefs.body.prefs['evidence-rejected'],true,'the rest stay on');
+  assert.equal((await req('POST','notifications/prefs',{kind:'nope'},'player')).status,400,'only known kinds can be set');
+  assert.equal((await req('POST','fund',{})).status,201,'the funding still happens');
+  assert.equal((await req('POST','fund',{})).status,409,'and only once');
+  assert.equal(db.prepare("SELECT COUNT(*) n FROM notifications WHERE kind='week-funded'").get().n,0,'a muted kind writes no note');
+
+  // Two rejections inside the hour are one note that counts them, held until morning.
+  for(const grade of ['90','88']){
+    const evidence=await req('POST','evidence',{course_id:'HS002',status:'completed',source:'portal_export',grade},'player');
+    assert.equal(evidence.status,201);
+    assert.equal((await req('POST','evidence/review',{id:evidence.body.id,decision:'reject'})).status,200);
+  }
+  // The route answers before its transaction commits, so under a loaded runner the second
+  // review can land a moment after the first response. Poll briefly rather than assuming
+  // the write is visible the instant the HTTP reply arrives.
+  const readRejected=()=>db.prepare("SELECT body,deliver_after,event_count FROM notifications WHERE kind='evidence-rejected'").all();
+  let rejected=readRejected();
+  for(let i=0;i<40&&(rejected.length!==1||rejected[0].event_count!==2);i++){
+    await sleep(50);
+    rejected=readRejected();
+  }
+  assert.equal(rejected.length,1,`a burst is one row (got ${JSON.stringify(rejected)})`);
+  assert.equal(rejected[0].event_count,2);
+  assert.match(rejected[0].body,/^2 records need another look/);
+  const held=(await req('GET','notifications',undefined,'player')).body;
+  assert.deepEqual(held.items,[],'a held note does not reach any client');
+  assert.equal(held.unread,0);
+  assert.ok(Date.parse(rejected[0].deliver_after)>Date.now(),'it waits for a later instant');
+  const ny=new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(rejected[0].deliver_after));
+  assert.equal(ny,endLabel,'the held note is released at the configured end of the window');
+
+  // The counters describe use without naming a course or a note.
+  await sleep(20);
+  const log=logs.join('');
+  assert.match(log,/"event":"quest_note_produced"/);
+  assert.match(log,/"event":"quest_note_coalesced"/);
+  assert.doesNotMatch(log,/Strategies for Academic Success/,'no title or body reaches the log');
+  assert.doesNotMatch(log,/official ledger/);
 });

@@ -17,6 +17,7 @@ Node 24 server + SQLite ledger + dependency-free vanilla-JS/CSS web client; the 
 | Mascot/icons/crests | `public/icons.js` | inline SVG; Ellie via `<img>` WebP |
 | Intro walkthrough | `public/intro.js` | slides + `renderIntro` |
 | Styles | `public/style.css` | hand-rolled, 1338 lines |
+| Quest Notes (DQ-1..DQ-10) | `notifications.mjs` + `public/notifications.js` + `/api/notifications*` | server-owned copy, clear watermark, quiet hours (`deliver_after`), one note per kind per hour with an `event_count`, per-kind opt-out in `notification_prefs`; counters-only log lines `quest_note_produced`/`_coalesced`/`quest_notes_read`/`_cleared` |
 | Tests | `tests/*.test.mjs` | spawn a real server on a free port |
 | USCI bridge (DIP-50) | `usci-bridge.mjs` + `/api/bridge*` | normalized ext records, deterministic curriculum matching, master-only sync |
 | Coursework drafts (DIP-53) | `coursework.mjs` + `/api/drafts*`, `/api/checkpoints` | revision-checked autosave (DELETE requires `?revision=`), player-only, discard tombstones (content purged, lineage kept); byte budgets on all writes |
@@ -58,7 +59,7 @@ CHROME_PATH=/path/to/chrome node tests/command-center.browser.mjs
 ```
 
 ## NOTES
-- Env: `PORT` (3000), `HOST` (127.0.0.1), `DQ_DATA_DIR`, `DQ_SECURE_COOKIE=1`, `DQ_TRUST_PROXY=1` (honor Caddy's `X-Forwarded-For`; only when the API is loopback-only), `DQ_API_RATE_PER_MIN` (240), `DQ_ANON_RATE_PER_MIN` (60), `DQ_EVIDENCE_QUOTA_BYTES` (100 MB per learner; PDFs with JavaScript, launch, embedded-file, rich-media, additional actions or action URIs are refused, including inside compressed object streams; damaged or too-complex PDFs are refused), `DQ_TEST=1` (skip listen), `DQ_CASINO_TEST=1` (lets integration tests force reels, counters, trap index (`forceTrap`, `-1` for none), raid loot (`forceLoot`, four hole values) and gamble outcome (`forceRiskWin`); never set in production).
+- Env: `PORT` (3000), `HOST` (127.0.0.1), `DQ_DATA_DIR`, `DQ_SECURE_COOKIE=1`, `DQ_TRUST_PROXY=1` (honor Caddy's `X-Forwarded-For`; only when the API is loopback-only), `DQ_API_RATE_PER_MIN` (240), `DQ_ANON_RATE_PER_MIN` (60), `DQ_QUIET_START` (1290) / `DQ_QUIET_END` (420) for the Quest Notes quiet window in America/New_York minutes (equal values disable it; tests set both to `0`), `DQ_EVIDENCE_QUOTA_BYTES` (100 MB per learner; PDFs with JavaScript, launch, embedded-file, rich-media, additional actions or action URIs are refused, including inside compressed object streams; damaged or too-complex PDFs are refused), `DQ_TEST=1` (skip listen), `DQ_CASINO_TEST=1` (lets integration tests force reels, counters, trap index (`forceTrap`, `-1` for none), raid loot (`forceLoot`, four hole values) and gamble outcome (`forceRiskWin`); never set in production).
 - Study answers run on Cloudflare Workers AI with `@cf/deepseek-ai/deepseek-v4.1-flash-1017` (`STUDY_MODEL` in `/opt/dq/secrets/deployment.env`). Llama models are not permitted for this project; the Gemini key on this host is out of prepayment credits.
 - Runtime data lives in `data/quest.sqlite` and `data/evidence/` (created at runtime); both are gitignored.
 - The landing page loads `public/landing.js`; any new top-level browser script needs a static-allowlist entry in `server.mjs`.

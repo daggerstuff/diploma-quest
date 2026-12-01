@@ -5,6 +5,9 @@ import WidgetKit
 @MainActor
 final class QuestAPI: ObservableObject {
     @Published private(set) var state = AppState()
+    // The inbox is mirrored here as well as inside `state`, so a read/dismiss reply can
+    // repaint the panel without replacing the whole bootstrap payload.
+    @Published private(set) var inbox: QuestInbox?
     @Published private(set) var busy = false
     @Published var lastError: String?
     @Published var serverURL: String {
@@ -66,10 +69,46 @@ final class QuestAPI: ObservableObject {
     }
 
     func refresh() async {
-        do { state = try await request("bootstrap") }
+        do {
+            state = try await request("bootstrap")
+            inbox = state.notifications
+        }
         catch { lastError = error.localizedDescription }
         await refreshCountdown()
     }
+
+    // Bootstrap already carries the inbox, so this only re-reads it when the app returns
+    // to the foreground or the panel is opened. Nothing polls in the background.
+    func syncNotifications() async {
+        guard state.authenticated == true else { inbox = nil; return }
+        if let seed = state.notifications { inbox = seed }
+        if let fresh: QuestInbox = try? await request("notifications") {
+            inbox = fresh
+            state.notifications = fresh
+        }
+    }
+
+    @discardableResult
+    func readNotifications(_ ids: [String] = []) async throws -> QuestInbox {
+        let payload: QuestInbox = try await request("notifications/read", method: "POST", payload: ["ids": ids])
+        inbox = payload; state.notifications = payload
+        return payload
+    }
+
+    @discardableResult
+    func dismissNotification(_ id: String) async throws -> QuestInbox {
+        let payload: QuestInbox = try await request("notifications/dismiss", method: "POST", payload: ["id": id])
+        inbox = payload; state.notifications = payload
+        return payload
+    }
+
+    @discardableResult
+    func clearNotifications() async throws -> QuestInbox {
+        let payload: QuestInbox = try await request("notifications/clear", method: "POST", payload: [:])
+        inbox = payload; state.notifications = payload
+        return payload
+    }
+
 
     // The countdown is public and server-owned; the lock screen Live Activity and the widget
     // extension mirror it, so the app keeps both in step whenever it hears from the server - and

@@ -60,10 +60,57 @@ const COPY={
     body:String(v.body||'').slice(0,240)})
 };
 
+// Quiet hours are a New York wall-clock window, never the device's: a phone in another
+// timezone must not decide when the account is allowed to be told something. Both ends
+// are minutes after local midnight, and equal values mean the account has no window.
+function nyClock(d){
+  const parts=new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(d);
+  const p=parts.reduce((a,x)=>(a[x.type]=x.value,a),{});
+  return {y:Number(p.year),m:Number(p.month),d:Number(p.day),hh:Number(p.hour),mm:Number(p.minute),minutes:Number(p.hour)*60+Number(p.minute)};
+}
+const nyOffsetMs=instant=>{const c=nyClock(instant);return Date.UTC(c.y,c.m-1,c.d,c.hh,c.mm)-instant.getTime()};
+// The instant of a New York wall time, resolved twice so a window that crosses a DST
+// change still lands on the local hour it names.
+function nyWallInstant(y,m,d,hh,mm){
+  const wall=Date.UTC(y,m-1,d,hh,mm);
+  let instant=wall-nyOffsetMs(new Date(wall));
+  instant=wall-nyOffsetMs(new Date(instant));
+  return new Date(instant).toISOString();
+}
+/** The instant a note must wait for, or null when the clock is outside the window. */
+export function quietDeliverAfter(at=new Date(),start=1290,end=420){
+  if(start===end)return null;
+  const c=nyClock(at);
+  const hh=Math.floor(end/60),mm=end%60;
+  if(start<end)return c.minutes>=start&&c.minutes<end?nyWallInstant(c.y,c.m,c.d,hh,mm):null;
+  // The ordinary window crosses midnight: the evening half waits for tomorrow's end,
+  // the small hours wait for the end that is still ahead of them today.
+  if(c.minutes>=start){
+    const tomorrow=new Date(Date.UTC(c.y,c.m-1,c.d)+86400000);
+    return nyWallInstant(tomorrow.getUTCFullYear(),tomorrow.getUTCMonth()+1,tomorrow.getUTCDate(),hh,mm);
+  }
+  return c.minutes<end?nyWallInstant(c.y,c.m,c.d,hh,mm):null;
+}
+
+// A coalesced burst still reads like one sentence. The count replaces the singular
+// body so a panel never shows ten rows that all say the same thing.
+const BURST={
+  'evidence-rejected':n=>`${n} records need another look. Check the files, then resubmit. Ellie is keeping your place.`,
+  'evidence-accepted':n=>`${n} courses are in your official ledger.`,
+  'schedule-verified':n=>`The Game Master confirmed your ${plural(n,'course')} schedule.`,
+  'schedule-flagged':n=>`There are notes on your ${plural(n,'course')} schedule. Open Records & Evidence to read them.`,
+  'reward-redeemed':n=>`${plural(n,'reward')} picked from the vault. Mark them delivered when they are in her hands.`,
+  'reward-fulfilled':n=>`${plural(n,'reward')} delivered. Enjoy them. You earned these.`,
+  'milestone-reached':n=>`${plural(n,'milestone')} reached. Your Game Master added to the vault.`,
+  'birthday-claimed':n=>`${plural(n,'birthday present')} opened. The wish is hers to write.`
+};
+
 export function notificationCopy(kind,vars={}){
   const build=COPY[kind];
   if(!build)return null;
   const copy=build(vars);
+  const count=Number(vars.count)||1;
+  if(count>1&&BURST[kind])copy.body=BURST[kind](count);
   return {...copy,tone:TONES.has(copy.tone)?copy.tone:'info',action:copy.action||null};
 }
 

@@ -19,7 +19,7 @@ struct RootView: View {
                     OnboardingView()
                 } else {
                     TabView(selection: $selected) {
-                        DashboardView().tabItem { Label("Home", systemImage: "house.fill") }.tag(0)
+                        DashboardView(selectedTab: $selected).tabItem { Label("Home", systemImage: "house.fill") }.tag(0)
                         WorldsView().tabItem { Label("Worlds", systemImage: "map.fill") }.tag(1)
                         QuestsView().tabItem { Label("Quests", systemImage: "bolt.fill") }.tag(2)
                         ArcadeView().tabItem { Label("Arcade", systemImage: "sparkles") }.tag(3)
@@ -47,6 +47,7 @@ struct RootView: View {
                 Task {
                     await api.refreshBirthday()
                     await api.refreshCountdown()
+                    await api.syncNotifications()
                 }
             }
         }
@@ -58,6 +59,7 @@ struct RootView: View {
 
 struct DashboardView: View {
     @EnvironmentObject private var api: QuestAPI
+    @Binding var selectedTab: Int
     @State private var update: AppRelease?
     @State private var updateDismissed = false
     @State private var showBirthday = false
@@ -136,8 +138,26 @@ struct DashboardView: View {
                     NavigationLink("Connection & account settings", destination: SettingsView()).font(.footnote)
                 }.padding(18)
             }.questCanvas().navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        QuestNotesBell { action in openNote(action) }
+                    }
+                }
                 .task { await checkForUpdate() }
                 .fullScreenCover(isPresented: $showBirthday) { BirthdayView() }
+        }
+    }
+
+    // A note's `action` is a screen name the server owns, so every client routes it the
+    // same way instead of inventing its own mapping.
+    private func openNote(_ action: String?) {
+        switch action {
+        case "quests": selectedTab = 2
+        case "map": selectedTab = 1
+        case "shop", "claims": selectedTab = 4
+        case "import", "master": selectedTab = 5
+        case "dashboard", "profile": selectedTab = 0
+        default: break
         }
     }
 

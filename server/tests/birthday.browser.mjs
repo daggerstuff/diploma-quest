@@ -56,7 +56,7 @@ try {
     await dialog.getByRole('button',{name:'Continue my adventure'}).click(); await dialog.waitFor({state:'detached'});
     const hints=(await request('birthday','player')).hints;
     await page.getByText(hints[0],{exact:true}).waitFor();
-    await page.getByRole('button',{name:'Ask Ellie for a study tip'}).click();
+    await page.getByRole('button',{name:'A tip from Ellie'}).click();
     await page.getByText(hints[1],{exact:true}).waitFor();
     const portrait=page.locator('.dq-avatar');
     for(let tap=0;tap<7;tap++)await portrait.click();
@@ -88,7 +88,7 @@ try {
     await page.locator('[data-nav=quests]').first().click();
     await page.getByRole('heading',{name:'Quest Board'}).waitFor();
     assert.ok(await page.getByText(hints[0],{exact:true}).isVisible(),'Clues remain visible in the Quest Board header after reload');
-    await page.getByRole('button',{name:'Ask Ellie for a study tip'}).click();
+    await page.getByRole('button',{name:'A tip from Ellie'}).click();
     await page.getByText(hints[1],{exact:true}).waitFor();
     await page.route('**/api/birthday',route=>route.fulfill({status:503,contentType:'application/json',body:'{"error":"Temporary outage"}'}));
     await resync(page);

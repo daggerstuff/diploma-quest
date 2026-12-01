@@ -167,7 +167,7 @@ backgrounded (no push in this ticket); `check_android_sources.py` and unit tests
 ## DQ-6 · iOS native panel
 **Priority:** High
 **Estimate:** 5
-**State:** Open
+**State:** Done
 
 Same contract, SwiftUI implementation.
 
@@ -182,7 +182,7 @@ Same contract, SwiftUI implementation.
 ## DQ-7 · Quiet-hours, coalescing and per-kind opt-out
 **Priority:** Medium
 **Estimate:** 5
-**State:** Open
+**State:** Done
 
 The system is quiet by design, but nothing yet prevents a burst (three evidence rows
 rejected at once, a master doing a review sweep).
@@ -200,7 +200,7 @@ produced at 23:00 is delivered on the next morning sync.
 ## DQ-8 · System notifications (APNs / FCM / Web Push) spike
 **Priority:** Low
 **Estimate:** 8
-**State:** Open
+**State:** Done
 
 Out-of-app notifications are the only thing this design deliberately does not do yet. They
 need infrastructure that does not exist in this repo, so this is a spike plus a decision.
@@ -218,7 +218,7 @@ need infrastructure that does not exist in this repo, so this is a spike plus a 
 ## DQ-9 · Accessibility and motion audit
 **Priority:** Medium
 **Estimate:** 3
-**State:** Open
+**State:** Done
 
 - Verify `role="status"` / `aria-live="polite"` behaviour with VoiceOver and TalkBack.
 - Badge label reads "Quest notes, 2 unread" and the bell exposes `aria-expanded`.
@@ -233,7 +233,7 @@ the VoiceOver/TalkBack notes attached to this ticket.
 ## DQ-10 · Docs, telemetry and release notes
 **Priority:** Low
 **Estimate:** 2
-**State:** Open
+**State:** Done
 
 - Record each client's acceptance evidence here, with the run ID that shows it.
 - Counters only, no payloads: notes produced per kind, notes read, notes cleared. Log to

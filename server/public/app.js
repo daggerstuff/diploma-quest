@@ -147,7 +147,7 @@ function ellieGuide(message, {title='Ellie',variant='',mood='welcome',showHint=f
       <div class="dq-ellie-effects" aria-hidden="true"><span class="dq-ellie-star">✦</span><span class="dq-ellie-star">✧</span><span class="dq-ellie-star">✦</span></div>
     </div>
     <div class="dq-ellie-dialogue"><span class="dq-ellie-name">${esc(title)} ♡</span><p>${esc(message)}</p><span class="dq-dialogue-flourish" aria-hidden="true">✧</span>
-    ${showHint?'<button type="button" class="dq-ellie-hint" data-ellie-tip aria-label="Ask Ellie for a study tip">A tip from Ellie ✦</button>':''}
+    ${showHint?'<button type="button" class="dq-ellie-hint" data-ellie-tip>A tip from Ellie ✦</button>':''}
     </div>
   </div>`;
 }
@@ -159,7 +159,7 @@ function commandCenterScene(p) {
     <div class="dq-command-scenery" aria-hidden="true"><div class="dq-scenery-depth dq-depth-far"></div><div class="dq-scenery-depth dq-depth-near"></div><div class="dq-lantern-glow"></div><div class="dq-scene-dust dq-scene-dust-a"></div><div class="dq-scene-dust dq-scene-dust-b"></div></div>
     <div class="dq-command-heading"><span>DIPLOMA QUEST</span><h1 id="dq-command-title">Command Center</h1></div>
     ${ellieGuide(hints.length?hints[ellieHintIndex%hints.length]:`Welcome back, ${p.name}! Every chapter begins with one lesson. Ready for your next adventure?`,{variant:'dq-command-ellie',mood:'welcome',showHint:true})}
-    <button type="button" class="dq-command-primary" data-nav="quests" aria-label="Start Study Session">
+    <button type="button" class="dq-command-primary" data-nav="quests">
        <span class="dq-command-primary-icon" aria-hidden="true">${icon('scroll')}</span><span>Start Study Session<small>Continue your adventure</small></span><span class="dq-command-arrow" aria-hidden="true">→</span>
     </button>
   </section>`;
@@ -731,7 +731,7 @@ app.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)
 }
 if(b.dataset.ellieEncourage!==undefined){
   const guide=b.closest('.dq-ellie-guide');
-  if(guide){guide.dataset.ellieState='encourage';const message=guide.querySelector('.dq-ellie-dialogue p');if(message)message.textContent='You can do this! One lesson at a time. I’ll celebrate every real step with you.';b.textContent='Back to the adventure ✦';b.setAttribute('aria-label','Ellie encouraged you');b.disabled=true;}
+  if(guide){guide.dataset.ellieState='encourage';const message=guide.querySelector('.dq-ellie-dialogue p');if(message)message.textContent='You can do this! One lesson at a time. I’ll celebrate every real step with you.';b.textContent='Back to the adventure ✦';b.removeAttribute('aria-label');b.disabled=true;}
   return;
 }
 if(b.dataset.ellieTip!==undefined){

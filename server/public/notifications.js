@@ -11,6 +11,9 @@ const BANNER_MS=6500;
 const POLL_MS=30000;
 
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+// With reduced motion a banner that slides in and vanishes is the exact thing the
+// preference asks us not to do, so it waits for the reader instead of a timer.
+const reducedMotion=()=>window.matchMedia?.('(prefers-reduced-motion: reduce)').matches===true;
 
 const MARKS={'week-funded':'coin','evidence-accepted':'scroll','evidence-rejected':'scroll','schedule-verified':'shield','schedule-flagged':'scroll','reward-redeemed':'shop','reward-fulfilled':'trophy','milestone-reached':'trophy','birthday-claimed':'heart','birthday-wish':'heart'};
 
@@ -138,10 +141,10 @@ export function createNotificationCenter({api,onNavigate}={}){
       <button type="button" class="dq-note-close" data-note-dismiss="${esc(item.id)}" aria-label="Dismiss ${esc(item.title)}">✕</button>`;
     stack.append(node);
     while(stack.children.length>MAX_BANNERS)stack.firstElementChild.remove();
-    let timer=setTimeout(dismiss,item.read?4200:BANNER_MS);
+    let timer=reducedMotion()?null:setTimeout(dismiss,item.read?4200:BANNER_MS);
     function dismiss(){clearTimeout(timer);node.classList.add('is-leaving');setTimeout(()=>node.remove(),180)}
     node.addEventListener('pointerenter',()=>clearTimeout(timer));
-    node.addEventListener('pointerleave',()=>{clearTimeout(timer);timer=setTimeout(dismiss,2600)});
+    node.addEventListener('pointerleave',()=>{if(reducedMotion())return;clearTimeout(timer);timer=setTimeout(dismiss,2600)});
     node.addEventListener('focusin',()=>clearTimeout(timer));
   }
 
@@ -264,8 +267,13 @@ export function createNotificationCenter({api,onNavigate}={}){
   function closePanel(){
     const panel=root.querySelector('[data-note-panel]');
     if(!panel)return;
+    // Closing with the keyboard must not strand focus inside a panel that is about to be
+    // hidden, so the check happens while the panel is still the active element's ancestor.
+    const hadFocus=panel.contains(document.activeElement);
     panelOpen=false;panel.hidden=true;
-    document.querySelector('[data-notifications-toggle]')?.setAttribute('aria-expanded','false');
+    const bell=document.querySelector('[data-notifications-toggle]');
+    bell?.setAttribute('aria-expanded','false');
+    if(hadFocus)bell?.focus();
   }
   function togglePanel(){panelOpen?closePanel():openPanel()}
 
