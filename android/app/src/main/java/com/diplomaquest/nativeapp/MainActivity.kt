@@ -148,7 +148,10 @@ class MainActivity : ComponentActivity() {
     var showServerSettings by remember { mutableStateOf(false) }
     // Server settings is a layer over the main app: system back closes it instead of leaving the program.
     BackHandler(enabled = showServerSettings) { showServerSettings = false }
-    BackHandler(enabled = courseworkOpen) { vm.closeDraft(); courseworkOpen = false }
+    BackHandler(enabled = courseworkOpen) {
+        vm.closeDraft()
+        courseworkOpen = false
+    }
     var eggOpen by remember { mutableStateOf(false) }
     var tourStep by remember { mutableIntStateOf(0) }
     var tourClosedLocally by remember { mutableStateOf(false) }

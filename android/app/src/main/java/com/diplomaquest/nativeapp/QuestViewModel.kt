@@ -1082,8 +1082,7 @@ class QuestViewModel(
                 .onSuccess {
                     drafts = it.optJSONArray("drafts") ?: JSONArray()
                     draftsLoaded = true
-                }
-                .onFailure { setNotice(it.message ?: "Could not load drafts") }
+                }.onFailure { setNotice(it.message ?: "Could not load drafts") }
         }
     }
 
@@ -1102,8 +1101,7 @@ class QuestViewModel(
                         )
                     draftConflict = null
                     draftStatus = "Revision ${d.optInt("revision", 1)}"
-                }
-                .onFailure { setNotice(it.message ?: "Could not open the draft") }
+                }.onFailure { setNotice(it.message ?: "Could not open the draft") }
         }
     }
 
@@ -1136,8 +1134,7 @@ class QuestViewModel(
                         )
                     draftStatus = "New draft"
                     loadDrafts()
-                }
-                .onFailure { setNotice(it.message ?: "Could not start the draft") }
+                }.onFailure { setNotice(it.message ?: "Could not start the draft") }
         }
     }
 
@@ -1171,8 +1168,7 @@ class QuestViewModel(
                         draftStatus = "Saved · revision $revision"
                         draftConflict = null
                         loadDrafts()
-                    }
-                    .onFailure { failure ->
+                    }.onFailure { failure ->
                         draftStatus = "Not saved"
                         // A 409 means another device moved on. Re-read it so the player sees the
                         // revision they are being asked to accept, instead of a bare error.
@@ -1184,8 +1180,7 @@ class QuestViewModel(
                                 } else {
                                     setNotice(failure.message ?: "Could not save the draft")
                                 }
-                            }
-                            .onFailure { setNotice(failure.message ?: "Could not save the draft") }
+                            }.onFailure { setNotice(failure.message ?: "Could not save the draft") }
                     }
             }
     }
@@ -1215,8 +1210,7 @@ class QuestViewModel(
                     draftConflict = null
                     draftStatus = ""
                     loadDrafts()
-                }
-                .onFailure { setNotice(it.message ?: "Could not discard the draft") }
+                }.onFailure { setNotice(it.message ?: "Could not discard the draft") }
         }
     }
 

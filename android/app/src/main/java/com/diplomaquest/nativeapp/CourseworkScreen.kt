@@ -60,7 +60,10 @@ internal fun CourseworkScreen(
     val edit = vm.draftEdit
     Column(Modifier.fillMaxSize().padding(16.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = { vm.closeDraft(); onBack() }) { Text("← Quests", color = QuestColors.Gold) }
+            TextButton(onClick = {
+                vm.closeDraft()
+                onBack()
+            }) { Text("← Quests", color = QuestColors.Gold) }
             Spacer(Modifier.weight(1f))
             if (edit != null) Text("REVISION ${edit.revision}", fontFamily = PixelFontFamily, fontSize = 8.sp, color = QuestColors.Muted)
         }
@@ -84,7 +87,10 @@ private fun DraftList(vm: QuestViewModel) {
                     OutlinedTextField(newRef, { newRef = it }, label = { Text("Assignment reference") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     OutlinedTextField(newTitle, { newTitle = it }, label = { Text("Title") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(onClick = { vm.startDraft(newRef, newTitle); creating = false }) { Text("Start draft") }
+                        Button(onClick = {
+                            vm.startDraft(newRef, newTitle)
+                            creating = false
+                        }) { Text("Start draft") }
                         TextButton(onClick = { creating = false }) { Text("Cancel") }
                     }
                 } else {

@@ -171,12 +171,19 @@ struct QuestInbox: Codable, Equatable {
 struct DraftSummary: Codable, Identifiable, Equatable {
     let id: String
     let source: String?
-    let assignment_ref: String
-    let assignment_version: String?
+    let assignmentRef: String
+    let assignmentVersion: String?
     let title: String
     let revision: Int
     let updated: String
     let excerpt: String
+
+    // The API speaks snake_case; Swift names stay camelCase.
+    private enum CodingKeys: String, CodingKey {
+        case id, source, title, revision, updated, excerpt
+        case assignmentRef = "assignment_ref"
+        case assignmentVersion = "assignment_version"
+    }
 }
 
 struct DraftCheckpoint: Codable, Equatable {
@@ -194,10 +201,16 @@ struct DraftList: Codable, Equatable {
 
 struct DraftDetail: Codable, Equatable {
     let id: String
-    let assignment_ref: String
+    let assignmentRef: String
     let title: String
     let revision: Int
     let body: String
+
+    // The API speaks snake_case; Swift names stay camelCase.
+    private enum CodingKeys: String, CodingKey {
+        case id, title, revision, body
+        case assignmentRef = "assignment_ref"
+    }
 }
 
 // A save answers with the summary, not the full body: the editor already holds the text it

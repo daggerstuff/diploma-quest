@@ -34,9 +34,9 @@ struct CourseworkView: View {
                     DraftEditorView(draftId: draft.id, onChanged: { Task { await load() } })
                 } label: {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(draft.title.isEmpty ? draft.assignment_ref : draft.title)
+                        Text(draft.title.isEmpty ? draft.assignmentRef : draft.title)
                             .font(.headline)
-                        Text("\(draft.assignment_ref) · r\(draft.revision)")
+                        Text("\(draft.assignmentRef) · r\(draft.revision)")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                         Text(draft.excerpt.isEmpty ? "Empty draft" : draft.excerpt)
@@ -158,7 +158,7 @@ struct DraftEditorView: View {
     private func open() async {
         do {
             let draft = try await api.draft(draftId)
-            assignmentRef = draft.assignment_ref
+            assignmentRef = draft.assignmentRef
             title = draft.title
             text = draft.body
             revision = draft.revision
