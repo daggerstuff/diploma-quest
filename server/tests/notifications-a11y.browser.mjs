@@ -74,6 +74,13 @@ try{
   }
 
   async function axe(page,label){
+    // The banner and panel fade in over ~0.2s and axe samples computed colors, so a run that
+    // lands mid-fade measures a contrast ratio the settled UI never has. Wait for the pixel-pop
+    // to finish before measuring; reduced-motion pages have no animations and pass straight through.
+    await page.waitForFunction(()=>
+      [...document.querySelectorAll('.dq-note,.dq-note-panel')]
+        .every(el=>el.getAnimations().every(a=>a.playState!=='running')),
+      null,{timeout:5000});
     const run=await page.evaluate(async()=>await axe.run(document,{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21a','wcag21aa']}}));
     const serious=run.violations.filter(v=>v.impact==='serious'||v.impact==='critical');
     const summary=run.violations.map(v=>`${v.id}(${v.impact}): ${v.nodes.map(n=>n.target.join(' ')).join(' | ')}`).join(' ; ')||'none';
