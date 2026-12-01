@@ -184,10 +184,22 @@ async function harness(t){
   return {req};
 }
 
+test('stale proposed links are reconciled away when a record stops matching',()=>{
+  const db=fixtureDb();
+  syncRecords(db,{playerId:'p1',source:'fixture',observations:[course('c1')],curriculum,now:'2026-12-01T00:00:00.000Z'});
+  assert.equal(db.prepare("SELECT COUNT(*) c FROM ext_links WHERE status='proposed'").get().c,1);
+  // The same external id now reports an unmapped code: the proposal must go.
+  syncRecords(db,{playerId:'p1',source:'fixture',observations:[{kind:'course',extId:'c1',payload:{code:'RETIRED-999'}}],curriculum,now:'2026-12-02T00:00:00.000Z'});
+  assert.equal(db.prepare("SELECT COUNT(*) c FROM ext_links WHERE status='proposed'").get().c,0,'stale proposal removed');
+  db.close();
+});
+
 test('bridge sync is master-only and reads are player-facing',async t=>{
   const {req}=await harness(t);
   const denied=await req('POST','bridge/sync',{observations:[course('c1')]},'player');
   assert.equal(denied.status,403);
+  const gated=await req('POST','bridge/sync',{source:'usci',observations:[course('c1')]},'master');
+  assert.equal(gated.status,409,'usci source stays disabled until consent lands');
   const synced=await req('POST','bridge/sync',{source:'fixture',observations:[course('c1'),grade('g1','c1'),{kind:'course',extId:'c9',payload:{code:'UNMAPPED-999',title:'Unknown school course'}}]},'master');
   assert.equal(synced.status,200);
   assert.equal(synced.body.added,3);

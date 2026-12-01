@@ -14,6 +14,7 @@ CREATE TABLE IF NOT EXISTS coursework_drafts(
   body TEXT NOT NULL DEFAULT '',
   attachments TEXT NOT NULL DEFAULT '[]',
   revision INTEGER NOT NULL DEFAULT 1,
+  status TEXT NOT NULL DEFAULT 'draft' CHECK(status IN ('draft','discarded')),
   created TEXT NOT NULL,
   updated TEXT NOT NULL,
   UNIQUE(player_id,source,assignment_ref));

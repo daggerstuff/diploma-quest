@@ -121,4 +121,10 @@ test('checkpoints upsert per scope and drafts export without implying submission
   // A delayed autosave carrying the old revision cannot resurrect the draft.
   const zombie=await req('POST','drafts',{assignment_ref:'a1',body:'zombie write',revision:1},'player');
   assert.equal(zombie.status,409);
+  // A fresh create resurrects the tombstone and keeps the revision lineage.
+  const reborn=await req('POST','drafts',{assignment_ref:'a1',body:'brand new draft'},'player');
+  assert.equal(reborn.status,200);
+  assert.equal(reborn.body.draft.revision,2,'resurrection bumps past the tombstone revision');
+  const staleAgain=await req('POST','drafts',{assignment_ref:'a1',body:'old device write',revision:1},'player');
+  assert.equal(staleAgain.status,409,'the pre-discard revision no longer matches after edits');
 });

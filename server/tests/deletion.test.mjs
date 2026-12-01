@@ -130,7 +130,7 @@ test('the documented deletion sequence removes every learner row',async t=>{
   ins('INSERT INTO notification_clears VALUES(?,?)',uid,now);
   ins('INSERT INTO ext_records VALUES(?,?,?,?,?,?,?,?,?,?,?)','xr1',pid,'usci','course','c1',null,'{}',1,'active',now,now);
   ins('INSERT INTO ext_links VALUES(?,?,?,?,?,?,?,?,?,?,?)','xl1',pid,'usci','course','c1','course','HS002','exact_code','proposed',now,null);
-  ins('INSERT INTO coursework_drafts VALUES(?,?,?,?,?,?,?,?,?,?,?)','draft1',pid,'usci','asgn:1',null,'Title','body text','[]',1,now,now);
+  ins('INSERT INTO coursework_drafts VALUES(?,?,?,?,?,?,?,?,?,?,?,?)','draft1',pid,'usci','asgn:1',null,'Title','body text','[]',1,'draft',now,now);
   ins('INSERT INTO coursework_checkpoints VALUES(?,?,?,?,?,?)',pid,'usci','lesson','les:1','pos',now);
 
   // sanity: every seeded table actually holds a row before the run

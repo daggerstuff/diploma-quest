@@ -171,6 +171,10 @@ export function syncRecords(db,{playerId,source,observations,curriculum,now}){
     const link=db.prepare(`INSERT OR IGNORE INTO ext_links(id,player_id,source,ext_kind,ext_id,local_kind,local_id,match_method,status,created)
       VALUES(?,?,?,?,?,?,?,?,'proposed',?)`);
     const matches=[];
+    // Reconcile proposals each sync: a record that stopped matching (or was
+    // retired) must not leave a stale proposal behind. Confirmed links are
+    // manual decisions and are never touched here.
+    db.prepare(`DELETE FROM ext_links WHERE player_id=? AND source=? AND status='proposed' AND ext_kind IN ('course','module')`).run(playerId,source);
     const courseLocal=new Map();
     for(const row of db.prepare(`SELECT ext_id,local_id FROM ext_links WHERE player_id=? AND source=? AND ext_kind='course' AND status IN ('proposed','confirmed')`).all(playerId,source))
       courseLocal.set(row.ext_id,row.local_id);

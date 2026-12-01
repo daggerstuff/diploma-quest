@@ -1660,7 +1660,11 @@ if(req.method==='GET'&&pathname==='/api/import/schedule'){
 if(req.method==='POST'&&pathname==='/api/bridge/sync'){
   requireMaster(u);
   const p=requirePlayer(u),b=await body(req,4*1024*1024);
-  const result=syncRecords(db,{playerId:p.id,source:typeof b.source==='string'?b.source:'usci',observations:b.observations,curriculum,now:now()});
+  const source=typeof b.source==='string'?b.source:'usci';
+  // Real USCI intake stays disabled until per-category learner consent exists
+  // (docs/STUDENT_RECORDS.md, DIP-49). Fixtures and manual records are fine.
+  if(source==='usci'&&process.env.DQ_USCI_BRIDGE!=='1')throw err(409,'USCI sync is disabled until learner consent lands (DIP-49)');
+  const result=syncRecords(db,{playerId:p.id,source,observations:b.observations,curriculum,now:now()});
   return json(res,200,{ok:true,...result});
 }
 if(req.method==='GET'&&pathname==='/api/bridge'){
@@ -1683,10 +1687,13 @@ const draftAttachments=v=>{
   }
   return JSON.stringify(v.map(a=>({name:a.name,...(a.sha256?{sha256:a.sha256}:{}),...(typeof a.bytes==='number'?{bytes:a.bytes}:{})})));
 };
+const DRAFT_MAX=200;
+const DRAFT_BODY_BUDGET=5*1024*1024;
+const CHECKPOINT_MAX=500;
 if(req.method==='GET'&&pathname==='/api/drafts'){
   if(u.role!=='player')throw err(403,'Player only');
   const p=requirePlayer(u);
-  const drafts=all('SELECT * FROM coursework_drafts WHERE player_id=? ORDER BY updated DESC LIMIT 200',p.id).map(draftSummary);
+  const drafts=all("SELECT * FROM coursework_drafts WHERE player_id=? AND status='draft' ORDER BY updated DESC LIMIT 200",p.id).map(draftSummary);
   const checkpoints=all('SELECT source,scope,ref,position,updated FROM coursework_checkpoints WHERE player_id=? ORDER BY updated DESC LIMIT 200',p.id);
   return json(res,200,{drafts,checkpoints});
 }
@@ -1694,7 +1701,7 @@ const draftItem=/^\/api\/drafts\/([\w-]+)$/.exec(pathname);
 if(req.method==='GET'&&draftItem){
   if(u.role!=='player')throw err(403,'Player only');
   const p=requirePlayer(u);
-  const d=one('SELECT * FROM coursework_drafts WHERE id=? AND player_id=?',draftItem[1],p.id);
+  const d=one("SELECT * FROM coursework_drafts WHERE id=? AND player_id=? AND status='draft'",draftItem[1],p.id);
   if(!d)throw err(404,'Draft not found');
   return json(res,200,{...draftSummary(d),body:d.body,attachments:JSON.parse(d.attachments)});
 }
@@ -1708,42 +1715,53 @@ if(req.method==='POST'&&pathname==='/api/drafts'){
   const attachments=draftAttachments(b.attachments);
   // An omitted assignment_version keeps the stored one; explicit null clears it.
   const version=b.assignment_version===undefined?undefined:b.assignment_version==null?null:String(b.assignment_version).slice(0,200);
-  return tx(()=>{
+  const result=tx(()=>{
     const existing=one('SELECT * FROM coursework_drafts WHERE player_id=? AND source=? AND assignment_ref=?',p.id,source,b.assignment_ref.trim());
     // A save that carries draft identity or a revision is an update, not a
     // create: if the draft was discarded or never existed, recreating it would
     // reset the revision and let a stale device overwrite newer work.
-    if(!existing&&(b.revision!=null||b.draft_id!=null))return json(res,409,{error:'Draft was discarded or does not exist',revision:null});
+    if(!existing&&(b.revision!=null||b.draft_id!=null))return {status:409,payload:{error:'Draft was discarded or does not exist',revision:null}};
     const effectiveVersion=version===undefined?(existing?.assignment_version??null):version;
+    if(existing&&existing.status==='discarded'){
+      // A fresh create (no revision/id) resurrects the tombstone: content is
+      // replaced but the revision lineage continues, so stale saves still fail.
+      if(b.revision!=null||b.draft_id!=null)return {status:409,payload:{error:'Draft was discarded',revision:null}};
+      run("UPDATE coursework_drafts SET status='draft',title=?,body=?,attachments=?,assignment_version=?,revision=revision+1,updated=? WHERE id=?",title,b.body,attachments,effectiveVersion,now(),existing.id);
+      return {status:200,payload:{ok:true,draft:draftSummary(one('SELECT * FROM coursework_drafts WHERE id=?',existing.id))}};
+    }
     if(existing){
-      if(b.draft_id!=null&&b.draft_id!==existing.id)return json(res,409,{error:'Draft changed on another device',revision:existing.revision,draft:draftSummary(existing)});
+      if(b.draft_id!=null&&b.draft_id!==existing.id)return {status:409,payload:{error:'Draft changed on another device',revision:existing.revision,draft:draftSummary(existing)}};
       const unchanged=existing.title===title&&existing.body===b.body&&existing.attachments===attachments&&existing.assignment_version===effectiveVersion;
-      if(unchanged)return json(res,200,{ok:true,draft:draftSummary(existing),unchanged:true});
-      if(b.revision!==existing.revision)return json(res,409,{error:'Draft changed on another device',revision:existing.revision,draft:draftSummary(existing)});
+      if(unchanged)return {status:200,payload:{ok:true,draft:draftSummary(existing),unchanged:true}};
+      if(b.revision!==existing.revision)return {status:409,payload:{error:'Draft changed on another device',revision:existing.revision,draft:draftSummary(existing)}};
       run("UPDATE coursework_drafts SET title=?,body=?,attachments=?,assignment_version=?,revision=revision+1,updated=? WHERE id=?",title,b.body,attachments,effectiveVersion,now(),existing.id);
       const updated=one('SELECT * FROM coursework_drafts WHERE id=?',existing.id);
-      return json(res,200,{ok:true,draft:draftSummary(updated)});
+      return {status:200,payload:{ok:true,draft:draftSummary(updated)}};
     }
+    const count=one("SELECT COUNT(*) c, COALESCE(SUM(LENGTH(body)),0) b FROM coursework_drafts WHERE player_id=?",p.id);
+    if(count.c>=DRAFT_MAX||(count.b??0)+b.body.length>DRAFT_BODY_BUDGET)return {status:409,payload:{error:'Draft storage limit reached'}};
     const id=uid();
-    run("INSERT INTO coursework_drafts(id,player_id,source,assignment_ref,assignment_version,title,body,attachments,revision,created,updated) VALUES(?,?,?,?,?,?,?,?,1,?,?)",id,p.id,source,b.assignment_ref.trim(),effectiveVersion,title,b.body,attachments,now(),now());
-    return json(res,201,{ok:true,draft:draftSummary(one('SELECT * FROM coursework_drafts WHERE id=?',id))});
+    run("INSERT INTO coursework_drafts(id,player_id,source,assignment_ref,assignment_version,title,body,attachments,revision,status,created,updated) VALUES(?,?,?,?,?,?,?,?,1,'draft',?,?)",id,p.id,source,b.assignment_ref.trim(),effectiveVersion,title,b.body,attachments,now(),now());
+    return {status:201,payload:{ok:true,draft:draftSummary(one('SELECT * FROM coursework_drafts WHERE id=?',id))}};
   });
+  return json(res,result.status,result.payload);
 }
 if(req.method==='DELETE'&&draftItem){
   if(u.role!=='player')throw err(403,'Player only');
   const p=requirePlayer(u);
-  const d=one('SELECT id FROM coursework_drafts WHERE id=? AND player_id=?',draftItem[1],p.id);
+  const d=one("SELECT id FROM coursework_drafts WHERE id=? AND player_id=? AND status='draft'",draftItem[1],p.id);
   if(!d)throw err(404,'Draft not found');
-  // Explicit discard deletes the row outright: discarded work-in-progress has no
-  // reason to persist, and account deletion covers whatever remains.
-  run('DELETE FROM coursework_drafts WHERE id=? AND player_id=?',d.id,p.id);
+  // Explicit discard purges the content but keeps a tombstone: the row leaves
+  // every read path, the revision lineage survives recreation, and account
+  // deletion removes it with the rest of the learner data.
+  run("UPDATE coursework_drafts SET status='discarded',title='',body='',attachments='[]',updated=? WHERE id=? AND player_id=?",now(),d.id,p.id);
   return json(res,200,{ok:true});
 }
 if(req.method==='GET'&&/^\/api\/drafts\/[\w-]+\/export$/.test(pathname)){
   if(u.role!=='player')throw err(403,'Player only');
   const p=requirePlayer(u);
   const id=/^\/api\/drafts\/([\w-]+)\/export$/.exec(pathname)[1];
-  const d=one('SELECT * FROM coursework_drafts WHERE id=? AND player_id=?',id,p.id);
+  const d=one("SELECT * FROM coursework_drafts WHERE id=? AND player_id=? AND status='draft'",id,p.id);
   if(!d)throw err(404,'Draft not found');
   return json(res,200,{format:'diploma-quest-draft/v1',exported_at:now(),assignment_ref:d.assignment_ref,assignment_version:d.assignment_version,title:d.title,body:d.body,attachments:JSON.parse(d.attachments),notice:'Local draft export. Not submitted to USCI; grades and submissions remain USCI-authoritative.'});
 }
@@ -1754,6 +1772,11 @@ if(req.method==='PUT'&&pathname==='/api/checkpoints'){
   if(typeof b.scope!=='string'||!['course','lesson','module'].includes(b.scope))throw err(400,'Invalid checkpoint scope');
   if(typeof b.ref!=='string'||!b.ref.trim()||b.ref.length>200)throw err(400,'Checkpoint ref required');
   if(typeof b.position!=='string'||b.position.length>2000)throw err(400,'Checkpoint position too large');
+  const existing=one('SELECT 1 FROM coursework_checkpoints WHERE player_id=? AND source=? AND scope=? AND ref=?',p.id,source,b.scope,b.ref.trim());
+  if(!existing){
+    const count=one('SELECT COUNT(*) c FROM coursework_checkpoints WHERE player_id=?',p.id).c;
+    if(count>=CHECKPOINT_MAX)throw err(409,'Checkpoint limit reached');
+  }
   run('INSERT INTO coursework_checkpoints(player_id,source,scope,ref,position,updated) VALUES(?,?,?,?,?,?) ON CONFLICT(player_id,source,scope,ref) DO UPDATE SET position=excluded.position,updated=excluded.updated',p.id,source,b.scope,b.ref.trim(),b.position,now());
   return json(res,200,{ok:true});
 }
