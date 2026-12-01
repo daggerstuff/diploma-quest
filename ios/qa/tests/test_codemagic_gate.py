@@ -22,6 +22,18 @@ def _gate():
 SHA = "8e2386e" + "0" * 33
 
 
+def _advancing_clock(step=60.0):
+    """A clock that moves `step` seconds per read, for budgets longer than a written-out list."""
+    now = [0.0]
+
+    def read():
+        seen = now[0]
+        now[0] += step
+        return seen
+
+    return read
+
+
 def test_a_running_build_is_pending_not_a_pass():
     gate = _gate()
     for status in ("queued", "preparing", "fetching", "building", "testing", "finishing", ""):
@@ -392,6 +404,143 @@ def test_a_build_still_running_at_the_deadline_fails(monkeypatch):
     )
     assert state == "fail"
     assert "600" in reason
+
+
+def test_a_build_left_waiting_at_the_deadline_is_cancelled_and_names_the_queue(monkeypatch):
+    gate = _gate()
+    monkeypatch.setattr(gate, "build_of", lambda token, build_id: {"status": "waiting"})
+    ticks = iter([0.0, 700.0])
+    cancelled = []
+    state, reason, _ = gate.wait_for(
+        "token",
+        "build",
+        SHA,
+        timeout=600,
+        interval=5,
+        clock=lambda: next(ticks),
+        sleep=lambda _: None,
+        cancel=lambda: (cancelled.append(1), "cancelled")[1],
+    )
+    assert state == "fail"
+    # The abandoned build must not keep a machine the next attempt needs.
+    assert cancelled == [1]
+    assert "never started" in reason
+    assert "queue" in reason
+    assert "600" in reason
+
+
+def test_a_long_queue_wait_does_not_spend_the_build_budget(monkeypatch):
+    gate = _gate()
+    # 2026-12-01: attempt 3 of the #122 gate waited 38 minutes for the shared mac and then had two
+    # minutes of a 40-minute budget left to compile a build that needs about twenty. Queue time says
+    # nothing about the commit, so it must not be charged to the budget that bounds the compile.
+    answers = [{"status": "waiting"}] * 3
+    answers += [{"status": "building"}] * 2
+    answers += [{"status": "finished", "commit": {"hash": SHA}}]
+    monkeypatch.setattr(gate, "build_of", lambda token, build_id: answers.pop(0))
+    slept = []
+    state, _, _ = gate.wait_for(
+        "token",
+        "build",
+        SHA,
+        timeout=2400,
+        interval=20,
+        clock=_advancing_clock(),
+        sleep=slept.append,
+        queue_timeout=5400,
+    )
+    assert state == "pass"
+
+
+def test_the_build_budget_starts_when_the_machine_picks_the_build_up(monkeypatch):
+    gate = _gate()
+    # The longer queue budget must not become a longer compile budget: a build that never finishes
+    # fails on `timeout`, counted from the poll that saw the machine take it.
+    monkeypatch.setattr(gate, "build_of", lambda token, build_id: {"status": "building"})
+    state, reason, _ = gate.wait_for(
+        "token",
+        "build",
+        SHA,
+        timeout=2400,
+        interval=20,
+        clock=_advancing_clock(),
+        sleep=lambda _: None,
+        queue_timeout=5400,
+    )
+    assert state == "fail"
+    assert "did not finish" in reason
+    assert "2400" in reason
+
+
+def test_a_build_that_has_no_machine_yet_does_not_spend_the_compile_budget(monkeypatch):
+    gate = _gate()
+    # 2026-12-01 run 46736266133: the first poll read `initializing` and the 179 after it read
+    # `queued`, yet the gate reported "the build did not finish within 3600 seconds". `initializing`
+    # is a build record Codemagic has made and not yet given a machine, so reading it as a started
+    # build charged an hour of queue time to the compile budget and named a starved account as a
+    # compile failure of the commit under test.
+    answers = [{"status": "initializing"}] + [{"status": "queued"}] * 30
+    monkeypatch.setattr(gate, "build_of", lambda token, build_id: answers.pop(0))
+    state, reason, _ = gate.wait_for(
+        "token",
+        "build",
+        SHA,
+        timeout=2400,
+        interval=20,
+        clock=_advancing_clock(),
+        sleep=lambda _: None,
+        queue_timeout=600,
+    )
+    assert state == "fail"
+    # The queue budget is the one that ran out, and its own message says so.
+    assert "never started" in reason
+    assert "600" in reason
+
+
+def test_a_finished_build_is_never_cancelled(monkeypatch):
+    gate = _gate()
+    monkeypatch.setattr(gate, "build_of", lambda token, build_id: {"status": "finished", "commit": {"hash": SHA}})
+    cancelled = []
+    state, _, _ = gate.wait_for(
+        "token",
+        "build",
+        SHA,
+        timeout=600,
+        interval=5,
+        clock=lambda: 0.0,
+        sleep=lambda _: None,
+        cancel=lambda: (cancelled.append(1), "cancelled")[1],
+    )
+    assert state == "pass"
+    assert cancelled == []
+
+
+def test_cancelling_a_build_that_already_ended_is_not_an_error(monkeypatch):
+    gate = _gate()
+
+    def urlopen(request, timeout=None):
+        raise urllib.error.HTTPError(
+            request.full_url, 409, "Conflict", email.message.Message(), io.BytesIO(b"build already ended")
+        )
+
+    monkeypatch.setattr(gate.urllib.request, "urlopen", urlopen)
+    assert gate.cancel_build("token", "build") == "it had already ended"
+
+
+def test_cancelling_a_build_posts_the_cancel_for_that_build(monkeypatch):
+    gate = _gate()
+    seen = []
+
+    def urlopen(request, timeout=None):
+        seen.append((request.get_method(), request.full_url, dict(request.header_items())))
+        return io.BytesIO(b"{}")
+
+    monkeypatch.setattr(gate.urllib.request, "urlopen", urlopen)
+    assert gate.cancel_build("token", "abc123") == "cancelled"
+    method, url, headers = seen[0]
+    assert method == "POST"
+    assert url == "https://api.codemagic.io/builds/abc123/cancel"
+    assert "token" in [value for key, value in headers.items() if key.lower() == "x-auth-token"]
 
 
 def test_the_gate_refuses_to_pass_without_a_token(capsys):
