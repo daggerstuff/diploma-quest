@@ -247,13 +247,24 @@ def wait_for(
     sleep=time.sleep,
     contains=None,
     cancel=None,
+    queue_timeout=None,
 ):
-    """Poll until the build reaches a verdict or the deadline passes.
+    """Poll until the build reaches a verdict or a budget runs out.
 
-    `cancel()` is called once when the deadline leaves a build unproven, so an abandoned build
+    Two budgets, because the two waits answer different questions. `queue_timeout` bounds the wait
+    for a machine; `timeout` bounds the compile, which starts at the poll that sees the build leave
+    WAITING. Codemagic's mac_mini_m2 is shared and not reservable, and on 2026-12-01 attempt 3 of
+    this very gate spent 38 of its 40 minutes queued behind another build and was killed
+    mid-compile: one budget spent on the queue reports a starved account as a failing commit.
+    `queue_timeout=None` keeps a single budget for both, the behaviour callers had before.
+
+    `cancel()` is called once when a budget runs out with the build unproven, so an abandoned build
     does not sit in the queue holding a machine the next attempt needs.
     """
-    deadline = clock() + timeout
+    if queue_timeout is None:
+        queue_timeout = timeout
+    queue_deadline = clock() + queue_timeout
+    build_deadline = None
     while True:
         try:
             build = build_of(token, build_id)
@@ -270,27 +281,39 @@ def wait_for(
             print("build %s: %s" % (build_id, reason), flush=True)
             if state != "pending":
                 return state, reason, build
-        if clock() >= deadline:
-            # A build still running, or still unreadable, at the deadline is not a pass; it is an
-            # unanswered gate. The sleep is clamped to the deadline so one last poll cannot land
-            # an interval past it and turn a timeout into a verdict.
+        now = clock()
+        if build_deadline is None and build is not None:
+            # The machine picked the build up between polls; from here the compile is what is being
+            # waited for, and the queue in front of it is a spent cost rather than part of this
+            # budget. The clock read is the one the deadline check needs anyway.
+            if str(build.get("status") or "").lower() not in WAITING:
+                build_deadline = now + timeout
+        # A build still running, still queued, or still unreadable at its budget is not a pass; it
+        # is an unanswered gate. The sleep is clamped so one last poll cannot land an interval past
+        # the budget and turn a timeout into a verdict.
+        if build_deadline is None:
+            if now < queue_deadline:
+                sleep(min(interval, max(0.0, queue_deadline - clock())))
+                continue
             if build is None:
-                return "fail", "the build could not be read within %d seconds" % timeout, {}
+                return "fail", "the build could not be read within %d seconds" % queue_timeout, {}
             released = ""
             if cancel is not None:
                 released = " after cancelling it: %s" % cancel()
-            if str(build.get("status") or "").lower() in WAITING:
-                # No machine ever picked the build up, so this run says nothing about the
-                # commit under test; naming the queue keeps a starved account from reading
-                # like a compile failure.
-                return (
-                    "fail",
-                    "the build never started within %d seconds: the shared build queue had "
-                    "no free machine%s" % (timeout, released),
-                    build,
-                )
+            # No machine ever picked the build up, so this run says nothing about the commit under
+            # test; naming the queue keeps a starved account from reading like a compile failure.
+            return (
+                "fail",
+                "the build never started within %d seconds: the shared build queue had "
+                "no free machine%s" % (queue_timeout, released),
+                build,
+            )
+        if now >= build_deadline:
+            released = ""
+            if cancel is not None:
+                released = " after cancelling it: %s" % cancel()
             return "fail", "the build did not finish within %d seconds%s" % (timeout, released), build
-        sleep(min(interval, max(0.0, deadline - clock())))
+        sleep(min(interval, max(0.0, build_deadline - clock())))
 
 
 def main(argv=None, environ=None):
@@ -300,6 +323,12 @@ def main(argv=None, environ=None):
     parser.add_argument("--branch", help="branch to build (default: $GITHUB_HEAD_REF, $GITHUB_REF_NAME, master)")
     parser.add_argument("--sha", default="", help="commit the build must compile (default: $GATE_SHA, then $GITHUB_SHA)")
     parser.add_argument("--timeout", type=int, default=3600, help="seconds to wait for the build")
+    parser.add_argument(
+        "--queue-timeout",
+        type=int,
+        default=3600,
+        help="seconds to wait for a free machine before the build starts",
+    )
     parser.add_argument("--interval", type=int, default=20, help="seconds between polls")
     parser.add_argument(
         "--repo", default=".", help="checkout used to tell whether the built commit contains the tested one"
@@ -342,6 +371,7 @@ def main(argv=None, environ=None):
             build_id,
             expected_sha,
             timeout=arguments.timeout,
+            queue_timeout=arguments.queue_timeout,
             interval=arguments.interval,
             contains=vouch,
             cancel=lambda: cancel_build(token, build_id),
