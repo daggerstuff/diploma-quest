@@ -61,7 +61,7 @@ export function normalizeRecord(raw){
   const {kind,extId,parentExtId,payload}=raw;
   if(!RECORD_KINDS.includes(kind))fail(`Unknown record kind: ${kind}`);
   if(typeof extId!=='string'||!extId.trim()||extId.length>MAX_EXT_ID)fail('extId must be a non-empty string');
-  if(parentExtId!=null&&(typeof parentExtId!=='string'||parentExtId.length>MAX_EXT_ID))fail('Invalid parentExtId');
+  if(parentExtId!=null&&(typeof parentExtId!=='string'||parentExtId.trim().length>MAX_EXT_ID))fail('Invalid parentExtId');
   const clean={};
   const source=payload&&typeof payload==='object'?payload:{};
   for(const field of FIELD_WHITELIST[kind]){
@@ -71,7 +71,7 @@ export function normalizeRecord(raw){
     if(typeof value!=='string'||value.length>MAX_FIELD)fail(`Invalid ${field}`);
     clean[field]=value;
   }
-  return {kind,extId:extId.trim(),parentExtId:parentExtId??null,payload:clean};
+  return {kind,extId:extId.trim(),parentExtId:parentExtId==null?null:parentExtId.trim(),payload:clean};
 }
 
 export function normalizeObservations(list){
@@ -96,7 +96,10 @@ const normText=v=>String(v??'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
 // title-guessed into one. Matches are proposals only — confirmation is manual.
 export function matchLocal(record,curriculum,courseLocalId){
   if(record.kind==='course'){
-    const code=normText(record.payload.code||record.payload.title);
+    // Only the explicit code field matches; a title that happens to equal a
+    // course code is not an exact-code match.
+    const code=normText(record.payload.code);
+    if(!code)return null;
     const entry=curriculum.find(c=>normText(c.code)===code||normText(c.id)===code);
     return entry?{localKind:'course',localId:entry.id,method:'exact_code'}:null;
   }
@@ -150,10 +153,14 @@ export function syncRecords(db,{playerId,source,observations,curriculum,now}){
       ON CONFLICT(player_id,source,kind,ext_id) DO UPDATE SET
         parent_ext_id=excluded.parent_ext_id,payload=excluded.payload,
         revision=ext_records.revision+1,status='active',last_seen=excluded.last_seen`);
+    const seenAt=db.prepare('UPDATE ext_records SET last_seen=? WHERE player_id=? AND source=? AND kind=? AND ext_id=?');
     for(const record of records){
       const key=`${record.kind}${record.extId}`;
       const {payload,existing}=plan.payloads.get(key);
-      if(existing&&existing.status==='active'&&existing.payload===payload&&existing.parent_ext_id===(record.parentExtId??null))continue;
+      if(existing&&existing.status==='active'&&existing.payload===payload&&existing.parent_ext_id===(record.parentExtId??null)){
+        seenAt.run(stamp,playerId,source,record.kind,record.extId);
+        continue;
+      }
       upsert.run(uid(),playerId,source,record.kind,record.extId,record.parentExtId,payload,stamp,stamp);
     }
     const retire=db.prepare(`UPDATE ext_records SET status='retired',last_seen=? WHERE player_id=? AND source=? AND kind=? AND ext_id=?`);

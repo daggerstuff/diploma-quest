@@ -141,10 +141,21 @@ test('the documented deletion sequence removes every learner row',async t=>{
   // The sequence binds :pid/:uid; ids are server-generated hex, safe to inline.
   db.exec(DELETION_SQL.replaceAll(':pid',`'${pid}'`).replaceAll(':uid',`'${uid}'`));
 
-  // Sweep: no table with a learner key may retain a row for this learner.
+  // Every table with a learner key must have been seeded above; a table that is
+  // discovered but not seeded would pass the row sweep vacuously.
+  const SEEDED=new Set(['users','players','sessions','school_snapshots','school_snapshot_bytes','weekly_funds','activity','ledger','evidence','evidence_bytes','official','evidence_audits','claims','milestone_claims','mystery_claims','birthday_gift_claims','birthday_wishes','course_xp','onboarding','birthday_events','casino','high_roller','focus_sessions','study_questions','study_checkins','study_streaks','study_quizzes','study_notes','notifications','notification_clears','ext_records','ext_links','coursework_drafts','coursework_checkpoints']);
   const tables=db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'").all().map(r=>r.name);
-  const leftovers=[];
+  const learnerKeyed=[];
   for(const table of tables){
+    const cols=db.prepare(`PRAGMA table_info(${table})`).all().map(c=>c.name);
+    if(cols.includes('player_id')||cols.includes('user_id'))learnerKeyed.push(table);
+  }
+  const unseeded=learnerKeyed.filter(t=>!SEEDED.has(t));
+  assert.deepEqual(unseeded,[],'learner-keyed table missing from the seed list');
+
+  // Sweep: no table with a learner key may retain a row for this learner.
+  const leftovers=[];
+  for(const table of learnerKeyed){
     const cols=db.prepare(`PRAGMA table_info(${table})`).all().map(c=>c.name);
     for(const col of ['player_id','user_id']){
       if(!cols.includes(col))continue;

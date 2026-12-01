@@ -89,6 +89,43 @@ test('a failed batch rolls back completely',()=>{
   db.close();
 });
 
+test('a failure after writes begin rolls the whole batch back',()=>{
+  const db=fixtureDb();
+  syncRecords(db,{playerId:'p1',source:'fixture',observations:[course('c1')],curriculum,now:'2026-12-01T00:00:00.000Z'});
+  // Fail inside the transaction, after record writes but during link inserts.
+  db.exec(`CREATE TRIGGER fail_links BEFORE INSERT ON ext_links BEGIN SELECT RAISE(ABORT,'injected'); END`);
+  assert.throws(()=>syncRecords(db,{playerId:'p1',source:'fixture',observations:[course('c2'),course('c3')],curriculum,now:'2026-12-02T00:00:00.000Z'}));
+  assert.equal(db.prepare("SELECT status FROM ext_records WHERE ext_id='c1'").get().status,'active','retirement rolled back');
+  assert.equal(db.prepare("SELECT COUNT(*) c FROM ext_records WHERE ext_id IN ('c2','c3')").get().c,0,'inserts rolled back');
+  assert.equal(db.prepare('SELECT COUNT(*) c FROM ext_links').get().c,1,'link count unchanged');
+  db.close();
+});
+
+test('parent ids are trimmed and titles never substitute for course codes',()=>{
+  const db=fixtureDb();
+  const result=syncRecords(db,{playerId:'p1',source:'fixture',observations:[
+    {kind:'course',extId:' c1 ',payload:{code:'HS002'}},
+    {kind:'module',extId:'m1',parentExtId:' c1 ',payload:{title:'Motivation and goals'}},
+    {kind:'course',extId:'t1',payload:{title:'HS002'}},
+    {kind:'course',extId:'t2',payload:{title:'English 9'}}
+  ],curriculum,now:'2026-12-01T00:00:00.000Z'});
+  assert.equal(result.matches.filter(m=>m.kind==='module').length,1,'padded parent still resolves');
+  assert.equal(db.prepare("SELECT parent_ext_id FROM ext_records WHERE ext_id='m1'").get().parent_ext_id,'c1');
+  const titles=db.prepare("SELECT ext_id FROM ext_links WHERE ext_kind='course' AND ext_id IN ('t1','t2')").all();
+  assert.equal(titles.length,0,'a title equal to a code does not match');
+  db.close();
+});
+
+test('unchanged observations refresh last_seen without bumping revision',()=>{
+  const db=fixtureDb();
+  syncRecords(db,{playerId:'p1',source:'fixture',observations:[course('c1')],curriculum,now:'2026-12-01T00:00:00.000Z'});
+  syncRecords(db,{playerId:'p1',source:'fixture',observations:[course('c1')],curriculum,now:'2026-12-05T00:00:00.000Z'});
+  const row=db.prepare("SELECT revision,last_seen FROM ext_records WHERE ext_id='c1'").get();
+  assert.equal(row.revision,1);
+  assert.equal(row.last_seen,'2026-12-05T00:00:00.000Z');
+  db.close();
+});
+
 test('modules match by exact name through their parent course link',()=>{
   const db=fixtureDb();
   const mod=(extId,title,parent='c1')=>({kind:'module',extId,parentExtId:parent,payload:{title}});

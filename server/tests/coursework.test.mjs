@@ -69,6 +69,13 @@ test('drafts autosave with revisions, survive listing, and conflict visibly',asy
   assert.equal(stale.body.revision,1);
   assert.equal(stale.body.draft.title,'Essay draft');
 
+  // A mismatched draft id is also a conflict, and a revision-bearing save for
+  // a missing draft cannot silently recreate it.
+  const wrongId=await req('POST','drafts',{assignment_ref:'usci:assignment:42',draft_id:'other-id',title:'Essay draft',body:'Stale overwrite.',revision:1},'player');
+  assert.equal(wrongId.status,409);
+  const ghost=await req('POST','drafts',{assignment_ref:'usci:assignment:99',body:'resurrected',revision:3},'player');
+  assert.equal(ghost.status,409,'a revisioned save cannot recreate a discarded draft');
+
   // Current-revision write lands and bumps.
   const saved=await req('POST','drafts',{assignment_ref:'usci:assignment:42',title:'Essay draft',body:'First paragraph. Second.',revision:1},'player');
   assert.equal(saved.status,200);
@@ -111,4 +118,7 @@ test('checkpoints upsert per scope and drafts export without implying submission
   const gone=await req('GET','drafts/'+created.body.draft.id,undefined,'player');
   assert.equal(gone.status,404);
   assert.equal((await req('GET','drafts',undefined,'player')).body.drafts.length,0);
+  // A delayed autosave carrying the old revision cannot resurrect the draft.
+  const zombie=await req('POST','drafts',{assignment_ref:'a1',body:'zombie write',revision:1},'player');
+  assert.equal(zombie.status,409);
 });

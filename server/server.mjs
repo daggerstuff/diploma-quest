@@ -1653,8 +1653,10 @@ if(req.method==='GET'&&pathname==='/api/import/schedule'){
   return json(res,200,{claimed,verified,history:rows.map(formatSnapshot)});
 }
 // USCI bridge (DIP-50): normalized external academic records with provenance.
-// Sync is master-only until a provider grant exists; reads are player-facing so
-// unmapped/changed items are visible without implying any school authority.
+// Sync is master-only operator intake until a provider grant exists; per-category
+// learner consent (docs/STUDENT_RECORDS.md) is a precondition for any real USCI
+// connection and lands with DIP-49. Reads are player-facing so unmapped/changed
+// items are visible without implying any school authority.
 if(req.method==='POST'&&pathname==='/api/bridge/sync'){
   requireMaster(u);
   const p=requirePlayer(u),b=await body(req,4*1024*1024);
@@ -1708,8 +1710,13 @@ if(req.method==='POST'&&pathname==='/api/drafts'){
   const version=b.assignment_version===undefined?undefined:b.assignment_version==null?null:String(b.assignment_version).slice(0,200);
   return tx(()=>{
     const existing=one('SELECT * FROM coursework_drafts WHERE player_id=? AND source=? AND assignment_ref=?',p.id,source,b.assignment_ref.trim());
+    // A save that carries draft identity or a revision is an update, not a
+    // create: if the draft was discarded or never existed, recreating it would
+    // reset the revision and let a stale device overwrite newer work.
+    if(!existing&&(b.revision!=null||b.draft_id!=null))return json(res,409,{error:'Draft was discarded or does not exist',revision:null});
     const effectiveVersion=version===undefined?(existing?.assignment_version??null):version;
     if(existing){
+      if(b.draft_id!=null&&b.draft_id!==existing.id)return json(res,409,{error:'Draft changed on another device',revision:existing.revision,draft:draftSummary(existing)});
       const unchanged=existing.title===title&&existing.body===b.body&&existing.attachments===attachments&&existing.assignment_version===effectiveVersion;
       if(unchanged)return json(res,200,{ok:true,draft:draftSummary(existing),unchanged:true});
       if(b.revision!==existing.revision)return json(res,409,{error:'Draft changed on another device',revision:existing.revision,draft:draftSummary(existing)});
