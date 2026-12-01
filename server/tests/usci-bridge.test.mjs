@@ -156,7 +156,7 @@ test('provenance fields survive and links are never auto-confirmed',()=>{
 async function harness(t){
   const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'dq-bridge-'));
   const port=await freePort();
-  const env={...process.env,PORT:String(port),DQ_DATA_DIR:tmp,DQ_TEST:'0'};
+  const env={...process.env,PORT:String(port),DQ_DATA_DIR:tmp,DQ_TEST:'0',DQ_USCI_BRIDGE:'0'};
   const base='http://127.0.0.1:'+port;
   const cookies={master:'',player:''};
   const child=spawn(process.execPath,['server.mjs'],{cwd:ROOT,env,stdio:'pipe'});

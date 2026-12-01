@@ -105,7 +105,7 @@ Actors and top risks:
 | `study_checkins` | daily Ellie check-in counter | behavioural | indefinite |
 | `notifications`, `notification_clears` | server-owned inbox and per-user clear watermark | behavioural | indefinite |
 | `ext_records`, `ext_links` | normalized external academic records and curriculum mappings (USCI bridge, DIP-50) | school record | indefinite |
-| `coursework_drafts`, `coursework_checkpoints` | learner work-in-progress and resume positions (DIP-53) | personal, potentially sensitive | indefinite; explicit discard deletes the draft row |
+| `coursework_drafts`, `coursework_checkpoints` | learner work-in-progress and resume positions (DIP-53) | personal, potentially sensitive | indefinite; explicit discard tombstones the draft (content purged, revision kept) |
 | `birthday_wishes` | free-text wish | personal, potentially sensitive | indefinite |
 | `onboarding`, `birthday_events` | completion and event state | behavioural | indefinite |
 | Backup archives | full database and evidence | as above | 7 local, 14 in GCS |

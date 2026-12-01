@@ -73,7 +73,11 @@ New assets:
   (proposal: 90 days or 10 observations, whichever is smaller) unless the
   learner pins a record; grades and completion keep provenance forever.
 - Drafts: retained until the learner discards them, submits through an
-  approved path, or deletes the account. A draft never implies submission.
+  approved path, or deletes the account. Discard is a tombstone — title,
+  body and attachment metadata are purged while the row keeps only its id,
+  assignment reference and revision counter so stale devices cannot
+  resurrect old work; account deletion removes tombstones with everything
+  else. A draft never implies submission.
 - Audit events: retained for the life of the account plus the backup window;
   they contain no content.
 - Backups: the existing 7-local/14-remote window applies; the deletion

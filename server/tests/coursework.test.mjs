@@ -114,7 +114,10 @@ test('checkpoints upsert per scope and drafts export without implying submission
   const after=await req('GET','drafts',undefined,'player');
   assert.equal(after.body.drafts.length,1);
 
-  assert.equal((await req('DELETE','drafts/'+created.body.draft.id,undefined,'player')).status,200);
+  // Discard requires the current revision: missing or stale revisions are refused.
+  assert.equal((await req('DELETE','drafts/'+created.body.draft.id,undefined,'player')).status,400);
+  assert.equal((await req('DELETE','drafts/'+created.body.draft.id+'?revision=99',undefined,'player')).status,409);
+  assert.equal((await req('DELETE','drafts/'+created.body.draft.id+'?revision=1',undefined,'player')).status,200);
   const gone=await req('GET','drafts/'+created.body.draft.id,undefined,'player');
   assert.equal(gone.status,404);
   assert.equal((await req('GET','drafts',undefined,'player')).body.drafts.length,0);

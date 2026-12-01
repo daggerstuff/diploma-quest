@@ -1717,6 +1717,14 @@ if(req.method==='POST'&&pathname==='/api/drafts'){
   const version=b.assignment_version===undefined?undefined:b.assignment_version==null?null:String(b.assignment_version).slice(0,200);
   const result=tx(()=>{
     const existing=one('SELECT * FROM coursework_drafts WHERE player_id=? AND source=? AND assignment_ref=?',p.id,source,b.assignment_ref.trim());
+    // Budgets are measured in UTF-8 bytes and checked on every write that can
+    // grow stored content: insert, update, and tombstone resurrection.
+    const draftBytes=Buffer.byteLength(b.body,'utf8');
+    const withinBodyBudget=prevActiveId=>{
+      const total=one("SELECT COALESCE(SUM(LENGTH(CAST(body AS BLOB))),0) b FROM coursework_drafts WHERE player_id=? AND status='draft'",p.id).b;
+      const prev=prevActiveId?one('SELECT LENGTH(CAST(body AS BLOB)) b FROM coursework_drafts WHERE id=?',prevActiveId).b||0:0;
+      return total-prev+draftBytes<=DRAFT_BODY_BUDGET;
+    };
     // A save that carries draft identity or a revision is an update, not a
     // create: if the draft was discarded or never existed, recreating it would
     // reset the revision and let a stale device overwrite newer work.
@@ -1726,6 +1734,7 @@ if(req.method==='POST'&&pathname==='/api/drafts'){
       // A fresh create (no revision/id) resurrects the tombstone: content is
       // replaced but the revision lineage continues, so stale saves still fail.
       if(b.revision!=null||b.draft_id!=null)return {status:409,payload:{error:'Draft was discarded',revision:null}};
+      if(!withinBodyBudget(null))return {status:409,payload:{error:'Draft storage limit reached'}};
       run("UPDATE coursework_drafts SET status='draft',title=?,body=?,attachments=?,assignment_version=?,revision=revision+1,updated=? WHERE id=?",title,b.body,attachments,effectiveVersion,now(),existing.id);
       return {status:200,payload:{ok:true,draft:draftSummary(one('SELECT * FROM coursework_drafts WHERE id=?',existing.id))}};
     }
@@ -1734,12 +1743,13 @@ if(req.method==='POST'&&pathname==='/api/drafts'){
       const unchanged=existing.title===title&&existing.body===b.body&&existing.attachments===attachments&&existing.assignment_version===effectiveVersion;
       if(unchanged)return {status:200,payload:{ok:true,draft:draftSummary(existing),unchanged:true}};
       if(b.revision!==existing.revision)return {status:409,payload:{error:'Draft changed on another device',revision:existing.revision,draft:draftSummary(existing)}};
+      if(!withinBodyBudget(existing.id))return {status:409,payload:{error:'Draft storage limit reached'}};
       run("UPDATE coursework_drafts SET title=?,body=?,attachments=?,assignment_version=?,revision=revision+1,updated=? WHERE id=?",title,b.body,attachments,effectiveVersion,now(),existing.id);
       const updated=one('SELECT * FROM coursework_drafts WHERE id=?',existing.id);
       return {status:200,payload:{ok:true,draft:draftSummary(updated)}};
     }
-    const count=one("SELECT COUNT(*) c, COALESCE(SUM(LENGTH(body)),0) b FROM coursework_drafts WHERE player_id=?",p.id);
-    if(count.c>=DRAFT_MAX||(count.b??0)+b.body.length>DRAFT_BODY_BUDGET)return {status:409,payload:{error:'Draft storage limit reached'}};
+    const count=one("SELECT COUNT(*) c FROM coursework_drafts WHERE player_id=? AND status='draft'",p.id).c;
+    if(count>=DRAFT_MAX||!withinBodyBudget(null))return {status:409,payload:{error:'Draft storage limit reached'}};
     const id=uid();
     run("INSERT INTO coursework_drafts(id,player_id,source,assignment_ref,assignment_version,title,body,attachments,revision,status,created,updated) VALUES(?,?,?,?,?,?,?,?,1,'draft',?,?)",id,p.id,source,b.assignment_ref.trim(),effectiveVersion,title,b.body,attachments,now(),now());
     return {status:201,payload:{ok:true,draft:draftSummary(one('SELECT * FROM coursework_drafts WHERE id=?',id))}};
@@ -1749,11 +1759,16 @@ if(req.method==='POST'&&pathname==='/api/drafts'){
 if(req.method==='DELETE'&&draftItem){
   if(u.role!=='player')throw err(403,'Player only');
   const p=requirePlayer(u);
-  const d=one("SELECT id FROM coursework_drafts WHERE id=? AND player_id=? AND status='draft'",draftItem[1],p.id);
+  // Discard is destructive, so it carries the same revision precondition as a
+  // save: a delayed DELETE cannot wipe a newer revision it never saw.
+  const rev=url.searchParams.get('revision');
+  if(rev==null)throw err(400,'revision required');
+  const d=one("SELECT * FROM coursework_drafts WHERE id=? AND player_id=? AND status='draft'",draftItem[1],p.id);
   if(!d)throw err(404,'Draft not found');
+  if(Number(rev)!==d.revision)throw err(409,'Draft changed on another device');
   // Explicit discard purges the content but keeps a tombstone: the row leaves
-  // every read path, the revision lineage survives recreation, and account
-  // deletion removes it with the rest of the learner data.
+  // every read path and the draft-count budget, the revision lineage survives
+  // recreation, and account deletion removes it with the rest of the learner data.
   run("UPDATE coursework_drafts SET status='discarded',title='',body='',attachments='[]',updated=? WHERE id=? AND player_id=?",now(),d.id,p.id);
   return json(res,200,{ok:true});
 }
