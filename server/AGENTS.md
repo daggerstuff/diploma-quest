@@ -18,6 +18,8 @@ Node 24 server + SQLite ledger + dependency-free vanilla-JS/CSS web client; the 
 | Intro walkthrough | `public/intro.js` | slides + `renderIntro` |
 | Styles | `public/style.css` | hand-rolled, 1338 lines |
 | Tests | `tests/*.test.mjs` | spawn a real server on a free port |
+| USCI bridge (DIP-50) | `usci-bridge.mjs` + `/api/bridge*` | normalized ext records, deterministic curriculum matching, master-only sync |
+| Coursework drafts (DIP-53) | `coursework.mjs` + `/api/drafts*`, `/api/checkpoints` | revision-checked autosave, player-only, discard deletes |
 | Ellie's Slots | `server.mjs` casino helpers + `/api/casino/{spin,dig,gamble,buy}` | free play: self-refilling spins (2 min each, cap 50 +1 per full camp cycle, max 60) and study as the fast lane (focus +10, practice +5, weekly vault +10, accepted course +15); pays from its own 60-coin weekly jackpot allowance; one hidden trap per raid; final dig banks or risks double; `casino` ledger rows are the arcade wallet |
 | Daily quest | `server.mjs` `dailyQuestFor`/`dailyQuestView` + `/api/daily/claim` | deterministic from player id + New York day, rotates every day; progress from existing activity rows; 20 XP, 0 coins |
 | Focus sessions | `server.mjs` `focus_sessions` + `/api/focus/{start,cancel,complete}` | server-owned clock, 30s tolerance, one active session (cancel releases it by token), two-session daily cap shared with the offline `/api/focus` path |

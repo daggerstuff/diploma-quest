@@ -11,6 +11,8 @@ import {notificationCopy,notificationView} from './notifications.mjs';
 import {countdownPayload} from './countdown.mjs';
 import {renderCountdownWallpaper} from './countdown-art.mjs';
 import {defaultDataDir} from './data-dir.mjs';
+import {BRIDGE_SCHEMA,syncRecords,bridgeState} from './usci-bridge.mjs';
+import {COURSEWORK_SCHEMA} from './coursework.mjs';
 import fs from 'node:fs';
 import {inflateSync} from 'node:zlib';
 import path from 'node:path';
@@ -172,6 +174,8 @@ db.exec(`
   CREATE INDEX IF NOT EXISTS idx_school_snapshots_evidence_hash ON school_snapshots(evidence_hash);
   CREATE INDEX IF NOT EXISTS idx_school_snapshots_player ON school_snapshots(player_id, saved DESC);
 `);
+db.exec(BRIDGE_SCHEMA);
+db.exec(COURSEWORK_SCHEMA);
 for(const row of db.prepare('SELECT s.id,s.player_id,s.evidence_ref FROM school_snapshots s LEFT JOIN school_snapshot_bytes b ON b.snapshot_id=s.id WHERE b.snapshot_id IS NULL AND s.evidence_ref IS NOT NULL').all()){
   let size=null;try{size=fs.statSync(path.join(DIR,'evidence',path.basename(row.evidence_ref))).size}catch{}
   if(size!=null)db.prepare('INSERT OR IGNORE INTO school_snapshot_bytes VALUES(?,?,?)').run(row.id,row.player_id,size);
@@ -1647,6 +1651,104 @@ if(req.method==='GET'&&pathname==='/api/import/schedule'){
   const verified=verifiedSchoolSnapshot(p.id);
   const rows=all('SELECT * FROM school_snapshots WHERE player_id=? ORDER BY saved DESC LIMIT 20',p.id);
   return json(res,200,{claimed,verified,history:rows.map(formatSnapshot)});
+}
+// USCI bridge (DIP-50): normalized external academic records with provenance.
+// Sync is master-only until a provider grant exists; reads are player-facing so
+// unmapped/changed items are visible without implying any school authority.
+if(req.method==='POST'&&pathname==='/api/bridge/sync'){
+  requireMaster(u);
+  const p=requirePlayer(u),b=await body(req,4*1024*1024);
+  const result=syncRecords(db,{playerId:p.id,source:typeof b.source==='string'?b.source:'usci',observations:b.observations,curriculum,now:now()});
+  return json(res,200,{ok:true,...result});
+}
+if(req.method==='GET'&&pathname==='/api/bridge'){
+  const p=requirePlayer(u);
+  const source=new URL(req.url,'http://localhost').searchParams.get('source')||'usci';
+  return json(res,200,bridgeState(db,{playerId:p.id,source}));
+}
+// Coursework drafts and checkpoints (DIP-53): server-side work-in-progress that
+// survives app close, network loss and a second device. Drafts are local only —
+// nothing here submits, grades or implies USCI state. Writes are revision-checked
+// so a stale device gets a 409 with the current revision instead of silently
+// overwriting newer work; identical resaves are idempotent no-ops.
+const draftSummary=d=>({id:d.id,source:d.source,assignment_ref:d.assignment_ref,assignment_version:d.assignment_version,title:d.title,revision:d.revision,updated:d.updated,excerpt:String(d.body||'').slice(0,140)});
+const draftAttachments=v=>{
+  if(v===undefined)return '[]';
+  if(!Array.isArray(v)||v.length>10)throw err(400,'Invalid attachments');
+  for(const a of v){
+    if(!a||typeof a!=='object'||typeof a.name!=='string'||a.name.length>200)throw err(400,'Invalid attachment');
+    if(a.sha256!=null&&(typeof a.sha256!=='string'||!/^[a-f0-9]{64}$/.test(a.sha256)))throw err(400,'Invalid attachment hash');
+  }
+  return JSON.stringify(v.map(a=>({name:a.name,...(a.sha256?{sha256:a.sha256}:{}),...(typeof a.bytes==='number'?{bytes:a.bytes}:{})})));
+};
+if(req.method==='GET'&&pathname==='/api/drafts'){
+  if(u.role!=='player')throw err(403,'Player only');
+  const p=requirePlayer(u);
+  const drafts=all('SELECT * FROM coursework_drafts WHERE player_id=? ORDER BY updated DESC LIMIT 200',p.id).map(draftSummary);
+  const checkpoints=all('SELECT source,scope,ref,position,updated FROM coursework_checkpoints WHERE player_id=? ORDER BY updated DESC LIMIT 200',p.id);
+  return json(res,200,{drafts,checkpoints});
+}
+const draftItem=/^\/api\/drafts\/([\w-]+)$/.exec(pathname);
+if(req.method==='GET'&&draftItem){
+  if(u.role!=='player')throw err(403,'Player only');
+  const p=requirePlayer(u);
+  const d=one('SELECT * FROM coursework_drafts WHERE id=? AND player_id=?',draftItem[1],p.id);
+  if(!d)throw err(404,'Draft not found');
+  return json(res,200,{...draftSummary(d),body:d.body,attachments:JSON.parse(d.attachments)});
+}
+if(req.method==='POST'&&pathname==='/api/drafts'){
+  if(u.role!=='player')throw err(403,'Player only');
+  const p=requirePlayer(u),b=await body(req,1024*1024);
+  const source=typeof b.source==='string'&&/^[a-z0-9_-]{1,40}$/.test(b.source)?b.source:'usci';
+  if(typeof b.assignment_ref!=='string'||!b.assignment_ref.trim()||b.assignment_ref.length>200)throw err(400,'assignment_ref required');
+  if(typeof b.body!=='string'||b.body.length>200000)throw err(400,'Draft body too large');
+  const title=typeof b.title==='string'?b.title.slice(0,200):'';
+  const attachments=draftAttachments(b.attachments);
+  // An omitted assignment_version keeps the stored one; explicit null clears it.
+  const version=b.assignment_version===undefined?undefined:b.assignment_version==null?null:String(b.assignment_version).slice(0,200);
+  return tx(()=>{
+    const existing=one('SELECT * FROM coursework_drafts WHERE player_id=? AND source=? AND assignment_ref=?',p.id,source,b.assignment_ref.trim());
+    const effectiveVersion=version===undefined?(existing?.assignment_version??null):version;
+    if(existing){
+      const unchanged=existing.title===title&&existing.body===b.body&&existing.attachments===attachments&&existing.assignment_version===effectiveVersion;
+      if(unchanged)return json(res,200,{ok:true,draft:draftSummary(existing),unchanged:true});
+      if(b.revision!==existing.revision)return json(res,409,{error:'Draft changed on another device',revision:existing.revision,draft:draftSummary(existing)});
+      run("UPDATE coursework_drafts SET title=?,body=?,attachments=?,assignment_version=?,revision=revision+1,updated=? WHERE id=?",title,b.body,attachments,effectiveVersion,now(),existing.id);
+      const updated=one('SELECT * FROM coursework_drafts WHERE id=?',existing.id);
+      return json(res,200,{ok:true,draft:draftSummary(updated)});
+    }
+    const id=uid();
+    run("INSERT INTO coursework_drafts(id,player_id,source,assignment_ref,assignment_version,title,body,attachments,revision,created,updated) VALUES(?,?,?,?,?,?,?,?,1,?,?)",id,p.id,source,b.assignment_ref.trim(),effectiveVersion,title,b.body,attachments,now(),now());
+    return json(res,201,{ok:true,draft:draftSummary(one('SELECT * FROM coursework_drafts WHERE id=?',id))});
+  });
+}
+if(req.method==='DELETE'&&draftItem){
+  if(u.role!=='player')throw err(403,'Player only');
+  const p=requirePlayer(u);
+  const d=one('SELECT id FROM coursework_drafts WHERE id=? AND player_id=?',draftItem[1],p.id);
+  if(!d)throw err(404,'Draft not found');
+  // Explicit discard deletes the row outright: discarded work-in-progress has no
+  // reason to persist, and account deletion covers whatever remains.
+  run('DELETE FROM coursework_drafts WHERE id=? AND player_id=?',d.id,p.id);
+  return json(res,200,{ok:true});
+}
+if(req.method==='GET'&&/^\/api\/drafts\/[\w-]+\/export$/.test(pathname)){
+  if(u.role!=='player')throw err(403,'Player only');
+  const p=requirePlayer(u);
+  const id=/^\/api\/drafts\/([\w-]+)\/export$/.exec(pathname)[1];
+  const d=one('SELECT * FROM coursework_drafts WHERE id=? AND player_id=?',id,p.id);
+  if(!d)throw err(404,'Draft not found');
+  return json(res,200,{format:'diploma-quest-draft/v1',exported_at:now(),assignment_ref:d.assignment_ref,assignment_version:d.assignment_version,title:d.title,body:d.body,attachments:JSON.parse(d.attachments),notice:'Local draft export. Not submitted to USCI; grades and submissions remain USCI-authoritative.'});
+}
+if(req.method==='PUT'&&pathname==='/api/checkpoints'){
+  if(u.role!=='player')throw err(403,'Player only');
+  const p=requirePlayer(u),b=await body(req,64*1024);
+  const source=typeof b.source==='string'&&/^[a-z0-9_-]{1,40}$/.test(b.source)?b.source:'usci';
+  if(typeof b.scope!=='string'||!['course','lesson','module'].includes(b.scope))throw err(400,'Invalid checkpoint scope');
+  if(typeof b.ref!=='string'||!b.ref.trim()||b.ref.length>200)throw err(400,'Checkpoint ref required');
+  if(typeof b.position!=='string'||b.position.length>2000)throw err(400,'Checkpoint position too large');
+  run('INSERT INTO coursework_checkpoints(player_id,source,scope,ref,position,updated) VALUES(?,?,?,?,?,?) ON CONFLICT(player_id,source,scope,ref) DO UPDATE SET position=excluded.position,updated=excluded.updated',p.id,source,b.scope,b.ref.trim(),b.position,now());
+  return json(res,200,{ok:true});
 }
 if(req.method==='POST'&&pathname==='/api/import/preview'){const b=await body(req,160000);return json(res,200,parseCSV(b.csv))}
 if(req.method==='POST'&&pathname==='/api/import/stage'){const p=requirePlayer(u),b=await body(req,160000),parsed=parseCSV(b.csv),records=[];const seen=new Set(all("SELECT course_id||'|'||status||'|'||COALESCE(grade,'') AS k FROM evidence WHERE player_id=? AND source='portal_export' AND state='pending'",p.id).map(r=>r.k));let duplicates=0;for(const r of parsed.matched){const status=r.status.toLowerCase().replaceAll(' ','_');if(!['completed','in_progress'].includes(status))continue;const key=r.course_id+'|'+status+'|'+r.grade;if(seen.has(key)){duplicates++;continue}seen.add(key);records.push(saveEvidence(p.id,{course_id:r.course_id,status,grade:r.grade,source:'portal_export'}))}return json(res,201,{records,duplicates,unknown:parsed.unknown,note:'Metadata-only CSV. Completed rows require separate original evidence attachment before manual acceptance.'})}
