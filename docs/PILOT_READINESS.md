@@ -92,15 +92,20 @@ Actors and top risks:
 | `sessions` | hashed token, expiry | credential | 7 days, swept hourly |
 | `invites` | hashed invite, expiry | credential | 72 hours, swept hourly |
 | `activity`, `ledger` | XP/coin history, refs | behavioural | indefinite |
-| `weekly_funds`, `claims`, `milestone_claims`, `mystery_claims`, `course_xp` | economy and credit state | financial/behavioural | indefinite |
+| `weekly_funds`, `claims`, `milestone_claims`, `mystery_claims`, `birthday_gift_claims`, `birthday_wishes`, `course_xp` | economy and credit state | financial/behavioural | indefinite |
 | `evidence` + `data/evidence/` | course rows and attached portal files | school record, potentially PII | indefinite |
+| `evidence_audits` | automated audit verdicts per evidence file | school record | indefinite |
 | `official` | accepted course credits | school record | indefinite |
 | `school_snapshots` | pasted USCI course schedule copies | school record, manually supplied | indefinite |
 | `school_snapshot_bytes` | byte counts for attached schedule snapshots | system bookkeeping | indefinite |
 | `study_quizzes` | generated questions, score | behavioural | indefinite |
 | `study_questions` | daily model-question counter (`player_id` holds a **user** id) | behavioural | indefinite |
 | `study_notes` | learner-authored prompt and answer text | personal, learner-typed | indefinite |
-| `study_streaks`, `casino`, `focus_sessions` | game state; focus sessions are transient | behavioural | streak/casino indefinite, focus session replaced or deleted |
+| `study_streaks`, `casino`, `high_roller`, `focus_sessions` | game state; focus sessions are transient | behavioural | streak/casino/high_roller indefinite, focus session replaced or deleted |
+| `study_checkins` | daily Ellie check-in counter | behavioural | indefinite |
+| `notifications`, `notification_clears` | server-owned inbox and per-user clear watermark | behavioural | indefinite |
+| `ext_records`, `ext_links` | normalized external academic records and curriculum mappings (USCI bridge, DIP-50) | school record | indefinite |
+| `coursework_drafts`, `coursework_checkpoints` | learner work-in-progress and resume positions (DIP-53) | personal, potentially sensitive | indefinite; explicit discard tombstones the draft (content purged, revision kept) |
 | `birthday_wishes` | free-text wish | personal, potentially sensitive | indefinite |
 | `onboarding`, `birthday_events` | completion and event state | behavioural | indefinite |
 | Backup archives | full database and evidence | as above | 7 local, 14 in GCS |
@@ -157,6 +162,7 @@ DELETE FROM official              WHERE player_id=:pid;
 DELETE FROM school_snapshot_bytes WHERE player_id=:pid;
 DELETE FROM school_snapshots    WHERE player_id=:pid;
 DELETE FROM evidence_bytes        WHERE player_id=:pid;
+DELETE FROM evidence_audits       WHERE player_id=:pid;
 DELETE FROM evidence              WHERE player_id=:pid;  -- collect filenames first
 DELETE FROM claims                WHERE player_id=:pid;
 DELETE FROM milestone_claims      WHERE player_id=:pid;
@@ -166,13 +172,21 @@ DELETE FROM activity              WHERE player_id=:pid;
 DELETE FROM ledger                WHERE player_id=:pid;
 DELETE FROM weekly_funds          WHERE player_id=:pid;
 DELETE FROM casino                WHERE player_id=:pid;
+DELETE FROM high_roller           WHERE player_id=:pid;
 DELETE FROM study_streaks         WHERE player_id=:pid;
 DELETE FROM study_notes           WHERE player_id=:pid;
 DELETE FROM focus_sessions        WHERE player_id=:pid;
 DELETE FROM study_quizzes         WHERE user_id=:uid;
 DELETE FROM study_questions       WHERE player_id=:uid;  -- holds a user id
+DELETE FROM study_checkins        WHERE player_id=:uid;  -- holds a user id
 DELETE FROM onboarding            WHERE user_id=:uid;
 DELETE FROM birthday_events       WHERE user_id=:uid;
+DELETE FROM notifications         WHERE user_id=:uid;
+DELETE FROM notification_clears   WHERE user_id=:uid;
+DELETE FROM ext_links             WHERE player_id=:pid;
+DELETE FROM ext_records           WHERE player_id=:pid;
+DELETE FROM coursework_drafts     WHERE player_id=:pid;
+DELETE FROM coursework_checkpoints WHERE player_id=:pid;
 DELETE FROM sessions              WHERE user_id=:uid;
 DELETE FROM players               WHERE id=:pid;
 DELETE FROM users                 WHERE id=:uid;
@@ -201,9 +215,12 @@ even when the restored database no longer has the rows that referenced them;
 only then resume traffic. If the VM is rebuilt, the password-manager copy
 recreates the file before the first restore is accepted as complete.
 
-Verified 2026-11-20: a seeded database with one row in each of the 22 affected
-tables went to zero rows in all of them after this sequence, with foreign keys
-enforced. The procedure is not automated or tested in CI.
+Verified 2026-11-20 against a seeded database, and re-verified 2026-12-01 by
+`server/tests/deletion.test.mjs`, which seeds one row in every learner-keyed
+table, runs this sequence, sweeps the live schema for any `player_id`/`user_id`
+table the list missed, and checks `foreign_key_check`/`integrity_check`. New
+learner tables must be added to both this list and the test; the sweep fails
+the build if they are not.
 
 ## Backup, restore and incident recovery
 
