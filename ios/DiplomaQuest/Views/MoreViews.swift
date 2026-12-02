@@ -129,6 +129,16 @@ struct QuestsView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     PageHeader(eyebrow: "Earn your way forward", title: "Quest Board")
+                    NavigationLink {
+                        CourseworkView()
+                    } label: {
+                        QuestPanel {
+                            Label("Coursework drafts", systemImage: "doc.text").font(.headline)
+                            Text("Write an answer here and finish it on any device. Nothing is submitted for you.")
+                                .font(.footnote).foregroundStyle(.secondary)
+                        }
+                    }
+                    .buttonStyle(.plain)
                     if let streak = api.state.streak, (streak.current ?? 0) > 0 {
                         QuestPanel {
                             Text("STREAK").font(.caption.bold()).tracking(1.5).foregroundStyle(QuestTheme.gold)

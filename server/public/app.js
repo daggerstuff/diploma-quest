@@ -57,7 +57,7 @@ overlay.addEventListener('keydown',event=>{
     controls[next].focus();
   }
 });
-async function api(url,payload){const r=await fetch('/api/'+url,{method:payload===undefined?'GET':'POST',headers:payload===undefined?{}:{'Content-Type':'application/json'},credentials:'same-origin',body:payload===undefined?undefined:JSON.stringify(payload)});let obj;try{obj=await r.json()}catch{throw Error('Unexpected server response')}if(!r.ok)throw Error(obj.error||'Request failed');return obj}
+async function api(url,payload,method){const r=await fetch('/api/'+url,{method:method||(payload===undefined?'GET':'POST'),headers:payload===undefined?{}:{'Content-Type':'application/json'},credentials:'same-origin',body:payload===undefined?undefined:JSON.stringify(payload)});let obj;try{obj=await r.json()}catch{throw Error('Unexpected server response')}if(!r.ok){const error=Error(obj.error||'Request failed');error.status=r.status;error.payload=obj;throw error}return obj}
 async function action(url,payload,done){try{const r=await api(url,payload);await refresh();if(done)done(r);else notify('Saved successfully');return r}catch(e){notify(e.message);return null}}
 const birthday = createBirthdayController({api,app,overlay,onStatus:status=>{if(model)model.birthday=status}});
 const notifications = createNotificationCenter({api,onNavigate:target=>{if(target)nav(target,true)}});
@@ -102,6 +102,14 @@ async function refresh(keepDraft=false){
 async function nav(name,fresh){
   notifications.close();
   if(name==='claims')name='shop';
+  // Coursework is a sub-screen of the Quest Board, not a tab of its own: the phone tab
+  // bar has no room for a seventh destination.
+  if(name==='coursework'){
+    draftEdit=null;screen=name;selectedCourse=null;render();
+    if(!coursework.loaded)loadCoursework();
+    scrollTo({top:0,behavior:'auto'});
+    return;
+  }
   screen=name;selectedCourse=null;if(name==='users')usersCache=null;
   if(fresh){
     try{await refresh(true)}
@@ -119,6 +127,7 @@ const PAGE_SCENES={
  shop:{title:'Reward Vault',eyebrow:'TREASURE & CELEBRATIONS',hint:'Celebrate the progress you have actually earned.',visual:'treasure'},
  import:{title:'Records & Evidence',eyebrow:'USCI EVIDENCE LAB',hint:'Track your school evidence here. Official records stay with USCI.',visual:'records'},
  master:{title:'Game Master',eyebrow:'ADVENTURE CONTROL',hint:'Manage invitations, review evidence and fund rewards.',visual:'master'},
+ coursework:{title:'Coursework',eyebrow:'YOUR OWN WORK',hint:'Drafts live here so you can stop and come back on any device. Nothing is submitted for you.',visual:'records'},
  users:{title:'Registered Users',eyebrow:'GUILD REGISTER',hint:'Manage access to your private adventure.',visual:'users'},
  profile:{title:'Profile & Settings',eyebrow:'YOUR CHARACTER',hint:'Your adventure, your character. I can show you around again whenever you like.',visual:'library'}
 };
@@ -198,7 +207,7 @@ function shell(content){
    <aside class="sidebar">
      <div class="dq-brand-crest">${icon('scroll')}<span class="dq-brand-title">DIPLOMA<br>QUEST</span><small>THE NEXT CHAPTER</small></div>
      <div class="navs" role="navigation" aria-label="Adventure navigation">
-       ${tabs.filter(allowed).map(([id,label,short])=>`<button type="button" class="nav ${screen===id?'active':''}" data-nav="${id}" title="${label}" ${screen===id?'aria-current="page"':''}>${icon(icons[id])}<span class="nav-label"><span class="nav-wide">${label}</span><span class="nav-compact">${short}</span></span></button>`).join('')}
+       ${tabs.filter(allowed).map(([id,label,short])=>`<button type="button" class="nav ${screen===id||(screen==='coursework'&&id==='quests')?'active':''}" data-nav="${id}" title="${label}" ${screen===id?'aria-current="page"':''}>${icon(icons[id])}<span class="nav-label"><span class="nav-wide">${label}</span><span class="nav-compact">${short}</span></span></button>`).join('')}
      </div>
      <div class="dq-side-banner" aria-hidden="true">${icon('scroll')}<span>✦</span></div>
      <div class="spacer"></div>
@@ -281,9 +290,34 @@ function profileScreen(){
    <button type="button" class="btn gold" data-intro-replay>Replay walkthrough</button></section>
    <section class="panel dq-lockscreen-panel"><h2>Lock Screen Wallpaper</h2><p>Take your streak to your phone: the wallpaper keeps today's countdown and Ellie's encouragement in sight.</p>
    <a href="${esc(lockWallpaperUrl())}" target="_blank" rel="noopener" class="dq-lockscreen-link" title="Generate your personalized 1080×1920 mobile countdown lock screen">✦ Lock Screen Wallpaper ↗</a></section>
+   ${consentPanel()}
+   ${noteSettingsPanel()}
    <section class="panel"><h2>Privacy & Learning</h2><p>Academic records are manually reviewed in this companion app. USCI remains the authority for official course credits.</p><button class="btn" data-nav="import">Review evidence</button></section>
   ${sessionPanel()}
  </div>`;
+}
+// Consent is per data category and recorded on the server with the copy the player agreed to.
+// Withdrawing one stops new writes; it never hides or keeps what is already stored.
+function consentPanel(){
+ const rows=model.consent||[];
+ if(!rows.length)return '';
+ return `<section class="panel dq-consent"><h2>Privacy & consent</h2>
+   <p class="muted small">You choose what this app may read or store. Turning one off stops new writes; it never hides or keeps what you already stored.</p>
+   ${rows.map(r=>`<div class="row between dq-consent-row"><div><strong>${esc(r.label)}</strong><p class="muted small">${esc(r.detail)}</p>${r.enforced?'<p class="tiny">Required before saving a draft.</p>':''}</div><button type="button" class="btn small ${r.granted?'primary':''}" data-consent="${esc(r.key)}" aria-pressed="${r.granted}">${r.granted?'Allowed':'Off'}</button></div>`).join('')}
+   <p class="muted small">There is no USCI connection in this app: nothing is read from the school and nothing is submitted to it.</p></section>`;
+}
+// Opt-out is enforced on the server at produce time, so a kind switched off here stays
+// quiet on every device - Android and iOS need no setting of their own.
+const NOTE_KIND_LABELS={
+ 'week-funded':'A week is funded','evidence-accepted':'Evidence accepted','evidence-rejected':'Evidence needs another look',
+ 'schedule-verified':'Schedule verified','schedule-flagged':'Schedule flagged','reward-redeemed':'A reward was picked',
+ 'reward-fulfilled':'Reward delivered','milestone-reached':'Milestone reached','birthday-claimed':'Birthday present opened',
+ 'birthday-wish':'Birthday wish written'};
+function noteSettingsPanel(){
+ const prefs=model.notifications?.prefs||{};
+ return `<section class="panel dq-note-settings"><h2>Quest Notes</h2><p class="muted small">One quiet inbox for every device. Turn off the notes you never want to see; the event itself still happens.</p>
+   <div class="dq-note-prefs">${Object.entries(NOTE_KIND_LABELS).map(([kind,label])=>{const on=prefs[kind]!==false;return `<div class="row between"><span>${esc(label)}</span><button type="button" class="btn small ${on?'primary':''}" data-note-pref="${kind}" aria-pressed="${on}">${on?'On':'Off'}</button></div>`}).join('')}</div>
+   <p class="muted small">Notes never arrive between 9:30 pm and 7:00 am New York time; they wait for your first morning sync.</p></section>`;
 }
 // Phones hide the sidebar footer, so the account actions live on the profile screen.
 function sessionPanel(){
@@ -301,6 +335,7 @@ function quests(){
     <div class="quest-welcome"><div><span class="eyebrow">YOUR NEXT STEP</span><h2>A little progress today is enough.</h2><p>Choose a real lesson from your school portal. When you've finished studying, record your session here.</p></div><div class="quest-sigil">${icon('elliehero')}</div></div>
     ${!p.regularFunded?'<div class="notice warnNotice"><b>This week is not funded yet.</b> XP still counts, but coins will be zero until the Game Master funds the week.</div>':''}
     ${dailyQuestCard()}
+    <section class="panel dq-coursework-entry"><div class="row between"><div><span class="eyebrow">YOUR OWN WORK</span><h3>Coursework drafts</h3><p class="muted small">Write an answer here and finish it on any device. Nothing is submitted for you.</p></div><button class="btn small" data-nav="coursework">Open drafts</button></div></section>
     <section class="quest-main panel">
       <span class="eyebrow">TODAY'S QUEST</span>
       <h2>One focused study session</h2>
@@ -716,10 +751,126 @@ function arcade(){
     ${crt}
   </div>`;
 }
+// ── Coursework drafts (DIP-53) ─────────────────────────────────────────────
+// A draft is local work-in-progress: it never implies a submission, a grade or USCI
+// state. The server owns the revision number, and this screen shows it, so two devices
+// cannot silently overwrite each other's work.
+let coursework={drafts:[],checkpoints:[],loaded:false,error:''};
+let draftEdit=null,draftNew=false,draftTimer=null,draftConflictRevision=null;
+const draftAge=iso=>{const m=Math.floor((Date.now()-Date.parse(iso))/60000);if(!Number.isFinite(m))return '';if(m<1)return 'just now';if(m<60)return m+'m ago';const h=Math.floor(m/60);return h<24?h+'h ago':Math.floor(h/24)+'d ago'};
+function setDraftStatus(text,tone){const el=document.querySelector('[data-draft-status]');if(!el)return;el.textContent=text;el.dataset.tone=tone||''}
+function clearDraftTimer(){if(draftTimer){clearTimeout(draftTimer);draftTimer=null}}
+async function loadCoursework(){
+  try{const r=await api('drafts');coursework={drafts:r.drafts||[],checkpoints:r.checkpoints||[],loaded:true,error:''}}
+  catch(e){coursework={drafts:[],checkpoints:[],loaded:true,error:e.message}}
+  render();
+}
+async function refreshDraftList(){
+  try{const r=await api('drafts');coursework={drafts:r.drafts||[],checkpoints:r.checkpoints||[],loaded:true,error:''}}catch{}
+}
+function draftEditor(){
+  const d=draftEdit;
+  return `<div class="dq-coursework">
+    <div class="row between dq-draft-bar">
+      <button class="btn small" data-draft-back>← All drafts</button>
+      <span class="pill">${d.id?`Revision ${d.revision}`:'New draft'}</span>
+    </div>
+    <section class="panel dq-draft-editor">
+      <label class="field">Assignment reference<input data-draft-ref value="${esc(d.assignment_ref)}" maxlength="200" placeholder="e.g. usci:course/lesson/assignment" ${d.id?'readonly':''}></label>
+      <label class="field">Title<input data-draft-title value="${esc(d.title)}" maxlength="200" placeholder="What is this work?"></label>
+      <label class="field">Draft<textarea data-draft-body rows="14" maxlength="200000" placeholder="Write your answer here. It saves to this account, so it follows you to another device.">${esc(d.body)}</textarea></label>
+      <div class="dq-draft-conflict" data-draft-conflict hidden></div>
+      <p class="muted small" data-draft-status aria-live="polite"></p>
+      <div class="row dq-draft-actions">
+        <button class="btn primary" data-draft-save>Save now</button>
+        ${d.id?`<a class="btn small" href="/api/drafts/${esc(d.id)}/export" download="draft-${esc(d.assignment_ref.replace(/[^a-z0-9]+/gi,'-'))}.json">Export JSON</a><button class="btn small" data-draft-discard>Discard draft</button>`:''}
+      </div>
+      <p class="muted small">This is a local draft. Nothing is submitted to USCI, and no grade or credit comes from it. USCI remains the authority for both.</p>
+    </section>
+  </div>`;
+}
+function courseworkScreen(){
+  if(!coursework.loaded)return '<div class="notice">Loading your drafts…</div>';
+  if(draftEdit)return draftEditor();
+  const list=coursework.drafts.length
+    ?coursework.drafts.map(d=>`<article class="panel dq-draft-row">
+        <div class="row between"><strong>${esc(d.title||d.assignment_ref)}</strong><span class="pill">r${d.revision}</span></div>
+        <p class="muted small">${esc(d.assignment_ref)} · ${esc(draftAge(d.updated))}</p>
+        <p class="dq-draft-excerpt">${esc(d.excerpt||'Empty draft')}</p>
+        <div class="row"><button class="btn small primary" data-draft-open="${esc(d.id)}">Open</button><a class="btn small" href="/api/drafts/${esc(d.id)}/export" download="draft-${esc(d.assignment_ref.replace(/[^a-z0-9]+/gi,'-'))}.json">Export</a></div>
+      </article>`).join('')
+    :'<p class="muted">No drafts yet. A draft is your own work-in-progress; it never counts as a submission.</p>';
+  return `<div class="dq-coursework">
+    <section class="panel dq-draft-new">
+      <h2>Coursework drafts</h2>
+      <p class="muted small">Write here, close the app, and pick the work back up on your phone. Every save carries a revision, so a device that was offline cannot overwrite newer work without you seeing it.</p>
+      ${draftNew?`<div class="row dq-draft-create"><input data-new-ref maxlength="200" placeholder="Assignment reference (e.g. usci:EL001/w3/a2)"><input data-new-title maxlength="200" placeholder="Title"><button class="btn primary small" data-draft-create>Start draft</button><button class="btn small" data-draft-cancel>Cancel</button></div>`:`<button class="btn primary" data-draft-new>Start a new draft</button>`}
+    </section>
+    ${coursework.error?`<div class="notice warnNotice">Could not load drafts: ${esc(coursework.error)}</div>`:''}
+    ${list}
+    ${coursework.checkpoints.length?`<section class="panel"><h3>Reading positions</h3>${coursework.checkpoints.slice(0,8).map(c=>`<p class="muted small">${esc(c.scope)} · ${esc(c.ref)} · ${esc(c.position)} <span class="tiny">${esc(draftAge(c.updated))}</span></p>`).join('')}</section>`:''}
+  </div>`;
+}
+async function openDraft(id){
+  try{const d=await api('drafts/'+encodeURIComponent(id));draftEdit={id:d.id,assignment_ref:d.assignment_ref,title:d.title,body:d.body,revision:d.revision,dirty:false,saving:false};render()}
+  catch(e){notify(e.message)}
+}
+async function saveDraft(){
+  const d=draftEdit;
+  if(!d||d.saving)return;
+  clearDraftTimer();
+  if(!d.dirty)return;
+  if(!d.assignment_ref.trim()){setDraftStatus('Give the draft an assignment reference first.','warn');return}
+  d.saving=true;setDraftStatus('Saving…');
+  const payload={source:'usci',assignment_ref:d.assignment_ref.trim(),title:d.title,body:d.body};
+  if(d.id){payload.draft_id=d.id;payload.revision=d.revision}
+  try{
+    const r=await api('drafts',payload);
+    d.id=r.draft.id;d.revision=r.draft.revision;d.dirty=false;
+    setDraftStatus(`Saved · revision ${d.revision}`);
+    refreshDraftList();
+  }catch(e){
+    if(e.status===409&&e.payload&&e.payload.revision!=null)showDraftConflict(e.payload);
+    else setDraftStatus('Not saved: '+e.message+' Your text is still here.','warn');
+  }finally{d.saving=false}
+}
+function showDraftConflict(payload){
+  const box=document.querySelector('[data-draft-conflict]');
+  if(!box)return;
+  const revision=Number(payload.revision);
+  draftConflictRevision=revision;
+  box.hidden=false;
+  box.innerHTML=`<strong>This draft changed on another device.</strong><p class="small">The server holds revision ${revision}. Loading it replaces what is in this box; overwriting keeps yours and moves the revision forward.</p><div class="row"><button class="btn small" data-draft-resolve="theirs">Load revision ${revision}</button><button class="btn small primary" data-draft-resolve="mine">Overwrite with mine</button></div>`;
+  setDraftStatus('Not saved — the draft changed elsewhere.','warn');
+}
 function renderContent(){if(!model){app.innerHTML=`<div class="boot">${icon('elliehero')}<br>Loading...</div>`;return}if(!model.authenticated){authScreen();return}if(model.offline){shell(offlineScreen());return}if(model.user?.role==='player'&&pickAvatar){renderAvatarPicker();return}
-if(model.user?.role==='player'&&(!model.onboardingComplete||introReplay)){screen='quests';shell(quests());renderIntro(app,esc,introPage);return}shell(({dashboard,quests,arcade,map:chapterMap,shop,import:imports,profile:profileScreen,master,users:usersScreen})[screen]())}
+if(model.user?.role==='player'&&(!model.onboardingComplete||introReplay)){screen='quests';shell(quests());renderIntro(app,esc,introPage);return}shell(({dashboard,quests,arcade,map:chapterMap,shop,import:imports,profile:profileScreen,master,users:usersScreen,coursework:courseworkScreen})[screen]())}
 function render(){renderContent();syncBirthday();startFocusTicker();notifications.renderBadge();dirtyForm=false}
-app.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.eventPreview!==undefined){try{await birthday.preview()}catch(ex){notify(ex.message)}return}if(b.dataset.authMode){authMode=b.dataset.authMode;authScreen();return}if(b.dataset.showPassword!==undefined){const input=b.parentElement.querySelector('input');input.type=input.type==='password'?'text':'password';b.textContent=input.type==='password'?'Show':'Hide';return}if(b.dataset.offlineRetry!==undefined){refresh().catch(e=>notify(e.message));return}if(b.dataset.elliePreview!==undefined){
+// Typing marks the draft dirty and schedules a save; nothing here ever submits it anywhere.
+app.addEventListener('input',e=>{
+  const body=e.target.closest('[data-draft-body]'),title=e.target.closest('[data-draft-title]'),ref=e.target.closest('[data-draft-ref]');
+  if((!body&&!title&&!ref)||!draftEdit)return;
+  if(body)draftEdit.body=body.value;
+  if(title)draftEdit.title=title.value;
+  if(ref&&!draftEdit.id)draftEdit.assignment_ref=ref.value;
+  draftEdit.dirty=true;
+  setDraftStatus('Unsaved changes…','warn');
+  clearDraftTimer();
+  draftTimer=setTimeout(()=>saveDraft(),1200);
+});
+app.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.eventPreview!==undefined){try{await birthday.preview()}catch(ex){notify(ex.message)}return}if(b.dataset.authMode){authMode=b.dataset.authMode;authScreen();return}if(b.dataset.showPassword!==undefined){const input=b.parentElement.querySelector('input');input.type=input.type==='password'?'text':'password';b.textContent=input.type==='password'?'Show':'Hide';return}if(b.dataset.offlineRetry!==undefined){refresh().catch(e=>notify(e.message));return}
+if(b.dataset.draftNew!==undefined){draftNew=true;render();return}
+if(b.dataset.draftCancel!==undefined){draftNew=false;render();return}
+if(b.dataset.draftCreate!==undefined){const ref=document.querySelector('[data-new-ref]')?.value.trim()||'',title=document.querySelector('[data-new-title]')?.value.trim()||'';if(!ref)return notify('Give the draft an assignment reference.');try{const r=await api('drafts',{source:'usci',assignment_ref:ref,title,body:''});draftNew=false;draftEdit={id:r.draft.id,assignment_ref:r.draft.assignment_ref,title:r.draft.title,body:'',revision:r.draft.revision,dirty:false,saving:false};render()}catch(ex){notify(ex.message)}return}
+if(b.dataset.draftOpen){openDraft(b.dataset.draftOpen);return}
+if(b.dataset.draftSave!==undefined){draftEdit.dirty=true;saveDraft();return}
+if(b.dataset.draftBack!==undefined){clearDraftTimer();const unsaved=draftEdit?.dirty;draftEdit=null;render();if(unsaved)notify('You left an unsaved change behind. It stays on this screen until you reload.');loadCoursework();return}
+if(b.dataset.draftDiscard!==undefined){if(!draftEdit?.id)return;if(!confirm('Discard this draft? The text is removed from every device and cannot be recovered.'))return;try{await api('drafts/'+encodeURIComponent(draftEdit.id)+'?revision='+draftEdit.revision,undefined,'DELETE');clearDraftTimer();draftEdit=null;notify('Draft discarded');loadCoursework()}catch(ex){notify(ex.status===409?'That draft changed elsewhere. Reload it before discarding.':ex.message)}return}
+if(b.dataset.draftResolve){const mode=b.dataset.draftResolve,box=document.querySelector('[data-draft-conflict]');if(box)box.hidden=true;
+  if(mode==='theirs'){const id=draftEdit?.id;if(id)openDraft(id).then(()=>setDraftStatus('Loaded the newer revision.'));return}
+  // Overwriting means: accept the server's revision number as the base, then write over it.
+  if(draftConflictRevision!=null)draftEdit.revision=draftConflictRevision;
+  draftConflictRevision=null;draftEdit.dirty=true;saveDraft();return}if(b.dataset.elliePreview!==undefined){
   const moods={welcome:'Welcome to your adventure!',guide:'One lesson at a time. I can help!',thinking:'What would you like to explore next?',celebrate:'You did it! I knew you could!',encourage:'Keep going. You have got this!'};
   const mood=b.dataset.elliePreview;
   const gallery=b.closest('.dq-ellie-gallery-panel')?.querySelector('.dq-ellie-gallery');
@@ -729,6 +880,8 @@ app.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)
     b.parentElement.querySelectorAll('[data-ellie-preview]').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));
   }return;
 }
+if(b.dataset.consent){const key=b.dataset.consent;const on=b.getAttribute('aria-pressed')!=='true';try{const r=await api('consent',{category:key,granted:on});model.consent=r.categories;notify(on?'Consent granted':'Consent withdrawn');render()}catch(ex){notify(ex.message)}return}
+if(b.dataset.notePref){const kind=b.dataset.notePref;const on=b.getAttribute('aria-pressed')!=='true';try{model.notifications=await api('notifications/prefs',{kind,enabled:on});b.setAttribute('aria-pressed',String(on));b.textContent=on?'On':'Off';b.classList.toggle('primary',on);notify(on?'Note turned on':'Note turned off')}catch(ex){notify(ex.message)}return}
 if(b.dataset.ellieEncourage!==undefined){
   const guide=b.closest('.dq-ellie-guide');
   if(guide){guide.dataset.ellieState='encourage';const message=guide.querySelector('.dq-ellie-dialogue p');if(message)message.textContent='You can do this! One lesson at a time. I’ll celebrate every real step with you.';b.textContent='Back to the adventure ✦';b.removeAttribute('aria-label');b.disabled=true;}

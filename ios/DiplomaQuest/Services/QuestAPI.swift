@@ -109,6 +109,28 @@ final class QuestAPI: ObservableObject {
         return payload
     }
 
+    // Coursework drafts (DIP-53). The revision travels with every write, so a device that
+    // was offline cannot overwrite work it never saw.
+    func drafts() async throws -> DraftList { try await request("drafts") }
+
+    func draft(_ id: String) async throws -> DraftDetail { try await request("drafts/\(id)") }
+
+    func saveDraft(
+        id: String?,
+        revision: Int?,
+        assignmentRef: String,
+        title: String,
+        body: String
+    ) async throws -> DraftSaveResponse {
+        var payload: [String: Any] = ["source": "usci", "assignment_ref": assignmentRef, "title": title, "body": body]
+        if let id { payload["draft_id"] = id }
+        if let revision { payload["revision"] = revision }
+        return try await request("drafts", method: "POST", payload: payload)
+    }
+
+    func discardDraft(_ id: String, revision: Int) async throws {
+        let _: AnyCodable = try await request("drafts/\(id)?revision=\(revision)", method: "DELETE")
+    }
 
     // The countdown is public and server-owned; the lock screen Live Activity and the widget
     // extension mirror it, so the app keeps both in step whenever it hears from the server - and

@@ -43,6 +43,22 @@ class QuestViewModel(
     var notificationPanelOpen by androidx.compose.runtime.mutableStateOf(false)
         private set
 
+    // ── coursework drafts (DIP-53) ─────────────────────────────────────────
+    // A draft is local work-in-progress: it never implies a submission, a grade or USCI
+    // state. The server owns the revision, so a save carries the one this screen last saw
+    // and a conflict is shown to the player rather than written over.
+    var drafts by androidx.compose.runtime.mutableStateOf(JSONArray())
+        private set
+    var draftsLoaded by androidx.compose.runtime.mutableStateOf(false)
+        private set
+    var draftEdit by androidx.compose.runtime.mutableStateOf<DraftEdit?>(null)
+        private set
+    var draftStatus by androidx.compose.runtime.mutableStateOf("")
+        private set
+    var draftConflict by androidx.compose.runtime.mutableStateOf<DraftConflict?>(null)
+        private set
+    private var draftSaveJob: Job? = null
+
     // Elapsed realtime cannot be advanced by adjusting the device wall clock.
     // This is UX-level validation only: server-side attestations will be required for anti-abuse.
     var focusState by androidx.compose.runtime.mutableStateOf(FocusTimerState())
@@ -1058,6 +1074,157 @@ class QuestViewModel(
                 runCatching { api.call("bootstrap") }.onSuccess { fresh -> applyBootstrap(generation, ticket, fresh) }
             }
         }
+    }
+
+    fun loadDrafts() {
+        viewModelScope.launch {
+            runCatching { api.drafts() }
+                .onSuccess {
+                    drafts = it.optJSONArray("drafts") ?: JSONArray()
+                    draftsLoaded = true
+                }.onFailure { setNotice(it.message ?: "Could not load drafts") }
+        }
+    }
+
+    fun openDraft(id: String) {
+        viewModelScope.launch {
+            runCatching { api.draft(id) }
+                .onSuccess { d ->
+                    draftEdit =
+                        DraftEdit(
+                            id = d.optString("id"),
+                            assignmentRef = d.optString("assignment_ref"),
+                            title = d.optString("title"),
+                            body = d.optString("body"),
+                            revision = d.optInt("revision", 1),
+                            dirty = false
+                        )
+                    draftConflict = null
+                    draftStatus = "Revision ${d.optInt("revision", 1)}"
+                }.onFailure { setNotice(it.message ?: "Could not open the draft") }
+        }
+    }
+
+    fun startDraft(
+        ref: String,
+        title: String
+    ) {
+        if (ref.isBlank()) {
+            setNotice("Give the draft an assignment reference.")
+            return
+        }
+        viewModelScope.launch {
+            val payload =
+                JSONObject()
+                    .put("source", "usci")
+                    .put("assignment_ref", ref.trim())
+                    .put("title", title.trim())
+                    .put("body", "")
+            runCatching { api.saveDraft(payload) }
+                .onSuccess { r ->
+                    val d = r.optJSONObject("draft")
+                    draftEdit =
+                        DraftEdit(
+                            id = d?.optString("id").orEmpty(),
+                            assignmentRef = ref.trim(),
+                            title = title.trim(),
+                            body = "",
+                            revision = d?.optInt("revision", 1) ?: 1,
+                            dirty = false
+                        )
+                    draftStatus = "New draft"
+                    loadDrafts()
+                }.onFailure { setNotice(it.message ?: "Could not start the draft") }
+        }
+    }
+
+    fun updateDraftBody(text: String) {
+        draftEdit = draftEdit?.copy(body = text, dirty = true)
+    }
+
+    fun updateDraftTitle(text: String) {
+        draftEdit = draftEdit?.copy(title = text, dirty = true)
+    }
+
+    fun saveDraft(force: Boolean = false) {
+        val edit = draftEdit ?: return
+        if (!edit.dirty && !force) return
+        if (draftSaveJob?.isActive == true) return
+        draftSaveJob =
+            viewModelScope.launch {
+                draftStatus = "Saving…"
+                val payload =
+                    JSONObject()
+                        .put("source", "usci")
+                        .put("assignment_ref", edit.assignmentRef)
+                        .put("title", edit.title)
+                        .put("body", edit.body)
+                if (edit.id.isNotBlank()) payload.put("draft_id", edit.id).put("revision", edit.revision)
+                runCatching { api.saveDraft(payload) }
+                    .onSuccess { r ->
+                        val d = r.optJSONObject("draft")
+                        val revision = d?.optInt("revision", edit.revision) ?: edit.revision
+                        draftEdit = draftEdit?.copy(id = d?.optString("id") ?: edit.id, revision = revision, dirty = false)
+                        draftStatus = "Saved · revision $revision"
+                        draftConflict = null
+                        loadDrafts()
+                    }.onFailure { failure ->
+                        draftStatus = "Not saved"
+                        // A 409 means another device moved on. Re-read it so the player sees the
+                        // revision they are being asked to accept, instead of a bare error.
+                        runCatching { api.draft(edit.id) }
+                            .onSuccess { fresh ->
+                                val revision = fresh.optInt("revision", edit.revision)
+                                if (revision != edit.revision) {
+                                    draftConflict = DraftConflict(revision, fresh.optString("body"))
+                                } else {
+                                    setNotice(failure.message ?: "Could not save the draft")
+                                }
+                            }.onFailure { setNotice(failure.message ?: "Could not save the draft") }
+                    }
+            }
+    }
+
+    /** Called when the app leaves the foreground, so a draft is never lost to a task kill. */
+    fun flushDraft() {
+        if (draftEdit?.dirty == true) saveDraft()
+    }
+
+    fun closeDraft() {
+        flushDraft()
+        draftEdit = null
+        draftConflict = null
+        draftStatus = ""
+    }
+
+    fun discardDraft() {
+        val edit = draftEdit ?: return
+        if (edit.id.isBlank()) {
+            closeDraft()
+            return
+        }
+        viewModelScope.launch {
+            runCatching { api.discardDraft(edit.id, edit.revision) }
+                .onSuccess {
+                    draftEdit = null
+                    draftConflict = null
+                    draftStatus = ""
+                    loadDrafts()
+                }.onFailure { setNotice(it.message ?: "Could not discard the draft") }
+        }
+    }
+
+    fun resolveDraftKeepMine() {
+        val conflict = draftConflict ?: return
+        draftEdit = draftEdit?.copy(revision = conflict.revision, dirty = true)
+        draftConflict = null
+        saveDraft(force = true)
+    }
+
+    fun resolveDraftTakeTheirs() {
+        val id = draftEdit?.id ?: return
+        draftConflict = null
+        openDraft(id)
     }
 
     private fun applyNotifications(payload: JSONObject) {

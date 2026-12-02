@@ -115,6 +115,16 @@ user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
 kind TEXT NOT NULL,
 enabled INTEGER NOT NULL DEFAULT 1,
 PRIMARY KEY(user_id,kind));`);
+// Consent is captured per data category, with the copy the player agreed to and the version
+// of that copy. Withdrawing it never hides data the player already stored: reads and deletes
+// stay available, only new writes to that category are refused.
+db.exec(`CREATE TABLE IF NOT EXISTS consents(
+player_id TEXT NOT NULL REFERENCES players(id),
+category TEXT NOT NULL,
+granted INTEGER NOT NULL DEFAULT 0,
+version INTEGER NOT NULL DEFAULT 1,
+updated TEXT NOT NULL,
+PRIMARY KEY(player_id,category));`);
 // Quiet hours and coalescing need two more columns on the inbox; add them once to a
 // database that predates them, like the other guarded columns below.
 const notificationColumns=db.prepare('PRAGMA table_info(notifications)').all().map(column=>column.name);
@@ -789,7 +799,29 @@ function verifiedSchoolSnapshot(playerId) {
   const row = one("SELECT * FROM school_snapshots WHERE player_id=? AND verification_status='verified' ORDER BY saved DESC, id DESC LIMIT 1", playerId);
   return formatSnapshot(row);
 }
-function summarize(user){return {...summarizeBase(user),week:weekId(),today:localDate()}}
+// ── consent (DIP-57) ──────────────────────────────────────────────────────
+// The consent text is server-owned, like notification copy, so the words a player agreed to
+// are the same on every client and can be re-shown with the version they accepted. This sits
+// at module scope because bootstrap renders it and the drafts route enforces it.
+const CONSENT_VERSION=1;
+const CONSENT_CATEGORIES=Object.freeze([
+  ['course_progress','Course progress','Read your course progress from USCI so this app can show where you are.',false],
+  ['grades','Grades','Read your grades so the record here matches the school record.',false],
+  ['schedule','Schedule','Read your course schedule so the app can show what is due next.',false],
+  ['coursework','Coursework drafts','Store the drafts you write here on this server, so they follow you between devices.',true],
+  ['evidence','Evidence files','Store the PDF or screenshot you upload until the Game Master reviews it.',false]
+]);
+const CONSENT_BY_KEY=new Set(CONSENT_CATEGORIES.map(([key])=>key));
+function consentRows(playerId){
+  const rows=all('SELECT category,granted,version,updated FROM consents WHERE player_id=?',playerId);
+  return CONSENT_CATEGORIES.map(([key,label,detail,enforced])=>({key,label,detail,enforced,granted:rows.find(r=>r.category===key)?.granted===1,updated:rows.find(r=>r.category===key)?.updated||null}));
+}
+const consentGranted=(playerId,key)=>one('SELECT granted FROM consents WHERE player_id=? AND category=?',playerId,key)?.granted===1;
+function summarize(user){
+  // Consent rides bootstrap so a client can render the gate without a second round trip.
+  const player=user.role==='player'?getPlayer(user):null;
+  return {...summarizeBase(user),week:weekId(),today:localDate(),consent:player?consentRows(player.id):[]};
+}
 // Product version of the shipped web client; bump together with the Android versionName/versionCode.
 const WEB_VERSION_NAME='0.3.10',WEB_VERSION_CODE=13;
 // The APK manifest is optional metadata on its own bind mount: a missing, malformed or
@@ -1758,6 +1790,18 @@ const draftAttachments=v=>{
 const DRAFT_MAX=200;
 const DRAFT_BODY_BUDGET=5*1024*1024;
 const CHECKPOINT_MAX=500;
+if(req.method==='GET'&&pathname==='/api/consent'){
+  if(u.role!=='player')throw err(403,'Player only');
+  const p=requirePlayer(u);
+  return json(res,200,{version:CONSENT_VERSION,categories:consentRows(p.id)});
+}
+if(req.method==='POST'&&pathname==='/api/consent'){
+  if(u.role!=='player')throw err(403,'Player only');
+  const p=requirePlayer(u),b=await body(req,2048),key=String(b.category||'');
+  if(!CONSENT_BY_KEY.has(key))throw err(400,'Unknown consent category');
+  run('INSERT INTO consents(player_id,category,granted,version,updated) VALUES(?,?,?,?,?) ON CONFLICT(player_id,category) DO UPDATE SET granted=excluded.granted,version=excluded.version,updated=excluded.updated',p.id,key,b.granted===false?0:1,CONSENT_VERSION,now());
+  return json(res,200,{version:CONSENT_VERSION,categories:consentRows(p.id)});
+}
 if(req.method==='GET'&&pathname==='/api/drafts'){
   if(u.role!=='player')throw err(403,'Player only');
   const p=requirePlayer(u);
@@ -1776,6 +1820,10 @@ if(req.method==='GET'&&draftItem){
 if(req.method==='POST'&&pathname==='/api/drafts'){
   if(u.role!=='player')throw err(403,'Player only');
   const p=requirePlayer(u),b=await body(req,1024*1024);
+  // Storing coursework text is the one category that is live today, so it is the one the
+  // consent gate actually covers. Reads and discards stay open so withdrawing consent never
+  // traps a player's own words on the server.
+  if(!consentGranted(p.id,'coursework'))throw err(403,'Grant coursework consent in Profile & Settings before saving a draft');
   const source=typeof b.source==='string'&&/^[a-z0-9_-]{1,40}$/.test(b.source)?b.source:'usci';
   if(typeof b.assignment_ref!=='string'||!b.assignment_ref.trim()||b.assignment_ref.length>200)throw err(400,'assignment_ref required');
   if(typeof b.body!=='string'||b.body.length>200000)throw err(400,'Draft body too large');
