@@ -12,8 +12,10 @@ name: iOS compile gate
 # twice, once from Codemagic's own push trigger and once from this gate, which is what starved the
 # queue this gate then had to wait in.
 #
-# NOTE: the gate executes Python from the PR checkout, the same owner decision documented in
-# ios.yml. GITHUB_TOKEN is contents:read and checkout does not persist credentials.
+# NOTE: the gate executes Python from the PR checkout, on an ephemeral GitHub-hosted runner -
+# safer for PR-controlled code than the persistent self-hosted VPS, and the wait no longer
+# holds the single Android runner. GITHUB_TOKEN is contents:read and checkout does not persist
+# credentials.
 on:
   push:
     branches: [master]
@@ -34,7 +36,9 @@ concurrency:
   cancel-in-progress: true
 jobs:
   codemagic:
-    runs-on: [self-hosted, linux, x64, diploma-quest-android]
+    # GitHub-hosted: the gate only polls the Codemagic API, so it can wait out a
+    # shared-queue build without holding the single self-hosted runner.
+    runs-on: ubuntu-latest
     # codemagic.yaml caps ios-simulator at 30 minutes and the shared mac_mini_m2 is not reservable,
     # so the gate budgets its two waits apart: `--queue-timeout` for a free machine, `--timeout` for
     # the compile that starts once the machine takes the build. Attempt 3 of the #122 gate on
