@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
-import {startServer} from './testkit.mjs';
+import {startServer,waitFor} from './testkit.mjs';
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
@@ -34,8 +34,11 @@ async function start(t) {
   const db = new DatabaseSync(path.join(tmp, 'quest.sqlite'));
   db.exec('PRAGMA busy_timeout=5000');
   t.after(() => db.close());
-  const player = db.prepare('SELECT id FROM players LIMIT 1').get();
-  const user = db.prepare("SELECT id FROM users WHERE role='player' LIMIT 1").get();
+  const {player,user}=await waitFor(()=>{
+    const p=db.prepare('SELECT id FROM players LIMIT 1').get();
+    const u=db.prepare("SELECT id FROM users WHERE role='player' LIMIT 1").get();
+    return p&&u?{player:p,user:u}:null;
+  },'player and user rows');
   const backdate = (course, index) => {
     const created = new Date(Date.now() - 8 * 86400000).toISOString();
     db.prepare("UPDATE activity SET created=? WHERE player_id=? AND kind='module' AND ref=?").run(created, player.id, `${course}::${index}`);

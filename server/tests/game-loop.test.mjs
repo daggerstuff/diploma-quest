@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
-import {startServer} from './testkit.mjs';
+import {startServer,waitFor} from './testkit.mjs';
 
 const shiftDate = (dateStr, days) => {
   const d = new Date(dateStr + 'T12:00:00Z');
@@ -39,8 +39,11 @@ async function start(t, prefix) {
   const db = new DatabaseSync(path.join(tmp, 'quest.sqlite'));
   db.exec('PRAGMA busy_timeout=5000');
   t.after(() => db.close());
-  const player = db.prepare('SELECT id FROM players LIMIT 1').get();
-  const user = db.prepare("SELECT id FROM users WHERE role='player' LIMIT 1").get();
+  const {player,user}=await waitFor(()=>{
+    const p=db.prepare('SELECT id FROM players LIMIT 1').get();
+    const u=db.prepare("SELECT id FROM users WHERE role='player' LIMIT 1").get();
+    return p&&u?{player:p,user:u}:null;
+  },'player and user rows');
   return {req, db, player, user, base};
 }
 

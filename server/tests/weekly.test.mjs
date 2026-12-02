@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
-import {startServer} from './testkit.mjs';
+import {startServer,waitFor} from './testkit.mjs';
 
 const shiftDate = (dateStr, days) => {
   const d = new Date(dateStr + 'T12:00:00Z');
@@ -39,7 +39,7 @@ test('mystery vault: requires funding, four study days, and claims once per week
   const boot = (await req('GET', 'bootstrap', undefined, 'player')).body;
   const week = boot.week;
   const db0 = new DatabaseSync(path.join(tmp, 'quest.sqlite'));
-  const playerRow = db0.prepare('SELECT id FROM players LIMIT 1').get();
+  const playerRow = await waitFor(()=>db0.prepare('SELECT id FROM players LIMIT 1').get(),'player row');
   const insertFocus = db0.prepare("INSERT INTO activity(id,player_id,kind,ref,xp,coins,week,created) VALUES(?,?,?,?,?,?,?,?)");
   for (let i = 0; i < 4; i++) {
     const day = shiftDate(week, i);

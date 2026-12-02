@@ -5,7 +5,7 @@ import http from 'node:http';
 import path from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import {crc32,deflateSync} from 'node:zlib';
-import {startServer,ROOT} from './testkit.mjs';
+import {startServer,ROOT,waitFor} from './testkit.mjs';
 
 function stubProvider(){
   const seen=[];
@@ -145,11 +145,12 @@ test('a re-upload refreshes the stored audit of every copy',async t=>{
   assert.equal(second.status,201);
   assert.ok(second.body.audit.flags.includes('duplicate_evidence_hash'),'the second copy is flagged');
   const db=new DatabaseSync(path.join(tmp,'quest.sqlite'));
-  const rows=db.prepare('SELECT id, filename FROM evidence ORDER BY rowid').all();
-  const audits=db.prepare('SELECT flags FROM evidence_audits').all();
+  const {rows,audits}=await waitFor(()=>{
+    const r=db.prepare('SELECT id, filename FROM evidence ORDER BY rowid').all();
+    const a=db.prepare('SELECT flags FROM evidence_audits').all();
+    return r.length===2&&a.length===2?{rows:r,audits:a}:null;
+  },'two evidence rows and audits');
   db.close();
-  assert.equal(rows.length,2);
-  assert.equal(audits.length,2);
   for(const row of audits){
     assert.ok(JSON.parse(row.flags).includes('duplicate_evidence_hash'),'the earlier copy was re-audited too');
   }
@@ -157,14 +158,22 @@ test('a re-upload refreshes the stored audit of every copy',async t=>{
   fs.unlinkSync(path.join(tmp,'evidence',rows[0].filename));
   assert.equal((await upload(pdf)).status,201);
   const lost=new DatabaseSync(path.join(tmp,'quest.sqlite'));
-  const lostFlags=JSON.parse(lost.prepare('SELECT flags FROM evidence_audits WHERE evidence_id=?').get(rows[0].id).flags);
+  const lostFlags=await waitFor(()=>{
+    const row=lost.prepare('SELECT flags FROM evidence_audits WHERE evidence_id=?').get(rows[0].id);
+    const flags=row&&JSON.parse(row.flags);
+    return flags&&flags.includes('file_missing_on_disk')?flags:null;
+  },'lost-attachment audit flags');
   lost.close();
   assert.ok(lostFlags.includes('file_missing_on_disk'),'a lost attachment is not masked by a re-upload');
 
   fs.writeFileSync(path.join(tmp,'evidence',rows[1].filename),Buffer.from('%PDF-1.4 tampered copy'));
   assert.equal((await upload(pdf)).status,201);
   const changed=new DatabaseSync(path.join(tmp,'quest.sqlite'));
-  const changedFlags=JSON.parse(changed.prepare('SELECT flags FROM evidence_audits WHERE evidence_id=?').get(rows[1].id).flags);
+  const changedFlags=await waitFor(()=>{
+    const row=changed.prepare('SELECT flags FROM evidence_audits WHERE evidence_id=?').get(rows[1].id);
+    const flags=row&&JSON.parse(row.flags);
+    return flags&&flags.includes('hash_mismatch')?flags:null;
+  },'changed-attachment audit flags');
   changed.close();
   assert.ok(changedFlags.includes('hash_mismatch'),'a changed attachment is not masked by a re-upload');
 });

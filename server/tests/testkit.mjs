@@ -61,6 +61,15 @@ async function stopChild(child){
   ]);
 }
 
+// A second process reading the server's live WAL database can briefly see a
+// snapshot from just before the writer's latest commit becomes visible to new
+// readers; the rows are already durable, so poll the lookup instead of trusting
+// one instant read (same pattern as the coalescing poll in notifications.test.mjs).
+export async function waitFor(fn,what='row'){
+  for(let i=0;i<120;i++){const v=fn();if(v)return v;await sleep(25)}
+  throw new Error(`timed out waiting for ${what}`);
+}
+
 // Spawn server.mjs on a fresh free port and wait until it provably owns it.
 // A child that exits before answering (e.g. EADDRINUSE after losing the
 // probe-then-bind race) is retried on another fresh port; a child that stays up

@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
-import {startServer} from './testkit.mjs';
+import {startServer,waitFor} from './testkit.mjs';
 
 async function harness(t){
   const srv=await startServer(t,{prefix:'dq-deletion-',env:{DQ_TEST:'0'}});
@@ -72,8 +72,11 @@ test('the documented deletion sequence removes every learner row',async t=>{
   const {tmp}=await harness(t);
   const db=new DatabaseSync(path.join(tmp,'quest.sqlite'));
   db.exec('PRAGMA foreign_keys=ON');
-  const uid=db.prepare("SELECT id FROM users WHERE username='tailer'").get().id;
-  const pid=db.prepare('SELECT id FROM players WHERE user_id=?').get(uid).id;
+  const {uid,pid}=await waitFor(()=>{
+    const u=db.prepare("SELECT id FROM users WHERE username='tailer'").get();
+    const p=u&&db.prepare('SELECT id FROM players WHERE user_id=?').get(u.id);
+    return u&&p?{uid:u.id,pid:p.id}:null;
+  },'tailer user and player rows');
   const now=new Date().toISOString();
   const ins=(sql,...args)=>db.prepare(sql).run(...args);
 

@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import {createHash} from 'node:crypto';
-import {startServer} from './testkit.mjs';
+import {startServer,waitFor} from './testkit.mjs';
 const png=size=>Buffer.concat([Buffer.from('89504e470d0a1a0a','hex'),Buffer.alloc(size,0)]).toString('base64');
 test('evidence uploads reject PDF active content and enforce the per-learner quota',async t=>{
   const srv=await startServer(t,{prefix:'dq-evidence-',env:{DQ_EVIDENCE_QUOTA_BYTES:'16384'}});
@@ -117,7 +117,7 @@ test('evidence uploads reject PDF active content and enforce the per-learner quo
   assert.equal(files(),15,'the refused PDFs write no file');
 
   const tamperDb=new DatabaseSync(path.join(tmp,'quest.sqlite'));
-  const stored=tamperDb.prepare("SELECT * FROM evidence WHERE filename LIKE '%.pdf' LIMIT 1").get();
+  const stored=await waitFor(()=>tamperDb.prepare("SELECT * FROM evidence WHERE filename LIKE '%.pdf' LIMIT 1").get(),'stored pdf evidence row');
   const malicious=Buffer.from('%PDF-1.4\n1 0 obj<</OpenAction << /S /JavaScript /JS (x) >> >>\nendobj\n%%EOF');
   fs.writeFileSync(path.join(tmp,'evidence',stored.filename),malicious);
   tamperDb.prepare('UPDATE evidence SET sha256=? WHERE id=?').run(createHash('sha256').update(malicious).digest('hex'),stored.id);
@@ -135,8 +135,8 @@ test('evidence uploads reject PDF active content and enforce the per-learner quo
   assert.equal(files(),17,'the over-quota upload writes no file');
 
   const db=new DatabaseSync(path.join(tmp,'quest.sqlite'));
-  const pid=db.prepare('SELECT id FROM players LIMIT 1').get().id;
-  assert.equal(db.prepare('SELECT COUNT(*) n FROM evidence_bytes').get().n,17,'every accepted file is sized');
+  const pid=(await waitFor(()=>db.prepare('SELECT id FROM players LIMIT 1').get(),'player row')).id;
+  assert.equal(await waitFor(()=>{const n=db.prepare('SELECT COUNT(*) n FROM evidence_bytes').get().n;return n>=17?n:null},'17 sized evidence rows'),17,'every accepted file is sized');
   // A rollback release writes the old 12-value row and its own file, with no size row.
   fs.writeFileSync(path.join(tmp,'evidence','rollback.png'),Buffer.alloc(4000,0));
   db.prepare('INSERT INTO evidence VALUES(?,?,?,?,?,?,?,?,?,?,?,?)').run('rollback-row',pid,'HS002','completed','','manual','rollback.png','deadbeef','pending',null,null,new Date().toISOString());
@@ -145,7 +145,7 @@ test('evidence uploads reject PDF active content and enforce the per-learner quo
 
   await srv.restart();
   const db2=new DatabaseSync(path.join(tmp,'quest.sqlite'));
-  assert.equal(db2.prepare('SELECT COUNT(*) n FROM evidence_bytes').get().n,18,'the restart backfills the rollback attachment size');
+  assert.equal(await waitFor(()=>{const n=db2.prepare('SELECT COUNT(*) n FROM evidence_bytes').get().n;return n>=18?n:null},'18 sized evidence rows after restart'),18,'the restart backfills the rollback attachment size');
   db2.close();
   assert.equal((await upload(png(10000))).status,409,'a rolled-back attachment counts toward the quota after redeploy');
 

@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
-import {startServer} from './testkit.mjs';
+import {startServer,waitFor} from './testkit.mjs';
 import {evaluateLine} from '../high-roller.mjs';
 import {spinRound,HR_BASE_REELS,HR_PAYLINES,HR_PAYTABLE,HR_SYMBOLS,HR_FREE_SPINS} from '../high-roller.mjs';
 
@@ -66,7 +66,7 @@ test('high-roller API owns the wallet and refuses an unfunded bet',async t=>{
   assert.equal((await req('POST','high-roller/spin',{betPerLine:1,lines:20},'player')).status,409,'an empty arcade wallet cannot cover the bet');
 
   const db=new DatabaseSync(path.join(tmp,'quest.sqlite'));
-  const player=db.prepare('SELECT id FROM players LIMIT 1').get();
+  const player=await waitFor(()=>db.prepare('SELECT id FROM players LIMIT 1').get(),'player row');
   db.prepare('INSERT INTO ledger(id,player_id,kind,coins,amount_cents,detail,created) VALUES(?,?,?,?,?,?,?)').run('hr-seed',player.id,'casino',100,0,'test grant',new Date().toISOString());
   db.close();
 
