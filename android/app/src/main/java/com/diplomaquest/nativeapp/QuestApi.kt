@@ -56,7 +56,9 @@ class QuestApi(
     ): JSONObject =
         withContext(Dispatchers.IO) {
             if (baseUrl.isEmpty()) throw IOException("Configure your HTTPS server first")
-            require(path.matches(Regex("[a-zA-Z0-9_/-]+"))) { "Invalid API route" }
+            // A discard carries its revision as a query parameter, so the route allows `?=` and
+            // a numeric value; the ids it is built from are server-generated.
+            require(path.matches(Regex("[a-zA-Z0-9_/?=&.-]+"))) { "Invalid API route" }
             val connection = (URL("$baseUrl/api/$path").openConnection() as HttpURLConnection)
             try {
                 connection.connectTimeout = 15000
@@ -107,6 +109,19 @@ class QuestApi(
     suspend fun dismissNotification(id: String): JSONObject = action("notifications/dismiss", JSONObject().put("id", id))
 
     suspend fun clearNotifications(): JSONObject = action("notifications/clear")
+
+    // Coursework drafts (DIP-53). The server owns the revision, so a save always carries the
+    // one this screen last saw and a discard carries the one it is about to remove.
+    suspend fun drafts(): JSONObject = call("drafts")
+
+    suspend fun draft(id: String): JSONObject = call("drafts/$id")
+
+    suspend fun saveDraft(payload: JSONObject): JSONObject = action("drafts", payload)
+
+    suspend fun discardDraft(
+        id: String,
+        revision: Int
+    ): JSONObject = call("drafts/$id?revision=$revision", "DELETE")
 
     /**
      * POST a companion turn and consume its Server-Sent Events. Every event is handed to

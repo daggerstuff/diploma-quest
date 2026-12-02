@@ -135,14 +135,23 @@ class MainActivity : ComponentActivity() {
                     vm.checkBirthday()
                     vm.checkForUpdate()
                 }
+                // A draft must not be lost to a task kill: leaving the foreground flushes it.
+                if (lifecycleEvent == androidx.lifecycle.Lifecycle.Event.ON_STOP) vm.flushDraft()
             }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
     var tab by rememberSaveable { mutableStateOf("Home") }
+    // Coursework is a layer over the tab shell rather than a seventh destination: the phone
+    // bar has no room for it, and it is reached from the Quest Board.
+    var courseworkOpen by rememberSaveable { mutableStateOf(false) }
     var showServerSettings by remember { mutableStateOf(false) }
     // Server settings is a layer over the main app: system back closes it instead of leaving the program.
     BackHandler(enabled = showServerSettings) { showServerSettings = false }
+    BackHandler(enabled = courseworkOpen) {
+        vm.closeDraft()
+        courseworkOpen = false
+    }
     var eggOpen by remember { mutableStateOf(false) }
     var tourStep by remember { mutableIntStateOf(0) }
     var tourClosedLocally by remember { mutableStateOf(false) }
@@ -213,11 +222,23 @@ class MainActivity : ComponentActivity() {
                                 )
                             }
                         }
-                        Box(Modifier.weight(1f)) { TabContent(tab, vm, { tab = "Arcade" }, { tab = "Quests" }) { if (!vm.master) eggOpen = true } }
+                        Box(Modifier.weight(1f)) {
+                            if (courseworkOpen) {
+                                CourseworkScreen(vm) { courseworkOpen = false }
+                            } else {
+                                TabContent(tab, vm, { tab = "Arcade" }, { tab = "Quests" }, { courseworkOpen = true }) { if (!vm.master) eggOpen = true }
+                            }
+                        }
                     }
                 } else {
                     Column(Modifier.fillMaxSize()) {
-                        Box(Modifier.weight(1f)) { TabContent(tab, vm, { tab = "Arcade" }, { tab = "Quests" }) { if (!vm.master) eggOpen = true } }
+                        Box(Modifier.weight(1f)) {
+                            if (courseworkOpen) {
+                                CourseworkScreen(vm) { courseworkOpen = false }
+                            } else {
+                                TabContent(tab, vm, { tab = "Arcade" }, { tab = "Quests" }, { courseworkOpen = true }) { if (!vm.master) eggOpen = true }
+                            }
+                        }
                         NavigationBar(containerColor = panel) {
                             tabs.forEach { item ->
                                 NavigationBarItem(
@@ -516,12 +537,13 @@ private fun tabIcon(item: String) =
     vm: QuestViewModel,
     openArcade: () -> Unit,
     closeArcade: () -> Unit,
+    openCoursework: () -> Unit,
     treasure: () -> Unit
 ) {
     when (tab) {
         "Home" -> HomeScreen(vm)
         "Worlds" -> WorldsScreen(vm, treasure)
-        "Quests" -> QuestsScreen(vm, openArcade)
+        "Quests" -> QuestsScreen(vm, openArcade, openCoursework)
         "Arcade" -> ArcadeScreen(vm, closeArcade)
         "Rewards" -> RewardsScreen(vm)
         "Records" -> RecordsScreen(vm)

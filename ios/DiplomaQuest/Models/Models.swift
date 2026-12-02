@@ -165,6 +165,60 @@ struct QuestInbox: Codable, Equatable {
     var prefs: [String: Bool]?
 }
 
+// Coursework drafts (DIP-53). A draft is the player's own work-in-progress: it never
+// implies a submission, a grade or USCI state. The revision is the server's, so a save
+// that carries a stale one is refused instead of overwriting newer work.
+struct DraftSummary: Codable, Identifiable, Equatable {
+    let id: String
+    let source: String?
+    let assignmentRef: String
+    let assignmentVersion: String?
+    let title: String
+    let revision: Int
+    let updated: String
+    let excerpt: String
+
+    // The API speaks snake_case; Swift names stay camelCase.
+    private enum CodingKeys: String, CodingKey {
+        case id, source, title, revision, updated, excerpt
+        case assignmentRef = "assignment_ref"
+        case assignmentVersion = "assignment_version"
+    }
+}
+
+struct DraftCheckpoint: Codable, Equatable {
+    let source: String
+    let scope: String
+    let ref: String
+    let position: String
+    let updated: String
+}
+
+struct DraftList: Codable, Equatable {
+    var drafts: [DraftSummary]
+    var checkpoints: [DraftCheckpoint]?
+}
+
+struct DraftDetail: Codable, Equatable {
+    let id: String
+    let assignmentRef: String
+    let title: String
+    let revision: Int
+    let body: String
+
+    // The API speaks snake_case; Swift names stay camelCase.
+    private enum CodingKeys: String, CodingKey {
+        case id, title, revision, body
+        case assignmentRef = "assignment_ref"
+    }
+}
+
+// A save answers with the summary, not the full body: the editor already holds the text it
+// just sent, and all it needs back is the revision the server assigned.
+struct DraftSaveResponse: Codable, Equatable {
+    let ok: Bool?
+    let draft: DraftSummary
+}
 
 struct Streak: Codable {
     var current: Int?

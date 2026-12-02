@@ -1557,6 +1557,25 @@ img.guide-elephant{width:84px;height:100px}
 .dq-note-panel-foot .dq-text-action:disabled{opacity:.45;cursor:default}
 .dq-note-prefs{display:flex;flex-direction:column;gap:8px;margin:10px 0}
 .dq-note-prefs .row{padding-bottom:6px;border-bottom:1px solid var(--line,rgba(255,255,255,.08))}
+
+/* Coursework drafts: a local notebook, not a submission surface. */
+.dq-coursework{display:flex;flex-direction:column;gap:14px}
+.dq-draft-bar{align-items:center}
+.dq-draft-editor .field{margin-bottom:10px}
+.dq-draft-editor textarea{width:100%;min-height:220px;font-family:inherit;line-height:1.5}
+.dq-draft-actions{margin-top:6px;gap:8px}
+.dq-draft-row .dq-draft-excerpt{margin:6px 0 10px;color:var(--cream,#fff2d5);opacity:.9}
+.dq-draft-conflict{border:2px solid #f2c069;background:rgba(242,192,105,.12);padding:10px 12px;margin:8px 0}
+.dq-draft-conflict p{margin:6px 0 8px}
+.dq-draft-create{flex-wrap:wrap;gap:8px}
+.dq-draft-create input{flex:1 1 220px;min-width:0}
+[data-draft-status][data-tone="warn"]{color:#f2c069}
+.dq-coursework-entry .row{gap:12px}
+
+/* Consent is a list of plain decisions, not a wall of legal text. */
+.dq-consent-row{padding:8px 0;border-bottom:1px solid var(--line,rgba(255,255,255,.08));align-items:flex-start}
+.dq-consent-row:last-of-type{border-bottom:0}
+.dq-consent-row .tiny{margin:2px 0 0;color:#f2c069}
 @keyframes dq-note-in{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
 @keyframes dq-note-out{to{opacity:0;transform:translateY(-6px)}}
 @media(max-width:620px){
