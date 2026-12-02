@@ -1,35 +1,25 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {spawn,spawnSync} from 'node:child_process';
+import {spawnSync} from 'node:child_process';
 import {mkdtempSync,rmSync,mkdirSync,cpSync} from 'node:fs';
 import {tmpdir} from 'node:os';
-import {join,resolve} from 'node:path';
-import net from 'node:net';
-import {once} from 'node:events';
-import {setTimeout as delay} from 'node:timers/promises';
+import {join} from 'node:path';
+import {startServer} from './testkit.mjs';
 
 test('registration, progress and evidence survive server restart and isolated backup restoration', async t => {
   const root=mkdtempSync(join(tmpdir(),'dq-recovery-'));
   const live=join(root,'live'),restored=join(root,'restored');
   mkdirSync(restored);
-  const socket=net.createServer(); await new Promise(r=>socket.listen(0,'127.0.0.1',r));
-  const port=socket.address().port;await new Promise(r=>socket.close(r));
-  const base=`http://127.0.0.1:${port}/api/`,cookies={};let child,stderr='';
-  async function stop(){if(child&&child.exitCode===null){const done=once(child,'exit');child.kill();await done}child=null}
-  t.after(async()=>{await stop();rmSync(root,{recursive:true,force:true})});
-  async function start(directory){
-    child=spawn(process.execPath,['server.mjs'],{cwd:resolve(import.meta.dirname,'..'),env:{...process.env,DQ_TEST:'0',HOST:'127.0.0.1',PORT:String(port),DQ_DATA_DIR:directory},stdio:'pipe'});
-    child.stderr.on('data',b=>stderr+=b);
-    for(let i=0;i<100;i++){try{if((await fetch(base+'bootstrap')).ok)return}catch{}await delay(40)}
-    assert.fail('Server did not start: '+stderr);
-  }
+  let stderr='';
+  const srv=await startServer(t,{prefix:'dq-recovery-',tmp:live,env:{DQ_TEST:'0',HOST:'127.0.0.1'},onOutput:(s,which)=>{if(which==='stderr')stderr+=s}});
+  const base=srv.base+'/api/',cookies={};
+  t.after(()=>{srv.kill();rmSync(root,{recursive:true,force:true})});
   async function req(path,who='player',payload){
     const r=await fetch(base+path,{method:payload===undefined?'GET':'POST',headers:{cookie:cookies[who]||'','content-type':'application/json'},body:payload===undefined?undefined:JSON.stringify(payload)});
     if(r.headers.get('set-cookie'))cookies[who]=r.headers.get('set-cookie').split(';')[0];
     const body=await r.json();assert.ok(r.ok,`${path}: ${r.status} ${JSON.stringify(body)}`);return body;
   }
   function python(script,args){const result=spawnSync('python3',['-c',script,...args],{encoding:'utf8'});assert.equal(result.status,0,result.stderr);return result.stdout}
-  await start(live);
   await req('setup','master',{username:'master',password:'recovery-test-password'});
   const {invite}=await req('invite','master',{});
   await req('register','player',{username:'tailer',name:'Test adventurer',password:'recovery-test-password',invite});
@@ -67,12 +57,12 @@ test('registration, progress and evidence survive server restart and isolated ba
   // SQLite's backup API includes committed WAL pages while the live server runs.
   python('import sqlite3,sys\na=sqlite3.connect(sys.argv[1]);b=sqlite3.connect(sys.argv[2]);a.backup(b);assert b.execute("PRAGMA integrity_check").fetchone()[0]=="ok";b.close();a.close()', [join(live,'quest.sqlite'),join(restored,'quest.sqlite')]);
   cpSync(join(live,'evidence'),join(restored,'evidence'),{recursive:true});
-  await stop();await start(live);
+  await srv.restart();
   const beforeRestart=performance.now();
   assertRestoredState(await req('bootstrap'),'session and complete account state survive a real process restart',beforeRestart);
   await req('practice','player',{course_id:'HS002',index:0});
   assert.equal((await req('bootstrap')).player.xp,320,'live database changes independently after backup');
-  await stop();await start(restored);
+  await srv.restart({tmp:restored});
   const beforeRestore=performance.now();
   assertRestoredState(await req('bootstrap'),'restored database returns exactly to its snapshot',beforeRestore);
   const recovered=await fetch(base+`evidence/${id}/file`,{headers:{cookie:cookies.master}});assert.ok(recovered.ok);

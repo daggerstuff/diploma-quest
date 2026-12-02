@@ -1,24 +1,10 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {spawn} from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
-import net from 'node:net';
-
-const ROOT = path.resolve(import.meta.dirname, '..');
-const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
-
-function freePort() {
-  return new Promise(resolve => {
-    const server = net.createServer();
-    server.listen(0, '127.0.0.1', () => {
-      const port = server.address().port;
-      server.close(() => resolve(port));
-    });
-  });
-}
+import {startServer} from './testkit.mjs';
 
 function stubProvider(answer) {
   const seen = [];
@@ -66,28 +52,23 @@ test('companion SSE: a failed stream resets partial text, a completed stream doe
   ].join('\n'));
   fs.writeFileSync(gooseBin, '#!/bin/sh\nexec "' + process.execPath + '" "' + gooseScript + '" "$@"\n', {mode: 0o755});
 
-  const port = await freePort();
-  const child = spawn(process.execPath, ['server.mjs'], {
-    cwd: ROOT,
-    env: {
-      ...process.env,
-      PORT: String(port),
-      DQ_DATA_DIR: tmp,
+  const srv = await startServer(t, {
+    prefix: 'dq-companion-stream-',
+    tmp,
+    env: dir => ({
       STUDY_API_URL: 'http://127.0.0.1:' + provider.port + '/generate',
       STUDY_API_KEY: 'test-key',
       STUDY_DAILY_CAP: '10',
       USE_GOOSE_ACP: '1',
-      GOOSE_PATH: gooseBin,
-    },
-    stdio: 'pipe',
+      GOOSE_PATH: path.join(dir, 'goose'),
+    }),
   });
   t.after(() => {
-    child.kill();
     provider.server.close();
     fs.rmSync(tmp, {recursive: true, force: true});
   });
 
-  const base = 'http://127.0.0.1:' + port;
+  const {base} = srv;
   const cookies = {master: '', player: ''};
   async function req(method, route, payload, who) {
     const r = await fetch(base + '/api/' + route, {
@@ -115,12 +96,6 @@ test('companion SSE: a failed stream resets partial text, a completed stream doe
       .map(frame => JSON.parse(frame.replace(/^data: /, '')));
   }
 
-  let started = false;
-  for (let i = 0; i < 100; i++) {
-    try { const r = await fetch(base + '/api/bootstrap'); if (r.ok) { started = true; break; } } catch {}
-    await sleep(35);
-  }
-  assert.ok(started, 'server started');
   assert.equal((await req('POST', 'setup', {username: 'master', password: 'master-password-1234'}, 'master')).status, 201);
   const invite = (await req('POST', 'invite', {}, 'master')).body.invite;
   assert.equal((await req('POST', 'register', {invite, name: 'Tay', username: 'tay', password: 'player-password-1234'}, 'player')).status, 201);

@@ -1,24 +1,12 @@
 import {test, mock} from 'node:test';
 import assert from 'node:assert/strict';
-import {spawn} from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
-import net from 'node:net';
+import {startServer,ROOT} from './testkit.mjs';
 
-const ROOT = path.resolve(import.meta.dirname, '..');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-
-function freePort() {
-  return new Promise(resolve => {
-    const s = net.createServer();
-    s.listen(0, '127.0.0.1', () => {
-      const port = s.address().port;
-      s.close(() => resolve(port));
-    });
-  });
-}
 
 function stubProvider(answer) {
   const seen = [];
@@ -37,28 +25,14 @@ function stubProvider(answer) {
 }
 
 test('Ellie study endpoint: auth, validation, provider call, and daily cap', async t => {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'dq-study-'));
   const provider = await stubProvider('Start by rewriting the question in your own words.');
-  const port = await freePort();
-  const child = spawn(process.execPath, ['server.mjs'], {
-    cwd: ROOT,
-    env: {
-      ...process.env,
-      PORT: String(port),
-      DQ_DATA_DIR: tmp,
-      STUDY_API_URL: `http://127.0.0.1:${provider.port}/generate`,
-      STUDY_API_KEY: 'test-key',
-      STUDY_DAILY_CAP: '2',
-    },
-    stdio: 'pipe',
+  const srv = await startServer(t, {
+    prefix: 'dq-study-',
+    env: {STUDY_API_URL: `http://127.0.0.1:${provider.port}/generate`, STUDY_API_KEY: 'test-key', STUDY_DAILY_CAP: '2'},
   });
-  t.after(() => {
-    child.kill();
-    provider.server.close();
-    fs.rmSync(tmp, {recursive: true, force: true});
-  });
+  t.after(() => provider.server.close());
 
-  const base = `http://127.0.0.1:${port}`;
+  const base = srv.base;
   let cookie = '';
   async function req(method, route, payload, withCookie = true) {
     const r = await fetch(base + '/api/' + route, {
@@ -73,16 +47,6 @@ test('Ellie study endpoint: auth, validation, provider call, and daily cap', asy
     if (set) cookie = set.split(';')[0];
     return {status: r.status, body: await r.json()};
   }
-
-  let started = false;
-  for (let i = 0; i < 100; i++) {
-    try {
-      const r = await fetch(base + '/api/bootstrap');
-      if (r.ok) { started = true; break; }
-    } catch {}
-    await sleep(35);
-  }
-  assert.ok(started, 'server started');
 
   const anonymous = await req('POST', 'study/ask', {question: 'What is a thesis statement?'}, false);
   assert.equal(anonymous.status, 401, 'study needs a signed-in user');
@@ -132,7 +96,6 @@ test('Ellie study endpoint: auth, validation, provider call, and daily cap', asy
 });
 
 test('Ellie study suite: explain, quiz, chat, and notes stay server-owned', async t => {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'dq-suite-'));
   const quizJson = JSON.stringify({questions: [
     {question: 'What is a goal?', options: ['A dream', 'An outcome', 'A grade', 'A quiz'], correctIndex: 1, explanation: 'A goal is an outcome.'},
     {question: 'What helps memory?', options: ['Spacing', 'Cramming', 'Skipping', 'Guessing'], correctIndex: 0, explanation: 'Spacing helps memory.'},
@@ -144,15 +107,13 @@ test('Ellie study suite: explain, quiz, chat, and notes stay server-owned', asyn
     if (last.includes('Walk me through')) return 'Walkthrough answer';
     return 'Chat answer';
   });
-  const port = await freePort();
-  const child = spawn(process.execPath, ['server.mjs'], {
-    cwd: ROOT,
-    env: {...process.env, PORT: String(port), DQ_DATA_DIR: tmp, STUDY_API_URL: `http://127.0.0.1:${provider.port}/generate`, STUDY_API_KEY: 'test-key', STUDY_DAILY_CAP: '10'},
-    stdio: 'pipe',
+  const srv = await startServer(t, {
+    prefix: 'dq-suite-',
+    env: {STUDY_API_URL: `http://127.0.0.1:${provider.port}/generate`, STUDY_API_KEY: 'test-key', STUDY_DAILY_CAP: '10'},
   });
-  t.after(() => { child.kill(); provider.server.close(); fs.rmSync(tmp, {recursive: true, force: true}); });
+  t.after(() => provider.server.close());
 
-  const base = `http://127.0.0.1:${port}`;
+  const base = srv.base;
   const cookies = {master: '', player: ''};
   async function req(method, route, payload, who = 'player') {
     const r = await fetch(base + '/api/' + route, {
@@ -164,13 +125,6 @@ test('Ellie study suite: explain, quiz, chat, and notes stay server-owned', asyn
     if (set) cookies[who] = set.split(';')[0];
     return {status: r.status, body: await r.json()};
   }
-  let started = false;
-  for (let i = 0; i < 100; i++) {
-    try { const r = await fetch(base + '/api/bootstrap'); if (r.ok) { started = true; break; } } catch {}
-    await sleep(35);
-  }
-  assert.ok(started, 'server started');
-
   assert.equal((await req('POST', 'setup', {username: 'gmster', password: 'master-password-1234'}, 'master')).status, 201);
   const invite = (await req('POST', 'invite', {}, 'master')).body.invite;
   assert.equal((await req('POST', 'register', {invite, name: 'Tailer', username: 'tailer', password: 'player-password-1234'})).status, 201);
@@ -284,24 +238,20 @@ readline.createInterface({input: process.stdin}).on('line', line => {
   const goose = path.join(tmp, 'goose');
   fs.writeFileSync(goose, `#!/bin/sh\nexec "${process.execPath}" "${acpScript}" "$@"\n`, {mode: 0o755});
   const provider = await stubProvider('Provider answer');
-  const port = await freePort();
-  const child = spawn(process.execPath, ['server.mjs'], {
-    cwd: ROOT,
+  const srv = await startServer(t, {
+    prefix: 'dq-companion-acp-',
+    tmp,
     env: {
-      ...process.env,
-      PORT: String(port),
-      DQ_DATA_DIR: tmp,
       STUDY_API_URL: `http://127.0.0.1:${provider.port}/generate`,
       STUDY_API_KEY: 'test-key',
       STUDY_DAILY_CAP: '4',
       USE_GOOSE_ACP: '1',
       GOOSE_PATH: goose,
     },
-    stdio: 'pipe',
   });
-  t.after(() => { child.kill(); provider.server.close(); fs.rmSync(tmp, {recursive: true, force: true}); });
+  t.after(() => { provider.server.close(); fs.rmSync(tmp, {recursive: true, force: true}); });
 
-  const base = `http://127.0.0.1:${port}`;
+  const base = srv.base;
   const cookies = {master: '', player: ''};
   async function req(method, route, payload, who = 'player') {
     const r = await fetch(base + '/api/' + route, {
@@ -313,13 +263,6 @@ readline.createInterface({input: process.stdin}).on('line', line => {
     if (set) cookies[who] = set.split(';')[0];
     return {status: r.status, body: await r.json()};
   }
-  let started = false;
-  for (let i = 0; i < 100; i++) {
-    try { const r = await fetch(base + '/api/bootstrap'); if (r.ok) { started = true; break; } } catch {}
-    await sleep(35);
-  }
-  assert.ok(started, 'server started');
-
   assert.equal((await req('POST', 'setup', {username: 'gmster', password: 'master-password-1234'}, 'master')).status, 201);
   const invite = (await req('POST', 'invite', {}, 'master')).body.invite;
   assert.equal((await req('POST', 'register', {invite, name: 'Tailer', username: 'tailer', password: 'player-password-1234'})).status, 201);
@@ -341,7 +284,6 @@ readline.createInterface({input: process.stdin}).on('line', line => {
 });
 
 test('one in-flight Ellie turn per account: a concurrent request cannot double-spend the last slot', async t => {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'dq-study-turn-'));
   const seen = [];
   let releaseFirst;
   const firstAnswer = new Promise(r => { releaseFirst = r; });
@@ -364,22 +306,17 @@ test('one in-flight Ellie turn per account: a concurrent request cannot double-s
     });
   });
   const provider = await new Promise(resolve => hold.listen(0, '127.0.0.1', () => resolve(hold)));
-  const port = await freePort();
-  const child = spawn(process.execPath, ['server.mjs'], {
-    cwd: ROOT,
+  const srv = await startServer(t, {
+    prefix: 'dq-study-turn-',
     env: {
-      ...process.env,
-      PORT: String(port),
-      DQ_DATA_DIR: tmp,
       STUDY_API_URL: `http://127.0.0.1:${hold.address().port}/generate`,
       STUDY_API_KEY: 'test-key',
       STUDY_DAILY_CAP: '1',
     },
-    stdio: 'pipe',
   });
-  t.after(() => { child.kill(); provider.close(); fs.rmSync(tmp, {recursive: true, force: true}); });
+  t.after(() => provider.close());
 
-  const base = `http://127.0.0.1:${port}`;
+  const base = srv.base;
   let cookie = '';
   async function req(method, route, payload) {
     const r = await fetch(base + '/api/' + route, {
@@ -394,12 +331,6 @@ test('one in-flight Ellie turn per account: a concurrent request cannot double-s
     if (set) cookie = set.split(';')[0];
     return {status: r.status, body: await r.json()};
   }
-  let started = false;
-  for (let i = 0; i < 100; i++) {
-    try { const r = await fetch(base + '/api/bootstrap'); if (r.ok) { started = true; break; } } catch {}
-    await sleep(35);
-  }
-  assert.ok(started, 'server started');
   assert.equal((await req('POST', 'setup', {username: 'gmturn', password: 'master-password-1234'})).status, 201);
   const invite = (await req('POST', 'invite', {})).body.invite;
   assert.equal((await req('POST', 'register', {invite, name: 'Turner', username: 'turner', password: 'player-password-1234'})).status, 201);
@@ -431,7 +362,6 @@ test('one in-flight Ellie turn per account: a concurrent request cannot double-s
 });
 
 test('the one in-flight Ellie turn is shared by the companion and the lesson study routes', async t => {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'dq-study-slot-'));
   const seen = [];
   const held = [];
   const hold = http.createServer((req, res) => {
@@ -446,22 +376,17 @@ test('the one in-flight Ellie turn is shared by the companion and the lesson stu
     });
   });
   const provider = await new Promise(resolve => hold.listen(0, '127.0.0.1', () => resolve(hold)));
-  const port = await freePort();
-  const child = spawn(process.execPath, ['server.mjs'], {
-    cwd: ROOT,
+  const srv = await startServer(t, {
+    prefix: 'dq-study-slot-',
     env: {
-      ...process.env,
-      PORT: String(port),
-      DQ_DATA_DIR: tmp,
       STUDY_API_URL: `http://127.0.0.1:${hold.address().port}/generate`,
       STUDY_API_KEY: 'test-key',
       STUDY_DAILY_CAP: '3',
     },
-    stdio: 'pipe',
   });
-  t.after(() => { child.kill(); provider.close(); fs.rmSync(tmp, {recursive: true, force: true}); });
+  t.after(() => provider.close());
 
-  const base = `http://127.0.0.1:${port}`;
+  const base = srv.base;
   let cookie = '';
   async function req(method, route, payload) {
     const r = await fetch(base + '/api/' + route, {
@@ -476,9 +401,6 @@ test('the one in-flight Ellie turn is shared by the companion and the lesson stu
     if (set) cookie = set.split(';')[0];
     return {status: r.status, body: await r.json()};
   }
-  let started = false;
-  for (let i = 0; i < 100; i++) { try { const r = await fetch(base + '/api/bootstrap'); if (r.ok) { started = true; break; } } catch {} await sleep(35); }
-  assert.ok(started, 'server started');
   assert.equal((await req('POST', 'setup', {username: 'gmslot', password: 'master-password-1234'})).status, 201);
   const invite = (await req('POST', 'invite', {})).body.invite;
   assert.equal((await req('POST', 'register', {invite, name: 'Slotter', username: 'slotter', password: 'player-password-1234'})).status, 201);

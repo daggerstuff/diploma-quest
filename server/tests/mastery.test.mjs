@@ -1,38 +1,14 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {spawn} from 'node:child_process';
-import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
-import net from 'node:net';
 import {DatabaseSync} from 'node:sqlite';
+import {startServer,waitFor} from './testkit.mjs';
 
-const ROOT = path.resolve(import.meta.dirname, '..');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-function freePort() {
-  return new Promise(resolve => {
-    const s = net.createServer();
-    s.listen(0, '127.0.0.1', () => {
-      const port = s.address().port;
-      s.close(() => resolve(port));
-    });
-  });
-}
-
 async function start(t) {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'dq-mastery-'));
-  const port = await freePort();
-  const child = spawn(process.execPath, ['server.mjs'], {
-    cwd: ROOT,
-    env: {...process.env, PORT: String(port), DQ_DATA_DIR: tmp},
-    stdio: 'pipe',
-  });
-  t.after(() => {
-    child.kill();
-    fs.rmSync(tmp, {recursive: true, force: true});
-  });
-  const base = `http://127.0.0.1:${port}`;
+  const srv = await startServer(t, {prefix: 'dq-mastery-'});
+  const {tmp, base} = srv;
   const cookies = {master: '', player: ''};
   async function req(method, route, payload, who = 'master') {
     const r = await fetch(base + '/api/' + route, {
@@ -47,15 +23,6 @@ async function start(t) {
     if (set) cookies[who] = set.split(';')[0];
     return {status: r.status, body: await r.json()};
   }
-  let started = false;
-  for (let i = 0; i < 100; i++) {
-    try {
-      const r = await fetch(base + '/api/bootstrap');
-      if (r.ok) { started = true; break; }
-    } catch {}
-    await sleep(35);
-  }
-  assert.ok(started, 'server started');
   assert.equal((await req('POST', 'setup', {username: 'gmster', password: 'master-password-1234'})).status, 201);
   const invite = (await req('POST', 'invite', {})).body.invite;
   assert.equal((await req('POST', 'register', {
@@ -67,8 +34,11 @@ async function start(t) {
   const db = new DatabaseSync(path.join(tmp, 'quest.sqlite'));
   db.exec('PRAGMA busy_timeout=5000');
   t.after(() => db.close());
-  const player = db.prepare('SELECT id FROM players LIMIT 1').get();
-  const user = db.prepare("SELECT id FROM users WHERE role='player' LIMIT 1").get();
+  const {player,user}=await waitFor(()=>{
+    const p=db.prepare('SELECT id FROM players LIMIT 1').get();
+    const u=db.prepare("SELECT id FROM users WHERE role='player' LIMIT 1").get();
+    return p&&u?{player:p,user:u}:null;
+  },'player and user rows');
   const backdate = (course, index) => {
     const created = new Date(Date.now() - 8 * 86400000).toISOString();
     db.prepare("UPDATE activity SET created=? WHERE player_id=? AND kind='module' AND ref=?").run(created, player.id, `${course}::${index}`);

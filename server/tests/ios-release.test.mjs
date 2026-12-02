@@ -1,15 +1,12 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {spawn} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import fs from 'node:fs';
-import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
+import {startServer} from './testkit.mjs';
 import {publishedIosRelease,ipaFilename,altStoreSource,publicOrigin} from '../ios-release.mjs';
 
-const ROOT=path.resolve(import.meta.dirname,'..');
-const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const COMMIT='0123456789abcdef0123456789abcdef01234567';
 const release={version:'0.2.0',build:2,commit:COMMIT,sha256:'c'.repeat(64),size:2048,publishedAt:'2026-11-25T02:00:00.000Z'};
 
@@ -129,11 +126,9 @@ test('the download origin is configured, proxied, or loopback - never guessed fr
 test('the server publishes the source, the installer and the archive',async t=>{
   const data=fs.mkdtempSync(path.join(os.tmpdir(),'dq-ios-data-'));
   const ipa=fixture(t);
-  const port=await new Promise(resolve=>{const probe=net.createServer();probe.listen(0,'127.0.0.1',()=>{const value=probe.address().port;probe.close(()=>resolve(value))})});
-  const child=spawn(process.execPath,['server.mjs'],{cwd:ROOT,env:{...process.env,PORT:String(port),HOST:'127.0.0.1',DQ_DATA_DIR:data,DQ_IPA_DIR:ipa},stdio:'pipe'});
-  t.after(()=>{child.kill();fs.rmSync(data,{recursive:true,force:true})});
-  const base=`http://127.0.0.1:${port}`;
-  for(let i=0;i<120;i++){try{if((await fetch(base+'/api/bootstrap')).ok)break}catch{}await sleep(40)}
+  t.after(()=>fs.rmSync(data,{recursive:true,force:true}));
+  const srv=await startServer(t,{prefix:'dq-ios-',tmp:data,env:{HOST:'127.0.0.1',DQ_IPA_DIR:ipa}});
+  const {base}=srv;
 
   // Before the first release the surface still works: the page explains the steps, the source
   // lists no app, and no download exists to 404 on a phone halfway through installing.
@@ -191,11 +186,9 @@ test('the server publishes the source, the installer and the archive',async t=>{
 test('the metadata routes keep a small budget because every check hashes the archive',async t=>{
   const data=fs.mkdtempSync(path.join(os.tmpdir(),'dq-ios-data-'));
   const ipa=fixture(t);
-  const port=await new Promise(resolve=>{const probe=net.createServer();probe.listen(0,'127.0.0.1',()=>{const value=probe.address().port;probe.close(()=>resolve(value))})});
-  const child=spawn(process.execPath,['server.mjs'],{cwd:ROOT,env:{...process.env,PORT:String(port),HOST:'127.0.0.1',DQ_DATA_DIR:data,DQ_IPA_DIR:ipa,DQ_RELEASE_RATE_PER_MIN:'2'},stdio:'pipe'});
-  t.after(()=>{child.kill();fs.rmSync(data,{recursive:true,force:true})});
-  const base=`http://127.0.0.1:${port}`;
-  for(let i=0;i<120;i++){try{if((await fetch(base+'/api/bootstrap')).ok)break}catch{}await sleep(40)}
+  t.after(()=>fs.rmSync(data,{recursive:true,force:true}));
+  const srv=await startServer(t,{prefix:'dq-ios-',tmp:data,env:{HOST:'127.0.0.1',DQ_IPA_DIR:ipa,DQ_RELEASE_RATE_PER_MIN:'2'}});
+  const {base}=srv;
   publish(ipa);
   // A phone reads the source once per refresh; a loop can read it thousands of times, and each
   // read hashes the whole archive on the event loop. The source and the latest link therefore

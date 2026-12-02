@@ -1,15 +1,10 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {spawn} from 'node:child_process';
-import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
-import net from 'node:net';
+import {startServer} from './testkit.mjs';
 import {notificationCopy,notificationView,quietDeliverAfter} from '../notifications.mjs';
 
-const ROOT=path.resolve(import.meta.dirname,'..');
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
-function freePort(){return new Promise(resolve=>{const s=net.createServer();s.listen(0,'127.0.0.1',()=>{const port=s.address().port;s.close(()=>resolve(port))})})}
 
 test('notification copy is server-owned, toned and bounded',()=>{
   const funded=notificationCopy('week-funded',{cents:2500});
@@ -59,11 +54,10 @@ test('quiet hours resolve to 07:00 New York on the correct day',()=>{
 });
 
 test('the notification inbox stays in sync across devices',async t=>{
-  const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'dq-notes-')),port=await freePort();
   // Quiet hours would hold the notes this test inspects; the window is exercised on its own below.
-  const child=spawn(process.execPath,['server.mjs'],{cwd:ROOT,env:{...process.env,PORT:String(port),DQ_DATA_DIR:tmp,DQ_TEST:'0',DQ_QUIET_START:'0',DQ_QUIET_END:'0'},stdio:'pipe'});
-  t.after(()=>{child.kill();fs.rmSync(tmp,{recursive:true,force:true})});
-  const base=`http://127.0.0.1:${port}`,jars={master:'',playerA:'',playerB:''};
+  const srv=await startServer(t,{prefix:'dq-notes-',env:{DQ_TEST:'0',DQ_QUIET_START:'0',DQ_QUIET_END:'0'}});
+  const {base}=srv;
+  const jars={master:'',playerA:'',playerB:''};
   async function req(method,path,payload,who='master'){
     const r=await fetch(base+'/api/'+path,{method,headers:{...(payload===undefined?{}:{'Content-Type':'application/json'}),...(jars[who]?{Cookie:jars[who]}:{})},body:payload===undefined?undefined:JSON.stringify(payload)});
     const set=r.headers.get('set-cookie');if(set)jars[who]=set.split(';')[0];
@@ -71,10 +65,6 @@ test('the notification inbox stays in sync across devices',async t=>{
     let body=null;try{body=JSON.parse(text)}catch{body=text}
     return {status:r.status,body};
   }
-  let started=false;
-  for(let i=0;i<100;i++){try{const r=await fetch(base+'/api/bootstrap');if(r.ok){started=true;break}}catch{}await sleep(35)}
-  assert.ok(started,'server started');
-
   const asset=await fetch(base+'/notifications.js');
   assert.equal(asset.status,200,'the web notification module is served');
   assert.match(asset.headers.get('content-type'),/text\/javascript/);
@@ -180,17 +170,15 @@ test('the notification inbox stays in sync across devices',async t=>{
 });
 
 test('quiet hours hold notes, a burst coalesces, and an opt-out silences one kind only',async t=>{
-  const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'dq-notes-quiet-')),port=await freePort();
   // A window that contains the moment the test runs, so the result does not depend on the
   // hour: it starts now and ends two hours later, wrapping past midnight if it must.
   const nyMinute=()=>{const p=new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date()).reduce((a,x)=>(a[x.type]=x.value,a),{});return Number(p.hour)*60+Number(p.minute)};
   const quietStart=nyMinute(),quietEnd=(quietStart+120)%1440;
   const endLabel=`${String(Math.floor(quietEnd/60)).padStart(2,'0')}:${String(quietEnd%60).padStart(2,'0')}`;
-  const child=spawn(process.execPath,['server.mjs'],{cwd:ROOT,env:{...process.env,PORT:String(port),DQ_DATA_DIR:tmp,DQ_TEST:'0',DQ_QUIET_START:String(quietStart),DQ_QUIET_END:String(quietEnd)},stdio:'pipe'});
   const logs=[];
-  child.stdout.on('data',chunk=>logs.push(String(chunk)));
-  t.after(()=>{child.kill();fs.rmSync(tmp,{recursive:true,force:true})});
-  const base=`http://127.0.0.1:${port}`,jars={master:'',player:''};
+  const srv=await startServer(t,{prefix:'dq-notes-quiet-',env:{DQ_TEST:'0',DQ_QUIET_START:String(quietStart),DQ_QUIET_END:String(quietEnd)},onOutput:(s,which)=>{if(which==='stdout')logs.push(s)}});
+  const {tmp,base}=srv;
+  const jars={master:'',player:''};
   async function req(method,path,payload,who='master'){
     const r=await fetch(base+'/api/'+path,{method,headers:{...(payload===undefined?{}:{'Content-Type':'application/json'}),...(jars[who]?{Cookie:jars[who]}:{})},body:payload===undefined?undefined:JSON.stringify(payload)});
     const set=r.headers.get('set-cookie');if(set)jars[who]=set.split(';')[0];
@@ -198,9 +186,6 @@ test('quiet hours hold notes, a burst coalesces, and an opt-out silences one kin
     let parsed=null;try{parsed=JSON.parse(text)}catch{parsed=text}
     return {status:r.status,body:parsed};
   }
-  let started=false;
-  for(let i=0;i<100;i++){try{const r=await fetch(base+'/api/bootstrap');if(r.ok){started=true;break}}catch{}await sleep(35)}
-  assert.ok(started,'server started');
   assert.equal((await req('POST','setup',{username:'master',password:'strong-password-1234'})).status,201);
   const invitation=(await req('POST','invite',{})).body.invite;
   assert.equal((await req('POST','register',{invite:invitation,name:'Tay',username:'tay',password:'player-strong-password'},'player')).status,201);

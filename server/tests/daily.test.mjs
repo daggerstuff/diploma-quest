@@ -1,15 +1,11 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {spawn} from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import net from 'node:net';
 import crypto from 'node:crypto';
 import {DatabaseSync} from 'node:sqlite';
-const ROOT=path.resolve(import.meta.dirname,'..');
-const sleep=ms=>new Promise(r=>setTimeout(r,ms));
-function freePort(){return new Promise(resolve=>{const s=net.createServer();s.listen(0,'127.0.0.1',()=>{const port=s.address().port;s.close(()=>resolve(port))})})}
+import {startServer} from './testkit.mjs';
 const nyDay=(d=new Date())=>new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'}).format(d);
 test('the daily quest rotates, tracks real activity, and pays 20 XP once',async t=>{
   const unit=fs.mkdtempSync(path.join(os.tmpdir(),'dq-daily-unit-'));
@@ -25,15 +21,13 @@ test('the daily quest rotates, tracks real activity, and pays 20 XP once',async 
   const otherPlayers=new Set(Array.from({length:20},(_,i)=>dailyQuestFor('player-'+i,'2026-11-19').id));
   assert.ok(otherPlayers.size>1,'different players draw different quests');
 
-  const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'dq-daily-'));const port=await freePort();
-  const child=spawn(process.execPath,['server.mjs'],{cwd:ROOT,env:{...process.env,PORT:String(port),DQ_DATA_DIR:tmp,DQ_CASINO_TEST:'1',DQ_TEST:'0'},stdio:'pipe'});
-  t.after(()=>{child.kill();fs.rmSync(tmp,{recursive:true,force:true})});
-  const base=`http://127.0.0.1:${port}`,cookies={master:'',player:''};
+  const srv=await startServer(t,{prefix:'dq-daily-',env:{DQ_CASINO_TEST:'1',DQ_TEST:'0'}});
+  const {tmp,base}=srv;
+  const cookies={master:'',player:''};
   async function req(method,reqPath,payload,who='master'){
     const r=await fetch(base+'/api/'+reqPath,{method,headers:{...(payload===undefined?{}:{'Content-Type':'application/json'}),...(cookies[who]?{Cookie:cookies[who]}:{})},body:payload===undefined?undefined:JSON.stringify(payload)});
     const set=r.headers.get('set-cookie');if(set)cookies[who]=set.split(';')[0];const j=await r.json();return {status:r.status,body:j};
   }
-  let started=false;for(let i=0;i<100;i++){try{const r=await fetch(base+'/api/bootstrap');if(r.ok){started=true;break}}catch{}await sleep(35)}assert.ok(started,'server started');
   function dbEdit(fn){const d=new DatabaseSync(path.join(tmp,'quest.sqlite'));d.exec('PRAGMA busy_timeout=5000');fn(d);d.close()}
   assert.equal((await req('POST','setup',{username:'master',password:'strong-password-1234'})).status,201);
   const invitation=(await req('POST','invite',{})).body.invite;

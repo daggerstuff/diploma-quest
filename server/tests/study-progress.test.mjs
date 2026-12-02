@@ -1,24 +1,8 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {spawn} from 'node:child_process';
-import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
-import net from 'node:net';
 import {DatabaseSync} from 'node:sqlite';
-
-const ROOT = path.resolve(import.meta.dirname, '..');
-const sleep = ms => new Promise(r => setTimeout(r, ms));
-
-function freePort() {
-  return new Promise(resolve => {
-    const s = net.createServer();
-    s.listen(0, '127.0.0.1', () => {
-      const port = s.address().port;
-      s.close(() => resolve(port));
-    });
-  });
-}
+import {startServer} from './testkit.mjs';
 
 const localDate = (d = new Date()) => new Intl.DateTimeFormat('en-CA', {
   timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit'
@@ -30,19 +14,9 @@ function shiftDate(dateStr, days) {
 }
 
 test('study progress: focus presets, course tags, and server-owned streaks', async t => {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'dq-progress-'));
-  const port = await freePort();
-  const child = spawn(process.execPath, ['server.mjs'], {
-    cwd: ROOT,
-    env: {...process.env, PORT: String(port), DQ_DATA_DIR: tmp},
-    stdio: 'pipe',
-  });
-  t.after(() => {
-    child.kill();
-    fs.rmSync(tmp, {recursive: true, force: true});
-  });
+  const srv = await startServer(t, {prefix: 'dq-progress-'});
+  const {tmp, base} = srv;
 
-  const base = `http://127.0.0.1:${port}`;
   const cookies = {master: '', player: ''};
   async function req(method, route, payload, who = 'master') {
     const r = await fetch(base + '/api/' + route, {
@@ -57,16 +31,6 @@ test('study progress: focus presets, course tags, and server-owned streaks', asy
     if (set) cookies[who] = set.split(';')[0];
     return {status: r.status, body: await r.json()};
   }
-
-  let started = false;
-  for (let i = 0; i < 100; i++) {
-    try {
-      const r = await fetch(base + '/api/bootstrap');
-      if (r.ok) { started = true; break; }
-    } catch {}
-    await sleep(35);
-  }
-  assert.ok(started, 'server started');
 
   assert.equal((await req('POST', 'setup', {username: 'gmster', password: 'master-password-1234'})).status, 201);
   const invite = (await req('POST', 'invite', {})).body.invite;

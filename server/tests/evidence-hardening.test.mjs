@@ -1,41 +1,19 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {spawn} from 'node:child_process';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
-import net from 'node:net';
 import {DatabaseSync} from 'node:sqlite';
 import {createHash} from 'node:crypto';
-const ROOT=path.resolve(import.meta.dirname,'..');
-const sleep=ms=>new Promise(r=>setTimeout(r,ms));
-function freePort(){return new Promise(resolve=>{const s=net.createServer();s.listen(0,'127.0.0.1',()=>{const port=s.address().port;s.close(()=>resolve(port))})})}
+import {startServer,waitFor} from './testkit.mjs';
 const png=size=>Buffer.concat([Buffer.from('89504e470d0a1a0a','hex'),Buffer.alloc(size,0)]).toString('base64');
 test('evidence uploads reject PDF active content and enforce the per-learner quota',async t=>{
-  const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'dq-evidence-')),cookies={master:'',player:''};
-  let child=null,base='';
-  async function start(){
-    const port=await freePort();base=`http://127.0.0.1:${port}`;
-    child=spawn(process.execPath,['server.mjs'],{cwd:ROOT,env:{...process.env,PORT:String(port),DQ_DATA_DIR:tmp,DQ_EVIDENCE_QUOTA_BYTES:'16384'},stdio:'pipe'});
-    let started=false;for(let i=0;i<100;i++){try{const r=await fetch(base+'/api/bootstrap');if(r.ok){started=true;break}}catch{}await sleep(35)}
-    assert.ok(started,'server started');
-  }
-  async function stop(){
-    if(!child)return;
-    const proc=child;child=null;
-    await new Promise(resolve=>{
-      if(proc.exitCode!==null||proc.signalCode!==null){resolve();return}
-      const timer=setTimeout(resolve,2000);
-      proc.once('exit',()=>{clearTimeout(timer);resolve()});
-      proc.kill();
-    });
-  }
-  t.after(async()=>{await stop();fs.rmSync(tmp,{recursive:true,force:true})});
+  const srv=await startServer(t,{prefix:'dq-evidence-',env:{DQ_EVIDENCE_QUOTA_BYTES:'16384'}});
+  const {tmp,base}=srv;
+  const cookies={master:'',player:''};
   async function req(method,reqPath,payload,who='master'){
     const r=await fetch(base+'/api/'+reqPath,{method,headers:{...(payload===undefined?{}:{'Content-Type':'application/json'}),...(cookies[who]?{Cookie:cookies[who]}:{})},body:payload===undefined?undefined:JSON.stringify(payload)});
     const set=r.headers.get('set-cookie');if(set)cookies[who]=set.split(';')[0];const j=await r.json();return {status:r.status,body:j};
   }
-  await start();
   assert.equal((await req('POST','setup',{username:'master',password:'strong-password-1234'})).status,201);
   const invitation=(await req('POST','invite',{})).body.invite;
   assert.equal((await req('POST','register',{invite:invitation,name:'Tailer',username:'tailer',password:'player-strong-password'},'player')).status,201);
@@ -139,7 +117,7 @@ test('evidence uploads reject PDF active content and enforce the per-learner quo
   assert.equal(files(),15,'the refused PDFs write no file');
 
   const tamperDb=new DatabaseSync(path.join(tmp,'quest.sqlite'));
-  const stored=tamperDb.prepare("SELECT * FROM evidence WHERE filename LIKE '%.pdf' LIMIT 1").get();
+  const stored=await waitFor(()=>tamperDb.prepare("SELECT * FROM evidence WHERE filename LIKE '%.pdf' LIMIT 1").get(),'stored pdf evidence row');
   const malicious=Buffer.from('%PDF-1.4\n1 0 obj<</OpenAction << /S /JavaScript /JS (x) >> >>\nendobj\n%%EOF');
   fs.writeFileSync(path.join(tmp,'evidence',stored.filename),malicious);
   tamperDb.prepare('UPDATE evidence SET sha256=? WHERE id=?').run(createHash('sha256').update(malicious).digest('hex'),stored.id);
@@ -157,17 +135,17 @@ test('evidence uploads reject PDF active content and enforce the per-learner quo
   assert.equal(files(),17,'the over-quota upload writes no file');
 
   const db=new DatabaseSync(path.join(tmp,'quest.sqlite'));
-  const pid=db.prepare('SELECT id FROM players LIMIT 1').get().id;
-  assert.equal(db.prepare('SELECT COUNT(*) n FROM evidence_bytes').get().n,17,'every accepted file is sized');
+  const pid=(await waitFor(()=>db.prepare('SELECT id FROM players LIMIT 1').get(),'player row')).id;
+  assert.equal(await waitFor(()=>{const n=db.prepare('SELECT COUNT(*) n FROM evidence_bytes').get().n;return n>=17?n:null},'17 sized evidence rows'),17,'every accepted file is sized');
   // A rollback release writes the old 12-value row and its own file, with no size row.
   fs.writeFileSync(path.join(tmp,'evidence','rollback.png'),Buffer.alloc(4000,0));
   db.prepare('INSERT INTO evidence VALUES(?,?,?,?,?,?,?,?,?,?,?,?)').run('rollback-row',pid,'HS002','completed','','manual','rollback.png','deadbeef','pending',null,null,new Date().toISOString());
   assert.equal(db.prepare('SELECT COUNT(*) n FROM evidence_bytes').get().n,17,'the rollback row has no size yet');
   db.close();
 
-  await stop();await start();
+  await srv.restart();
   const db2=new DatabaseSync(path.join(tmp,'quest.sqlite'));
-  assert.equal(db2.prepare('SELECT COUNT(*) n FROM evidence_bytes').get().n,18,'the restart backfills the rollback attachment size');
+  assert.equal(await waitFor(()=>{const n=db2.prepare('SELECT COUNT(*) n FROM evidence_bytes').get().n;return n>=18?n:null},'18 sized evidence rows after restart'),18,'the restart backfills the rollback attachment size');
   db2.close();
   assert.equal((await upload(png(10000))).status,409,'a rolled-back attachment counts toward the quota after redeploy');
 
@@ -187,15 +165,13 @@ test('evidence uploads reject PDF active content and enforce the per-learner quo
 
 
 test('a large benign image stream scans without stalling',async t=>{
-  const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'dq-evidence-perf-')),port=await freePort();
-  const child=spawn(process.execPath,['server.mjs'],{cwd:ROOT,env:{...process.env,PORT:String(port),DQ_DATA_DIR:tmp,DQ_EVIDENCE_QUOTA_BYTES:'1048576'},stdio:'pipe'});
-  t.after(()=>{child.kill();fs.rmSync(tmp,{recursive:true,force:true})});
-  const base=`http://127.0.0.1:${port}`,cookies={master:'',player:''};
+  const srv=await startServer(t,{prefix:'dq-evidence-perf-',env:{DQ_EVIDENCE_QUOTA_BYTES:'1048576'}});
+  const {base}=srv;
+  const cookies={master:'',player:''};
   async function req(method,reqPath,payload,who='master'){
     const r=await fetch(base+'/api/'+reqPath,{method,headers:{...(payload===undefined?{}:{'Content-Type':'application/json'}),...(cookies[who]?{Cookie:cookies[who]}:{})},body:payload===undefined?undefined:JSON.stringify(payload)});
     const set=r.headers.get('set-cookie');if(set)cookies[who]=set.split(';')[0];const j=await r.json();return {status:r.status,body:j};
   }
-  let started=false;for(let i=0;i<100;i++){try{const r=await fetch(base+'/api/bootstrap');if(r.ok){started=true;break}}catch{}await sleep(35)}assert.ok(started,'server started');
   assert.equal((await req('POST','setup',{username:'master',password:'strong-password-1234'})).status,201);
   const invitation=(await req('POST','invite',{})).body.invite;
   assert.equal((await req('POST','register',{invite:invitation,name:'Tailer',username:'tailer',password:'player-strong-password'},'player')).status,201);

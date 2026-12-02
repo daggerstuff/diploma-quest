@@ -1,23 +1,13 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {spawn} from 'node:child_process';
-import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
-import net from 'node:net';
-const ROOT=path.resolve(import.meta.dirname,'..');
-const sleep=ms=>new Promise(r=>setTimeout(r,ms));
-function freePort(){return new Promise(resolve=>{const s=net.createServer();s.listen(0,'127.0.0.1',()=>{const port=s.address().port;s.close(()=>resolve(port))})})}
+import {startServer} from './testkit.mjs';
 
 test('API requests are rate limited per user and per proxied client address',async t=>{
-  const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'dq-rate-'));
-  const port=await freePort();
-  const child=spawn(process.execPath,['server.mjs'],{cwd:ROOT,env:{
-    ...process.env,PORT:String(port),DQ_DATA_DIR:tmp,DQ_TEST:'0',
-    DQ_TRUST_PROXY:'1',DQ_ANON_RATE_PER_MIN:'4',DQ_API_RATE_PER_MIN:'8'
-  },stdio:'pipe'});
-  t.after(()=>{child.kill();fs.rmSync(tmp,{recursive:true,force:true})});
-  const base=`http://127.0.0.1:${port}`,cookies={master:'',player:''};
+  const srv=await startServer(t,{prefix:'dq-rate-',env:{
+    DQ_TEST:'0',DQ_TRUST_PROXY:'1',DQ_ANON_RATE_PER_MIN:'4',DQ_API_RATE_PER_MIN:'8'
+  }});
+  const {base}=srv;
+  const cookies={master:'',player:''};
   const ip={anonA:'203.0.113.7',anonB:'203.0.113.8',master:'203.0.113.9',player:'203.0.113.10'};
   async function req(method,reqPath,payload,who='master'){
     const r=await fetch(base+'/api/'+reqPath,{method,headers:{
@@ -29,8 +19,6 @@ test('API requests are rate limited per user and per proxied client address',asy
     const j=await r.json();
     return {status:r.status,body:j,retryAfter:r.headers.get('retry-after')};
   }
-  let started=false;for(let i=0;i<100;i++){try{const r=await fetch(base+'/api/bootstrap');if(r.ok){started=true;break}}catch{}await sleep(35)}assert.ok(started,'server started');
-
   // Anonymous callers are bucketed by the address Caddy forwarded, not by the
   // single proxy socket, and one address exhausting its window leaves others alone.
   for(let i=0;i<4;i++)assert.equal((await req('GET','state',undefined,'anonA')).status,401,'anonymous request is unauthorized before the limit');
