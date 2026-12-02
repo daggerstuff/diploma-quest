@@ -1,21 +1,18 @@
-import {spawn} from 'node:child_process';
 import fs,{mkdtempSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
-import {join,resolve} from 'node:path';
+import {join} from 'node:path';
 import {setTimeout as sleep} from 'node:timers/promises';
 import {strict as assert} from 'node:assert';
 import {chromium} from 'playwright-core';
+import {startServer} from './testkit.mjs';
 
 // Accessibility pass for the Quest Notes surface (DQ-9). It needs a Chromium binary and an
 // axe-core build, both passed by path so the repo stays dependency-free:
 //   CHROME_PATH=/path/to/chrome AXE_PATH=/path/to/axe.min.js node tests/notifications-a11y.browser.mjs
-const cwd=resolve(import.meta.dirname,'..');
 const data=mkdtempSync(join(tmpdir(),'dq-a11y-'));
-const port=Number(process.env.DQ_BROWSER_PORT||18791);
-const base=`http://127.0.0.1:${port}`;
-const server=spawn(process.execPath,['server.mjs'],{cwd,env:{...process.env,HOST:'127.0.0.1',PORT:String(port),DQ_DATA_DIR:data,DQ_TEST:'0',DQ_QUIET_START:'0',DQ_QUIET_END:'0'},stdio:'pipe'});
 let serverErrors='';
-server.stderr.on('data',chunk=>{serverErrors+=chunk.toString()});
+const srv=await startServer(null,{port:Number(process.env.DQ_BROWSER_PORT||18791),tmp:data,env:{HOST:'127.0.0.1',DQ_TEST:'0',DQ_QUIET_START:'0',DQ_QUIET_END:'0'},onOutput:(s,which)=>{if(which==='stderr')serverErrors+=s}});
+const base=srv.base;
 
 async function request(method,path,payload,cookie){
   const response=await fetch(`${base}/api/${path}`,{
@@ -32,12 +29,6 @@ const record=(name,pass,detail)=>results.push({name,pass,detail});
 
 let browser;
 try{
-  let ready=false;
-  for(let i=0;i<100;i++){
-    try{const r=await fetch(`${base}/api/bootstrap`);if(r.ok){ready=true;break}}catch{}
-    await sleep(80);
-  }
-  assert.ok(ready,`Server did not start: ${serverErrors}`);
   const admin=await request('POST','setup',{username:'master',password:'strong-password-1234'});
   const invite=(await request('POST','invite',{},admin.cookie)).json.invite;
   const player=await request('POST','register',{invite,name:'Tailer',username:'tailer',password:'player-strong-password'});
@@ -150,6 +141,6 @@ try{
   assert.equal(failed.length,0,`${failed.length} accessibility check(s) failed`);
 }finally{
   await browser?.close();
-  server.kill();
+  srv.kill();
   rmSync(data,{recursive:true,force:true});
 }

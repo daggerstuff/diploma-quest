@@ -1,37 +1,13 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {spawn} from 'node:child_process';
-import fs from 'node:fs';
-import net from 'node:net';
-import os from 'node:os';
 import path from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
-
-const ROOT=path.resolve(import.meta.dirname,'..');
-const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
-
-function freePort(){
-  return new Promise(resolve=>{
-    const server=net.createServer();
-    server.listen(0,'127.0.0.1',()=>{
-      const port=server.address().port;
-      server.close(()=>resolve(port));
-    });
-  });
-}
+import {startServer} from './testkit.mjs';
 
 async function harness(t){
-  const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'dq-deletion-'));
-  const port=await freePort();
-  const env={...process.env,PORT:String(port),DQ_DATA_DIR:tmp,DQ_TEST:'0'};
-  const base='http://127.0.0.1:'+port;
+  const srv=await startServer(t,{prefix:'dq-deletion-',env:{DQ_TEST:'0'}});
+  const {tmp,base}=srv;
   const cookies={master:'',player:''};
-  const child=spawn(process.execPath,['server.mjs'],{cwd:ROOT,env,stdio:'pipe'});
-  t.after(()=>{child.kill();fs.rmSync(tmp,{recursive:true,force:true})});
-  for(let i=0;i<100;i++){
-    try{const r=await fetch(base+'/api/bootstrap');if(r.ok)break}catch{}
-    await sleep(35);
-  }
   async function req(method,route,payload,who='master'){
     const r=await fetch(base+'/api/'+route,{
       method,

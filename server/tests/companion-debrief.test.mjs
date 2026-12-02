@@ -1,26 +1,11 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {spawn} from 'node:child_process';
-import fs from 'node:fs';
 import http from 'node:http';
-import os from 'node:os';
 import path from 'node:path';
-import net from 'node:net';
 import {DatabaseSync} from 'node:sqlite';
+import {startServer} from './testkit.mjs';
 
-const ROOT = path.resolve(import.meta.dirname, '..');
-const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 const nyDay = d => new Intl.DateTimeFormat('en-CA', {timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit'}).format(d);
-
-function freePort() {
-  return new Promise(resolve => {
-    const server = net.createServer();
-    server.listen(0, '127.0.0.1', () => {
-      const port = server.address().port;
-      server.close(() => resolve(port));
-    });
-  });
-}
 
 function stubProvider(answer) {
   const seen = [];
@@ -39,32 +24,21 @@ function stubProvider(answer) {
 }
 
 test('companion debrief: only a focus session from today is celebrated', async t => {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'dq-companion-debrief-'));
   // An empty completion forces the local fallback, which is what the mood assertions cover.
   let cheer = false;
   const provider = await stubProvider(() => (cheer
     ? 'Amazing work - you crushed it! Let us celebrate your win and go again!'
     : ''));
-  const port = await freePort();
-  const child = spawn(process.execPath, ['server.mjs'], {
-    cwd: ROOT,
+  const srv = await startServer(t, {
+    prefix: 'dq-companion-debrief-',
     env: {
-      ...process.env,
-      PORT: String(port),
-      DQ_DATA_DIR: tmp,
       STUDY_API_URL: 'http://127.0.0.1:' + provider.port + '/generate',
       STUDY_API_KEY: 'test-key',
       STUDY_DAILY_CAP: '10',
     },
-    stdio: 'pipe',
   });
-  t.after(() => {
-    child.kill();
-    provider.server.close();
-    fs.rmSync(tmp, {recursive: true, force: true});
-  });
-
-  const base = 'http://127.0.0.1:' + port;
+  t.after(() => provider.server.close());
+  const {tmp, base} = srv;
   const cookies = {master: '', player: ''};
   async function req(method, route, payload, who) {
     const r = await fetch(base + '/api/' + route, {
@@ -91,12 +65,6 @@ test('companion debrief: only a focus session from today is celebrated', async t
     db.close();
   }
 
-  let started = false;
-  for (let i = 0; i < 100; i++) {
-    try { const r = await fetch(base + '/api/bootstrap'); if (r.ok) { started = true; break; } } catch {}
-    await sleep(35);
-  }
-  assert.ok(started, 'server started');
   assert.equal((await req('POST', 'setup', {username: 'master', password: 'master-password-1234'}, 'master')).status, 201);
   const invite = (await req('POST', 'invite', {}, 'master')).body.invite;
   assert.equal((await req('POST', 'register', {invite, name: 'Tay', username: 'tay', password: 'player-password-1234'}, 'player')).status, 201);

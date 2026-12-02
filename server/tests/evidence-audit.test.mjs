@@ -1,26 +1,11 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {spawn} from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
-import net from 'node:net';
-import os from 'node:os';
 import path from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import {crc32,deflateSync} from 'node:zlib';
-
-const ROOT=path.resolve(import.meta.dirname,'..');
-const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
-
-function freePort(){
-  return new Promise(resolve=>{
-    const server=net.createServer();
-    server.listen(0,'127.0.0.1',()=>{
-      const port=server.address().port;
-      server.close(()=>resolve(port));
-    });
-  });
-}
+import {startServer,ROOT} from './testkit.mjs';
 
 function stubProvider(){
   const seen=[];
@@ -76,28 +61,9 @@ function validPdf(){
 }
 
 async function harness(t,extraEnv={}){
-  const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'dq-evidence-audit-'));
-  const port=await freePort();
-  const env={...process.env,PORT:String(port),DQ_DATA_DIR:tmp,DQ_TEST:'0',...extraEnv};
-  const base='http://127.0.0.1:'+port;
+  const srv=await startServer(t,{prefix:'dq-evidence-audit-',env:{DQ_TEST:'0',...extraEnv}});
+  const {tmp,base}=srv;
   const cookies={master:'',player:''};
-  let child=null;
-  const waitStarted=async()=>{
-    for(let i=0;i<100;i++){
-      try{const r=await fetch(base+'/api/bootstrap');if(r.ok)return}catch{}
-      await sleep(35);
-    }
-    assert.fail('server started');
-  };
-  const startChild=async()=>{
-    child=spawn(process.execPath,['server.mjs'],{cwd:ROOT,env,stdio:'pipe'});
-    await waitStarted();
-  };
-  t.after(()=>{
-    if(child)child.kill();
-    fs.rmSync(tmp,{recursive:true,force:true});
-  });
-  await startChild();
   async function req(method,route,payload,who='master'){
     const r=await fetch(base+'/api/'+route,{
       method,
@@ -115,15 +81,7 @@ async function harness(t,extraEnv={}){
   const invite=(await req('POST','invite',{})).body.invite;
   assert.equal((await req('POST','register',{invite,name:'Tay',username:'tailer',password:'player-strong-password'},'player')).status,201);
   const upload=(file,grade='90%')=>req('POST','evidence',{course_id:'HS002',status:'completed',grade,source:'portal_screenshot',file:file.toString('base64')},'player');
-  const restart=async()=>{
-    const proc=child;
-    if(proc)await new Promise(resolve=>{
-      if(proc.exitCode!==null||proc.signalCode!==null){resolve();return}
-      proc.once('exit',resolve);
-      proc.kill();
-    });
-    await startChild();
-  };
+  const restart=()=>srv.restart();
   return {tmp,req,upload,restart};
 }
 

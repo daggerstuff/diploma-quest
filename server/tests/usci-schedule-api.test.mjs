@@ -1,24 +1,9 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {spawn} from 'node:child_process';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
-import net from 'node:net';
 import zlib from 'node:zlib';
-
-const ROOT = path.resolve(import.meta.dirname, '..');
-const sleep = ms => new Promise(r => setTimeout(r, ms));
-
-function freePort() {
-  return new Promise(resolve => {
-    const s = net.createServer();
-    s.listen(0, '127.0.0.1', () => {
-      const port = s.address().port;
-      s.close(() => resolve(port));
-    });
-  });
-}
+import {startServer} from './testkit.mjs';
 
 function crc32(buf) {
   let crc = 0 ^ (-1);
@@ -72,19 +57,9 @@ function makePng(sizeBytes) {
 }
 
 test('USCI schedule API verification: proof metrics, RBAC, admin review, and idempotency', async t => {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'dq-schedule-api-'));
-  const port = await freePort();
-  const child = spawn(process.execPath, ['server.mjs'], {
-    cwd: ROOT,
-    env: {...process.env, PORT: String(port), DQ_DATA_DIR: tmp, DQ_TEST: '0', DQ_EVIDENCE_QUOTA_BYTES: '250000'},
-    stdio: 'pipe',
-  });
-  t.after(() => {
-    child.kill();
-    fs.rmSync(tmp, {recursive: true, force: true});
-  });
+  const srv = await startServer(t, {prefix: 'dq-schedule-api-', env: {DQ_TEST: '0', DQ_EVIDENCE_QUOTA_BYTES: '250000'}});
+  const {tmp, base} = srv;
 
-  const base = `http://127.0.0.1:${port}`;
   const cookies = {master: '', player: ''};
   async function req(method, route, payload, who = 'master') {
     const r = await fetch(base + '/api/' + route, {
@@ -101,16 +76,6 @@ test('USCI schedule API verification: proof metrics, RBAC, admin review, and ide
     try { body = await r.json(); } catch {}
     return {status: r.status, body};
   }
-
-  let started = false;
-  for (let i = 0; i < 100; i++) {
-    try {
-      const r = await fetch(base + '/api/bootstrap');
-      if (r.ok) { started = true; break; }
-    } catch {}
-    await sleep(35);
-  }
-  assert.ok(started, 'server started');
 
   // Setup master and player
   assert.equal((await req('POST', 'setup', {username: 'gmster', password: 'master-password-1234'})).status, 201);

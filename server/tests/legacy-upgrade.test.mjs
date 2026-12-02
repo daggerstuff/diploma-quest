@@ -1,15 +1,11 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {spawn} from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import net from 'node:net';
 import crypto from 'node:crypto';
 import {DatabaseSync} from 'node:sqlite';
-const ROOT=path.resolve(import.meta.dirname,'..');
-const sleep=ms=>new Promise(r=>setTimeout(r,ms));
-function freePort(){return new Promise(resolve=>{const s=net.createServer();s.listen(0,'127.0.0.1',()=>{const port=s.address().port;s.close(()=>resolve(port))})})}
+import {startServer} from './testkit.mjs';
 test('a pre-split raid can still be finished and banked after migration',async t=>{
   const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'dq-legacy-raid-')),token='legacy-session-token';
   const legacy=new DatabaseSync(path.join(tmp,'quest.sqlite'));
@@ -23,15 +19,13 @@ CREATE TABLE casino(player_id TEXT PRIMARY KEY REFERENCES players(id),spins INTE
   // Two holes already dug before the raid learned to keep a settleable identifier.
   legacy.prepare('INSERT INTO casino(player_id,spins,synced_at,raid_loots,raid_mask,week) VALUES(?,?,?,?,?,?)').run('legacy-player',3,new Date().toISOString(),'[4,4,4,0]',3,'');
   legacy.close();
-  const port=await freePort();
-  const child=spawn(process.execPath,['server.mjs'],{cwd:ROOT,env:{...process.env,PORT:String(port),DQ_DATA_DIR:tmp,DQ_CASINO_TEST:'1'},stdio:'pipe'});
-  t.after(()=>{child.kill();fs.rmSync(tmp,{recursive:true,force:true})});
-  const base=`http://127.0.0.1:${port}`;
+  const srv=await startServer(t,{prefix:'dq-legacy-raid-',tmp,env:{DQ_CASINO_TEST:'1'}});
+  t.after(()=>fs.rmSync(tmp,{recursive:true,force:true}));
+  const {base}=srv;
   async function req(method,reqPath,payload){
     const r=await fetch(base+'/api/'+reqPath,{method,headers:{...(payload===undefined?{}:{'Content-Type':'application/json'}),Cookie:'dq_session='+token},body:payload===undefined?undefined:JSON.stringify(payload)});
     return {status:r.status,body:await r.json()};
   }
-  let started=false;for(let i=0;i<100;i++){try{const r=await fetch(base+'/api/bootstrap');if(r.ok){started=true;break}}catch{}await sleep(35)}assert.ok(started,'server started');
   assert.equal((await req('GET','state')).body.player.id,'legacy-player','the migrated player signs in');
 
   const dig=await req('POST','casino/dig',{hole:2});

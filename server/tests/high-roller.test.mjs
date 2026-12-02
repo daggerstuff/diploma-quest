@@ -1,17 +1,10 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {spawn} from 'node:child_process';
-import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
-import net from 'node:net';
 import {DatabaseSync} from 'node:sqlite';
+import {startServer} from './testkit.mjs';
 import {evaluateLine} from '../high-roller.mjs';
 import {spinRound,HR_BASE_REELS,HR_PAYLINES,HR_PAYTABLE,HR_SYMBOLS,HR_FREE_SPINS} from '../high-roller.mjs';
-
-const ROOT=path.resolve(import.meta.dirname,'..');
-const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
-function freePort(){return new Promise(resolve=>{const server=net.createServer();server.listen(0,'127.0.0.1',()=>{const port=server.address().port;server.close(()=>resolve(port))})})}
 
 test('the ported engine is deterministic, bounded and pays whole coins',()=>{
   assert.equal(HR_BASE_REELS.length,5);
@@ -59,17 +52,14 @@ test('a free round applies the 2x multiplier and never awards more free spins',(
 });
 
 test('high-roller API owns the wallet and refuses an unfunded bet',async t=>{
-  const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'dq-high-roller-')),port=await freePort();
-  const child=spawn(process.execPath,['server.mjs'],{cwd:ROOT,env:{...process.env,PORT:String(port),DQ_DATA_DIR:tmp},stdio:'pipe'});
-  t.after(()=>{child.kill();fs.rmSync(tmp,{recursive:true,force:true})});
-  const base=`http://127.0.0.1:${port}`,cookies={master:'',player:''};
+  const srv=await startServer(t,{prefix:'dq-high-roller-'});
+  const {tmp,base}=srv;
+  const cookies={master:'',player:''};
   async function req(method,reqPath,payload,who='master'){
     const response=await fetch(base+'/api/'+reqPath,{method,headers:{...(payload===undefined?{}:{'Content-Type':'application/json'}),...(cookies[who]?{Cookie:cookies[who]}:{})},body:payload===undefined?undefined:JSON.stringify(payload)});
     const set=response.headers.get('set-cookie');if(set)cookies[who]=set.split(';')[0];
     return {status:response.status,body:await response.json()};
   }
-  let started=false;for(let attempt=0;attempt<100;attempt++){try{const response=await fetch(base+'/api/bootstrap');if(response.ok){started=true;break}}catch{}await sleep(35)}
-  assert.ok(started,'server started');
   assert.equal((await req('POST','setup',{username:'master',password:'strong-password-1234'})).status,201);
   const invite=(await req('POST','invite',{})).body.invite;
   assert.equal((await req('POST','register',{invite,name:'Tailer',username:'tailer',password:'player-strong-password'},'player')).status,201);

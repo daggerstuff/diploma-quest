@@ -1,15 +1,12 @@
-import {spawn} from 'node:child_process';
 import fs,{mkdtempSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
-import {join,resolve} from 'node:path';
+import {join} from 'node:path';
 import {setTimeout as sleep} from 'node:timers/promises';
 import {strict as assert} from 'node:assert';
 import {chromium} from 'playwright-core';
+import {startServer} from './testkit.mjs';
 
-const cwd=resolve(import.meta.dirname,'..');
 const data=mkdtempSync(join(tmpdir(),'dq-shell-'));
-const port=Number(process.env.DQ_BROWSER_PORT||18784);
-const base=`http://127.0.0.1:${port}`;
 // This test drives six viewports and every destination, so it raises the per-user API
 // ceiling (throttling itself is covered by rate-limit.test.mjs).
 // A crafted release outranks the shipped web version (13), so the corner chip must
@@ -18,9 +15,9 @@ const releaseDir=join(data,'apk');fs.mkdirSync(releaseDir,{recursive:true});
 const fakeCommit='a'.repeat(40);
 fs.writeFileSync(join(releaseDir,'release.json'),JSON.stringify({versionCode:14,versionName:'0.3.11',commit:fakeCommit,sha256:'b'.repeat(64)}));
 fs.writeFileSync(join(releaseDir,`diploma-quest-signed-${fakeCommit.slice(0,12)}.apk`),'apk');
-const server=spawn(process.execPath,['--import','./tests/ordinary-day-clock.mjs','server.mjs'],{cwd,env:{...process.env,HOST:'127.0.0.1',PORT:String(port),DQ_DATA_DIR:data,DQ_APK_DIR:releaseDir,DQ_API_RATE_PER_MIN:'100000'},stdio:'pipe'});
 let serverErrors='';
-server.stderr.on('data',chunk=>{serverErrors+=chunk.toString()});
+const srv=await startServer(null,{port:Number(process.env.DQ_BROWSER_PORT||18784),tmp:data,args:['--import','./tests/ordinary-day-clock.mjs'],env:{HOST:'127.0.0.1',DQ_APK_DIR:releaseDir,DQ_API_RATE_PER_MIN:'100000'},onOutput:(s,which)=>{if(which==='stderr')serverErrors+=s}});
+const base=srv.base;
 
 async function request(method,path,payload,cookie){
   const response=await fetch(`${base}/api/${path}`,{
@@ -53,12 +50,6 @@ const visibleTabs=page=>page.locator('.dq-adventure .nav').evaluateAll(items=>it
 
 let browser;
 try{
-  let ready=false;
-  for(let i=0;i<100;i++){
-    try{const r=await fetch(`${base}/api/bootstrap`);if(r.ok){ready=true;break}}catch{}
-    await sleep(80);
-  }
-  assert.ok(ready,`Server did not start: ${serverErrors}`);
   const admin=await request('POST','setup',{username:'master',password:'strong-password-1234'});
   const invite=(await request('POST','invite',{},admin.cookie)).json.invite;
   const player=await request('POST','register',{invite,name:'Tailer',username:'tailer',password:'player-strong-password'});
@@ -398,6 +389,6 @@ try{
   console.log('Phone shell browser checks passed: fixed tab bar, compact HUD, reachable profile actions in portrait, landscape and the tablet band, a sideload install page that fits a phone, and an unchanged desktop rail at 414/390/360/320/740x360/844x390/701/768/900/1024/1440.');
 } finally {
   await browser?.close();
-  server.kill();
+  srv.kill();
   rmSync(data,{recursive:true,force:true});
 }
