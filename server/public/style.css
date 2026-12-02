@@ -1555,6 +1555,8 @@ img.guide-elephant{width:84px;height:100px}
 }
 .dq-note-panel-foot .dq-text-action{font-size:7px}
 .dq-note-panel-foot .dq-text-action:disabled{opacity:.45;cursor:default}
+.dq-note-prefs{display:flex;flex-direction:column;gap:8px;margin:10px 0}
+.dq-note-prefs .row{padding-bottom:6px;border-bottom:1px solid var(--line,rgba(255,255,255,.08))}
 @keyframes dq-note-in{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
 @keyframes dq-note-out{to{opacity:0;transform:translateY(-6px)}}
 @media(max-width:620px){

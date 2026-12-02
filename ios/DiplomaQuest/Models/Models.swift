@@ -141,7 +141,30 @@ struct AppState: Codable {
     var modules: [String: ModuleMasteryState]?
     var moduleSummary: ModuleSummary?
     var reviewQueue: [ReviewItem]?
+    var notifications: QuestInbox?
 }
+
+// The server owns the copy and the read/dismiss/clear state, so a note cleared on the
+// phone is gone from the laptop on its next sync. This client only renders what it is
+// handed and reports the player's taps back.
+struct QuestNote: Codable, Identifiable, Equatable {
+    let id: String
+    let kind: String
+    let title: String
+    let body: String
+    let tone: String
+    let action: String?
+    let created: String
+    let read: Bool
+}
+
+struct QuestInbox: Codable, Equatable {
+    var items: [QuestNote]
+    var unread: Int
+    var clearedAt: String?
+    var prefs: [String: Bool]?
+}
+
 
 struct Streak: Codable {
     var current: Int?

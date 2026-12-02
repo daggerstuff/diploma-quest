@@ -82,6 +82,7 @@ DELETE FROM onboarding WHERE user_id=:uid;
 DELETE FROM birthday_events WHERE user_id=:uid;
 DELETE FROM notifications WHERE user_id=:uid;
 DELETE FROM notification_clears WHERE user_id=:uid;
+DELETE FROM notification_prefs WHERE user_id=:uid;
 DELETE FROM ext_links WHERE player_id=:pid;
 DELETE FROM ext_records WHERE player_id=:pid;
 DELETE FROM coursework_drafts WHERE player_id=:pid;
@@ -126,7 +127,10 @@ test('the documented deletion sequence removes every learner row',async t=>{
   ins('INSERT INTO study_streaks VALUES(?,?,?,?)',pid,3,5,'2026-12-01');
   ins('INSERT INTO study_quizzes VALUES(?,?,?,?,?,?,?,?,?)','quiz1',uid,'HS001',0,'{}',0,now,null,null);
   ins('INSERT INTO study_notes VALUES(?,?,?,?,?,?,?,?)','note1',pid,'HS001','Module','prompt','response','ask',now);
-  ins('INSERT INTO notifications VALUES(?,?,?,?,?,?,?,?,?,?)','ntf1',uid,'info','title','body','info',null,now,null,null);
+  // Columns are named here: the inbox gained quiet-hours columns, and a positional insert
+  // turns every later schema addition into a failure in this unrelated fixture.
+  ins('INSERT INTO notifications(id,user_id,kind,title,body,tone,action,created,read_at,dismissed_at) VALUES(?,?,?,?,?,?,?,?,?,?)','ntf1',uid,'info','title','body','info',null,now,null,null);
+  ins('INSERT INTO notification_prefs(user_id,kind,enabled) VALUES(?,?,?)',uid,'week-funded',0);
   ins('INSERT INTO notification_clears VALUES(?,?)',uid,now);
   ins('INSERT INTO ext_records VALUES(?,?,?,?,?,?,?,?,?,?,?)','xr1',pid,'usci','course','c1',null,'{}',1,'active',now,now);
   ins('INSERT INTO ext_links VALUES(?,?,?,?,?,?,?,?,?,?,?)','xl1',pid,'usci','course','c1','course','HS002','exact_code','proposed',now,null);
@@ -143,7 +147,7 @@ test('the documented deletion sequence removes every learner row',async t=>{
 
   // Every table with a learner key must have been seeded above; a table that is
   // discovered but not seeded would pass the row sweep vacuously.
-  const SEEDED=new Set(['users','players','sessions','school_snapshots','school_snapshot_bytes','weekly_funds','activity','ledger','evidence','evidence_bytes','official','evidence_audits','claims','milestone_claims','mystery_claims','birthday_gift_claims','birthday_wishes','course_xp','onboarding','birthday_events','casino','high_roller','focus_sessions','study_questions','study_checkins','study_streaks','study_quizzes','study_notes','notifications','notification_clears','ext_records','ext_links','coursework_drafts','coursework_checkpoints']);
+  const SEEDED=new Set(['users','players','sessions','school_snapshots','school_snapshot_bytes','weekly_funds','activity','ledger','evidence','evidence_bytes','official','evidence_audits','claims','milestone_claims','mystery_claims','birthday_gift_claims','birthday_wishes','course_xp','onboarding','birthday_events','casino','high_roller','focus_sessions','study_questions','study_checkins','study_streaks','study_quizzes','study_notes','notifications','notification_clears','notification_prefs','ext_records','ext_links','coursework_drafts','coursework_checkpoints']);
   const tables=db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'").all().map(r=>r.name);
   const learnerKeyed=[];
   for(const table of tables){

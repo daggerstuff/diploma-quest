@@ -7,6 +7,7 @@ on:
       - 'server/*.mjs'
       - 'server/tests/birthday.browser.mjs'
       - 'server/tests/command-center.browser.mjs'
+      - 'server/tests/notifications-a11y.browser.mjs'
       - 'server/tests/phone-shell.browser.mjs'
       - 'server/tests/lock.browser.mjs'
       - 'server/tests/ordinary-day-clock.mjs'
@@ -39,7 +40,7 @@ jobs:
           base="${{ github.event.pull_request.base.sha }}"
           head="${{ github.event.pull_request.head.sha }}"
           git diff --name-only --no-renames -z "$(git merge-base "$base" "$head")" "$head" > "$RUNNER_TEMP/changed-paths.bin"
-          if grep -zEq '^(server/public/|server/[^/]+\.mjs$|server/curriculum\.json|server/tests/(command-center|birthday|phone-shell|lock)\.browser\.mjs|server/tests/ordinary-day-clock\.mjs|diploma-quest-v3/|\.github/workflows/command-center-browser\.yml)' "$RUNNER_TEMP/changed-paths.bin"; then
+          if grep -zEq '^(server/public/|server/[^/]+\.mjs$|server/curriculum\.json|server/tests/(command-center|notifications-a11y|birthday|phone-shell|lock)\.browser\.mjs|server/tests/ordinary-day-clock\.mjs|diploma-quest-v3/|\.github/workflows/command-center-browser\.yml)' "$RUNNER_TEMP/changed-paths.bin"; then
             echo "run=true" >> "$GITHUB_OUTPUT"
           else
             echo "run=false" >> "$GITHUB_OUTPUT"
@@ -49,7 +50,7 @@ jobs:
           node-version: '24'
       - name: Install browser test dependency
         if: steps.scope.outputs.run == 'true'
-        run: npm install --no-save --no-package-lock playwright@1.65.0
+        run: npm install --no-save --no-package-lock playwright@1.65.0 axe-core@4.14.0
         working-directory: server
       - name: Verify installed Chrome
         if: steps.scope.outputs.run == 'true'
@@ -65,11 +66,13 @@ jobs:
           test -x "$CHROME_PATH"
           echo "CHROME_PATH=$CHROME_PATH" >> "$GITHUB_ENV"
           "$CHROME_PATH" --version
+          echo "AXE_PATH=$GITHUB_WORKSPACE/server/node_modules/axe-core/axe.min.js" >> "$GITHUB_ENV"
       - name: Test pixel UI and real navigation
         if: steps.scope.outputs.run == 'true'
         working-directory: server
         run: |
           node tests/command-center.browser.mjs
+          node tests/notifications-a11y.browser.mjs
           node tests/birthday.browser.mjs
           node tests/phone-shell.browser.mjs
           node tests/lock.browser.mjs

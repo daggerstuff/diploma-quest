@@ -104,7 +104,7 @@ try{
     const welcome=page.locator('.dq-command-ellie');
     assert.equal(await welcome.getAttribute('data-ellie-state'),'welcome');
     assert.equal(await welcome.locator('.dq-ellie-character').count(),1);
-    await page.getByRole('button',{name:'Ask Ellie for a study tip'}).click();
+    await page.getByRole('button',{name:'A tip from Ellie'}).click();
     assert.equal(await welcome.getAttribute('data-ellie-state'),'thinking');
     assert.ok((await welcome.locator('.dq-ellie-character').evaluate(el=>getComputedStyle(el).backgroundImage)).includes('ellie-thinking.webp'));
     assert.match(await welcome.locator('.dq-ellie-dialogue p').innerText(),/25 minutes/);

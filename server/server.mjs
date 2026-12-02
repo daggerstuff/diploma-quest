@@ -7,7 +7,7 @@ import {pdfVerdict} from './pdf-guard.mjs';
 import {spinRound,HR_BET_OPTIONS,HR_LINES} from './high-roller.mjs';
 import {publishedRelease} from './app-release.mjs';
 import {publishedIosRelease,altStoreSource,publicOrigin} from './ios-release.mjs';
-import {notificationCopy,notificationView} from './notifications.mjs';
+import {NOTIFICATION_KINDS,notificationCopy,notificationView,quietDeliverAfter} from './notifications.mjs';
 import {countdownPayload} from './countdown.mjs';
 import {renderCountdownWallpaper} from './countdown-art.mjs';
 import {defaultDataDir} from './data-dir.mjs';
@@ -109,7 +109,17 @@ dismissed_at TEXT);
 CREATE INDEX IF NOT EXISTS notifications_user_created ON notifications(user_id,created);
 CREATE TABLE IF NOT EXISTS notification_clears(
 user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
-cleared_at TEXT NOT NULL);`);
+cleared_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS notification_prefs(
+user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+kind TEXT NOT NULL,
+enabled INTEGER NOT NULL DEFAULT 1,
+PRIMARY KEY(user_id,kind));`);
+// Quiet hours and coalescing need two more columns on the inbox; add them once to a
+// database that predates them, like the other guarded columns below.
+const notificationColumns=db.prepare('PRAGMA table_info(notifications)').all().map(column=>column.name);
+if(!notificationColumns.includes('deliver_after'))db.exec('ALTER TABLE notifications ADD COLUMN deliver_after TEXT');
+if(!notificationColumns.includes('event_count'))db.exec('ALTER TABLE notifications ADD COLUMN event_count INTEGER NOT NULL DEFAULT 1');
 // Existing databases predate the mastery score; add it once, without a migration framework.
 const quizColumns=db.prepare('PRAGMA table_info(study_quizzes)').all().map(column=>column.name);
 if(!quizColumns.includes('score'))db.exec('ALTER TABLE study_quizzes ADD COLUMN score INTEGER');
@@ -367,15 +377,56 @@ function activity(pid,kind,ref,xp,coins,week){const id=uid();run('INSERT INTO ac
 // change made on one device is what every other device receives next.
 const NOTIFICATION_LIMIT=40;
 const NOTIFICATION_STREAMS=new Map();
+// Quiet hours are a New York wall-clock window, never the device's. Minutes after local
+// midnight; equal values mean the account has no quiet window. The window math lives in
+// notifications.mjs with the rest of the notification policy, so it is testable alone.
+const QUIET_START=Number(process.env.DQ_QUIET_START??1290);
+const QUIET_END=Number(process.env.DQ_QUIET_END??420);
+const COALESCE_MS=60*60*1000;
+// Counters only, never payloads: a title or a body can name a course. They exist to
+// answer "is the inbox used?" without turning the log into a reading list.
+const noteCounters={produced:new Map(),coalesced:new Map(),read:0,cleared:0};
+const bumpNote=(map,key)=>{const n=(map.get(key)||0)+1;map.set(key,n);return n};
+const notificationEnabled=(userId,kind)=>one('SELECT enabled FROM notification_prefs WHERE user_id=? AND kind=?',userId,kind)?.enabled!==0;
+function notificationPrefs(userId){
+  const rows=all('SELECT kind,enabled FROM notification_prefs WHERE user_id=?',userId);
+  const prefs={};
+  for(const kind of NOTIFICATION_KINDS)prefs[kind]=rows.find(r=>r.kind===kind)?.enabled!==0;
+  return prefs;
+}
 function notifyUser(userId,kind,vars={}){
   if(!userId)return null;
+  const at=now();
+  if(!notificationEnabled(userId,kind))return null;
+  // A burst of the same kind is one note with a count, not a stack: the panel answers
+  // "what changed on the other side", and ten rows saying the same thing is noise.
+  const since=new Date(Date.parse(at)-COALESCE_MS).toISOString();
+  const existing=one('SELECT * FROM notifications WHERE user_id=? AND kind=? AND dismissed_at IS NULL AND (created>=? OR deliver_after>?) ORDER BY created DESC LIMIT 1',userId,kind,since,at);
+  if(existing){
+    const count=(existing.event_count||1)+1;
+    const copy=notificationCopy(kind,{...vars,count});
+    if(!copy)return null;
+    run('UPDATE notifications SET title=?,body=?,tone=?,action=?,event_count=?,read_at=NULL WHERE id=?',copy.title,copy.body,copy.tone,copy.action,count,existing.id);
+    const seen=bumpNote(noteCounters.coalesced,kind);
+    // Deferred like the publish: an enclosing transaction may still roll this back.
+    setImmediate(()=>{
+      publishNotifications(userId);
+      console.log(JSON.stringify({event:'quest_note_coalesced',kind,count,events:seen}));
+    });
+    return existing.id;
+  }
   const copy=notificationCopy(kind,vars);
   if(!copy)return null;
   const id=uid();
-  run('INSERT INTO notifications(id,user_id,kind,title,body,tone,action,created) VALUES(?,?,?,?,?,?,?,?)',id,userId,kind,copy.title,copy.body,copy.tone,copy.action,now());
+  const deliverAfter=quietDeliverAfter(new Date(at),QUIET_START,QUIET_END);
+  run('INSERT INTO notifications(id,user_id,kind,title,body,tone,action,created,deliver_after,event_count) VALUES(?,?,?,?,?,?,?,?,?,1)',id,userId,kind,copy.title,copy.body,copy.tone,copy.action,at,deliverAfter);
+  const seen=bumpNote(noteCounters.produced,kind);
   // Publishing on the next turn lets an enclosing transaction commit (or roll back)
   // first, so a stream never announces a row the transaction then discards.
-  setImmediate(()=>publishNotifications(userId));
+  setImmediate(()=>{
+    publishNotifications(userId);
+    console.log(JSON.stringify({event:'quest_note_produced',kind,count:seen,held:!!deliverAfter}));
+  });
   return id;
 }
 const playerUserId=pid=>one('SELECT user_id FROM players WHERE id=?',pid)?.user_id||null;
@@ -383,23 +434,30 @@ const masterUserId=()=>one("SELECT id FROM users WHERE role='master' ORDER BY cr
 const notifyPlayer=(pid,kind,vars={})=>notifyUser(playerUserId(pid),kind,vars);
 const notifyMaster=(kind,vars={})=>notifyUser(masterUserId(),kind,vars);
 const clearedAtFor=userId=>one('SELECT cleared_at FROM notification_clears WHERE user_id=?',userId)?.cleared_at||'';
+// A note held behind quiet hours is invisible to every reader until its hour comes, so
+// the night's notes arrive together on the first morning sync instead of waking a phone.
 function visibleNotifications(userId,limit=NOTIFICATION_LIMIT){
-  return all('SELECT * FROM notifications WHERE user_id=? AND dismissed_at IS NULL AND created>=? ORDER BY created DESC LIMIT ?',userId,clearedAtFor(userId),limit);
+  return all('SELECT * FROM notifications WHERE user_id=? AND dismissed_at IS NULL AND created>=? AND (deliver_after IS NULL OR deliver_after<=?) ORDER BY created DESC LIMIT ?',userId,clearedAtFor(userId),now(),limit);
 }
-const unreadNotifications=userId=>one('SELECT COUNT(*) n FROM notifications WHERE user_id=? AND read_at IS NULL AND dismissed_at IS NULL AND created>=?',userId,clearedAtFor(userId)).n;
+const unreadNotifications=userId=>one('SELECT COUNT(*) n FROM notifications WHERE user_id=? AND read_at IS NULL AND dismissed_at IS NULL AND created>=? AND (deliver_after IS NULL OR deliver_after<=?)',userId,clearedAtFor(userId),now()).n;
 function notificationsPayload(user,limit=NOTIFICATION_LIMIT){
-  return {items:visibleNotifications(user.id,limit).map(notificationView),unread:unreadNotifications(user.id),clearedAt:clearedAtFor(user.id),serverTime:now()};
+  return {items:visibleNotifications(user.id,limit).map(notificationView),unread:unreadNotifications(user.id),clearedAt:clearedAtFor(user.id),prefs:notificationPrefs(user.id),serverTime:now()};
 }
-const notificationsSummary=user=>({items:visibleNotifications(user.id,12).map(notificationView),unread:unreadNotifications(user.id),clearedAt:clearedAtFor(user.id)});
+const notificationsSummary=user=>({items:visibleNotifications(user.id,12).map(notificationView),unread:unreadNotifications(user.id),clearedAt:clearedAtFor(user.id),prefs:notificationPrefs(user.id)});
 function notificationIds(input){
   const raw=Array.isArray(input?.ids)?input.ids:[input?.id];
   return raw.filter(id=>typeof id==='string'&&id.length<=64).slice(0,50);
 }
 function markNotificationsRead(userId,ids){
   const at=now();
-  if(!ids.length)run('UPDATE notifications SET read_at=? WHERE user_id=? AND read_at IS NULL AND dismissed_at IS NULL',at,userId);
-  else for(const id of ids)run('UPDATE notifications SET read_at=COALESCE(read_at,?) WHERE id=? AND user_id=?',at,id,userId);
-  publishNotifications(userId);
+  let affected=0;
+  if(!ids.length)affected=run('UPDATE notifications SET read_at=? WHERE user_id=? AND read_at IS NULL AND dismissed_at IS NULL',at,userId).changes;
+  else for(const id of ids)affected+=run('UPDATE notifications SET read_at=COALESCE(read_at,?) WHERE id=? AND user_id=?',at,id,userId).changes;
+  if(affected)noteCounters.read+=affected;
+  setImmediate(()=>{
+    publishNotifications(userId);
+    if(affected)console.log(JSON.stringify({event:'quest_notes_read',affected,total:noteCounters.read}));
+  });
   return notificationsPayload({id:userId});
 }
 function dismissNotifications(userId,ids){
@@ -411,8 +469,12 @@ function dismissNotifications(userId,ids){
 function clearNotifications(userId){
   const at=now();
   run('INSERT INTO notification_clears(user_id,cleared_at) VALUES(?,?) ON CONFLICT(user_id) DO UPDATE SET cleared_at=excluded.cleared_at',userId,at);
-  run('UPDATE notifications SET dismissed_at=COALESCE(dismissed_at,?) WHERE user_id=?',at,userId);
-  publishNotifications(userId);
+  const affected=run('UPDATE notifications SET dismissed_at=COALESCE(dismissed_at,?) WHERE user_id=?',at,userId).changes;
+  noteCounters.cleared+=affected;
+  setImmediate(()=>{
+    publishNotifications(userId);
+    console.log(JSON.stringify({event:'quest_notes_cleared',affected,total:noteCounters.cleared}));
+  });
   return notificationsPayload({id:userId});
 }
 // The web and PWA panels subscribe here so a write on any device reaches every open
@@ -1413,6 +1475,12 @@ if(req.method==='GET'&&pathname==='/api/notifications/stream')return openNotific
 if(req.method==='POST'&&pathname==='/api/notifications/read')return json(res,200,markNotificationsRead(u.id,notificationIds(await body(req,4096))));
 if(req.method==='POST'&&pathname==='/api/notifications/dismiss'){const ids=notificationIds(await body(req,4096));if(!ids.length)throw err(400,'Notification id required');return json(res,200,dismissNotifications(u.id,ids))}
 if(req.method==='POST'&&pathname==='/api/notifications/clear')return json(res,200,clearNotifications(u.id));
+if(req.method==='POST'&&pathname==='/api/notifications/prefs'){
+  const b=await body(req,2048),kind=String(b.kind||'');
+  if(!NOTIFICATION_KINDS.includes(kind))throw err(400,'Unknown notification kind');
+  run('INSERT INTO notification_prefs(user_id,kind,enabled) VALUES(?,?,?) ON CONFLICT(user_id,kind) DO UPDATE SET enabled=excluded.enabled',u.id,kind,b.enabled===false?0:1);
+  return json(res,200,notificationsPayload(u));
+}
 if(req.method==='POST'&&pathname==='/api/birthday/present'){
 if(u.role!=='player')throw err(403,'Player only');
 if(!birthdayFor(u).hints?.length||!one('SELECT 1 FROM onboarding WHERE user_id=?',u.id))throw err(409,'This present is not available yet');
