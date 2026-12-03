@@ -412,7 +412,7 @@ async function openLessonDraft(index){
   const course=workspace.data?.courses?.[0];
   if(!course)return;
   const existing=course.modules[index]?.draft;
-  if(existing){screen='coursework';render();return openDraft(existing.id)}
+  if(existing){screen='coursework';render();loadCoursework();return openDraft(existing.id)}
   try{
     const r=await api('drafts',{source:'usci',assignment_ref:`usci:${course.id}/module-${index+1}`,title:`${course.name} · ${course.modules[index]?.name||'lesson'}`,body:''});
     draftNew=false;

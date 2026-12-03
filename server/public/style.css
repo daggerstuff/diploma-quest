@@ -680,7 +680,7 @@ body{background:#131127;image-rendering:auto}
 /* The map's scene section reuses the inner art class name (`dq-scene-world`),
    whose absolute/inset rule would pull the whole header out of flow and paint
    it over the page. Keep the section itself in normal flow. */
-.dq-scene.dq-scene-world{position:relative;inset:auto}
+.dq-scene.dq-scene-world{position:relative;inset:auto;pointer-events:auto}
 .dq-scene-treasure{border-color:#d9a451}.dq-scene-treasure .dq-scene-eyebrow{background:#94516f}
 .dq-scene-records{border-color:#75b9c4}.dq-scene-records .dq-scene-eyebrow{background:#245b7a}
 @media(max-width:970px){
