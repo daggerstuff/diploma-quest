@@ -145,6 +145,9 @@ class MainActivity : ComponentActivity() {
     // Coursework is a layer over the tab shell rather than a seventh destination: the phone
     // bar has no room for it, and it is reached from the Quest Board.
     var courseworkOpen by rememberSaveable { mutableStateOf(false) }
+    // The coursework overlay is player-only; a logout or a different sign-in must
+    // not leave the previous session's screen open.
+    LaunchedEffect(vm.state.optJSONObject("user")?.optString("id")) { courseworkOpen = false }
     var showServerSettings by remember { mutableStateOf(false) }
     // Server settings is a layer over the main app: system back closes it instead of leaving the program.
     BackHandler(enabled = showServerSettings) { showServerSettings = false }
