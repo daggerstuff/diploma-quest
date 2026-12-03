@@ -13,6 +13,7 @@ import {renderCountdownWallpaper} from './countdown-art.mjs';
 import {defaultDataDir} from './data-dir.mjs';
 import {BRIDGE_SCHEMA,syncRecords,bridgeState} from './usci-bridge.mjs';
 import {COURSEWORK_SCHEMA} from './coursework.mjs';
+import {providerInfo,workspaceView} from './workspace.mjs';
 import fs from 'node:fs';
 import {inflateSync} from 'node:zlib';
 import path from 'node:path';
@@ -24,6 +25,10 @@ const ROOT=path.dirname(fileURLToPath(import.meta.url));
 const DIR=process.env.DQ_DATA_DIR||defaultDataDir(ROOT);
 const PORT=Number(process.env.PORT||3000);
 const HOST=process.env.HOST||'127.0.0.1';
+// The official USCI portal is the only external destination the coursework workspace
+// links to. A deployment may point it elsewhere, but workspace.mjs only accepts an
+// HTTPS origin, so a bad value cannot turn the link into plain HTTP or a credential URL.
+const USCI_PROVIDER=providerInfo(process.env.DQ_USCI_PORTAL);
 // The lock-screen wallpaper is a separate deployment; its host comes from the same
 // DQ_LOCK_DOMAIN the Caddyfile reads, so a renamed lock host does not strand the link.
 function lockWallpaperUrl(){const host=String(process.env.DQ_LOCK_DOMAIN||'').trim().replace(/^https?:\/\//i,'').replace(/\/.*$/,'');return `https://${host||'lock.pixelthis.app'}/`}
@@ -831,7 +836,7 @@ const APK_DIR=process.env.DQ_APK_DIR||path.join(ROOT,'public','apk');
 // image is read-only, so a sideload build lands in a directory the deploy owns.
 const IPA_DIR=process.env.DQ_IPA_DIR||path.join(ROOT,'public','ipa');
 function readPublishedRelease(){try{return publishedRelease(APK_DIR)}catch{return {available:false,readError:true}}}
-function summarizeBase(user){const p=getPlayer(user);if(!p)return {user:{id:user.id,role:user.role,username:user.username},birthday:birthdayFor(user),onboardingComplete:!!one('SELECT 1 FROM onboarding WHERE user_id=?',user.id),player:null,curriculum,rewards,milestones,modules:{},moduleSummary:{practiced:0,reviewed:0,mastered:0,total:CURRICULUM_MODULES},reviewQueue:[],studyNotes:[],dailyQuest:null,notifications:notificationsSummary(user)};const a=account(p.id),modules=moduleStates(p.id);const claimed=schoolSnapshot(p.id),verified=verifiedSchoolSnapshot(p.id);return {user:{id:user.id,role:user.role,username:user.username},birthday:birthdayFor(user),onboardingComplete:!!one('SELECT 1 FROM onboarding WHERE user_id=?',user.id),player:{id:p.id,name:p.name,avatar:p.avatar,...a},schoolSnapshot:claimed,verifiedSnapshot:verified,verifiedSchoolSnapshot:verified,claimedProgress:claimed?.summary||null,verifiedProgress:verified?.summary||null,streak:streakView(p.id),curriculum,rewards,milestones,activities:all("SELECT kind,ref,xp,coins,week,created FROM activity WHERE player_id=? AND kind!='casino' ORDER BY created DESC LIMIT 300",p.id),evidence:all(`SELECT e.id,e.course_id,e.status,e.grade,e.source,e.filename,e.state,e.reviewer,e.reviewed_at,e.created,a.confidence,a.verdict,a.course_code AS audit_course_code,a.grade AS audit_grade,a.gpa AS audit_gpa,a.notes AS audit_notes,a.flags AS audit_flags FROM evidence e LEFT JOIN evidence_audits a ON a.evidence_id=e.id WHERE e.player_id=? ORDER BY e.created DESC LIMIT 100`,p.id).map(r=>({...r,audit_flags:r.audit_flags?(()=>{try{return JSON.parse(r.audit_flags)}catch{return []}})():[]})),claims:all('SELECT claims.*,birthday_wishes.wish AS birthday_wish FROM claims LEFT JOIN birthday_wishes ON birthday_wishes.claim_id=claims.id WHERE claims.player_id=? ORDER BY claims.created DESC LIMIT 100',p.id),funds:all('SELECT week,amount_cents FROM weekly_funds WHERE player_id=? ORDER BY week DESC LIMIT 52',p.id),ledger:all('SELECT kind,coins,amount_cents,detail,created FROM ledger WHERE player_id=? ORDER BY created DESC LIMIT 100',p.id),casino:casinoView(p.id),highRoller:highRollerView(p.id),dailyQuest:dailyQuestView(p.id),modules,moduleSummary:moduleSummary(modules),reviewQueue:reviewQueue(p.id,modules).slice(0,20),studyNotes:all('SELECT id,course_id,module_name,prompt,response,mode,created FROM study_notes WHERE player_id=? ORDER BY created DESC LIMIT 50',p.id),notifications:notificationsSummary(user)} }
+function summarizeBase(user){const p=getPlayer(user);if(!p)return {user:{id:user.id,role:user.role,username:user.username},birthday:birthdayFor(user),onboardingComplete:!!one('SELECT 1 FROM onboarding WHERE user_id=?',user.id),player:null,curriculum,rewards,milestones,modules:{},moduleSummary:{practiced:0,reviewed:0,mastered:0,total:CURRICULUM_MODULES},reviewQueue:[],studyNotes:[],dailyQuest:null,usci:USCI_PROVIDER,notifications:notificationsSummary(user)};const a=account(p.id),modules=moduleStates(p.id);const claimed=schoolSnapshot(p.id),verified=verifiedSchoolSnapshot(p.id);return {user:{id:user.id,role:user.role,username:user.username},birthday:birthdayFor(user),onboardingComplete:!!one('SELECT 1 FROM onboarding WHERE user_id=?',user.id),player:{id:p.id,name:p.name,avatar:p.avatar,...a},schoolSnapshot:claimed,verifiedSnapshot:verified,verifiedSchoolSnapshot:verified,claimedProgress:claimed?.summary||null,verifiedProgress:verified?.summary||null,streak:streakView(p.id),curriculum,rewards,milestones,activities:all("SELECT kind,ref,xp,coins,week,created FROM activity WHERE player_id=? AND kind!='casino' ORDER BY created DESC LIMIT 300",p.id),evidence:all(`SELECT e.id,e.course_id,e.status,e.grade,e.source,e.filename,e.state,e.reviewer,e.reviewed_at,e.created,a.confidence,a.verdict,a.course_code AS audit_course_code,a.grade AS audit_grade,a.gpa AS audit_gpa,a.notes AS audit_notes,a.flags AS audit_flags FROM evidence e LEFT JOIN evidence_audits a ON a.evidence_id=e.id WHERE e.player_id=? ORDER BY e.created DESC LIMIT 100`,p.id).map(r=>({...r,audit_flags:r.audit_flags?(()=>{try{return JSON.parse(r.audit_flags)}catch{return []}})():[]})),claims:all('SELECT claims.*,birthday_wishes.wish AS birthday_wish FROM claims LEFT JOIN birthday_wishes ON birthday_wishes.claim_id=claims.id WHERE claims.player_id=? ORDER BY claims.created DESC LIMIT 100',p.id),funds:all('SELECT week,amount_cents FROM weekly_funds WHERE player_id=? ORDER BY week DESC LIMIT 52',p.id),ledger:all('SELECT kind,coins,amount_cents,detail,created FROM ledger WHERE player_id=? ORDER BY created DESC LIMIT 100',p.id),casino:casinoView(p.id),highRoller:highRollerView(p.id),dailyQuest:dailyQuestView(p.id),modules,moduleSummary:moduleSummary(modules),reviewQueue:reviewQueue(p.id,modules).slice(0,20),studyNotes:all('SELECT id,course_id,module_name,prompt,response,mode,created FROM study_notes WHERE player_id=? ORDER BY created DESC LIMIT 50',p.id),usci:USCI_PROVIDER,notifications:notificationsSummary(user)} }
 const STUDY_KEY=process.env.STUDY_API_KEY||process.env.CLOUDFLARE_AI_API_KEY||process.env.GEMINI_API_KEY||process.env.GOOGLE_API_KEY||'';
 const STUDY_URL=process.env.STUDY_API_URL||'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions';
 const STUDY_MODEL=process.env.STUDY_MODEL||'gemini-2.5-flash';
@@ -1911,6 +1916,23 @@ if(req.method==='PUT'&&pathname==='/api/checkpoints'){
   }
   run('INSERT INTO coursework_checkpoints(player_id,source,scope,ref,position,updated) VALUES(?,?,?,?,?,?) ON CONFLICT(player_id,source,scope,ref) DO UPDATE SET position=excluded.position,updated=excluded.updated',p.id,source,b.scope,b.ref.trim(),b.position,now());
   return json(res,200,{ok:true});
+}
+// USCI coursework workspace (DIP-52) and the no-connection handoff (DIP-56).
+// This joins what the player already owns - the local curriculum, the manually
+// copied school schedule, lesson checkpoints and drafts - and never claims a
+// live USCI read. A single course can be requested for the lesson view.
+if(req.method==='GET'&&(pathname==='/api/workspace'||pathname.startsWith('/api/workspace/'))){
+  if(u.role!=='player')throw err(403,'Player only');
+  const p=requirePlayer(u);
+  let raw='';
+  try{raw=pathname==='/api/workspace'?'':decodeURIComponent(pathname.slice('/api/workspace/'.length))}catch{throw err(400,'Invalid course')}
+  if(raw&&!/^[A-Za-z0-9_-]{1,40}$/.test(raw))throw err(400,'Invalid course');
+  const courseId=raw||null;
+  if(courseId&&!curriculum.some(c=>c.id===courseId))throw err(404,'Course not found');
+  const claimed=schoolSnapshot(p.id),verified=verifiedSchoolSnapshot(p.id);
+  const checkpoints=all('SELECT scope,ref,position,updated FROM coursework_checkpoints WHERE player_id=?',p.id);
+  const drafts=all("SELECT id,assignment_ref,revision,updated FROM coursework_drafts WHERE player_id=? AND status='draft'",p.id);
+  return json(res,200,{provider:USCI_PROVIDER,checkedAt:now(),...workspaceView({curriculum,claimed,verified,practice:moduleStates(p.id),checkpoints,drafts,courseId})});
 }
 if(req.method==='POST'&&pathname==='/api/import/preview'){const b=await body(req,160000);return json(res,200,parseCSV(b.csv))}
 if(req.method==='POST'&&pathname==='/api/import/stage'){const p=requirePlayer(u),b=await body(req,160000),parsed=parseCSV(b.csv),records=[];const seen=new Set(all("SELECT course_id||'|'||status||'|'||COALESCE(grade,'') AS k FROM evidence WHERE player_id=? AND source='portal_export' AND state='pending'",p.id).map(r=>r.k));let duplicates=0;for(const r of parsed.matched){const status=r.status.toLowerCase().replaceAll(' ','_');if(!['completed','in_progress'].includes(status))continue;const key=r.course_id+'|'+status+'|'+r.grade;if(seen.has(key)){duplicates++;continue}seen.add(key);records.push(saveEvidence(p.id,{course_id:r.course_id,status,grade:r.grade,source:'portal_export'}))}return json(res,201,{records,duplicates,unknown:parsed.unknown,note:'Metadata-only CSV. Completed rows require separate original evidence attachment before manual acceptance.'})}

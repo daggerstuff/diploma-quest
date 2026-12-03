@@ -114,6 +114,31 @@ The pure verification module (`public/usci-verify.js`) runs deterministically on
 - **RBAC:** The review endpoint (`POST /api/import/schedule/review`) is restricted to the Game Master role (`master`). The student/player role cannot self-verify (returns HTTP 403).
 - **Ledger Decoupling:** Schedule snapshot imports, previews, and verifications never directly touch the reward ledger, study coins, arcade coins, or official credit records. Official credits remain governed by Game Master inspection through the dedicated evidence workflow.
 
+## Workspace and manual handoff (DIP-52/DIP-56)
+
+The course screen now has a workspace built from data the player already owns, with no
+connection to the school:
+
+- `GET /api/workspace` (and `/api/workspace/{courseId}`) joins the local curriculum, the
+  latest pasted schedule snapshot, module checkpoints and lesson drafts. Schedule codes
+  such as `EL001-1` match the curriculum's `EL001` by code or id only; a shared base such
+  as `FTXXX` stays unmatched rather than guessing which elective owns a grade.
+- Each course shows a **School record** panel labelled `FROM USCI · MANUAL COPY`, with the
+  pasted grade, submission counts and completion, plus whether a Game Master verified the
+  snapshot. A course with no matching row says so instead of showing a blank record.
+- **Open USCI** links to the verified portal origin (`DQ_USCI_PORTAL`, HTTPS only). Every
+  link that leaves the app is labelled `Opens USCI`; in-app lessons stay local practice.
+- Opening a lesson writes a module checkpoint (`PUT /api/checkpoints`) so the next visit
+  resumes at that lesson. A lesson's **Lesson draft** is a normal coursework draft keyed
+  by `usci:{courseId}/module-{n}`; it can be copied as text or exported as JSON and pasted
+  into the official assignment. Nothing is submitted, and no grade or credit is inferred.
+- Returning to the tab re-reads the pasted copy and saved state. There is no live refresh:
+  the player updates the copy in Records & Evidence after working in the portal.
+
+This is the fallback the epic asks for when third-party writes are unavailable. It does
+not close DIP-48/DIP-49: hands-off sync still needs a school-approved read grant, and
+submission still needs written integration permission.
+
 ## Verification and remaining blockers
 
 The parser was exercised locally against the signed-in schedule's rendered table text. The test fixture in the repository is synthetic. A separate gradebook inspection confirmed that graded submission totals omit zero-weight practice. The importer covers course rows only. Program summary metrics and individual assignment rows are not imported. Copy behavior on a physical Android phone and production end-to-end import require separate verification.

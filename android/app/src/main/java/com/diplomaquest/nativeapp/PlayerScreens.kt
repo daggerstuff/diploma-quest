@@ -1,5 +1,8 @@
 package com.diplomaquest.nativeapp
 
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -18,6 +21,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -28,6 +32,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.diplomaquest.nativeapp.ui.theme.EllieClues
 import com.diplomaquest.nativeapp.ui.theme.EllieMascot
 import com.diplomaquest.nativeapp.ui.theme.Header
@@ -187,8 +192,15 @@ internal fun EllieCompanionCard(vm: QuestViewModel) {
 
 @Composable internal fun WorldsScreen(
     vm: QuestViewModel,
-    treasure: () -> Unit
+    treasure: () -> Unit,
+    openCoursework: () -> Unit
 ) {
+    // Returning from the USCI portal is the only "sync" available without a connection:
+    // re-read the pasted school copy and the lesson checkpoints.
+    LifecycleResumeEffect(Unit) {
+        vm.loadWorkspace(force = true)
+        onPauseOrDispose {}
+    }
     val courses = remember(vm.state) { vm.state.optJSONArray("curriculum").objects() }
     val practiced =
         remember(vm.state) {
@@ -218,6 +230,27 @@ internal fun EllieCompanionCard(vm: QuestViewModel) {
             val index = modules.indices.firstOrNull { "${course.string("id")}::$it" !in practiced }
             index?.let { modules[it].string("name") }
         }
+    val workspaceCourses =
+        remember(vm.workspace) {
+            vm.workspace
+                ?.optJSONArray("courses")
+                ?.objects()
+                .orEmpty()
+                .associateBy { it.optString("id") }
+        }
+    val portal =
+        remember(vm.workspace, vm.state) {
+            vm.workspace
+                ?.optJSONObject("provider")
+                ?.optString("portal")
+                .orEmpty()
+                .ifEmpty {
+                    vm.state
+                        .optJSONObject("usci")
+                        ?.optString("portal")
+                        .orEmpty()
+                }
+        }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { Header("WORLD MAP", "Seven territories. One diploma.") }
         item {
@@ -242,7 +275,9 @@ internal fun EllieCompanionCard(vm: QuestViewModel) {
                 Text("Practice builds your skills. School credits need separate evidence review.", color = QuestColors.Muted, fontSize = 12.sp)
             }
         }
-        items(filtered, key = { it.string("id") }) { course -> CourseCard(vm, course, practiced, course.string("id") in verified) }
+        items(filtered, key = { it.string("id") }) { course ->
+            CourseCard(vm, course, practiced, course.string("id") in verified, workspaceCourses[course.string("id")], portal, openCoursework)
+        }
     }
 }
 
@@ -250,12 +285,21 @@ internal fun EllieCompanionCard(vm: QuestViewModel) {
     vm: QuestViewModel,
     course: JSONObject,
     practiced: Set<String>,
-    verified: Boolean
+    verified: Boolean,
+    workspaceCourse: JSONObject?,
+    portal: String,
+    openCoursework: () -> Unit
 ) {
     val id = course.string("id")
+    val context = LocalContext.current
     var expanded by rememberSaveable(id) { mutableStateOf(false) }
     val modules = course.optJSONArray("modules").objects()
     val practicedCount = modules.indices.count { "$id::$it" in practiced }
+    val school = workspaceCourse?.optJSONObject("school")
+    val claimed = school?.optJSONObject("claimed")
+    val verifiedRow = school?.optJSONObject("verified")
+    val lastVisited = workspaceCourse?.optJSONObject("lastVisited")
+    val moduleViews = workspaceCourse?.optJSONArray("modules")
     QuestCard {
         Row(
             Modifier
@@ -283,9 +327,40 @@ internal fun EllieCompanionCard(vm: QuestViewModel) {
             )
         }
         if (expanded) {
+            HorizontalDivider(color = Color.White.copy(alpha = .1f))
+            Text("SCHOOL RECORD · FROM USCI", color = QuestColors.Gold, fontWeight = FontWeight.Black, fontSize = 13.sp)
+            if (claimed != null) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SchoolFigure("Grade", if (claimed.isNull("grade")) "—" else "${claimed.optDouble("grade")}%", Modifier.weight(1f))
+                    SchoolFigure("Submitted", "${claimed.optInt("submitted")} / ${claimed.optInt("total")}", Modifier.weight(1f))
+                    SchoolFigure("Complete", if (claimed.isNull("percent")) "—" else "${claimed.optDouble("percent")}%", Modifier.weight(1f))
+                }
+                Text("${claimed.optString("code")} · ${claimed.optString("title")} · a copy you pasted, not a live connection.", color = QuestColors.Muted, fontSize = 12.sp)
+            } else {
+                Text("No schedule copy includes this course yet.", color = QuestColors.Muted, fontSize = 12.sp)
+            }
+            if (verifiedRow != null) Text("✓ Verified by your Game Master", color = Color(0xFF65D7AF), fontSize = 12.sp)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                TextButton(
+                    enabled = portal.startsWith("https://"),
+                    onClick = {
+                        vm.recordCheckpoint("$id#${lastVisited?.optInt("index", 0) ?: 0}")
+                        openHttps(context, portal)
+                    }
+                ) { Text("Open USCI ↗") }
+                Text("Opens USCI", color = QuestColors.Muted, fontSize = 11.sp)
+            }
+            Text("In-app lessons are practice. USCI remains the authority for submissions, grades and completion.", color = QuestColors.Muted, fontSize = 12.sp)
             modules.forEachIndexed { index, module ->
+                val view = moduleViews?.optJSONObject(index)
+                val checkpoint = view?.optJSONObject("checkpoint")
+                val draft = view?.optJSONObject("draft")
+                val isLast = lastVisited?.optInt("index", -1) == index
                 HorizontalDivider(color = Color.White.copy(alpha = .1f))
-                Text("${index + 1}. ${module.string("name")}", fontWeight = FontWeight.SemiBold)
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("${index + 1}. ${module.string("name")}", fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                    if (isLast) Text("LAST OPENED", color = QuestColors.Gold, fontSize = 10.sp, fontWeight = FontWeight.Black)
+                }
                 Text(module.string("learn"), color = QuestColors.Muted, fontSize = 13.sp)
                 Text("Target: ${module.string("mastery")}", color = QuestColors.Gold, fontSize = 12.sp)
                 val done = "$id::$index" in practiced
@@ -304,9 +379,54 @@ internal fun EllieCompanionCard(vm: QuestViewModel) {
                     Button(enabled = !mastered && !vm.master && !vm.working && (!done || due), onClick = { vm.execute("practice", payload("course_id" to id, "index" to index), if (due) "Review recorded" else "Practice recorded", trackLevelUp = true) }) { Text(label) }
                     TextButton(enabled = !vm.master, onClick = { vm.openStudy(course, module, index) }) { Text("Ask Ellie") }
                 }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(enabled = !vm.master, onClick = { vm.recordCheckpoint("$id#$index") }) { Text(if (checkpoint != null) "Resume lesson" else "Open lesson") }
+                    TextButton(
+                        enabled = portal.startsWith("https://"),
+                        onClick = {
+                            vm.recordCheckpoint("$id#$index")
+                            openHttps(context, portal)
+                        }
+                    ) { Text("Opens USCI ↗") }
+                    TextButton(
+                        enabled = !vm.master,
+                        onClick = {
+                            val draftId = draft?.optString("id").orEmpty()
+                            if (draftId.isNotEmpty()) {
+                                vm.openDraft(draftId)
+                            } else {
+                                vm.startDraft("usci:$id/module-${index + 1}", "${course.string("name")} · ${module.string("name")}")
+                            }
+                            openCoursework()
+                        }
+                    ) { Text(if (draft != null) "Draft r${draft.optInt("revision")}" else "Lesson draft") }
+                }
             }
         }
     }
+}
+
+@Composable
+private fun SchoolFigure(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier.border(2.dp, Color.White.copy(alpha = .12f)).padding(8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(value, color = QuestColors.Gold, fontWeight = FontWeight.Bold)
+        Text(label, color = QuestColors.Muted, fontSize = 11.sp)
+    }
+}
+
+private fun openHttps(
+    context: Context,
+    url: String
+): Boolean {
+    if (!url.startsWith("https://")) return false
+    return runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }.isSuccess
 }
 
 @Composable internal fun QuestsScreen(

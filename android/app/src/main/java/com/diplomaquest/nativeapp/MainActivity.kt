@@ -542,7 +542,7 @@ private fun tabIcon(item: String) =
 ) {
     when (tab) {
         "Home" -> HomeScreen(vm)
-        "Worlds" -> WorldsScreen(vm, treasure)
+        "Worlds" -> WorldsScreen(vm, treasure, openCoursework)
         "Quests" -> QuestsScreen(vm, openArcade, openCoursework)
         "Arcade" -> ArcadeScreen(vm, closeArcade)
         "Rewards" -> RewardsScreen(vm)

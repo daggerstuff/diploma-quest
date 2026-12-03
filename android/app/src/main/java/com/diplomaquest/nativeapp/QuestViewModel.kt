@@ -59,6 +59,13 @@ class QuestViewModel(
         private set
     private var draftSaveJob: Job? = null
 
+    // ── USCI coursework workspace (DIP-52) ────────────────────────────────
+    // The server joins the local curriculum with the pasted school schedule, the last
+    // lesson checkpoint and any lesson draft. There is no live USCI read, so every
+    // external link is labelled and nothing here submits.
+    var workspace by androidx.compose.runtime.mutableStateOf<JSONObject?>(null)
+        private set
+
     // Elapsed realtime cannot be advanced by adjusting the device wall clock.
     // This is UX-level validation only: server-side attestations will be required for anti-abuse.
     var focusState by androidx.compose.runtime.mutableStateOf(FocusTimerState())
@@ -1083,6 +1090,26 @@ class QuestViewModel(
                     drafts = it.optJSONArray("drafts") ?: JSONArray()
                     draftsLoaded = true
                 }.onFailure { setNotice(it.message ?: "Could not load drafts") }
+        }
+    }
+
+    fun loadWorkspace(force: Boolean = false) {
+        if (workspace != null && !force) return
+        viewModelScope.launch {
+            runCatching { api.workspace() }
+                .onSuccess { workspace = it }
+                .onFailure { setNotice(it.message ?: "Could not load the coursework workspace") }
+        }
+    }
+
+    fun recordCheckpoint(
+        ref: String,
+        position: String = "opened"
+    ) {
+        viewModelScope.launch {
+            runCatching { api.checkpoint("module", ref, position) }
+                .onSuccess { loadWorkspace(force = true) }
+                .onFailure { setNotice(it.message ?: "Could not save the lesson checkpoint") }
         }
     }
 

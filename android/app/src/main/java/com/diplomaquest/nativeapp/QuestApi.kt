@@ -123,6 +123,25 @@ class QuestApi(
         revision: Int
     ): JSONObject = call("drafts/$id?revision=$revision", "DELETE")
 
+    // USCI coursework workspace (DIP-52). The server joins the curriculum with the
+    // pasted school schedule, lesson checkpoints and drafts; it is not a live school read.
+    suspend fun workspace(): JSONObject = call("workspace")
+
+    suspend fun checkpoint(
+        scope: String,
+        ref: String,
+        position: String
+    ): JSONObject =
+        call(
+            "checkpoints",
+            "PUT",
+            JSONObject()
+                .put("source", "usci")
+                .put("scope", scope)
+                .put("ref", ref)
+                .put("position", position)
+        )
+
     /**
      * POST a companion turn and consume its Server-Sent Events. Every event is handed to
      * [onEvent] in order so the caller can paint streamed chunks and honour a reset before

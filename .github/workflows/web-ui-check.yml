@@ -126,6 +126,15 @@ jobs:
           assert '.install-release' in css
           assert "url.pathname.startsWith('/ipa/')" in sw
           assert "url.pathname==='/altstore.json'" in sw
+          # USCI coursework workspace (DIP-52) and the no-connection handoff (DIP-56).
+          # The school record must stay labelled as a pasted copy, and every link that
+          # leaves the app must say so.
+          assert 'function courseWorkspace(' in app
+          assert 'data-usci-module=' in app
+          assert 'Opens USCI' in app
+          assert 'FROM USCI · MANUAL COPY' in app
+          assert 'data-draft-copy' in app
+          assert '.dq-school-figures' in css
           # Lock surface: a live countdown page, not the old "save a PNG once" export.
           lock=(base/'lock'/'index.html').read_text()
           lockjs=(base/'lock'/'app.js').read_text()

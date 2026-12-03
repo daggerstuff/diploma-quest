@@ -677,6 +677,10 @@ body{background:#131127;image-rendering:auto}
 .dq-scene-world .dq-scene-world{display:block}
 .dq-scene-focus{border-color:#a978c8}.dq-scene-focus .dq-scene-eyebrow{background:#634187}
 .dq-scene-world{border-color:#38b6aa}.dq-scene-world .dq-scene-eyebrow{background:#167b77}
+/* The map's scene section reuses the inner art class name (`dq-scene-world`),
+   whose absolute/inset rule would pull the whole header out of flow and paint
+   it over the page. Keep the section itself in normal flow. */
+.dq-scene.dq-scene-world{position:relative;inset:auto;pointer-events:auto}
 .dq-scene-treasure{border-color:#d9a451}.dq-scene-treasure .dq-scene-eyebrow{background:#94516f}
 .dq-scene-records{border-color:#75b9c4}.dq-scene-records .dq-scene-eyebrow{background:#245b7a}
 @media(max-width:970px){
@@ -1748,3 +1752,24 @@ img.guide-elephant{width:84px;height:100px}
 .dq-version-chip svg{width:11px;height:11px}
 .dq-version-chip.is-new{color:#ffe9b3;border-color:var(--gold)}
 @media(max-width:700px),(max-height:520px) and (max-width:1024px){.dq-version-chip{right:6px;bottom:calc(84px + env(safe-area-inset-bottom,0px))}}
+
+/* ══ USCI coursework workspace (DIP-52) and handoff (DIP-56) ═══════════════
+   A school record is a pasted copy, never a live read; the "Opens USCI" pill
+   sits beside every link that leaves the app so the two surfaces never blur. */
+.dq-workspace{display:flex;flex-direction:column;gap:14px}
+.dq-workspace-bar{align-items:center}
+.dq-workspace-hero h2{font-size:18px;margin:8px 0}
+.dq-school-figures{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:12px 0}
+.dq-school-figures div{border:2px solid var(--ink-4);background:var(--ink-5);padding:10px;text-align:center}
+.dq-school-figures strong{display:block;font-family:var(--font-pixel);font-size:13px;color:var(--gold)}
+.dq-school-figures span{display:block;margin-top:4px;font-size:11px;color:var(--cream-dim)}
+.dq-workspace-actions{gap:8px;margin:10px 0 6px}
+.dq-external-note{font-size:10px}
+.dq-workspace-resume h3{font-size:11px;line-height:1.5}
+.dq-module-actions{gap:8px;margin-top:8px}
+.dq-module-last{border-color:var(--gold)}
+.dq-workspace-foot{margin:8px 0 0}
+@media(max-width:700px){
+  .dq-school-figures{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .dq-module-actions .btn{flex:1 1 calc(50% - 6px);max-width:calc(50% - 6px);white-space:normal;line-height:1.4;text-align:center;min-height:44px}
+}
