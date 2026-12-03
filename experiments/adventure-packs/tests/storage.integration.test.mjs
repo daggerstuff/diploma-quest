@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { Store } from "../dist/src/backend/database.js";
+import { Store, currentRevision } from "../dist/src/backend/database.js";
 import { fixture, account, childServer, request, password } from "./helpers.mjs";
 import { samplePack } from "../dist/src/sample-pack.js";
 import { expeditionPack } from "../dist/src/expedition-pack.js";
@@ -26,22 +26,23 @@ test("foreign and future databases are refused without changing their bytes", as
   }
 });
 
-test("revision 1 and 2 databases migrate to the current commerce schema", async t => {
+test("revision 1, 2 and 3 databases migrate to the current commerce schema", async t => {
   const dir = await mkdtemp(join(tmpdir(), "adventure-packs-migration-"));
   t.after(() => rm(dir, { recursive: true }));
-  for (const revision of [1, 2]) {
+  for (const revision of [1, 2, 3]) {
     const path = join(dir, `revision-${revision}.sqlite`);
     new Store(path).close();
     const legacy = new DatabaseSync(path);
     legacy.exec(`DROP TABLE billing_events; DROP TABLE orders; DROP TABLE offers; DROP TABLE products;
-      ${revision === 1 ? "DROP TABLE entitlements;" : ""} PRAGMA user_version=${revision};`);
+      ${revision === 1 ? "DROP TABLE entitlements;" : ""} ${revision < 4 ? "DROP TABLE password_recovery_tokens;" : ""}
+      PRAGMA user_version=${revision};`);
     legacy.close();
     const migrated = new Store(path);
-    assert.equal(migrated.db.prepare("PRAGMA user_version").get().user_version, 3);
+    assert.equal(migrated.db.prepare("PRAGMA user_version").get().user_version, currentRevision);
     const tables = migrated.db.prepare(
-      "SELECT name FROM sqlite_master WHERE type='table' AND name IN ('entitlements','products','offers','orders','billing_events')",
+      "SELECT name FROM sqlite_master WHERE type='table' AND name IN ('entitlements','products','offers','orders','billing_events','password_recovery_tokens')",
     ).all().map(row => row.name).sort();
-    assert.deepEqual(tables, ["billing_events", "entitlements", "offers", "orders", "products"]);
+    assert.deepEqual(tables, ["billing_events", "entitlements", "offers", "orders", "password_recovery_tokens", "products"]);
     migrated.close();
   }
 });

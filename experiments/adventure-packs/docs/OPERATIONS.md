@@ -15,7 +15,7 @@ pnpm seed
 AP_ALLOW_REGISTRATION=1 pnpm start
 ```
 
-Open http://127.0.0.1:4317. `pnpm seed` builds and publishes 0.2.0 in the dedicated
+Open http://127.0.0.1:4317. `pnpm seed` builds and publishes 0.3.0 in the dedicated
 commercial database. Repeating it does not replace content. It creates a synthetic
 publisher with a discarded random password, not a learner or a usable login.
 Use `pnpm publisher` and the authenticated publish API for operator-managed content.

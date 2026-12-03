@@ -124,11 +124,12 @@ test("browser: preview, registration, failed attempt, interrupted response, resu
   await login.getByLabel("Password", { exact: false }).fill("synthetic-browser-password-updated");
   await login.getByRole("button").click();
   await expect(page).toHaveURL(origin + "/journal");
-  await expect(page.getByText("Version 0.2.0 · 33% of quests mastered")).toBeVisible();
+  const firstMasteredPct = Math.round(100 / expeditionPack.quests.length);
+  await expect(page.getByText(`Version ${expeditionPack.version} · ${firstMasteredPct}% of quests mastered`)).toBeVisible();
   await page.getByRole("link", { name: "Open adventure" }).click();
-  for (const answers of [{ reachability: "b", "dns-clue": "a" }, { "update-user": "a", "verify-fix": "b" }]) {
-    await page.getByRole("link", { name: "Begin quest" }).click();
-    for (const [id, value] of Object.entries(answers)) await page.locator(`input[name="answer:${id}"][value=${value}]`).check();
+  for (const quest of expeditionPack.quests.filter(entry => entry.id !== "device-diagnostics")) {
+    await page.locator(`a[href$="/quests/${quest.id}"]`).click();
+    for (const question of quest.questions) await page.locator(`input[name="answer:${question.id}"][value=${question.correctChoiceId}]`).check();
     await page.getByRole("button", { name: "Submit assessment" }).click();
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Quest mastered");
     await page.getByRole("link", { name: "Continue expedition" }).click();

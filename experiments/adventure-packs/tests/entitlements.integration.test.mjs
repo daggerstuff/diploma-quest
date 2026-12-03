@@ -51,7 +51,7 @@ test("paid pack access requires an active version entitlement and revocation pre
     body: { questId: "device-diagnostics", answers: correct },
   });
   assert.equal(attempt.status, 201);
-  assert.equal(attempt.body.completionPct, 33);
+  assert.equal(attempt.body.completionPct, Math.round(100 / paidPack.quests.length));
   const exported = await f.request("/api/account/export", { cookie: alice.cookie });
   assert.deepEqual(exported.body.entitlements.map(entry => [entry.packVersion, entry.source, entry.revokedAt]), [
     [paidPack.version, "integration-test", null],
@@ -75,7 +75,7 @@ test("paid pack access requires an active version entitlement and revocation pre
   await entitlement("grant");
   const restored = await f.request(`/api/enrollments/${enrollmentId}/progress`, { cookie: alice.cookie });
   assert.equal(restored.status, 200);
-  assert.equal(restored.body.progress.completionPct, 33);
+  assert.equal(restored.body.progress.completionPct, Math.round(100 / paidPack.quests.length));
 
   assert.equal((await f.request("/api/account/delete", {
     cookie: alice.cookie, body: { password, confirmation: "DELETE" },
