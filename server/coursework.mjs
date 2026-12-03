@@ -26,4 +26,5 @@ CREATE TABLE IF NOT EXISTS coursework_checkpoints(
   ref TEXT NOT NULL,
   position TEXT NOT NULL,
   updated TEXT NOT NULL,
+  revision INTEGER NOT NULL DEFAULT 1,
   PRIMARY KEY(player_id,source,scope,ref));`;

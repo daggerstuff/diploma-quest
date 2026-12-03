@@ -172,6 +172,96 @@ test('workspace API: bootstrap provider, school snapshot, checkpoints, drafts an
   assert.ok(after.body.courses[0].school.verified_at);
 });
 
+// DIP-55 replay/chaos fixture: a reconnect redelivering the same paste must not
+// double-import, a late grade change must surface as an explicit conflict, a
+// stale-tab re-paste must flip the display back on the latest copy, and the
+// local work (drafts, checkpoints) must survive all of it.
+test('replay and chaos: no double import, explicit conflicts, revision-checked checkpoints, drafts survive', async t => {
+  const {req} = await harness(t);
+  const {parseSchedule} = await import('../public/usci-schedule.js');
+
+  // Baseline copy A, verified by the Game Master.
+  const A = parseSchedule(scheduleText);
+  const savedA = await req('POST', 'import/schedule', {courses: A, summary: A.summary}, 'player');
+  assert.equal(savedA.status, 200);
+  assert.equal((await req('POST', 'import/schedule/review', {id: savedA.body.id, decision: 'verify'}, 'master')).status, 200);
+
+  // Local work-in-progress that must survive the rest of the chaos.
+  const firstCp = await req('PUT', 'checkpoints', {scope: 'module', ref: 'EL001#0', position: 'opened'}, 'player');
+  assert.equal(firstCp.status, 200);
+  assert.equal(firstCp.body.revision, 1);
+  const draft = await req('POST', 'drafts', {assignment_ref: lessonDraftRef('EL001', 0), title: 'Reading notes', body: 'A theme is...'}, 'player');
+  assert.equal(draft.status, 201);
+
+  // Copy B: a late grade change plus a submission regression on EL001 (a
+  // retake: 8 of 8 completed becomes 7 of 9 in progress), and SS001 dropped
+  // from the paste.
+  const B = parseSchedule(`Course Grade Submitted % Complete Started Canceled Deadline Completed
+EL001-1 English 9
+Instructor: Jane Doe
+88.00% 7 of 9 78% complete 1/2/2025 - 2/15/2025 -`);
+  const savedB = await req('POST', 'import/schedule', {courses: B}, 'player');
+  assert.equal(savedB.status, 200);
+  assert.notEqual(savedB.body.id, savedA.body.id);
+
+  const el = (await req('GET', 'workspace/EL001', undefined, 'player')).body.courses[0];
+  assert.equal(el.reconciliation.status, 'attention');
+  assert.deepEqual(el.reconciliation.items.map(i => i.kind), ['changed_after_verification']);
+  assert.equal(el.reconciliation.items[0].source, 'school_copy');
+  assert.deepEqual(el.reconciliation.items[0].fields.slice().sort(), ['completed', 'grade', 'percent', 'submitted', 'total']);
+  assert.match(el.reconciliation.items[0].text, /88% where the verified copy showed 91%/);
+  const ss = (await req('GET', 'workspace/SS001', undefined, 'player')).body.courses[0];
+  assert.equal(ss.reconciliation.status, 'attention');
+  assert.deepEqual(ss.reconciliation.items.map(i => i.kind), ['course_missing_from_copy']);
+  const root = await req('GET', 'workspace', undefined, 'player');
+  assert.equal(root.body.attention, 2);
+
+  // Exact replay of B (a reconnect redelivering the same paste): the same
+  // snapshot comes back and nothing new is appended.
+  const replayB = await req('POST', 'import/schedule', {courses: B}, 'player');
+  assert.equal(replayB.status, 200);
+  assert.equal(replayB.body.idempotent, true);
+  assert.equal(replayB.body.id, savedB.body.id);
+  const elAfterReplay = (await req('GET', 'workspace/EL001', undefined, 'player')).body.courses[0];
+  assert.deepEqual(elAfterReplay.reconciliation, el.reconciliation);
+
+  // A stale tab re-pastes the older copy A: the latest copy flips back, the
+  // verified course is in-sync again, and the missing course returns.
+  const reA = await req('POST', 'import/schedule', {courses: A, summary: A.summary}, 'player');
+  assert.equal(reA.status, 200);
+  assert.equal(reA.body.idempotent, undefined);
+  assert.notEqual(reA.body.id, savedA.body.id);
+  const elBack = (await req('GET', 'workspace/EL001', undefined, 'player')).body.courses[0];
+  assert.equal(elBack.reconciliation.status, 'in-sync');
+  const ssBack = (await req('GET', 'workspace/SS001', undefined, 'player')).body.courses[0];
+  assert.equal(ssBack.reconciliation.status, 'in-sync');
+  assert.equal((await req('GET', 'workspace', undefined, 'player')).body.attention, 0);
+
+  // Checkpoint optimistic concurrency: revision 1 is on file from above.
+  const c2 = await req('PUT', 'checkpoints', {scope: 'module', ref: 'EL001#0', position: 'module-1', base_revision: 1}, 'player');
+  assert.equal(c2.status, 200);
+  assert.equal(c2.body.revision, 2);
+  const staleCp = await req('PUT', 'checkpoints', {scope: 'module', ref: 'EL001#0', position: 'module-2', base_revision: 1}, 'player');
+  assert.equal(staleCp.status, 409);
+  assert.equal(staleCp.body.revision, 2);
+  assert.equal(staleCp.body.position, 'module-1');
+  // The other device's position is what stayed on file.
+  const cp = (await req('GET', 'workspace/EL001', undefined, 'player')).body.courses[0].modules[0].checkpoint;
+  assert.equal(cp.position, 'module-1');
+  assert.equal(cp.revision, 2);
+  // Resaving the same position with the fresh revision is an idempotent no-op.
+  const same = await req('PUT', 'checkpoints', {scope: 'module', ref: 'EL001#0', position: 'module-1', base_revision: 2}, 'player');
+  assert.equal(same.status, 200);
+  assert.equal(same.body.unchanged, true);
+  assert.equal(same.body.revision, 2);
+
+  // The draft survived every step of the chaos.
+  const drafts = (await req('GET', 'drafts', undefined, 'player')).body;
+  assert.equal(drafts.drafts.length, 1);
+  assert.equal(drafts.drafts[0].id, draft.body.draft.id);
+  assert.equal(drafts.drafts[0].excerpt, 'A theme is...');
+});
+
 test('workspace portal follows a valid HTTPS deployment setting and refuses a downgrade', async t => {
   const plain = await harness(t, {DQ_USCI_PORTAL: 'http://plain.example/path'});
   const downgraded = await plain.req('GET', 'bootstrap', undefined, 'player');

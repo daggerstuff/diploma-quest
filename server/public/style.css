@@ -1770,6 +1770,10 @@ img.guide-elephant{width:84px;height:100px}
 .dq-module-actions{gap:8px;margin-top:8px}
 .dq-module-last{border-color:var(--gold)}
 .dq-workspace-foot{margin:8px 0 0}
+.dq-attention{border-color:var(--gold-deep)}
+.dq-attention-item{border-left:4px solid var(--gold-deep);background:var(--ink-2);padding:10px 12px;margin:10px 0 0;line-height:1.55;font-size:13px}
+.dq-attention-item.info{border-left-color:var(--sky-deep)}
+.dq-attention-item .btn{margin-top:8px}
 @media(max-width:700px){
   .dq-school-figures{grid-template-columns:repeat(3,minmax(0,1fr))}
   .dq-module-actions .btn{flex:1 1 calc(50% - 6px);max-width:calc(50% - 6px);white-space:normal;line-height:1.4;text-align:center;min-height:44px}
