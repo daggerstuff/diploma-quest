@@ -9,6 +9,7 @@ on:
       - 'server/tests/command-center.browser.mjs'
       - 'server/tests/notifications-a11y.browser.mjs'
       - 'server/tests/coursework.browser.mjs'
+      - 'server/tests/workspace.browser.mjs'
       - 'server/tests/phone-shell.browser.mjs'
       - 'server/tests/lock.browser.mjs'
       - 'server/tests/ordinary-day-clock.mjs'
