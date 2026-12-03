@@ -64,7 +64,15 @@ const notifications = createNotificationCenter({api,onNavigate:target=>{if(targe
 function syncBirthday(){birthday.update(model?.birthday,model?.user?.role==='player'&&model.onboardingComplete&&!introReplay&&!pickAvatar,model?.user?.role==='master')}
 async function checkBirthday(){if(!model?.authenticated)return;const revision=birthday.revision;try{const status=await api('birthday');if(revision===birthday.revision){const hintsChanged=JSON.stringify(model.birthday?.hints)!==JSON.stringify(status.hints);model.birthday=status;if(hintsChanged)render();else syncBirthday()}}catch{if(revision===birthday.revision){model.birthday={eligible:false,hints:model.birthday?.hints};syncBirthday()}}}
 setInterval(checkBirthday,30000);
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkBirthday()});
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden)return;
+  checkBirthday();
+  // Returning from the USCI portal is the only "sync" this app can do without a
+  // connection: re-read the school copy and the lesson's saved state. A draft the
+  // person is still editing is never re-rendered underneath them.
+  if(screen==='map'&&selectedCourse)loadWorkspace(selectedCourse);
+  if(screen==='coursework'&&!draftEdit)refreshDraftList().then(()=>{if(screen==='coursework'&&!draftEdit)render()});
+});
 window.addEventListener('focus',checkBirthday);
 // A connectivity change must not replace a form the person is still filling in, so a
 // dirty screen keeps its DOM and only the status moves; the next deliberate action
@@ -360,7 +368,115 @@ function focusRemaining(){return focusSession?Math.max(0,Math.ceil((Date.parse(f
 function focusRemainingLabel(){const left=focusRemaining();if(!left)return 'Ready to finish';const m=Math.floor(left/60),s=left%60;return `${m}:${String(s).padStart(2,'0')} left`}
 function moduleState(courseId,index){return model.modules?.[`${courseId}::${index}`]||null}
 function moduleUi(courseId,index){const state=moduleState(courseId,index);if(!state)return {badge:'Available',badgeClass:'',button:'Mark practiced · +40 XP',disabled:false};if(state.state==='mastered')return {badge:'★ Mastered',badgeClass:'good',button:'Mastered',disabled:true};const due=(state.daysSince??0)>=7;return {badge:due?'Review due':state.state==='reviewed'?'✓ Reviewed':'✓ Practiced',badgeClass:due?'warn':'good',button:due?'Review · +15 XP':`Practiced ${state.daysSince??0}d ago`,disabled:!due}}
-function chapterMap(){if(!model.player)return '<div class="notice">A player must register first.</div>';if(selectedCourse){const c=model.curriculum.find(c=>c.id===selectedCourse);if(!c){selectedCourse=null;return chapterMap()}return `<button class="btn small" data-world="${worldIndex}">← Return to World</button><div class="panel hero" style="margin:17px 0"><div class="eyebrow">${esc(c.code)} / ${c.credits} CREDITS</div><h2>${esc(c.name)}</h2><p class="muted">${model.player.verified.includes(c.id)?'✓ Course completion evidence manually reviewed':'Official completion not yet reviewed'}</p><div class="pill">${c.modules.filter((_,i)=>moduleState(c.id,i)).length} / ${c.modules.length} companion modules practiced</div></div>${c.modules.length?c.modules.map((m,i)=>{const ui=moduleUi(c.id,i);return `<section class="module"><div class="row between"><h4>${i+1}. ${esc(m.name)}</h4><span class="pill ${ui.badgeClass}">${ui.badge}</span></div><p class="muted small">${esc(m.learn)}</p><p><b>Mastery goal:</b> ${esc(m.mastery)}</p><button class="btn small ${ui.disabled?'':'mint'}" data-module="${c.id}:${i}" ${ui.disabled?'disabled':''}>${ui.button}</button></section>`}).join(''):'<div class="notice">Placeholder elective allocation. Actual selected elective course(s) will be mapped from her portal records.</div>'}`}
+// ── USCI coursework workspace (DIP-52) and handoff (DIP-56) ───────────────
+// The workspace joins the local lesson list with the schedule copy, the last
+// checkpoint and any lesson draft. There is no USCI connection: every link that
+// leaves the app is labelled "Opens USCI", and nothing here submits.
+let workspace={courseId:null,data:null,loading:false,error:'',checkedAt:null};
+function usciInfo(){return model?.usci||{name:'USCI',portal:'https://my.uscareerinstitute.edu/',connected:false,notice:'Diploma Quest has no USCI connection.'}}
+// The checkpoint write must not delay the portal opening, or the browser treats
+// the new tab as a popup. It is fire-and-forget; the next load reads it back.
+function saveCheckpoint(ref,position='opened'){
+  fetch('/api/checkpoints',{method:'PUT',headers:{'Content-Type':'application/json'},credentials:'same-origin',body:JSON.stringify({source:'usci',scope:'module',ref,position})}).catch(()=>{});
+}
+async function openCourse(id){
+  selectedCourse=id;
+  workspace={courseId:id,data:null,loading:true,error:'',checkedAt:null};
+  render();scrollTo({top:0,behavior:'auto'});
+  await loadWorkspace(id);
+}
+async function loadWorkspace(id){
+  try{
+    const data=await api('workspace/'+encodeURIComponent(id));
+    if(selectedCourse!==id)return;
+    workspace={courseId:id,data,loading:false,error:'',checkedAt:Date.now()};
+    render();
+  }catch(e){
+    if(selectedCourse!==id)return;
+    workspace={courseId:id,data:null,loading:false,error:e.message,checkedAt:Date.now()};
+    render();
+  }
+}
+function openLesson(index){
+  const course=workspace.data?.courses?.[0];
+  if(!course)return;
+  const updated=new Date().toISOString();
+  saveCheckpoint(`${course.id}#${index}`);
+  if(course.modules[index])course.modules[index].checkpoint={position:'opened',updated};
+  course.lastVisited={index,updated};
+  render();
+  document.querySelector(`#lesson-${index}`)?.scrollIntoView({block:'center',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});
+  notify('Lesson checkpoint saved.');
+}
+async function openLessonDraft(index){
+  const course=workspace.data?.courses?.[0];
+  if(!course)return;
+  const existing=course.modules[index]?.draft;
+  if(existing){screen='coursework';render();return openDraft(existing.id)}
+  try{
+    const r=await api('drafts',{source:'usci',assignment_ref:`usci:${course.id}/module-${index+1}`,title:`${course.name} · ${course.modules[index]?.name||'lesson'}`,body:''});
+    draftNew=false;
+    draftEdit={id:r.draft.id,assignment_ref:r.draft.assignment_ref,title:r.draft.title,body:'',revision:r.draft.revision,dirty:false,saving:false};
+    screen='coursework';render();
+  }catch(e){
+    if(e.status===403)notify('Allow coursework drafts in Profile & Settings first.');
+    else notify(e.message);
+  }
+}
+function schoolFigures(row){
+  return `<div class="dq-school-figures"><div><strong>${row.grade==null?'—':esc(row.grade)+'%'}</strong><span>Grade</span></div><div><strong>${esc(row.submitted)} / ${esc(row.total)}</strong><span>Submitted</span></div><div><strong>${row.percent==null?'—':esc(row.percent)+'%'}</strong><span>Complete</span></div></div>`;
+}
+function courseWorkspace(){
+  const course=model.curriculum.find(c=>c.id===selectedCourse);
+  if(!course){selectedCourse=null;return chapterMap()}
+  const info=usciInfo();
+  const data=workspace.courseId===course.id?workspace.data:null;
+  const view=data?.courses?.[0]||null;
+  const claimed=view?.school?.claimed||null,verified=view?.school?.verified||null,last=view?.lastVisited||null;
+  const modules=view?.modules||course.modules.map((m,i)=>({...m,index:i}));
+  const checked=workspace.checkedAt?new Date(workspace.checkedAt).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}):null;
+  const school=workspace.loading?'<p class="muted">Loading your school copy…</p>':workspace.error?`<div class="notice warnNotice">Could not load the workspace: ${esc(workspace.error)}</div>`:claimed?`${schoolFigures(claimed)}<p class="muted small">${esc(claimed.code)} · ${esc(claimed.title)} · ${view.school.saved?`copied ${esc(new Date(view.school.saved).toLocaleDateString())}`:''}. A copy you pasted from the portal, not a live connection.</p>`:'<p class="muted">No schedule copy includes this course yet. Paste one in Records & Evidence to see the school record here.</p>';
+  return `<div class="dq-workspace">
+    <div class="row between dq-workspace-bar"><button class="btn small" data-world="${worldIndex}">← Return to World</button><span class="muted small">${checked?`Checked ${esc(checked)}`:''}</span></div>
+    <section class="panel hero dq-workspace-hero">
+      <div class="eyebrow">${esc(course.code)} / ${course.credits} CREDITS</div>
+      <h2>${esc(course.name)}</h2>
+      <p class="muted">${model.player.verified.includes(course.id)?'✓ Course completion evidence manually reviewed':'Official completion not yet reviewed'}</p>
+      <div class="row"><span class="pill">${course.modules.filter((_,i)=>moduleState(course.id,i)).length} / ${course.modules.length} practice modules</span>${verified?'<span class="pill good">✓ School copy verified</span>':claimed?'<span class="pill warn">School copy claimed</span>':''}</div>
+    </section>
+    <section class="panel dq-school-record" aria-labelledby="dq-school-title">
+      <div class="row between"><div><span class="eyebrow">FROM USCI · MANUAL COPY</span><h3 id="dq-school-title">School record</h3></div>${verified?'<span class="pill good">Verified by your Game Master</span>':claimed?'<span class="pill warn">Claimed copy</span>':'<span class="pill">Not copied yet</span>'}</div>
+      ${school}
+      <div class="row dq-workspace-actions">
+        <a class="btn small" href="${esc(info.portal)}" target="_blank" rel="noopener" data-usci-open>Open USCI portal ↗</a>
+        <span class="pill dq-external-note">Opens USCI</span>
+        <button class="btn small" data-nav="import">Update schedule copy</button>
+        <button class="btn small" data-nav="quests">Start a focus session</button>
+      </div>
+      <p class="muted small">${esc(info.notice)}</p>
+    </section>
+    <section class="panel dq-workspace-resume">
+      <div class="row between">
+        <div><span class="eyebrow">WHERE YOU LEFT OFF</span><h3>${last?`Lesson ${last.index+1}: ${esc(modules[last.index]?.name||'')}`:'Start with lesson 1'}</h3><p class="muted small">${last?`Last opened ${esc(draftAge(last.updated))}.`:'A checkpoint is saved when you open a lesson.'}</p></div>
+        <div class="row"><button class="btn small primary" data-resume="${last?last.index:0}">${last?'Resume lesson':'Open lesson 1'}</button></div>
+      </div>
+    </section>
+    <div class="section">Lessons</div>
+    ${modules.length?modules.map(m=>{const ui=moduleUi(course.id,m.index);const isLast=last?.index===m.index;return `<section class="module ${isLast?'dq-module-last':''}" id="lesson-${m.index}">
+      <div class="row between"><h4>${m.index+1}. ${esc(m.name)}</h4><span class="row"><span class="pill ${ui.badgeClass}">${ui.badge}</span>${isLast?'<span class="pill good">Last opened</span>':''}</span></div>
+      <p class="muted small">${esc(m.learn)}</p>
+      <p><b>Mastery goal:</b> ${esc(m.mastery)}</p>
+      <div class="row dq-module-actions">
+        <button class="btn small ${ui.disabled?'':'mint'}" data-module="${course.id}:${m.index}" ${ui.disabled?'disabled':''}>${ui.button}</button>
+        <button class="btn small" data-resume="${m.index}">${m.checkpoint?'Resume lesson':'Open lesson'}</button>
+        <a class="btn small" href="${esc(info.portal)}" target="_blank" rel="noopener" data-usci-module="${m.index}">Opens USCI ↗</a>
+        <button class="btn small" data-lesson-draft="${m.index}">${m.draft?`Draft r${m.draft.revision}`:'Lesson draft'}</button>
+      </div>
+    </section>`}).join(''):'<div class="notice">Placeholder elective allocation. Actual selected elective course(s) will be mapped from portal records.</div>'}
+    <p class="muted small dq-workspace-foot">In-app lessons are Diploma Quest practice. Anything marked "Opens USCI" happens in the official portal; USCI remains the authority for submissions, grades and completion.</p>
+  </div>`;
+}
+function chapterMap(){if(!model.player)return '<div class="notice">A player must register first.</div>';if(selectedCourse)return courseWorkspace();
 if(worldIndex>=0&&screen==='map'&&window.location.hash.startsWith('#world')){const g=groups[worldIndex];const courseList=model.curriculum.filter(c=>g.codes.includes(c.id)||g.codes.includes(c.code));return `<button class="btn small" data-world="-1">← All seven worlds</button><section class="panel hero" style="margin:17px 0"><div class="eyebrow">WORLD ${worldIndex+1} OF 7</div><h2 ${worldIndex===6&&model.user.role==='player'?'data-treasure tabindex="0"':''} style="font-size:29px">${icon(WORLDCREST[worldIndex]||'map')} ${esc(g.name)}</h2><p class="muted">${esc(g.subtitle)} · ${courseList.length} course entries</p></section><div class="worlds">${courseList.map((c,i)=>`<section class="world" style="--tint:${g.tint}"><div class="number">${i+1}</div><div class="crest">${icon(model.player.verified.includes(c.id)?'trophy':(CRESTS[c.id]||CRESTS[c.code]||'star'))}</div><h3>${esc(c.name)}</h3><p>${c.credits} credits · ${c.modules.length} companion modules</p><span class="pill ${model.player.verified.includes(c.id)?'good':'warn'}">${model.player.verified.includes(c.id)?'Evidence reviewed':'Not academically verified'}</span><div style="margin-top:12px"><button class="btn primary small" data-course="${c.id}">Enter chapter →</button></div></section>`).join('')}</div>`}
 return `<div class="dq-overworld" aria-label="Choose one of seven adventure worlds">
    <div class="dq-overworld-landscape" aria-hidden="true"></div>
@@ -783,15 +899,18 @@ function draftEditor(){
       <p class="muted small" data-draft-status aria-live="polite"></p>
       <div class="row dq-draft-actions">
         <button class="btn primary" data-draft-save>Save now</button>
+        <button class="btn small" data-draft-copy>Copy text</button>
+        <a class="btn small" href="${esc(usciInfo().portal)}" target="_blank" rel="noopener">Open USCI ↗</a>
         ${d.id?`<a class="btn small" href="/api/drafts/${esc(d.id)}/export" download="draft-${esc(d.assignment_ref.replace(/[^a-z0-9]+/gi,'-'))}.json">Export JSON</a><button class="btn small" data-draft-discard>Discard draft</button>`:''}
       </div>
-      <p class="muted small">This is a local draft. Nothing is submitted to USCI, and no grade or credit comes from it. USCI remains the authority for both.</p>
+      <p class="muted small">This is a local draft. Nothing is submitted to USCI, and no grade or credit comes from it. Use Copy text, then paste it into the official assignment in USCI; USCI remains the authority for both.</p>
     </section>
   </div>`;
 }
 function courseworkScreen(){
-  if(!coursework.loaded)return '<div class="notice">Loading your drafts…</div>';
+  // An editor opened from a lesson is usable before the list has been fetched.
   if(draftEdit)return draftEditor();
+  if(!coursework.loaded)return '<div class="notice">Loading your drafts…</div>';
   const list=coursework.drafts.length
     ?coursework.drafts.map(d=>`<article class="panel dq-draft-row">
         <div class="row between"><strong>${esc(d.title||d.assignment_ref)}</strong><span class="pill">r${d.revision}</span></div>
@@ -863,6 +982,9 @@ if(b.dataset.draftNew!==undefined){draftNew=true;render();return}
 if(b.dataset.draftCancel!==undefined){draftNew=false;render();return}
 if(b.dataset.draftCreate!==undefined){const ref=document.querySelector('[data-new-ref]')?.value.trim()||'',title=document.querySelector('[data-new-title]')?.value.trim()||'';if(!ref)return notify('Give the draft an assignment reference.');try{const r=await api('drafts',{source:'usci',assignment_ref:ref,title,body:''});draftNew=false;draftEdit={id:r.draft.id,assignment_ref:r.draft.assignment_ref,title:r.draft.title,body:'',revision:r.draft.revision,dirty:false,saving:false};render()}catch(ex){notify(ex.message)}return}
 if(b.dataset.draftOpen){openDraft(b.dataset.draftOpen);return}
+if(b.dataset.draftCopy!==undefined){navigator.clipboard?.writeText(draftEdit?.body||'').then(()=>notify('Draft text copied. Paste it into the official USCI assignment.')).catch(()=>notify('Copy manually from the draft box.'));return}
+if(b.dataset.resume!==undefined){openLesson(Number(b.dataset.resume));return}
+if(b.dataset.lessonDraft!==undefined){openLessonDraft(Number(b.dataset.lessonDraft));return}
 if(b.dataset.draftSave!==undefined){draftEdit.dirty=true;saveDraft();return}
 if(b.dataset.draftBack!==undefined){clearDraftTimer();const unsaved=draftEdit?.dirty;draftEdit=null;render();if(unsaved)notify('You left an unsaved change behind. It stays on this screen until you reload.');loadCoursework();return}
 if(b.dataset.draftDiscard!==undefined){if(!draftEdit?.id)return;if(!confirm('Discard this draft? The text is removed from every device and cannot be recovered.'))return;try{await api('drafts/'+encodeURIComponent(draftEdit.id)+'?revision='+draftEdit.revision,undefined,'DELETE');clearDraftTimer();draftEdit=null;notify('Draft discarded');loadCoursework()}catch(ex){notify(ex.status===409?'That draft changed elsewhere. Reload it before discarding.':ex.message)}return}
@@ -899,7 +1021,7 @@ if(b.dataset.ellieTip!==undefined){
 if(b.dataset.introReplay!==undefined){introReplay=true;introPage=0;render();return}if(b.dataset.introBack!==undefined){introPage=Math.max(0,introPage-1);render();return}if(b.dataset.introNext!==undefined){if(introPage<introSlides.length-1){introPage++;render()}else await finishIntro(true);return}if(b.dataset.introSkip!==undefined){await finishIntro(false);return}
 if(b.dataset.pickAvatar!==undefined){pickedAvatar=b.dataset.pickAvatar;render();return}
 if(b.dataset.avatarConfirm!==undefined){try{await api('profile',{name:model.player?.name||'Player',avatar:pickedAvatar});pickAvatar=false;model=await api('bootstrap');introPage=0;render()}catch(ex){notify(ex.message)}return}
-if(b.dataset.refreshUsers!==undefined){usersCache=null;loadUsers();return}if(b.dataset.accountStatus!==undefined){try{const result=await api('admin/status');const container=document.querySelector('#account-status');container.textContent=result.playerRegistered?'Registered: '+result.player.name+' ('+result.player.username+'). Intro: '+(result.player.onboardingComplete?'completed':'not completed')+'. Study activities: '+result.player.activityCount+'.':'No player account has been registered yet.'}catch(ex){notify(ex.message)}return}if(b.dataset.nav)return nav(b.dataset.nav);if(b.dataset.arcadeMode){arcadeMode=b.dataset.arcadeMode;render();return}if(b.dataset.hrSpin!==undefined)return hrSpin();if(b.dataset.hrBet!==undefined){hrBet=Number(b.dataset.hrBet);render();return}if(b.dataset.hrLines!==undefined){hrLines=Number(b.dataset.hrLines);render();return}if(b.dataset.spin!==undefined)return arcadeSpin();if(b.dataset.dig!==undefined)return arcadeDig(Number(b.dataset.dig));if(b.dataset.gamble)return arcadeGamble(b.dataset.gamble==='risk');if(b.dataset.buy)return arcadeBuy(b.dataset.buy);if(b.dataset.arcadeSound!==undefined){arcadeSound=!arcadeSound;try{localStorage.setItem('dq_arcade_sound',arcadeSound?'on':'off')}catch{};render();return}if(b.dataset.focusStart!==undefined)return startFocus();if(b.dataset.focusFinish!==undefined)return completeFocus();if(b.dataset.dailyClaim!==undefined)return action('daily/claim',{},r=>popup('Daily quest complete!',`<p>+${r.xp} XP</p>`,'star'));if(b.dataset.focusPreset!==undefined){focusPreset=b.dataset.focusPreset;render();return}if(b.dataset.world!==undefined){worldIndex=Number(b.dataset.world);selectedCourse=null;location.hash=worldIndex===-1?'':'world'+worldIndex;return render()}if(b.dataset.course){selectedCourse=b.dataset.course;return render()}if(b.dataset.module){const [course_id,index]=b.dataset.module.split(':');if(!confirm('Record independent practice for this module? Reviews unlock seven days after the last practice.'))return;return action('practice',{course_id,index:Number(index)},r=>popup(r.review?'Review complete!':'Module practiced!',`<p>+${r.xp} XP · +${r.coins} coins</p>`,r.review?'star':'scroll'))}
+if(b.dataset.refreshUsers!==undefined){usersCache=null;loadUsers();return}if(b.dataset.accountStatus!==undefined){try{const result=await api('admin/status');const container=document.querySelector('#account-status');container.textContent=result.playerRegistered?'Registered: '+result.player.name+' ('+result.player.username+'). Intro: '+(result.player.onboardingComplete?'completed':'not completed')+'. Study activities: '+result.player.activityCount+'.':'No player account has been registered yet.'}catch(ex){notify(ex.message)}return}if(b.dataset.nav)return nav(b.dataset.nav);if(b.dataset.arcadeMode){arcadeMode=b.dataset.arcadeMode;render();return}if(b.dataset.hrSpin!==undefined)return hrSpin();if(b.dataset.hrBet!==undefined){hrBet=Number(b.dataset.hrBet);render();return}if(b.dataset.hrLines!==undefined){hrLines=Number(b.dataset.hrLines);render();return}if(b.dataset.spin!==undefined)return arcadeSpin();if(b.dataset.dig!==undefined)return arcadeDig(Number(b.dataset.dig));if(b.dataset.gamble)return arcadeGamble(b.dataset.gamble==='risk');if(b.dataset.buy)return arcadeBuy(b.dataset.buy);if(b.dataset.arcadeSound!==undefined){arcadeSound=!arcadeSound;try{localStorage.setItem('dq_arcade_sound',arcadeSound?'on':'off')}catch{};render();return}if(b.dataset.focusStart!==undefined)return startFocus();if(b.dataset.focusFinish!==undefined)return completeFocus();if(b.dataset.dailyClaim!==undefined)return action('daily/claim',{},r=>popup('Daily quest complete!',`<p>+${r.xp} XP</p>`,'star'));if(b.dataset.focusPreset!==undefined){focusPreset=b.dataset.focusPreset;render();return}if(b.dataset.world!==undefined){worldIndex=Number(b.dataset.world);selectedCourse=null;location.hash=worldIndex===-1?'':'world'+worldIndex;return render()}if(b.dataset.course)return openCourse(b.dataset.course);if(b.dataset.module){const [course_id,index]=b.dataset.module.split(':');if(!confirm('Record independent practice for this module? Reviews unlock seven days after the last practice.'))return;return action('practice',{course_id,index:Number(index)},r=>popup(r.review?'Review complete!':'Module practiced!',`<p>+${r.xp} XP · +${r.coins} coins</p>`,r.review?'star':'scroll'))}
 if(b.dataset.reward){if(confirm('Redeem this reward? The Game Master will mark it delivered later.'))return action('redeem',{id:b.dataset.reward})}if(b.dataset.milestone){if(confirm('Award this verified milestone from the funded reserve?'))return action('milestone',{id:b.dataset.milestone})}if(b.dataset.fulfill)return action('fulfill',{id:b.dataset.fulfill});if(b.dataset.review){const [id,decision]=b.dataset.review.split(':');if(!confirm(decision==='accept'?'Confirm you personally inspected the original USCI portal evidence and it shows completed?':'Reject this record?'))return;return action('evidence/review',{id,decision})}if(b.dataset.reviewSchedule){const [id,decision]=b.dataset.reviewSchedule.split(':');if(!confirm(decision==='verify'?'Confirm verifying this USCI course schedule snapshot?':'Flag this USCI schedule snapshot?'))return;return action('import/schedule/review',{id,decision})}
 if(b.dataset.action==='focus'){const preset=FOCUS_PRESETS[focusPreset]||FOCUS_PRESETS.classic;if(confirm(`Confirm a completed ${preset.minutes}-minute study session?`))return action('focus',{preset:focusPreset},r=>popup('Quest complete!',`<p>+${r.xp} XP · +${r.coins} coins earned.</p>`,'quests'))}if(b.dataset.action==='weekly')return action('weekly',{},r=>popup('Mystery vault opened!',`<p>${esc(r.prize)} · +${r.xp} XP</p>`,'star'));if(b.dataset.action==='fund'){if(confirm('Record this week’s $25 budget allocation?'))return action('fund',{})}if(b.dataset.action==='invite'){try{const r=await api('invite',{});document.querySelector('#invite-result').innerHTML=`<div class="notice"><div class="tiny">Share this single-use code privately (expires in 72 hours):</div><p class="code">${esc(r.invite)}</p><button class="btn small" data-copy="${esc(r.invite)}">Copy invitation</button></div>`}catch(e){notify(e.message)}}if(b.dataset.copy){navigator.clipboard?.writeText(b.dataset.copy).then(()=>notify('Copied')).catch(()=>notify('Copy manually'))}if(b.dataset.action==='logout'){authMode='login';await action('logout',{});screen='dashboard';model=await api('bootstrap');render()}});
 let treasureHold;
@@ -926,6 +1048,9 @@ overlay.addEventListener('click',async e=>{
     try{await api('birthday/present',{});await refresh();revealTreasure()}catch(error){button.disabled=false;notify(error.message)}
   }
 });
+// A lesson's "Opens USCI" link records which lesson was opened before the new tab
+// leaves; the link is a normal anchor, so the browser still opens it.
+app.addEventListener('click',e=>{const link=e.target.closest('a[data-usci-module]');if(!link)return;const course=workspace.data?.courses?.[0];if(course)saveCheckpoint(`${course.id}#${Number(link.dataset.usciModule)}`)});
 app.addEventListener('submit',async e=>{const f=e.target.closest('form[data-form]');if(!f)return;e.preventDefault();const type=f.dataset.form,v=Object.fromEntries(new FormData(f).entries());if(['setup','login','register'].includes(type)){const button=f.querySelector('[type=submit]'),feedback=f.querySelector('.form-feedback');if(feedback)feedback.hidden=true;button.disabled=true;try{await api(type,v);await refresh();introPage=0;introReplay=false;screen='dashboard';resetPickerFromProfile();render();window.scrollTo(0,0)}catch(ex){if(feedback){feedback.textContent=ex.message;feedback.hidden=false}else notify(ex.message);button.disabled=false}return}if(type==='birthday/wish')return action('birthday/wish',v,()=>notify('Your birthday wish is saved. Your Game Master can see your choice.'));if(type==='profile')return action('profile',v);if(type==='schedule')return previewSchedule(f);if(type==='csv'){try{const prev=await api('import/preview',{csv:v.csv});if(!prev.matched.length){notify('No matched course records');return}const result=document.querySelector('#csv-result');result.innerHTML=`<div class="notice">${prev.matched.length} matched courses; ${prev.unknown.length} unmatched. These are unverified claims.</div><button class="btn" id="stage-csv">Stage matched records</button>`;result.querySelector('button').onclick=()=>action('import/stage',{csv:v.csv})}catch(ex){notify(ex.message)}return}if(type==='evidence'){try{const file=f.querySelector('input[type=file]').files[0];if(!file){notify('Please attach an original record');return}if(file.size>5*1024*1024){notify('File too large (5MB maximum)');return}const data=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(',')[1]);reader.onerror=()=>reject(Error('File read failed'));reader.readAsDataURL(file)});await action('evidence',{course_id:v.course_id,status:v.status,grade:v.grade,source:'portal_screenshot',file:data})}catch(ex){notify(ex.message)}}});
 refresh().catch(e=>{app.textContent='Could not contact local server: '+e.message});
 

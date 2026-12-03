@@ -1,0 +1,183 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {startServer} from './testkit.mjs';
+import {
+  matchSchoolRows,
+  lessonDraftRef,
+  normalizePortal,
+  providerInfo,
+  USCI_PORTAL_DEFAULT,
+  workspaceView,
+} from '../workspace.mjs';
+
+const curriculum = [
+  {id: 'EL001', code: 'EL001', name: 'English 9', credits: 1, modules: [{name: 'Reading', learn: 'Read closely.', mastery: 'Explain a theme.'}]},
+  {id: 'SS001', code: 'SS001', name: 'Civics', credits: 1, modules: [{name: 'Government', learn: 'How it works.', mastery: 'Describe a branch.'}]},
+  {id: 'FTXXX-19', code: 'FTXXX', name: 'Fitness Elective A', credits: 0.5, modules: []},
+  {id: 'FTXXX-20', code: 'FTXXX', name: 'Fitness Elective B', credits: 0.5, modules: []},
+];
+
+test('school rows match by code or id, never by title or an ambiguous base', () => {
+  const snapshot = {
+    saved: '2026-12-02T00:00:00.000Z',
+    courses: [
+      {code: 'EL001-1', title: 'English 9', grade: 91},
+      {code: 'FTXXX-19', title: 'Fitness Elective A', grade: 88},
+      {code: 'ZZ999-1', title: 'English 9', grade: 100},
+    ],
+  };
+  const matched = matchSchoolRows(curriculum, snapshot);
+  assert.equal(matched.get('EL001').grade, 91, 'a versioned schedule code maps to its base course');
+  assert.equal(matched.get('FTXXX-19').grade, 88, 'an exact id wins over the shared base code');
+  assert.equal(matched.has('FTXXX-20'), false);
+  assert.equal(matched.has('SS001'), false);
+  // A row whose title happens to equal a course name is still unmatched: the code is the only key.
+  assert.equal([...matched.values()].some(row => row.code === 'ZZ999-1'), false);
+  // A bare shared base is ambiguous and must not attach one fitness grade to both courses.
+  assert.equal(matchSchoolRows(curriculum, {courses: [{code: 'FTXXX-1', title: 'Fitness'}]}).size, 0);
+  assert.equal(matchSchoolRows(curriculum, null).size, 0);
+});
+
+test('the workspace view joins school rows, checkpoints and lesson drafts', () => {
+  const claimed = {saved: '2026-12-02T00:00:00.000Z', courses: [{code: 'EL001-1', title: 'English 9', grade: 91}]};
+  const verified = {saved: '2026-12-02T00:00:00.000Z', verified_at: '2026-12-03T00:00:00.000Z', courses: [{code: 'EL001-1', title: 'English 9', grade: 91}]};
+  const view = workspaceView({
+    curriculum,
+    claimed,
+    verified,
+    practice: {'EL001::0': {state: 'practiced', daysSince: 2}},
+    checkpoints: [
+      {scope: 'module', ref: 'EL001#0', position: 'opened', updated: '2026-12-02T12:00:00.000Z'},
+      {scope: 'course', ref: 'EL001', position: 'module-1', updated: '2026-12-02T11:00:00.000Z'},
+    ],
+    drafts: [{id: 'd1', assignment_ref: lessonDraftRef('EL001', 0), revision: 3, updated: '2026-12-02T12:30:00.000Z'}],
+    courseId: 'EL001',
+  });
+  assert.equal(view.courses.length, 1);
+  const [course] = view.courses;
+  assert.equal(course.school.claimed.grade, 91);
+  assert.equal(course.school.verified.grade, 91);
+  assert.equal(course.school.verified_at, verified.verified_at);
+  assert.equal(course.modules[0].practice.state, 'practiced');
+  assert.equal(course.modules[0].checkpoint.position, 'opened');
+  assert.equal(course.modules[0].draft.revision, 3);
+  assert.equal(course.lastVisited.index, 0);
+  // A course-scoped checkpoint is not a lesson checkpoint and must not become "last visited".
+  const withoutModule = workspaceView({curriculum, checkpoints: [{scope: 'course', ref: 'EL001', position: 'x', updated: '2026-12-02T11:00:00.000Z'}], courseId: 'EL001'});
+  assert.equal(withoutModule.courses[0].lastVisited, null);
+});
+
+test('a configured portal is accepted only as an HTTPS origin', () => {
+  assert.equal(normalizePortal(undefined), USCI_PORTAL_DEFAULT);
+  assert.equal(normalizePortal('http://plain.example/path'), USCI_PORTAL_DEFAULT);
+  assert.equal(normalizePortal('https://user:pass@portal.example/'), USCI_PORTAL_DEFAULT);
+  assert.equal(normalizePortal('not a url'), USCI_PORTAL_DEFAULT);
+  assert.equal(normalizePortal('https://portal.example/path?x=1'), 'https://portal.example/');
+  const info = providerInfo('https://portal.example/path');
+  assert.deepEqual(Object.keys(info).sort(), ['connected', 'name', 'notice', 'portal']);
+  assert.equal(info.connected, false);
+});
+
+async function harness(t, env = {}) {
+  const srv = await startServer(t, {prefix: 'dq-workspace-', env: {DQ_TEST: '0', ...env}});
+  const {base} = srv;
+  const cookies = {master: '', player: ''};
+  async function req(method, route, payload, who = 'master') {
+    const r = await fetch(base + '/api/' + route, {
+      method,
+      headers: {
+        ...(payload === undefined ? {} : {'Content-Type': 'application/json'}),
+        ...(cookies[who] ? {Cookie: cookies[who]} : {}),
+      },
+      body: payload === undefined ? undefined : JSON.stringify(payload),
+    });
+    const set = r.headers.get('set-cookie');
+    if (set) cookies[who] = set.split(';')[0];
+    let body = null;
+    try { body = await r.json(); } catch {}
+    return {status: r.status, body};
+  }
+  assert.equal((await req('POST', 'setup', {username: 'master', password: 'strong-password-1234'})).status, 201);
+  const invite = (await req('POST', 'invite', {})).body.invite;
+  assert.equal((await req('POST', 'register', {invite, name: 'Tay', username: 'tailer', password: 'player-strong-password'}, 'player')).status, 201);
+  assert.equal((await req('POST', 'consent', {category: 'coursework', granted: true}, 'player')).status, 200);
+  return {req};
+}
+
+const scheduleText = `1 of 24 credits 4% complete 91% cumulative grade 3.7 GPA
+Course Grade Submitted % Complete Started Canceled Deadline Completed
+EL001-1 English 9
+Instructor: Jane Doe
+91.00% 8 of 8 100% complete 1/2/2025 - 2/15/2025 1/20/2025
+SS001-1 Civics
+Instructor: Jane Doe
+- 0 of 8 0% complete 4/25/2025 - 6/1/2025 -`;
+
+test('workspace API: bootstrap provider, school snapshot, checkpoints, drafts and verification', async t => {
+  const {req} = await harness(t);
+  const {parseSchedule} = await import('../public/usci-schedule.js');
+  const courses = parseSchedule(scheduleText);
+  assert.equal(courses.length, 2);
+
+  const boot = await req('GET', 'bootstrap', undefined, 'player');
+  assert.equal(boot.body.usci.portal, USCI_PORTAL_DEFAULT);
+  assert.equal(boot.body.usci.connected, false);
+  assert.match(boot.body.usci.notice, /no USCI connection/i);
+
+  assert.equal((await req('GET', 'workspace', undefined, 'master')).status, 403);
+  const empty = await req('GET', 'workspace', undefined, 'player');
+  assert.equal(empty.status, 200);
+  assert.equal(empty.body.courses.length, 28);
+  assert.ok(empty.body.courses.every(course => course.school.claimed === null));
+  assert.equal(empty.body.provider.connected, false);
+
+  const one = await req('GET', 'workspace/EL001', undefined, 'player');
+  assert.equal(one.status, 200);
+  assert.equal(one.body.courses.length, 1);
+  assert.ok(one.body.courses[0].modules.length > 0);
+  assert.equal((await req('GET', 'workspace/NOPE', undefined, 'player')).status, 404);
+  assert.equal((await req('GET', 'workspace/..%2Fetc', undefined, 'player')).status, 400);
+  assert.equal((await req('GET', 'workspace/%E0%A4%A', undefined, 'player')).status, 400);
+
+  const saved = await req('POST', 'import/schedule', {courses, summary: courses.summary}, 'player');
+  assert.equal(saved.status, 200);
+  const claimed = await req('GET', 'workspace/EL001', undefined, 'player');
+  assert.equal(claimed.body.courses[0].school.claimed.code, 'EL001-1');
+  assert.equal(claimed.body.courses[0].school.claimed.grade, 91);
+  assert.equal(claimed.body.courses[0].school.claimed.submitted, 8);
+  assert.equal(claimed.body.courses[0].school.claimed.total, 8);
+  assert.ok(claimed.body.courses[0].school.saved);
+  assert.equal(claimed.body.courses[0].school.verified, null);
+  const civics = await req('GET', 'workspace/SS001', undefined, 'player');
+  assert.equal(civics.body.courses[0].school.claimed.code, 'SS001-1');
+  // No title matching: an untouched course keeps no school row.
+  assert.equal((await req('GET', 'workspace/EL002', undefined, 'player')).body.courses[0].school.claimed, null);
+
+  assert.equal((await req('PUT', 'checkpoints', {scope: 'module', ref: 'EL001#0', position: 'opened'}, 'player')).status, 200);
+  const draft = await req('POST', 'drafts', {assignment_ref: lessonDraftRef('EL001', 0), title: 'Reading notes', body: 'A theme is...'}, 'player');
+  assert.equal(draft.status, 201);
+  const resumed = await req('GET', 'workspace/EL001', undefined, 'player');
+  assert.equal(resumed.body.courses[0].modules[0].checkpoint.position, 'opened');
+  assert.equal(resumed.body.courses[0].modules[0].draft.id, draft.body.draft.id);
+  assert.equal(resumed.body.courses[0].lastVisited.index, 0);
+  // The lesson's draft and checkpoint stay on that lesson.
+  const other = await req('GET', 'workspace/EL002', undefined, 'player');
+  assert.equal(other.body.courses[0].modules[0].checkpoint, null);
+  assert.equal(other.body.courses[0].modules[0].draft, null);
+
+  const verified = await req('POST', 'import/schedule/review', {id: saved.body.id, decision: 'verify'}, 'master');
+  assert.equal(verified.status, 200);
+  const after = await req('GET', 'workspace/EL001', undefined, 'player');
+  assert.equal(after.body.courses[0].school.verified.code, 'EL001-1');
+  assert.ok(after.body.courses[0].school.verified_at);
+});
+
+test('workspace portal follows a valid HTTPS deployment setting and refuses a downgrade', async t => {
+  const plain = await harness(t, {DQ_USCI_PORTAL: 'http://plain.example/path'});
+  const downgraded = await plain.req('GET', 'bootstrap', undefined, 'player');
+  assert.equal(downgraded.body.usci.portal, USCI_PORTAL_DEFAULT);
+
+  const custom = await harness(t, {DQ_USCI_PORTAL: 'https://portal.example/path?x=1'});
+  const upgraded = await custom.req('GET', 'bootstrap', undefined, 'player');
+  assert.equal(upgraded.body.usci.portal, 'https://portal.example/');
+});
