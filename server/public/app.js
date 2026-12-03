@@ -381,8 +381,19 @@ let workspace={courseId:null,data:null,loading:false,error:'',checkedAt:null};
 function usciInfo(){return model?.usci||{name:'USCI',portal:'https://my.uscareerinstitute.edu/',connected:false,notice:'Diploma Quest has no USCI connection.'}}
 // The checkpoint write must not delay the portal opening, or the browser treats
 // the new tab as a popup. It is fire-and-forget; the next load reads it back.
-function saveCheckpoint(ref,position='opened'){
-  fetch('/api/checkpoints',{method:'PUT',headers:{'Content-Type':'application/json'},credentials:'same-origin',body:JSON.stringify({source:'usci',scope:'module',ref,position})}).catch(()=>{});
+// A client that has seen a checkpoint passes its revision; a stale one gets a
+// 409 with the current row (DIP-55), which the promise resolves with so the
+// caller can re-read the workspace instead of keeping the lost write.
+function saveCheckpoint(ref,position='opened',baseRevision=null){
+  const payload={source:'usci',scope:'module',ref,position};
+  if(baseRevision!=null)payload.base_revision=baseRevision;
+  return fetch('/api/checkpoints',{method:'PUT',headers:{'Content-Type':'application/json'},credentials:'same-origin',body:JSON.stringify(payload)})
+    .then(r=>{
+      if(r.ok)return null;
+      if(r.status===409)return r.json().catch(()=>({}));
+      throw new Error('checkpoint save failed');
+    })
+    .catch(()=>null);
 }
 async function openCourse(id){
   selectedCourse=id;
@@ -414,8 +425,14 @@ function openLesson(index){
   const course=workspace.data?.courses?.[0];
   if(!course)return;
   const updated=new Date().toISOString();
-  saveCheckpoint(`${course.id}#${index}`);
-  if(course.modules[index])course.modules[index].checkpoint={position:'opened',updated};
+  const baseRevision=course.modules[index]?.checkpoint?.revision??null;
+  saveCheckpoint(`${course.id}#${index}`,'opened',baseRevision).then(conflict=>{
+    if(!conflict)return;
+    // A newer position won on another device; the reload shows that one.
+    loadWorkspace(selectedCourse);
+    notify('A checkpoint changed on another device - the latest position is shown.');
+  });
+  if(course.modules[index])course.modules[index].checkpoint={position:'opened',updated,revision:(baseRevision??0)+1};
   course.lastVisited={index,updated};
   render();
   document.querySelector(`#lesson-${index}`)?.scrollIntoView({block:'center',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});
@@ -451,6 +468,9 @@ function courseWorkspace(){
   const modules=view?.modules||course.modules.map((m,i)=>({...m,index:i}));
   const checked=workspace.checkedAt?new Date(workspace.checkedAt).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}):null;
   const school=!playerView?'<p class="muted">School record, resume checkpoints and drafts belong to the player. This view shows the local lesson plan only.</p>':workspace.loading?'<p class="muted">Loading your school copy…</p>':workspace.error?`<div class="notice warnNotice">Could not load the workspace: ${esc(workspace.error)}</div>`:claimed?`${schoolFigures(claimed)}<p class="muted small">${esc(claimed.code)} · ${esc(claimed.title)} · ${view.school.saved?`copied ${esc(new Date(view.school.saved).toLocaleDateString())}`:''}. A copy you pasted from the portal, not a live connection.</p>`:'<p class="muted">No schedule copy includes this course yet. Paste one in Records & Evidence to see the school record here.</p>';
+  // DIP-55 reconciliation items, computed server-side from the snapshot
+  // history. Player-only: the Game Master sees the raw verification queue.
+  const attentionItems=playerView&&!workspace.loading&&!workspace.error?(view?.reconciliation?.items||[]):[];
   const external=`<span class="dq-external-link"><a class="btn small" href="${esc(info.portal)}" target="_blank" rel="noopener" data-usci-open>Open USCI portal ↗</a><span class="pill dq-external-note">Opens USCI</span></span>`;
   return `<div class="dq-workspace">
     <div class="row between dq-workspace-bar"><button class="btn small" data-world="${worldIndex}">← Return to World</button><span class="muted small">${checked?`Checked ${esc(checked)}`:''}</span></div>
@@ -469,6 +489,10 @@ function courseWorkspace(){
       </div>
       <p class="muted small">${esc(info.notice)}</p>
     </section>
+    ${attentionItems.length?`<section class="panel dq-attention" aria-labelledby="dq-attention-title">
+      <div class="row between"><div><span class="eyebrow">NEEDS ATTENTION</span><h3 id="dq-attention-title">School copy vs. verified copy</h3></div><span class="pill warn">${attentionItems.length} item${attentionItems.length>1?'s':''}</span></div>
+      ${attentionItems.map(it=>`<div class="dq-attention-item ${it.severity}"><p>${esc(it.text)}</p>${it.action==='update_copy'?`<div class="row"><button class="btn small" data-nav="import">Update schedule copy</button></div>`:'<p class="muted small">The verified copy stays on record until your Game Master re-reviews it.</p>'}</div>`).join('')}
+    </section>`:''}
     ${playerView?`<section class="panel dq-workspace-resume">
       <div class="row between">
         <div><span class="eyebrow">WHERE YOU LEFT OFF</span><h3>${last?`Lesson ${last.index+1}: ${esc(modules[last.index]?.name||'')}`:'Start with lesson 1'}</h3><p class="muted small">${last?`Last opened ${esc(draftAge(last.updated))}.`:'A checkpoint is saved when you open a lesson.'}</p></div>
