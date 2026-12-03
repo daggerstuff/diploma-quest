@@ -32,6 +32,7 @@ wrong and should be fixed before the pilot runs.
 | Setup → invite → register → consent → paste → verify works end to end | `scripts/check-pilot-workspace.mjs` against a running server on an empty `DQ_DATA_DIR` | 31/31 passed |
 | The web course workspace renders the manual copy, resumes, and hands off | `server/tests/workspace.browser.mjs` ran in CI on `master` for this exact commit ([run 47059918088](https://github.com/daggerstuff/diploma-quest/actions/runs/47059918088), job `ui-smoke`, conclusion `success`) | Passed in CI, not re-run locally |
 | The server test suite passes at this commit | `npm test` in `server/` | 163/163 passed |
+| Reconciliation flags a changed-after-verification copy, a stale copy and a dropped course without a silent merge | `server/tests/reconcile.test.mjs` (13 tests) and the "replay and chaos" fixture in `server/tests/workspace.test.mjs`, both green on CI for the DIP-55 merge (PR #133) | Passed in CI (in-repo tests) |
 | The Android course card renders the six accepted behaviours | Recorded in [`USCI_WORKSPACE_ACCEPTANCE.md`](USCI_WORKSPACE_ACCEPTANCE.md), an emulator pass on `bf2fbd2` | Recorded there; the pilot re-proves it on hardware |
 
 The 31-assertion walk is committed as `scripts/check-pilot-workspace.mjs` and reproduced
@@ -268,10 +269,12 @@ saw, and a pass/fail. **A step that was not run is recorded as not run, never as
 Copy this table into your pilot record and fill in the last three columns. Attach the
 evidence named under [section 5](#5-what-to-do-when-something-fails).
 
-Steps 1–3 are setup, done once by the operator. Steps 4–14 are the acceptance proper.
+Steps 1–3 are setup, done once by the operator. Steps 4–16 are the acceptance proper.
 Steps 6–11 are the six behaviours the Android emulator pass already verified, restated
 here so the pilot re-proves them on the hardware it will actually run on rather than
-taking them on trust.
+taking them on trust. Steps 15–16 are the DIP-55 reconciliation and checkpoint-conflict
+behaviours; step 16 needs a second device and is recorded as not run when there is
+only one.
 
 | # | Step | Expected result | Actual result | Pass / fail | Evidence |
 |---|---|---|---|---|---|
@@ -289,6 +292,8 @@ taking them on trust.
 | 12 | Player: tap every `Opens USCI` link | Each opens the portal origin in the external browser; no assignment or course deep link exists. On the web the course-level link reads `Open USCI portal ↗` and each lesson has its own `Opens USCI ↗`; on Android the course-level control reads `Open USCI ↗` and each lesson has `Opens USCI ↗`. All of them open the same origin. | | | |
 | 13 | Game Master: review the snapshot and choose **Verify snapshot** | The player's course card gains the verified line; claimed figures are unchanged | | | |
 | 14 | Player: rotate the device, then set the largest system text size | The school record, its footnote and the external link stay on screen and readable; every lesson action control remains reachable. On Android this is the fix from #131 (the lesson action row wraps instead of clipping); on the web the action row and the page both wrap. | | | |
+| 15 | Player: after the Game Master has verified (step 13), re-paste the schedule with one grade changed, or with one course row dropped | The course card shows **NEEDS ATTENTION** with an item naming what changed; a grade change shows both the verified and the new number, and the verified figures do not change until the Game Master re-reviews. A dropped course appears as missing from the newest copy, with the action "re-paste to confirm", not as deleted. | | | |
+| 16 | Player (two devices, same account): open the same lesson on the second device, advance its checkpoint, then resume from the first | The first device shows "A checkpoint changed on another device" and the newer position; resaving the position it already had is a no-op (no revision bump). | | | |
 
 ### Sign-off
 
@@ -304,6 +309,21 @@ Signature: ______________________
 
 The run is accepted only when every step is marked pass, or every non-pass is recorded
 with evidence and an explanation. A run with an unexplained gap is not accepted.
+
+### CI artifact hygiene
+
+DIP-58's acceptance condition is the signed checklist *and no sensitive records in CI
+artifacts*. The rule that keeps it true:
+
+- **Committed tests use synthetic fixtures only** (the `scheduleText` fixture in
+  `workspace.test.mjs`, the bridge fixtures). No real schedule data lives in the
+  repository.
+- **CI logs carry test names and workflow runs, never portal content.**
+- **A pilot's observed real data goes in the private record**, in a ledger outside this
+  repository (gitignored), never in a tracked file, issue, pull request or workflow log.
+- The failure evidence captured under section 5 is part of the pilot record for that
+  reason; a screenshot that identifies a student or shows a real schedule is not
+  committed and not pasted into a workflow log.
 
 ## 5. What to do when something fails
 
@@ -379,8 +399,8 @@ Stated plainly, so a reader does not assume it was tested:
   has **no course workspace, no school-record card, no lesson checkpoints and no schedule
   paste**, and no consent screen. It cannot run the checklist in this runbook. It was not
   part of the acceptance pass.
-- **Multi-device draft conflict.** The 409 path is covered by server tests, not by a
-  device pass.
+- **Multi-device checkpoint conflict.** The 409 path is covered by server tests;
+  step 16 re-proves it on two devices when the pilot has them.
 - **The separate evidence and CSV-import workflow.** It is documented in
   `docs/STUDENT_RECORDS.md` and `docs/PILOT_READINESS.md`; this runbook does not restate
   it.
