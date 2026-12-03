@@ -39,7 +39,7 @@ Instructor: Jane Doe
 - 0 of 8 0% complete 4/25/2025 - 6/1/2025 -`;
 
 async function openCourse(page){
-  await page.locator('[data-nav="map"]').first().click();
+  await page.locator('[data-nav="map"]:visible').first().click();
   await page.locator('[data-world="0"]').waitFor();
   await page.locator('[data-world="0"]').click();
   await page.locator('[data-course="EL001"]').waitFor();
@@ -77,7 +77,7 @@ try{
   page.on('pageerror',error=>errors.push(error.message));
   page.on('console',message=>{if(message.type()==='error')errors.push(message.text())});
   await page.goto(`${base}/?web=1`,{waitUntil:'domcontentloaded'});
-  await page.locator('[data-nav="map"]').first().waitFor();
+  await page.locator('[data-nav="map"]:visible').first().waitFor();
   await openCourse(page);
   await page.locator('.dq-school-record').waitFor();
   const text=await page.locator('#app').innerText();
@@ -108,7 +108,21 @@ try{
   await page.locator('[data-lesson-draft="0"]').click();
   await page.locator('[data-draft-body]').waitFor();
   assert.match(await page.inputValue('[data-draft-body]'),/Saved on back\./,'leaving the editor saves unsaved text first');
-  assert.deepEqual(errors,[],`player page errors: ${errors.join(' | ')}`);
+
+  // Same tab, player -> master: cached drafts and the player-only entry must not follow.
+  await page.locator('[data-nav="profile"]:visible').first().click();
+  await page.locator('[data-action="logout"]:visible').waitFor();
+  await page.locator('[data-action="logout"]:visible').click();
+  await page.locator('input[name="username"]').waitFor();
+  await page.fill('input[name="username"]','master');
+  await page.fill('input[name="password"]','strong-password-1234');
+  await page.locator('button[type="submit"]').click();
+  await page.locator('[data-nav="quests"]:visible').first().waitFor();
+  await page.locator('[data-nav="quests"]:visible').first().click();
+  const switched=await page.locator('#app').innerText();
+  assert.doesNotMatch(switched,/Coursework drafts/,'a master does not inherit the player coursework card');
+  assert.equal(await page.locator('[data-nav="coursework"]').count(),0,'no cached coursework entry point');
+  assert.deepEqual(errors,[],`player/master page errors: ${errors.join(' | ')}`);
   await playerContext.close();
 
   // A fresh master context: the player's school record, checkpoints, drafts and practice
@@ -123,7 +137,7 @@ try{
   await masterPage.fill('input[name="username"]','master');
   await masterPage.fill('input[name="password"]','strong-password-1234');
   await masterPage.locator('button[type="submit"]').click();
-  await masterPage.locator('[data-nav="map"]').first().waitFor();
+  await masterPage.locator('[data-nav="map"]:visible').first().waitFor();
   await openCourse(masterPage);
   const masterText=await masterPage.locator('#app').innerText();
   assert.match(masterText,/belong to the player/,'the master sees the player-only note');
