@@ -10,6 +10,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -281,7 +282,9 @@ internal fun EllieCompanionCard(vm: QuestViewModel) {
     }
 }
 
-@Composable internal fun CourseCard(
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun CourseCard(
     vm: QuestViewModel,
     course: JSONObject,
     practiced: Set<String>,
@@ -383,7 +386,9 @@ internal fun EllieCompanionCard(vm: QuestViewModel) {
                     Button(enabled = !mastered && !vm.master && !vm.working && (!done || due), onClick = { vm.execute("practice", payload("course_id" to id, "index" to index), if (due) "Review recorded" else "Practice recorded", trackLevelUp = true) }) { Text(label) }
                     TextButton(enabled = !vm.master, onClick = { vm.openStudy(course, module, index) }) { Text("Ask Ellie") }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                // Wraps instead of clipping: at large font scales the three lesson actions
+                // do not fit one line, and a Row would push the draft control off the card.
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     if (!vm.master) {
                         TextButton(onClick = { vm.recordCheckpoint("$id#$index") }) { Text(if (checkpoint != null) "Resume lesson" else "Open lesson") }
                     }
