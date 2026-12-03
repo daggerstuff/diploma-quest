@@ -11,7 +11,7 @@ const avatarSvg=em=>icon(AVATARS[EMOJI_TO_KEY[em]]||'fox');
 const lockWallpaperUrl=()=>model?.lockWallpaper||'https://lock.pixelthis.app/';
 const app=document.querySelector('#app'),overlay=document.querySelector('#overlay');
 if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol))navigator.serviceWorker.register('/sw.js').catch(()=>{});
-let model=null,screen='dashboard',worldIndex=0,selectedCourse=null,authMode='login',introPage=0,introReplay=false,pickAvatar=false,pickedAvatar='🦊',focusPreset='classic';
+let model=null,lastUserId=null,screen='dashboard',worldIndex=0,selectedCourse=null,authMode='login',introPage=0,introReplay=false,pickAvatar=false,pickedAvatar='🦊',focusPreset='classic';
 // The timed focus session lives in sessionStorage so a reload can still finish it; the server
 // still owns the clock and the payout.
 let focusSession=loadFocusSession(),focusTicker=null,arcadeBusy=false,arcadeLastLabel='Pull the lever when you are ready.',arcadeSound=loadArcadeSound(),arcadeDrag=null,arcadeAudio=null;
@@ -70,7 +70,7 @@ document.addEventListener('visibilitychange',()=>{
   // Returning from the USCI portal is the only "sync" this app can do without a
   // connection: re-read the school copy and the lesson's saved state. A draft the
   // person is still editing is never re-rendered underneath them.
-  if(screen==='map'&&selectedCourse)loadWorkspace(selectedCourse);
+  if(screen==='map'&&selectedCourse&&model.user?.role==='player')loadWorkspace(selectedCourse);
   if(screen==='coursework'&&!draftEdit)refreshDraftList().then(()=>{if(screen==='coursework'&&!draftEdit)render()});
 });
 window.addEventListener('focus',checkBirthday);
@@ -85,6 +85,10 @@ let firstBootstrap=true;
 async function refresh(keepDraft=false){
   try{
     model=await api('bootstrap');
+    // Drafts and the course workspace are learner data. A different account (or a
+    // logout) must not inherit the previous session's cached copy.
+    const userId=model.user?.id||null;
+    if(userId!==lastUserId){coursework={drafts:[],checkpoints:[],loaded:false,error:''};draftEdit=null;draftReturnCourse=null;workspace={courseId:null,data:null,loading:false,error:'',checkedAt:null};lastUserId=userId}
     saveOfflineUser(model.authenticated?model.user:null);
     notifications.setUser(model.user?.id||null);
     if(firstBootstrap)resetPickerFromProfile();
@@ -113,7 +117,8 @@ async function nav(name,fresh){
   // Coursework is a sub-screen of the Quest Board, not a tab of its own: the phone tab
   // bar has no room for a seventh destination.
   if(name==='coursework'){
-    draftEdit=null;screen=name;selectedCourse=null;render();
+    if(model.user?.role!=='player')return;
+    draftEdit=null;draftReturnCourse=null;screen=name;selectedCourse=null;render();
     if(!coursework.loaded)loadCoursework();
     scrollTo({top:0,behavior:'auto'});
     return;
@@ -234,7 +239,7 @@ function authScreen(){
   const init=model.initialized, joining=init&&authMode==="register";
   const formType=!init?"setup":joining?"register":"login";
   const fields=joining?`<label class="field">Invitation code<input name="invite" required autocomplete="off" placeholder="Paste your invitation code"><span class="field-help">The Game Master sent you this code. It works once.</span></label><label class="field">What should we call you?<input name="name" required maxlength="30" autocomplete="nickname" placeholder="Tay"></label>`:"";
-  app.innerHTML=`<div class="welcome-layout"><section class="welcome-explain"><div class="welcome-guide">${icon("elliehero","guide-elephant")}<div class="welcome-guide-bubble">Hi! I'm Ellie. I'll keep your quest on track.</div></div><div class="eyebrow brand-row">${icon("emblem")} DIPLOMA QUEST</div><h1>A little progress.<br><span>A big adventure.</span></h1><p>Your personal companion to finishing your high school diploma. Do your real classes in the school portal, then track your effort, build momentum, and earn optional rewards here.</p><div class="intro-benefits"><div><b>01</b> Pick something to study</div><div><b>02</b> Record your study time or practice</div><div><b>03</b> Watch your progress grow</div></div><p class="muted small">No school password needed. No pressure to learn everything today.</p></section><section class="panel auth auth-friendly"><div class="eyebrow">${!init?"GAME MASTER SETUP":joining?"WELCOME, NEW ADVENTURER":"WELCOME BACK"}</div><h2>${!init?"Set up Game Master":joining?"Join your quest":"Sign in"}</h2><p class="muted">${!init?"Create the account that manages rewards.":joining?"This takes about a minute. We will show you around afterwards.":"Your progress will be right where you left it."}</p>${init?`<div class="auth-switch"><button type="button" class="${!joining?"selected":""}" data-auth-mode="login" aria-pressed="${!joining}">Sign in</button><button type="button" class="${joining?"selected":""}" data-auth-mode="register" aria-pressed="${joining}">I am new</button></div>`:""}<form data-form="${formType}" class="friendly-form">${fields}<label class="field">${joining?"Choose a username":"Username"}<input name="username" required minlength="3" maxlength="30" pattern="[A-Za-z0-9_.-]{3,30}" autocomplete="username" placeholder="3–30 letters, numbers, . _ or -"></label><label class="field">${joining||!init?"Create a password":"Password"}<span class="password-control"><input name="password" type="password" required minlength="12" maxlength="256" autocomplete="${joining||!init?"new-password":"current-password"}" placeholder="${joining||!init?"At least 12 characters":"Your password"}"><button type="button" data-show-password class="show-password">Show</button></span>${joining||!init?`<span class="field-help">A phrase with 12 or more characters works well.</span>`:""}</label><p class="form-feedback" role="alert" aria-live="polite" hidden></p><button class="btn primary auth-submit" type="submit">${!init?"Create account":joining?"Create my account":"Sign in"}</button></form><p class="auth-footnote">Independent of USCI. Actual school credits are reviewed separately.</p></section></div>`;
+  app.innerHTML=`<div class="welcome-layout"><section class="welcome-explain"><div class="welcome-guide">${icon("elliehero","guide-elephant")}<div class="welcome-guide-bubble">Hi! I'm Ellie. I'll keep your quest on track.</div></div><div class="eyebrow brand-row">${icon("emblem")} DIPLOMA QUEST</div><h1>A little progress.<br><span>A big adventure.</span></h1><p>Your personal companion to finishing your high school diploma. Do your real classes in the school portal, then track your effort, build momentum, and earn optional rewards here.</p><div class="intro-benefits"><div><b>01</b> Pick something to study</div><div><b>02</b> Record your study time or practice</div><div><b>03</b> Watch your progress grow</div></div><p class="muted small">No school password needed. No pressure to learn everything today.</p></section><section class="panel auth auth-friendly"><div class="eyebrow">${!init?"GAME MASTER SETUP":joining?"WELCOME, NEW ADVENTURER":"WELCOME BACK"}</div><h2>${!init?"Set up Game Master":joining?"Join your quest":"Sign in"}</h2><p class="muted">${!init?"Create the account that manages rewards.":joining?"This takes about a minute. We will show you around afterwards.":"Your progress will be right where you left it."}</p>${init?`<div class="auth-switch"><button type="button" class="${!joining?"selected":""}" data-auth-mode="login" aria-pressed="${!joining}">Sign in</button><button type="button" class="${joining?"selected":""}" data-auth-mode="register" aria-pressed="${joining}">I am new</button></div>`:""}<form data-form="${formType}" class="friendly-form">${fields}<label class="field">${joining?"Choose a username":"Username"}<input name="username" required minlength="3" maxlength="30" pattern="[A-Za-z0-9_.\\-]{3,30}" autocomplete="username" placeholder="3–30 letters, numbers, . _ or -"></label><label class="field">${joining||!init?"Create a password":"Password"}<span class="password-control"><input name="password" type="password" required minlength="12" maxlength="256" autocomplete="${joining||!init?"new-password":"current-password"}" placeholder="${joining||!init?"At least 12 characters":"Your password"}"><button type="button" data-show-password class="show-password">Show</button></span>${joining||!init?`<span class="field-help">A phrase with 12 or more characters works well.</span>`:""}</label><p class="form-feedback" role="alert" aria-live="polite" hidden></p><button class="btn primary auth-submit" type="submit">${!init?"Create account":joining?"Create my account":"Sign in"}</button></form><p class="auth-footnote">Independent of USCI. Actual school credits are reviewed separately.</p></section></div>`;
  app.insertAdjacentHTML('beforeend',versionChip());
 }
 function offlineScreen(){
@@ -343,7 +348,7 @@ function quests(){
     <div class="quest-welcome"><div><span class="eyebrow">YOUR NEXT STEP</span><h2>A little progress today is enough.</h2><p>Choose a real lesson from your school portal. When you've finished studying, record your session here.</p></div><div class="quest-sigil">${icon('elliehero')}</div></div>
     ${!p.regularFunded?'<div class="notice warnNotice"><b>This week is not funded yet.</b> XP still counts, but coins will be zero until the Game Master funds the week.</div>':''}
     ${dailyQuestCard()}
-    <section class="panel dq-coursework-entry"><div class="row between"><div><span class="eyebrow">YOUR OWN WORK</span><h3>Coursework drafts</h3><p class="muted small">Write an answer here and finish it on any device. Nothing is submitted for you.</p></div><button class="btn small" data-nav="coursework">Open drafts</button></div></section>
+    ${model.user.role==='player'?`<section class="panel dq-coursework-entry"><div class="row between"><div><span class="eyebrow">YOUR OWN WORK</span><h3>Coursework drafts</h3><p class="muted small">Write an answer here and finish it on any device. Nothing is submitted for you.</p></div><button class="btn small" data-nav="coursework">Open drafts</button></div></section>`:''}
     <section class="quest-main panel">
       <span class="eyebrow">TODAY'S QUEST</span>
       <h2>One focused study session</h2>
@@ -381,11 +386,19 @@ function saveCheckpoint(ref,position='opened'){
 }
 async function openCourse(id){
   selectedCourse=id;
+  // The school record, checkpoints and drafts are the player's own data; a Game
+  // Master opening the course sees the local lesson list without them.
+  if(model.user?.role!=='player'){
+    workspace={courseId:id,data:null,loading:false,error:'',checkedAt:null,playerOnly:true};
+    render();scrollTo({top:0,behavior:'auto'});
+    return;
+  }
   workspace={courseId:id,data:null,loading:true,error:'',checkedAt:null};
   render();scrollTo({top:0,behavior:'auto'});
   await loadWorkspace(id);
 }
 async function loadWorkspace(id){
+  if(model.user?.role!=='player')return;
   try{
     const data=await api('workspace/'+encodeURIComponent(id));
     if(selectedCourse!==id)return;
@@ -411,6 +424,7 @@ function openLesson(index){
 async function openLessonDraft(index){
   const course=workspace.data?.courses?.[0];
   if(!course)return;
+  draftReturnCourse=course.id;
   const existing=course.modules[index]?.draft;
   if(existing){screen='coursework';render();loadCoursework();return openDraft(existing.id)}
   try{
@@ -430,47 +444,47 @@ function courseWorkspace(){
   const course=model.curriculum.find(c=>c.id===selectedCourse);
   if(!course){selectedCourse=null;return chapterMap()}
   const info=usciInfo();
+  const playerView=model.user?.role==='player';
   const data=workspace.courseId===course.id?workspace.data:null;
   const view=data?.courses?.[0]||null;
   const claimed=view?.school?.claimed||null,verified=view?.school?.verified||null,last=view?.lastVisited||null;
   const modules=view?.modules||course.modules.map((m,i)=>({...m,index:i}));
   const checked=workspace.checkedAt?new Date(workspace.checkedAt).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}):null;
-  const school=workspace.loading?'<p class="muted">Loading your school copy…</p>':workspace.error?`<div class="notice warnNotice">Could not load the workspace: ${esc(workspace.error)}</div>`:claimed?`${schoolFigures(claimed)}<p class="muted small">${esc(claimed.code)} · ${esc(claimed.title)} · ${view.school.saved?`copied ${esc(new Date(view.school.saved).toLocaleDateString())}`:''}. A copy you pasted from the portal, not a live connection.</p>`:'<p class="muted">No schedule copy includes this course yet. Paste one in Records & Evidence to see the school record here.</p>';
+  const school=!playerView?'<p class="muted">School record, resume checkpoints and drafts belong to the player. This view shows the local lesson plan only.</p>':workspace.loading?'<p class="muted">Loading your school copy…</p>':workspace.error?`<div class="notice warnNotice">Could not load the workspace: ${esc(workspace.error)}</div>`:claimed?`${schoolFigures(claimed)}<p class="muted small">${esc(claimed.code)} · ${esc(claimed.title)} · ${view.school.saved?`copied ${esc(new Date(view.school.saved).toLocaleDateString())}`:''}. A copy you pasted from the portal, not a live connection.</p>`:'<p class="muted">No schedule copy includes this course yet. Paste one in Records & Evidence to see the school record here.</p>';
+  const external=`<span class="dq-external-link"><a class="btn small" href="${esc(info.portal)}" target="_blank" rel="noopener" data-usci-open>Open USCI portal ↗</a><span class="pill dq-external-note">Opens USCI</span></span>`;
   return `<div class="dq-workspace">
     <div class="row between dq-workspace-bar"><button class="btn small" data-world="${worldIndex}">← Return to World</button><span class="muted small">${checked?`Checked ${esc(checked)}`:''}</span></div>
     <section class="panel hero dq-workspace-hero">
       <div class="eyebrow">${esc(course.code)} / ${course.credits} CREDITS</div>
       <h2>${esc(course.name)}</h2>
       <p class="muted">${model.player.verified.includes(course.id)?'✓ Course completion evidence manually reviewed':'Official completion not yet reviewed'}</p>
-      <div class="row"><span class="pill">${course.modules.filter((_,i)=>moduleState(course.id,i)).length} / ${course.modules.length} practice modules</span>${verified?'<span class="pill good">✓ School copy verified</span>':claimed?'<span class="pill warn">School copy claimed</span>':''}</div>
+      <div class="row"><span class="pill">${course.modules.filter((_,i)=>moduleState(course.id,i)).length} / ${course.modules.length} practice modules</span>${playerView&&verified?'<span class="pill good">✓ School copy verified</span>':playerView&&claimed?'<span class="pill warn">School copy claimed</span>':''}</div>
     </section>
     <section class="panel dq-school-record" aria-labelledby="dq-school-title">
-      <div class="row between"><div><span class="eyebrow">FROM USCI · MANUAL COPY</span><h3 id="dq-school-title">School record</h3></div>${verified?'<span class="pill good">Verified by your Game Master</span>':claimed?'<span class="pill warn">Claimed copy</span>':'<span class="pill">Not copied yet</span>'}</div>
+      <div class="row between"><div><span class="eyebrow">FROM USCI · MANUAL COPY</span><h3 id="dq-school-title">School record</h3></div>${playerView?(verified?'<span class="pill good">Verified by your Game Master</span>':claimed?'<span class="pill warn">Claimed copy</span>':'<span class="pill">Not copied yet</span>'):''}</div>
       ${school}
       <div class="row dq-workspace-actions">
-        <a class="btn small" href="${esc(info.portal)}" target="_blank" rel="noopener" data-usci-open>Open USCI portal ↗</a>
-        <span class="pill dq-external-note">Opens USCI</span>
-        <button class="btn small" data-nav="import">Update schedule copy</button>
-        <button class="btn small" data-nav="quests">Start a focus session</button>
+        ${external}
+        ${playerView?'<button class="btn small" data-nav="import">Update schedule copy</button><button class="btn small" data-nav="quests">Start a focus session</button>':''}
       </div>
       <p class="muted small">${esc(info.notice)}</p>
     </section>
-    <section class="panel dq-workspace-resume">
+    ${playerView?`<section class="panel dq-workspace-resume">
       <div class="row between">
         <div><span class="eyebrow">WHERE YOU LEFT OFF</span><h3>${last?`Lesson ${last.index+1}: ${esc(modules[last.index]?.name||'')}`:'Start with lesson 1'}</h3><p class="muted small">${last?`Last opened ${esc(draftAge(last.updated))}.`:'A checkpoint is saved when you open a lesson.'}</p></div>
         <div class="row"><button class="btn small primary" data-resume="${last?last.index:0}">${last?'Resume lesson':'Open lesson 1'}</button></div>
       </div>
-    </section>
+    </section>`:''}
     <div class="section">Lessons</div>
-    ${modules.length?modules.map(m=>{const ui=moduleUi(course.id,m.index);const isLast=last?.index===m.index;return `<section class="module ${isLast?'dq-module-last':''}" id="lesson-${m.index}">
+    ${modules.length?modules.map(m=>{const ui=moduleUi(course.id,m.index);const isLast=playerView&&last?.index===m.index;return `<section class="module ${isLast?'dq-module-last':''}" id="lesson-${m.index}">
       <div class="row between"><h4>${m.index+1}. ${esc(m.name)}</h4><span class="row"><span class="pill ${ui.badgeClass}">${ui.badge}</span>${isLast?'<span class="pill good">Last opened</span>':''}</span></div>
       <p class="muted small">${esc(m.learn)}</p>
       <p><b>Mastery goal:</b> ${esc(m.mastery)}</p>
       <div class="row dq-module-actions">
-        <button class="btn small ${ui.disabled?'':'mint'}" data-module="${course.id}:${m.index}" ${ui.disabled?'disabled':''}>${ui.button}</button>
-        <button class="btn small" data-resume="${m.index}">${m.checkpoint?'Resume lesson':'Open lesson'}</button>
+        ${playerView?`<button class="btn small ${ui.disabled?'':'mint'}" data-module="${course.id}:${m.index}" ${ui.disabled?'disabled':''}>${ui.button}</button>`:''}
+        ${playerView?`<button class="btn small" data-resume="${m.index}">${m.checkpoint?'Resume lesson':'Open lesson'}</button>`:''}
         <a class="btn small" href="${esc(info.portal)}" target="_blank" rel="noopener" data-usci-module="${m.index}">Opens USCI ↗</a>
-        <button class="btn small" data-lesson-draft="${m.index}">${m.draft?`Draft r${m.draft.revision}`:'Lesson draft'}</button>
+        ${playerView?`<button class="btn small" data-lesson-draft="${m.index}">${m.draft?`Draft r${m.draft.revision}`:'Lesson draft'}</button>`:''}
       </div>
     </section>`}).join(''):'<div class="notice">Placeholder elective allocation. Actual selected elective course(s) will be mapped from portal records.</div>'}
     <p class="muted small dq-workspace-foot">In-app lessons are Diploma Quest practice. Anything marked "Opens USCI" happens in the official portal; USCI remains the authority for submissions, grades and completion.</p>
@@ -872,7 +886,7 @@ function arcade(){
 // state. The server owns the revision number, and this screen shows it, so two devices
 // cannot silently overwrite each other's work.
 let coursework={drafts:[],checkpoints:[],loaded:false,error:''};
-let draftEdit=null,draftNew=false,draftTimer=null,draftConflictRevision=null;
+let draftEdit=null,draftNew=false,draftTimer=null,draftConflictRevision=null,draftReturnCourse=null;
 const draftAge=iso=>{const m=Math.floor((Date.now()-Date.parse(iso))/60000);if(!Number.isFinite(m))return '';if(m<1)return 'just now';if(m<60)return m+'m ago';const h=Math.floor(m/60);return h<24?h+'h ago':Math.floor(h/24)+'d ago'};
 function setDraftStatus(text,tone){const el=document.querySelector('[data-draft-status]');if(!el)return;el.textContent=text;el.dataset.tone=tone||''}
 function clearDraftTimer(){if(draftTimer){clearTimeout(draftTimer);draftTimer=null}}
@@ -888,7 +902,7 @@ function draftEditor(){
   const d=draftEdit;
   return `<div class="dq-coursework">
     <div class="row between dq-draft-bar">
-      <button class="btn small" data-draft-back>← All drafts</button>
+      <button class="btn small" data-draft-back>${draftReturnCourse?'← Back to lesson':'← All drafts'}</button>
       <span class="pill">${d.id?`Revision ${d.revision}`:'New draft'}</span>
     </div>
     <section class="panel dq-draft-editor">
@@ -978,15 +992,25 @@ app.addEventListener('input',e=>{
   draftTimer=setTimeout(()=>saveDraft(),1200);
 });
 app.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.eventPreview!==undefined){try{await birthday.preview()}catch(ex){notify(ex.message)}return}if(b.dataset.authMode){authMode=b.dataset.authMode;authScreen();return}if(b.dataset.showPassword!==undefined){const input=b.parentElement.querySelector('input');input.type=input.type==='password'?'text':'password';b.textContent=input.type==='password'?'Show':'Hide';return}if(b.dataset.offlineRetry!==undefined){refresh().catch(e=>notify(e.message));return}
-if(b.dataset.draftNew!==undefined){draftNew=true;render();return}
+if(b.dataset.draftNew!==undefined){draftNew=true;draftReturnCourse=null;render();return}
 if(b.dataset.draftCancel!==undefined){draftNew=false;render();return}
-if(b.dataset.draftCreate!==undefined){const ref=document.querySelector('[data-new-ref]')?.value.trim()||'',title=document.querySelector('[data-new-title]')?.value.trim()||'';if(!ref)return notify('Give the draft an assignment reference.');try{const r=await api('drafts',{source:'usci',assignment_ref:ref,title,body:''});draftNew=false;draftEdit={id:r.draft.id,assignment_ref:r.draft.assignment_ref,title:r.draft.title,body:'',revision:r.draft.revision,dirty:false,saving:false};render()}catch(ex){notify(ex.message)}return}
-if(b.dataset.draftOpen){openDraft(b.dataset.draftOpen);return}
+if(b.dataset.draftCreate!==undefined){const ref=document.querySelector('[data-new-ref]')?.value.trim()||'',title=document.querySelector('[data-new-title]')?.value.trim()||'';if(!ref)return notify('Give the draft an assignment reference.');try{const r=await api('drafts',{source:'usci',assignment_ref:ref,title,body:''});draftNew=false;draftReturnCourse=null;draftEdit={id:r.draft.id,assignment_ref:r.draft.assignment_ref,title:r.draft.title,body:'',revision:r.draft.revision,dirty:false,saving:false};render()}catch(ex){notify(ex.message)}return}
+if(b.dataset.draftOpen){draftReturnCourse=null;openDraft(b.dataset.draftOpen);return}
 if(b.dataset.draftCopy!==undefined){navigator.clipboard?.writeText(draftEdit?.body||'').then(()=>notify('Draft text copied. Paste it into the official USCI assignment.')).catch(()=>notify('Copy manually from the draft box.'));return}
 if(b.dataset.resume!==undefined){openLesson(Number(b.dataset.resume));return}
 if(b.dataset.lessonDraft!==undefined){openLessonDraft(Number(b.dataset.lessonDraft));return}
 if(b.dataset.draftSave!==undefined){draftEdit.dirty=true;saveDraft();return}
-if(b.dataset.draftBack!==undefined){clearDraftTimer();const unsaved=draftEdit?.dirty;draftEdit=null;render();if(unsaved)notify('You left an unsaved change behind. It stays on this screen until you reload.');loadCoursework();return}
+if(b.dataset.draftBack!==undefined){
+  // Leaving with unsaved text would silently drop it, so save first and stay put
+  // if the save conflicts or fails; the conflict panel then owns the decision.
+  if(draftEdit?.dirty){await saveDraft();if(draftEdit?.dirty){notify('Not saved yet. Resolve the draft before leaving.');return}}
+  clearDraftTimer();
+  const backTo=draftReturnCourse;
+  draftEdit=null;draftReturnCourse=null;
+  if(backTo){selectedCourse=backTo;screen='map';render();loadWorkspace(backTo)}
+  else{render();loadCoursework()}
+  return
+}
 if(b.dataset.draftDiscard!==undefined){if(!draftEdit?.id)return;if(!confirm('Discard this draft? The text is removed from every device and cannot be recovered.'))return;try{await api('drafts/'+encodeURIComponent(draftEdit.id)+'?revision='+draftEdit.revision,undefined,'DELETE');clearDraftTimer();draftEdit=null;notify('Draft discarded');loadCoursework()}catch(ex){notify(ex.status===409?'That draft changed elsewhere. Reload it before discarding.':ex.message)}return}
 if(b.dataset.draftResolve){const mode=b.dataset.draftResolve,box=document.querySelector('[data-draft-conflict]');if(box)box.hidden=true;
   if(mode==='theirs'){const id=draftEdit?.id;if(id)openDraft(id).then(()=>setDraftStatus('Loaded the newer revision.'));return}
@@ -1050,7 +1074,7 @@ overlay.addEventListener('click',async e=>{
 });
 // A lesson's "Opens USCI" link records which lesson was opened before the new tab
 // leaves; the link is a normal anchor, so the browser still opens it.
-app.addEventListener('click',e=>{const link=e.target.closest('a[data-usci-module]');if(!link)return;const course=workspace.data?.courses?.[0];if(course)saveCheckpoint(`${course.id}#${Number(link.dataset.usciModule)}`)});
+app.addEventListener('click',e=>{const link=e.target.closest('a[data-usci-module]');if(!link)return;const course=workspace.data?.courses?.[0];if(course&&model.user?.role==='player')saveCheckpoint(`${course.id}#${Number(link.dataset.usciModule)}`)});
 app.addEventListener('submit',async e=>{const f=e.target.closest('form[data-form]');if(!f)return;e.preventDefault();const type=f.dataset.form,v=Object.fromEntries(new FormData(f).entries());if(['setup','login','register'].includes(type)){const button=f.querySelector('[type=submit]'),feedback=f.querySelector('.form-feedback');if(feedback)feedback.hidden=true;button.disabled=true;try{await api(type,v);await refresh();introPage=0;introReplay=false;screen='dashboard';resetPickerFromProfile();render();window.scrollTo(0,0)}catch(ex){if(feedback){feedback.textContent=ex.message;feedback.hidden=false}else notify(ex.message);button.disabled=false}return}if(type==='birthday/wish')return action('birthday/wish',v,()=>notify('Your birthday wish is saved. Your Game Master can see your choice.'));if(type==='profile')return action('profile',v);if(type==='schedule')return previewSchedule(f);if(type==='csv'){try{const prev=await api('import/preview',{csv:v.csv});if(!prev.matched.length){notify('No matched course records');return}const result=document.querySelector('#csv-result');result.innerHTML=`<div class="notice">${prev.matched.length} matched courses; ${prev.unknown.length} unmatched. These are unverified claims.</div><button class="btn" id="stage-csv">Stage matched records</button>`;result.querySelector('button').onclick=()=>action('import/stage',{csv:v.csv})}catch(ex){notify(ex.message)}return}if(type==='evidence'){try{const file=f.querySelector('input[type=file]').files[0];if(!file){notify('Please attach an original record');return}if(file.size>5*1024*1024){notify('File too large (5MB maximum)');return}const data=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(',')[1]);reader.onerror=()=>reject(Error('File read failed'));reader.readAsDataURL(file)});await action('evidence',{course_id:v.course_id,status:v.status,grade:v.grade,source:'portal_screenshot',file:data})}catch(ex){notify(ex.message)}}});
 refresh().catch(e=>{app.textContent='Could not contact local server: '+e.message});
 

@@ -1094,6 +1094,9 @@ class QuestViewModel(
     }
 
     fun loadWorkspace(force: Boolean = false) {
+        // The workspace is the player's own school copy, checkpoints and drafts; a
+        // Game Master opening the course list gets the local lesson plan only.
+        if (master) return
         if (workspace != null && !force) return
         viewModelScope.launch {
             runCatching { api.workspace() }
@@ -1269,6 +1272,14 @@ class QuestViewModel(
         inboxApplied = 0L
         notificationPanelOpen = false
         clearCompanion()
+        // Learner data cached for the previous account must not survive a logout,
+        // a different sign-in, or a server change.
+        workspace = null
+        drafts = JSONArray()
+        draftsLoaded = false
+        draftEdit = null
+        draftConflict = null
+        draftStatus = ""
     }
 
     fun execute(

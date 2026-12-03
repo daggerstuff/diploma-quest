@@ -1764,6 +1764,7 @@ img.guide-elephant{width:84px;height:100px}
 .dq-school-figures strong{display:block;font-family:var(--font-pixel);font-size:13px;color:var(--gold)}
 .dq-school-figures span{display:block;margin-top:4px;font-size:11px;color:var(--cream-dim)}
 .dq-workspace-actions{gap:8px;margin:10px 0 6px}
+.dq-external-link{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap}
 .dq-external-note{font-size:10px}
 .dq-workspace-resume h3{font-size:11px;line-height:1.5}
 .dq-module-actions{gap:8px;margin-top:8px}

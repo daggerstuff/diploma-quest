@@ -198,7 +198,7 @@ internal fun EllieCompanionCard(vm: QuestViewModel) {
     // Returning from the USCI portal is the only "sync" available without a connection:
     // re-read the pasted school copy and the lesson checkpoints.
     LifecycleResumeEffect(Unit) {
-        vm.loadWorkspace(force = true)
+        if (!vm.master) vm.loadWorkspace(force = true)
         onPauseOrDispose {}
     }
     val courses = remember(vm.state) { vm.state.optJSONArray("curriculum").objects() }
@@ -328,23 +328,27 @@ internal fun EllieCompanionCard(vm: QuestViewModel) {
         }
         if (expanded) {
             HorizontalDivider(color = Color.White.copy(alpha = .1f))
-            Text("SCHOOL RECORD · FROM USCI", color = QuestColors.Gold, fontWeight = FontWeight.Black, fontSize = 13.sp)
-            if (claimed != null) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SchoolFigure("Grade", if (claimed.isNull("grade")) "—" else "${claimed.optDouble("grade")}%", Modifier.weight(1f))
-                    SchoolFigure("Submitted", "${claimed.optInt("submitted")} / ${claimed.optInt("total")}", Modifier.weight(1f))
-                    SchoolFigure("Complete", if (claimed.isNull("percent")) "—" else "${claimed.optDouble("percent")}%", Modifier.weight(1f))
+            if (!vm.master) {
+                Text("SCHOOL RECORD · FROM USCI", color = QuestColors.Gold, fontWeight = FontWeight.Black, fontSize = 13.sp)
+                if (claimed != null) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SchoolFigure("Grade", if (claimed.isNull("grade")) "—" else "${claimed.optDouble("grade")}%", Modifier.weight(1f))
+                        SchoolFigure("Submitted", "${claimed.optInt("submitted")} / ${claimed.optInt("total")}", Modifier.weight(1f))
+                        SchoolFigure("Complete", if (claimed.isNull("percent")) "—" else "${claimed.optDouble("percent")}%", Modifier.weight(1f))
+                    }
+                    Text("${claimed.optString("code")} · ${claimed.optString("title")} · a copy you pasted, not a live connection.", color = QuestColors.Muted, fontSize = 12.sp)
+                } else {
+                    Text("No schedule copy includes this course yet.", color = QuestColors.Muted, fontSize = 12.sp)
                 }
-                Text("${claimed.optString("code")} · ${claimed.optString("title")} · a copy you pasted, not a live connection.", color = QuestColors.Muted, fontSize = 12.sp)
+                if (verifiedRow != null) Text("✓ Verified by your Game Master", color = Color(0xFF65D7AF), fontSize = 12.sp)
             } else {
-                Text("No schedule copy includes this course yet.", color = QuestColors.Muted, fontSize = 12.sp)
+                Text("School record, resume checkpoints and drafts belong to the player.", color = QuestColors.Muted, fontSize = 12.sp)
             }
-            if (verifiedRow != null) Text("✓ Verified by your Game Master", color = Color(0xFF65D7AF), fontSize = 12.sp)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 TextButton(
                     enabled = portal.startsWith("https://"),
                     onClick = {
-                        vm.recordCheckpoint("$id#${lastVisited?.optInt("index", 0) ?: 0}")
+                        if (!vm.master) vm.recordCheckpoint("$id#${lastVisited?.optInt("index", 0) ?: 0}")
                         openHttps(context, portal)
                     }
                 ) { Text("Open USCI ↗") }
@@ -359,7 +363,7 @@ internal fun EllieCompanionCard(vm: QuestViewModel) {
                 HorizontalDivider(color = Color.White.copy(alpha = .1f))
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text("${index + 1}. ${module.string("name")}", fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                    if (isLast) Text("LAST OPENED", color = QuestColors.Gold, fontSize = 10.sp, fontWeight = FontWeight.Black)
+                    if (!vm.master && isLast) Text("LAST OPENED", color = QuestColors.Gold, fontSize = 10.sp, fontWeight = FontWeight.Black)
                 }
                 Text(module.string("learn"), color = QuestColors.Muted, fontSize = 13.sp)
                 Text("Target: ${module.string("mastery")}", color = QuestColors.Gold, fontSize = 12.sp)
@@ -380,26 +384,29 @@ internal fun EllieCompanionCard(vm: QuestViewModel) {
                     TextButton(enabled = !vm.master, onClick = { vm.openStudy(course, module, index) }) { Text("Ask Ellie") }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(enabled = !vm.master, onClick = { vm.recordCheckpoint("$id#$index") }) { Text(if (checkpoint != null) "Resume lesson" else "Open lesson") }
+                    if (!vm.master) {
+                        TextButton(onClick = { vm.recordCheckpoint("$id#$index") }) { Text(if (checkpoint != null) "Resume lesson" else "Open lesson") }
+                    }
                     TextButton(
                         enabled = portal.startsWith("https://"),
                         onClick = {
-                            vm.recordCheckpoint("$id#$index")
+                            if (!vm.master) vm.recordCheckpoint("$id#$index")
                             openHttps(context, portal)
                         }
                     ) { Text("Opens USCI ↗") }
-                    TextButton(
-                        enabled = !vm.master,
-                        onClick = {
-                            val draftId = draft?.optString("id").orEmpty()
-                            if (draftId.isNotEmpty()) {
-                                vm.openDraft(draftId)
-                            } else {
-                                vm.startDraft("usci:$id/module-${index + 1}", "${course.string("name")} · ${module.string("name")}")
+                    if (!vm.master) {
+                        TextButton(
+                            onClick = {
+                                val draftId = draft?.optString("id").orEmpty()
+                                if (draftId.isNotEmpty()) {
+                                    vm.openDraft(draftId)
+                                } else {
+                                    vm.startDraft("usci:$id/module-${index + 1}", "${course.string("name")} · ${module.string("name")}")
+                                }
+                                openCoursework()
                             }
-                            openCoursework()
-                        }
-                    ) { Text(if (draft != null) "Draft r${draft.optInt("revision")}" else "Lesson draft") }
+                        ) { Text(if (draft != null) "Draft r${draft.optInt("revision")}" else "Lesson draft") }
+                    }
                 }
             }
         }
@@ -453,11 +460,13 @@ private fun openHttps(
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         item { Header("QUEST BOARD", "One meaningful study session at a time.") }
-        item {
-            QuestCard {
-                Text("COURSEWORK DRAFTS", color = QuestColors.Gold, fontSize = 13.sp, fontWeight = FontWeight.Black)
-                Text("Write an answer here and finish it on any device. Nothing is submitted for you.", color = QuestColors.Muted, fontSize = 13.sp)
-                Button(onClick = openCoursework) { Text("Open drafts") }
+        if (!vm.master) {
+            item {
+                QuestCard {
+                    Text("COURSEWORK DRAFTS", color = QuestColors.Gold, fontSize = 13.sp, fontWeight = FontWeight.Black)
+                    Text("Write an answer here and finish it on any device. Nothing is submitted for you.", color = QuestColors.Muted, fontSize = 13.sp)
+                    Button(onClick = openCoursework) { Text("Open drafts") }
+                }
             }
         }
         if (!vm.master && vm.state.optJSONObject("player")?.optBoolean("regularFunded", true) == false) {
