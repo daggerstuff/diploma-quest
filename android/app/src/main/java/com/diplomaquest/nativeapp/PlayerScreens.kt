@@ -349,7 +349,7 @@ internal fun CourseCard(
                 val attention = workspaceCourse?.optJSONObject("reconciliation")?.optJSONArray("items")
                 if (attention != null && attention.length() > 0) {
                     Text("NEEDS ATTENTION", color = QuestColors.Gold, fontWeight = FontWeight.Black, fontSize = 13.sp)
-                    for (i in attention.indices) {
+                    for (i in 0 until attention.length()) {
                         val itemText = attention.optJSONObject(i)?.optString("text").orEmpty()
                         if (itemText.isNotEmpty()) Text(itemText, color = QuestColors.Cream, fontSize = 13.sp)
                     }
