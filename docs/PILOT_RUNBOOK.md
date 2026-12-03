@@ -41,9 +41,12 @@ checklist below: it checks the server contract, not a person's experience of the
 
 ### What could not be verified here
 
-- **The browser UI was not driven locally.** This host has no Chromium binary. The
-  workspace browser acceptance ran in CI on `master` for commit `912662f` and passed;
-  it was not re-run by hand for this runbook.
+- **The browser UI was driven headlessly, not by hand.** On 2026-12-03 the workspace
+  browser acceptance (`server/tests/workspace.browser.mjs`) re-ran locally against
+  `master` `595b4f0` with the Playwright Chromium build and passed, and the checklist
+  below was walked end to end in headless Chromium with synthetic data. A headless run
+  proves the behaviour, not a person's experience of the screens, so the pilot still
+  has to be run on the hardware it will use.
 - **No physical Android device.** The emulator pass in
   `USCI_WORKSPACE_ACCEPTANCE.md` is the only device evidence, and it is an emulator.
 - **No USCI access of any kind.** Every USCI-facing step below is a paste, a link, or a
@@ -272,9 +275,9 @@ evidence named under [section 5](#5-what-to-do-when-something-fails).
 Steps 1–3 are setup, done once by the operator. Steps 4–16 are the acceptance proper.
 Steps 6–11 are the six behaviours the Android emulator pass already verified, restated
 here so the pilot re-proves them on the hardware it will actually run on rather than
-taking them on trust. Steps 15–16 are the DIP-55 reconciliation and checkpoint-conflict
-behaviours; step 16 needs a second device and is recorded as not run when there is
-only one.
+taking them on trust. Steps 15–16 are the DIP-55 reconciliation and cross-device
+checkpoint behaviours; step 16 needs a second device and is recorded as not run when
+there is only one.
 
 | # | Step | Expected result | Actual result | Pass / fail | Evidence |
 |---|---|---|---|---|---|
@@ -293,7 +296,7 @@ only one.
 | 13 | Game Master: review the snapshot and choose **Verify snapshot** | The player's course card gains the verified line; claimed figures are unchanged | | | |
 | 14 | Player: rotate the device, then set the largest system text size | The school record, its footnote and the external link stay on screen and readable; every lesson action control remains reachable. On Android this is the fix from #131 (the lesson action row wraps instead of clipping); on the web the action row and the page both wrap. | | | |
 | 15 | Player: after the Game Master has verified (step 13), re-paste the schedule with one grade changed, or with one course row dropped | The course card shows **NEEDS ATTENTION** with an item naming what changed; a grade change shows both the verified and the new number, and the verified figures do not change until the Game Master re-reviews. A dropped course appears as missing from the newest copy, with the action "re-paste to confirm", not as deleted. | | | |
-| 16 | Player (two devices, same account): open the same lesson on the second device, advance its checkpoint, then resume from the first | The first device shows "A checkpoint changed on another device" and the newer position; resaving the position it already had is a no-op (no revision bump). | | | |
+| 16 | Player (two devices, same account): open a lesson on the second device, then reload the course on the first | The first device shows the newer position — the lesson the second device opened. Resaving the position it already had is a no-op: the server answers `unchanged: true` and does not bump the revision. The explicit 409 "checkpoint changed on another device" path needs a *different* position value for the same lesson, which the shipped clients never write (see [section 7](#7-what-this-runbook-does-not-cover)). | | | |
 
 ### Sign-off
 
@@ -399,8 +402,13 @@ Stated plainly, so a reader does not assume it was tested:
   has **no course workspace, no school-record card, no lesson checkpoints and no schedule
   paste**, and no consent screen. It cannot run the checklist in this runbook. It was not
   part of the acceptance pass.
-- **Multi-device checkpoint conflict.** The 409 path is covered by server tests;
-  step 16 re-proves it on two devices when the pilot has them.
+- **Multi-device checkpoint conflict.** The shipped web and Android clients only ever
+  write the position `opened` for a lesson, and the server treats an equal position as
+  an idempotent no-op. Two devices therefore cannot bump a lesson checkpoint's
+  revision, so the 409 path and the clients' "changed on another device" handling are
+  defensive code today. The 409 contract is covered by `server/tests/workspace.test.mjs`
+  and by a direct API check; step 16 checks the reproducible two-device behaviour
+  instead of promising a banner no shipped screen can produce.
 - **The separate evidence and CSV-import workflow.** It is documented in
   `docs/STUDENT_RECORDS.md` and `docs/PILOT_READINESS.md`; this runbook does not restate
   it.
