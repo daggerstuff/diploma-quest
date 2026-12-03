@@ -14,6 +14,7 @@ import {defaultDataDir} from './data-dir.mjs';
 import {BRIDGE_SCHEMA,syncRecords,bridgeState} from './usci-bridge.mjs';
 import {COURSEWORK_SCHEMA} from './coursework.mjs';
 import {providerInfo,workspaceView} from './workspace.mjs';
+import {staleCopyDays} from './reconcile.mjs';
 import fs from 'node:fs';
 import {inflateSync} from 'node:zlib';
 import path from 'node:path';
@@ -201,6 +202,10 @@ db.exec(`
 `);
 db.exec(BRIDGE_SCHEMA);
 db.exec(COURSEWORK_SCHEMA);
+// DIP-55: checkpoints carry a revision so a client can detect that another
+// device moved the position first. Rows predating the column read as 1.
+const checkpointCols=db.prepare('PRAGMA table_info(coursework_checkpoints)').all().map(c=>c.name);
+if(!checkpointCols.includes('revision'))db.exec('ALTER TABLE coursework_checkpoints ADD COLUMN revision INTEGER NOT NULL DEFAULT 1');
 for(const row of db.prepare('SELECT s.id,s.player_id,s.evidence_ref FROM school_snapshots s LEFT JOIN school_snapshot_bytes b ON b.snapshot_id=s.id WHERE b.snapshot_id IS NULL AND s.evidence_ref IS NOT NULL').all()){
   let size=null;try{size=fs.statSync(path.join(DIR,'evidence',path.basename(row.evidence_ref))).size}catch{}
   if(size!=null)db.prepare('INSERT OR IGNORE INTO school_snapshot_bytes VALUES(?,?,?)').run(row.id,row.player_id,size);
@@ -1909,13 +1914,26 @@ if(req.method==='PUT'&&pathname==='/api/checkpoints'){
   if(typeof b.scope!=='string'||!['course','lesson','module'].includes(b.scope))throw err(400,'Invalid checkpoint scope');
   if(typeof b.ref!=='string'||!b.ref.trim()||b.ref.length>200)throw err(400,'Checkpoint ref required');
   if(typeof b.position!=='string'||b.position.length>2000)throw err(400,'Checkpoint position too large');
-  const existing=one('SELECT 1 FROM coursework_checkpoints WHERE player_id=? AND source=? AND scope=? AND ref=?',p.id,source,b.scope,b.ref.trim());
+  const existing=one('SELECT * FROM coursework_checkpoints WHERE player_id=? AND source=? AND scope=? AND ref=?',p.id,source,b.scope,b.ref.trim());
   if(!existing){
     const count=one('SELECT COUNT(*) c FROM coursework_checkpoints WHERE player_id=?',p.id).c;
     if(count>=CHECKPOINT_MAX)throw err(409,'Checkpoint limit reached');
   }
-  run('INSERT INTO coursework_checkpoints(player_id,source,scope,ref,position,updated) VALUES(?,?,?,?,?,?) ON CONFLICT(player_id,source,scope,ref) DO UPDATE SET position=excluded.position,updated=excluded.updated',p.id,source,b.scope,b.ref.trim(),b.position,now());
-  return json(res,200,{ok:true});
+  // Optimistic concurrency (DIP-55): a client that has seen a checkpoint can
+  // pass its revision; a stale one gets 409 with the current row instead of
+  // silently overwriting a newer position. Omitting it keeps the legacy
+  // last-write-wins save, so older clients keep working.
+  if(existing&&b.base_revision!=null&&Number(b.base_revision)!==existing.revision){
+    return json(res,409,{error:'Checkpoint changed on another device',revision:existing.revision,position:existing.position,updated:existing.updated});
+  }
+  if(existing&&existing.position===b.position){
+    // Resaving the position already on file is an idempotent no-op: no
+    // revision bump, no timestamp churn, so repeated requests cannot race.
+    return json(res,200,{ok:true,unchanged:true,revision:existing.revision,updated:existing.updated});
+  }
+  run('INSERT INTO coursework_checkpoints(player_id,source,scope,ref,position,updated,revision) VALUES(?,?,?,?,?,?,1) ON CONFLICT(player_id,source,scope,ref) DO UPDATE SET position=excluded.position,updated=excluded.updated,revision=coursework_checkpoints.revision+1',p.id,source,b.scope,b.ref.trim(),b.position,now());
+  const saved=one('SELECT revision,updated FROM coursework_checkpoints WHERE player_id=? AND source=? AND scope=? AND ref=?',p.id,source,b.scope,b.ref.trim());
+  return json(res,200,{ok:true,revision:saved.revision,updated:saved.updated});
 }
 // USCI coursework workspace (DIP-52) and the no-connection handoff (DIP-56).
 // This joins what the player already owns - the local curriculum, the manually
@@ -1930,9 +1948,14 @@ if(req.method==='GET'&&(pathname==='/api/workspace'||pathname.startsWith('/api/w
   const courseId=raw||null;
   if(courseId&&!curriculum.some(c=>c.id===courseId))throw err(404,'Course not found');
   const claimed=schoolSnapshot(p.id),verified=verifiedSchoolSnapshot(p.id);
-  const checkpoints=all('SELECT scope,ref,position,updated FROM coursework_checkpoints WHERE player_id=?',p.id);
+  // DIP-55: reconciliation needs the snapshot history, not just the latest -
+  // a course can be missing from the newest copy because it was dropped, not
+  // because it was never copied. History rows carry only server-stamped fields.
+  const history=all('SELECT id,saved,verification_status,verified_at,courses FROM school_snapshots WHERE player_id=? ORDER BY saved DESC, id DESC LIMIT 12',p.id)
+    .map(r=>({id:r.id,saved:r.saved,verification_status:r.verification_status,verified_at:r.verified_at,courses:JSON.parse(r.courses)}));
+  const checkpoints=all('SELECT scope,ref,position,updated,revision FROM coursework_checkpoints WHERE player_id=?',p.id);
   const drafts=all("SELECT id,assignment_ref,revision,updated FROM coursework_drafts WHERE player_id=? AND status='draft'",p.id);
-  return json(res,200,{provider:USCI_PROVIDER,checkedAt:now(),...workspaceView({curriculum,claimed,verified,practice:moduleStates(p.id),checkpoints,drafts,courseId})});
+  return json(res,200,{provider:USCI_PROVIDER,checkedAt:now(),...workspaceView({curriculum,claimed,verified,practice:moduleStates(p.id),checkpoints,drafts,courseId,history,now:Date.now(),staleDays:staleCopyDays(process.env)})});
 }
 if(req.method==='POST'&&pathname==='/api/import/preview'){const b=await body(req,160000);return json(res,200,parseCSV(b.csv))}
 if(req.method==='POST'&&pathname==='/api/import/stage'){const p=requirePlayer(u),b=await body(req,160000),parsed=parseCSV(b.csv),records=[];const seen=new Set(all("SELECT course_id||'|'||status||'|'||COALESCE(grade,'') AS k FROM evidence WHERE player_id=? AND source='portal_export' AND state='pending'",p.id).map(r=>r.k));let duplicates=0;for(const r of parsed.matched){const status=r.status.toLowerCase().replaceAll(' ','_');if(!['completed','in_progress'].includes(status))continue;const key=r.course_id+'|'+status+'|'+r.grade;if(seen.has(key)){duplicates++;continue}seen.add(key);records.push(saveEvidence(p.id,{course_id:r.course_id,status,grade:r.grade,source:'portal_export'}))}return json(res,201,{records,duplicates,unknown:parsed.unknown,note:'Metadata-only CSV. Completed rows require separate original evidence attachment before manual acceptance.'})}

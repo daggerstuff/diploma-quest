@@ -6,6 +6,8 @@
 // A course row marked "From USCI" is a pasted snapshot, not a live read; a lesson
 // marked "Opens USCI" happens in the official portal. Nothing here submits.
 
+import {reconcileCourse} from './reconcile.mjs';
+
 export const USCI_PORTAL_DEFAULT = 'https://my.uscareerinstitute.edu/';
 export const USCI_NOTICE =
   'Diploma Quest has no USCI connection. Anything marked "Opens USCI" happens in the official portal; nothing here is submitted to the school.';
@@ -75,14 +77,17 @@ export function lessonDraftRef(courseId, index) {
   return `usci:${courseId}/module-${index + 1}`;
 }
 
-const checkpointView = row => (row ? { position: row.position, updated: row.updated } : null);
+const checkpointView = row => (row ? { position: row.position, updated: row.updated, revision: row.revision ?? 1 } : null);
 const draftView = row => (row ? { id: row.id, revision: row.revision, updated: row.updated } : null);
 
 // Build the player-facing view. `practice` is the server's module-state map
 // (`courseId::index`), `checkpoints` and `drafts` are already learner-scoped rows.
-// `courseId` limits the payload to one course; without it every course is
-// returned, which is what the course index needs.
-export function workspaceView({ curriculum, claimed, verified, practice, checkpoints, drafts, courseId }) {
+// `history` is the player's snapshot history, newest first (formatted views);
+// `reconcileCourse` turns it into the per-course "needs attention" items
+// (DIP-55). `courseId` limits the payload to one course; without it every
+// course is returned, which is what the course index needs.
+export function workspaceView({ curriculum, claimed, verified, practice, checkpoints, drafts, courseId, history = [], now, staleDays }) {
+  const nowMs = now ?? Date.now();
   const claimedRows = matchSchoolRows(curriculum, claimed);
   const verifiedRows = matchSchoolRows(curriculum, verified);
   const checkpointByRef = new Map(
@@ -117,9 +122,12 @@ export function workspaceView({ curriculum, claimed, verified, practice, checkpo
         saved: claimed?.saved || null,
         verified_at: verified?.verified_at || null,
       },
+      reconciliation: reconcileCourse(course, {history, now: nowMs, staleDays}),
       modules,
       lastVisited: lastVisited ? { index: lastVisited.index, updated: lastVisited.checkpoint.updated } : null,
     };
   });
-  return { courses };
+  // One number for the HUD: how many items need attention across the view.
+  const attention = courses.reduce((count, course) => count + course.reconciliation.items.length, 0);
+  return { courses, attention };
 }

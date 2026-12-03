@@ -344,6 +344,16 @@ internal fun CourseCard(
                     Text("No schedule copy includes this course yet.", color = QuestColors.Muted, fontSize = 12.sp)
                 }
                 if (verifiedRow != null) Text("✓ Verified by your Game Master", color = Color(0xFF65D7AF), fontSize = 12.sp)
+                // DIP-55: the server computed these from the snapshot history; the copy
+                // states which side owns the numbers and what to do about it.
+                val attention = workspaceCourse?.optJSONObject("reconciliation")?.optJSONArray("items")
+                if (attention != null && attention.length() > 0) {
+                    Text("NEEDS ATTENTION", color = QuestColors.Gold, fontWeight = FontWeight.Black, fontSize = 13.sp)
+                    for (i in attention.indices) {
+                        val itemText = attention.optJSONObject(i)?.optString("text").orEmpty()
+                        if (itemText.isNotEmpty()) Text(itemText, color = QuestColors.Cream, fontSize = 13.sp)
+                    }
+                }
             } else {
                 Text("School record, resume checkpoints and drafts belong to the player.", color = QuestColors.Muted, fontSize = 12.sp)
             }
@@ -351,7 +361,14 @@ internal fun CourseCard(
                 TextButton(
                     enabled = portal.startsWith("https://"),
                     onClick = {
-                        if (!vm.master) vm.recordCheckpoint("$id#${lastVisited?.optInt("index", 0) ?: 0}")
+                        val resumeIndex = lastVisited?.optInt("index", 0) ?: 0
+                        val resumeRevision =
+                            moduleViews
+                                ?.optJSONObject(resumeIndex)
+                                ?.optJSONObject("checkpoint")
+                                ?.optInt("revision", 0)
+                                ?.takeIf { it > 0 }
+                        if (!vm.master) vm.recordCheckpoint("$id#$resumeIndex", baseRevision = resumeRevision)
                         openHttps(context, portal)
                     }
                 ) { Text("Open USCI ↗") }
@@ -361,6 +378,7 @@ internal fun CourseCard(
             modules.forEachIndexed { index, module ->
                 val view = moduleViews?.optJSONObject(index)
                 val checkpoint = view?.optJSONObject("checkpoint")
+                val checkpointRevision = checkpoint?.optInt("revision", 0)?.takeIf { it > 0 }
                 val draft = view?.optJSONObject("draft")
                 val isLast = lastVisited?.optInt("index", -1) == index
                 HorizontalDivider(color = Color.White.copy(alpha = .1f))
@@ -390,12 +408,12 @@ internal fun CourseCard(
                 // do not fit one line, and a Row would push the draft control off the card.
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     if (!vm.master) {
-                        TextButton(onClick = { vm.recordCheckpoint("$id#$index") }) { Text(if (checkpoint != null) "Resume lesson" else "Open lesson") }
+                        TextButton(onClick = { vm.recordCheckpoint("$id#$index", baseRevision = checkpointRevision) }) { Text(if (checkpoint != null) "Resume lesson" else "Open lesson") }
                     }
                     TextButton(
                         enabled = portal.startsWith("https://"),
                         onClick = {
-                            if (!vm.master) vm.recordCheckpoint("$id#$index")
+                            if (!vm.master) vm.recordCheckpoint("$id#$index", baseRevision = checkpointRevision)
                             openHttps(context, portal)
                         }
                     ) { Text("Opens USCI ↗") }

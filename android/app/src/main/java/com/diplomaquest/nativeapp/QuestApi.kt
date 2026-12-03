@@ -127,20 +127,24 @@ class QuestApi(
     // pasted school schedule, lesson checkpoints and drafts; it is not a live school read.
     suspend fun workspace(): JSONObject = call("workspace")
 
+    // DIP-55: a save that has seen a checkpoint carries its revision. A stale
+    // one is refused with 409 and the current row, so the caller reloads the
+    // workspace instead of keeping a write that lost the race.
     suspend fun checkpoint(
         scope: String,
         ref: String,
-        position: String
-    ): JSONObject =
-        call(
-            "checkpoints",
-            "PUT",
+        position: String,
+        baseRevision: Int? = null
+    ): JSONObject {
+        val payload =
             JSONObject()
                 .put("source", "usci")
                 .put("scope", scope)
                 .put("ref", ref)
                 .put("position", position)
-        )
+        if (baseRevision != null) payload.put("base_revision", baseRevision)
+        return call("checkpoints", "PUT", payload)
+    }
 
     /**
      * POST a companion turn and consume its Server-Sent Events. Every event is handed to

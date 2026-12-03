@@ -139,6 +139,77 @@ This is the fallback the epic asks for when third-party writes are unavailable. 
 not close DIP-48/DIP-49: hands-off sync still needs a school-approved read grant, and
 submission still needs written integration permission.
 
+## Reconciliation (DIP-55)
+
+The state machine that keeps the school side and the local side honest when the two
+disagree. It is pure server code (`server/reconcile.mjs`) over server-stamped rows,
+so no device clock can move a decision, and it never turns local practice, XP or
+coins into USCI credit: every item states which side owns the numbers, and the only
+actions it can ask for are re-pasting the copy and asking the Game Master to
+re-review.
+
+### States and items
+
+Each course in `/api/workspace` carries `reconciliation: {status, items}`:
+
+| Status | Meaning |
+|---|---|
+| `in-sync` | The newest copy includes the course and nothing disagrees with the verified copy. |
+| `attention` | One or more items need a person. The root payload carries an `attention` count. |
+| `no-copy` | No snapshot includes the course yet; there is nothing to reconcile. |
+
+| Item | Trigger | Action offered |
+|---|---|---|
+| `changed_after_verification` | The newest copy is not the verified one and the course row differs (per-field list; a grade change shows both numbers). Late grade changes and retakes can move a grade either way, so the item shows both and never picks a winner. | Review: the verified copy stays on record until the Game Master re-reviews the new one. |
+| `copy_stale` | An active course (started, not completed or canceled) whose newest copy is older than the staleness window (`DQ_STALE_COPY_DAYS`, whole days, default 21). Age comes from the server-stamped `saved`, not a device clock. | Update the schedule copy. |
+| `course_missing_from_copy` | An earlier copy included the course, the newest does not. Archived, dropped or an incomplete paste - the copy cannot tell, so the player re-pastes to confirm instead of guessing. | Update the schedule copy. |
+
+Local work (checkpoints, drafts) is never an input to these items: it is the local
+side of the split, owned by the player, and it is never compared against the school
+record as if it were one.
+
+### Conflict policies
+
+- **Retakes and late grade changes.** A grade is not monotonic by policy - it can
+genuinely move either way - so a change after verification is surfaced, not
+rejected, and never auto-overwrites the verified copy. The integrity checks on
+import still flag submission regressions and unbacked jumps in the snapshot's own
+`integrity_checks`; reconciliation adds the player-visible item on top.
+- **Archived or deleted courses.** A course missing from the newest copy is flagged
+`course_missing_from_copy` rather than deleted locally; re-pasting confirms or
+resolves it. Nothing is removed on a single missing row.
+- **Clock skew.** All timestamps compared by the state machine are server-stamped
+(`saved`, `verified_at`, checkpoint `updated`). A skewed device clock cannot create
+or clear an item.
+- **Repeated imports.** Saving identical courses, summary and proof is idempotent:
+the same snapshot id comes back and no new row is appended (`idempotent: true`), so
+a reconnect redelivering the same paste cannot double-import. A stale tab re-pasting
+an older copy inserts a new snapshot that becomes current - the display always
+reflects the latest server-stamped copy - and reconciliation re-evaluates against
+the verified one.
+- **Retry after outage.** Writes that the server did not commit are simply retried
+by the client; drafts and checkpoints are idempotent when the position or body is
+unchanged, so a retry cannot double-apply.
+- **Dead-letter / uncertain submission outcomes.** No USCI write path exists today
+(DIP-54 is gated on provider approval), so there is no live dead letter. The policy
+for a future submission adapter is: every submission intent carries a client-generated
+idempotency key the provider must deduplicate; a request with no readable receipt
+becomes an explicit `needs attention` row (dead letter) that a human resolves
+against the portal before any retry, and a retry never happens automatically from
+an uncertain outcome.
+- **Checkpoints (optimistic concurrency).** `PUT /api/checkpoints` accepts an
+optional `base_revision` - the revision the client last saw. A stale revision gets
+HTTP 409 with the current position and revision instead of overwriting the newer
+write; resaving the position already on file is an idempotent no-op. Clients that
+omit the field keep the legacy last-write-wins save, so older builds keep working.
+
+### What it is not
+
+Reconciliation never pushes local progress to USCI, never computes a combined
+"true" grade from claimed and local numbers, and never blocks the player from
+working in the portal. It is a display-and-review aid on data the player already
+owns.
+
 ## Verification and remaining blockers
 
 The parser was exercised locally against the signed-in schedule's rendered table text. The test fixture in the repository is synthetic. A separate gradebook inspection confirmed that graded submission totals omit zero-weight practice. The importer covers course rows only. Program summary metrics and individual assignment rows are not imported. Copy behavior on a physical Android phone and production end-to-end import require separate verification.

@@ -37,6 +37,17 @@ Instructor: Jane Doe
 SS001-1 Civics
 Instructor: Jane Doe
 - 0 of 8 0% complete 4/25/2025 - 6/1/2025 -`;
+// The same schedule after a late grade change: the completed row now shows 88%
+// with 7 of 9 graded submissions. Only EL001 moves, so exactly one attention
+// item is expected.
+const changedText=`1 of 24 credits 4% complete 91% cumulative grade 3.7 GPA
+Course Grade Submitted % Complete Started Canceled Deadline Completed
+EL001-1 English 9
+Instructor: Jane Doe
+88.00% 7 of 9 89% complete 1/2/2025 - 2/15/2025 1/20/2025
+SS001-1 Civics
+Instructor: Jane Doe
+- 0 of 8 0% complete 4/25/2025 - 6/1/2025 -`;
 
 async function openCourse(page){
   await page.locator('[data-nav="map"]:visible').first().click();
@@ -61,7 +72,8 @@ try{
   await request('POST','onboarding/complete',{},player.cookie);
   await request('POST','consent',{category:'coursework',granted:true},player.cookie);
   const courses=parseSchedule(scheduleText);
-  await request('POST','import/schedule',{courses,summary:courses.summary},player.cookie);
+  const firstSnapshot=(await request('POST','import/schedule',{courses,summary:courses.summary},player.cookie)).json;
+  assert.ok(firstSnapshot.id,'the first paste returns a snapshot id');
   await request('PUT','checkpoints',{scope:'module',ref:'EL001#0',position:'opened'},player.cookie);
   await request('POST','drafts',{assignment_ref:'usci:EL001/module-1',title:'English 9 · Reading',body:'A theme is the idea under the story.'},player.cookie);
 
@@ -108,6 +120,27 @@ try{
   await page.locator('[data-lesson-draft="0"]').click();
   await page.locator('[data-draft-body]').waitFor();
   assert.match(await page.inputValue('[data-draft-body]'),/Saved on back\./,'leaving the editor saves unsaved text first');
+
+  // DIP-55 on the surface: once the copy is verified, a changed copy must surface as an
+  // explicit attention item. The verified copy stays on record; nothing merges silently.
+  await request('POST','import/schedule/review',{id:firstSnapshot.id,decision:'verify',review_notes:'Matches the portal'},admin.cookie);
+  const changedCourses=parseSchedule(changedText);
+  await request('POST','import/schedule',{courses:changedCourses,summary:changedCourses.summary},player.cookie);
+  // Navigation state is in-memory, so a reload would drop the course; re-fetch the
+  // workspace through the same path the player would take after a reconnect.
+  await page.goto(`${base}/?web=1`,{waitUntil:'domcontentloaded'});
+  await page.locator('[data-nav="map"]:visible').first().waitFor();
+  await openCourse(page);
+  const attention=page.locator('.dq-attention');
+  await attention.waitFor();
+  const attentionText=await attention.innerText();
+  assert.match(attentionText,/changed after your Game Master verified it/,'the item names what changed');
+  assert.match(attentionText,/88% where the verified copy showed 91%/,'both numbers are shown and neither is declared the winner');
+  assert.match(attentionText,/re-review/,'the action points at the Game Master, not at a re-paste');
+  assert.equal(await page.locator('.dq-attention-item .btn').count(),0,'a changed copy asks for re-review and renders no copy button');
+  assert.match(await page.locator('#app').innerText(),/88%/,'the school record shows the latest copy');
+  assert.match(await page.locator('#app').innerText(),/Last opened/,'the local checkpoint survives the re-import');
+  assert.deepEqual(errors,[],`player page errors after reconciliation: ${errors.join(' | ')}`);
 
   // Same tab, player -> master: cached drafts and the player-only entry must not follow.
   await page.locator('[data-nav="profile"]:visible').first().click();

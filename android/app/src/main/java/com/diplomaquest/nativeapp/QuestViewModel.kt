@@ -1107,12 +1107,22 @@ class QuestViewModel(
 
     fun recordCheckpoint(
         ref: String,
-        position: String = "opened"
+        position: String = "opened",
+        baseRevision: Int? = null
     ) {
         viewModelScope.launch {
-            runCatching { api.checkpoint("module", ref, position) }
+            runCatching { api.checkpoint("module", ref, position, baseRevision) }
                 .onSuccess { loadWorkspace(force = true) }
-                .onFailure { setNotice(it.message ?: "Could not save the lesson checkpoint") }
+                .onFailure { failure ->
+                    // A 409 means another device moved the position first. The reload
+                    // shows the winner instead of a bare error (DIP-55).
+                    if (failure.message?.contains("changed on another device") == true) {
+                        setNotice("A checkpoint changed on another device - the latest position is shown.")
+                        loadWorkspace(force = true)
+                    } else {
+                        setNotice(failure.message ?: "Could not save the lesson checkpoint")
+                    }
+                }
         }
     }
 

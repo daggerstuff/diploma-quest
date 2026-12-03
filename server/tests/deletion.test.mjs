@@ -107,8 +107,9 @@ test('the documented deletion sequence removes every learner row',async t=>{
   ins('INSERT INTO study_streaks VALUES(?,?,?,?)',pid,3,5,'2026-12-01');
   ins('INSERT INTO study_quizzes VALUES(?,?,?,?,?,?,?,?,?)','quiz1',uid,'HS001',0,'{}',0,now,null,null);
   ins('INSERT INTO study_notes VALUES(?,?,?,?,?,?,?,?)','note1',pid,'HS001','Module','prompt','response','ask',now);
-  // Columns are named here: the inbox gained quiet-hours columns, and a positional insert
-  // turns every later schema addition into a failure in this unrelated fixture.
+  // Columns are named here: the inbox gained quiet-hours columns and the checkpoint
+  // gained its DIP-55 revision, and a positional insert turns every later schema
+  // addition into a failure in this unrelated fixture.
   ins('INSERT INTO notifications(id,user_id,kind,title,body,tone,action,created,read_at,dismissed_at) VALUES(?,?,?,?,?,?,?,?,?,?)','ntf1',uid,'info','title','body','info',null,now,null,null);
   ins('INSERT INTO notification_prefs(user_id,kind,enabled) VALUES(?,?,?)',uid,'week-funded',0);
   ins('INSERT INTO consents(player_id,category,granted,version,updated) VALUES(?,?,?,?,?)',pid,'coursework',1,1,now);
@@ -116,7 +117,7 @@ test('the documented deletion sequence removes every learner row',async t=>{
   ins('INSERT INTO ext_records VALUES(?,?,?,?,?,?,?,?,?,?,?)','xr1',pid,'usci','course','c1',null,'{}',1,'active',now,now);
   ins('INSERT INTO ext_links VALUES(?,?,?,?,?,?,?,?,?,?,?)','xl1',pid,'usci','course','c1','course','HS002','exact_code','proposed',now,null);
   ins('INSERT INTO coursework_drafts VALUES(?,?,?,?,?,?,?,?,?,?,?,?)','draft1',pid,'usci','asgn:1',null,'Title','body text','[]',1,'draft',now,now);
-  ins('INSERT INTO coursework_checkpoints VALUES(?,?,?,?,?,?)',pid,'usci','lesson','les:1','pos',now);
+  ins('INSERT INTO coursework_checkpoints(player_id,source,scope,ref,position,updated) VALUES(?,?,?,?,?,?)',pid,'usci','lesson','les:1','pos',now);
 
   // sanity: every seeded table actually holds a row before the run
   for(const [table,col] of [['players','id'],['users','id'],['evidence','id'],['claims','id'],['study_notes','id'],['notifications','id'],['birthday_wishes','claim_id']]){
