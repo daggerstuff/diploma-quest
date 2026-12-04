@@ -15,7 +15,7 @@ pnpm seed
 AP_ALLOW_REGISTRATION=1 pnpm start
 ```
 
-Open http://127.0.0.1:4317. `pnpm seed` builds and publishes 0.3.0 in the dedicated
+Open http://127.0.0.1:4317. `pnpm seed` builds and publishes 0.4.0 in the dedicated
 commercial database. Repeating it does not replace content. It creates a synthetic
 publisher with a discarded random password, not a learner or a usable login.
 Use `pnpm publisher` and the authenticated publish API for operator-managed content.
@@ -33,7 +33,7 @@ Paid versions remain locked until the local operator grants that exact pack vers
 AP_ENTITLEMENT_ACTION=grant \
 AP_LEARNER_EMAIL=learner@example.test \
 AP_PACK_ID=it-support-foundations \
-AP_PACK_VERSION=0.3.0 \
+AP_PACK_VERSION=0.4.0 \
 AP_ENTITLEMENT_SOURCE=local-operator \
 pnpm entitlement
 ```
@@ -42,9 +42,9 @@ Set `AP_ENTITLEMENT_ACTION=revoke` to pause access. Revocation preserves enrollm
 attempts and receipts. Regranting restores access to the same version. This command
 never creates a learner, charges money, calls a payment provider or grants a different
 pack version. Existing revision-1 databases migrate to revision 2 by adding the
-entitlement relation; revision 2 adds products, offers, orders and billing events.
-The current schema revision is 3, and the service fails closed on unknown future
-revisions.
+entitlement relation; revision 3 adds products, offers, orders and billing events;
+revision 4 adds single-use password recovery tokens. The current schema revision is 4,
+and the service fails closed on unknown future revisions.
 
 Create products and offers only against synthetic pack versions:
 
@@ -59,7 +59,7 @@ pnpm commerce
 AP_COMMERCE_ACTION=create-offer \
 AP_OPERATOR_EMAIL=publisher@example.test \
 AP_PRODUCT_ID=<product-id> \
-AP_PACK_VERSION=0.3.0 \
+AP_PACK_VERSION=0.4.0 \
 AP_AMOUNT_MINOR=1200 \
 AP_CURRENCY=USD \
 pnpm commerce

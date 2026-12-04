@@ -3,14 +3,15 @@ import { samplePack } from "./sample-pack.js";
 
 export const expeditionPack: AdventurePack = {
   ...samplePack,
-  version: "0.3.0",
+  version: "0.4.0",
   publisher: "Adventure Packs editorial prototype",
-  estimatedMinutes: 45,
+  estimatedMinutes: 55,
   worlds: [
     { id: "hardware-harbor", title: "Hardware Harbor", questIds: ["device-diagnostics", "peripherals-and-ports"] },
     { id: "network-nexus", title: "Network Nexus", questIds: ["network-basics"] },
     { id: "security-shore", title: "Security Shore", questIds: ["account-access", "data-safety"] },
     { id: "service-desk-summit", title: "Service Desk Summit", questIds: ["support-scenario", "ticket-quality"] },
+    { id: "field-test", title: "Field Test", questIds: ["unfamiliar-desk"] },
   ],
   quests: [
     {
@@ -137,6 +138,25 @@ export const expeditionPack: AdventurePack = {
         { id: "useful-note", prompt: "Which note is most useful to the next technician?", choices: [{ id: "a", text: "10:05 — reseated the Ethernet cable at the wall; link light on; the user loaded the intranet." }, { id: "b", text: "Fixed it." }, { id: "c", text: "Network was weird, probably the card." }], correctChoiceId: "a", explanation: "Time, action, observation and verification let another person reproduce and trust the result." },
         { id: "observation", prompt: "Which statement is an observation rather than a hypothesis?", choices: [{ id: "a", text: "The monitor shows no signal on input HDMI-2." }, { id: "b", text: "The graphics card is failing." }, { id: "c", text: "The user probably spilled coffee on it." }], correctChoiceId: "a", explanation: "An observation can be checked directly. The others are guesses that may or may not be true." },
         { id: "close-evidence", prompt: "When is an incident ready to close?", choices: [{ id: "a", text: "As soon as you have changed something." }, { id: "b", text: "After the user confirms the original task works and the outcome is recorded." }, { id: "c", text: "When the shift ends." }], correctChoiceId: "b", explanation: "Closure needs the original task verified with the user and the evidence recorded, not just an action taken." },
+      ],
+    },
+    {
+      id: "unfamiliar-desk",
+      title: "An Unfamiliar Desk",
+      description: "Apply the expedition to situations the lessons never showed you",
+      prerequisiteQuestIds: ["device-diagnostics", "peripherals-and-ports", "network-basics", "account-access", "data-safety", "support-scenario", "ticket-quality"],
+      masteryThresholdPct: 80,
+      objectives: ["Apply the sequence to an unfamiliar symptom without a scripted answer.", "Choose the safe action when the evidence is incomplete.", "Keep an incident open until the original task is verified."],
+      lessons: [
+        { title: "This is a field test", body: "Every scenario below is new. None of them appears in an earlier lesson, so recalling a lesson will not carry you through: use the sequence and the principles you practised. Read each situation twice and ask what you actually know before choosing. One missed answer is tolerated here because a transfer task is harder than a rehearsed one; two mean the principle is not yet yours." },
+        { title: "How you are judged", body: "The strongest answer is the one a careful technician could defend to a colleague: it protects people and data first, collects evidence before changing anything, and keeps the original task in view. Answers that sound decisive but skip verification, or that solve a problem nobody confirmed, are wrong even when they feel productive. If you miss one, read the explanation and try again; the retry is part of the practice." },
+      ],
+      questions: [
+        { id: "projector", prompt: "A shared-room projector shows the laptop's desktop but not the presentation window, and a meeting starts in five minutes. What is the best first action?", choices: [{ id: "a", text: "Confirm the projector's selected input and the adapter path, and ask the presenter what they see." }, { id: "b", text: "Reinstall the presentation software on the laptop." }, { id: "c", text: "Swap the laptop for another one from the cupboard." }], correctChoiceId: "a", explanation: "A partial picture means the signal path works and something downstream differs. Checking the input, the adapter and the presenter's own view is fast, reversible and tells you which half to work on; reinstalling or swapping hardware spends the meeting on a guess." },
+        { id: "same-floor", prompt: "A user says \"the internet is down\" while a colleague on the same floor says theirs works. What do you record before changing anything?", choices: [{ id: "a", text: "Which applications and devices are affected, and whether the colleague uses the same network path." }, { id: "b", text: "The router's administrator password, so you can sign in if needed." }, { id: "c", text: "Nothing yet; restart the shared switch and see what happens." }], correctChoiceId: "a", explanation: "One working colleague narrows the scope to a device or path, and the affected applications separate a service problem from a connectivity one. Recording that first protects shared equipment and never puts a secret in the ticket." },
+        { id: "offered-password", prompt: "A user offers their password in a chat so you can \"just fix it quickly\". What do you do?", choices: [{ id: "a", text: "Use it once and ask them to change it afterwards." }, { id: "b", text: "Decline, use the approved reset or delegation flow, and note that a password was offered without recording it." }, { id: "c", text: "Store it in the ticket so the next technician can help faster." }], correctChoiceId: "b", explanation: "Accepting breaks accountability and puts a secret into a system that keeps history. The approved flow achieves the same fix and leaves an audit trail; the note records the offer, never the value." },
+        { id: "light-on", prompt: "You reseated a cable and the link light came on, but the user reports the original task still fails. What now?", choices: [{ id: "a", text: "Close the incident, because the hardware is clearly fine." }, { id: "b", text: "Keep it open, record the failed verification, and continue investigating." }, { id: "c", text: "Tell the user to try again tomorrow." }], correctChoiceId: "b", explanation: "A link light is one observation, not the user's task. The incident stays open until the original task works, and recording the failed verification stops the next person from repeating your steps." },
+        { id: "backup-claim", prompt: "A backup job reports success and the user asks whether their files are safe. What is the honest answer?", choices: [{ id: "a", text: "Yes, the job reported success." }, { id: "b", text: "The job ran; only a tested restore shows the files can come back, so let us verify one." }, { id: "c", text: "Backups are the storage team's problem." }], correctChoiceId: "b", explanation: "A successful job proves the copy step ran, not that the data is recoverable. Saying so and testing a restore is the only answer that protects the user from a false sense of safety." },
       ],
     },
   ],

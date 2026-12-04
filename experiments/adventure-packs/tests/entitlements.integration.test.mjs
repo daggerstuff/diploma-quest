@@ -7,6 +7,15 @@ import { expeditionPack } from "../dist/src/expedition-pack.js";
 
 const paidPack = { ...structuredClone(expeditionPack), version: "0.3.0", access: "paid", title: "Paid Expedition" };
 const correct = { "power-check": "a", "record-symptoms": "b", "safety-stop": "c" };
+// Grading material is judged structurally: a leaked grading field is a key,
+// while learner-facing prose may legitimately contain these words.
+const hasKey = (value, keys) => {
+  if (Array.isArray(value)) return value.some(entry => hasKey(entry, keys));
+  if (value && typeof value === "object") return Object.entries(value).some(([key, entry]) => keys.includes(key) || hasKey(entry, keys));
+  return false;
+};
+const leaksText = (payload, texts) => texts.some(text => typeof text === "string" && JSON.stringify(payload).includes(text));
+const explanationTexts = paidPack.quests.flatMap(quest => quest.questions.map(question => question.explanation));
 
 test("paid pack access requires an active version entitlement and revocation preserves progress", async t => {
   const f = await fixture(t);
@@ -21,7 +30,8 @@ test("paid pack access requires an active version entitlement and revocation pre
   assert.equal(preview.status, 200);
   assert.equal(preview.body.pack.access, "paid");
   assert.ok(preview.body.pack.quests[0].objectives.length > 0);
-  assert.doesNotMatch(JSON.stringify(preview.body), /questions|lessons|correctChoiceId|explanation/);
+  assert.ok(!hasKey(preview.body, ["questions", "lessons", "correctChoiceId", "explanation"]), "preview exposes grading material");
+  assert.ok(!leaksText(preview.body, explanationTexts), "preview leaks an explanation");
 
   const fullPath = `/api/packs/${paidPack.id}/${paidPack.version}`;
   assert.equal((await f.request(fullPath)).status, 403);
@@ -41,7 +51,8 @@ test("paid pack access requires an active version entitlement and revocation pre
   assert.match(granted.stdout, /Entitlement granted/);
   const full = await f.request(fullPath, { cookie: alice.cookie });
   assert.equal(full.status, 200);
-  assert.doesNotMatch(JSON.stringify(full.body), /correctChoiceId|explanation/);
+  assert.ok(!hasKey(full.body, ["correctChoiceId", "explanation"]), "learner pack exposes grading secrets");
+  assert.ok(!leaksText(full.body, explanationTexts), "learner pack leaks an explanation");
   const enrolled = await f.request("/api/enrollments", { cookie: alice.cookie,
     body: { packId: paidPack.id, packVersion: paidPack.version } });
   assert.equal(enrolled.status, 201);

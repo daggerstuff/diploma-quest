@@ -171,10 +171,10 @@ Retain the modular Hono monolith and SQLite for this local validation milestone.
 PostgreSQL is the intended commercial multi-host storage path; adding it now would
 increase setup cost before a pilot has users. No database migration is needed for
 optional lesson/objective fields inside versioned content JSON. Existing 0.1.0
-documents still parse. The current sample is 0.3.0 and never rewrites an enrollment.
+documents still parse. The current sample is 0.4.0 and never rewrites an enrollment.
 
 Use Hono escaped HTML templates rather than adding React/Next or a bundler to a
-seven-quest player. Native links provide history, reload and resume; a small external
+eight-quest player. Native links provide history, reload and resume; a small external
 script converts forms into the already secured JSON API. Server-side lesson routes
 enforce owner and prerequisite checks; result pages load only owner-scoped stored
 receipts. Public previews show objectives, not assessment answers. New content must
