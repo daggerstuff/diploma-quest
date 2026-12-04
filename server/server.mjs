@@ -11,8 +11,9 @@ import {NOTIFICATION_KINDS,notificationCopy,notificationView,quietDeliverAfter} 
 import {countdownPayload} from './countdown.mjs';
 import {renderCountdownWallpaper} from './countdown-art.mjs';
 import {defaultDataDir} from './data-dir.mjs';
-import {BRIDGE_SCHEMA,syncRecords,bridgeState} from './usci-bridge.mjs';
+import {BRIDGE_SCHEMA,syncRecords,bridgeState,normalizeObservations,planSync} from './usci-bridge.mjs';
 import {COURSEWORK_SCHEMA} from './coursework.mjs';
+import {SOURCE_SCHEMA,SYNC_SOURCES,parseExportDocument,exportObservations,classifySync,syncView,staleDaysFromEnv} from './usci-source.mjs';
 import {providerInfo,workspaceView} from './workspace.mjs';
 import {staleCopyDays} from './reconcile.mjs';
 import fs from 'node:fs';
@@ -202,6 +203,7 @@ db.exec(`
 `);
 db.exec(BRIDGE_SCHEMA);
 db.exec(COURSEWORK_SCHEMA);
+db.exec(SOURCE_SCHEMA);
 // DIP-55: checkpoints carry a revision so a client can detect that another
 // device moved the position first. Rows predating the column read as 1.
 const checkpointCols=db.prepare('PRAGMA table_info(coursework_checkpoints)').all().map(c=>c.name);
@@ -1774,8 +1776,49 @@ if(req.method==='POST'&&pathname==='/api/bridge/sync'){
   // Real USCI intake stays disabled until per-category learner consent exists
   // (docs/STUDENT_RECORDS.md, DIP-49). Fixtures and manual records are fine.
   if(source==='usci'&&process.env.DQ_USCI_BRIDGE!=='1')throw err(409,'USCI sync is disabled until learner consent lands (DIP-49)');
+  // DIP-51: a fetch that never produced a batch (401, expired token, rate limit)
+  // is still an attempt worth recording - a scheduler must not swallow it, and
+  // the workspace must show it instead of leaving the last good copy looking current.
+  if(b.document===undefined&&b.error!==undefined){
+    const code=['unauthorized','expired','rate_limited','unavailable'].includes(b.error)?b.error:'error';
+    const decision=classifySync({result:{ok:false,error:code},plan:{added:[],changed:[],unchanged:0,retired:[]}});
+    run('INSERT INTO usci_syncs(id,player_id,source,started_at,source_time,status,applied,added,changed,unchanged,retired,reasons,error_code,cursor,etag,summary) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+      uid(),p.id,source,now(),null,decision.status,0,0,0,0,0,JSON.stringify(decision.reasons),code,null,null,'{}');
+    return json(res,200,{ok:false,status:decision.status,applied:false,
+      counts:{added:0,changed:0,unchanged:0,retired:0},reasons:decision.reasons,summary:{added:[],changed:[],retired:[]}});
+  }
+  // DIP-51: a portal export is a source batch, not a raw observation list. It is
+  // classified before anything is applied, and the attempt is recorded either
+  // way so a refused sync is visible instead of silent.
+  if(b.document!==undefined){
+    const doc=parseExportDocument(b.document);
+    const records=normalizeObservations(exportObservations(doc));
+    const stamp=now();
+    const previous=one('SELECT * FROM usci_syncs WHERE player_id=? AND source=? AND applied=1 ORDER BY started_at DESC,rowid DESC LIMIT 1',p.id,source);
+    const plan=planSync(all('SELECT * FROM ext_records WHERE player_id=? AND source=?',p.id,source),records,{now:stamp});
+    const decision=classifySync({result:{ok:true,sourceTime:doc.sourceTime},plan,previous,staleDays:staleDaysFromEnv(),
+      acceptPartial:b.acceptPartial===true,acceptEmpty:b.acceptEmpty===true});
+    const counts=decision.apply
+      ?syncRecords(db,{playerId:p.id,source,observations:records,curriculum,now:stamp})
+      :{added:plan.added.length,changed:plan.changed.length,unchanged:plan.unchanged,retired:plan.retired.length,matches:[]};
+    const summary=JSON.stringify({added:plan.added.map(r=>r.extId),changed:plan.changed.map(r=>r.extId),retired:plan.retired.map(r=>r.ext_id)});
+    run('INSERT INTO usci_syncs(id,player_id,source,started_at,source_time,status,applied,added,changed,unchanged,retired,reasons,error_code,cursor,etag,summary) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+      uid(),p.id,source,stamp,doc.sourceTime,decision.status,decision.apply?1:0,counts.added,counts.changed,counts.unchanged,counts.retired,
+      JSON.stringify(decision.reasons),null,
+      typeof b.cursor==='string'?b.cursor.slice(0,200):null,typeof b.etag==='string'?b.etag.slice(0,200):null,summary);
+    return json(res,200,{ok:decision.apply,status:decision.status,applied:decision.apply,
+      counts:{added:counts.added,changed:counts.changed,unchanged:counts.unchanged,retired:counts.retired},
+      reasons:decision.reasons,summary:JSON.parse(summary),matches:counts.matches});
+  }
   const result=syncRecords(db,{playerId:p.id,source,observations:b.observations,curriculum,now:now()});
   return json(res,200,{ok:true,...result});
+}
+if(req.method==='GET'&&pathname==='/api/bridge/sync'){
+  const p=requirePlayer(u);
+  const source=new URL(req.url,'http://localhost').searchParams.get('source')||'usci';
+  const latest=one('SELECT * FROM usci_syncs WHERE player_id=? AND source=? ORDER BY started_at DESC,rowid DESC LIMIT 1',p.id,source);
+  const lastApplied=one('SELECT * FROM usci_syncs WHERE player_id=? AND source=? AND applied=1 ORDER BY started_at DESC,rowid DESC LIMIT 1',p.id,source);
+  return json(res,200,{source,sources:SYNC_SOURCES,...syncView({latest,lastApplied},{now:now(),staleDays:staleDaysFromEnv()})});
 }
 if(req.method==='GET'&&pathname==='/api/bridge'){
   const p=requirePlayer(u);
@@ -1955,7 +1998,14 @@ if(req.method==='GET'&&(pathname==='/api/workspace'||pathname.startsWith('/api/w
     .map(r=>({id:r.id,saved:r.saved,verification_status:r.verification_status,verified_at:r.verified_at,courses:JSON.parse(r.courses)}));
   const checkpoints=all('SELECT scope,ref,position,updated,revision FROM coursework_checkpoints WHERE player_id=?',p.id);
   const drafts=all("SELECT id,assignment_ref,revision,updated FROM coursework_drafts WHERE player_id=? AND status='draft'",p.id);
-  return json(res,200,{provider:USCI_PROVIDER,checkedAt:now(),...workspaceView({curriculum,claimed,verified,practice:moduleStates(p.id),checkpoints,drafts,courseId,history,now:Date.now(),staleDays:staleCopyDays(process.env)})});
+  // DIP-51: the read-only source layer's status rides the workspace so the
+  // player can tell a fresh approved sync from a manual copy, and a stale or
+  // refused one never looks current.
+  const latestSync=one('SELECT * FROM usci_syncs WHERE player_id=? ORDER BY started_at DESC,rowid DESC LIMIT 1',p.id);
+  const lastAppliedSync=one('SELECT * FROM usci_syncs WHERE player_id=? AND applied=1 ORDER BY started_at DESC,rowid DESC LIMIT 1',p.id);
+  return json(res,200,{provider:USCI_PROVIDER,checkedAt:now(),
+    sync:syncView({latest:latestSync,lastApplied:lastAppliedSync},{now:now(),staleDays:staleDaysFromEnv()}),
+    ...workspaceView({curriculum,claimed,verified,practice:moduleStates(p.id),checkpoints,drafts,courseId,history,now:Date.now(),staleDays:staleCopyDays(process.env)})});
 }
 if(req.method==='POST'&&pathname==='/api/import/preview'){const b=await body(req,160000);return json(res,200,parseCSV(b.csv))}
 if(req.method==='POST'&&pathname==='/api/import/stage'){const p=requirePlayer(u),b=await body(req,160000),parsed=parseCSV(b.csv),records=[];const seen=new Set(all("SELECT course_id||'|'||status||'|'||COALESCE(grade,'') AS k FROM evidence WHERE player_id=? AND source='portal_export' AND state='pending'",p.id).map(r=>r.k));let duplicates=0;for(const r of parsed.matched){const status=r.status.toLowerCase().replaceAll(' ','_');if(!['completed','in_progress'].includes(status))continue;const key=r.course_id+'|'+status+'|'+r.grade;if(seen.has(key)){duplicates++;continue}seen.add(key);records.push(saveEvidence(p.id,{course_id:r.course_id,status,grade:r.grade,source:'portal_export'}))}return json(res,201,{records,duplicates,unknown:parsed.unknown,note:'Metadata-only CSV. Completed rows require separate original evidence attachment before manual acceptance.'})}

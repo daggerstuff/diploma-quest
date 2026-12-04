@@ -271,3 +271,23 @@ test('workspace portal follows a valid HTTPS deployment setting and refuses a do
   const upgraded = await custom.req('GET', 'bootstrap', undefined, 'player');
   assert.equal(upgraded.body.usci.portal, 'https://portal.example/');
 });
+
+test('the workspace reports the read-only sync status instead of implying a connection', async t => {
+  const {req} = await harness(t);
+  const before = await req('GET', 'workspace', undefined, 'player');
+  assert.equal(before.status, 200);
+  assert.deepEqual([before.body.sync.status, before.body.sync.stale], ['unknown', true], 'no sync yet is unknown and stale, never "connected"');
+
+  const document = {sourceTime: new Date().toISOString(), courses: [{code: 'EL001-1', title: 'English 9', grade: 'A', percent: 40}]};
+  const synced = await req('POST', 'bridge/sync', {source: 'fixture', document}, 'master');
+  assert.deepEqual([synced.body.status, synced.body.applied], ['ok', true]);
+
+  const after = await req('GET', 'workspace', undefined, 'player');
+  assert.deepEqual([after.body.sync.status, after.body.sync.applied, after.body.sync.stale], ['ok', true, false]);
+  assert.equal(after.body.sync.ageDays, 0);
+
+  const refused = await req('POST', 'bridge/sync', {source: 'fixture', document: {sourceTime: '2020-01-01T00:00:00.000Z', courses: []}}, 'master');
+  assert.deepEqual([refused.body.status, refused.body.applied], ['stale', false]);
+  const still = await req('GET', 'workspace', undefined, 'player');
+  assert.deepEqual([still.body.sync.status, still.body.sync.stale], ['stale', false], 'a refused attempt is shown, and the applied data keeps its real age');
+});
