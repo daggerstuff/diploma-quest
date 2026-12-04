@@ -457,6 +457,17 @@ async function openLessonDraft(index){
 function schoolFigures(row){
   return `<div class="dq-school-figures"><div><strong>${row.grade==null?'—':esc(row.grade)+'%'}</strong><span>Grade</span></div><div><strong>${esc(row.submitted)} / ${esc(row.total)}</strong><span>Submitted</span></div><div><strong>${row.percent==null?'—':esc(row.percent)+'%'}</strong><span>Complete</span></div></div>`;
 }
+// DIP-51: say plainly whether the school record came from an approved sync,
+// from a manual copy, or from a source that refused or went stale. Never let a
+// refused attempt read as current data.
+function syncText(s){
+  if(!s||s.status==='unknown')return 'No approved USCI sync yet. The school record above is a copy you pasted, not a live connection.';
+  if(['unauthorized','expired','rate_limited','unavailable','error'].includes(s.status))return `The last USCI sync was refused (${s.status}). Nothing was applied; the copy above still stands.`;
+  const when=s.ageDays==null?'':s.ageDays===0?'today':`${s.ageDays} day${s.ageDays===1?'':'s'} ago`;
+  if(!s.applied)return `The last sync attempt was not applied (${s.status}). The record is from the last approved sync: ${when||'never'}.`;
+  if(s.stale)return `The last synced copy is ${when||'older than the freshness window'} and is marked stale. Update the copy.`;
+  return `Last approved sync: ${when}.`;
+}
 function courseWorkspace(){
   const course=model.curriculum.find(c=>c.id===selectedCourse);
   if(!course){selectedCourse=null;return chapterMap()}
@@ -483,6 +494,7 @@ function courseWorkspace(){
     <section class="panel dq-school-record" aria-labelledby="dq-school-title">
       <div class="row between"><div><span class="eyebrow">FROM USCI · MANUAL COPY</span><h3 id="dq-school-title">School record</h3></div>${playerView?(verified?'<span class="pill good">Verified by your Game Master</span>':claimed?'<span class="pill warn">Claimed copy</span>':'<span class="pill">Not copied yet</span>'):''}</div>
       ${school}
+      ${playerView&&data?.sync?`<p class="muted small" data-sync-status>${esc(syncText(data.sync))}</p>`:''}
       <div class="row dq-workspace-actions">
         ${external}
         ${playerView?'<button class="btn small" data-nav="import">Update schedule copy</button><button class="btn small" data-nav="quests">Start a focus session</button>':''}
