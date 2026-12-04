@@ -2,6 +2,30 @@
 
 Checked November 22, 2026. Authenticated browser retrieval verified. Background synchronization remains unverified.
 
+## Capability matrix (DIP-48 acceptance)
+
+Status values: **Supported** means an approved, evidenced path exists; **Unsupported**
+means an authoritative source forbids it or no approved path exists and building one is
+not permitted; **Unknown** means no authoritative answer yet. Evidence cites what was
+observed. A 401, a route name or a partner page is never evidence of permission.
+
+| Operation | Status | Evidence | Next owner/action |
+| --- | --- | --- | --- |
+| Read a student's grades and course progress, hands-off (API or feed) | Unknown | Portal uses internal `/api/v1/` behind a session and CSRF header (401 without auth); SIMS proves a first-party authorization-code redirect to `/oauth/authorize`, not third-party client registration; no public student API, client registration or per-student scheduled feed found (Nov 22 public-source review). Outreach sent Nov 22 and Dec 3-4 (message ids in DIP-48); no reply yet. | USCI (HS Registrar, HS Administration, partner team): answer the outreach. Chad: follow up after a business-day interval if silent. No token or client created. |
+| View course content (embedded lessons, deep links) | Unknown | `/courses/{id}` document paths verified in an authenticated session. Content-use rules are not published; catalog and academic code are silent on embedding or reuse. Deep links out are ordinary navigation, not a content grant. | Ask for content-use permission in the same thread. Until answered, link out only, labelled `Opens USCI`. |
+| Store the learner's own drafts and checkpoints locally | Supported | Local feature, no school data or credential: coursework drafts keyed `usci:{courseId}/module-{n}` and `PUT /api/checkpoints` with optimistic concurrency (DIP-53/DIP-56), described under "Workspace and manual handoff". | None. Shipped and covered by tests. |
+| Submit coursework from Diploma Quest (write path) | Unsupported today | No approved submission interface. Public student support says high-school students submit assignments inside the online classroom; the academic code prohibits third parties logging in as the student. No write was attempted. | Only with written integration permission (DIP-54). No adapter is built or enabled. |
+| Automated submission of AI-generated work | Unsupported (prohibited) | USCI academic code prohibits submitting AI-generated work as the learner's own and unauthorized assistance on graded work. | None. Do not build. Drafts are copy-out only. |
+| Scheduled grade/progress export or partner report | Unknown | Partner pages advertise individualized student records, extensive quiz data and custom integrations (one case study describes a separate SharePoint progress feed); no per-student self-service export found. | Partner team (Rob Fershtman route): confirm whether one adult student can receive a recurring export. |
+| Student Information Release authorization | Supported as a disclosure authorization, not a technical grant | 2026 HS catalog (page 45) publishes the form for a named individual or company with expiry and revocation. | Chad/Tailer: file it only if USCI names a recipient or mechanism that needs it. |
+| Rate limits, token expiry, error contract, retention rules, sanctioned test environment | Unknown | No token was issued; nothing observed. | Record from the provider's written answer before any client is written. |
+| Manual fallback (paste a schedule snapshot with proof and review) | Supported (shipped, local) | Snapshot paste with deterministic integrity checks, tiered proof states, Game-Master-only review, workspace and reconciliation (DIP-52/55/56). No credential and no school write. | Physical-device and production acceptance remain, tracked separately. |
+
+**Verdict:** no-go for automated integration today - there is no approved read grant and
+no write permission. Go for the manual, learner-initiated fallback, which ships now.
+Nothing below is inferred from a 401 response or an undocumented route name; the
+evidence sections that follow record how each row was reached.
+
 ## Verified public infrastructure
 
 - The [portal's public JavaScript](https://my.uscareerinstitute.edu/js/app.js)
