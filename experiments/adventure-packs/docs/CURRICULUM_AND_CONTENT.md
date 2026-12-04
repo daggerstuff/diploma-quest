@@ -1,9 +1,11 @@
 # Content operation
 
-The 0.1.0 four-question fixture remains unchanged. The 0.3.0 original IT-support
-introduction contains four regions, seven quests, twenty-one lesson sections,
-twenty-one explicit objectives and twenty-one single-choice questions. Suggested
-duration is an untested estimate. There are no copied provider questions, personal
+The 0.1.0 four-question fixture remains unchanged. The 0.4.0 original IT-support
+introduction contains five regions, eight quests, twenty-three lesson sections,
+twenty-four explicit objectives and twenty-six single-choice questions. The final
+region is a field test: novel scenario items that require applying the objectives to
+situations the lessons never showed, available only after all seven expedition quests
+are mastered. Suggested duration is an untested estimate. There are no copied provider questions, personal
 artwork or private learner details.
 
 | Region | Quests | Objective coverage | Assessment evidence |
@@ -12,6 +14,7 @@ artwork or private learner details.
 | Network Nexus | network-basics | Local vs DNS vs remote, evidence limits, scope before shared changes | reachability, dns-clue, wired-scope |
 | Security Shore | account-access, data-safety | Identity verification, MFA and least privilege, lockout vs compromise, phishing, minimum data, tested restore | verify-identity, never-ask, possible-compromise, phishing-report, minimum-data, backup-proof |
 | Service Desk Summit | support-scenario, ticket-quality | Honest updates, verified resolution, handoff evidence, reproducible notes, observation vs hypothesis, closure evidence | update-user, verify-fix, handoff, useful-note, observation, close-evidence |
+| Field Test | unfamiliar-desk | Apply the sequence to unfamiliar symptoms, choose the safe action on incomplete evidence, keep an incident open until the original task is verified | projector, same-floor, offered-password, light-on, backup-claim |
 
 ## Question-to-objective map
 
@@ -41,11 +44,20 @@ listed in the quest page the learner reads before answering.
 | ticket-quality | useful-note | Write a note another technician can follow. |
 | ticket-quality | observation | Separate an observation from a hypothesis. |
 | ticket-quality | close-evidence | Close only after the original task is confirmed. |
+| unfamiliar-desk | projector | Apply the sequence to an unfamiliar symptom without a scripted answer. |
+| unfamiliar-desk | same-floor | Choose the safe action when the evidence is incomplete. |
+| unfamiliar-desk | offered-password | Choose the safe action when the evidence is incomplete. |
+| unfamiliar-desk | light-on | Keep an incident open until the original task is verified. |
+| unfamiliar-desk | backup-claim | Apply the sequence to an unfamiliar symptom without a scripted answer. |
 
 Every incorrect answer receives explanatory feedback; retries do not count as
 completion until the server grades a passing attempt. Three questions per quest at a
-100% threshold still permit recognition and answer harvesting. This set does not
-establish independent transfer, durable competency or exam readiness. No external
+100% threshold still permit recognition and answer harvesting. The field test adds
+five novel-scenario items at an 80% threshold, the in-app transfer check: it is
+harder by design (one slip is tolerated) and its items never reuse lesson text. A
+delayed multi-day transfer measurement is not possible in the app and remains open.
+This set does not establish independent transfer, durable competency or exam
+readiness. No external
 subject-matter or learner review has occurred. Do not label the content professionally
 reviewed.
 
@@ -57,7 +69,9 @@ disposition per version before any paid or public release.
 - [ ] A qualified IT educator checks every lesson for factual accuracy and safe practice.
 - [ ] The same reviewer checks that no question rewards an unsafe shortcut.
 - [ ] Distractors are checked for plausibility and for accidental correctness.
-- [ ] Novel scenario variants and a delayed transfer task are added and reviewed.
+- [x] Novel scenario variants and a transfer task are added (the Field Test region, 0.4.0).
+- [ ] The Field Test items and distractors receive the same factual/safety review as the rest.
+- [ ] A delayed (multi-day) transfer task is defined and measured.
 - [ ] An accessibility and plain-language review is recorded.
 - [ ] Licensing and originality are recorded per version.
 
