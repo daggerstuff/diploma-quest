@@ -26,7 +26,7 @@ Ratings below are inferred engineering/commercial judgments, not survey scores.
 | Audience | Problem / distribution hypothesis | Content and trust burden | MVP fit | Decision |
 | --- | --- | --- | --- | --- |
 | Adults exploring first IT-support role | Safe practical scenarios; beginner communities and career programs | Moderate; strong free competition | Highest, existing original pack | Now: test |
-| Full IT certification candidates | Clear exam goal; exam-specific search | High, reviewed objective coverage and updated banks | Low for this seven-question demo | Next if demand supports |
+| Full IT certification candidates | Clear exam goal; exam-specific search | High, reviewed objective coverage and updated banks | Low for this introductory demo | Next if demand supports |
 | Diploma-equivalency candidates | Meaningful credential; adult-ed referrals | Very high breadth and instructional credibility | Low today | Later partnership |
 | Sponsors of adult learners | Consent-based encouragement | Privacy/sharing boundaries; buyer differs from learner | Unproven | Explore interviews |
 | Small education organizations | Cohort completion; educator distribution | Procurement, tenancy, reporting and contracts | Longer lead time | Explore pilot requirements |

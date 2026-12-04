@@ -22,10 +22,10 @@ Retained the functional authenticated backend rather than replacing it.
 
 - Responsive server-rendered discovery, preview, sign-in/registration, journal,
   region trail, unlocked quest player, result pages, completion and lesson review.
-- Original IT-support introduction 0.3.0: four regions, seven quests, twenty-one
-  lessons, twenty-one objectives and twenty-one questions, with a question-to-objective
-  map and a review checklist. Existing sample 0.1.0 and pinned enrollments remain
-  unchanged.
+- Original IT-support introduction 0.4.0: five regions, eight quests, twenty-three
+  lessons, twenty-four objectives and twenty-six questions, with a question-to-objective
+  map, a review checklist and a novel-scenario Field Test capstone. Existing sample 0.1.0
+  and pinned enrollments remain unchanged.
 - Optional bounded lesson/objective schema; escaped plain-text publishing; only
   explicit browser assets served. Grading keys never enter page markup.
 - Owner-scoped result retrieval; result/lesson pages enforce authorization.
@@ -109,8 +109,8 @@ verified email, recovery, operational recovery drill or public deployment. Comme
 events are local synthetic contracts, not purchases; retention, access-expiry and
 chargeback policy still need product and finance review.
 SQLite is single-host and the auth limiter is per-process. Independent subject-matter
-review and delayed transfer evaluation have not occurred. Twenty-one original questions
-across seven quests still cannot establish broad competency.
+review and delayed transfer evaluation have not occurred. Twenty-six original questions
+across eight quests still cannot establish broad competency.
 
 Now: complete private pilot readiness, account recovery and independent learning review.
 Next: select and integrate an approved sandbox billing provider behind the existing
