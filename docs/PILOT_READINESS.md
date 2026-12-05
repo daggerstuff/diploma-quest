@@ -408,6 +408,15 @@ Production deploy requires the `production` environment approval.
 8. **No data-processing terms** with Google Cloud or Cloudflare Workers AI.
 9. **No MFA and no account recovery.** A lost password is an operator task.
 10. **No external penetration test.**
+11. **Off-host backups have been failing since 2026-12-01.** The GCP project's
+    billing account is disabled, so every `dq-backup.sh` run checkpoints SQLite and
+    then fails at the GCS upload (`does not have permission to access bucket ...
+    The billing account for the owning project is disabled`). The pre-deploy backup
+    is a hard gate in `dq-ops deploy`, so **deploys abort**: the 2026-12-05 release
+    request failed this way and changed nothing - production stayed on `a2508ae`.
+    Re-enable billing on `one-moon-505501-u3` (or repoint the backup bucket) before
+    the next deploy, and check `/var/log/dq-backup.log` plus
+    `/opt/dq/state/backup_state.json` on the host to confirm the fix.
 
 Items 1-4 and 8 must close before any non-owner account is created; 5-7 before
 the pilot is called production; 9-10 before institutional use.
