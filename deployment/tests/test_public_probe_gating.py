@@ -42,34 +42,24 @@ def _probe(monkeypatch, reply, start=1000.0):
     return probe, calls
 
 
-def test_countdown_routes_follow_the_served_commit(monkeypatch):
+def test_countdown_routes_are_not_gated_from_a_deploy(monkeypatch):
     surface = runpy.run_path(str(OPS))["public_surface"]
-    served = {"listing": "server/countdown.mjs\n"}
     read = []
 
     def tree(args, timeout=180):
         read.append(args)
-        return (0, served["listing"], "")
+        return (0, "server/countdown.mjs\n", "")
 
     monkeypatch.setitem(surface.__globals__, "trusted_git", tree)
 
-    hosts, capable = surface("a" * 40)
-    served["listing"] = "server/countdown-art.mjs\nserver/tests/countdown.test.mjs\n"
-    older_hosts, legacy = surface("a" * 40)
+    hosts, routes = surface("a" * 40)
 
-    # The capability is a fact about the served tree, read once for the host list and the route
-    # list together - `cat-file -e` answered the same status for a missing path and an unreadable
-    # repository, so a broken checkout silently dropped routes instead of stopping the deploy.
-    assert read[0] == ["ls-tree", "-r", "--name-only", "a" * 40]
-    assert len(read) == 2
-    assert not [entry for entry in legacy if entry[0] == "lock"]
-    assert hosts == {"quest": "quest.pixelthis.app", "lock": "lock.pixelthis.app"}
-    assert older_hosts == {"quest": "quest.pixelthis.app"}
-    assert ("lock", "/api/countdown.png", ("image/png",), None) in capable
-    assert ("lock", "/", ("text/html",), "/lock/") in capable
-    assert {"quest", "lock"} == {entry[0] for entry in capable}
-    # A route whose host was never resolved would be probed against a name the gate cannot pin.
-    assert {entry[0] for entry in capable} == set(hosts)
+    # lock.pixelthis.app is a Cloudflare Workers custom domain (#116): this VM holds no
+    # certificate for it and its DNS does not point here, so gating it failed a correct
+    # release on 2026-12-05. The public-health workflow probes that hostname instead.
+    assert hosts == {"quest": "quest.pixelthis.app"}
+    assert not [entry for entry in routes if entry[0] == "lock"]
+    assert read == [["ls-tree", "-r", "--name-only", "a" * 40]]
 
 
 def test_sideload_routes_follow_the_served_commit(monkeypatch):
@@ -108,9 +98,9 @@ def test_one_tree_read_answers_every_capability(monkeypatch):
 
     hosts, routes = surface("a" * 40)
 
-    assert hosts == {"quest": "quest.pixelthis.app", "lock": "lock.pixelthis.app"}
-    assert {"/ios", "/altstore.json", "/api/ios-release", "/lock/",
-            "/api/countdown.png"} <= {entry[1] for entry in routes}
+    assert hosts == {"quest": "quest.pixelthis.app"}
+    assert {"/ios", "/altstore.json", "/api/ios-release"} <= {entry[1] for entry in routes}
+    assert not [entry for entry in routes if entry[0] == "lock"]
     # One listing, not one per capability: a rollback between two reads could hand the route list
     # a lock path whose hostname the gate never resolved.
     assert len(read) == 1
@@ -286,20 +276,32 @@ def _hosts(monkeypatch, tmp_path, env_body, capability=True):
                         lambda args, timeout=180: (0, "server/countdown.mjs\n" if capability else "", ""))
     return module["public_surface"]("a" * 40)
 
+def _lock_host(monkeypatch, tmp_path, env_body):
+    module = runpy.run_path(str(OPS))
+    env = tmp_path / "deployment.env"
+    env.write_text(env_body)
+    monkeypatch.setitem(module["lock_host"].__globals__, "ENV_FILE", str(env))
+    monkeypatch.delenv("DQ_LOCK_DOMAIN", raising=False)
+    return module["lock_host"]
+
 def test_lock_host_follows_the_configured_domain(monkeypatch, tmp_path):
     hosts, _ = _hosts(monkeypatch, tmp_path,
                       "DQ_DOMAIN=quest.pixelthis.app\nDQ_LOCK_DOMAIN=countdown.example.com\n")
 
-    assert hosts == {"quest": "quest.pixelthis.app", "lock": "countdown.example.com"}
+    # The deploy gate no longer lists it, but the health workflow still asks for the name.
+    assert hosts == {"quest": "quest.pixelthis.app"}
+    assert _lock_host(monkeypatch, tmp_path,
+                      "DQ_DOMAIN=quest.pixelthis.app\nDQ_LOCK_DOMAIN=countdown.example.com\n")() == "countdown.example.com"
 
 def test_lock_host_defaults_when_the_file_does_not_name_one(monkeypatch, tmp_path):
     hosts, _ = _hosts(monkeypatch, tmp_path, "DQ_DOMAIN=quest.pixelthis.app\n")
 
-    assert hosts["lock"] == "lock.pixelthis.app"
+    assert hosts == {"quest": "quest.pixelthis.app"}
+    assert _lock_host(monkeypatch, tmp_path, "DQ_DOMAIN=quest.pixelthis.app\n")() == "lock.pixelthis.app"
 
 def test_lock_host_is_refused_when_it_is_not_a_hostname(monkeypatch, tmp_path):
     with pytest.raises(SystemExit) as exc:
-        _hosts(monkeypatch, tmp_path, "DQ_LOCK_DOMAIN=lock.pixelthis.app/lock/\n")
+        _lock_host(monkeypatch, tmp_path, "DQ_LOCK_DOMAIN=lock.pixelthis.app/lock/\n")()
 
     assert exc.value.code == 7
 
