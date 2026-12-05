@@ -49,8 +49,10 @@ verified as the unprivileged `dq-android` runner account.
 List price for `n2-standard-4` in `us-central1` is $0.1942/hour, about
 $141.79/month at 730 hours, plus 100 GiB `pd-balanced` at about $10/month:
 **roughly $152/month on demand**. No committed-use discount was purchased.
-Storage and egress for the backup bucket are billed separately and are small
-(archives are a few kilobytes today).
+Backups no longer leave through GCS: `dq-backup.sh` pushes over SFTP to the
+daphne host (`/home/vivi/dq-backups`), which costs nothing extra and keeps
+working while this project's billing account is disabled. Archives are a few
+kilobytes today.
 
 ## Host layout
 
@@ -82,7 +84,7 @@ The production data volume is the Docker named volume `deployment_quest-data`
 | `deployment-api-1` / `deployment-caddy-1` | compose stack from `deployment/compose.yaml` |
 | `actions.runner.daggerstuff-diploma-quest.dq-deploy-gcp.service` | deploy runner, label `diploma-quest-deploy` |
 | `actions.runner.daggerstuff-diploma-quest.dq-android-01.service` | emulator runner, label `diploma-quest-android` |
-| `dq-backup.timer` | daily 03:15 UTC off-host backup |
+| `dq-backup.timer` | daily 03:15 UTC off-host backup (SFTP to daphne; see `dq-backup.sh`) |
 
 Caddy serves 80/443 for `DQ_DOMAIN`, obtains and renews the Let's Encrypt
 certificate over HTTP-01, and adds the security headers. The API also listens on

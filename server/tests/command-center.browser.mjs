@@ -40,6 +40,18 @@ try{
   const styleText=await (await fetch(`${base}/style.css`)).text();
   assert.ok(styleText.includes('ellie-welcome.webp'));
   assert.ok(!['welcome','guide','thinking','celebrate','encourage'].some(mood=>styleText.includes(`/art/ellie-${mood}.svg`)),'Patched expression composites are retired');
+  // The Ellie name plate straddles the bubble's top border; its bottom edge must
+  // never reach the message text (it covered the first line at phone widths).
+  async function assertNamePlateClearsMessage(page,label){
+    const guides=await page.evaluate(()=>[...document.querySelectorAll('.dq-command-ellie,.dq-scene-ellie')].map(guide=>{
+      const name=guide.querySelector('.dq-ellie-name');
+      const text=guide.querySelector('.dq-ellie-dialogue p');
+      const plate=name.getBoundingClientRect(),message=text.getBoundingClientRect();
+      return {gap:+(message.top-plate.bottom).toFixed(1),name:name.textContent.trim()};
+    }));
+    assert.ok(guides.length>0,`${label}: Ellie guide is rendered`);
+    for(const guide of guides)assert.ok(guide.gap>=-0.5,`${label}: Ellie name plate covers the message (${JSON.stringify(guide)})`);
+  }
   for(const viewport of [{width:1440,height:900},{width:390,height:844},{width:320,height:740}]){
     const page=await browser.newPage({viewport,deviceScaleFactor:1});
     const [cookieName,cookieValue]=player.cookie.split('=');
@@ -48,6 +60,7 @@ try{
     page.on('pageerror',error=>errors.push(error.message));
     await page.goto(`${base}/?web=1`,{waitUntil:'networkidle'});
     await page.getByRole('heading',{name:'Command Center'}).waitFor();
+    await assertNamePlateClearsMessage(page,`Command Center at ${viewport.width}`);
     const decoded = await page.evaluate(async () => {
       const states = ['master','welcome','guide','thinking','celebrate','encourage'];
       return Promise.all(states.map(async state => {
@@ -121,6 +134,7 @@ try{
     await page.screenshot({path:join(tmpdir(),`dq-command-center-${process.pid}-${viewport.width}.png`),fullPage:true});
     await page.getByRole('button',{name:/start study session/i}).click();
     await page.getByRole('heading',{name:'Quest Board'}).waitFor();
+    await assertNamePlateClearsMessage(page,`Quest Board at ${viewport.width}`);
     assert.equal(await page.locator('.dq-scene-ellie').getAttribute('data-ellie-state'),'guide');
     assert.ok((await page.locator('.dq-scene-ellie .dq-ellie-character').evaluate(el=>getComputedStyle(el).backgroundImage)).includes('ellie-guide.webp'));
     if(viewport.width===1440){
