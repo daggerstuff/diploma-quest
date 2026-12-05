@@ -15,7 +15,8 @@ pnpm seed
 AP_ALLOW_REGISTRATION=1 pnpm start
 ```
 
-Open http://127.0.0.1:4317. `pnpm seed` builds and publishes 0.4.0 in the dedicated
+Open http://127.0.0.1:4317. `pnpm seed` publishes the free demo `it-support-demo`
+1.0.0 and the expedition 0.4.0 in the dedicated
 commercial database. Repeating it does not replace content. It creates a synthetic
 publisher with a discarded random password, not a learner or a usable login.
 Use `pnpm publisher` and the authenticated publish API for operator-managed content.
@@ -87,7 +88,8 @@ AP_QA_DIR optionally writes screenshots outside the repository. They contain onl
 test fixtures; do not point real-account captures into committed folders.
 
 Observed separately: `pnpm demo` completes the original pack at 100%; `pnpm seed`
-on a disposable AP_DATA_DIR publishes once and reports existing content on rerun.
+on a disposable AP_DATA_DIR publishes each missing pack once and reports existing
+content on rerun (one synthetic publisher, created only when something is missing).
 
 Recovery before any external pilot: define retention and deletion policies; quiesce
 writers, take a consistent SQLite backup using its backup facility, protect the
