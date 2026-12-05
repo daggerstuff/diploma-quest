@@ -240,7 +240,9 @@ the build if they are not.
   the `deployment_quest-data` volume, writes a `0600` tar, records size and
   SHA-256, pushes it over SSH to `/home/vivi/dq-backups` on daphne, verifies the
   checksum there, and prunes to 7 local / 14 remote archives. `dq-backup.timer`
-  runs daily at 03:15 UTC.
+  runs daily at 03:15 UTC. The daphne `authorized_keys` entry is pinned with
+  `from=` to the production IP, so if that IP ever changes the backup fails
+  closed until the pin is updated - a failure here blocks deploys by design.
 - Last success: `2026-12-05T07:05:34Z`, 13,130 bytes, SHA-256
   `839aa616406cf7f16121b036fdafb3f9c993306821ff26ea34e84db57b472ae9`
   (`/opt/dq/state/backup_state.json`).
