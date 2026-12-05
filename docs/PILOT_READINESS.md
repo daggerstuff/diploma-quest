@@ -8,6 +8,11 @@ The pilot gate for **outside learners is not passed**. The blockers are listed
 in [Remaining blockers](#remaining-blockers); everything else below is the
 evidence that the control exists today.
 
+Owner intent, recorded 2026-12-05: outside learners are the eventual plan, but
+not now. That keeps every blocker below live as the gate for that future rather
+than a to-do list being worked today, and it means nothing in this document has
+been waived.
+
 This review changed two things: the API gained per-user and per-address rate
 limiting (`server/server.mjs`, `tests/rate-limit.test.mjs`), and
 `deployment/compose.yaml` now sets `DQ_TRUST_PROXY=1` so those limits key on the
@@ -392,8 +397,12 @@ Production deploy requires the `production` environment approval.
    reading logs or state files.
 6. **Single-player schema.** A multi-learner pilot needs a tenancy change, not a
    configuration change.
-7. **Production is behind master.** Deployed `0770958` (2026-11-17) predates the
-   core-loop batch, the design contract and this rate limiter.
+7. **Production is behind master.** The last successful `dq-deploy` run was
+   `1cadb18` (2026-11-25, #73); master is 65 commits ahead, including the USCI
+   workspace, coursework drafts, consent capture, reconciliation and the
+   read-only source layer. The 2026-11-26 and 2026-11-28 release-request
+   entries produced no deploy run, so those ledger lines do not describe what is
+   actually served. Confirm the live commit before the next deploy.
 8. **No data-processing terms** with Google Cloud or Cloudflare Workers AI.
 9. **No MFA and no account recovery.** A lost password is an operator task.
 10. **No external penetration test.**
