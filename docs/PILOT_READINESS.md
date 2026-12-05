@@ -400,14 +400,20 @@ Production deploy requires the `production` environment approval.
    reading logs or state files.
 6. **Single-player schema.** A multi-learner pilot needs a tenancy change, not a
    configuration change.
-7. **Production is behind master.** The last successful deploy was `a2508ae`
-   (2026-11-28, #112), run by the ledger-triggered `dq-release` workflow; master
-   is 31 commits ahead, including the USCI workspace, coursework drafts, consent
-   capture, reconciliation and the read-only source layer. Two workflows can
-   deploy - `dq-release` on a `release-request.txt` edit and `dq-deploy` on
-   dispatch - so check both before claiming what is served. (An earlier revision
-   of this line read only `dq-deploy` and wrongly concluded that the 2026-11-26
-   and 2026-11-28 releases never ran.)
+7. **Production was behind master (resolved 2026-12-05).** The last successful
+   deploy had been `a2508ae` (2026-11-28, #112) with master 31 commits ahead,
+   including the USCI workspace, coursework drafts, consent capture,
+   reconciliation and the read-only source layer. Two 2026-12-05 deploys failed
+   before changing anything: the pre-deploy backup (GCS billing disabled) and
+   the public-routing gate pinning `lock.pixelthis.app` to this VM after that
+   hostname moved to a Cloudflare worker (#116). The fixes - the off-box backup
+   repointed to the daphne host over SFTP (#151) and the lock host removed from
+   the deploy gate (#153, helper version 5) - landed, and the dispatch deploy
+   of `d8245d8` (run 47493483327) succeeded: production now serves master.
+   Two workflows can deploy - `dq-release` on a `release-request.txt` edit and
+   `dq-deploy` on dispatch - so check both before claiming what is served.
+   (An earlier revision of this line read only `dq-deploy` and wrongly
+   concluded that the 2026-11-26 and 2026-11-28 releases never ran.)
 8. **No data-processing terms** with Google Cloud or Cloudflare Workers AI.
 9. **No MFA and no account recovery.** A lost password is an operator task.
 10. **No external penetration test.**
