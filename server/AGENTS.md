@@ -47,7 +47,7 @@ Node 24 server + SQLite ledger + dependency-free vanilla-JS/CSS web client; the 
 - Never expose this server as-is; `docs/PILOT_READINESS.md` (repo root) lists the open pilot blockers. TLS, backups, rate limiting, PDF active-content rejection and the evidence quota exist; account export/deletion, antivirus scanning, alerting and multi-tenant isolation do not.
 - Never compute XP/coins client-side or trust client-submitted amounts; the server recomputes.
 - Never grant authoritative credit from CSV imports. Staged rows are pending until the Game Master reviews evidence.
-- Never apply a source batch whose `sourceTime` is not newer than the last applied sync, and never let an empty or shrunken export retire records without the operator's explicit `acceptEmpty`/`acceptPartial`.
+- Never apply a source batch whose `sourceTime` is not newer than the last applied sync, and never let an export retire a **course** (a swap counts, a retired module does not) without the operator's explicit `acceptPartial`/`acceptEmpty`. Judge removal in courses, never in raw records.
 - Never import v2.1 browser localStorage; v3 starts a fresh database and keeps v2.1 backups separate.
 - Never add a CDN or remote font; all assets are self-hosted and the UI has no build step.
 - Never add an inline `<script>`; `script-src 'self'` blocks it. Put browser code in a module file and add the path to the static allowlist.

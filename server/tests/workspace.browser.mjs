@@ -99,6 +99,7 @@ try{
   assert.match(text,/Last opened/,'the checkpoint marks the last lesson');
   assert.match(text,/Lesson 1/,'the resume panel names the lesson');
   assert.match(text,/Opens USCI/,'external links are labelled');
+  assert.match(text,/No approved USCI sync yet/,'the school record says plainly that no approved sync exists');
   assert.equal(await page.locator('a[data-usci-open]').getAttribute('href'),'https://my.uscareerinstitute.edu/','portal link is the verified HTTPS origin');
   assert.ok(await page.locator('a[data-usci-module]').count()>0,'per-lesson USCI links render');
   assert.ok(await page.locator('[data-lesson-draft]').count()>0,'lesson drafts are offered');

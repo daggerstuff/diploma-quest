@@ -5,8 +5,8 @@ import {startServer} from './testkit.mjs';
 // DIP-51: the read-only source layer over the bridge. These exercise the HTTP
 // contract an operator or a future scheduler uses: what a batch is classified
 // as, whether it was applied, and what the status view reports afterwards.
-async function harness(t){
-  const srv=await startServer(t,{prefix:'dq-usci-sync-',env:{DQ_TEST:'0',DQ_USCI_BRIDGE:'0'}});
+async function harness(t,env={}){
+  const srv=await startServer(t,{prefix:'dq-usci-sync-',env:{DQ_TEST:'0',DQ_USCI_BRIDGE:'0',...env}});
   const {base}=srv;
   const cookies={master:'',player:''};
   async function req(method,route,payload,who='master'){
@@ -69,7 +69,7 @@ test('the read-only source layer classifies and gates an export batch',async t=>
 
   const partial=await sync(req,{sourceTime:hour(1),courses:[{code:'HS002',title:'Strategies for Academic Success (renamed)'}]});
   assert.deepEqual([partial.body.status,partial.body.applied],['partial',false]);
-  assert.deepEqual(partial.body.summary.retired.slice().sort(),['EL001-1','EL001-1#completion','EL001-1#grade'],'the course and its child records retire together');
+  assert.deepEqual(partial.body.reasons,['courses_retired','operator_opt_in_required']);
   const stillThere=await state(req);
   assert.equal(stillThere.body.records.find(r=>r.ext_id==='EL001-1').status,'active','a refused batch retires nothing');
 
@@ -101,12 +101,31 @@ test('a malformed export is rejected without recording a sync',async t=>{
 
   // A fetch that produced no batch still records its failure, and a later good
   // batch is not blocked by it.
-  for(const error of ['unauthorized','expired','rate_limited']){
+  for(const error of ['unauthorized','expired','rate_limited','unavailable']){
     const failed=await req('POST','bridge/sync',{source:'fixture',error},'master');
     assert.deepEqual([failed.body.status,failed.body.applied,failed.body.ok],[error,false,false]);
   }
   const refusedView=await req('GET','bridge/sync?source=fixture');
-  assert.deepEqual([refusedView.body.status,refusedView.body.applied],['rate_limited',false]);
+  assert.deepEqual([refusedView.body.status,refusedView.body.applied],['unavailable',false]);
   const recovered=await sync(req,{sourceTime:new Date().toISOString(),courses:[{code:'HS002',title:'Strategies for Academic Success'}]});
   assert.deepEqual([recovered.body.status,recovered.body.applied],['ok',true],'a failed attempt does not block a later good batch');
+});
+
+test('an accepted empty batch applies, and an oversized export is refused by the parser',async t=>{
+  const {req}=await harness(t);
+  const accepted=await sync(req,{sourceTime:new Date().toISOString(),courses:[]},{acceptEmpty:true});
+  assert.deepEqual([accepted.body.status,accepted.body.applied],['empty',true]);
+
+  const huge={sourceTime:new Date().toISOString(),courses:Array.from({length:60},(_,i)=>({code:`C${i}`,modules:Array.from({length:8},(_,m)=>({code:`M${m}`}))}))};
+  const tooBig=await sync(req,huge);
+  assert.equal(tooBig.status,400);
+  assert.match(JSON.stringify(tooBig.body),/limit is 500/);
+});
+
+test('the USCI gate lets the same document through when the operator enables it',async t=>{
+  const {req}=await harness(t,{DQ_USCI_BRIDGE:'1'});
+  const synced=await req('POST','bridge/sync',{source:'usci',document:{sourceTime:new Date().toISOString(),courses:[{code:'HS002',title:'Strategies for Academic Success'}]}},'master');
+  assert.deepEqual([synced.status,synced.body.status,synced.body.applied],[200,'ok',true]);
+  const view=await req('GET','bridge/sync?source=usci');
+  assert.deepEqual([view.body.status,view.body.applied],['ok',true]);
 });

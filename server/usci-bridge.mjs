@@ -52,7 +52,7 @@ const FIELD_WHITELIST={
 
 const MAX_EXT_ID=200;
 const MAX_FIELD=500;
-const MAX_OBSERVATIONS=500;
+export const MAX_OBSERVATIONS=500;
 
 // Returns a normalized record or throws Error with .status for HTTP mapping.
 export function normalizeRecord(raw){
