@@ -60,19 +60,11 @@ PUBLIC_PATHS = (
     ("quest", "/apk/diploma-quest-latest.apk",
      ("application/vnd.android.package-archive", "application/octet-stream"), None),
 )
-# The lock surface is a second vhost on the same api container, so a deploy that breaks
-# only that hostname - its certificate, its root redirect or the wallpaper renderer -
-# passes every quest-host probe. These routes follow the snapshot being served rather
-# than this helper: a rollback to a release that predates the countdown must still move
-# its stamp, while a countdown-capable release that fails to serve them still fails.
-LOCK_CAPABILITY_PATH = "server/countdown.mjs"
-LOCK_PATHS = (
-    # The bare host is the countdown itself, so the expected landing is /lock/, not /.
-    ("lock", "/", ("text/html",), "/lock/"),
-    ("lock", "/lock/", ("text/html",), None),
-    ("lock", "/api/countdown", ("application/json",), None),
-    ("lock", "/api/countdown.png", ("image/png",), None),
-)
+# The lock surface is not a vhost on this host: lock.pixelthis.app is a Cloudflare
+# Workers custom domain (#116), so Caddy here holds no certificate for it and its DNS
+# does not point at this VM. A deploy gate that pinned it failed a correct release on
+# 2026-12-05. The dq-public-health workflow probes that hostname unpinned instead, and
+# `lock_host` stays because that workflow asks this helper for the configured name.
 # The iOS sideload surface answers on the quest host, so a deploy that drops the guide, the
 # AltStore source or the release manifest still passes every route above. Like the lock paths
 # these follow the snapshot being served, so a rollback to a release that predates the feature
@@ -105,7 +97,9 @@ ARCHIVE_OK = re.compile(r"^/opt/dq/backups/dq-data-[0-9]{8}T[0-9]{6}Z\.tar\.gz$"
 # verifies the iOS sideload routes: rolling back to a version-3 release would otherwise
 # install its helper, and every later `ensure_serving`/`restart` on that host would go
 # back to the shorter route list without saying so.
-HELPER_VERSION = 4
+# Version 5 stops gating the lock hostname from a deploy: it is served by a Cloudflare
+# worker, so a v4 helper pins a host this VM does not answer and fails every deploy.
+HELPER_VERSION = 5
 # The canonical repository is the trust anchor for helper installs: compiled in
 # here, or named by the root-owned /etc/dq-ops/trusted.json when that file exists.
 # remote.origin.url lives in the runner-writable .git/config and is never read.
@@ -950,9 +944,8 @@ def public_surface(sha):
     list a lock path whose hostname was never resolved, and the probe would pin
     `--resolve` at a name this gate never validated.
 
-    The lock vhost answers on its configured name only, so probing the compiled default
-    would fail a deployment that correctly serves a custom DQ_LOCK_DOMAIN. A value that
-    is not a hostname is refused here rather than turned into a bogus pin.
+    Only hosts this VM answers are listed. The lock hostname is a Cloudflare Workers
+    custom domain, so the public-health workflow probes it instead of this gate.
     """
     hosts = {"quest": PUBLIC_HOSTS["quest"]}
     paths = PUBLIC_PATHS
@@ -961,9 +954,6 @@ def public_surface(sha):
     served = served_tree(sha)
     if SIDELOAD_CAPABILITY_PATH in served:
         paths = paths + SIDELOAD_PATHS
-    if LOCK_CAPABILITY_PATH in served:
-        hosts["lock"] = lock_host()
-        paths = paths + LOCK_PATHS
     return hosts, paths
 
 
