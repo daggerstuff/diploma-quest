@@ -397,12 +397,14 @@ Production deploy requires the `production` environment approval.
    reading logs or state files.
 6. **Single-player schema.** A multi-learner pilot needs a tenancy change, not a
    configuration change.
-7. **Production is behind master.** The last successful `dq-deploy` run was
-   `1cadb18` (2026-11-25, #73); master is 65 commits ahead, including the USCI
-   workspace, coursework drafts, consent capture, reconciliation and the
-   read-only source layer. The 2026-11-26 and 2026-11-28 release-request
-   entries produced no deploy run, so those ledger lines do not describe what is
-   actually served. Confirm the live commit before the next deploy.
+7. **Production is behind master.** The last successful deploy was `a2508ae`
+   (2026-11-28, #112), run by the ledger-triggered `dq-release` workflow; master
+   is 31 commits ahead, including the USCI workspace, coursework drafts, consent
+   capture, reconciliation and the read-only source layer. Two workflows can
+   deploy - `dq-release` on a `release-request.txt` edit and `dq-deploy` on
+   dispatch - so check both before claiming what is served. (An earlier revision
+   of this line read only `dq-deploy` and wrongly concluded that the 2026-11-26
+   and 2026-11-28 releases never ran.)
 8. **No data-processing terms** with Google Cloud or Cloudflare Workers AI.
 9. **No MFA and no account recovery.** A lost password is an operator task.
 10. **No external penetration test.**
