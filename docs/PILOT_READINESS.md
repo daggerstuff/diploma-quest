@@ -34,7 +34,7 @@ was approved by this review.
 | Upload content scanning | PASS with gaps | PDFs with JavaScript, launch, embedded-file, rich-media or additional actions are refused (`tests/evidence-hardening.test.mjs`); no antivirus engine |
 | Per-learner storage quota | PASS | `DQ_EVIDENCE_QUOTA_BYTES` (default 100 MB) checked before every write; sizes in `evidence_bytes` (a separate table, so a code-only rollback still inserts) |
 | Secrets in repository | PASS | tracked-file scan for private keys/API tokens found only the scanner's own pattern |
-| Off-host backup | PASS | nightly 03:15 UTC, GCS, 7 local / 14 remote; last success 2026-11-20T03:17:35Z |
+| Off-host backup | PASS | nightly 03:15 UTC over SFTP to the daphne host (rsync, key-only, source-IP pinned on the target, checksum verified there), 7 local / 14 remote; last success 2026-12-05T07:05:34Z. GCS was the target until its project's billing was disabled - see blocker 11 |
 | Restore drill | PASS | isolated container and fresh-VM restores 2026-11-18; the drill log in `deployment/SIGNING_AND_RECOVERY.md` records each run |
 | Signing-key recovery | PASS | encrypted export + passphrase in Secret Manager; recovery drill 2026-11-18 |
 | Account export / deletion | GAP | runbook only, master-run; no self-service |
@@ -114,7 +114,7 @@ Actors and top risks:
 | `usci_syncs` | read-only source sync attempts: source time, counts, status and reasons (DIP-51) | behavioural | indefinite |
 | `birthday_wishes` | free-text wish | personal, potentially sensitive | indefinite |
 | `onboarding`, `birthday_events` | completion and event state | behavioural | indefinite |
-| Backup archives | full database and evidence | as above | 7 local, 14 in GCS |
+| Backup archives | full database and evidence | as above | 7 local, 14 off-box (SFTP to daphne) |
 
 There is no automatic expiry for learner content. That is acceptable for one
 consenting adult and is a blocker for outside learners.
@@ -208,7 +208,7 @@ zero in every table above for that id.
 
 Backups taken before the deletion still hold the learner's rows and evidence
 files, so a later restore would reinstate them. Finish with a purge: expire the
-14 retained remote archives in `gs://diploma-quest-backups-one-moon` (and the 7
+14 retained remote archives in `/home/vivi/dq-backups` on daphne (and the 7
 local tars), or add the learner to the deletion list and re-apply it after every
 restore as described in the backup section below.
 
@@ -238,9 +238,12 @@ the build if they are not.
   the manual and pre-deploy paths wait, then fail), then checkpoints WAL
   inside the API container, stages
   the `deployment_quest-data` volume, writes a `0600` tar, records size and
-  SHA-256, uploads to `gs://diploma-quest-backups-one-moon`, and prunes to 7
-  local / 14 remote archives. `dq-backup.timer` runs daily at 03:15 UTC.
-- Last success: `2026-11-20T03:17:35Z`, 6,431 bytes, SHA-256
+  SHA-256, pushes it over SSH to `/home/vivi/dq-backups` on daphne, verifies the
+  checksum there, and prunes to 7 local / 14 remote archives. `dq-backup.timer`
+  runs daily at 03:15 UTC. The daphne `authorized_keys` entry is pinned with
+  `from=` to the production IP, so if that IP ever changes the backup fails
+  closed until the pin is updated - a failure here blocks deploys by design.
+- Last success: `2026-12-05T07:05:34Z`, 13,130 bytes, SHA-256
   `839aa616406cf7f16121b036fdafb3f9c993306821ff26ea34e84db57b472ae9`
   (`/opt/dq/state/backup_state.json`).
 - Restore was exercised twice on 2026-11-18: an isolated container boot and a
@@ -408,15 +411,17 @@ Production deploy requires the `production` environment approval.
 8. **No data-processing terms** with Google Cloud or Cloudflare Workers AI.
 9. **No MFA and no account recovery.** A lost password is an operator task.
 10. **No external penetration test.**
-11. **Off-host backups have been failing since 2026-12-01.** The GCP project's
-    billing account is disabled, so every `dq-backup.sh` run checkpoints SQLite and
-    then fails at the GCS upload (`does not have permission to access bucket ...
-    The billing account for the owning project is disabled`). The pre-deploy backup
-    is a hard gate in `dq-ops deploy`, so **deploys abort**: the 2026-12-05 release
-    request failed this way and changed nothing - production stayed on `a2508ae`.
-    Re-enable billing on `one-moon-505501-u3` (or repoint the backup bucket) before
-    the next deploy, and check `/var/log/dq-backup.log` plus
-    `/opt/dq/state/backup_state.json` on the host to confirm the fix.
+11. **Off-host backups failed from 2026-12-02 to 2026-12-05 (resolved).** The GCP
+    project's billing account is disabled, so every `dq-backup.sh` run checkpointed
+    SQLite and then failed at the GCS upload. The pre-deploy backup is a hard gate
+    in `dq-ops deploy`, so **deploys aborted**: the 2026-12-05 release request
+    failed this way and changed nothing - production stayed on `a2508ae`. Resolved
+    the same day by repointing the off-box target to the daphne host over SFTP
+    (dedicated key, `from=` pinned to the production IP, checksum verified after
+    upload); a real backup then succeeded. GCS remains unusable while billing is
+    off, so do not point the script back at it without a live project. Evidence:
+    `/var/log/dq-backup.log`, `/opt/dq/state/backup_state.json`
+    (`offbox_target: sftp://vivi@40.160.4.49:/home/vivi/dq-backups`).
 
 Items 1-4 and 8 must close before any non-owner account is created; 5-7 before
 the pilot is called production; 9-10 before institutional use.

@@ -2,9 +2,10 @@
 # Consistent off-host backup of the Diploma Quest data volume.
 #
 # SQLite WAL is checkpointed inside the api container before the volume is
-# staged, so the copied quest.sqlite is self-contained. The archive is uploaded
-# to GCS (TLS in transit, AES-256 at rest with Google-managed keys) and local
-# and remote retention are both enforced.
+# staged, so the copied quest.sqlite is self-contained. The archive is pushed
+# over SSH (rsync, key-only, source-IP pinned on the target) to the daphne host
+# and verified by checksum there; local and remote retention are both enforced.
+# GCS was the previous target and is unusable while its project's billing is off.
 set -u
 PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/snap/bin
 export PATH
@@ -12,7 +13,6 @@ RETAIN_LOCAL=7
 RETAIN_REMOTE=14
 STATE_DIR=/opt/dq/state
 BACKUP_DIR=/opt/dq/backups
-GCS_BUCKET="gs://diploma-quest-backups-one-moon"
 STAMP=$(date -u +%Y%m%dT%H%M%SZ)
 TMP=$(mktemp -d)
 FINAL=""
@@ -72,22 +72,19 @@ chmod 600 "$FINAL"
 SIZE=$(stat -c %s "$FINAL")
 SHA=$(sha256sum "$FINAL" | awk '{print $1}')
 
-gcloud storage cp "$FINAL" "$GCS_BUCKET/" 2>>/var/log/dq-backup.log \
-  || fail "gcs push failed" "\"gcs push failed\""
+OFFBOX_USER="vivi"
+OFFBOX_HOST="40.160.4.49"
+OFFBOX_DIR="/home/vivi/dq-backups"
+SSH_OPTS="-i /root/.ssh/dq-backup -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o ConnectTimeout=15"
+rsync -q -e "ssh $SSH_OPTS" "$FINAL" "$OFFBOX_USER@$OFFBOX_HOST:$OFFBOX_DIR/" 2>>/var/log/dq-backup.log \
+  || fail "offbox push failed" "\"offbox push failed\""
 
-python3 - "$GCS_BUCKET" "$RETAIN_REMOTE" << 'PY' || log "remote retention sweep failed (non-fatal)"
-import subprocess, sys
-bucket = sys.argv[1]
-retain = int(sys.argv[2])
-cmd = ["gcloud", "storage", "ls", f"{bucket}/dq-data-*.tar.gz"]
-res = subprocess.run(cmd, capture_output=True, text=True)
-if res.returncode == 0:
-    lines = [line.strip() for line in res.stdout.strip().splitlines() if line.strip().endswith(".tar.gz")]
-    lines.sort()
-    if len(lines) > retain:
-        for url in lines[:-retain]:
-            subprocess.run(["gcloud", "storage", "rm", url], check=False)
-PY
+REMOTE_SHA=$(ssh $SSH_OPTS "$OFFBOX_USER@$OFFBOX_HOST" "sha256sum $OFFBOX_DIR/$(basename "$FINAL") | cut -d' ' -f1" 2>>/var/log/dq-backup.log)
+if [ "$REMOTE_SHA" != "$SHA" ]; then
+  fail "offbox checksum mismatch" "\"offbox checksum mismatch\""
+fi
+ssh $SSH_OPTS "$OFFBOX_USER@$OFFBOX_HOST" "ls -1t $OFFBOX_DIR/dq-data-*.tar.gz 2>/dev/null | tail -n +$((RETAIN_REMOTE+1)) | xargs -r rm -f" 2>>/var/log/dq-backup.log \
+  || log "remote retention sweep failed (non-fatal)"
 
 ls -1t "$BACKUP_DIR"/dq-data-*.tar.gz 2>/dev/null | tail -n +$((RETAIN_LOCAL+1)) | xargs -r rm -f
 
@@ -105,7 +102,7 @@ s.update({
     "last_sha256": sha,
     "last_attempt": stamp,
     "last_error": None,
-    "offbox_target": "gs://diploma-quest-backups-one-moon",
+    "offbox_target": "sftp://vivi@40.160.4.49:/home/vivi/dq-backups",
     "retain_local": 7, "retain_remote": 14,
     "history": ([{"at": stamp, "size": size, "sha256": sha[:12]}] + s.get("history", []))[:20],
 })
