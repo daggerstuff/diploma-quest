@@ -1796,7 +1796,12 @@ if(req.method==='POST'&&pathname==='/api/bridge/sync'){
     const stamp=now();
     const previous=one('SELECT * FROM usci_syncs WHERE player_id=? AND source=? AND applied=1 ORDER BY started_at DESC,rowid DESC LIMIT 1',p.id,source);
     const plan=planSync(all('SELECT * FROM ext_records WHERE player_id=? AND source=?',p.id,source),records,{now:stamp});
-    const decision=classifySync({result:{ok:true,sourceTime:doc.sourceTime},plan,previous,staleDays:staleDaysFromEnv(),
+    // Shrinkage is judged in courses: a batch that adds one course while dropping
+    // two is still a net loss, and only the operator may accept it.
+    const activeCourses=one("SELECT COUNT(*) c FROM ext_records WHERE player_id=? AND source=? AND kind='course' AND status='active'",p.id,source).c;
+    const retiredCourses=plan.retired.filter(row=>row.kind==='course').length;
+    const decision=classifySync({result:{ok:true,sourceTime:doc.sourceTime},plan,previous,
+      courseCounts:{incoming:doc.courses.length,active:activeCourses,retired:retiredCourses},
       acceptPartial:b.acceptPartial===true,acceptEmpty:b.acceptEmpty===true});
     const counts=decision.apply
       ?syncRecords(db,{playerId:p.id,source,observations:records,curriculum,now:stamp})

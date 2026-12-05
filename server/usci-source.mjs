@@ -11,6 +11,8 @@
 // - nothing here awards XP, coins, credits or a grade, and no capability is
 //   inferred from an endpoint name.
 
+import {MAX_OBSERVATIONS} from './usci-bridge.mjs';
+
 export const SOURCE_SCHEMA=`
 CREATE TABLE IF NOT EXISTS usci_syncs(
   id TEXT PRIMARY KEY,
@@ -85,6 +87,11 @@ export function parseExportDocument(input){
       modules:modules.map(module=>({code:text(module?.code,'module code'),title:optText(module?.title)}))
     };
   });
+  // Each course can carry a grade, a completion and its modules, so a legal
+  // course list can still exceed the bridge's per-sync record cap. Reject here
+  // with a 400 that names the limit instead of failing later with a 413.
+  const observations=courses.reduce((total,course)=>total+1+(course.grade!=null?1:0)+(course.percent!=null?1:0)+course.modules.length,0);
+  if(observations>MAX_OBSERVATIONS)fail(`Export has ${observations} records; the limit is ${MAX_OBSERVATIONS} per sync`);
   return {sourceTime,courses};
 }
 
@@ -108,7 +115,7 @@ export function exportObservations(doc){
 // Decide whether a fetched batch may be applied. `result` is the adapter's
 // outcome: { ok:true, sourceTime } or { ok:false, error }. `plan` is
 // usci-bridge's planSync output. `previous` is the last APPLIED sync row.
-export function classifySync({result,plan,previous=null,staleDays=7,acceptPartial=false,acceptEmpty=false}){
+export function classifySync({result,plan,previous=null,courseCounts,acceptPartial=false,acceptEmpty=false}){
   const reason=code=>({status:code,apply:false,reasons:[code]});
   if(!result||result.ok!==true){
     const code=['unauthorized','expired','rate_limited','unavailable'].includes(result?.error)?result.error:'error';
@@ -118,29 +125,25 @@ export function classifySync({result,plan,previous=null,staleDays=7,acceptPartia
   if(!sourceTime||Number.isNaN(Date.parse(sourceTime)))return reason('error');
   if(previous?.source_time&&Date.parse(sourceTime)<=Date.parse(previous.source_time))
     return {status:'stale',apply:false,reasons:['source_time_not_newer']};
-  const added=plan.added.length,changed=plan.changed.length,unchanged=plan.unchanged,retired=plan.retired.length;
-  const total=added+changed+unchanged;
-  // Nothing in and nothing to retire is a genuinely empty source. Nothing in
-  // while records exist is a shrunken export, so it takes the stricter path.
-  if(total===0&&retired===0){
+  const added=plan.added.length,changed=plan.changed.length;
+  const {incoming,active,retired}=courseCounts;
+  // Removal is judged in courses, never in raw records: a module disappearing is
+  // an edit, while a course disappearing is a loss the operator must accept. A
+  // swap (one course out, another in, same total) counts as a loss too, because
+  // the source cannot say whether the old course was dropped or the export was
+  // cut short. Growth never needs consent.
+  if(incoming===0&&active===0){
     return acceptEmpty
       ?{status:'empty',apply:true,reasons:['no_observations','operator_accepted']}
       :{status:'empty',apply:false,reasons:['no_observations','operator_opt_in_required']};
   }
-  if(retired>0&&added===0){
+  if(retired>0&&incoming<=active){
     return acceptPartial
       ?{status:'partial',apply:true,reasons:['courses_retired','operator_accepted']}
       :{status:'partial',apply:false,reasons:['courses_retired','operator_opt_in_required']};
   }
   if(previous&&(added>0||changed>0))return {status:'edited',apply:true,reasons:['source_differs']};
   return {status:'ok',apply:true,reasons:[]};
-}
-
-// Bounded exponential backoff for a retried fetch. Deterministic on purpose so a
-// scheduler and a test agree: 1s, 2s, 4s ... capped at a minute.
-export function retryDelayMs(attempt,{base=1000,cap=60000}={}){
-  const n=Math.max(0,Math.min(10,Math.floor(Number(attempt)||0)));
-  return Math.min(cap,base*2**n);
 }
 
 export function staleDaysFromEnv(env=process.env){
