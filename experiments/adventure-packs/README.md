@@ -87,7 +87,7 @@ is no static filesystem route.
 Open `http://127.0.0.1:4317`, preview the adventure, create a synthetic adult account,
 then select a pack and begin. `pnpm seed` publishes two packs to a new dedicated
 commercial database: the free demo **IT Support: The First Shift** (`it-support-demo`
-1.0.0, two quests, about ten minutes) and the full expedition 0.4.0. Reruns preserve
+1.0.1, two quests, about ten minutes) and the full expedition 0.4.1. Reruns preserve
 the immutable versions and only fill in what is missing; they do not change existing
 0.1.0 content. If another publisher already owns a pack ID, use that publisher's
 authenticated publishing API instead of the seed command.

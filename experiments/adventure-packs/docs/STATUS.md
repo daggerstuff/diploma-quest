@@ -22,10 +22,10 @@ Retained the functional authenticated backend rather than replacing it.
 
 - Responsive server-rendered discovery, preview, sign-in/registration, journal,
   region trail, unlocked quest player, result pages, completion and lesson review.
-- Free demo `it-support-demo` 1.0.0: one region, two quests, six questions and about
+- Free demo `it-support-demo` 1.0.1: one region, two quests, six questions and about
   ten minutes, written independently of the expedition so neither pack can drift. It
   is the free tier's entry point (DIP-23); the expedition is the full offering.
-- Original IT-support introduction 0.4.0: five regions, eight quests, twenty-three
+- Original IT-support introduction 0.4.1: five regions, eight quests, twenty-three
   lessons, twenty-four objectives and twenty-six questions, with a question-to-objective
   map, a review checklist and a novel-scenario Field Test capstone. Existing sample 0.1.0
   and pinned enrollments remain unchanged.
