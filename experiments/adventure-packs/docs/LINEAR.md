@@ -33,7 +33,7 @@ personal-game issues are not evidence of commercial progress.
 | DIP-16 | Done | Enrollments, mastery, progress and transactionally idempotent attempts implemented |
 | DIP-17 | Done | Catalog, onboarding, journal, map, lessons, assessment, retry, resume and completion implemented |
 | DIP-18 | Done | 27 automated tests, two Chromium journeys and 38 axe-tested responsive states |
-| DIP-19 | In Progress | Original 0.4.0 pack: 5 regions, 8 quests, 26 questions with a question-to-objective map and a novel-scenario Field Test capstone; independent subject-matter review remains |
+| DIP-19 | In Progress | Original 0.4.1 pack: 5 regions, 8 quests, 26 questions with a question-to-objective map and a novel-scenario Field Test capstone; independent subject-matter review remains |
 | DIP-20 | In Progress | Explanations, retries and lesson review exist; spaced retrieval and delayed transfer evidence remain |
 | DIP-21 | In Progress | Commercial visual system and automated accessibility foundation exist; human assistive-technology audit and artwork remain |
 | DIP-22 | Done | Free/paid access, products, offers, orders, entitlements and signed local test-billing events implemented |

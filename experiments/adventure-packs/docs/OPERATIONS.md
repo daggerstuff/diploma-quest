@@ -16,7 +16,7 @@ AP_ALLOW_REGISTRATION=1 pnpm start
 ```
 
 Open http://127.0.0.1:4317. `pnpm seed` publishes the free demo `it-support-demo`
-1.0.0 and the expedition 0.4.0 in the dedicated
+1.0.1 and the expedition 0.4.1 in the dedicated
 commercial database. Repeating it does not replace content. It creates a synthetic
 publisher with a discarded random password, not a learner or a usable login.
 Use `pnpm publisher` and the authenticated publish API for operator-managed content.
@@ -34,7 +34,7 @@ Paid versions remain locked until the local operator grants that exact pack vers
 AP_ENTITLEMENT_ACTION=grant \
 AP_LEARNER_EMAIL=learner@example.test \
 AP_PACK_ID=it-support-foundations \
-AP_PACK_VERSION=0.4.0 \
+AP_PACK_VERSION=0.4.1 \
 AP_ENTITLEMENT_SOURCE=local-operator \
 pnpm entitlement
 ```
@@ -60,7 +60,7 @@ pnpm commerce
 AP_COMMERCE_ACTION=create-offer \
 AP_OPERATOR_EMAIL=publisher@example.test \
 AP_PRODUCT_ID=<product-id> \
-AP_PACK_VERSION=0.4.0 \
+AP_PACK_VERSION=0.4.1 \
 AP_AMOUNT_MINOR=1200 \
 AP_CURRENCY=USD \
 pnpm commerce

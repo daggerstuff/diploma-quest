@@ -3,7 +3,7 @@ import { samplePack } from "./sample-pack.js";
 
 export const expeditionPack: AdventurePack = {
   ...samplePack,
-  version: "0.4.0",
+  version: "0.4.1",
   publisher: "Adventure Packs editorial prototype",
   estimatedMinutes: 55,
   worlds: [
@@ -47,7 +47,7 @@ export const expeditionPack: AdventurePack = {
       questions: [
         { id: "input-source", prompt: "A monitor shows \"no signal\" while the computer is clearly on. What is a useful first check?", choices: [{ id: "a", text: "Confirm the monitor's selected input and the cable at both ends." }, { id: "b", text: "Replace the computer's storage." }, { id: "c", text: "Reinstall the operating system." }], correctChoiceId: "a", explanation: "A blank display often means the monitor is reading a different input or the cable is loose. Check the simple path before internal repairs." },
         { id: "one-port", prompt: "A USB device is not recognised. What is a safe first step?", choices: [{ id: "a", text: "Swap the cable, the port and the device all at once." }, { id: "b", text: "Reseat it in a known-good port and test, one change at a time." }, { id: "c", text: "Force the connector until it seats." }], correctChoiceId: "b", explanation: "One change at a time keeps the result attributable. Forcing a connector can damage the port." },
-        { id: "damaged-port", prompt: "A connector will not seat with light pressure. What should you do?", choices: [{ id: "a", text: "Push harder until it clicks." }, { id: "b", text: "Stop, inspect for damage, and escalate through the approved process." }, { id: "c", text: "Bend the pins back with a screwdriver." }], correctChoiceId: "b", explanation: "Resistance usually means damage or a wrong connector. Stop and escalate rather than risk injury or a worse fault." },
+        { id: "damaged-port", prompt: "A connector will not seat with light pressure. What should you do?", choices: [{ id: "a", text: "Push harder until it clicks." }, { id: "b", text: "Bend the pins back with a screwdriver." }, { id: "c", text: "Stop, inspect for damage, and escalate through the approved process." }], correctChoiceId: "c", explanation: "Resistance usually means damage or a wrong connector. Stop and escalate rather than risk injury or a worse fault." },
       ],
     },
     {
@@ -63,7 +63,7 @@ export const expeditionPack: AdventurePack = {
         { title: "A worked incident", body: "One laptop cannot browse, while a colleague on the same network can. Start with that laptop's connection and configuration rather than restarting shared infrastructure. Avoid disabling security controls or resetting shared equipment without authorization. Record each observation and test." },
       ],
       questions: [
-        { id: "reachability", prompt: "No websites load. What's a useful first distinction?", choices: [{ id: "a", text: "Assume all websites are offline." }, { id: "b", text: "Check local connectivity and other services." }, { id: "c", text: "Erase browser history." }], correctChoiceId: "b", explanation: "Isolate local connectivity from DNS and remote service failures." },
+        { id: "reachability", prompt: "No websites load. What's a useful first distinction?", choices: [{ id: "a", text: "Assume all websites are offline." }, { id: "b", text: "Erase browser history." }, { id: "c", text: "Check local connectivity and other services." }], correctChoiceId: "c", explanation: "Isolate local connectivity from DNS and remote service failures." },
         { id: "dns-clue", prompt: "An approved address-based connectivity test works, but host-name lookups fail. What should you investigate next?", choices: [{ id: "a", text: "DNS configuration and service." }, { id: "b", text: "Replace the monitor." }, { id: "c", text: "Assume every remote server is offline." }], correctChoiceId: "a", explanation: "Successful address-based communication alongside failed name lookups points toward name resolution. Confirm with further tests before changing configuration." },
         { id: "wired-scope", prompt: "A laptop works on Wi-Fi, but a desktop on Ethernet cannot reach the intranet. What is the most useful next question?", choices: [{ id: "a", text: "Whether other devices on the same wired network are also affected." }, { id: "b", text: "Which browser theme the user prefers." }, { id: "c", text: "Whether the laptop has a larger screen." }], correctChoiceId: "a", explanation: "Scope decides whether this is one device or the shared wired path. That choice changes who owns the fix." },
       ],
@@ -82,7 +82,7 @@ export const expeditionPack: AdventurePack = {
       ],
       questions: [
         { id: "verify-identity", prompt: "A caller asks you to reset a colleague's password. What comes first?", choices: [{ id: "a", text: "Reset it immediately to be helpful." }, { id: "b", text: "Verify the caller's identity through the approved process." }, { id: "c", text: "Ask the caller for the colleague's old password." }], correctChoiceId: "b", explanation: "Helpfulness is not authorization. Verification protects the account owner and the organization." },
-        { id: "never-ask", prompt: "Why should support staff never ask a user to read out their password?", choices: [{ id: "a", text: "Because passwords are usually too long to say." }, { id: "b", text: "Because staff never need it; use the approved reset flow instead." }, { id: "c", text: "Because it slows the call down." }], correctChoiceId: "b", explanation: "Knowing a password breaks accountability and turns every support call into a secret-sharing event. The reset flow exists so nobody needs it." },
+        { id: "never-ask", prompt: "Why should support staff never ask a user to read out their password?", choices: [{ id: "a", text: "Because passwords are usually too long to say." }, { id: "b", text: "Because it slows the call down." }, { id: "c", text: "Because staff never need it; use the approved reset flow instead." }], correctChoiceId: "c", explanation: "Knowing a password breaks accountability and turns every support call into a secret-sharing event. The reset flow exists so nobody needs it." },
         { id: "possible-compromise", prompt: "A user reports sign-in approval prompts they did not start. What is the right response?", choices: [{ id: "a", text: "Ignore it; prompts sometimes repeat." }, { id: "b", text: "Ask them to approve one so you can see what happens." }, { id: "c", text: "Treat it as a possible compromise and follow the security escalation procedure." }], correctChoiceId: "c", explanation: "Unexpected authentication prompts can mean someone has the password. Escalate and follow the procedure instead of experimenting on the account." },
       ],
     },
@@ -101,7 +101,7 @@ export const expeditionPack: AdventurePack = {
       questions: [
         { id: "phishing-report", prompt: "An email urges immediate action and asks you to sign in through a link. What is the best first step?", choices: [{ id: "a", text: "Click the link to see whether it looks real." }, { id: "b", text: "Report it through the approved channel without using the link." }, { id: "c", text: "Forward it to every colleague as a warning." }], correctChoiceId: "b", explanation: "Reporting preserves evidence and lets the security process act. Using the link or forwarding the message spreads the risk." },
         { id: "minimum-data", prompt: "A user sends a screenshot with personal data for a ticket. What should you do?", choices: [{ id: "a", text: "Keep only what the task needs and store it in the approved system." }, { id: "b", text: "Save it to your personal phone for reference." }, { id: "c", text: "Post it in the team chat so everyone can help." }], correctChoiceId: "a", explanation: "Minimum necessary data in the approved system limits exposure and keeps the record auditable." },
-        { id: "backup-proof", prompt: "What makes a backup credible?", choices: [{ id: "a", text: "A job that runs on a schedule." }, { id: "b", text: "A recent restore that was tested and checked." }, { id: "c", text: "A file name that includes today's date." }], correctChoiceId: "b", explanation: "Only a tested restore shows the data can actually come back. A schedule and a file name are claims, not proof." },
+        { id: "backup-proof", prompt: "What makes a backup credible?", choices: [{ id: "a", text: "A job that runs on a schedule." }, { id: "b", text: "A file name that includes today's date." }, { id: "c", text: "A recent restore that was tested and checked." }], correctChoiceId: "c", explanation: "Only a tested restore shows the data can actually come back. A schedule and a file name are claims, not proof." },
       ],
     },
     {
@@ -119,7 +119,7 @@ export const expeditionPack: AdventurePack = {
       questions: [
         { id: "update-user", prompt: "An incident cannot be fixed immediately. What should you communicate?", choices: [{ id: "a", text: "Status, next action, and realistic follow-up." }, { id: "b", text: "Invent a resolution time." }, { id: "c", text: "Say nothing until closure." }], correctChoiceId: "a", explanation: "Transparent status updates help users plan." },
         { id: "verify-fix", prompt: "After reconnecting a cable, the status light returns. What should happen before closing the incident?", choices: [{ id: "a", text: "Close immediately because a light is on." }, { id: "b", text: "Verify the original task works with the user and document the outcome." }, { id: "c", text: "Ask the user to send their password for the record." }], correctChoiceId: "b", explanation: "A status light is only one observation. Resolution means the original task works and the outcome is recorded without collecting secrets." },
-        { id: "handoff", prompt: "You must hand the incident to a specialist. What belongs in the handoff?", choices: [{ id: "a", text: "Symptoms, scope, changes, tests and results, impact, and no secrets." }, { id: "b", text: "Only the phrase \"it is broken\"." }, { id: "c", text: "The user's password so the specialist can sign in." }], correctChoiceId: "a", explanation: "A specialist needs reproducible evidence and impact, not credentials. Secrets never travel in a handoff." },
+        { id: "handoff", prompt: "You must hand the incident to a specialist. What belongs in the handoff?", choices: [{ id: "a", text: "The user's password so the specialist can sign in." }, { id: "b", text: "Only the phrase \"it is broken\"." }, { id: "c", text: "Symptoms, scope, changes, tests and results, impact, and no secrets." }], correctChoiceId: "c", explanation: "A specialist needs reproducible evidence and impact, not credentials. Secrets never travel in a handoff." },
       ],
     },
     {
@@ -136,7 +136,7 @@ export const expeditionPack: AdventurePack = {
       ],
       questions: [
         { id: "useful-note", prompt: "Which note is most useful to the next technician?", choices: [{ id: "a", text: "10:05 — reseated the Ethernet cable at the wall; link light on; the user loaded the intranet." }, { id: "b", text: "Fixed it." }, { id: "c", text: "Network was weird, probably the card." }], correctChoiceId: "a", explanation: "Time, action, observation and verification let another person reproduce and trust the result." },
-        { id: "observation", prompt: "Which statement is an observation rather than a hypothesis?", choices: [{ id: "a", text: "The monitor shows no signal on input HDMI-2." }, { id: "b", text: "The graphics card is failing." }, { id: "c", text: "The user probably spilled coffee on it." }], correctChoiceId: "a", explanation: "An observation can be checked directly. The others are guesses that may or may not be true." },
+        { id: "observation", prompt: "Which statement is an observation rather than a hypothesis?", choices: [{ id: "a", text: "The graphics card is failing." }, { id: "b", text: "The user probably spilled coffee on it." }, { id: "c", text: "The monitor shows no signal on input HDMI-2." }], correctChoiceId: "c", explanation: "An observation can be checked directly. The others are guesses that may or may not be true." },
         { id: "close-evidence", prompt: "When is an incident ready to close?", choices: [{ id: "a", text: "As soon as you have changed something." }, { id: "b", text: "After the user confirms the original task works and the outcome is recorded." }, { id: "c", text: "When the shift ends." }], correctChoiceId: "b", explanation: "Closure needs the original task verified with the user and the evidence recorded, not just an action taken." },
       ],
     },

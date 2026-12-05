@@ -1,6 +1,6 @@
 # Content operation
 
-The 0.1.0 four-question fixture remains unchanged. The 0.4.0 original IT-support
+The 0.1.0 four-question fixture remains unchanged. The 0.4.1 original IT-support
 introduction contains five regions, eight quests, twenty-three lesson sections,
 twenty-four explicit objectives and twenty-six single-choice questions. The final
 region is a field test: novel scenario items that require applying the objectives to
@@ -69,7 +69,7 @@ disposition per version before any paid or public release.
 - [ ] A qualified IT educator checks every lesson for factual accuracy and safe practice.
 - [ ] The same reviewer checks that no question rewards an unsafe shortcut.
 - [ ] Distractors are checked for plausibility and for accidental correctness.
-- [x] Novel scenario variants and a transfer task are added (the Field Test region, 0.4.0).
+- [x] Novel scenario variants and a transfer task are added (the Field Test region, 0.4.1).
 - [ ] The Field Test items and distractors receive the same factual/safety review as the rest.
 - [ ] A delayed (multi-day) transfer task is defined and measured.
 - [ ] An accessibility and plain-language review is recorded.
