@@ -799,12 +799,9 @@ def test_deploy_reports_the_validated_public_routes(monkeypatch, tmp_path, capsy
     assert payload["public_routes"]["https://quest.pixelthis.app/api/bootstrap"]["status"] == 200
     assert payload["public_routes"]["https://quest.pixelthis.app/"]["content_type"].startswith("text/html")
     assert payload["public_routes"]["https://quest.pixelthis.app/apk/diploma-quest-latest.apk"]["content_type"].startswith("application/vnd.android.package-archive")
-    # The lock vhost is a separate site block on the same container, so a deploy that
-    # breaks only that hostname has to show up in the evidence it reports.
-    assert payload["public_routes"]["https://lock.pixelthis.app/lock/"]["content_type"].startswith("text/html")
-    assert payload["public_routes"]["https://lock.pixelthis.app/"]["url"] == "https://lock.pixelthis.app/lock/"
-    assert payload["public_routes"]["https://lock.pixelthis.app/api/countdown"]["status"] == 200
-    assert payload["public_routes"]["https://lock.pixelthis.app/api/countdown.png"]["status"] == 200
+    # The lock hostname is a Cloudflare Workers custom domain, not this VM's vhost, so it
+    # is not part of a deploy's evidence; dq-public-health probes it unpinned.
+    assert not [route for route in payload["public_routes"] if "lock.pixelthis.app" in route]
 
 
 def test_deploy_restarts_itself_when_the_installed_helper_changed(monkeypatch, tmp_path):
