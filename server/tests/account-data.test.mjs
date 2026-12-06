@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
-import {startServer} from './testkit.mjs';
+import {startServer,waitFor} from './testkit.mjs';
 
 // Blocker 1 in docs/PILOT_READINESS.md: a learner can take their data and close the account
 // without the operator running SQL. The export is a store-only zip, so the test reads the
@@ -48,7 +48,9 @@ test('the export is a zip with the learner manifest and their evidence bytes',as
   const {tmp,base,req,cookies}=await harness(t);
   const db=new DatabaseSync(path.join(tmp,'quest.sqlite'));
   db.exec('PRAGMA busy_timeout=5000');
-  const player=db.prepare('SELECT id FROM players').get();
+  // The registration committed through the server's own connection; on a slow runner the
+  // row can still be behind, so wait for it instead of assuming.
+  const player=await waitFor(()=>db.prepare('SELECT id FROM players').get(),'the player row');
   const now=new Date().toISOString();
   db.prepare('INSERT INTO ledger VALUES(?,?,?,?,?,?,?)').run('led1',player.id,'earn',5,0,'detail',now);
   db.prepare('INSERT INTO activity VALUES(?,?,?,?,?,?,?,?)').run('act1',player.id,'practice','ref1',10,5,'2026-W49',now);
@@ -90,8 +92,8 @@ test('deleting the account needs the password and the typed word, then removes e
   const {tmp,req}=await harness(t);
   const db=new DatabaseSync(path.join(tmp,'quest.sqlite'));
   db.exec('PRAGMA busy_timeout=5000');
-  const player=db.prepare('SELECT id FROM players').get();
-  const playerUser=db.prepare("SELECT id FROM users WHERE username='tailer'").get();
+  const player=await waitFor(()=>db.prepare('SELECT id FROM players').get(),'the player row');
+  const playerUser=await waitFor(()=>db.prepare("SELECT id FROM users WHERE username='tailer'").get(),'the learner account');
   const now=new Date().toISOString();
   db.prepare('INSERT INTO ledger VALUES(?,?,?,?,?,?,?)').run('led1',player.id,'earn',5,0,'detail',now);
   fs.writeFileSync(path.join(tmp,'evidence','del1.pdf'),'bytes');
