@@ -246,11 +246,13 @@ the build if they are not.
   at 03:15 UTC. The daphne `authorized_keys` entry is pinned with `from=` to the
   production IP, so if that IP ever changes the backup fails closed until the
   pin is updated; the R2 credential is `/opt/dq/backup-r2.env` (root-only, never
-  written by a deploy). A deploy installs this script with the helper bundle, so
-  the host copy is the released one. A failure at either target blocks deploys
-  by design.
-- Last verified run: `2026-12-06T05:32:57Z`, 14,458 bytes, SHA-256
-  `3eab20eade28401e7b8252fb691866e5a7ef314310a95b0e7b14ee6ff199a08c`
+  written by a deploy) and is scoped to that bucket alone - Object Read & Write
+  on `diploma-quest-backups`, refused on every other bucket - which is why the
+  script passes `--s3-no-check-bucket` (the bucket probe 403s for a scoped key).
+  A deploy installs this script with the helper bundle, so the host copy is the
+  released one. A failure at either target blocks deploys by design.
+- Last verified run: `2026-12-06T15:02:23Z`, 14,459 bytes, SHA-256
+  `81bbfc5f3e2d981d965dbd23b3fe28df1e38a8af6cc732102caaffa90f738451`
   (`/opt/dq/state/backup_state.json` carries the current one and both targets).
 - Restore was exercised twice on 2026-11-18: an isolated container boot and a
   fresh VM with no service account. Both restored the same account, ledger,

@@ -99,7 +99,7 @@ ARCHIVE_OK = re.compile(r"^/opt/dq/backups/dq-data-[0-9]{8}T[0-9]{6}Z\.tar\.gz$"
 # back to the shorter route list without saying so.
 # Version 5 stops gating the lock hostname from a deploy: it is served by a Cloudflare
 # worker, so a v4 helper pins a host this VM does not answer and fails every deploy.
-HELPER_VERSION = 6
+HELPER_VERSION = 7
 # The canonical repository is the trust anchor for helper installs: compiled in
 # here, or named by the root-owned /etc/dq-ops/trusted.json when that file exists.
 # remote.origin.url lives in the runner-writable .git/config and is never read.

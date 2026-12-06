@@ -99,14 +99,18 @@ set +a
 R2_BUCKET=${DQ_R2_BUCKET:-diploma-quest-backups}
 R2_OBJECT="R2:$R2_BUCKET/$(basename "$FINAL")"
 command -v rclone >/dev/null || fail "rclone missing (R2 target)" "\"rclone missing\""
-rclone --config /dev/null copyto -q "$FINAL" "$R2_OBJECT" 2>>/var/log/dq-backup.log \
+# The credential is scoped to this bucket, so rclone's bucket-level probe gets 403 and it
+# would try to create the bucket, which is also denied. --s3-no-check-bucket skips the
+# probe; the upload itself is the check, and the read-back below is the proof.
+R2_FLAGS="--s3-no-check-bucket"
+rclone --config /dev/null copyto $R2_FLAGS -q "$FINAL" "$R2_OBJECT" 2>>/var/log/dq-backup.log \
   || fail "R2 push failed" "\"R2 push failed\""
-R2_SHA=$(rclone --config /dev/null cat "$R2_OBJECT" 2>>/var/log/dq-backup.log | sha256sum | awk '{print $1}')
+R2_SHA=$(rclone --config /dev/null cat $R2_FLAGS "$R2_OBJECT" 2>>/var/log/dq-backup.log | sha256sum | awk '{print $1}')
 [ "$R2_SHA" = "$SHA" ] || fail "R2 checksum mismatch" "\"R2 checksum mismatch\""
-rclone --config /dev/null lsf --files-only "R2:$R2_BUCKET" 2>>/var/log/dq-backup.log \
+rclone --config /dev/null lsf $R2_FLAGS --files-only "R2:$R2_BUCKET" 2>>/var/log/dq-backup.log \
   | grep -E '^dq-data-.*\.tar\.gz$' | sort | head -n -"$RETAIN_REMOTE" \
   | while read -r stale; do
-      rclone --config /dev/null deletefile -q "R2:$R2_BUCKET/$stale" 2>>/var/log/dq-backup.log \
+      rclone --config /dev/null deletefile $R2_FLAGS -q "R2:$R2_BUCKET/$stale" 2>>/var/log/dq-backup.log \
         || log "R2 retention delete failed: $stale"
     done
 
