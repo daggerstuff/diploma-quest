@@ -1,0 +1,73 @@
+name: dq-uptime
+
+# The outside-in half of the watchdog: dq-watchdog.yml runs on the host, so it goes silent
+# exactly when the host is down. This one runs on a GitHub-hosted runner every six hours —
+# cheap enough for a private repository — and reports the same way, through one issue.
+
+on:
+  schedule:
+    - cron: '0 */6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: dq-uptime
+  cancel-in-progress: false
+
+jobs:
+  external:
+    name: Public surface from outside
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TITLE: 'Watchdog: public surface'
+    steps:
+      - name: Probe the public origin
+        run: |
+          set -euo pipefail
+          fail=0
+          for path in /api/bootstrap /api/countdown / /ios /lock/; do
+            code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 --retry 2 --retry-delay 3 "https://quest.pixelthis.app$path" || echo 000)
+            echo "$path -> $code"
+            [ "$code" = "200" ] || fail=1
+          done
+          [ "$fail" = "0" ] || { echo "::error::a public route is not answering 200 from outside"; exit 1; }
+      - name: Certificate has headroom
+        run: |
+          set -euo pipefail
+          end=$(echo | openssl s_client -servername quest.pixelthis.app -connect quest.pixelthis.app:443 2>/dev/null \
+            | openssl x509 -noout -enddate | cut -d= -f2)
+          days=$(( ( $(date -d "$end" +%s) - $(date +%s) ) / 86400 ))
+          echo "certificate expires in ${days} days (${end})"
+          [ "$days" -ge 10 ] || { echo "::error::certificate expires in ${days} days"; exit 1; }
+      - name: Open or update the issue
+        if: failure()
+        run: |
+          set -euo pipefail
+          body="The outside-in uptime check failed at $(date -u +%FT%TZ).
+
+          Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID
+
+          This is the check that still runs when the host itself is down."
+          existing=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --limit 100 --json number,title \
+            --jq ".[] | select(.title == \"$TITLE\") | .number" | head -1)
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --repo "$GITHUB_REPOSITORY" --body "$body"
+          else
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$TITLE" --body "$body"
+          fi
+      - name: Close the issue when healthy again
+        if: success()
+        run: |
+          set -euo pipefail
+          existing=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --limit 100 --json number,title \
+            --jq ".[] | select(.title == \"$TITLE\") | .number" | head -1)
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --repo "$GITHUB_REPOSITORY" \
+              --body "Recovered at $(date -u +%FT%TZ): the public surface answers from outside again."
+            gh issue close "$existing" --repo "$GITHUB_REPOSITORY"
+          fi

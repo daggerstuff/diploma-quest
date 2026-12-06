@@ -39,7 +39,7 @@ was approved by this review.
 | Signing-key recovery | PASS | encrypted export + passphrase in Secret Manager; recovery drill 2026-11-18 |
 | Account export / deletion | PASS | `GET /api/export` (zip: manifest + evidence bytes) and `DELETE /api/account` (password + typed word) in Profile & Settings; `tests/account-data.test.mjs` |
 | Privacy notice / consent | PASS | `/privacy` and `/terms` (version 1, `docs/PRIVACY.md`); registration refused without acceptance, stored in `policy_acceptance` with its version; `tests/policy.test.mjs` |
-| Alerting and error tracking | GAP | logs and health checks only |
+| Alerting and error tracking | PASS | `dq-watchdog` (every 15 min, on the host) and `dq-uptime` (every 6 h, from outside) open and close one GitHub issue per area; GitHub emails the owner |
 | Multi-learner support | GAP | schema and registration are single-player by design |
 | Penetration test | GAP | none |
 
@@ -420,8 +420,15 @@ Production deploy requires the `production` environment approval.
    scanned by an engine.
 4. **No WAF, bot management or distributed rate limit.** The limiter is
    in-memory, per process, and resets on restart.
-5. **No alerting.** A failed backup or a 5xx burst is only visible to someone
-   reading logs or state files.
+5. **Alerting (resolved 2026-12-06).** Two scheduled workflows close the gap: `dq-watchdog`
+   runs every 15 minutes on the deploy runner (no billed minutes) and checks the public
+   routes through Caddy, the last backup's status and age, container state and disk
+   headroom; `dq-uptime` runs every six hours from a GitHub-hosted runner and probes the
+   public origin and certificate from outside, which is the check that still fires when the
+   host itself is down. Each opens one issue per area on failure and closes it on recovery,
+   and GitHub emails the repository owner for both. A 5xx burst inside a 15-minute window
+   still surfaces through the container check rather than a per-request alert - error
+   tracking (Sentry or equivalent) remains a later addition.
 6. **Single-player schema.** A multi-learner pilot needs a tenancy change, not a
    configuration change.
 7. **Production was behind master (resolved 2026-12-05).** The last successful

@@ -1,0 +1,92 @@
+name: dq-watchdog
+
+# Blocker 5 in docs/PILOT_READINESS.md: a failed backup or a dead route was only visible to
+# someone reading a log. This runs on the deploy runner (no billed minutes) and opens or closes
+# one GitHub issue per area, which GitHub emails to the repository owner.
+#
+# It runs on the host, so it cannot report the host itself being down; dq-uptime.yml probes from
+# outside every six hours for that case.
+
+on:
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: dq-watchdog
+  cancel-in-progress: false
+
+jobs:
+  host:
+    name: Host health
+    runs-on: [self-hosted, linux, x64, diploma-quest-deploy]
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TITLE: 'Watchdog: host health'
+    steps:
+      - name: Public routes through Caddy
+        run: |
+          set -euo pipefail
+          fail=0
+          for path in /api/bootstrap /api/countdown / /ios /lock/ /altstore.json; do
+            code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 15 "https://quest.pixelthis.app$path" || echo 000)
+            echo "$path -> $code"
+            [ "$code" = "200" ] || fail=1
+          done
+          [ "$fail" = "0" ] || { echo "::error::a public route is not answering 200"; exit 1; }
+      - name: Last backup succeeded and is fresh
+        run: |
+          set -euo pipefail
+          state=/opt/dq/state/backup_state.json
+          [ -r "$state" ] || { echo "::error::$state is not readable"; exit 1; }
+          status=$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1])).get("last_status"))' "$state")
+          at=$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1])).get("last_backup_at") or "")' "$state")
+          echo "last_status=$status last_backup_at=$at"
+          [ "$status" = "success" ] || { echo "::error::last backup status is $status"; exit 1; }
+          when=$(echo "$at" | sed -E 's/^([0-9]{4})([0-9]{2})([0-9]{2})T([0-9]{2})([0-9]{2})([0-9]{2})Z$/\1-\2-\3 \4:\5:\6/')
+          age=$(( ( $(date -u +%s) - $(date -u -d "$when" +%s) ) / 3600 ))
+          echo "backup age ${age}h"
+          [ "$age" -le 36 ] || { echo "::error::last successful backup is ${age}h old"; exit 1; }
+      - name: Containers and disk
+        run: |
+          set -euo pipefail
+          for c in deployment-api-1 deployment-caddy-1; do
+            state=$(docker inspect -f '{{.State.Status}}' "$c" 2>/dev/null || echo missing)
+            echo "$c $state"
+            [ "$state" = "running" ] || { echo "::error::$c is $state"; exit 1; }
+          done
+          use=$(df --output=pcent / | tail -1 | tr -dc '0-9')
+          echo "root filesystem ${use}%"
+          [ "$use" -lt 92 ] || { echo "::error::root filesystem at ${use}%"; exit 1; }
+      - name: Open or update the issue
+        if: failure()
+        run: |
+          set -euo pipefail
+          body="The host watchdog failed at $(date -u +%FT%TZ).
+
+          Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID
+
+          Checks: public routes through Caddy, last backup status and age, container status, disk headroom."
+          existing=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --limit 100 --json number,title \
+            --jq ".[] | select(.title == \"$TITLE\") | .number" | head -1)
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --repo "$GITHUB_REPOSITORY" --body "$body"
+          else
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$TITLE" --body "$body"
+          fi
+      - name: Close the issue when healthy again
+        if: success()
+        run: |
+          set -euo pipefail
+          existing=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --limit 100 --json number,title \
+            --jq ".[] | select(.title == \"$TITLE\") | .number" | head -1)
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --repo "$GITHUB_REPOSITORY" \
+              --body "Recovered at $(date -u +%FT%TZ): every host check passes again."
+            gh issue close "$existing" --repo "$GITHUB_REPOSITORY"
+          fi
