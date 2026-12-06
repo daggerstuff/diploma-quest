@@ -50,9 +50,10 @@ List price for `n2-standard-4` in `us-central1` is $0.1942/hour, about
 $141.79/month at 730 hours, plus 100 GiB `pd-balanced` at about $10/month:
 **roughly $152/month on demand**. No committed-use discount was purchased.
 Backups no longer leave through GCS: `dq-backup.sh` pushes over SFTP to the
-daphne host (`/home/vivi/dq-backups`), which costs nothing extra and keeps
-working while this project's billing account is disabled. Archives are a few
-kilobytes today.
+daphne host (`/home/vivi/dq-backups`) and to the Cloudflare R2 bucket
+`diploma-quest-backups`, which cost nothing extra at this size and keep working
+while this project's billing account is disabled. Each copy is read back and
+compared to the local SHA-256. Archives are a few kilobytes today.
 
 ## Host layout
 
@@ -62,6 +63,7 @@ kilobytes today.
   bin/dq-ops.py          allowlisted operations (root-owned, sudo-granted)
   bin/dq-backup.sh       consistent off-host backup
   bin/verify-backup.py   isolated restore verifier
+  backup-r2.env          root-only R2 S3 credentials (never written by a deploy)
   backups/               root-only local archives, 7 retained
   secrets/               dq-runner-only: cf-api-token, gh-artifact-token,
                          dq-deploy.key, deploy_known_hosts, deployment.env
@@ -84,7 +86,7 @@ The production data volume is the Docker named volume `deployment_quest-data`
 | `deployment-api-1` / `deployment-caddy-1` | compose stack from `deployment/compose.yaml` |
 | `actions.runner.daggerstuff-diploma-quest.dq-deploy-gcp.service` | deploy runner, label `diploma-quest-deploy` |
 | `actions.runner.daggerstuff-diploma-quest.dq-android-01.service` | emulator runner, label `diploma-quest-android` |
-| `dq-backup.timer` | daily 03:15 UTC off-host backup (SFTP to daphne; see `dq-backup.sh`) |
+| `dq-backup.timer` | daily 03:15 UTC off-host backup (SFTP to daphne + R2; see `dq-backup.sh`) |
 
 Caddy serves 80/443 for `DQ_DOMAIN`, obtains and renews the Let's Encrypt
 certificate over HTTP-01, and adds the security headers. The API also listens on
@@ -126,6 +128,36 @@ sudo bash deployment/gcp/install-ops.sh
 sudo bash deployment/gcp/register-runner.sh "$REGISTRATION_TOKEN" deploy
 sudo bash deployment/gcp/register-runner.sh "$REGISTRATION_TOKEN" android
 ```
+
+Two off-box targets are configured outside the installer. rclone must be 1.62 or
+newer: Ubuntu's 1.60 build returns `501 NotImplemented` on every R2 upload and
+only succeeds on rclone's retry. 1.76.0 is installed from the checksum-verified
+GitHub release:
+
+```bash
+V=v1.76.0; Z=rclone-$V-linux-amd64.zip
+curl -fsSL -o /tmp/$Z https://github.com/rclone/rclone/releases/download/$V/$Z
+curl -fsSL -o /tmp/SHA256SUMS https://github.com/rclone/rclone/releases/download/$V/SHA256SUMS
+(cd /tmp && grep " $Z\$" SHA256SUMS | sha256sum -c -)
+python3 -m zipfile -e /tmp/$Z /tmp/rclone-unz
+sudo install -m 755 /tmp/rclone-unz/rclone-$V-linux-amd64/rclone /usr/local/bin/rclone
+```
+
+The R2 credential is a root-only env file the deploy never writes:
+
+```bash
+sudo install -m 600 /dev/null /opt/dq/backup-r2.env
+# RCLONE_CONFIG_R2_TYPE=s3
+# RCLONE_CONFIG_R2_PROVIDER=Cloudflare
+# RCLONE_CONFIG_R2_ACCESS_KEY_ID=<access key id>
+# RCLONE_CONFIG_R2_SECRET_ACCESS_KEY=<secret access key>
+# RCLONE_CONFIG_R2_ENDPOINT=https://<account id>.r2.cloudflarestorage.com
+# RCLONE_CONFIG_R2_REGION=auto
+# DQ_R2_BUCKET=diploma-quest-backups
+```
+
+`dq-backup.sh` fails closed when rclone or that file is missing, so a host
+without them cannot report a backup that did not reach both targets.
 
 Runner registrations belong to one host. Do not copy `.runner`,
 `.runner_migrated`, `.credentials` or `.credentials_rsaparams` from a retired
