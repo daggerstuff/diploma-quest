@@ -469,8 +469,12 @@ Production deploy requires the `production` environment approval.
     (`offbox_target: sftp://vivi@40.160.4.49:/home/vivi/dq-backups`,
     `offbox_r2_target: r2://diploma-quest-backups`).
 
-Items 1-4 and 8 must close before any non-owner account is created; 5-7 before
-the pilot is called production; 9-10 before institutional use.
+Items 4 (edge WAF and a distributed rate limit) and 8 (data-processing terms) still gate a
+non-owner account. Item 4 is blocked on infrastructure rather than code: `quest.pixelthis.app`
+is a DNS-only record, so an edge rule would not see the traffic until the origin moves behind
+Cloudflare's proxy, and the operator tokens available on this host carry no zone-write scope.
+Item 6 (single-player schema) gates a second learner; items 9-10 gate institutional use.
+Items 1, 2, 3, 5 and 7 are closed and carry their evidence above.
 
 ## Verification commands
 
