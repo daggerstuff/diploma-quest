@@ -55,7 +55,7 @@ jobs:
       - name: Containers and disk
         run: |
           set -euo pipefail
-          for c in deployment-api-1 deployment-caddy-1; do
+          for c in deployment-api-1 deployment-caddy-1 deployment-clamav-1; do
             state=$(docker inspect -f '{{.State.Status}}' "$c" 2>/dev/null || echo missing)
             echo "$c $state"
             [ "$state" = "running" ] || { echo "::error::$c is $state"; exit 1; }

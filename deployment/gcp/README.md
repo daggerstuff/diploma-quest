@@ -84,6 +84,7 @@ The production data volume is the Docker named volume `deployment_quest-data`
 | --- | --- |
 | `docker.service` | container runtime |
 | `deployment-api-1` / `deployment-caddy-1` | compose stack from `deployment/compose.yaml` |
+| `deployment-clamav-1` | evidence scanning sidecar (clamd on 3310, signatures in the `clamav-db` volume); pre-pull the image before the first deploy that adds it |
 | `actions.runner.daggerstuff-diploma-quest.dq-deploy-gcp.service` | deploy runner, label `diploma-quest-deploy` |
 | `actions.runner.daggerstuff-diploma-quest.dq-android-01.service` | emulator runner, label `diploma-quest-android` |
 | `dq-backup.timer` | daily 03:15 UTC off-host backup (SFTP to daphne + R2; see `dq-backup.sh`) |

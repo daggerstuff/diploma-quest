@@ -30,6 +30,10 @@ services:
       DQ_LOCK_DOMAIN: ${DQ_LOCK_DOMAIN:-lock.pixelthis.app}
       # Per-learner evidence byte cap (100 MB); override in deployment.env if needed.
       DQ_EVIDENCE_QUOTA_BYTES: ${DQ_EVIDENCE_QUOTA_BYTES:-104857600}
+      # Antivirus scanning: the sidecar below. An upload is refused when clamd cannot answer,
+      # so a broken scanner never silently becomes an unscanned upload.
+      DQ_CLAMD_HOST: ${DQ_CLAMD_HOST:-clamav}
+      DQ_CLAMD_PORT: ${DQ_CLAMD_PORT:-3310}
       # The countdown target every surface reads: the live PWA, /api/countdown.png, the Android
       # widget and the iOS Live Activity. A zone-less value is wall-clock time in this zone.
       DQ_COUNTDOWN_TITLE: ${DQ_COUNTDOWN_TITLE:-GRADUATION DAY}
@@ -60,6 +64,27 @@ services:
     logging:
       driver: json-file
       options: { max-size: "10m", max-file: "3" }
+  clamav:
+    # Evidence scanning engine. Signatures live in a named volume so a recreate does not
+    # re-download the database; the first start still needs a few minutes of network.
+    image: clamav/clamav:stable
+    restart: unless-stopped
+    environment:
+      CLAMAV_NO_MILTERD: "true"
+    volumes:
+      - clamav-db:/var/lib/clamav
+    expose: ["3310"]
+    mem_limit: 2g
+    cpus: 1.0
+    healthcheck:
+      test: ["CMD", "clamdcheck.sh"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      start_period: 300s
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
   caddy:
     # Pinned by digest; Dependabot bumps /deployment/compose.yaml weekly.
     image: caddy:2@sha256:4851e54a46b206517c574821bb5cc67f170d2156041e9fbc4c9193b45e84a75b
@@ -83,3 +108,4 @@ volumes:
   quest-data:
   caddy-data:
   caddy-config:
+  clamav-db:
