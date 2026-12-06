@@ -1,0 +1,19 @@
+#!/bin/bash
+set -euo pipefail
+umask 077
+if [[ $# != 1 || ! -f $1 ]]; then
+  echo 'Usage: recovery-check /work/recovered-release.jks' >&2
+  exit 2
+fi
+workdir=$(mktemp -d /work/check.XXXXXX)
+trap 'rm -rf -- "$workdir"' EXIT
+apksigner sign --ks "$1" --ks-key-alias diploma-quest-release \
+  --out "$workdir/recovery-check.apk" /opt/recovery/current.apk
+apksigner verify --verbose --print-certs "$workdir/recovery-check.apk" > "$workdir/signature.txt"
+actual=$(awk '/certificate SHA-256 digest:/ {print tolower($NF)}' "$workdir/signature.txt" | sort -u)
+expected=$(cat /opt/recovery/certificate.sha256)
+if [[ $actual != "$expected" ]]; then
+  echo 'FAIL: recovered key does not match the production certificate' >&2
+  exit 1
+fi
+echo 'PASS: recovered private key signed the APK and matches the production certificate'

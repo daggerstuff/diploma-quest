@@ -64,6 +64,29 @@ and [44346021122](https://github.com/daggerstuff/diploma-quest/actions/runs/4434
 The public installer is from `06a48e37673f0e3285e0b56add96c56476992a02`, with
 SHA-256 `83f1ae7b1eaf12d553b345d2bd8ae73f08b7bb007387b8be86ce13dda7ebd592`.
 
+## Offline signing-key recovery VM
+
+The signing key's offline recovery path is a disposable, network-isolated QEMU
+guest on the operator workstation (`~/offline-signing-vm`, launcher `start.sh`).
+It booted only loopback during the November 18 drill; `/work` is tmpfs and all
+guest writes go into a discarded snapshot. The build recipe, drift checker and
+one-command rebuild live in `deployment/signing-vm/` (see its README) so the
+image is reproducible instead of a one-off: a fresh build is due quarterly or
+after a Debian or apksigner security advisory, and the built image is re-pinned
+in the workstation's `SHA256SUMS` before use.
+
+### Recovery-key drill log
+
+| Date | Backup | Image build | Result |
+|------|--------|-------------|--------|
+| 2026-11-18 | `dq-signing-backup.gpg` via read-only ISO | Nov 18 (kernel 6.1.0-56, apksigner from build-tools 34-era jar) | PASS — real production key decrypted, signed a disposable APK, fingerprint matched the pin; a wrong disposable key was correctly rejected |
+| 2026-12-06 | — | Rebuild drill, no key material: fresh Debian 12 base (kernel 6.1.0-57, `17.0.21.1+2-1~deb12u1`), apksigner from build-tools 37.0.0 matching CI, current public APK | Image built and sealed (SHA-256 `ad90ead649c90552ca5f25ac727df46b289f97b790a89869049a2ee7676850b8`); sealed-image boot with `-nic none` verified. Real-key drill remains to be run from the operator's terminal |
+
+The real-key drill (decrypt the GCS backup, sign, verify the fingerprint,
+poweroff) runs only from the operator's own terminal — never from a recorded
+agent session — because it enters real key material. Record its result here
+after each run.
+
 ## Cross-version baseline
 
 `upgrade-baseline.json` pins the independently downloaded and signature-verified

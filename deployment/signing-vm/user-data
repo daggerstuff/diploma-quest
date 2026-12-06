@@ -1,0 +1,57 @@
+#cloud-config
+hostname: offline-signing
+manage_etc_hosts: true
+ssh_pwauth: false
+disable_root: true
+users:
+  - name: recovery
+    shell: /bin/bash
+    lock_passwd: true
+    sudo: ALL=(ALL) NOPASSWD:ALL
+packages:
+  - openjdk-17-jre-headless
+  - gnupg
+  - cryptsetup-bin
+  - unzip
+write_files:
+  - path: /etc/systemd/system/serial-getty@ttyS0.service.d/autologin.conf
+    content: |
+      [Service]
+      ExecStart=
+      ExecStart=-/sbin/agetty --autologin recovery --noclear %I $TERM
+  - path: /etc/profile.d/offline-signing.sh
+    content: |
+      umask 077
+      export HISTFILE=/dev/null HISTSIZE=0 HISTFILESIZE=0
+      export GNUPGHOME=/work/gnupg
+      set +o history
+      cd /work
+      printf '\nOffline signing workspace. Run recovery-check /work/recovered-release.jks\n'
+  - path: /etc/systemd/system/systemd-networkd-wait-online.service.d/override.conf
+    content: |
+      [Service]
+      ExecStart=
+      ExecStart=/bin/true
+  - path: /usr/local/bin/apksigner
+    permissions: '0755'
+    content: |
+      #!/bin/sh
+      exec java -Djava.io.tmpdir=/work -jar /opt/recovery/apksigner.jar "$@"
+runcmd:
+  - [sh, -c, 'DEBIAN_FRONTEND=noninteractive apt-get update && DEBIAN_FRONTEND=noninteractive apt-get -y -o Dpkg::Options::=--force-confnew dist-upgrade && apt-get clean']
+  - [mkdir, -p, /mnt/tools, /opt/recovery, /work]
+  - [mount, -o, ro, /dev/disk/by-label/RECOVERY_TOOLS, /mnt/tools]
+  - [cp, /mnt/tools/apksigner.jar, /mnt/tools/current.apk, /mnt/tools/certificate.sha256, /opt/recovery/]
+  - [cp, /mnt/tools/recovery-check, /usr/local/bin/recovery-check]
+  - [chmod, '0755', /usr/local/bin/recovery-check]
+  - [umount, /mnt/tools]
+  - [sh, -c, 'rm -rf /var/lib/apt/lists/* /var/lib/apt/lists/partial/* /var/cache/apt/*.bin /var/cache/apt/archives/*.deb']
+  - [sh, -c, 'printf "tmpfs /work tmpfs rw,nosuid,nodev,noexec,mode=0700,uid=1000,gid=1000,size=256m 0 0\n" >> /etc/fstab']
+  - [systemctl, disable, --now, ssh.service]
+  - [systemctl, daemon-reload]
+  - [touch, /opt/recovery/BUILD_COMPLETE]
+  - [touch, /etc/cloud/cloud-init.disabled]
+power_state:
+  mode: poweroff
+  timeout: 900
+  condition: true

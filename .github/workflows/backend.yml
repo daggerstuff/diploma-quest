@@ -31,7 +31,7 @@ jobs:
           base="${{ github.event.pull_request.base.sha }}"
           head="${{ github.event.pull_request.head.sha }}"
           git diff --name-only --no-renames -z "$(git merge-base "$base" "$head")" "$head" > "$RUNNER_TEMP/changed-paths.bin"
-          if grep -zEq '^(server/|diploma-quest-v3/|deployment/tests/|deployment/verify_apk_signature\.py|deployment/gcp/|scripts/tests/|ios/qa/|scripts/report_connected_failures[.]py|\.github/workflows/(backend|android-publish)\.yml)' "$RUNNER_TEMP/changed-paths.bin"; then
+          if grep -zEq '^(server/|diploma-quest-v3/|deployment/(tests/|signing-vm/|verify_apk_signature\.py|android-signing-identity\.json)|deployment/gcp/|scripts/tests/|ios/qa/|scripts/report_connected_failures[.]py|\.github/workflows/(backend|android-publish)\.yml)' "$RUNNER_TEMP/changed-paths.bin"; then
             echo "run=true" >> "$GITHUB_OUTPUT"
           else
             echo "run=false" >> "$GITHUB_OUTPUT"
@@ -56,3 +56,8 @@ jobs:
         env:
           PYTHONDONTWRITEBYTECODE: "1"
         run: uv run --no-project --with pytest==9.2.0 --with pyyaml==6.0.3 --with cryptography==49.0.0 pytest -p no:cacheprovider deployment/tests scripts/tests ios/qa/tests -q
+      - name: Offline signing VM recipe drift check
+        if: steps.scope.outputs.run == 'true'
+        env:
+          PYTHONDONTWRITEBYTECODE: "1"
+        run: python3 deployment/signing-vm/check-drift.py
