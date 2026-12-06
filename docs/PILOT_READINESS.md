@@ -246,7 +246,9 @@ the build if they are not.
   at 03:15 UTC. The daphne `authorized_keys` entry is pinned with `from=` to the
   production IP, so if that IP ever changes the backup fails closed until the
   pin is updated; the R2 credential is `/opt/dq/backup-r2.env` (root-only, never
-  written by a deploy). A failure at either target blocks deploys by design.
+  written by a deploy). A deploy installs this script with the helper bundle, so
+  the host copy is the released one. A failure at either target blocks deploys
+  by design.
 - Last verified run: `2026-12-06T05:32:57Z`, 14,458 bytes, SHA-256
   `3eab20eade28401e7b8252fb691866e5a7ef314310a95b0e7b14ee6ff199a08c`
   (`/opt/dq/state/backup_state.json` carries the current one and both targets).

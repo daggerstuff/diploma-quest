@@ -53,7 +53,9 @@ def _host_run(calls, *, head, tip, head_body, master_body, reachable=True,
         if trusted and "merge-base" in command:
             return (0 if reachable else 1), "", ""
         if trusted and "show" in command:
-            ref = command[-1].split(":", 1)[0]
+            ref, path = command[-1].split(":", 1)
+            if path == "deployment/gcp/dq-backup.sh":
+                return 0, "#!/bin/bash\necho backup\n", ""
             body = head_body if ref == head else master_body if ref == tip else None
             return (0, body, "") if body is not None else (1, "", "bad object")
         if is_git and "rev-parse" in command:
@@ -105,6 +107,8 @@ def _recover(monkeypatch, recovery, host_run, tmp_path, mount_leaf="server"):
     monkeypatch.setitem(recovery.__globals__, "STATE_DIR", str(state))
     monkeypatch.setitem(recovery.__globals__, "TRUSTED_GIT_DIR", str(trusted))
     monkeypatch.setitem(recovery.__globals__, "SERVE_DIR", str(tmp_path / "serve"))
+    monkeypatch.setitem(recovery.__globals__, "BACKUP_SCRIPT",
+                        str(tmp_path / "bin" / "dq-backup.sh"))
 
 
 @pytest.mark.parametrize("health_exit", [0, 1])
@@ -489,6 +493,8 @@ def _trusted_fixture(tmp_path, monkeypatch):
     helper.parent.mkdir(parents=True)
     helper_body = f"HELPER_VERSION = {version}\n# canonical master helper\n"
     helper.write_text(helper_body)
+    (upstream / "deployment" / "gcp" / "dq-backup.sh").write_text(
+        "#!/bin/bash\necho backup\n")
     compose = upstream / "deployment" / "compose.yaml"
     compose.write_text("services: {}\n")
     _run_git("add", "deployment", cwd=upstream)
@@ -545,6 +551,7 @@ def _trusted_fixture(tmp_path, monkeypatch):
                         ("TRUSTED_GIT_DIR", str(trusted_git_dir)),
                         ("STATE_DIR", str(tmp_path / "state")),
                         ("SERVE_DIR", str(tmp_path / "serve")),
+                        ("BACKUP_SCRIPT", str(tmp_path / "installed" / "dq-backup.sh")),
                         ("__file__", str(target))):
         monkeypatch.setitem(globals_, name, value)
     return module, tip, checkout, target, forged_tip, only_from_forged, marker

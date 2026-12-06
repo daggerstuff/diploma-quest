@@ -99,7 +99,7 @@ ARCHIVE_OK = re.compile(r"^/opt/dq/backups/dq-data-[0-9]{8}T[0-9]{6}Z\.tar\.gz$"
 # back to the shorter route list without saying so.
 # Version 5 stops gating the lock hostname from a deploy: it is served by a Cloudflare
 # worker, so a v4 helper pins a host this VM does not answer and fails every deploy.
-HELPER_VERSION = 5
+HELPER_VERSION = 6
 # The canonical repository is the trust anchor for helper installs: compiled in
 # here, or named by the root-owned /etc/dq-ops/trusted.json when that file exists.
 # remote.origin.url lives in the runner-writable .git/config and is never read.
@@ -745,6 +745,11 @@ def install_operator_helper(sha, tip, fatal=True):
     and replace the target atomically so an interruption cannot leave a half helper.
     The running process keeps its loaded code; the next invocation runs the new copy.
 
+    The backup script ships in the same bundle. Until this change only dq-ops.py was
+    installed, so a release that changed dq-backup.sh left the host running the
+    previous copy: the R2 target merged as #155 never reached the timer or the
+    pre-deploy gate until someone ran install-ops.sh by hand.
+
     A deploy of a release older than the installed capability must not lower the copy
     and must not leave it missing or stale: when the deployed commit's helper predates
     HELPER_VERSION, the newest trusted-master helper is installed instead. A helper
@@ -759,9 +764,10 @@ def install_operator_helper(sha, tip, fatal=True):
     refusal = master_commit_refusal(sha, tip)
     if refusal:
         _refuse(fatal, 3, refusal, sha=sha)
-    target = os.path.realpath(__file__)
-    content = None
+    source = None
+    helper_body = None
     readable = False
+    err = ""
     for ref in (sha, tip):
         rc, candidate, err = trusted_git(["show", ref + ":deployment/gcp/dq-ops.py"],
                                          timeout=60)
@@ -769,35 +775,61 @@ def install_operator_helper(sha, tip, fatal=True):
             continue
         readable = True
         if helper_version(candidate) >= HELPER_VERSION:
-            content = candidate
+            source = ref
+            helper_body = candidate
             break
-    if content is None:
+    if source is None:
         if not readable:
             _refuse(fatal, 10, "helper missing from the deployed commit",
                     stderr=(err or "")[-300:])
         return False
+    # helper_body is set only from a non-empty candidate that passed the version gate.
+    wanted = [("dq-ops.py", helper_body or "", "python", 0o644)]
+    body = None
+    for ref in (source, tip):
+        rc, candidate, err = trusted_git(["show", ref + ":deployment/gcp/dq-backup.sh"],
+                                         timeout=60)
+        if rc == 0 and candidate.strip():
+            body = candidate
+            break
+    if body is None:
+        _refuse(fatal, 10, "dq-backup.sh missing from the helper commit",
+                stderr=(err or "")[-300:])
+    wanted.append(("dq-backup.sh", body or "", "bash", 0o755))
+    staged = []
     try:
-        with open(target) as current:
-            if current.read() == content:
-                return False
-    except OSError:
-        pass
-    handle, temp = tempfile.mkstemp(dir=os.path.dirname(target), prefix=".dq-ops-", suffix=".tmp")
-    try:
-        with os.fdopen(handle, "w") as staged:
-            staged.write(content)
-        os.chmod(temp, 0o644)
-        rc, _, err = run([sys.executable, "-c",
-                          "import sys;compile(open(sys.argv[1]).read(),sys.argv[1],'exec')",
-                          temp], timeout=60)
-        if rc != 0:
-            _refuse(fatal, 10, "staged helper does not compile", stderr=(err or "")[-300:])
-        os.replace(temp, target)
+        for name, body, validator, mode in wanted:
+            target = os.path.realpath(__file__) if name == "dq-ops.py" else BACKUP_SCRIPT
+            try:
+                with open(target) as current:
+                    if current.read() == body:
+                        continue
+            except OSError:
+                pass
+            handle, temp = tempfile.mkstemp(dir=os.path.dirname(target),
+                                            prefix=".dq-ops-", suffix=".tmp")
+            staged.append((temp, target))
+            with os.fdopen(handle, "w") as out:
+                out.write(body)
+            os.chmod(temp, mode)
+            if validator == "python":
+                check = [sys.executable, "-c",
+                         "import sys;compile(open(sys.argv[1]).read(),sys.argv[1],'exec')",
+                         temp]
+            else:
+                check = ["bash", "-n", temp]
+            rc, _, err = run(check, timeout=60)
+            if rc != 0:
+                _refuse(fatal, 10, "staged " + name + " does not validate",
+                        stderr=(err or "")[-300:])
     except BaseException:
-        if os.path.exists(temp):
-            os.unlink(temp)
+        for temp, _ in staged:
+            if os.path.exists(temp):
+                os.unlink(temp)
         raise
-    return True
+    for temp, target in staged:
+        os.replace(temp, target)
+    return bool(staged)
 
 
 def public_probe(hostname, path, expected_types, redirect_to, deadline, pin=True):
