@@ -3,9 +3,12 @@
 #
 # SQLite WAL is checkpointed inside the api container before the volume is
 # staged, so the copied quest.sqlite is self-contained. The archive is pushed
-# over SSH (rsync, key-only, source-IP pinned on the target) to the daphne host
-# and verified by checksum there; local and remote retention are both enforced.
-# GCS was the previous target and is unusable while its project's billing is off.
+# to two off-box targets - the daphne host over SSH (rsync, key-only,
+# source-IP pinned on the target) and Cloudflare R2 object storage - and each
+# copy is read back and compared to the local SHA-256 before the run counts as
+# success, so one provider outage cannot produce a backup that only looks
+# uploaded. Local and remote retention are both enforced. GCS was the previous
+# target and is unusable while its project's billing is off.
 set -u
 PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/snap/bin
 export PATH
@@ -86,6 +89,27 @@ fi
 ssh $SSH_OPTS "$OFFBOX_USER@$OFFBOX_HOST" "ls -1t $OFFBOX_DIR/dq-data-*.tar.gz 2>/dev/null | tail -n +$((RETAIN_REMOTE+1)) | xargs -r rm -f" 2>>/var/log/dq-backup.log \
   || log "remote retention sweep failed (non-fatal)"
 
+# R2 is a second provider and a second failure domain. Its credentials live in a
+# root-only file the deploy never writes, so a repository checkout cannot carry them.
+R2_ENV=/opt/dq/backup-r2.env
+[ -r "$R2_ENV" ] || fail "R2 credentials missing ($R2_ENV)" "\"R2 credentials missing\""
+set -a
+. "$R2_ENV"
+set +a
+R2_BUCKET=${DQ_R2_BUCKET:-diploma-quest-backups}
+R2_OBJECT="R2:$R2_BUCKET/$(basename "$FINAL")"
+command -v rclone >/dev/null || fail "rclone missing (R2 target)" "\"rclone missing\""
+rclone --config /dev/null copyto -q "$FINAL" "$R2_OBJECT" 2>>/var/log/dq-backup.log \
+  || fail "R2 push failed" "\"R2 push failed\""
+R2_SHA=$(rclone --config /dev/null cat "$R2_OBJECT" 2>>/var/log/dq-backup.log | sha256sum | awk '{print $1}')
+[ "$R2_SHA" = "$SHA" ] || fail "R2 checksum mismatch" "\"R2 checksum mismatch\""
+rclone --config /dev/null lsf --files-only "R2:$R2_BUCKET" 2>>/var/log/dq-backup.log \
+  | grep -E '^dq-data-.*\.tar\.gz$' | sort | head -n -"$RETAIN_REMOTE" \
+  | while read -r stale; do
+      rclone --config /dev/null deletefile -q "R2:$R2_BUCKET/$stale" 2>>/var/log/dq-backup.log \
+        || log "R2 retention delete failed: $stale"
+    done
+
 ls -1t "$BACKUP_DIR"/dq-data-*.tar.gz 2>/dev/null | tail -n +$((RETAIN_LOCAL+1)) | xargs -r rm -f
 
 python3 - "$STAMP" "$SIZE" "$SHA" <<'PY'
@@ -103,6 +127,7 @@ s.update({
     "last_attempt": stamp,
     "last_error": None,
     "offbox_target": "sftp://vivi@40.160.4.49:/home/vivi/dq-backups",
+    "offbox_r2_target": "r2://diploma-quest-backups",
     "retain_local": 7, "retain_remote": 14,
     "history": ([{"at": stamp, "size": size, "sha256": sha[:12]}] + s.get("history", []))[:20],
 })
