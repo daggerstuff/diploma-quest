@@ -47,6 +47,7 @@ function entry(zip,name){
 test('the export is a zip with the learner manifest and their evidence bytes',async t=>{
   const {tmp,base,req,cookies}=await harness(t);
   const db=new DatabaseSync(path.join(tmp,'quest.sqlite'));
+  db.exec('PRAGMA busy_timeout=5000');
   const player=db.prepare('SELECT id FROM players').get();
   const now=new Date().toISOString();
   db.prepare('INSERT INTO ledger VALUES(?,?,?,?,?,?,?)').run('led1',player.id,'earn',5,0,'detail',now);
@@ -88,6 +89,7 @@ test('the export is a zip with the learner manifest and their evidence bytes',as
 test('deleting the account needs the password and the typed word, then removes everything',async t=>{
   const {tmp,req}=await harness(t);
   const db=new DatabaseSync(path.join(tmp,'quest.sqlite'));
+  db.exec('PRAGMA busy_timeout=5000');
   const player=db.prepare('SELECT id FROM players').get();
   const playerUser=db.prepare("SELECT id FROM users WHERE username='tailer'").get();
   const now=new Date().toISOString();
@@ -110,6 +112,7 @@ test('deleting the account needs the password and the typed word, then removes e
   assert.equal((await req('GET','state',undefined,'player')).status,401);
 
   const after=new DatabaseSync(path.join(tmp,'quest.sqlite'));
+  after.exec('PRAGMA busy_timeout=5000');
   for(const table of ['players','ledger','evidence','policy_acceptance']){
     assert.equal(after.prepare(`SELECT COUNT(*) c FROM ${table}`).get().c,0,table+' is empty');
   }
