@@ -9,6 +9,7 @@ import {publishedRelease} from './app-release.mjs';
 import {publishedIosRelease,altStoreSource,publicOrigin} from './ios-release.mjs';
 import {NOTIFICATION_KINDS,notificationCopy,notificationView,quietDeliverAfter} from './notifications.mjs';
 import {countdownPayload} from './countdown.mjs';
+import {zipStore} from './zip.mjs';
 import {renderCountdownWallpaper} from './countdown-art.mjs';
 import {defaultDataDir} from './data-dir.mjs';
 import {BRIDGE_SCHEMA,syncRecords,bridgeState,normalizeObservations,planSync} from './usci-bridge.mjs';
@@ -838,6 +839,35 @@ function policyState(playerId){
 }
 function recordPolicy(playerId){
   run('INSERT INTO policy_acceptance(player_id,version,accepted) VALUES(?,?,?) ON CONFLICT(player_id) DO UPDATE SET version=excluded.version,accepted=excluded.accepted',playerId,POLICY_VERSION,now());
+}
+// The documented order in docs/PILOT_READINESS.md, kept in step with tests/deletion.test.mjs:
+// children before parents so every foreign key is satisfied, then the account row last.
+// [statement, which id it binds]. The study tables key some columns on the account id, which
+// is why the pair is explicit rather than derived from the column name.
+const PURGE_SQL=[
+  ['DELETE FROM birthday_wishes WHERE claim_id IN (SELECT id FROM claims WHERE player_id=?)','pid'],
+  ['DELETE FROM birthday_gift_claims WHERE player_id=?','pid'],['DELETE FROM official WHERE player_id=?','pid'],
+  ['DELETE FROM school_snapshot_bytes WHERE player_id=?','pid'],['DELETE FROM school_snapshots WHERE player_id=?','pid'],
+  ['DELETE FROM evidence_bytes WHERE player_id=?','pid'],['DELETE FROM evidence_audits WHERE player_id=?','pid'],
+  ['DELETE FROM evidence WHERE player_id=?','pid'],['DELETE FROM claims WHERE player_id=?','pid'],
+  ['DELETE FROM milestone_claims WHERE player_id=?','pid'],['DELETE FROM mystery_claims WHERE player_id=?','pid'],
+  ['DELETE FROM course_xp WHERE player_id=?','pid'],['DELETE FROM activity WHERE player_id=?','pid'],
+  ['DELETE FROM ledger WHERE player_id=?','pid'],['DELETE FROM weekly_funds WHERE player_id=?','pid'],
+  ['DELETE FROM casino WHERE player_id=?','pid'],['DELETE FROM high_roller WHERE player_id=?','pid'],
+  ['DELETE FROM study_streaks WHERE player_id=?','pid'],['DELETE FROM study_notes WHERE player_id=?','pid'],
+  ['DELETE FROM focus_sessions WHERE player_id=?','pid'],
+  ['DELETE FROM study_quizzes WHERE user_id=?','uid'],['DELETE FROM study_questions WHERE player_id=?','uid'],
+  ['DELETE FROM study_checkins WHERE player_id=?','uid'],['DELETE FROM onboarding WHERE user_id=?','uid'],
+  ['DELETE FROM birthday_events WHERE user_id=?','uid'],['DELETE FROM notifications WHERE user_id=?','uid'],
+  ['DELETE FROM notification_clears WHERE user_id=?','uid'],['DELETE FROM notification_prefs WHERE user_id=?','uid'],
+  ['DELETE FROM consents WHERE player_id=?','pid'],['DELETE FROM policy_acceptance WHERE player_id=?','pid'],
+  ['DELETE FROM ext_links WHERE player_id=?','pid'],['DELETE FROM ext_records WHERE player_id=?','pid'],
+  ['DELETE FROM coursework_drafts WHERE player_id=?','pid'],['DELETE FROM coursework_checkpoints WHERE player_id=?','pid'],
+  ['DELETE FROM usci_syncs WHERE player_id=?','pid'],['DELETE FROM sessions WHERE user_id=?','uid'],
+  ['DELETE FROM players WHERE id=?','pid'],['DELETE FROM users WHERE id=?','uid'],
+];
+function purgeLearner(uid,pid){
+  tx(()=>{for(const [sql,which] of PURGE_SQL)run(sql,which==='uid'?uid:pid)});
 }
 function consentRows(playerId){
   const rows=all('SELECT category,granted,version,updated FROM consents WHERE player_id=?',playerId);
@@ -1879,6 +1909,55 @@ if(req.method==='POST'&&pathname==='/api/consent'){
 // version is current and whether this account accepted it, so a client never invents copy.
 if(req.method==='GET'&&pathname==='/api/policy'){if(u.role!=='player')throw err(403,'Player only');return json(res,200,policyState(requirePlayer(u).id))}
 if(req.method==='POST'&&pathname==='/api/policy/accept'){if(u.role!=='player')throw err(403,'Player only');const p=requirePlayer(u);recordPolicy(p.id);return json(res,200,policyState(p.id))}
+// Self-service export: one zip with a JSON manifest and the evidence files themselves, so a
+// learner can leave with everything without asking the operator. Own data only.
+if(req.method==='GET'&&pathname==='/api/export'){
+  if(u.role!=='player')throw err(403,'Player only');
+  const p=requirePlayer(u);
+  const evidenceRows=all('SELECT * FROM evidence WHERE player_id=? ORDER BY created',p.id);
+  const document={
+    format:'diploma-quest-export',version:1,exportedAt:now(),
+    user:{username:u.username,role:u.role,created:u.created},
+    player:{name:p.name,avatar:p.avatar},
+    account:account(p.id),policy:policyState(p.id),consent:consentRows(p.id),
+    activity:all('SELECT * FROM activity WHERE player_id=? ORDER BY created',p.id),
+    ledger:all('SELECT * FROM ledger WHERE player_id=? ORDER BY created',p.id),
+    claims:all('SELECT * FROM claims WHERE player_id=? ORDER BY created',p.id),
+    weeklyFunds:all('SELECT * FROM weekly_funds WHERE player_id=?',p.id),
+    courseXp:all('SELECT * FROM course_xp WHERE player_id=?',p.id),
+    studyNotes:all('SELECT * FROM study_notes WHERE player_id=?',p.id),
+    focusSessions:all('SELECT * FROM focus_sessions WHERE player_id=?',p.id),
+    courseworkDrafts:all('SELECT * FROM coursework_drafts WHERE player_id=?',p.id),
+    courseworkCheckpoints:all('SELECT * FROM coursework_checkpoints WHERE player_id=?',p.id),
+    schoolSnapshots:all('SELECT * FROM school_snapshots WHERE player_id=?',p.id),
+    evidence:evidenceRows.map(({filename,sha256,...rest})=>({...rest,filename:filename?path.basename(filename):null,sha256}))
+  };
+  const entries=[{name:'export.json',data:Buffer.from(JSON.stringify(document,null,1))}];
+  for(const row of evidenceRows){
+    if(!row.filename)continue;
+    try{
+      const bytes=fs.readFileSync(path.join(DIR,'evidence',path.basename(row.filename)));
+      entries.push({name:'evidence/'+row.id+path.extname(row.filename),data:bytes});
+    }catch{}
+  }
+  const zip=zipStore(entries);
+  res.writeHead(200,{'Content-Type':'application/zip','Content-Length':zip.length,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'",'Content-Disposition':'attachment; filename="diploma-quest-export.zip"'});
+  return res.end(zip);
+}
+// Self-service deletion. The password re-entry and the typed word are the confirmation:
+// there is no undo, and the backup purge is the operator step documented in the runbook.
+if(req.method==='DELETE'&&pathname==='/api/account'){
+  if(u.role!=='player')throw err(403,'Player only');
+  const p=requirePlayer(u),b=await body(req,2048);
+  if(b.confirm!=='DELETE')throw err(400,'Type DELETE to confirm');
+  if(typeof b.password!=='string'||!passcheck(b.password,u.hash))throw err(403,'Password does not match');
+  const files=all('SELECT filename FROM evidence WHERE player_id=? AND filename IS NOT NULL',p.id);
+  purgeLearner(u.id,p.id);
+  for(const row of files)try{fs.unlinkSync(path.join(DIR,'evidence',path.basename(row.filename)))}catch{}
+  revokeNotificationStreams(hash(/\bdq_session=([^;]+)/.exec(req.headers.cookie||'')?.[1]||''));
+  setCookie(res,'',true);
+  return json(res,200,{ok:true,deleted:true});
+}
 if(req.method==='GET'&&pathname==='/api/drafts'){
   if(u.role!=='player')throw err(403,'Player only');
   const p=requirePlayer(u);

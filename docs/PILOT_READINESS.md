@@ -37,7 +37,7 @@ was approved by this review.
 | Off-host backup | PASS | nightly 03:15 UTC to two providers - SFTP to the daphne host (rsync, key-only, source-IP pinned on the target, checksum verified there) and Cloudflare R2 (`diploma-quest-backups`, read back and compared to the local SHA-256) - 7 local / 14 per off-box target; last verified run 2026-12-06T05:32:57Z. GCS was the target until its project's billing was disabled - see blocker 11 |
 | Restore drill | PASS | isolated container and fresh-VM restores 2026-11-18; the drill log in `deployment/SIGNING_AND_RECOVERY.md` records each run |
 | Signing-key recovery | PASS | encrypted export + passphrase in Secret Manager; recovery drill 2026-11-18 |
-| Account export / deletion | GAP | runbook only, master-run; no self-service |
+| Account export / deletion | PASS | `GET /api/export` (zip: manifest + evidence bytes) and `DELETE /api/account` (password + typed word) in Profile & Settings; `tests/account-data.test.mjs` |
 | Privacy notice / consent | PASS | `/privacy` and `/terms` (version 1, `docs/PRIVACY.md`); registration refused without acceptance, stored in `policy_acceptance` with its version; `tests/policy.test.mjs` |
 | Alerting and error tracking | GAP | logs and health checks only |
 | Multi-learner support | GAP | schema and registration are single-player by design |
@@ -398,7 +398,14 @@ Production deploy requires the `production` environment approval.
 
 ## Remaining blockers
 
-1. **No self-service export or deletion.** The runbook is manual and unaudited.
+1. **Self-service export and deletion (resolved 2026-12-06).** Profile & Settings now has
+   **Export my data** — one zip holding `export.json` (account, progress, ledger, notes,
+   drafts, consent, evidence metadata) plus the evidence files themselves — and **Delete my
+   account**, which requires the password and the typed word, purges every learner row in
+   the documented order, removes the evidence files, revokes the session and leaves the
+   Game Master account untouched. Both are player-only; the operator runbook stays for
+   restores. `tests/account-data.test.mjs` proves the archive contents, the three refusal
+   cases, the purge and the file removal.
 2. **Privacy notice, terms and consent capture (resolved 2026-12-06).** `/privacy` and
    `/terms` are served pages at version 1 (`docs/PRIVACY.md` and `docs/TERMS.md` record
    the policy and the revision process). `POST /api/register` refuses an account without

@@ -54,6 +54,7 @@ test('an existing account is asked again and can accept from the policy route',a
 
   // Stand in for a revision: the row the account accepted is gone, so the notice is unaccepted.
   const db=new DatabaseSync(path.join(tmp,'quest.sqlite'));
+  db.exec('PRAGMA busy_timeout=5000');
   db.exec('DELETE FROM policy_acceptance');
   db.close();
   const before=await req('GET','policy',undefined,'player');

@@ -74,6 +74,7 @@ COMMIT;`;
 test('the documented deletion sequence removes every learner row',async t=>{
   const {tmp}=await harness(t);
   const db=new DatabaseSync(path.join(tmp,'quest.sqlite'));
+  db.exec('PRAGMA busy_timeout=5000');
   db.exec('PRAGMA foreign_keys=ON');
   const {uid,pid}=await waitFor(()=>{
     const u=db.prepare("SELECT id FROM users WHERE username='tailer'").get();
