@@ -307,10 +307,31 @@ function profileScreen(){
    <section class="panel dq-lockscreen-panel"><h2>Lock Screen Wallpaper</h2><p>Take your streak to your phone: the wallpaper keeps today's countdown and Ellie's encouragement in sight.</p>
    <a href="${esc(lockWallpaperUrl())}" target="_blank" rel="noopener" class="dq-lockscreen-link" title="Generate your personalized 1080×1920 mobile countdown lock screen">✦ Lock Screen Wallpaper ↗</a></section>
    ${consentPanel()}
+   ${dataPanel()}
    ${noteSettingsPanel()}
    <section class="panel"><h2>Privacy & Learning</h2><p>Academic records are manually reviewed in this companion app. USCI remains the authority for official course credits.</p><button class="btn" data-nav="import">Review evidence</button></section>
   ${sessionPanel()}
  </div>`;
+}
+// Self-service export and deletion: the two rights the notice promises, next to the consent
+// toggles that control what is collected in the first place.
+function dataPanel(){
+ if(model.user.role!=='player')return '';
+ const policy=model.policy||{};
+ return `<section class="panel dq-data">
+   <h2>Privacy & data</h2>
+   <p class="muted small">Read the <a href="/privacy" target="_blank" rel="noopener">privacy notice</a> and the <a href="/terms" target="_blank" rel="noopener">terms of use</a>. Current version ${esc(String(policy.version||1))}.</p>
+   ${policy.accepted?'<p class="muted small">You accepted this version.</p>':'<p class="muted small">This account has not accepted the current version yet.</p><button class="btn gold" type="button" data-accept-policy>Accept the notice and terms</button>'}
+   <p class="muted small">Export takes everything: your records and the evidence you uploaded, as one zip.</p>
+   <button class="btn" type="button" data-export-data>Export my data</button>
+   <form data-form="delete-account" class="dq-danger-zone">
+     <h3>Delete my account</h3>
+     <p class="muted small">This removes your account, progress, drafts and evidence, and cannot be undone. Backups age out within about two weeks.</p>
+     <label class="field">Your password<input name="password" type="password" required autocomplete="current-password"></label>
+     <label class="field">Type DELETE to confirm<input name="confirm" required pattern="DELETE" placeholder="DELETE" autocomplete="off"></label>
+     <button class="btn" type="submit">Delete my account</button>
+   </form>
+ </section>`;
 }
 // Consent is per data category and recorded on the server with the copy the player agreed to.
 // Withdrawing one stops new writes; it never hides or keeps what is already stored.
@@ -1081,6 +1102,8 @@ if(b.dataset.ellieTip!==undefined){
     guide.dataset.ellieState='thinking';b.textContent='Encourage me ✦';b.setAttribute('aria-label','Encourage me');b.removeAttribute('data-ellie-tip');b.setAttribute('data-ellie-encourage','');
   }return;
 }
+if(b.dataset.acceptPolicy!==undefined){return action('policy/accept',{})}
+if(b.dataset.exportData!==undefined){try{const r=await fetch('/api/export',{credentials:'same-origin'});if(!r.ok)throw Error('Export failed ('+r.status+')');const blob=await r.blob();const link=document.createElement('a');const href=URL.createObjectURL(blob);link.href=href;link.download='diploma-quest-export.zip';document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(href),10000);notify('Your export is downloading.')}catch(ex){notify(ex.message)}return}
 if(b.dataset.introReplay!==undefined){introReplay=true;introPage=0;render();return}if(b.dataset.introBack!==undefined){introPage=Math.max(0,introPage-1);render();return}if(b.dataset.introNext!==undefined){if(introPage<introSlides.length-1){introPage++;render()}else await finishIntro(true);return}if(b.dataset.introSkip!==undefined){await finishIntro(false);return}
 if(b.dataset.pickAvatar!==undefined){pickedAvatar=b.dataset.pickAvatar;render();return}
 if(b.dataset.avatarConfirm!==undefined){try{await api('profile',{name:model.player?.name||'Player',avatar:pickedAvatar});pickAvatar=false;model=await api('bootstrap');introPage=0;render()}catch(ex){notify(ex.message)}return}
@@ -1114,7 +1137,8 @@ overlay.addEventListener('click',async e=>{
 // A lesson's "Opens USCI" link records which lesson was opened before the new tab
 // leaves; the link is a normal anchor, so the browser still opens it.
 app.addEventListener('click',e=>{const link=e.target.closest('a[data-usci-module]');if(!link)return;const course=workspace.data?.courses?.[0];if(course&&model.user?.role==='player')saveCheckpoint(`${course.id}#${Number(link.dataset.usciModule)}`)});
-app.addEventListener('submit',async e=>{const f=e.target.closest('form[data-form]');if(!f)return;e.preventDefault();const type=f.dataset.form,v=Object.fromEntries(new FormData(f).entries());if(type==='register')v.acceptPolicy=v.acceptPolicy==='on';if(['setup','login','register'].includes(type)){const button=f.querySelector('[type=submit]'),feedback=f.querySelector('.form-feedback');if(feedback)feedback.hidden=true;button.disabled=true;try{await api(type,v);await refresh();introPage=0;introReplay=false;screen='dashboard';resetPickerFromProfile();render();window.scrollTo(0,0)}catch(ex){if(feedback){feedback.textContent=ex.message;feedback.hidden=false}else notify(ex.message);button.disabled=false}return}if(type==='birthday/wish')return action('birthday/wish',v,()=>notify('Your birthday wish is saved. Your Game Master can see your choice.'));if(type==='profile')return action('profile',v);if(type==='schedule')return previewSchedule(f);if(type==='csv'){try{const prev=await api('import/preview',{csv:v.csv});if(!prev.matched.length){notify('No matched course records');return}const result=document.querySelector('#csv-result');result.innerHTML=`<div class="notice">${prev.matched.length} matched courses; ${prev.unknown.length} unmatched. These are unverified claims.</div><button class="btn" id="stage-csv">Stage matched records</button>`;result.querySelector('button').onclick=()=>action('import/stage',{csv:v.csv})}catch(ex){notify(ex.message)}return}if(type==='evidence'){try{const file=f.querySelector('input[type=file]').files[0];if(!file){notify('Please attach an original record');return}if(file.size>5*1024*1024){notify('File too large (5MB maximum)');return}const data=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(',')[1]);reader.onerror=()=>reject(Error('File read failed'));reader.readAsDataURL(file)});await action('evidence',{course_id:v.course_id,status:v.status,grade:v.grade,source:'portal_screenshot',file:data})}catch(ex){notify(ex.message)}}});
+app.addEventListener('submit',async e=>{const f=e.target.closest('form[data-form]');if(!f)return;e.preventDefault();const type=f.dataset.form,v=Object.fromEntries(new FormData(f).entries());if(type==='register')v.acceptPolicy=v.acceptPolicy==='on';if(['setup','login','register'].includes(type)){const button=f.querySelector('[type=submit]'),feedback=f.querySelector('.form-feedback');if(feedback)feedback.hidden=true;button.disabled=true;try{await api(type,v);await refresh();introPage=0;introReplay=false;screen='dashboard';resetPickerFromProfile();render();window.scrollTo(0,0)}catch(ex){if(feedback){feedback.textContent=ex.message;feedback.hidden=false}else notify(ex.message);button.disabled=false}return}if(type==='delete-account'){if(!confirm('Delete your account, progress, drafts and evidence? This cannot be undone.'))return;try{await api('account',{password:v.password,confirm:v.confirm},'DELETE');notify('Your account was deleted. Signing out.');setTimeout(()=>location.reload(),1500)}catch(ex){notify(ex.message)}return}
+if(type==='birthday/wish')return action('birthday/wish',v,()=>notify('Your birthday wish is saved. Your Game Master can see your choice.'));if(type==='profile')return action('profile',v);if(type==='schedule')return previewSchedule(f);if(type==='csv'){try{const prev=await api('import/preview',{csv:v.csv});if(!prev.matched.length){notify('No matched course records');return}const result=document.querySelector('#csv-result');result.innerHTML=`<div class="notice">${prev.matched.length} matched courses; ${prev.unknown.length} unmatched. These are unverified claims.</div><button class="btn" id="stage-csv">Stage matched records</button>`;result.querySelector('button').onclick=()=>action('import/stage',{csv:v.csv})}catch(ex){notify(ex.message)}return}if(type==='evidence'){try{const file=f.querySelector('input[type=file]').files[0];if(!file){notify('Please attach an original record');return}if(file.size>5*1024*1024){notify('File too large (5MB maximum)');return}const data=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(',')[1]);reader.onerror=()=>reject(Error('File read failed'));reader.readAsDataURL(file)});await action('evidence',{course_id:v.course_id,status:v.status,grade:v.grade,source:'portal_screenshot',file:data})}catch(ex){notify(ex.message)}}});
 refresh().catch(e=>{app.textContent='Could not contact local server: '+e.message});
 
 

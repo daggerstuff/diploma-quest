@@ -1949,3 +1949,8 @@ a,.btn,.nav,.tag,.pill,.dq-text-action,.dq-command-primary,.dq-hud-bell,.dq-hud-
 .field.checkbox{display:flex;gap:10px;align-items:flex-start;font-weight:600;line-height:1.45}
 .field.checkbox input{width:20px;height:20px;margin:2px 0 0;accent-color:#f2c14e;flex:0 0 auto}
 .field.checkbox a{text-decoration:underline}
+
+/* Privacy & data: export and the delete form share one panel, so the danger zone is fenced. */
+.dq-data .dq-danger-zone{margin-top:18px;padding-top:14px;border-top:4px solid var(--line,#3a2550)}
+.dq-data .dq-danger-zone h3{margin:0 0 6px;font-size:15px}
+.dq-data a{text-decoration:underline}
