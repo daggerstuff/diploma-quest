@@ -16,6 +16,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -56,6 +57,8 @@ import org.json.JSONObject
     var invite by remember { mutableStateOf("") }
     var nickname by remember { mutableStateOf("") }
     var register by remember { mutableStateOf(false) }
+    // The server refuses a registration without this, so the box is required, never pre-ticked.
+    var acceptPolicy by remember { mutableStateOf(false) }
     Column(
         Modifier
             .fillMaxSize()
@@ -79,6 +82,19 @@ import org.json.JSONObject
         if (register && vm.initialized) {
             OutlinedTextField(nickname, { nickname = it }, label = { Text("Player nickname") }, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(invite, { invite = it }, label = { Text("Invitation code") }, modifier = Modifier.fillMaxWidth())
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                Checkbox(checked = acceptPolicy, onCheckedChange = { acceptPolicy = it })
+                Text(
+                    "I have read and agree to the privacy notice and the terms.",
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+            val uriHandler = LocalUriHandler.current
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                TextButton(onClick = { uriHandler.openUri("${vm.api.baseUrl}/privacy") }) { Text("Privacy notice") }
+                TextButton(onClick = { uriHandler.openUri("${vm.api.baseUrl}/terms") }) { Text("Terms") }
+            }
         }
         Button(onClick = {
             val path =
@@ -89,8 +105,14 @@ import org.json.JSONObject
                 } else {
                     "login"
                 }
-            vm.execute(path, payload("username" to username, "password" to password, "name" to nickname, "invite" to invite), "Signed in")
-        }, modifier = Modifier.fillMaxWidth()) {
+            val body =
+                if (register && vm.initialized) {
+                    payload("username" to username, "password" to password, "name" to nickname, "invite" to invite, "acceptPolicy" to acceptPolicy)
+                } else {
+                    payload("username" to username, "password" to password, "name" to nickname, "invite" to invite)
+                }
+            vm.execute(path, body, "Signed in")
+        }, enabled = !(register && vm.initialized) || acceptPolicy, modifier = Modifier.fillMaxWidth()) {
             Text(
                 if (!vm.initialized) {
                     "Create Game Master"

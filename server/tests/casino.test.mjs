@@ -18,7 +18,7 @@ test('Ellie Slots: spins, reels, rival camps, raids and the weekly jackpot allow
   const wallet=async()=>(await req('GET','state',undefined,'player')).body.player;
   assert.equal((await req('POST','setup',{username:'master',password:'strong-password-1234'})).status,201);
   const invitation=(await req('POST','invite',{})).body.invite;
-  assert.equal((await req('POST','register',{invite:invitation,name:'Tailer',username:'tailer',password:'player-strong-password'},'player')).status,201);
+  assert.equal((await req('POST','register',{acceptPolicy:true,invite:invitation,name:'Tailer',username:'tailer',password:'player-strong-password'},'player')).status,201);
   const playerId=(await req('GET','state',undefined,'player')).body.player.id;
 
   assert.equal((await req('POST','casino/spin',{},'player-nope')).status,401,'unauthenticated spins are refused');

@@ -44,7 +44,7 @@ test('consent is per category, gates new draft writes, and never traps stored wo
   }
   assert.equal((await req('POST','setup',{username:'master',password:'strong-password-1234'})).status,201);
   const invite=(await req('POST','invite',{})).body.invite;
-  assert.equal((await req('POST','register',{invite,name:'Tay',username:'tailer',password:'player-strong-password'},'player')).status,201);
+  assert.equal((await req('POST','register',{acceptPolicy:true,invite,name:'Tay',username:'tailer',password:'player-strong-password'},'player')).status,201);
 
   // Nothing is granted by default, and the copy is server-owned so every client shows the same words.
   const boot=(await req('GET','bootstrap',undefined,'player')).body;

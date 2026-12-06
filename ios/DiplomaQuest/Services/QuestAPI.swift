@@ -201,8 +201,8 @@ final class QuestAPI: ObservableObject {
 
     func login(username: String, password: String) async throws { try await submit("login", ["username": username, "password": password]) }
     func setup(username: String, password: String) async throws { try await submit("setup", ["username": username, "password": password]) }
-    func register(username: String, password: String, name: String, invite: String) async throws {
-        try await submit("register", ["username": username, "password": password, "name": name, "invite": invite])
+    func register(username: String, password: String, name: String, invite: String, acceptPolicy: Bool) async throws {
+        try await submit("register", ["username": username, "password": password, "name": name, "invite": invite, "acceptPolicy": acceptPolicy])
     }
     func logout() async throws {
         try await submit("logout")

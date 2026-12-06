@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Privacy notice · Diploma Quest</title>
+<link rel="stylesheet" href="/style.css">
+<style>
+.doc{max-width:760px;margin:28px auto 64px;padding:0 18px}
+.doc h1{font-size:30px;line-height:1.15;margin:6px 0 10px}
+.doc h2{font-size:17px;margin:30px 0 8px}
+.doc p,.doc li{line-height:1.65;max-width:68ch}
+.doc ul{padding-left:22px;margin:8px 0}
+.doc .meta{font-size:13px;letter-spacing:.04em;text-transform:uppercase;opacity:.75}
+.doc .lede{font-size:16px}
+.doc .card{border:4px solid var(--line,#3a2550);background:var(--panel,#241636);padding:14px 16px;margin:14px 0}
+.doc a{color:inherit}
+.doc .nav{margin-top:34px;display:flex;gap:12px;flex-wrap:wrap}
+</style>
+</head>
+<body>
+<main class="doc">
+  <p class="meta">Privacy notice · version 1 · 6 December 2026</p>
+  <h1>What Diploma Quest does with your information</h1>
+  <p class="lede">Diploma Quest is a personal study companion. It is one small server and one database, run by the person who invited you. This page says exactly what is stored, who can see it, and how to take it back.</p>
+  <p class="meta">Independent companion, not affiliated with USCI.</p>
+
+  <h2>What is stored</h2>
+  <ul>
+    <li><b>Your account</b>: the username you chose, a password hash (scrypt — the password itself is never stored), and the display name you entered.</li>
+    <li><b>Your progress</b>: study sessions, focus timers, quest and daily activity, XP, coins and the ledger that explains every coin. This is what makes the game work.</li>
+    <li><b>What you write</b>: coursework drafts, study notes, quest notes you mark read, and an optional birthday wish if you use that feature.</li>
+    <li><b>Evidence you upload</b>: the PDF or screenshot you attach for review, its SHA-256 fingerprint, and the Game Master's review outcome.</li>
+    <li><b>Your choices</b>: which optional data categories you consented to (each with the version of the wording you saw), and your notification preferences.</li>
+    <li><b>Basic request logs</b>: the server records request counts and errors to keep the service running and to rate-limit abuse. It does not keep an advertising or analytics profile.</li>
+  </ul>
+
+  <h2>Why it is stored</h2>
+  <p>To run the companion: show your progress, remember your work between devices, let the Game Master review evidence you submit, and keep the account secure. Nothing is sold, and there are no third-party analytics, trackers or advertising scripts on any screen.</p>
+
+  <h2>Who can see it</h2>
+  <ul>
+    <li><b>You</b>, on the web app, the Android app and the iOS app.</li>
+    <li><b>The Game Master</b> for this account (the person who invited you) — they can see your progress and the evidence you submit for review.</li>
+    <li><b>Nobody else.</b> There is no sharing, no data broker and no USCI connection. USCI is not linked at all unless you separately grant a specific category in Profile &amp; Settings, and even then only the categories you granted are read.</li>
+  </ul>
+
+  <h2>Study help and AI</h2>
+  <p>If you ask Ellie a study question, the text of that question is sent to a language-model provider (Cloudflare Workers AI) to produce the answer. No account details, progress or evidence files are sent with it. If that provider is unavailable the feature returns an error instead of guessing.</p>
+
+  <h2>Where it lives, and backups</h2>
+  <p>Everything is stored on the server that runs this app, in one SQLite database plus an evidence folder. Nightly backups copy that database to two off-site locations controlled by the same operator. Backups are kept for 7 local and 14 off-site runs, so deleted data also ages out of them within about two weeks.</p>
+
+  <h2>How long it is kept</h2>
+  <p>Until you delete your account. There is no automatic expiry of learner content, because the progress record is the point of the app.</p>
+
+  <h2>Your choices</h2>
+  <ul>
+    <li><b>Export</b> everything you have here, as a JSON file plus your uploaded evidence, from <b>Profile &amp; Settings → Privacy &amp; data</b>.</li>
+    <li><b>Delete</b> your account there too. Deletion removes the account, progress, drafts, notes and evidence, and queues the backup purge. It cannot be undone.</li>
+    <li><b>Withdraw a data category</b> (coursework, evidence, USCI reads) at any time in Profile &amp; Settings. Withdrawing never hides or deletes work you already stored; it only stops new writes of that kind.</li>
+  </ul>
+
+  <h2>If you are a minor</h2>
+  <p>Diploma Quest is built for a high-school learner. A parent or guardian should agree to this notice on the learner's behalf, and the account is invitation-only for that reason.</p>
+
+  <h2>Changes and contact</h2>
+  <p>If this notice changes, the version number above changes and the app asks you to accept the new version before your next session. Questions, export requests or complaints: <b>chad@pixelated.love</b>.</p>
+
+  <div class="nav">
+    <a class="btn" href="/terms">Terms of use →</a>
+    <a class="btn" href="/">Back to Diploma Quest</a>
+  </div>
+</main>
+</body>
+</html>

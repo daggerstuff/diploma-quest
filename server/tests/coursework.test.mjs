@@ -21,7 +21,7 @@ async function harness(t){
   }
   assert.equal((await req('POST','setup',{username:'master',password:'strong-password-1234'})).status,201);
   const invite=(await req('POST','invite',{})).body.invite;
-  assert.equal((await req('POST','register',{invite,name:'Tay',username:'tailer',password:'player-strong-password'},'player')).status,201);
+  assert.equal((await req('POST','register',{acceptPolicy:true,invite,name:'Tay',username:'tailer',password:'player-strong-password'},'player')).status,201);
   // Storing coursework text is behind the consent gate (DIP-57), so every draft test starts
   // from a player who has agreed to it.
   assert.equal((await req('POST','consent',{category:'coursework',granted:true},'player')).status,200);

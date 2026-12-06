@@ -13,6 +13,7 @@ struct SignInView: View {
     @State private var password = ""
     @State private var playerName = "Tailer"
     @State private var invite = ""
+    @State private var acceptPolicy = false
     @State private var message: String?
     @State private var mode = 0
     var body: some View {
@@ -36,16 +37,25 @@ struct SignInView: View {
                             TextField("Player display name", text: $playerName).padding(12).background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 10))
                             TextField("Game Master invitation", text: $invite).textInputAutocapitalization(.never).autocorrectionDisabled()
                                 .padding(12).background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 10))
+                            // The server refuses a registration without this, so it is a required,
+                            // never pre-ticked choice.
+                            Toggle("I have read and agree to the privacy notice and the terms.", isOn: $acceptPolicy)
+                                .font(.footnote)
+                            HStack(spacing: 16) {
+                                if let privacy = URL(string: api.serverURL + "/privacy") { Link("Privacy notice", destination: privacy).font(.footnote) }
+                                if let terms = URL(string: api.serverURL + "/terms") { Link("Terms", destination: terms).font(.footnote) }
+                            }
                         }
                         ActionButton(
                             title: mode == 0 ? "Sign in" : (api.state.initialized == true ? "Create player account" : "Create Game Master"),
                             symbol: "arrow.right.circle",
                             disabled: username.isEmpty || password.count < 12 || api.busy
+                                || (mode == 1 && api.state.initialized == true && !acceptPolicy)
                         ) {
                             Task {
                                 do {
                                     if mode == 0 { try await api.login(username: username, password: password) }
-                                    else if api.state.initialized == true { try await api.register(username: username, password: password, name: playerName, invite: invite) }
+                                    else if api.state.initialized == true { try await api.register(username: username, password: password, name: playerName, invite: invite, acceptPolicy: acceptPolicy) }
                                     else { try await api.setup(username: username, password: password) }
                                 } catch { message = error.localizedDescription }
                             }

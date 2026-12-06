@@ -30,7 +30,7 @@ test('API requests are rate limited per user and per proxied client address',asy
 
   assert.equal((await req('POST','setup',{username:'master',password:'strong-password-1234'})).status,201);
   const invitation=(await req('POST','invite',{})).body.invite;
-  assert.equal((await req('POST','register',{invite:invitation,name:'Tailer',username:'tailer',password:'player-strong-password'},'player')).status,201);
+  assert.equal((await req('POST','register',{acceptPolicy:true,invite:invitation,name:'Tailer',username:'tailer',password:'player-strong-password'},'player')).status,201);
 
   // The signed-in player has a per-user window; the master's window is separate.
   for(let i=0;i<8;i++)assert.equal((await req('GET','state',undefined,'player')).status,200,`request ${i+1} of the window is served`);

@@ -116,7 +116,7 @@ readline.createInterface({input: process.stdin}).on('line', line => {
   assert.ok(started, 'server started');
   assert.equal((await req('POST', 'setup', {username: 'goosemaster', password: 'master-password-1234'})).status, 201);
   const invite = (await req('POST', 'invite', {})).body.invite;
-  assert.equal((await req('POST', 'register', {invite, name: 'Goose', username: 'goose', password: 'player-password-1234'})).status, 201);
+  assert.equal((await req('POST', 'register',{acceptPolicy:true,invite, name: 'Goose', username: 'goose', password: 'player-password-1234'})).status, 201);
 
   // Two typed questions answered by the stub while the clock sits before midnight.
   const first = await req('POST', 'companion', {message: 'First question before midnight'});

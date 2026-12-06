@@ -79,7 +79,7 @@ async function harness(t,extraEnv={}){
   }
   assert.equal((await req('POST','setup',{username:'master',password:'strong-password-1234'})).status,201);
   const invite=(await req('POST','invite',{})).body.invite;
-  assert.equal((await req('POST','register',{invite,name:'Tay',username:'tailer',password:'player-strong-password'},'player')).status,201);
+  assert.equal((await req('POST','register',{acceptPolicy:true,invite,name:'Tay',username:'tailer',password:'player-strong-password'},'player')).status,201);
   const upload=(file,grade='90%')=>req('POST','evidence',{course_id:'HS002',status:'completed',grade,source:'portal_screenshot',file:file.toString('base64')},'player');
   const restart=()=>srv.restart();
   return {tmp,req,upload,restart};

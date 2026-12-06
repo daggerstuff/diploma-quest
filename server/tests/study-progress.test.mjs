@@ -34,7 +34,7 @@ test('study progress: focus presets, course tags, and server-owned streaks', asy
 
   assert.equal((await req('POST', 'setup', {username: 'gmster', password: 'master-password-1234'})).status, 201);
   const invite = (await req('POST', 'invite', {})).body.invite;
-  assert.equal((await req('POST', 'register', {
+  assert.equal((await req('POST', 'register',{acceptPolicy:true,
     invite, name: 'Tailer', username: 'tailer', password: 'player-password-1234'
   }, 'player')).status, 201);
   assert.equal((await req('POST', 'fund', {})).status, 201);

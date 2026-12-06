@@ -62,7 +62,7 @@ test('high-roller API owns the wallet and refuses an unfunded bet',async t=>{
   }
   assert.equal((await req('POST','setup',{username:'master',password:'strong-password-1234'})).status,201);
   const invite=(await req('POST','invite',{})).body.invite;
-  assert.equal((await req('POST','register',{invite,name:'Tailer',username:'tailer',password:'player-strong-password'},'player')).status,201);
+  assert.equal((await req('POST','register',{acceptPolicy:true,invite,name:'Tailer',username:'tailer',password:'player-strong-password'},'player')).status,201);
   assert.equal((await req('POST','high-roller/spin',{betPerLine:1,lines:20},'player')).status,409,'an empty arcade wallet cannot cover the bet');
 
   const db=new DatabaseSync(path.join(tmp,'quest.sqlite'));

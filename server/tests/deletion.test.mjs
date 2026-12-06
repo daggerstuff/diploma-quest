@@ -23,7 +23,7 @@ async function harness(t){
   }
   assert.equal((await req('POST','setup',{username:'master',password:'strong-password-1234'})).status,201);
   const invite=(await req('POST','invite',{})).body.invite;
-  assert.equal((await req('POST','register',{invite,name:'Tay',username:'tailer',password:'player-strong-password'},'player')).status,201);
+  assert.equal((await req('POST','register',{acceptPolicy:true,invite,name:'Tay',username:'tailer',password:'player-strong-password'},'player')).status,201);
   return {tmp,req};
 }
 
@@ -60,6 +60,7 @@ DELETE FROM notifications WHERE user_id=:uid;
 DELETE FROM notification_clears WHERE user_id=:uid;
 DELETE FROM notification_prefs WHERE user_id=:uid;
 DELETE FROM consents WHERE player_id=:pid;
+DELETE FROM policy_acceptance WHERE player_id=:pid;
 DELETE FROM ext_links WHERE player_id=:pid;
 DELETE FROM ext_records WHERE player_id=:pid;
 DELETE FROM coursework_drafts WHERE player_id=:pid;
@@ -131,7 +132,7 @@ test('the documented deletion sequence removes every learner row',async t=>{
 
   // Every table with a learner key must have been seeded above; a table that is
   // discovered but not seeded would pass the row sweep vacuously.
-  const SEEDED=new Set(['users','players','sessions','school_snapshots','school_snapshot_bytes','weekly_funds','activity','ledger','evidence','evidence_bytes','official','evidence_audits','claims','milestone_claims','mystery_claims','birthday_gift_claims','birthday_wishes','course_xp','onboarding','birthday_events','casino','high_roller','focus_sessions','study_questions','study_checkins','study_streaks','study_quizzes','study_notes','notifications','notification_clears','notification_prefs','consents','ext_records','ext_links','coursework_drafts','coursework_checkpoints','usci_syncs']);
+  const SEEDED=new Set(['users','players','sessions','school_snapshots','school_snapshot_bytes','weekly_funds','activity','ledger','evidence','evidence_bytes','official','evidence_audits','claims','milestone_claims','mystery_claims','birthday_gift_claims','birthday_wishes','course_xp','onboarding','birthday_events','casino','high_roller','focus_sessions','study_questions','study_checkins','study_streaks','study_quizzes','study_notes','notifications','notification_clears','notification_prefs','consents','policy_acceptance','ext_records','ext_links','coursework_drafts','coursework_checkpoints','usci_syncs']);
   const tables=db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'").all().map(r=>r.name);
   const learnerKeyed=[];
   for(const table of tables){

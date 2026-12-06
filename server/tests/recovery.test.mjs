@@ -22,7 +22,7 @@ test('registration, progress and evidence survive server restart and isolated ba
   function python(script,args){const result=spawnSync('python3',['-c',script,...args],{encoding:'utf8'});assert.equal(result.status,0,result.stderr);return result.stdout}
   await req('setup','master',{username:'master',password:'recovery-test-password'});
   const {invite}=await req('invite','master',{});
-  await req('register','player',{username:'tailer',name:'Test adventurer',password:'recovery-test-password',invite});
+  await req('register','player',{acceptPolicy:true,username:'tailer',name:'Test adventurer',password:'recovery-test-password',invite});
   await req('onboarding/complete','player',{});
   await req('fund','master',{});await req('focus','player',{});
   const {id}=await req('evidence','player',{course_id:'HS002',status:'completed',grade:'90%',source:'portal_screenshot',file:Buffer.from('89504e470d0a1a0a'+'00'.repeat(100),'hex').toString('base64')});
