@@ -156,6 +156,11 @@ sudo install -m 600 /dev/null /opt/dq/backup-r2.env
 # DQ_R2_BUCKET=diploma-quest-backups
 ```
 
+The token behind those values is scoped to `diploma-quest-backups` with Object
+Read & Write. That permission is S3-only in Cloudflare (the REST API refuses it),
+and the bucket-level probe a scoped key cannot make is why `dq-backup.sh` passes
+`--s3-no-check-bucket`; the read-back comparison is the real check.
+
 `dq-backup.sh` fails closed when rclone or that file is missing, so a host
 without them cannot report a backup that did not reach both targets.
 
