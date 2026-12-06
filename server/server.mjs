@@ -10,6 +10,7 @@ import {publishedIosRelease,altStoreSource,publicOrigin} from './ios-release.mjs
 import {NOTIFICATION_KINDS,notificationCopy,notificationView,quietDeliverAfter} from './notifications.mjs';
 import {countdownPayload} from './countdown.mjs';
 import {zipStore} from './zip.mjs';
+import {clamScan,scanFoundSomething} from './clamav.mjs';
 import {renderCountdownWallpaper} from './countdown-art.mjs';
 import {defaultDataDir} from './data-dir.mjs';
 import {BRIDGE_SCHEMA,syncRecords,bridgeState,normalizeObservations,planSync} from './usci-bridge.mjs';
@@ -1508,6 +1509,26 @@ function auditEvidenceRow(evidenceId,playerId,shared=null){
     flags
   };
 }
+// Scanning is configured by DQ_CLAMD_HOST (compose sets it to the sidecar). A flagged file is
+// refused before anything is written, and a scanner that cannot answer refuses the upload too:
+// the notice tells the learner uploads are scanned, so failing open would make that a lie.
+const CLAMD_HOST=process.env.DQ_CLAMD_HOST||'';
+async function scanUpload(file){
+  if(!CLAMD_HOST||typeof file!=='string'||!file)return;
+  const bytes=Buffer.from(file,'base64');
+  if(!bytes.length)return;
+  let reply;
+  try{
+    reply=await clamScan(bytes);
+  }catch(cause){
+    console.error('evidence_scan_unavailable',cause?.message||cause);
+    throw err(503,'Evidence scanning is unavailable right now; try again in a moment');
+  }
+  if(scanFoundSomething(reply)){
+    console.error('evidence_scan_refused',reply.slice(0,120));
+    throw err(422,'The antivirus scan flagged this file');
+  }
+}
 function saveEvidence(pid,input){const {course,grade,source}=checkEvidence(input);let filename=null,sha=null,bytes=null,ext=null,pdfFlag=null;
 if(input.file){if(typeof input.file!=='string'||input.file.length>7000000)throw err(413,'Evidence too large');bytes=Buffer.from(input.file,'base64');if(bytes.length>5*1024*1024||bytes.length<8)throw err(400,'Evidence must be 8 bytes to 5MB');const pdf=bytes.subarray(0,5).toString()==='%PDF-',png=bytes.subarray(0,8).equals(Buffer.from('89504e470d0a1a0a','hex')),jpg=bytes[0]===255&&bytes[1]===216&&bytes[2]===255;if(!pdf&&!png&&!jpg)throw err(400,'Only PDF, PNG, or JPEG evidence accepted');if(pdf){const verdict=pdfVerdict(bytes);pdfFlag=verdict.ok?'pdf_structure_valid':'pdf_integrity_failed';if(!verdict.ok){console.log(JSON.stringify({event:'evidence_pdf_rejected',reason:verdict.reason,detail:verdict.detail,bytes:bytes.length}));if(verdict.reason==='damaged')throw err(400,'PDF is damaged');if(verdict.reason==='too-complex')throw err(400,'PDF is too complex to verify');throw err(400,'PDF contains active content; export it without JavaScript, launch actions, embedded files or additional actions')}}const used=totalEvidenceBytes(pid);if(used+bytes.length>EVIDENCE_QUOTA_BYTES)throw err(409,`Evidence storage is full (${evidenceSize(used)} of ${evidenceSize(EVIDENCE_QUOTA_BYTES)} used)`);ext=pdf?'.pdf':png?'.png':'.jpg';sha=hash(bytes);filename=uid()+ext}
 const id=uid(),target=bytes?path.join(DIR,'evidence',filename):null;
@@ -2112,7 +2133,7 @@ if(req.method==='GET'&&(pathname==='/api/workspace'||pathname.startsWith('/api/w
 }
 if(req.method==='POST'&&pathname==='/api/import/preview'){const b=await body(req,160000);return json(res,200,parseCSV(b.csv))}
 if(req.method==='POST'&&pathname==='/api/import/stage'){const p=requirePlayer(u),b=await body(req,160000),parsed=parseCSV(b.csv),records=[];const seen=new Set(all("SELECT course_id||'|'||status||'|'||COALESCE(grade,'') AS k FROM evidence WHERE player_id=? AND source='portal_export' AND state='pending'",p.id).map(r=>r.k));let duplicates=0;for(const r of parsed.matched){const status=r.status.toLowerCase().replaceAll(' ','_');if(!['completed','in_progress'].includes(status))continue;const key=r.course_id+'|'+status+'|'+r.grade;if(seen.has(key)){duplicates++;continue}seen.add(key);records.push(saveEvidence(p.id,{course_id:r.course_id,status,grade:r.grade,source:'portal_export'}))}return json(res,201,{records,duplicates,unknown:parsed.unknown,note:'Metadata-only CSV. Completed rows require separate original evidence attachment before manual acceptance.'})}
-if(req.method==='POST'&&pathname==='/api/evidence'){const p=requirePlayer(u),b=await body(req);return json(res,201,saveEvidence(p.id,b))}
+if(req.method==='POST'&&pathname==='/api/evidence'){const p=requirePlayer(u),b=await body(req);await scanUpload(b.file);return json(res,201,saveEvidence(p.id,b))}
 const evidenceFile=/^\/api\/evidence\/([\w-]+)\/file$/.exec(pathname);
 if(req.method==='GET'&&evidenceFile){requireMaster(u);const e=one('SELECT * FROM evidence WHERE id=?',evidenceFile[1]);if(!e?.filename)throw err(404,'No attached file');const filename=path.basename(e.filename);const mime=filename.endsWith('.pdf')?'application/pdf':filename.endsWith('.png')?'image/png':'image/jpeg';const bytes=verifyEvidence(e);if(filename.endsWith('.pdf')){const verdict=pdfVerdict(bytes);if(!verdict.ok){console.log(JSON.stringify({event:'evidence_pdf_rejected',reason:verdict.reason,detail:verdict.detail,bytes:bytes.length}));throw err(409,'Stored evidence failed verification')}}res.writeHead(200,{'Content-Type':mime,'Content-Disposition':'attachment; filename="evidence'+path.extname(filename)+'"','X-Content-Type-Options':'nosniff','Cache-Control':'no-store','Content-Security-Policy':"default-src 'none'; sandbox"});return res.end(bytes)}
 const scheduleFile=/^\/api\/import\/schedule\/([\w-]+)\/file$/.exec(pathname);

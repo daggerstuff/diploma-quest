@@ -31,7 +31,7 @@ was approved by this review.
 | Role separation | PASS | master-only evidence/admin routes, player-only mutations; `tests/integration.test.mjs` |
 | Single-player invariant | PASS | second registration returns 409; master resolves the sole player; integration test |
 | Evidence file handling | PASS with gaps | magic-byte check, 5 MB cap, PDF active-content rejection, per-learner quota, SHA-256 on review and download, `0600`, outside the web root, master-only download |
-| Upload content scanning | PASS with gaps | PDFs with JavaScript, launch, embedded-file, rich-media or additional actions are refused (`tests/evidence-hardening.test.mjs`); no antivirus engine |
+| Upload content scanning | PASS | PDFs with JavaScript, launch, embedded-file, rich-media or additional actions are refused (`tests/evidence-hardening.test.mjs`), and every evidence upload is scanned by the clamd sidecar before anything is written (`tests/antivirus.test.mjs`); an unreachable scanner refuses the upload |
 | Per-learner storage quota | PASS | `DQ_EVIDENCE_QUOTA_BYTES` (default 100 MB) checked before every write; sizes in `evidence_bytes` (a separate table, so a code-only rollback still inserts) |
 | Secrets in repository | PASS | tracked-file scan for private keys/API tokens found only the scanner's own pattern |
 | Off-host backup | PASS | nightly 03:15 UTC to two providers - SFTP to the daphne host (rsync, key-only, source-IP pinned on the target, checksum verified there) and Cloudflare R2 (`diploma-quest-backups`, read back and compared to the local SHA-256) - 7 local / 14 per off-box target; last verified run 2026-12-06T05:32:57Z. GCS was the target until its project's billing was disabled - see blocker 11 |
@@ -415,9 +415,14 @@ Production deploy requires the `production` environment approval.
    client asks at signup: a required checkbox on the web form, a checkbox that gates the
    Join button on Android, and a toggle on iOS. `tests/policy.test.mjs` covers the gate,
    the re-ask and the public pages.
-3. **No antivirus engine** for uploaded evidence. Active PDF content is
-   rejected and the per-learner quota is enforced, but a crafted file is not
-   scanned by an engine.
+3. **Antivirus scanning (resolved 2026-12-06).** A `clamav/clamav:stable` sidecar runs
+   beside the API with signatures in a named volume, and `server/clamav.mjs` speaks clamd's
+   INSTREAM protocol: every evidence upload is scanned before anything is written, a flagged
+   file is refused with 422, and an unreachable scanner refuses the upload with 503 rather
+   than storing it unscanned. `tests/antivirus.test.mjs` drives a fake clamd over the real
+   protocol for the clean, flagged and unavailable cases. The first start of the sidecar
+   needs a few minutes to download signatures, and uploads answer 503 until it is ready - by
+   design, so a broken scanner cannot become a silent unscanned upload.
 4. **No WAF, bot management or distributed rate limit.** The limiter is
    in-memory, per process, and resets on restart.
 5. **Alerting (resolved 2026-12-06).** Two scheduled workflows close the gap: `dq-watchdog`
