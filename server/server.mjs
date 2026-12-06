@@ -132,6 +132,13 @@ granted INTEGER NOT NULL DEFAULT 0,
 version INTEGER NOT NULL DEFAULT 1,
 updated TEXT NOT NULL,
 PRIMARY KEY(player_id,category));`);
+// Policy acceptance is separate from the per-category data consent above: it is the
+// notice-and-terms agreement every account gives once, and withdrawing it is account
+// deletion, not a toggle. The version pins which served text was read.
+db.exec(`CREATE TABLE IF NOT EXISTS policy_acceptance(
+player_id TEXT PRIMARY KEY REFERENCES players(id),
+version INTEGER NOT NULL,
+accepted TEXT NOT NULL);`);
 // Quiet hours and coalescing need two more columns on the inbox; add them once to a
 // database that predates them, like the other guarded columns below.
 const notificationColumns=db.prepare('PRAGMA table_info(notifications)').all().map(column=>column.name);
@@ -824,6 +831,14 @@ const CONSENT_CATEGORIES=Object.freeze([
   ['evidence','Evidence files','Store the PDF or screenshot you upload until the Game Master reviews it.',false]
 ]);
 const CONSENT_BY_KEY=new Set(CONSENT_CATEGORIES.map(([key])=>key));
+const POLICY_VERSION=1;
+function policyState(playerId){
+  const row=one('SELECT version,accepted FROM policy_acceptance WHERE player_id=?',playerId);
+  return {version:POLICY_VERSION,acceptedVersion:row?.version??null,accepted:row?.version===POLICY_VERSION,acceptedAt:row?.accepted||null,privacyPath:'/privacy',termsPath:'/terms'};
+}
+function recordPolicy(playerId){
+  run('INSERT INTO policy_acceptance(player_id,version,accepted) VALUES(?,?,?) ON CONFLICT(player_id) DO UPDATE SET version=excluded.version,accepted=excluded.accepted',playerId,POLICY_VERSION,now());
+}
 function consentRows(playerId){
   const rows=all('SELECT category,granted,version,updated FROM consents WHERE player_id=?',playerId);
   return CONSENT_CATEGORIES.map(([key,label,detail,enforced])=>({key,label,detail,enforced,granted:rows.find(r=>r.category===key)?.granted===1,updated:rows.find(r=>r.category===key)?.updated||null}));
@@ -832,7 +847,7 @@ const consentGranted=(playerId,key)=>one('SELECT granted FROM consents WHERE pla
 function summarize(user){
   // Consent rides bootstrap so a client can render the gate without a second round trip.
   const player=user.role==='player'?getPlayer(user):null;
-  return {...summarizeBase(user),week:weekId(),today:localDate(),consent:player?consentRows(player.id):[]};
+  return {...summarizeBase(user),week:weekId(),today:localDate(),consent:player?consentRows(player.id):[],policy:player?policyState(player.id):null};
 }
 // Product version of the shipped web client; bump together with the Android versionName/versionCode.
 const WEB_VERSION_NAME='0.3.10',WEB_VERSION_CODE=13;
@@ -1509,7 +1524,7 @@ if(req.method==='GET'&&pathname==='/api/countdown.png')return countdownImage(req
 if(req.method==='POST'&&pathname==='/api/setup'){if(one('SELECT 1 FROM users LIMIT 1'))throw err(409,'Already initialized');const b=await body(req);if(!validUser(b.username)||!validPass(b.password))throw err(400,'Username 3–30 characters, password at least 12 characters');const id=uid();return tx(()=>{if(one('SELECT 1 FROM users LIMIT 1'))throw err(409,'Already initialized');run('INSERT INTO users VALUES(?,?,?,?,?)',id,b.username,passhash(b.password),'master',now());startSession(res,{id});json(res,201,{ok:true})})}
 if(req.method==='POST'&&pathname==='/api/login'){const b=await body(req);const u=one('SELECT * FROM users WHERE username=?',String(b.username||''));if(!u||typeof b.password!=='string'||!passcheck(b.password,u.hash))throw err(401,'Invalid login');startSession(res,u);return json(res,200,{ok:true})}
 if(req.method==='POST'&&pathname==='/api/logout'){const token=/\bdq_session=([^;]+)/.exec(req.headers.cookie||'')?.[1];if(token){const idHash=hash(token);run('DELETE FROM sessions WHERE id_hash=?',idHash);revokeNotificationStreams(idHash)}setCookie(res,'',true);return json(res,200,{ok:true})}
-if(req.method==='POST'&&pathname==='/api/register'){const b=await body(req);if(!validUser(b.username)||!validPass(b.password)||typeof b.invite!=='string')throw err(400,'Invalid registration');return tx(()=>{const invite=one('SELECT * FROM invites WHERE hash=? AND used=0 AND expires>?',hash(b.invite),Date.now());if(!invite)throw err(403,'Invitation expired or invalid');if(one('SELECT 1 FROM players LIMIT 1'))throw err(409,'This release supports one player account');const id=uid();run('INSERT INTO users VALUES(?,?,?,?,?)',id,b.username,passhash(b.password),'player',now());run('INSERT INTO players(id,user_id,name,avatar) VALUES(?,?,?,?)',uid(),id,String(b.name||'Player One').slice(0,30),'🦊');run('UPDATE invites SET used=1 WHERE hash=?',invite.hash);startSession(res,{id});json(res,201,{ok:true})})}
+if(req.method==='POST'&&pathname==='/api/register'){const b=await body(req);if(!validUser(b.username)||!validPass(b.password)||typeof b.invite!=='string')throw err(400,'Invalid registration');if(b.acceptPolicy!==true)throw err(400,'Accept the privacy notice and terms to register');return tx(()=>{const invite=one('SELECT * FROM invites WHERE hash=? AND used=0 AND expires>?',hash(b.invite),Date.now());if(!invite)throw err(403,'Invitation expired or invalid');if(one('SELECT 1 FROM players LIMIT 1'))throw err(409,'This release supports one player account');const id=uid(),playerId=uid();run('INSERT INTO users VALUES(?,?,?,?,?)',id,b.username,passhash(b.password),'player',now());run('INSERT INTO players(id,user_id,name,avatar) VALUES(?,?,?,?)',playerId,id,String(b.name||'Player One').slice(0,30),'🦊');run('UPDATE invites SET used=1 WHERE hash=?',invite.hash);recordPolicy(playerId);startSession(res,{id});json(res,201,{ok:true})})}
 const u=requireUser(req,current);if(req.method==='GET'&&pathname==='/api/state')return json(res,200,summarize(u));
 // The inbox is one contract for every client: read it, mark it read, dismiss one, or
 // clear everything. Clear is a watermark, so it also hides anything a slower device
@@ -1860,6 +1875,10 @@ if(req.method==='POST'&&pathname==='/api/consent'){
   run('INSERT INTO consents(player_id,category,granted,version,updated) VALUES(?,?,?,?,?) ON CONFLICT(player_id,category) DO UPDATE SET granted=excluded.granted,version=excluded.version,updated=excluded.updated',p.id,key,b.granted===false?0:1,CONSENT_VERSION,now());
   return json(res,200,{version:CONSENT_VERSION,categories:consentRows(p.id)});
 }
+// The notice itself is the public /privacy and /terms pages; these routes only say which
+// version is current and whether this account accepted it, so a client never invents copy.
+if(req.method==='GET'&&pathname==='/api/policy'){if(u.role!=='player')throw err(403,'Player only');return json(res,200,policyState(requirePlayer(u).id))}
+if(req.method==='POST'&&pathname==='/api/policy/accept'){if(u.role!=='player')throw err(403,'Player only');const p=requirePlayer(u);recordPolicy(p.id);return json(res,200,policyState(p.id))}
 if(req.method==='GET'&&pathname==='/api/drafts'){
   if(u.role!=='player')throw err(403,'Player only');
   const p=requirePlayer(u);
@@ -2076,6 +2095,7 @@ if((req.method==='POST'||req.method==='GET')&&pathname==='/api/companion')return
 throw err(404,'Endpoint not found')}
 if(req.method==='GET'&&pathname==='/'){const wantsWeb=new URL(req.url,'http://x').searchParams.has('web')||(req.headers.cookie||'').includes('dq_web=1');if(wantsWeb){res.setHeader('Set-Cookie','dq_web=1; Path=/; Max-Age=31536000; SameSite=Lax');const file=path.join(ROOT,'public','index.html');res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','Content-Security-Policy':CSP});return fs.createReadStream(file).pipe(res)}const file=path.join(ROOT,'public','landing.html');res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','Content-Security-Policy':CSP});return fs.createReadStream(file).pipe(res)}
 if(req.method==='GET'&&/^\/manifest\.(?:webmanifest|json)$/.test(pathname)){const file=path.join(ROOT,'public',pathname.slice(1));if(!fs.existsSync(file)||!fs.statSync(file).isFile())throw err(404,'Not found');res.writeHead(200,{'Content-Type':'application/manifest+json; charset=utf-8','X-Content-Type-Options':'nosniff','Cache-Control':'no-store','Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'none'"});return fs.createReadStream(file).pipe(res)}
+if(req.method==='GET'&&(pathname==='/privacy'||pathname==='/terms')){const file=path.join(ROOT,'public',pathname.slice(1)+'.html');res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','Content-Security-Policy':CSP});return fs.createReadStream(file).pipe(res)}
 if(req.method==='GET'&&pathname==='/ios'){const file=path.join(ROOT,'public','ios.html');res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','Content-Security-Policy':CSP});return fs.createReadStream(file).pipe(res)}
 // SideStore, AltStore and TrollStore fetch this source over the public internet, so it stays
 // anonymous and reflects whatever build is currently published (or an empty source list).

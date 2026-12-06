@@ -46,7 +46,7 @@ test('event authorization, persistence, preview isolation and annual replay', as
   assert.equal((await request('birthday/wish','guest',{wish:'A day out'})).status,401);
   await request('setup','master',{username:'master',password:'test-password-1234'});
   const invitation=(await request('invite','master',{})).body.invite;
-  await request('register','player',{username:'tailer',name:'Tailer',password:'test-password-1234',invite:invitation});
+  await request('register','player',{acceptPolicy:true,username:'tailer',name:'Tailer',password:'test-password-1234',invite:invitation});
   assert.equal((await request('birthday/present','player',{})).status,409);
   await request('onboarding/complete','player',{});
   assert.deepEqual((await request('birthday')).body,{eligible:false},'onboarding cannot reveal event early');

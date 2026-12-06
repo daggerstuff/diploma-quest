@@ -1944,3 +1944,8 @@ body::after{
 a,.btn,.nav,.tag,.pill,.dq-text-action,.dq-command-primary,.dq-hud-bell,.dq-hud-settings,.dq-ellie-hint,.dq-arcade-tabs button,.dq-version-chip{
   transition:background-color .18s ease,border-color .18s ease,box-shadow .2s ease,transform .14s ease,filter .18s ease,color .18s ease;
 }
+
+/* Signup consent: the checkbox is the one place a learner explicitly accepts the notice. */
+.field.checkbox{display:flex;gap:10px;align-items:flex-start;font-weight:600;line-height:1.45}
+.field.checkbox input{width:20px;height:20px;margin:2px 0 0;accent-color:#f2c14e;flex:0 0 auto}
+.field.checkbox a{text-decoration:underline}

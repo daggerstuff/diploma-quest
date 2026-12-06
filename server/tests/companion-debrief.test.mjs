@@ -67,7 +67,7 @@ test('companion debrief: only a focus session from today is celebrated', async t
 
   assert.equal((await req('POST', 'setup', {username: 'master', password: 'master-password-1234'}, 'master')).status, 201);
   const invite = (await req('POST', 'invite', {}, 'master')).body.invite;
-  assert.equal((await req('POST', 'register', {invite, name: 'Tay', username: 'tay', password: 'player-password-1234'}, 'player')).status, 201);
+  assert.equal((await req('POST', 'register',{acceptPolicy:true,invite, name: 'Tay', username: 'tay', password: 'player-password-1234'}, 'player')).status, 201);
   assert.equal((await req('POST', 'fund', {}, 'master')).status, 201);
 
   const today = nyDay(new Date());

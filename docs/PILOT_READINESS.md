@@ -38,7 +38,7 @@ was approved by this review.
 | Restore drill | PASS | isolated container and fresh-VM restores 2026-11-18; the drill log in `deployment/SIGNING_AND_RECOVERY.md` records each run |
 | Signing-key recovery | PASS | encrypted export + passphrase in Secret Manager; recovery drill 2026-11-18 |
 | Account export / deletion | GAP | runbook only, master-run; no self-service |
-| Privacy notice / consent | GAP | none |
+| Privacy notice / consent | PASS | `/privacy` and `/terms` (version 1, `docs/PRIVACY.md`); registration refused without acceptance, stored in `policy_acceptance` with its version; `tests/policy.test.mjs` |
 | Alerting and error tracking | GAP | logs and health checks only |
 | Multi-learner support | GAP | schema and registration are single-player by design |
 | Penetration test | GAP | none |
@@ -191,6 +191,7 @@ DELETE FROM notifications         WHERE user_id=:uid;
 DELETE FROM notification_clears   WHERE user_id=:uid;
 DELETE FROM notification_prefs    WHERE user_id=:uid;
 DELETE FROM consents              WHERE player_id=:pid;
+DELETE FROM policy_acceptance     WHERE player_id=:pid;
 DELETE FROM ext_links             WHERE player_id=:pid;
 DELETE FROM ext_records           WHERE player_id=:pid;
 DELETE FROM coursework_drafts     WHERE player_id=:pid;
@@ -398,7 +399,15 @@ Production deploy requires the `production` environment approval.
 ## Remaining blockers
 
 1. **No self-service export or deletion.** The runbook is manual and unaudited.
-2. **No privacy notice, terms or consent capture** for an outside learner.
+2. **Privacy notice, terms and consent capture (resolved 2026-12-06).** `/privacy` and
+   `/terms` are served pages at version 1 (`docs/PRIVACY.md` and `docs/TERMS.md` record
+   the policy and the revision process). `POST /api/register` refuses an account without
+   `acceptPolicy: true` and records the acceptance with the version it covers in
+   `policy_acceptance`; bootstrap and `GET /api/policy` expose it, and `POST
+   /api/policy/accept` re-records it for an existing account after a revision. Every
+   client asks at signup: a required checkbox on the web form, a checkbox that gates the
+   Join button on Android, and a toggle on iOS. `tests/policy.test.mjs` covers the gate,
+   the re-ask and the public pages.
 3. **No antivirus engine** for uploaded evidence. Active PDF content is
    rejected and the per-learner quota is enforced, but a crafted file is not
    scanned by an engine.

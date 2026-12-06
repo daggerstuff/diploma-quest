@@ -14,7 +14,7 @@ test('focus sessions: server clock, early completion, replay, double start, offl
   function backdate(minutes){const d=new DatabaseSync(path.join(tmp,'quest.sqlite'));d.exec('PRAGMA busy_timeout=5000');d.prepare('UPDATE focus_sessions SET started=?, ends_at=?').run(new Date(Date.now()-minutes*60000).toISOString(),new Date(Date.now()-1000).toISOString());d.close()}
   assert.equal((await req('POST','setup',{username:'master',password:'strong-password-1234'})).status,201);
   const invitation=(await req('POST','invite',{})).body.invite;
-  assert.equal((await req('POST','register',{invite:invitation,name:'Tailer',username:'tailer',password:'player-strong-password'},'player')).status,201);
+  assert.equal((await req('POST','register',{acceptPolicy:true,invite:invitation,name:'Tailer',username:'tailer',password:'player-strong-password'},'player')).status,201);
   assert.equal((await req('POST','fund',{},'master')).status,201);
   assert.equal((await req('POST','focus/start',{},'master')).status,403,'only the player starts a session');
   assert.equal((await req('POST','focus/complete',{},'master')).status,403);

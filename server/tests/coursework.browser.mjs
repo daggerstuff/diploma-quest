@@ -37,7 +37,7 @@ try{
   assert.ok(ready,`Server did not start: ${serverErrors}`);
   const admin=await request('POST','setup',{username:'master',password:'strong-password-1234'});
   const invite=(await request('POST','invite',{},admin.cookie)).json.invite;
-  const player=await request('POST','register',{invite,name:'Tailer',username:'tailer',password:'player-strong-password'});
+  const player=await request('POST','register',{acceptPolicy:true,invite,name:'Tailer',username:'tailer',password:'player-strong-password'});
   await request('POST','onboarding/complete',{},player.cookie);
 
   const chrome=process.env.CHROME_PATH;

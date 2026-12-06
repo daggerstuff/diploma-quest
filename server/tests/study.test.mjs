@@ -127,7 +127,7 @@ test('Ellie study suite: explain, quiz, chat, and notes stay server-owned', asyn
   }
   assert.equal((await req('POST', 'setup', {username: 'gmster', password: 'master-password-1234'}, 'master')).status, 201);
   const invite = (await req('POST', 'invite', {}, 'master')).body.invite;
-  assert.equal((await req('POST', 'register', {invite, name: 'Tailer', username: 'tailer', password: 'player-password-1234'})).status, 201);
+  assert.equal((await req('POST', 'register',{acceptPolicy:true,invite, name: 'Tailer', username: 'tailer', password: 'player-password-1234'})).status, 201);
   assert.equal((await req('POST', 'fund', {}, 'master')).status, 201);
 
   const explain = await req('POST', 'study/explain', {course_id: 'HS002', index: 0});
@@ -265,7 +265,7 @@ readline.createInterface({input: process.stdin}).on('line', line => {
   }
   assert.equal((await req('POST', 'setup', {username: 'gmster', password: 'master-password-1234'}, 'master')).status, 201);
   const invite = (await req('POST', 'invite', {}, 'master')).body.invite;
-  assert.equal((await req('POST', 'register', {invite, name: 'Tailer', username: 'tailer', password: 'player-password-1234'})).status, 201);
+  assert.equal((await req('POST', 'register',{acceptPolicy:true,invite, name: 'Tailer', username: 'tailer', password: 'player-password-1234'})).status, 201);
   assert.equal((await req('POST', 'fund', {}, 'master')).status, 201);
 
   const asked = await req('POST', 'companion', {message: 'What should I do today?'});
@@ -333,7 +333,7 @@ test('one in-flight Ellie turn per account: a concurrent request cannot double-s
   }
   assert.equal((await req('POST', 'setup', {username: 'gmturn', password: 'master-password-1234'})).status, 201);
   const invite = (await req('POST', 'invite', {})).body.invite;
-  assert.equal((await req('POST', 'register', {invite, name: 'Turner', username: 'turner', password: 'player-password-1234'})).status, 201);
+  assert.equal((await req('POST', 'register',{acceptPolicy:true,invite, name: 'Turner', username: 'turner', password: 'player-password-1234'})).status, 201);
 
   const first = req('POST', 'companion', {message: 'What should I focus on today?'});
   for (let i = 0; i < 100 && seen.length === 0; i++) await sleep(20);
@@ -403,7 +403,7 @@ test('the one in-flight Ellie turn is shared by the companion and the lesson stu
   }
   assert.equal((await req('POST', 'setup', {username: 'gmslot', password: 'master-password-1234'})).status, 201);
   const invite = (await req('POST', 'invite', {})).body.invite;
-  assert.equal((await req('POST', 'register', {invite, name: 'Slotter', username: 'slotter', password: 'player-password-1234'})).status, 201);
+  assert.equal((await req('POST', 'register',{acceptPolicy:true,invite, name: 'Slotter', username: 'slotter', password: 'player-password-1234'})).status, 201);
   const state = await req('GET', 'state');
   const course = state.body.curriculum[0];
 
@@ -512,7 +512,7 @@ test('a midnight-crossing answer charges and reports its allowance on the day th
   assert.ok(started, 'server started');
   assert.equal((await req('POST', 'setup', {username: 'daymaster', password: 'master-password-1234'})).status, 201);
   const invite = (await req('POST', 'invite', {})).body.invite;
-  assert.equal((await req('POST', 'register', {invite, name: 'Dayla', username: 'dayla', password: 'player-password-1234'})).status, 201);
+  assert.equal((await req('POST', 'register',{acceptPolicy:true,invite, name: 'Dayla', username: 'dayla', password: 'player-password-1234'})).status, 201);
 
   // Two questions are asked and answered while the clock is frozen just before midnight,
   // so the admission day's ledger carries real usage that a midnight-crossing reply must

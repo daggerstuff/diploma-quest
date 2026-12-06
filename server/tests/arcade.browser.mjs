@@ -34,7 +34,7 @@ try {
   mock.timers.enable({apis:['Date'],now:new Date('2026-11-19T17:00:00Z')});
   await request('setup','master',{username:'master',password:'test-password-1234'});
   const {invite}=await request('invite','master',{});
-  await request('register','player',{username:'tailer',password:'test-password-1234',name:'Tailer',invite});
+  await request('register','player',{acceptPolicy:true,username:'tailer',password:'test-password-1234',name:'Tailer',invite});
   await request('onboarding/complete','player',{});
   await request('profile','player',{name:'Tailer',avatar:'🐘'});
   await request('fund','master',{});

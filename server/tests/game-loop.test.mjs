@@ -29,7 +29,7 @@ async function start(t, prefix) {
   }
   assert.equal((await req('POST', 'setup', {username: 'gmster', password: 'master-password-1234'})).status, 201);
   const invite = (await req('POST', 'invite', {})).body.invite;
-  assert.equal((await req('POST', 'register', {
+  assert.equal((await req('POST', 'register',{acceptPolicy:true,
     invite, name: 'Tailer', username: 'tailer', password: 'player-password-1234'
   }, 'player')).status, 201);
   // The register response is written inside the transaction, before COMMIT; read the

@@ -31,7 +31,7 @@ test('the daily quest rotates, tracks real activity, and pays 20 XP once',async 
   function dbEdit(fn){const d=new DatabaseSync(path.join(tmp,'quest.sqlite'));d.exec('PRAGMA busy_timeout=5000');fn(d);d.close()}
   assert.equal((await req('POST','setup',{username:'master',password:'strong-password-1234'})).status,201);
   const invitation=(await req('POST','invite',{})).body.invite;
-  assert.equal((await req('POST','register',{invite:invitation,name:'Tailer',username:'tailer',password:'player-strong-password'},'player')).status,201);
+  assert.equal((await req('POST','register',{acceptPolicy:true,invite:invitation,name:'Tailer',username:'tailer',password:'player-strong-password'},'player')).status,201);
   const playerId=(await req('GET','state',undefined,'player')).body.player.id;
   assert.equal((await req('POST','daily/claim',{},'master')).status,403,'only the player claims');
 

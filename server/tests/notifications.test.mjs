@@ -73,7 +73,7 @@ test('the notification inbox stays in sync across devices',async t=>{
   assert.equal((await req('GET','notifications',undefined,'playerA')).status,401,'the inbox requires a session');
   assert.equal((await req('POST','setup',{username:'master',password:'strong-password-1234'})).status,201);
   const invitation=(await req('POST','invite',{})).body.invite;
-  assert.equal((await req('POST','register',{invite:invitation,name:'Tay',username:'tay',password:'player-strong-password'},'playerA')).status,201);
+  assert.equal((await req('POST','register',{acceptPolicy:true,invite:invitation,name:'Tay',username:'tay',password:'player-strong-password'},'playerA')).status,201);
   assert.equal((await req('POST','onboarding/complete',{},'playerA')).status,200);
 
   // A second device for the same account: the session is the only difference.
@@ -188,7 +188,7 @@ test('quiet hours hold notes, a burst coalesces, and an opt-out silences one kin
   }
   assert.equal((await req('POST','setup',{username:'master',password:'strong-password-1234'})).status,201);
   const invitation=(await req('POST','invite',{})).body.invite;
-  assert.equal((await req('POST','register',{invite:invitation,name:'Tay',username:'tay',password:'player-strong-password'},'player')).status,201);
+  assert.equal((await req('POST','register',{acceptPolicy:true,invite:invitation,name:'Tay',username:'tay',password:'player-strong-password'},'player')).status,201);
   assert.equal((await req('POST','onboarding/complete',{},'player')).status,200);
 
   const {DatabaseSync}=await import('node:sqlite');

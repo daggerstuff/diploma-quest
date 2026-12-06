@@ -24,7 +24,7 @@ try {
   mock.timers.enable({apis:['Date'],now:new Date('2026-11-15T17:00:00Z')});
   await request('setup','master',{username:'master',password:'test-password-1234'});
   const {invite}=await request('invite','master',{});
-  await request('register','player',{username:'tailer',password:'test-password-1234',name:'Tailer',invite});
+  await request('register','player',{acceptPolicy:true,username:'tailer',password:'test-password-1234',name:'Tailer',invite});
   await request('onboarding/complete','player',{});
   browser=await chromium.launch({executablePath:process.env.CHROME_PATH,args:['--no-sandbox'],headless:true});
   for(const viewport of [{width:390,height:844},{width:320,height:568},{width:1440,height:900}]) {

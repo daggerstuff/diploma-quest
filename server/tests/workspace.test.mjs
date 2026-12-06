@@ -99,7 +99,7 @@ async function harness(t, env = {}) {
   }
   assert.equal((await req('POST', 'setup', {username: 'master', password: 'strong-password-1234'})).status, 201);
   const invite = (await req('POST', 'invite', {})).body.invite;
-  assert.equal((await req('POST', 'register', {invite, name: 'Tay', username: 'tailer', password: 'player-strong-password'}, 'player')).status, 201);
+  assert.equal((await req('POST', 'register',{acceptPolicy:true,invite, name: 'Tay', username: 'tailer', password: 'player-strong-password'}, 'player')).status, 201);
   assert.equal((await req('POST', 'consent', {category: 'coursework', granted: true}, 'player')).status, 200);
   return {req};
 }
