@@ -239,7 +239,7 @@ def test_every_api_bind_mount_is_carried_by_the_commit():
             "compose bind target carries no committed entry: " + target)
 
 
-def _install_with(monkeypatch, tmp_path, content):
+def _install_with(monkeypatch, tmp_path, content, script="#!/bin/bash\necho backup\n"):
     install = _module()["install_operator_helper"]
     target = tmp_path / "bin" / "dq-ops.py"
     target.parent.mkdir()
@@ -249,7 +249,7 @@ def _install_with(monkeypatch, tmp_path, content):
     def host_run(command, cwd=None, timeout=180, extra_env=None):
         calls.append(command)
         if "show" in command:
-            return 0, content, ""
+            return 0, (script if command[-1].endswith("dq-backup.sh") else content), ""
         if "cat-file" in command or "merge-base" in command:
             return 0, "", ""
         # The compile guard is part of what these tests are about, so the staged file is
@@ -260,6 +260,7 @@ def _install_with(monkeypatch, tmp_path, content):
 
     monkeypatch.setitem(install.__globals__, "run", host_run)
     monkeypatch.setitem(install.__globals__, "__file__", str(target))
+    monkeypatch.setitem(install.__globals__, "BACKUP_SCRIPT", str(target.parent / "dq-backup.sh"))
     return install, target, calls
 
 
@@ -271,7 +272,7 @@ def test_deploy_installs_the_helper_from_the_deployed_commit(monkeypatch, tmp_pa
 
     assert target.read_text() == content
     assert os.stat(target).st_mode & 0o777 == 0o644
-    assert sorted(p.name for p in target.parent.iterdir()) == ["dq-ops.py"]
+    assert sorted(p.name for p in target.parent.iterdir()) == ["dq-backup.sh", "dq-ops.py"]
 
 
 def test_deploy_reads_the_helper_from_the_deployed_commit(monkeypatch, tmp_path):
@@ -292,11 +293,81 @@ def test_deploy_keeps_the_helper_when_it_already_matches(monkeypatch, tmp_path):
     content = f"HELPER_VERSION = {_helper_version()}\n# old helper\n"
     install, target, _ = _install_with(monkeypatch, tmp_path, content)
     target.write_text(content)
+    script = target.parent / "dq-backup.sh"
+    script.write_text("#!/bin/bash\necho backup\n")
     before = target.stat().st_mtime_ns
+    script_before = script.stat().st_mtime_ns
+
+    assert install("a" * 40, "f" * 40) is False
+    assert target.stat().st_mtime_ns == before
+    assert script.stat().st_mtime_ns == script_before
+
+
+def test_deploy_installs_the_backup_script_from_the_deployed_commit(monkeypatch, tmp_path):
+    # A release that only changed dq-backup.sh used to leave the host running the old
+    # copy, because the installer refreshed dq-ops.py alone.
+    script = "#!/bin/bash\n# new backup\n"
+    install, target, _ = _install_with(
+        monkeypatch, tmp_path, f"HELPER_VERSION = {_helper_version()}\n# new helper\n", script)
 
     install("a" * 40, "f" * 40)
 
+    backup = target.parent / "dq-backup.sh"
+    assert backup.read_text() == script
+    assert os.stat(backup).st_mode & 0o777 == 0o755
+
+
+def test_deploy_installs_a_changed_backup_script_when_the_helper_matches(monkeypatch, tmp_path):
+    content = f"HELPER_VERSION = {_helper_version()}\n# helper\n"
+    install, target, _ = _install_with(monkeypatch, tmp_path, content, "#!/bin/bash\n# new\n")
+    target.write_text(content)
+    backup = target.parent / "dq-backup.sh"
+    backup.write_text("#!/bin/bash\n# old\n")
+    before = target.stat().st_mtime_ns
+
+    assert install("a" * 40, "f" * 40) is True
+    assert backup.read_text() == "#!/bin/bash\n# new\n"
     assert target.stat().st_mtime_ns == before
+
+
+def test_deploy_aborts_before_replacing_an_invalid_backup_script(monkeypatch, tmp_path):
+    # Both files are staged and validated before either replace, so a bad script cannot
+    # leave the host with a new helper and an old script (or a half bundle).
+    install, target, _ = _install_with(
+        monkeypatch, tmp_path, f"HELPER_VERSION = {_helper_version()}\n# new helper\n",
+        "#!/bin/bash\nif then\n")
+
+    with pytest.raises(SystemExit) as failure:
+        install("a" * 40, "f" * 40)
+
+    assert failure.value.code == 10
+    assert target.read_text() == "# old helper\n"
+    assert not (target.parent / "dq-backup.sh").exists()
+    assert sorted(p.name for p in target.parent.iterdir()) == ["dq-ops.py"]
+
+
+def test_deploy_aborts_when_the_backup_script_is_missing(monkeypatch, tmp_path):
+    install = _module()["install_operator_helper"]
+    target = tmp_path / "bin" / "dq-ops.py"
+    target.parent.mkdir()
+    target.write_text("# old helper\n")
+
+    def host_run(command, cwd=None, timeout=180, extra_env=None):
+        if "cat-file" in command or "merge-base" in command:
+            return 0, "", ""
+        if "show" in command and command[-1].endswith("dq-backup.sh"):
+            return 1, "", "bad object"
+        return 0, f"HELPER_VERSION = {_helper_version()}\n", ""
+
+    monkeypatch.setitem(install.__globals__, "run", host_run)
+    monkeypatch.setitem(install.__globals__, "__file__", str(target))
+    monkeypatch.setitem(install.__globals__, "BACKUP_SCRIPT", str(target.parent / "dq-backup.sh"))
+
+    with pytest.raises(SystemExit) as failure:
+        install("a" * 40, "f" * 40)
+
+    assert failure.value.code == 10
+    assert target.read_text() == "# old helper\n"
 
 
 def test_deploy_keeps_a_newer_helper_than_the_target_declares(monkeypatch, tmp_path):
@@ -396,6 +467,8 @@ def _install_from(monkeypatch, tmp_path, contents):
             body = contents.get(ref)
             if body is None:
                 return 1, "", "bad object"
+            if command[-1].endswith("dq-backup.sh"):
+                return 0, "#!/bin/bash\necho backup\n", ""
             return 0, body, ""
         if "cat-file" in command or "merge-base" in command:
             return 0, "", ""
@@ -404,6 +477,7 @@ def _install_from(monkeypatch, tmp_path, contents):
 
     monkeypatch.setitem(install.__globals__, "run", host_run)
     monkeypatch.setitem(install.__globals__, "__file__", str(target))
+    monkeypatch.setitem(install.__globals__, "BACKUP_SCRIPT", str(target.parent / "dq-backup.sh"))
     return install, target, calls
 
 
@@ -437,6 +511,7 @@ def test_deploy_keeps_an_installed_helper_at_the_required_version(monkeypatch, t
         "f" * 40: master,
     })
     target.write_text(master)
+    (target.parent / "dq-backup.sh").write_text("#!/bin/bash\necho backup\n")
     before = target.stat().st_mtime_ns
 
     assert install("a" * 40, "f" * 40) is False
@@ -916,6 +991,8 @@ def test_rollback_installs_the_helper_from_the_restored_release(monkeypatch, tmp
             return 0, restored_sha + "\n", ""
         if trusted and "show" in command:
             revision, path = command[-1].split(":", 1)
+            if path == "deployment/gcp/dq-backup.sh":
+                return 0, "#!/bin/bash\necho backup\n", ""
             assert path == "deployment/gcp/dq-ops.py", command
             helper_revisions.append(revision)
             body = helpers.get(revision)
@@ -943,7 +1020,7 @@ def test_rollback_installs_the_helper_from_the_restored_release(monkeypatch, tmp
     monkeypatch.setitem(globals_, "run", host_run)
     monkeypatch.setitem(globals_, "__file__", str(target))
     monkeypatch.setitem(globals_, "restore_volume_owner", lambda: None)
-    monkeypatch.setitem(globals_, "BACKUP_SCRIPT", "/bin/true")
+    monkeypatch.setitem(globals_, "BACKUP_SCRIPT", str(tmp_path / "bin" / "dq-backup.sh"))
     monkeypatch.setitem(globals_, "STATE_DIR", str(tmp_path / "state"))
     monkeypatch.setitem(globals_, "TRUSTED_GIT_DIR", str(trusted_git_dir))
     monkeypatch.setitem(globals_, "SERVE_DIR", str(tmp_path / "serve"))

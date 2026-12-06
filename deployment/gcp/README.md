@@ -159,6 +159,12 @@ sudo install -m 600 /dev/null /opt/dq/backup-r2.env
 `dq-backup.sh` fails closed when rclone or that file is missing, so a host
 without them cannot report a backup that did not reach both targets.
 
+A deploy installs `dq-ops.py` and `dq-backup.sh` together from the verified
+release commit, stages and validates both before replacing either, and
+re-executes so the new helper runs in the same deploy. Bump `HELPER_VERSION`
+when either file changes: a release below the installed version never lowers
+the host.
+
 Runner registrations belong to one host. Do not copy `.runner`,
 `.runner_migrated`, `.credentials` or `.credentials_rsaparams` from a retired
 host. The installer rejects a copied registration whose name differs from the
