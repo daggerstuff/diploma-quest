@@ -99,7 +99,7 @@ ARCHIVE_OK = re.compile(r"^/opt/dq/backups/dq-data-[0-9]{8}T[0-9]{6}Z\.tar\.gz$"
 # back to the shorter route list without saying so.
 # Version 5 stops gating the lock hostname from a deploy: it is served by a Cloudflare
 # worker, so a v4 helper pins a host this VM does not answer and fails every deploy.
-HELPER_VERSION = 7
+HELPER_VERSION = 8
 # The canonical repository is the trust anchor for helper installs: compiled in
 # here, or named by the root-owned /etc/dq-ops/trusted.json when that file exists.
 # remote.origin.url lives in the runner-writable .git/config and is never read.
@@ -1035,6 +1035,18 @@ def tunnel_active():
     return rc == 0 and (stdout or "").strip() == "active"
 
 
+def cloudflare_edge(hostname):
+    """True when the public name answers with Cloudflare's `cf-ray` header.
+
+    The header is the edge's own signature: only Cloudflare adds it, so a record hijacked
+    to another origin cannot produce one. It says nothing about whether the edge reaches
+    this VM, which is what the unpinned route probes after it establish.
+    """
+    rc, out, _ = run(["curl", "-sS", "-I", "--max-time", "15",
+                      "https://" + hostname + "/"], timeout=30)
+    return rc == 0 and "cf-ray:" in (out or "").lower()
+
+
 def verify_public_dns(hosts, paths, deadline):
     """Prove every probed hostname reaches this deployment, directly or through the tunnel.
 
@@ -1053,6 +1065,12 @@ def verify_public_dns(hosts, paths, deadline):
     requested again without `--resolve`, over real DNS and the edge, and must answer with
     the same status and content type. A proxied name whose tunnel is stopped, and one
     still pointing at another origin, fail here instead of passing.
+
+    Proxied origin: an orange-clouded A record answers with edge addresses too, but the
+    edge reaches this VM directly instead of through the tunnel. The address comparison is
+    still meaningless, so the same unpinned proof is used - and the edge itself is what
+    identifies the mode: only Cloudflare adds a `cf-ray` header, so a hijacked record
+    cannot fake it. A proxied name whose edge cannot reach this origin fails on the probe.
     """
     address = vm_public_address()
     if address is None:
@@ -1081,6 +1099,20 @@ def verify_public_dns(hosts, paths, deadline):
                         host=hostname, path=path, stderr=(detail or "")[-300:])
                 proofs[path] = evidence
             resolved[hostname] = {"mode": "tunnel", "addresses": published[:5],
+                                  "routes": proofs}
+            continue
+        if answers4 and not answers6 and cloudflare_edge(hostname):
+            proofs = {}
+            for host, path, expected_types, redirect_to in paths:
+                if hosts.get(host) != hostname:
+                    continue
+                ok, detail, evidence = public_probe(hostname, path, expected_types, redirect_to,
+                                                    deadline, pin=False)
+                if not ok:
+                    die(7, "the public name does not reach this origin through Cloudflare",
+                        host=hostname, path=path, stderr=(detail or "")[-300:])
+                proofs[path] = evidence
+            resolved[hostname] = {"mode": "proxied", "addresses": published[:5],
                                   "routes": proofs}
             continue
         die(7, "public DNS does not reach this VM", host=hostname, address=address,

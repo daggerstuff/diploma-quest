@@ -12,7 +12,8 @@ PATHS = [
 ]
 
 
-def _gate(monkeypatch, answers, tunnel="inactive", probe_ok=True, resolver_rc=0, dig_missing=False):
+def _gate(monkeypatch, answers, tunnel="inactive", probe_ok=True, resolver_rc=0, dig_missing=False,
+          edge_headers=""):
     """Run the DNS gate over fake resolver, metadata and unit answers.
 
     Only `run` is faked: the answers go through the real `resolved_addresses`, so the
@@ -24,6 +25,9 @@ def _gate(monkeypatch, answers, tunnel="inactive", probe_ok=True, resolver_rc=0,
 
     def fake_run(cmd, cwd=None, timeout=180, extra_env=None):
         if cmd[0] == "curl":
+            # -I is the edge probe; anything else is the metadata address lookup.
+            if "-I" in cmd:
+                return (0, edge_headers, "")
             return (0, VM + "\n", "")
         if cmd[0].endswith("systemctl"):
             return (0 if tunnel == "active" else 3, tunnel + "\n", "")
@@ -149,7 +153,43 @@ def test_a_proxied_name_is_proven_by_its_own_public_route(monkeypatch):
                       ("quest.pixelthis.app", "/", False)]
 
 
-def test_a_proxied_name_with_the_tunnel_stopped_fails(monkeypatch):
+def test_a_proxied_origin_is_proven_by_the_edge_itself(monkeypatch):
+    # Orange-clouded A record, no tunnel: the answers are edge addresses, so the mode is
+    # proven by the edge's own cf-ray header plus the unpinned route probes.
+    dns, probes = _gate(
+        monkeypatch,
+        {
+            ("A", "quest.pixelthis.app"): ["104.21.5.9", "172.67.1.2"],
+            ("A", "lock.pixelthis.app"): ["104.21.5.9", "172.67.1.2"],
+        },
+        tunnel="inactive",
+        edge_headers="HTTP/2 200\r\ncf-ray: 8f2c1d4e9b7a1234-ORD\r\nserver: cloudflare\r\n",
+    )
+
+    result = dns(HOSTS, PATHS, 1000.0)
+
+    assert result["hosts"]["quest.pixelthis.app"]["mode"] == "proxied"
+    assert result["hosts"]["lock.pixelthis.app"]["mode"] == "proxied"
+    assert probes == [("lock.pixelthis.app", "/lock/", False),
+                      ("quest.pixelthis.app", "/", False)]
+
+
+def test_a_proxied_origin_whose_edge_cannot_reach_it_fails(monkeypatch):
+    dns, _ = _gate(
+        monkeypatch,
+        {("A", "quest.pixelthis.app"): ["104.21.5.9"]},
+        tunnel="inactive",
+        probe_ok=False,
+        edge_headers="HTTP/2 200\r\ncf-ray: 8f2c1d4e9b7a1234-ORD\r\n",
+    )
+
+    with pytest.raises(SystemExit) as exc:
+        dns(HOSTS, PATHS, 1000.0)
+
+    assert exc.value.code == 7
+
+
+def test_a_proxied_name_without_the_edge_header_still_fails(monkeypatch):
     dns, probes = _gate(
         monkeypatch,
         {("A", "quest.pixelthis.app"): ["104.21.5.9"]},

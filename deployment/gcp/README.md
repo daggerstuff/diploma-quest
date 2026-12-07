@@ -94,8 +94,11 @@ certificate over HTTP-01, and adds the security headers. The API also listens on
 `127.0.0.1:3000` for local health checks. `DQ_SECURE_COOKIE=1` is set so the
 session cookie is `Secure`.
 
-The quest DNS record is a DNS-only `A` record pointing at this VM; every other
-pixelthis.app record is untouched.
+The quest `A` record points at this VM. It can be DNS-only or proxied (orange cloud): the
+deploy gate compares answers to this VM for a direct record, proves the tunnel path when
+`cloudflared-dq.service` runs, and proves the edge path with Cloudflare's own `cf-ray`
+header when the record is proxied - an address comparison is meaningless there, and only
+the edge adds that header. Every other pixelthis.app record is untouched.
 
 A Cloudflare Tunnel alternative exists and is fully provisioned
 (`diploma-quest-gcp`, id `427fc0e3-c806-410c-a514-e69267263407`) with its run
