@@ -39,6 +39,17 @@ function lockWallpaperUrl(){const host=String(process.env.DQ_LOCK_DOMAIN||'').tr
 const CSP="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
 fs.mkdirSync(DIR,{recursive:true,mode:0o700});
 fs.mkdirSync(path.join(DIR,'evidence'),{recursive:true,mode:0o700});
+// One id per data volume, so a response can prove which origin produced it. The deploy
+// gate reads it through Cloudflare's edge: an edge that reaches a stale copy of the app
+// answers with a different id, which is what stops a proxied record from passing the gate
+// while users land somewhere else.
+const INSTANCE_FILE=path.join(DIR,'instance');
+let INSTANCE='';
+try{INSTANCE=fs.readFileSync(INSTANCE_FILE,'utf8').trim()}catch{}
+if(!/^[0-9a-f]{16}$/.test(INSTANCE)){
+  INSTANCE=crypto.randomBytes(8).toString('hex');
+  fs.writeFileSync(INSTANCE_FILE,INSTANCE+'\n',{mode:0o600});
+}
 const db=new DatabaseSync(path.join(DIR,'quest.sqlite'));
 db.exec('PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;');
 db.exec(`CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY,username TEXT UNIQUE NOT NULL,hash TEXT NOT NULL,role TEXT NOT NULL CHECK(role IN ('master','player')),created TEXT NOT NULL);
@@ -1559,6 +1570,8 @@ try{
 return {id,course:course.name,state:'pending',attached:!!bytes,audit}}
 function verifyEvidence(e){if(!e?.filename||!e.sha256)throw err(409,'Evidence file missing');let bytes;try{bytes=fs.readFileSync(path.join(DIR,'evidence',path.basename(e.filename)))}catch{throw err(409,'Evidence file missing')}if(hash(bytes)!==e.sha256)throw err(409,'Evidence file failed integrity check');return bytes}
 function route(req,res){return (async()=>{const url=new URL(req.url,'http://localhost');const pathname=url.pathname;
+// Every response names the origin that produced it; see INSTANCE above and the deploy gate.
+res.setHeader('X-DQ-Instance',INSTANCE);
 // The release metadata routes live on both sides of the /api split, so their budget is
 // applied here, before either branch, rather than in two places.
 if(req.method==='GET')throttleRelease(req,pathname);

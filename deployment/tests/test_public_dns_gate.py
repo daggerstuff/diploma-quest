@@ -13,7 +13,7 @@ PATHS = [
 
 
 def _gate(monkeypatch, answers, tunnel="inactive", probe_ok=True, resolver_rc=0, dig_missing=False,
-          edge_headers=""):
+          edge_headers="", instance: str | None = "0123456789abcdef", edge_instance_value=None):
     """Run the DNS gate over fake resolver, metadata and unit answers.
 
     Only `run` is faked: the answers go through the real `resolved_addresses`, so the
@@ -51,6 +51,11 @@ def _gate(monkeypatch, answers, tunnel="inactive", probe_ok=True, resolver_rc=0,
     monkeypatch.setitem(dns.__globals__, "run", fake_run)
     monkeypatch.setitem(dns.__globals__, "tunnel_active", module["tunnel_active"])
     monkeypatch.setitem(dns.__globals__, "public_probe", fake_probe)
+    # The instance binding: the local id comes from the data volume, the edge one from the
+    # header the public response carries. Default: the edge reaches this origin.
+    monkeypatch.setitem(dns.__globals__, "origin_instance", lambda: instance)
+    monkeypatch.setitem(dns.__globals__, "edge_instance",
+                        lambda host: instance if edge_instance_value is None else edge_instance_value)
     return dns, probes
 
 
@@ -170,8 +175,44 @@ def test_a_proxied_origin_is_proven_by_the_edge_itself(monkeypatch):
 
     assert result["hosts"]["quest.pixelthis.app"]["mode"] == "proxied"
     assert result["hosts"]["lock.pixelthis.app"]["mode"] == "proxied"
+    assert result["hosts"]["quest.pixelthis.app"]["instance"] == "0123456789abcdef"
     assert probes == [("lock.pixelthis.app", "/lock/", False),
                       ("quest.pixelthis.app", "/", False)]
+
+
+def test_the_edge_must_reach_this_origins_data_volume(monkeypatch):
+    # Every route answers 200 through the edge, but the response names another instance:
+    # the record points at a stale copy of the app, which must fail the deploy.
+    dns, _ = _gate(
+        monkeypatch,
+        {("A", "quest.pixelthis.app"): ["104.21.5.9"],
+         ("A", "lock.pixelthis.app"): ["104.21.5.9"]},
+        tunnel="inactive",
+        edge_headers="HTTP/2 200\r\ncf-ray: 8f2c1d4e9b7a1234-ORD\r\n",
+        edge_instance_value="ffffffffffffffff",
+    )
+
+    with pytest.raises(SystemExit) as exc:
+        dns(HOSTS, PATHS, 1000.0)
+
+    assert exc.value.code == 7
+
+
+def test_a_proxied_origin_without_an_instance_id_fails(monkeypatch):
+    dns, _ = _gate(
+        monkeypatch,
+        {("A", "quest.pixelthis.app"): ["104.21.5.9"],
+         ("A", "lock.pixelthis.app"): ["104.21.5.9"]},
+        tunnel="inactive",
+        edge_headers="HTTP/2 200\r\ncf-ray: 8f2c1d4e9b7a1234-ORD\r\n",
+        instance=None,
+        edge_instance_value=None,
+    )
+
+    with pytest.raises(SystemExit) as exc:
+        dns(HOSTS, PATHS, 1000.0)
+
+    assert exc.value.code == 7
 
 
 def test_a_proxied_origin_may_carry_cloudflares_synthetic_aaaa(monkeypatch):

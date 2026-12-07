@@ -1035,6 +1035,37 @@ def tunnel_active():
     return rc == 0 and (stdout or "").strip() == "active"
 
 
+def origin_instance():
+    """The instance id the API stored in its data volume, or None.
+
+    The API writes one id per volume and sends it as X-DQ-Instance on every response. That
+    is what binds a public response to this deployment: the edge could reach a stale copy of
+    the app on another host, and every status and content type would still match.
+    """
+    rc, out_mp, _ = run(["/usr/bin/docker", "volume", "inspect", VOLUME_NAME,
+                         "--format", "{{.Mountpoint}}"], timeout=60)
+    if rc != 0 or not out_mp.strip():
+        return None
+    try:
+        with open(os.path.join(out_mp.strip(), "instance"), encoding="utf-8") as handle:
+            value = handle.read().strip()
+    except OSError:
+        return None
+    return value if re.fullmatch(r"[0-9a-f]{16}", value) else None
+
+
+def edge_instance(hostname):
+    """The X-DQ-Instance header the public name answers with, or None."""
+    rc, out, _ = run(["curl", "-sS", "-D", "-", "-o", "/dev/null", "--max-time", "15",
+                      "https://" + hostname + "/api/bootstrap"], timeout=30)
+    if rc != 0:
+        return None
+    for line in (out or "").splitlines():
+        if line.lower().startswith("x-dq-instance:"):
+            return line.split(":", 1)[1].strip()
+    return None
+
+
 def cloudflare_edge(hostname):
     """True when the public name answers with Cloudflare's `cf-ray` header.
 
@@ -1117,8 +1148,13 @@ def verify_public_dns(hosts, paths, deadline):
                     die(7, "the public name does not reach this origin through Cloudflare",
                         host=hostname, path=path, stderr=(detail or "")[-300:])
                 proofs[path] = evidence
+            local = origin_instance()
+            remote = edge_instance(hostname)
+            if not local or remote != local:
+                die(7, "the edge does not reach this origin", host=hostname,
+                    local=local or "unknown", edge=remote or "none")
             resolved[hostname] = {"mode": "proxied", "addresses": published[:5],
-                                  "routes": proofs}
+                                  "routes": proofs, "instance": local}
             continue
         die(7, "public DNS does not reach this VM", host=hostname, address=address,
             answers=",".join(published[:5]) or "none")
