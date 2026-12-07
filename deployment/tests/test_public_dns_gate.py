@@ -174,6 +174,29 @@ def test_a_proxied_origin_is_proven_by_the_edge_itself(monkeypatch):
                       ("quest.pixelthis.app", "/", False)]
 
 
+def test_a_proxied_origin_may_carry_cloudflares_synthetic_aaaa(monkeypatch):
+    # Cloudflare publishes AAAA answers for a proxied hostname even when the origin is IPv4,
+    # so an IPv6 answer must not be read as the stale-record signal it is for a direct record.
+    dns, probes = _gate(
+        monkeypatch,
+        {
+            ("A", "quest.pixelthis.app"): ["104.21.5.9"],
+            ("AAAA", "quest.pixelthis.app"): ["2606:4700::6815:509"],
+            ("A", "lock.pixelthis.app"): ["104.21.5.9"],
+            ("AAAA", "lock.pixelthis.app"): ["2606:4700::6815:509"],
+        },
+        tunnel="inactive",
+        edge_headers="HTTP/2 200\r\ncf-ray: 8f2c1d4e9b7a1234-ORD\r\n",
+    )
+
+    result = dns(HOSTS, PATHS, 1000.0)
+
+    assert result["hosts"]["quest.pixelthis.app"]["mode"] == "proxied"
+    assert result["hosts"]["lock.pixelthis.app"]["mode"] == "proxied"
+    assert probes == [("lock.pixelthis.app", "/lock/", False),
+                      ("quest.pixelthis.app", "/", False)]
+
+
 def test_a_proxied_origin_whose_edge_cannot_reach_it_fails(monkeypatch):
     dns, _ = _gate(
         monkeypatch,

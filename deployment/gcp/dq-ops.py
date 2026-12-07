@@ -1071,6 +1071,8 @@ def verify_public_dns(hosts, paths, deadline):
     still meaningless, so the same unpinned proof is used - and the edge itself is what
     identifies the mode: only Cloudflare adds a `cf-ray` header, so a hijacked record
     cannot fake it. A proxied name whose edge cannot reach this origin fails on the probe.
+    Cloudflare also publishes synthetic AAAA answers for a proxied hostname, so IPv6
+    answers are expected here and are not the stale-record signal they are for a direct one.
     """
     address = vm_public_address()
     if address is None:
@@ -1101,7 +1103,10 @@ def verify_public_dns(hosts, paths, deadline):
             resolved[hostname] = {"mode": "tunnel", "addresses": published[:5],
                                   "routes": proofs}
             continue
-        if answers4 and not answers6 and cloudflare_edge(hostname):
+        # Cloudflare publishes synthetic AAAA answers for proxied hostnames (IPv6 compatibility),
+        # so an AAAA answer is expected here rather than a stale record; the cf-ray proof below
+        # is what distinguishes the edge from a hijack.
+        if (answers4 or answers6) and cloudflare_edge(hostname):
             proofs = {}
             for host, path, expected_types, redirect_to in paths:
                 if hosts.get(host) != hostname:
