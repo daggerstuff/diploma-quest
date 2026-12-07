@@ -80,7 +80,14 @@ in the workstation's `SHA256SUMS` before use.
 | Date | Backup | Image build | Result |
 |------|--------|-------------|--------|
 | 2026-11-18 | `dq-signing-backup.gpg` via read-only ISO | Nov 18 (kernel 6.1.0-56, apksigner from build-tools 34-era jar) | PASS — real production key decrypted, signed a disposable APK, fingerprint matched the pin; a wrong disposable key was correctly rejected |
-| 2026-12-06 | — | Rebuild drill, no key material: fresh Debian 12 base (kernel 6.1.0-57, `17.0.21.1+2-1~deb12u1`), apksigner from build-tools 37.0.0 matching CI, current public APK | Image built and sealed (SHA-256 `ad90ead649c90552ca5f25ac727df46b289f97b790a89869049a2ee7676850b8`); sealed-image boot with `-nic none` verified. Real-key drill remains to be run from the operator's terminal |
+| 2026-12-06 | — | Rebuild drill, no key material: fresh Debian 12 base (kernel 6.1.0-57, `17.0.21.1+2-1~deb12u1`), apksigner from build-tools 37.0.0 matching CI, current public APK | Image built and sealed (SHA-256 `ad90ead649c90552ca5f25ac727df46b289f97b790a89869049a2ee7676850b8`); sealed-image boot with `-nic none` verified |
+| 2026-12-07 | `dq-signing-backup.gpg` (SHA-256 `1bbba6d3…`, the 20261118 GCS copy) via read-only ISO | Dec 6 rebuild | PASS — real-key drill against the rebuilt image, operator-authorized and console-driven: recovery key imported to a tmpfs keyring, backup decrypted, and `verify-recovered.py` reported every check true (`recovered_production_private_key_can_sign`, passwords worked, APK signature valid, `production_certificate_matches`, loopback-only networking) |
+
+The Dec 7 drill also validated the driver mechanics now kept at
+`~/offline-signing-vm/drill-drive.sh` on the workstation (serial-console driver;
+passphrase enters the guest as the payload of a single self-contained command
+into tmpfs and never as a logged argument). The old Nov 18 image is superseded
+and can be deleted from `rebuild-v3/offline-signing.prev.qcow2`.
 
 The real-key drill (decrypt the GCS backup, sign, verify the fingerprint,
 poweroff) runs only from the operator's own terminal — never from a recorded
