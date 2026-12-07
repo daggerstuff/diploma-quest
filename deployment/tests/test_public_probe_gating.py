@@ -488,7 +488,7 @@ def test_the_route_gate_records_the_dns_evidence(monkeypatch, tmp_path):
 
     monkeypatch.setitem(shared, "public_probe", fake_probe)
     monkeypatch.setitem(shared, "verify_public_dns",
-                        lambda hosts, paths, deadline: checked.append(
+                        lambda hosts, paths, deadline, sha="": checked.append(
                             (dict(hosts), list(paths))) or {
                             "address": "203.0.113.10", "hosts": {}})
 

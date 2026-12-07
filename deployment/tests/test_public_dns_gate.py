@@ -13,7 +13,8 @@ PATHS = [
 
 
 def _gate(monkeypatch, answers, tunnel="inactive", probe_ok=True, resolver_rc=0, dig_missing=False,
-          edge_headers="", instance: str | None = "0123456789abcdef", edge_instance_value=None):
+          edge_headers="", instance: str | None = "0123456789abcdef", edge_instance_value=None,
+          emits=True):
     """Run the DNS gate over fake resolver, metadata and unit answers.
 
     Only `run` is faked: the answers go through the real `resolved_addresses`, so the
@@ -56,6 +57,8 @@ def _gate(monkeypatch, answers, tunnel="inactive", probe_ok=True, resolver_rc=0,
     monkeypatch.setitem(dns.__globals__, "origin_instance", lambda: instance)
     monkeypatch.setitem(dns.__globals__, "edge_instance",
                         lambda host: instance if edge_instance_value is None else edge_instance_value)
+    # The snapshot check is file I/O; the tests that care about it pass emits= explicitly.
+    monkeypatch.setitem(dns.__globals__, "emits_instance", lambda sha: emits)
     return dns, probes
 
 
@@ -196,6 +199,26 @@ def test_the_edge_must_reach_this_origins_data_volume(monkeypatch):
         dns(HOSTS, PATHS, 1000.0)
 
     assert exc.value.code == 7
+
+
+def test_a_rollback_to_a_release_without_the_header_still_deploys(monkeypatch):
+    # Rolling back to a release that predates X-DQ-Instance: the edge is reached, the release
+    # simply cannot prove it, so the binding is skipped for that snapshot rather than failing.
+    dns, probes = _gate(
+        monkeypatch,
+        {("A", "quest.pixelthis.app"): ["104.21.5.9"],
+         ("A", "lock.pixelthis.app"): ["104.21.5.9"]},
+        tunnel="inactive",
+        edge_headers="HTTP/2 200\r\ncf-ray: 8f2c1d4e9b7a1234-ORD\r\n",
+        emits=False,
+    )
+
+    result = dns(HOSTS, PATHS, 1000.0, "b" * 40)
+
+    assert result["hosts"]["quest.pixelthis.app"]["mode"] == "proxied"
+    assert result["hosts"]["quest.pixelthis.app"]["instance"] == "not emitted by this release"
+    assert probes == [("lock.pixelthis.app", "/lock/", False),
+                      ("quest.pixelthis.app", "/", False)]
 
 
 def test_a_proxied_origin_without_an_instance_id_fails(monkeypatch):

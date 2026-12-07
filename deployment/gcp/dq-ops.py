@@ -1078,7 +1078,25 @@ def cloudflare_edge(hostname):
     return rc == 0 and "cf-ray:" in (out or "").lower()
 
 
-def verify_public_dns(hosts, paths, deadline):
+def emits_instance(sha):
+    """True when the release being served sends the X-DQ-Instance header.
+
+    A rollback to a release that predates the header must still deploy: those servers never
+    send it, so requiring it would fail a rollback even when the edge reaches this VM. The
+    served snapshot answers the question, the same way public_surface(sha) decides which
+    routes a release has. An unreadable snapshot keeps the strict check rather than
+    skipping it, because "cannot tell" is not "this release predates the header".
+    """
+    if not sha:
+        return True
+    try:
+        with open(os.path.join(SERVE_DIR, sha, "server", "server.mjs"), encoding="utf-8") as handle:
+            return "X-DQ-Instance" in handle.read()
+    except OSError:
+        return True
+
+
+def verify_public_dns(hosts, paths, deadline, sha=""):
     """Prove every probed hostname reaches this deployment, directly or through the tunnel.
 
     The route probe pins the public name to loopback on purpose, which is what makes it
@@ -1148,13 +1166,16 @@ def verify_public_dns(hosts, paths, deadline):
                     die(7, "the public name does not reach this origin through Cloudflare",
                         host=hostname, path=path, stderr=(detail or "")[-300:])
                 proofs[path] = evidence
-            local = origin_instance()
-            remote = edge_instance(hostname)
-            if not local or remote != local:
-                die(7, "the edge does not reach this origin", host=hostname,
-                    local=local or "unknown", edge=remote or "none")
+            local = None
+            if emits_instance(sha):
+                local = origin_instance()
+                remote = edge_instance(hostname)
+                if not local or remote != local:
+                    die(7, "the edge does not reach this origin", host=hostname,
+                        local=local or "unknown", edge=remote or "none")
             resolved[hostname] = {"mode": "proxied", "addresses": published[:5],
-                                  "routes": proofs, "instance": local}
+                                  "routes": proofs,
+                                  "instance": local or "not emitted by this release"}
             continue
         die(7, "public DNS does not reach this VM", host=hostname, address=address,
             answers=",".join(published[:5]) or "none")
@@ -1190,7 +1211,7 @@ def verify_public_routes(sha):
     # The pinned probes above cannot see DNS, so the records are gated separately after
     # Caddy is known to serve: a deployment whose names do not reach this VM has no public
     # surface even though every loopback request answered.
-    routes["dns"] = verify_public_dns(hosts, paths, time.time() + 60)
+    routes["dns"] = verify_public_dns(hosts, paths, time.time() + 60, sha)
     return routes
 
 
