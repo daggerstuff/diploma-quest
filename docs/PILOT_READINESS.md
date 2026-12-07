@@ -65,7 +65,7 @@ Actors and top risks:
 | Economy abuse (XP/coins/rewards) | server recomputes every reward, daily caps, one player, funded-week ceiling, arcade wallet separated from redeemable coins | client can still automate legitimate actions up to the caps |
 | Evidence exfiltration | evidence lives outside the web root, random filenames, master-only download with `default-src 'none'; sandbox` | a compromised master session exposes everything; no per-file access log |
 | Malicious upload | magic-byte allowlist, 5 MB cap, 8 MiB proxy cap, integrity hash | no antivirus, no PDF parser hardening; a crafted PDF is only ever downloaded, never rendered by the app |
-| Denial of service | per-user and per-address rate limits, Caddy body cap, container CPU/memory limits, Cloudflare edge (DDoS mitigation, browser integrity check, TLS strict) | single VM, SQLite single-writer, no explicit edge rule yet, in-process counters reset on restart |
+| Denial of service | per-user and per-address rate limits, Caddy body cap, container limits, and the edge: 50 requests/10 s per IP on `/api/*`, scanner-path blocks, empty-User-Agent block, Bot Fight Mode, DDoS mitigation, TLS strict | single VM, SQLite single-writer, in-process counters reset on restart |
 | Model data leakage | key stays server-side, one provider endpoint, 20 questions/learner/day | module context and the learner's question are sent to Cloudflare Workers AI; no DPA recorded here; the learner can type personal data into the prompt |
 | Supply chain | pinned image digests, no npm dependencies, Dependabot for the compose pins | GitHub Actions are not digest-pinned in every workflow |
 | Operator error | backup before deploy, deploy-history rollback, protected master | no staged environment; the production VM also hosts both CI runners |
@@ -423,16 +423,15 @@ Production deploy requires the `production` environment approval.
    protocol for the clean, flagged and unavailable cases. The first start of the sidecar
    needs a few minutes to download signatures, and uploads answer 503 until it is ready - by
    design, so a broken scanner cannot become a silent unscanned upload.
-4. **Edge rules (partially closed 2026-12-07).** The origin is behind Cloudflare now:
-   `quest.pixelthis.app` is an orange-clouded A record, TLS is Full (strict), Caddy trusts
-   only Cloudflare's published ranges for the client address, and the deploy gate proves the
-   edge reaches this origin by matching the `X-DQ-Instance` id it reads from the data volume
-   with the one the public response carries. That brings DDoS mitigation, origin-IP hiding,
-   browser integrity check and security level medium. **Still open:** an explicit rate-limit
-   rule and custom WAF rules (and Bot Fight Mode), which need a token with Zone WAF: Edit /
-   Bot Management: Edit - every reachable token answers 403 on `/zones/{id}/rulesets`. Free
-   plan limits are 5 custom rules and one IP/10s rate-limit rule, which is enough for the
-   abuse case this blocker names. The in-memory limiter stays as the per-account guard.
+4. **Edge rules (resolved 2026-12-07).** `quest.pixelthis.app` is behind Cloudflare: orange
+   record, TLS Full (strict), Caddy trusting only Cloudflare's published ranges for the client
+   address, and the deploy gate matching the origin's `X-DQ-Instance` through the edge. On top
+   of that the zone carries three rules, each verified from outside: a custom ruleset that
+   blocks common scanner paths (`/wp-*`, `xmlrpc.php`, `/phpmyadmin`, `/.env`, `/.git`) and
+   `/api/*` requests with an empty User-Agent, a rate-limit rule (per IP per colo, 50 requests
+   per 10 seconds on `/api/*`, block for 10 seconds), and Bot Fight Mode. DDoS mitigation,
+   origin-IP hiding and the browser integrity check apply as well. Free-plan limits are five
+   custom rules and one rate-limit rule; the in-memory limiter stays as the per-account guard.
 5. **Alerting (resolved 2026-12-06).** Two scheduled workflows close the gap: `dq-watchdog`
    runs every 15 minutes on the deploy runner (no billed minutes) and checks the public
    routes through Caddy, the last backup's status and age, container state and disk
@@ -477,12 +476,9 @@ Production deploy requires the `production` environment approval.
     (`offbox_target: sftp://vivi@40.160.4.49:/home/vivi/dq-backups`,
     `offbox_r2_target: r2://diploma-quest-backups`).
 
-Items 4 (the rules half of edge protection) and 8 (data-processing terms) still gate a
-non-owner account. The origin is behind Cloudflare now, so DDoS mitigation, origin-IP hiding
-and the browser integrity check apply; what is missing is an explicit rate-limit rule and
-custom WAF rules, which need a token with Zone WAF: Edit (every reachable token answers 403
-on `/zones/{id}/rulesets`). Item 6 (single-player schema) gates a second learner; items 9-10
-gate institutional use. Items 1, 2, 3, 5 and 7 are closed and carry their evidence above.
+Item 8 (data-processing terms) still gates a non-owner account, and item 6 (single-player
+schema) gates a second learner; items 9-10 gate institutional use. Items 1, 2, 3, 4, 5 and 7
+are closed and carry their evidence above.
 
 ## Verification commands
 
