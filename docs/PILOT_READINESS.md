@@ -65,7 +65,7 @@ Actors and top risks:
 | Economy abuse (XP/coins/rewards) | server recomputes every reward, daily caps, one player, funded-week ceiling, arcade wallet separated from redeemable coins | client can still automate legitimate actions up to the caps |
 | Evidence exfiltration | evidence lives outside the web root, random filenames, master-only download with `default-src 'none'; sandbox` | a compromised master session exposes everything; no per-file access log |
 | Malicious upload | magic-byte allowlist, 5 MB cap, 8 MiB proxy cap, integrity hash | no antivirus, no PDF parser hardening; a crafted PDF is only ever downloaded, never rendered by the app |
-| Denial of service | per-user and per-address rate limits, Caddy body cap, container CPU/memory limits | single VM, SQLite single-writer, no WAF, counters are in-memory and per-process |
+| Denial of service | per-user and per-address rate limits, Caddy body cap, container CPU/memory limits, Cloudflare edge (DDoS mitigation, browser integrity check, TLS strict) | single VM, SQLite single-writer, no explicit edge rule yet, in-process counters reset on restart |
 | Model data leakage | key stays server-side, one provider endpoint, 20 questions/learner/day | module context and the learner's question are sent to Cloudflare Workers AI; no DPA recorded here; the learner can type personal data into the prompt |
 | Supply chain | pinned image digests, no npm dependencies, Dependabot for the compose pins | GitHub Actions are not digest-pinned in every workflow |
 | Operator error | backup before deploy, deploy-history rollback, protected master | no staged environment; the production VM also hosts both CI runners |
@@ -423,8 +423,16 @@ Production deploy requires the `production` environment approval.
    protocol for the clean, flagged and unavailable cases. The first start of the sidecar
    needs a few minutes to download signatures, and uploads answer 503 until it is ready - by
    design, so a broken scanner cannot become a silent unscanned upload.
-4. **No WAF, bot management or distributed rate limit.** The limiter is
-   in-memory, per process, and resets on restart.
+4. **Edge rules (partially closed 2026-12-07).** The origin is behind Cloudflare now:
+   `quest.pixelthis.app` is an orange-clouded A record, TLS is Full (strict), Caddy trusts
+   only Cloudflare's published ranges for the client address, and the deploy gate proves the
+   edge reaches this origin by matching the `X-DQ-Instance` id it reads from the data volume
+   with the one the public response carries. That brings DDoS mitigation, origin-IP hiding,
+   browser integrity check and security level medium. **Still open:** an explicit rate-limit
+   rule and custom WAF rules (and Bot Fight Mode), which need a token with Zone WAF: Edit /
+   Bot Management: Edit - every reachable token answers 403 on `/zones/{id}/rulesets`. Free
+   plan limits are 5 custom rules and one IP/10s rate-limit rule, which is enough for the
+   abuse case this blocker names. The in-memory limiter stays as the per-account guard.
 5. **Alerting (resolved 2026-12-06).** Two scheduled workflows close the gap: `dq-watchdog`
    runs every 15 minutes on the deploy runner (no billed minutes) and checks the public
    routes through Caddy, the last backup's status and age, container state and disk
@@ -469,12 +477,12 @@ Production deploy requires the `production` environment approval.
     (`offbox_target: sftp://vivi@40.160.4.49:/home/vivi/dq-backups`,
     `offbox_r2_target: r2://diploma-quest-backups`).
 
-Items 4 (edge WAF and a distributed rate limit) and 8 (data-processing terms) still gate a
-non-owner account. Item 4 is blocked on infrastructure rather than code: `quest.pixelthis.app`
-is a DNS-only record, so an edge rule would not see the traffic until the origin moves behind
-Cloudflare's proxy, and the operator tokens available on this host carry no zone-write scope.
-Item 6 (single-player schema) gates a second learner; items 9-10 gate institutional use.
-Items 1, 2, 3, 5 and 7 are closed and carry their evidence above.
+Items 4 (the rules half of edge protection) and 8 (data-processing terms) still gate a
+non-owner account. The origin is behind Cloudflare now, so DDoS mitigation, origin-IP hiding
+and the browser integrity check apply; what is missing is an explicit rate-limit rule and
+custom WAF rules, which need a token with Zone WAF: Edit (every reachable token answers 403
+on `/zones/{id}/rulesets`). Item 6 (single-player schema) gates a second learner; items 9-10
+gate institutional use. Items 1, 2, 3, 5 and 7 are closed and carry their evidence above.
 
 ## Verification commands
 
