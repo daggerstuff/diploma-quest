@@ -138,7 +138,8 @@ class SessionStateTest {
         val (serverB, _, certB) = startTlsServer()
         try {
             val bothTls =
-                HandshakeCertificates.Builder()
+                HandshakeCertificates
+                    .Builder()
                     .addTrustedCertificate(certA.certificate)
                     .addTrustedCertificate(certB.certificate)
                     .build()
