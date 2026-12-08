@@ -348,6 +348,7 @@ private val compactArtHeight = 96.dp
             tiers = vm.casino.optJSONObject("collection")?.optJSONArray("perTier"),
             busy = vm.working || game.busy,
             error = error,
+            onSync = { vm.refresh() },
             buySpins = { vm.buyArcade("spins") },
             buyShield = { vm.buyArcade("shield") },
             close = { shop = false }
@@ -947,6 +948,7 @@ private fun ArcadeShop(
     tiers: JSONArray?,
     busy: Boolean,
     error: String,
+    onSync: () -> Unit,
     buySpins: () -> Unit,
     buyShield: () -> Unit,
     close: () -> Unit
@@ -968,9 +970,13 @@ private fun ArcadeShop(
                         fontSize = 12.sp,
                         modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
                     )
+                    // A non-empty error can be a purchase the server already charged: buying
+                    // again before the refresh lands would pay for it a second time, so the buy
+                    // buttons below stay off and the sync is offered right here in the dialog.
+                    TextButton(onClick = onSync, enabled = !busy, contentPadding = PaddingValues(0.dp)) { Text("Sync arcade", fontSize = 12.sp) }
                 }
                 OutlinedButton(
-                    enabled = !busy && coins >= 20 && spins + 5 <= spinsCap,
+                    enabled = !busy && error.isEmpty() && coins >= 20 && spins + 5 <= spinsCap,
                     onClick = buySpins,
                     shape = pixelShape,
                     modifier = Modifier.fillMaxWidth()
@@ -978,7 +984,7 @@ private fun ArcadeShop(
                     Text(if (spins + 5 <= spinsCap) "+5 spins · 20 arcade" else "Spins are capped at $spinsCap")
                 }
                 OutlinedButton(
-                    enabled = !busy && coins >= 30 && shields < 3,
+                    enabled = !busy && error.isEmpty() && coins >= 30 && shields < 3,
                     onClick = buyShield,
                     shape = pixelShape,
                     modifier = Modifier.fillMaxWidth()
