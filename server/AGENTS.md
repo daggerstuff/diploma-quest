@@ -7,7 +7,7 @@ Node 24 server + SQLite ledger + dependency-free vanilla-JS/CSS web client; the 
 | Task | Location | Notes |
 |------|----------|-------|
 | HTTP routing, auth, economy, static | `server.mjs` | `route()`; API chain, then static branches |
-| SQLite schema (22 tables) | `server.mjs` schema block | `node:sqlite` `DatabaseSync`, no migrations |
+| SQLite schema (39 tables) | `server.mjs` schema block plus `coursework.mjs`, `usci-bridge.mjs`, `usci-source.mjs` | `CREATE TABLE IF NOT EXISTS` everywhere; `node:sqlite` `DatabaseSync`, no migrations |
 | Birthday policy | `birthday.mjs` | pure `birthdayStatus()`; injected instant |
 | PDF verdict | `pdf-guard.mjs` | bounded xref/stream reader; rejects active content (including compressed object streams), damaged and too-complex files |
 | High Roller | `high-roller.mjs` + `/api/high-roller/spin` | 5x3, 20 paylines, wilds/scatters, 10 free spins at 2x; server owns the arcade wallet |
@@ -44,7 +44,7 @@ Node 24 server + SQLite ledger + dependency-free vanilla-JS/CSS web client; the 
 - Evidence files are SHA-256 verified on review and download; tampering returns 409.
 
 ## ANTI-PATTERNS
-- Never expose this server as-is; `docs/PILOT_READINESS.md` (repo root) lists the open pilot blockers. TLS, backups, rate limiting, PDF active-content rejection and the evidence quota exist; account export/deletion, antivirus scanning, alerting and multi-tenant isolation do not.
+- Never expose this server as-is; `docs/PILOT_READINESS.md` (repo root) lists the open pilot blockers. TLS, backups, rate limiting, PDF active-content rejection, the evidence quota, account export/deletion (`/api/export`, `DELETE /api/account`), antivirus scanning (clamd sidecar) and alerting (`dq-watchdog`, `dq-uptime`) all exist; multi-tenant isolation does not.
 - Never compute XP/coins client-side or trust client-submitted amounts; the server recomputes.
 - Never grant authoritative credit from CSV imports. Staged rows are pending until the Game Master reviews evidence.
 - Never apply a source batch whose `sourceTime` is not newer than the last applied sync, and never let an export retire a **course** (a swap counts, a retired module does not) without the operator's explicit `acceptPartial`/`acceptEmpty`. Judge removal in courses, never in raw records.

@@ -35,7 +35,7 @@ was approved by this review.
 | Per-learner storage quota | PASS | `DQ_EVIDENCE_QUOTA_BYTES` (default 100 MB) checked before every write; sizes in `evidence_bytes` (a separate table, so a code-only rollback still inserts) |
 | Secrets in repository | PASS | tracked-file scan for private keys/API tokens found only the scanner's own pattern |
 | Off-host backup | PASS | nightly 03:15 UTC to two providers - SFTP to the daphne host (rsync, key-only, source-IP pinned on the target, checksum verified there) and Cloudflare R2 (`diploma-quest-backups`, read back and compared to the local SHA-256) - 7 local / 14 per off-box target; last verified run 2026-12-06T05:32:57Z. GCS was the target until its project's billing was disabled - see blocker 11 |
-| Restore drill | PASS | isolated container and fresh-VM restores 2026-11-18; the drill log in `deployment/SIGNING_AND_RECOVERY.md` records each run |
+| Restore drill | PASS | isolated container and fresh-VM restores 2026-11-18; the drill log in `deployment/SIGNING_AND_RECOVERY.md` records each run. The weekly `restore-capability.yml` run is only a read-only probe that `dq-ops.py` still advertises `restore_check`; it restores nothing |
 | Signing-key recovery | PASS | encrypted export + passphrase in Secret Manager; recovery drill 2026-11-18 |
 | Account export / deletion | PASS | `GET /api/export` (zip: manifest + evidence bytes) and `DELETE /api/account` (password + typed word) in Profile & Settings; `tests/account-data.test.mjs` |
 | Privacy notice / consent | PASS | `/privacy` and `/terms` (version 1, `docs/PRIVACY.md`); registration refused without acceptance, stored in `policy_acceptance` with its version; `tests/policy.test.mjs` |
@@ -64,7 +64,7 @@ Actors and top risks:
 | CSRF | Origin/Host comparison and `Sec-Fetch-Site` on writes, strict cookie | non-browser clients that omit `Origin` pass the header check but still need the session cookie |
 | Economy abuse (XP/coins/rewards) | server recomputes every reward, daily caps, one player, funded-week ceiling, arcade wallet separated from redeemable coins | client can still automate legitimate actions up to the caps |
 | Evidence exfiltration | evidence lives outside the web root, random filenames, master-only download with `default-src 'none'; sandbox` | a compromised master session exposes everything; no per-file access log |
-| Malicious upload | magic-byte allowlist, 5 MB cap, 8 MiB proxy cap, integrity hash | no antivirus, no PDF parser hardening; a crafted PDF is only ever downloaded, never rendered by the app |
+| Malicious upload | magic-byte allowlist, 5 MB cap, 8 MiB proxy cap, integrity hash, active-content and structure checks in `pdf-guard.mjs`, clamd scan of every upload | signatures lag new malware; a crafted file is only ever downloaded, never rendered by the app |
 | Denial of service | per-user and per-address rate limits, Caddy body cap, container limits, and the edge: 50 requests/10 s per IP on `/api/*`, scanner-path blocks, empty-User-Agent block, Bot Fight Mode, DDoS mitigation, TLS strict | single VM, SQLite single-writer, in-process counters reset on restart |
 | Model data leakage | key stays server-side, one provider endpoint, 20 questions/learner/day | module context and the learner's question are sent to Cloudflare Workers AI; no DPA recorded here; the learner can type personal data into the prompt |
 | Supply chain | pinned image digests, no npm dependencies, Dependabot for the compose pins | GitHub Actions are not digest-pinned in every workflow |
@@ -121,9 +121,14 @@ consenting adult and is a blocker for outside learners.
 
 ## Export and deletion runbook
 
-Both procedures are operator-run today; there is no endpoint and no audit trail.
-Run them against a stopped API or inside a maintenance window so no write races
-the copy.
+Learners export and delete their own data through the app: `GET /api/export`
+builds a zip of `export.json` plus the evidence files, and `DELETE /api/account`
+requires the password and the typed word, purges every learner row in the order
+below, removes the evidence files and revokes the session
+(`tests/account-data.test.mjs`). This runbook is what the operator still runs by
+hand where the endpoints cannot reach: replaying a deletion after a restore,
+and purging rows from archives taken before a deletion. Run it against a
+stopped API or inside a maintenance window so no write races the copy.
 
 Export (per learner):
 
@@ -271,8 +276,11 @@ the build if they are not.
   temporary transport key.
 - Incident path today: `dq-ops.py` exposes `restart`, `rollback`,
   `backup_check`, `restore_check` and `recover` through
-  `.github/workflows/dq-deploy.yml` / `dq-maintenance.yml`. There is no paging
-  or alert; a failed backup only sets `last_status` in the state file.
+  `.github/workflows/dq-deploy.yml` / `dq-maintenance.yml`. There is no paging:
+  `dq-watchdog` opens (and later closes) a GitHub issue when the public routes,
+  the last backup's status and age, the container state or disk headroom go
+  wrong, and GitHub emails the owner; a failed backup also sets `last_status`
+  in the state file.
 
 ## Rate limiting and abuse controls
 
@@ -317,8 +325,11 @@ would be the proxy itself.
 
 Controls: PDF names are decoded (including `#XX` escapes) before the
 active-content check, and each learner has a 100 MB byte quota
-(`DQ_EVIDENCE_QUOTA_BYTES`). Gaps: no antivirus, no full PDF structure parsing,
-no cap on the number of evidence rows, and no scan log.
+(`DQ_EVIDENCE_QUOTA_BYTES`); PDFs with active content or a damaged, oversized
+structure are refused by `pdf-guard.mjs`, and every upload is scanned by the
+clamd sidecar before anything is written (refusals and scanner outages log
+`evidence_scan_refused` / `evidence_scan_unavailable`). Gaps: no cap on the
+number of evidence rows, and a clean scan leaves no log line.
 
 ## Auth and isolation evidence
 
@@ -350,8 +361,10 @@ Not legal advice; confirm with counsel before an institutional pilot.
 - **GDPR / UK GDPR / CCPA**: if any learner is in the EU, UK or California, the
   operator needs a lawful basis, a privacy notice, access/export/erasure
   handling (the runbook above), retention limits, and processor terms with
-  Google Cloud (hosting, backups) and Cloudflare (Workers AI). None of those
-  documents exist yet.
+  Google Cloud (hosting, backups) and Cloudflare (Workers AI). The privacy
+  notice, terms and self-service export/erasure now exist (version 1, `/privacy`
+  and `/terms`, `docs/PRIVACY.md`); a recorded lawful basis, retention limits
+  and the processor terms do not.
 - **Accessibility**: WCAG 2.2 AA is tracked separately in DIP-21. It is a quality
   and procurement gate, not a US legal prerequisite for a private pilot.
 - **Claims**: the affiliation disclaimer ("Not affiliated with USCI") is
@@ -382,8 +395,9 @@ A commercial pilot should not reuse that host:
 Observability today: Docker `json-file` logs rotated at 10 MB × 3 per container,
 Caddy's request log, the container health check every 30 s, `dq-public-health`
 (manual or request-file triggered, not scheduled), `backup_state.json`, and
-`deploy_history.json`. There are no metrics, no error tracker, no uptime alert
-and no log shipping.
+`deploy_history.json`. There are no metrics, no error tracker and no log
+shipping; the uptime alerting that exists is the `dq-watchdog` and `dq-uptime`
+issue-per-incident flow, not a dashboard.
 
 Rollback: `dq-ops.py rollback` redeploys a previous SHA from
 `deploy_history.json` (10 entries), and deploy is backup-guarded. Schema changes
@@ -485,7 +499,9 @@ are closed and carry their evidence above.
 ```bash
 cd server
 node --check server.mjs
-npm test                                   # 18/18, includes tests/rate-limit.test.mjs
+npm test                                   # every tests/*.test.mjs, incl. tests/rate-limit.test.mjs,
+                                           # tests/antivirus.test.mjs, tests/account-data.test.mjs,
+                                           # tests/evidence-hardening.test.mjs
 ```
 
 Manual rate-limit probe (expects 429 with `Retry-After` after the window):
