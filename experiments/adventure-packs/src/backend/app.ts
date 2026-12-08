@@ -20,7 +20,7 @@ import { registerPlayer } from "./ui/routes.js";
 
 type Env = { Bindings: HttpBindings };
 export type AppOptions = Readonly<{
-  store: Store; origin: string; allowRegistration?: boolean; testBillingSecret?: string;
+  store: Store; origin: string; allowRegistration?: boolean; cohort?: string; testBillingSecret?: string;
 }>;
 async function json(c: Context<Env>): Promise<unknown> {
   try { return await c.req.json<unknown>(); }
@@ -108,7 +108,12 @@ export function createApp(options: AppOptions) {
     app.post(`/api/auth/${action}`, c => runAuth(c, async () => {
       if (action === "register" && !options.allowRegistration) throw new ApiError(403, "registration_closed");
       const input = credentials.parse(await json(c));
-      const user = action === "register" ? await createUser(store, { ...input, role: "learner" }) : await login(store, input);
+      const user = action === "register"
+        ? await createUser(store, {
+            ...input, role: "learner",
+            ...(options.cohort === undefined ? {} : { cohort: options.cohort }),
+          })
+        : await login(store, input);
       const priorToken = getCookie(c, cookieName);
       if (priorToken) store.run("DELETE FROM sessions WHERE token_hash=?", [digest(priorToken)]);
       setCookie(c, cookieName, issueSession(store, user), { ...cookieOptions, maxAge: 7 * 24 * 60 * 60 });

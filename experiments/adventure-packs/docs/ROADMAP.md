@@ -67,6 +67,19 @@ Gate: no access bypass/double fulfillment; replay/refund tests pass; support can
 explain access from audit history; explicit approval before sandbox integration or
 live charges, with business/finance review.
 
+## 3a. Growth validation (DIP-23)
+
+The free demo `it-support-demo` is the top of the paid funnel. The hypotheses,
+funnel definitions, sourced competitor prices, unit-economics worksheet and
+pre-registered stop/go thresholds live in [GROWTH_EXPERIMENTS.md](GROWTH_EXPERIMENTS.md).
+`pnpm funnel` reads aggregate activation counts from rows the prototype already
+stores; it adds no tracker, cookie or third-party call. A cohort label and a 7-day
+completion window make the H1 readout exact. The Experiment 1 [operator
+kit](OPERATOR_KIT.md) has the consent note, session script, log template, cohort
+commands and data handling. The segment decision and first paid-pack recommendation
+are in [SEGMENT_DECISION.md](SEGMENT_DECISION.md). No outreach, launch or charge
+has run.
+
 ## 4. Organization and classroom licenses
 
 Add organizations, memberships, tenant roles, seats and invitation lifecycle. Decide

@@ -3,6 +3,8 @@ import { z } from "zod";
 const text = z.string().trim().min(1).max(4000);
 export const slug = z.string().regex(/^[a-z][a-z0-9-]{1,63}$/);
 export const version = z.string().regex(/^\d{1,6}\.\d{1,6}\.\d{1,6}$/);
+export const cohortPattern = /^[a-z0-9][a-z0-9-]{1,63}$/;
+export const cohortName = z.string().regex(cohortPattern);
 const choiceId = z.string().regex(/^[a-z][a-z0-9-]{0,63}$/);
 export const packSchema = z.strictObject({
   schemaVersion: z.literal(1), id: slug, version, title: text, audience: text,

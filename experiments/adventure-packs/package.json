@@ -14,6 +14,7 @@
     "commerce": "node dist/src/backend/commerce-cli.js",
     "recovery": "node dist/src/backend/recovery.js",
     "seed": "pnpm build && node dist/src/backend/seed.js",
+    "funnel": "pnpm build && node dist/src/backend/funnel-cli.js",
     "test:browser": "pnpm build && node --test tests/player.browser.mjs",
     "lint": "oxlint --type-aware src tests public"
   },
