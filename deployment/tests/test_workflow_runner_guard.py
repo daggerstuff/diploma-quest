@@ -130,9 +130,15 @@ def _unquote(raw):
 
 def _contains(haystack, needle):
     if isinstance(haystack, (list, tuple)):
-        return needle in haystack
+        for item in haystack:
+            if isinstance(item, str) and isinstance(needle, str):
+                if item.lower() == needle.lower():
+                    return True
+            elif item == needle:
+                return True
+        return False
     if isinstance(haystack, str):
-        return isinstance(needle, str) and needle in haystack
+        return isinstance(needle, str) and needle.lower() in haystack.lower()
     raise _ExprError("contains expects a string or list as first argument")
 
 
@@ -146,8 +152,8 @@ def _format(template, *args):
 
 _FUNCTIONS = {
     "contains": _contains,
-    "startsWith": lambda s, p: isinstance(s, str) and s.startswith(p),
-    "endsWith": lambda s, p: isinstance(s, str) and s.endswith(p),
+    "startsWith": lambda s, p: isinstance(s, str) and isinstance(p, str) and s.lower().startswith(p.lower()),
+    "endsWith": lambda s, p: isinstance(s, str) and isinstance(p, str) and s.lower().endswith(p.lower()),
     "join": lambda lst, sep=",": sep.join(str(item) for item in lst),
     "split": lambda s, sep: s.split(sep),
     "toJSON": lambda *a: json.dumps(a[0] if len(a) == 1 else list(a)),
@@ -391,7 +397,8 @@ def _violations_for_doc(doc, source_name):
                     f"runner is GitHub-hosted - {exc} (runs-on: {entries})"
                 )
                 continue
-            offending = sorted(set(labels) & PRODUCTION_RUNNER_LABELS)
+            normalized = [label.lower() for label in labels]
+            offending = sorted(set(normalized) & PRODUCTION_RUNNER_LABELS)
             if offending:
                 violations.append(
                     f"{source_name}: job '{job_name}' runs on self-hosted runner "
@@ -534,3 +541,40 @@ def test_synthetic_unresolvable_expression_fails_closed():
     violations = _violations_for_doc(doc, "synthetic-pr-unresolvable.yml")
     assert len(violations) == 1
     assert "build" in violations[0]
+
+
+def test_mixed_case_runner_labels_are_rejected():
+    doc = {
+        "on": "pull_request",
+        "jobs": {"x": {"runs-on": ["SELF-HOSTED", "Linux", "X64", "Diploma-Quest-Android"]}},
+    }
+    violations = _violations_for_doc(doc, "synthetic-mixed-case-labels.yml")
+    assert violations, "case-insensitive label match must reject mixed-case selectors"
+    assert "diploma-quest-android" in violations[0]
+
+
+def test_mixed_case_single_label_is_rejected():
+    doc = {"on": "pull_request", "jobs": {"x": {"runs-on": "DIPLOMA-QUEST-DEPLOY"}}}
+    violations = _violations_for_doc(doc, "synthetic-mixed-case-single.yml")
+    assert violations
+
+
+def test_case_insensitive_contains_selects_self_hosted_for_pr():
+    doc = {
+        "on": "pull_request",
+        "jobs": {
+            "x": {
+                "runs-on": "${{ contains(github.event_name, 'PULL') && 'self-hosted' || 'ubuntu-latest' }}"
+            }
+        },
+    }
+    violations = _violations_for_doc(doc, "synthetic-contains-ci.yml")
+    assert violations, "case-insensitive contains must select the self-hosted branch"
+
+
+def test_case_insensitive_startswith_and_endswith():
+    assert _FUNCTIONS["startsWith"]("PULL_REQUEST", "pull") is True
+    assert _FUNCTIONS["endsWith"]("PULL_REQUEST", "request") is True
+    assert _contains("PULL_REQUEST", "pull") is True
+    assert _contains(["SELF-HOSTED"], "self-hosted") is True
+    assert _contains(["ubuntu-latest"], "self-hosted") is False
