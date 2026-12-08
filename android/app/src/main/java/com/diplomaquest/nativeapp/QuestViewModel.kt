@@ -59,6 +59,25 @@ class QuestViewModel(
         private set
     private var draftSaveJob: Job? = null
 
+    // ── coursework consent (DIP-57) ─────────────────────────────────────
+    // The rows ride bootstrap with the server's own label and detail copy, so a screen
+    // renders exactly the words the player agreed to without a second round trip. Only
+    // "coursework" is enforced today: the drafts route refuses a save without it, while
+    // reads and discards stay open, so withdrawing never traps the player's own text -
+    // this client never hides or deletes a draft over a consent state.
+    val consent get() = state.optJSONArray("consent") ?: EMPTY_CONSENT
+    val courseworkConsent get() = consent.objects().firstOrNull { it.optString("key") == "coursework" }
+    val courseworkConsentGranted get() = courseworkConsent?.optBoolean("granted") == true
+    var consentBusy by androidx.compose.runtime.mutableStateOf(false)
+        private set
+
+    // A save the consent gate refused. The editor keeps the text and renders a one-tap
+    // grant next to the server's message; the flag clears when the grant lands.
+    var draftConsentBlocked by androidx.compose.runtime.mutableStateOf(false)
+        private set
+    var draftConsentMessage by androidx.compose.runtime.mutableStateOf("")
+        private set
+
     // ── USCI coursework workspace (DIP-52) ────────────────────────────────
     // The server joins the local curriculum with the pasted school schedule, the last
     // lesson checkpoint and any lesson draft. There is no live USCI read, so every
@@ -1093,6 +1112,39 @@ class QuestViewModel(
         }
     }
 
+    /**
+     * Posts the player's choice to the consent endpoint, then re-fetches bootstrap so
+     * every screen sees the change from the same snapshot. A grant also re-runs a save
+     * that failed on the gate with the text it was holding, so one tap is all the editor
+     * needs. A withdrawal changes nothing the player can read or discard.
+     */
+    fun setCourseworkConsent(granted: Boolean) {
+        if (consentBusy || working) return
+        val generation = sessionGeneration
+        val ticket = ++inboxTicket
+        consentBusy = true
+        viewModelScope.launch {
+            try {
+                runCatching {
+                    api.consent("coursework", granted)
+                    api.call("bootstrap")
+                }.onSuccess { fresh ->
+                    applyBootstrap(generation, ticket, fresh)
+                    draftConsentBlocked = false
+                    draftConsentMessage = ""
+                    // A save the gate refused retries here, in this coroutine, so its request
+                    // lands after the grant and before the list refresh - with the text the
+                    // editor is still holding.
+                    val edit = draftEdit
+                    if (granted && edit != null && edit.dirty) persistDraft(edit)
+                    loadDrafts()
+                }.onFailure { setNotice(it.message ?: "Could not update the coursework consent") }
+            } finally {
+                consentBusy = false
+            }
+        }
+    }
+
     fun loadWorkspace(force: Boolean = false) {
         // The workspace is the player's own school copy, checkpoints and drafts; a
         // Game Master opening the course list gets the local lesson plan only.
@@ -1190,38 +1242,52 @@ class QuestViewModel(
         val edit = draftEdit ?: return
         if (!edit.dirty && !force) return
         if (draftSaveJob?.isActive == true) return
-        draftSaveJob =
-            viewModelScope.launch {
-                draftStatus = "Saving…"
-                val payload =
-                    JSONObject()
-                        .put("source", "usci")
-                        .put("assignment_ref", edit.assignmentRef)
-                        .put("title", edit.title)
-                        .put("body", edit.body)
-                if (edit.id.isNotBlank()) payload.put("draft_id", edit.id).put("revision", edit.revision)
-                runCatching { api.saveDraft(payload) }
-                    .onSuccess { r ->
-                        val d = r.optJSONObject("draft")
-                        val revision = d?.optInt("revision", edit.revision) ?: edit.revision
-                        draftEdit = draftEdit?.copy(id = d?.optString("id") ?: edit.id, revision = revision, dirty = false)
-                        draftStatus = "Saved · revision $revision"
-                        draftConflict = null
-                        loadDrafts()
-                    }.onFailure { failure ->
-                        draftStatus = "Not saved"
-                        // A 409 means another device moved on. Re-read it so the player sees the
-                        // revision they are being asked to accept, instead of a bare error.
-                        runCatching { api.draft(edit.id) }
-                            .onSuccess { fresh ->
-                                val revision = fresh.optInt("revision", edit.revision)
-                                if (revision != edit.revision) {
-                                    draftConflict = DraftConflict(revision, fresh.optString("body"))
-                                } else {
-                                    setNotice(failure.message ?: "Could not save the draft")
-                                }
-                            }.onFailure { setNotice(failure.message ?: "Could not save the draft") }
-                    }
+        draftSaveJob = viewModelScope.launch { persistDraft(edit) }
+    }
+
+    /**
+     * The write behind [saveDraft]: one payload, the server's revision on success, a
+     * conflict re-read when another device moved, and the gate state when the consent
+     * check refused it. The consent retry calls it inline, so that save's request is
+     * ordered after the grant and before the list refresh.
+     */
+    private suspend fun persistDraft(edit: DraftEdit) {
+        draftStatus = "Saving…"
+        val payload =
+            JSONObject()
+                .put("source", "usci")
+                .put("assignment_ref", edit.assignmentRef)
+                .put("title", edit.title)
+                .put("body", edit.body)
+        if (edit.id.isNotBlank()) payload.put("draft_id", edit.id).put("revision", edit.revision)
+        runCatching { api.saveDraft(payload) }
+            .onSuccess { r ->
+                val d = r.optJSONObject("draft")
+                val revision = d?.optInt("revision", edit.revision) ?: edit.revision
+                draftEdit = draftEdit?.copy(id = d?.optString("id") ?: edit.id, revision = revision, dirty = false)
+                draftStatus = "Saved · revision $revision"
+                draftConflict = null
+                loadDrafts()
+            }.onFailure { failure ->
+                draftStatus = "Not saved"
+                if (failure is ApiError && failure.status == 403) {
+                    // The consent gate: the text stays where it is, and the editor
+                    // offers the grant instead of a dead end.
+                    draftConsentBlocked = true
+                    draftConsentMessage = failure.message.orEmpty()
+                } else {
+                    // A 409 means another device moved on. Re-read it so the player sees the
+                    // revision they are being asked to accept, instead of a bare error.
+                    runCatching { api.draft(edit.id) }
+                        .onSuccess { fresh ->
+                            val revision = fresh.optInt("revision", edit.revision)
+                            if (revision != edit.revision) {
+                                draftConflict = DraftConflict(revision, fresh.optString("body"))
+                            } else {
+                                setNotice(failure.message ?: "Could not save the draft")
+                            }
+                        }.onFailure { setNotice(failure.message ?: "Could not save the draft") }
+                }
             }
     }
 
@@ -1290,6 +1356,9 @@ class QuestViewModel(
         draftEdit = null
         draftConflict = null
         draftStatus = ""
+        draftConsentBlocked = false
+        draftConsentMessage = ""
+        consentBusy = false
     }
 
     fun execute(
@@ -1374,6 +1443,8 @@ fun payload(vararg args: Pair<String, Any>): JSONObject = JSONObject().apply { a
 // Lazy so loading this file for its top-level helpers never touches org.json, which the
 // JVM unit-test classpath does not implement.
 private val EMPTY_NOTIFICATIONS by lazy { JSONObject() }
+
+private val EMPTY_CONSENT by lazy { JSONArray() }
 
 /** Server `action` names map onto this client's tabs; an unknown action leaves the shell put. */
 internal fun notificationTab(action: String): String? =

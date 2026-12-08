@@ -80,6 +80,7 @@ private fun DraftList(vm: QuestViewModel) {
     val drafts = (0 until vm.drafts.length()).mapNotNull { vm.drafts.optJSONObject(it) }
     LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { Header("COURSEWORK", "Your own work, saved on every device.") }
+        item { CourseworkConsentCard(vm) }
         item {
             QuestCard {
                 Text("A draft is work-in-progress. Nothing here is submitted to USCI, and no grade or credit comes from it.", color = QuestColors.Muted, fontSize = 13.sp)
@@ -115,6 +116,27 @@ private fun DraftList(vm: QuestViewModel) {
 }
 
 @Composable
+private fun CourseworkConsentCard(vm: QuestViewModel) {
+    // An empty row means this server predates the gate (or the player is not a
+    // learner), in which case the drafts route cannot refuse a save either.
+    val consent = vm.courseworkConsent ?: return
+    QuestCard {
+        Text(consent.optString("label").ifBlank { "Coursework drafts" }, color = QuestColors.CreamTitle, fontWeight = FontWeight.Bold)
+        Text(consent.optString("detail"), color = QuestColors.Cream, fontSize = 13.sp)
+        if (vm.courseworkConsentGranted) {
+            TextButton(onClick = { vm.setCourseworkConsent(false) }, enabled = !vm.consentBusy) {
+                Text("Withdraw consent", color = QuestColors.ErrorRose)
+            }
+        } else {
+            Text("Saving a draft needs this consent. Drafts you already have stay open to read and discard.", color = QuestColors.Muted, fontSize = 13.sp)
+            Button(onClick = { vm.setCourseworkConsent(true) }, enabled = !vm.consentBusy) {
+                Text("Grant coursework consent")
+            }
+        }
+    }
+}
+
+@Composable
 private fun DraftEditor(
     vm: QuestViewModel,
     edit: DraftEdit
@@ -141,6 +163,17 @@ private fun DraftEditor(
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(onClick = vm::resolveDraftTakeTheirs) { Text("Load r${conflict.revision}") }
                     Button(onClick = vm::resolveDraftKeepMine) { Text("Keep mine") }
+                }
+            }
+        }
+        // The consent gate refused a save: show the server's own words and the one-tap
+        // grant. The text above is left exactly as written - granting re-saves it.
+        if (vm.draftConsentBlocked) {
+            QuestCard {
+                Text(vm.draftConsentMessage.ifBlank { "Saving a draft needs coursework consent" }, color = QuestColors.Gold, fontWeight = FontWeight.Bold)
+                Text("Your text stays in this editor. Granting saves it as it is.", color = QuestColors.Muted, fontSize = 13.sp)
+                Button(onClick = { vm.setCourseworkConsent(true) }, enabled = !vm.consentBusy) {
+                    Text("Grant coursework consent")
                 }
             }
         }
