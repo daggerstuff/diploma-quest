@@ -254,6 +254,10 @@ class _Parser:
             # GitHub compares strings without regard to case; a case-sensitive
             # comparison here would approve an expression that really matches.
             def same(a, b):
+                # Actions compares arrays and objects by identity, which this
+                # evaluator cannot model; refuse rather than guess.
+                if isinstance(a, (list, dict)) or isinstance(b, (list, dict)):
+                    raise _ExprError("comparison of arrays or objects is not provable")
                 if isinstance(a, str) and isinstance(b, str):
                     return a.lower() == b.lower()
                 if isinstance(a, bool) or isinstance(b, bool) or isinstance(a, (int, float)) or isinstance(b, (int, float)):
@@ -459,6 +463,17 @@ def test_mixed_case_runner_labels_are_rejected():
         doc = {"on": "pull_request", "jobs": {"x": {"runs-on": label}}}
         violations = _violations_for_doc(doc, "synthetic-pr-case-label.yml")
         assert violations, f"label {label} must match the production runner"
+
+
+def test_array_equality_is_unprovable():
+    doc = {
+        "on": "pull_request",
+        "jobs": {
+            "x": {"runs-on": "${{ fromJSON('[1]') == fromJSON('[1]') && 'ubuntu-latest' || 'self-hosted' }}"}
+        },
+    }
+    violations = _violations_for_doc(doc, "synthetic-pr-array.yml")
+    assert violations, "array identity cannot be decided here"
 
 
 def test_loose_numeric_equality_cannot_hide_self_hosted():
