@@ -52,11 +52,13 @@ jobs:
           print('Candidate commit '+sha)
           print('Candidate run '+str(run_id))
           PY
-      - name: Check out the verified commit
+      # The publisher's own ref (master at publish time), not the candidate commit: a release
+      # built before this change has no checker file to run, and the contract is the current
+      # server's - the one that will serve the APK. Only the APK bytes come from the candidate.
+      - name: Check out the publisher
         if: github.event_name != 'push'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          ref: ${{ steps.resolve.outputs.sha }}
           persist-credentials: false
       - name: Check APK registration contract
         if: github.event_name != 'push'
@@ -123,8 +125,10 @@ jobs:
                   output.write(data)
               digest=hashlib.sha256(data).hexdigest()
               print('Candidate APK sha256 '+digest)
-              # deployment/apk_contract.py and server/server.mjs come from this job's checkout of
-              # the candidate commit, so the contract is judged as of the commit being published.
+              # deployment/apk_contract.py and server/server.mjs come from this job's checkout
+              # of the publisher's own ref, so the contract is judged against the current
+              # server - the one that will serve the APK - not the server as it was when the
+              # APK was built.
               result=subprocess.run(['python3','deployment/apk_contract.py','--apk',apk_path,'--server','server/server.mjs'])
               if result.returncode!=0:
                   raise SystemExit('Candidate APK does not satisfy the server registration contract; refusing to publish')

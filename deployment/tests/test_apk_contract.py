@@ -18,7 +18,7 @@ apk_contract = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(apk_contract)
 
 RESOLVE_STEP = "Resolve candidate commit"
-CHECKOUT_STEP = "Check out the verified commit"
+CHECKOUT_STEP = "Check out the publisher"
 CONTRACT_STEP = "Check APK registration contract"
 PUBLISH_STEP = "Validate signed artifact and atomically publish"
 
@@ -120,10 +120,13 @@ def test_fixture_apk_with_accept_policy_passes(tmp_path: Path) -> None:
 
 
 def test_publish_workflow_checks_contract_before_publication() -> None:
-    """The job must resolve the candidate, check out that commit, gate the bytes, then publish.
+    """The job must resolve the candidate, check out the publisher, gate the bytes, then publish.
 
-    The gate reports the checked digest through $GITHUB_OUTPUT and the publish step re-checks
-    it before its first write, so a byte swap between the two steps fails the job.
+    The gate runs the checker and server source from the publisher's own ref - the current
+    server that will serve the APK - so a release built before the gate existed can still be
+    checked, and the contract never regresses to whatever the candidate commit shipped. The
+    gate reports the checked digest through $GITHUB_OUTPUT and the publish step re-checks it
+    before its first write, so a byte swap between the two steps fails the job.
     """
     job = yaml.safe_load(WORKFLOW.read_text())["jobs"]["publish"]
     steps = job["steps"]
@@ -131,14 +134,18 @@ def test_publish_workflow_checks_contract_before_publication() -> None:
 
     for step_name in (RESOLVE_STEP, CHECKOUT_STEP, CONTRACT_STEP, PUBLISH_STEP):
         assert step_name in named
-    assert named[RESOLVE_STEP] < named[CHECKOUT_STEP] < named[CONTRACT_STEP] < named[PUBLISH_STEP]
+    # The contract step needs both inputs: the resolved candidate (APK bytes) and the
+    # publisher checkout (checker + server source). Publication must stay last.
+    assert named[RESOLVE_STEP] < named[CONTRACT_STEP] < named[PUBLISH_STEP]
+    assert named[CHECKOUT_STEP] < named[CONTRACT_STEP]
 
     checkout = steps[named[CHECKOUT_STEP]]
     assert checkout["uses"].startswith("actions/checkout@")
     assert checkout["with"]["persist-credentials"] is False
-    # The checkout must be the candidate commit resolved by this job, not the dispatching ref:
-    # on workflow_dispatch the run has no workflow_run head_sha at all.
-    assert checkout["with"]["ref"] == "${{ steps.resolve.outputs.sha }}"
+    # No ref: the checkout is the publisher's own ref (master at publish time), not the
+    # candidate commit - a pre-gate release has no checker file, and the contract is the
+    # current server's. Only the APK bytes come from the candidate.
+    assert "ref" not in checkout.get("with", {})
 
     contract = steps[named[CONTRACT_STEP]]
     assert contract["if"] == "github.event_name != 'push'"
