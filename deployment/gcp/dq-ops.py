@@ -84,6 +84,7 @@ ENV_FILE = "/opt/dq/secrets/deployment.env"
 STATE_DIR = os.environ.get("DQ_OPS_STATE_DIR", "/opt/dq/state")
 BACKUP_DIR = "/opt/dq/backups"
 BACKUP_SCRIPT = "/opt/dq/bin/dq-backup.sh"
+SNAPSHOT_SCRIPT = "/opt/dq/bin/sqlite_snapshot.mjs"
 VERIFY_SCRIPT = "/opt/dq/bin/verify-backup.py"
 TUNNEL_UNIT = "cloudflared-dq.service"
 OPS = {
@@ -103,7 +104,10 @@ ARCHIVE_OK = re.compile(r"^/opt/dq/backups/dq-data-[0-9]{8}T[0-9]{6}Z\.tar\.gz$"
 # back to the shorter route list without saying so.
 # Version 5 stops gating the lock hostname from a deploy: it is served by a Cloudflare
 # worker, so a v4 helper pins a host this VM does not answer and fails every deploy.
-HELPER_VERSION = 8
+# Version 9 ships sqlite_snapshot.mjs next to dq-backup.sh: the backup script runs the
+# snapshot script from beside itself, so a helper that ships the backup script alone
+# leaves an installed backup that fails immediately.
+HELPER_VERSION = 9
 # The canonical repository is the trust anchor for helper installs: compiled in
 # here, or named by the root-owned /etc/dq-ops/trusted.json when that file exists.
 # remote.origin.url lives in the runner-writable .git/config and is never read.
@@ -752,7 +756,10 @@ def install_operator_helper(sha, tip, fatal=True):
     The backup script ships in the same bundle. Until this change only dq-ops.py was
     installed, so a release that changed dq-backup.sh left the host running the
     previous copy: the R2 target merged as #155 never reached the timer or the
-    pre-deploy gate until someone ran install-ops.sh by hand.
+    pre-deploy gate until someone ran install-ops.sh by hand. sqlite_snapshot.mjs
+    ships with it: dq-backup.sh runs the snapshot script from beside itself, so both
+    are read from the same commit and a pair from mixed generations is refused
+    rather than installed.
 
     A deploy of a release older than the installed capability must not lower the copy
     and must not leave it missing or stale: when the deployed commit's helper predates
@@ -789,29 +796,46 @@ def install_operator_helper(sha, tip, fatal=True):
         return False
     # helper_body is set only from a non-empty candidate that passed the version gate.
     wanted = [("dq-ops.py", helper_body or "", "python", 0o644)]
+    # The backup script and the snapshot script are one pair: dq-backup.sh runs the
+    # snapshot script from beside itself, so both must come from the same commit.
     body = None
+    snapshot_body = None
     for ref in (source, tip):
-        rc, candidate, err = trusted_git(["show", ref + ":deployment/gcp/dq-backup.sh"],
-                                         timeout=60)
-        if rc == 0 and candidate.strip():
-            body = candidate
+        rc_b, candidate_b, err_b = trusted_git(
+            ["show", ref + ":deployment/gcp/dq-backup.sh"], timeout=60)
+        rc_s, candidate_s, err_s = trusted_git(
+            ["show", ref + ":deployment/gcp/sqlite_snapshot.mjs"], timeout=60)
+        if rc_b == 0 and candidate_b.strip() and rc_s == 0 and candidate_s.strip():
+            body = candidate_b
+            snapshot_body = candidate_s
+            err = err_b + err_s
             break
     if body is None:
-        _refuse(fatal, 10, "dq-backup.sh missing from the helper commit",
+        _refuse(fatal, 10,
+                "dq-backup.sh or sqlite_snapshot.mjs missing from the helper commit",
                 stderr=(err or "")[-300:])
-    wanted.append(("dq-backup.sh", body or "", "bash", 0o755))
+    wanted.append(("dq-backup.sh", body, "bash", 0o755))
+    wanted.append(("sqlite_snapshot.mjs", snapshot_body, "node", 0o644))
     staged = []
     try:
         for name, body, validator, mode in wanted:
-            target = os.path.realpath(__file__) if name == "dq-ops.py" else BACKUP_SCRIPT
+            if name == "dq-ops.py":
+                target = os.path.realpath(__file__)
+            elif name == "sqlite_snapshot.mjs":
+                target = SNAPSHOT_SCRIPT
+            else:
+                target = BACKUP_SCRIPT
             try:
                 with open(target) as current:
                     if current.read() == body:
                         continue
             except OSError:
                 pass
+            # The node validator checks the staged copy as a module: a plain .tmp name
+            # would make node guess the module system, which is version-dependent.
+            suffix = ".mjs" if validator == "node" else ".tmp"
             handle, temp = tempfile.mkstemp(dir=os.path.dirname(target),
-                                            prefix=".dq-ops-", suffix=".tmp")
+                                            prefix=".dq-ops-", suffix=suffix)
             staged.append((temp, target))
             with os.fdopen(handle, "w") as out:
                 out.write(body)
@@ -820,6 +844,8 @@ def install_operator_helper(sha, tip, fatal=True):
                 check = [sys.executable, "-c",
                          "import sys;compile(open(sys.argv[1]).read(),sys.argv[1],'exec')",
                          temp]
+            elif validator == "node":
+                check = ["node", "--check", temp]
             else:
                 check = ["bash", "-n", temp]
             rc, _, err = run(check, timeout=60)

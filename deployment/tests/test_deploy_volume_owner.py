@@ -239,7 +239,13 @@ def test_every_api_bind_mount_is_carried_by_the_commit():
             "compose bind target carries no committed entry: " + target)
 
 
-def _install_with(monkeypatch, tmp_path, content, script="#!/bin/bash\necho backup\n"):
+# The snapshot script the mocked trusted store carries next to dq-backup.sh. It must
+# be valid ES module source: the installer syntax-checks the staged copy with node.
+SNAPSHOT_BODY = "\n// snapshot\nconsole.log(\"snapshot\");\n"
+
+
+def _install_with(monkeypatch, tmp_path, content, script="#!/bin/bash\necho backup\n",
+                  snapshot=SNAPSHOT_BODY):
     install = _module()["install_operator_helper"]
     target = tmp_path / "bin" / "dq-ops.py"
     target.parent.mkdir()
@@ -249,7 +255,11 @@ def _install_with(monkeypatch, tmp_path, content, script="#!/bin/bash\necho back
     def host_run(command, cwd=None, timeout=180, extra_env=None):
         calls.append(command)
         if "show" in command:
-            return 0, (script if command[-1].endswith("dq-backup.sh") else content), ""
+            if command[-1].endswith("dq-backup.sh"):
+                return 0, script, ""
+            if command[-1].endswith("sqlite_snapshot.mjs"):
+                return 0, snapshot, ""
+            return 0, content, ""
         if "cat-file" in command or "merge-base" in command:
             return 0, "", ""
         # The compile guard is part of what these tests are about, so the staged file is
@@ -261,6 +271,8 @@ def _install_with(monkeypatch, tmp_path, content, script="#!/bin/bash\necho back
     monkeypatch.setitem(install.__globals__, "run", host_run)
     monkeypatch.setitem(install.__globals__, "__file__", str(target))
     monkeypatch.setitem(install.__globals__, "BACKUP_SCRIPT", str(target.parent / "dq-backup.sh"))
+    monkeypatch.setitem(install.__globals__, "SNAPSHOT_SCRIPT",
+                        str(target.parent / "sqlite_snapshot.mjs"))
     return install, target, calls
 
 
@@ -272,7 +284,8 @@ def test_deploy_installs_the_helper_from_the_deployed_commit(monkeypatch, tmp_pa
 
     assert target.read_text() == content
     assert os.stat(target).st_mode & 0o777 == 0o644
-    assert sorted(p.name for p in target.parent.iterdir()) == ["dq-backup.sh", "dq-ops.py"]
+    assert sorted(p.name for p in target.parent.iterdir()) == [
+        "dq-backup.sh", "dq-ops.py", "sqlite_snapshot.mjs"]
 
 
 def test_deploy_reads_the_helper_from_the_deployed_commit(monkeypatch, tmp_path):
@@ -295,12 +308,16 @@ def test_deploy_keeps_the_helper_when_it_already_matches(monkeypatch, tmp_path):
     target.write_text(content)
     script = target.parent / "dq-backup.sh"
     script.write_text("#!/bin/bash\necho backup\n")
+    snapshot = target.parent / "sqlite_snapshot.mjs"
+    snapshot.write_text(SNAPSHOT_BODY)
     before = target.stat().st_mtime_ns
     script_before = script.stat().st_mtime_ns
+    snapshot_before = snapshot.stat().st_mtime_ns
 
     assert install("a" * 40, "f" * 40) is False
     assert target.stat().st_mtime_ns == before
     assert script.stat().st_mtime_ns == script_before
+    assert snapshot.stat().st_mtime_ns == snapshot_before
 
 
 def test_deploy_installs_the_backup_script_from_the_deployed_commit(monkeypatch, tmp_path):
@@ -368,6 +385,69 @@ def test_deploy_aborts_when_the_backup_script_is_missing(monkeypatch, tmp_path):
 
     assert failure.value.code == 10
     assert target.read_text() == "# old helper\n"
+
+
+def test_deploy_installs_the_snapshot_script_with_the_backup_script(monkeypatch, tmp_path):
+    # dq-backup.sh runs sqlite_snapshot.mjs from beside itself, so the installer must
+    # land the pair together: a host with the backup script and no snapshot script has
+    # a backup that fails immediately on its first checkpoint.
+    install, target, _ = _install_with(
+        monkeypatch, tmp_path, f"HELPER_VERSION = {_helper_version()}\n# new helper\n")
+
+    install("a" * 40, "f" * 40)
+
+    staged = target.parent / "sqlite_snapshot.mjs"
+    assert staged.read_text() == SNAPSHOT_BODY
+    assert os.stat(staged).st_mode & 0o777 == 0o644
+    assert sorted(p.name for p in target.parent.iterdir()) == [
+        "dq-backup.sh", "dq-ops.py", "sqlite_snapshot.mjs"]
+
+
+def test_deploy_aborts_before_replacing_an_invalid_snapshot_script(monkeypatch, tmp_path):
+    # A bad snapshot script aborts the whole bundle for the same reason a bad backup
+    # script does: every file is staged and validated before any replace.
+    install, target, _ = _install_with(
+        monkeypatch, tmp_path, f"HELPER_VERSION = {_helper_version()}\n# new helper\n",
+        snapshot="if then\n")
+
+    with pytest.raises(SystemExit) as failure:
+        install("a" * 40, "f" * 40)
+
+    assert failure.value.code == 10
+    assert target.read_text() == "# old helper\n"
+    assert not (target.parent / "sqlite_snapshot.mjs").exists()
+    assert not (target.parent / "dq-backup.sh").exists()
+
+
+def test_deploy_aborts_when_the_snapshot_script_is_missing(monkeypatch, tmp_path):
+    # A commit that carries the backup script but not the snapshot script is a broken
+    # pair: the install is refused rather than leaving the half pair on the host.
+    install = _module()["install_operator_helper"]
+    target = tmp_path / "bin" / "dq-ops.py"
+    target.parent.mkdir()
+    target.write_text("# old helper\n")
+
+    def host_run(command, cwd=None, timeout=180, extra_env=None):
+        if "cat-file" in command or "merge-base" in command:
+            return 0, "", ""
+        if "show" in command and command[-1].endswith("sqlite_snapshot.mjs"):
+            return 1, "", "bad object"
+        if "show" in command and command[-1].endswith("dq-backup.sh"):
+            return 0, "#!/bin/bash\necho backup\n", ""
+        return 0, f"HELPER_VERSION = {_helper_version()}\n", ""
+
+    monkeypatch.setitem(install.__globals__, "run", host_run)
+    monkeypatch.setitem(install.__globals__, "__file__", str(target))
+    monkeypatch.setitem(install.__globals__, "BACKUP_SCRIPT", str(target.parent / "dq-backup.sh"))
+    monkeypatch.setitem(install.__globals__, "SNAPSHOT_SCRIPT", str(target.parent / "sqlite_snapshot.mjs"))
+
+    with pytest.raises(SystemExit) as failure:
+        install("a" * 40, "f" * 40)
+
+    assert failure.value.code == 10
+    assert target.read_text() == "# old helper\n"
+    assert not (target.parent / "sqlite_snapshot.mjs").exists()
+    assert not (target.parent / "dq-backup.sh").exists()
 
 
 def test_deploy_keeps_a_newer_helper_than_the_target_declares(monkeypatch, tmp_path):
@@ -469,6 +549,8 @@ def _install_from(monkeypatch, tmp_path, contents):
                 return 1, "", "bad object"
             if command[-1].endswith("dq-backup.sh"):
                 return 0, "#!/bin/bash\necho backup\n", ""
+            if command[-1].endswith("sqlite_snapshot.mjs"):
+                return 0, SNAPSHOT_BODY, ""
             return 0, body, ""
         if "cat-file" in command or "merge-base" in command:
             return 0, "", ""
@@ -478,6 +560,8 @@ def _install_from(monkeypatch, tmp_path, contents):
     monkeypatch.setitem(install.__globals__, "run", host_run)
     monkeypatch.setitem(install.__globals__, "__file__", str(target))
     monkeypatch.setitem(install.__globals__, "BACKUP_SCRIPT", str(target.parent / "dq-backup.sh"))
+    monkeypatch.setitem(install.__globals__, "SNAPSHOT_SCRIPT",
+                        str(target.parent / "sqlite_snapshot.mjs"))
     return install, target, calls
 
 
@@ -512,6 +596,7 @@ def test_deploy_keeps_an_installed_helper_at_the_required_version(monkeypatch, t
     })
     target.write_text(master)
     (target.parent / "dq-backup.sh").write_text("#!/bin/bash\necho backup\n")
+    (target.parent / "sqlite_snapshot.mjs").write_text(SNAPSHOT_BODY)
     before = target.stat().st_mtime_ns
 
     assert install("a" * 40, "f" * 40) is False
@@ -993,6 +1078,8 @@ def test_rollback_installs_the_helper_from_the_restored_release(monkeypatch, tmp
             revision, path = command[-1].split(":", 1)
             if path == "deployment/gcp/dq-backup.sh":
                 return 0, "#!/bin/bash\necho backup\n", ""
+            if path == "deployment/gcp/sqlite_snapshot.mjs":
+                return 0, SNAPSHOT_BODY, ""
             assert path == "deployment/gcp/dq-ops.py", command
             helper_revisions.append(revision)
             body = helpers.get(revision)
@@ -1021,6 +1108,7 @@ def test_rollback_installs_the_helper_from_the_restored_release(monkeypatch, tmp
     monkeypatch.setitem(globals_, "__file__", str(target))
     monkeypatch.setitem(globals_, "restore_volume_owner", lambda: None)
     monkeypatch.setitem(globals_, "BACKUP_SCRIPT", str(tmp_path / "bin" / "dq-backup.sh"))
+    monkeypatch.setitem(globals_, "SNAPSHOT_SCRIPT", str(tmp_path / "bin" / "sqlite_snapshot.mjs"))
     monkeypatch.setitem(globals_, "STATE_DIR", str(tmp_path / "state"))
     monkeypatch.setitem(globals_, "TRUSTED_GIT_DIR", str(trusted_git_dir))
     monkeypatch.setitem(globals_, "SERVE_DIR", str(tmp_path / "serve"))

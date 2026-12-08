@@ -1,8 +1,14 @@
 #!/bin/bash
 # Consistent off-host backup of the Diploma Quest data volume.
 #
-# SQLite WAL is checkpointed inside the api container before the volume is
-# staged, so the copied quest.sqlite is self-contained. The archive is pushed
+# A fail-closed snapshot is staged inside the api container: the WAL is
+# checkpointed (a busy checkpoint after retries aborts the run instead of
+# archiving a main file that is missing the latest commits), VACUUM INTO
+# writes a self-contained copy, and PRAGMA integrity_check proves it before
+# anything leaves the volume. Only that proven copy provides the archive's
+# database bytes; the rest of the volume (evidence attachments and any other
+# non-DB files) is staged around it, and the live database files never are.
+# The archive is pushed
 # to two off-box targets - the daphne host over SSH (rsync, key-only,
 # source-IP pinned on the target) and Cloudflare R2 object storage - and each
 # copy is read back and compared to the local SHA-256 before the run counts as
@@ -19,9 +25,30 @@ BACKUP_DIR=/opt/dq/backups
 STAMP=$(date -u +%Y%m%dT%H%M%SZ)
 TMP=$(mktemp -d)
 FINAL=""
+# The in-volume stage is per-invocation, named by this run's $STAMP: the EXIT
+# trap only removes this invocation's stage, so it can never delete the stage
+# of a backup that is actively running or the leftover of a run killed
+# mid-backup, and the volume walk excludes every .backup-snapshot.* stage so a
+# stale one can never enter an archive.
+SNAP_FILE="/data/.backup-snapshot.$STAMP.sqlite"
 log() { echo "[$(date -u +%FT%TZ)] $*" >> /var/log/dq-backup.log; }
 
-cleanup() { rm -rf "$TMP"; }
+LOCK_HELD=0
+cleanup() {
+  rm -rf "$TMP"
+  # Only the invocation that won the lock can have created the in-volume stage:
+  # the timer's lock-busy skip (exit 0) and a timed-out waiter (fail) both run
+  # this trap without ever creating a snapshot, and deleting the stage of a
+  # backup that is actively running would fail that backup and could abort a
+  # deploy. The stage is per-invocation ($SNAP_FILE), so even the owner's
+  # remove can only touch this run's file. The owner cleans up on both
+  # success and failure.
+  if [ "$LOCK_HELD" = 1 ]; then
+    # The staged snapshot lives on the data volume inside the api container and
+    # must not outlive the run, whether the backup succeeded or failed.
+    docker exec deployment-api-1 rm -f "$SNAP_FILE" 2>/dev/null
+  fi
+}
 trap cleanup EXIT
 
 fail() { log "FAIL: $1"; python3 - <<PY
@@ -55,19 +82,41 @@ else
   flock -w "${DQ_BACKUP_LOCK_WAIT:-120}" 9; lock_rc=$?
 fi
 [ "$lock_rc" -eq 0 ] || fail "backup lock busy or unavailable (flock rc $lock_rc)" "\"backup lock busy or unavailable (flock rc $lock_rc)\""
+LOCK_HELD=1
 
-CP=$(docker exec deployment-api-1 node -e "
-const {DatabaseSync}=require('node:sqlite');
-const db=new DatabaseSync('/data/quest.sqlite');
-const r=db.prepare('PRAGMA wal_checkpoint(TRUNCATE)').get();
-db.close();
-console.log(JSON.stringify(r));" 2>/dev/null) || fail "wal checkpoint failed" "\"wal checkpoint failed\""
-[ -n "$CP" ] || fail "wal checkpoint empty" "\"wal checkpoint empty\""
-log "checkpoint: $CP"
+# Ships next to this script (both live in /opt/dq/bin); the snapshot script
+# refuses to stage while a checkpoint cannot complete and proves the stage
+# with PRAGMA integrity_check, so a busy WAL aborts the run instead of
+# producing a silently stale archive.
+SNAPSHOT_SCRIPT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/sqlite_snapshot.mjs"
+[ -r "$SNAPSHOT_SCRIPT" ] || fail "snapshot script missing: $SNAPSHOT_SCRIPT" "\"snapshot script missing: $SNAPSHOT_SCRIPT\""
+SNAP_JSON=$(docker exec -i deployment-api-1 node - --db /data/quest.sqlite \
+  --out "$SNAP_FILE" < "$SNAPSHOT_SCRIPT") \
+  || fail "sqlite snapshot failed (busy WAL or corrupt stage)" "\"sqlite snapshot failed (busy WAL or corrupt stage)\""
+[ -n "$SNAP_JSON" ] || fail "sqlite snapshot produced no result" "\"sqlite snapshot produced no result\""
+log "snapshot: $SNAP_JSON"
 
 docker run --rm -v deployment_quest-data:/from:ro -v "$TMP:/to" alpine \
-  sh -c 'cp -a /from/. /to/ && rm -f /to/quest.sqlite-shm /to/quest.sqlite-wal' \
+  cp /from/.backup-snapshot.$STAMP.sqlite /to/quest.sqlite \
+  || fail "snapshot staging failed" "\"snapshot staging failed\""
+
+# The rest of the volume is staged around the snapshot. Only the top level is
+# walked because the database files live at the volume root; the whole database
+# family - quest.sqlite and any sidecar (-wal, -shm, a hot rollback journal,
+# or whatever a future SQLite version adds) - and every per-invocation in-volume
+# stage (.backup-snapshot.*, including the leftover of a run killed before its
+# trap could run) are excluded so their bytes never enter the archive and no
+# nested file that merely shares a name is caught up in it. cp runs as
+# '-exec cp -a -t /to/ {} +'
+# rather than '... \;' because only the '+' form makes find exit nonzero when a
+# copy fails (verified on alpine busybox), so a full destination disk trips the
+# staging guard instead of shipping a partial evidence archive; the destination
+# goes through -t because find (GNU) requires {} to be the command's last
+# argument. Both forms were checked on alpine and on the test host.
+docker run --rm -v deployment_quest-data:/from:ro -v "$TMP:/to" alpine \
+  sh -c 'cd /from && find . -maxdepth 1 ! -name . ! -name "quest.sqlite*" ! -name ".backup-snapshot.*" -exec cp -a -t /to/ {} +' \
   || fail "volume staging failed" "\"volume staging failed\""
+
 
 FINAL="$BACKUP_DIR/dq-data-$STAMP.tar.gz"
 tar -C "$TMP" -czf "$FINAL" . || fail "tar failed" "\"tar failed\""
