@@ -1,0 +1,476 @@
+"""Pull-request jobs must never run on the self-hosted runners.
+
+The self-hosted runners (diploma-quest-android, diploma-quest-deploy) live on
+the GCP VM that also serves production (DIP-189, DIP-241, DIP-242). A workflow
+job that is triggered by pull_request or pull_request_target and resolves to a
+self-hosted runner would execute unmerged, untrusted code on the production
+host. This guard parses every .github/workflows/*.yml and fails, naming the
+workflow, job and runner, if any such job exists.
+
+`runs-on` may be a label list, a single label, or an expression. Expressions
+are evaluated with `github.event_name` bound to each PR trigger present on the
+workflow before being checked, so the conditional used by android-debug.yml,
+
+    ${{ github.event_name == 'pull_request' && 'ubuntu-latest'
+         || fromJSON('["self-hosted","linux","x64","diploma-quest-android"]') }}
+
+passes (hosted for PR events, self-hosted only for master/dispatch), while a
+bare self-hosted list or any expression that yields self-hosted under a PR
+event is rejected. Expressions the guard cannot fully resolve fail closed.
+"""
+
+import json
+import re
+from pathlib import Path
+
+import yaml
+
+REPO = Path(__file__).resolve().parents[2]
+WORKFLOWS_DIR = REPO / ".github" / "workflows"
+PR_TRIGGERS = {"pull_request", "pull_request_target"}
+
+
+class _ExprError(ValueError):
+    """A runs-on expression the guard cannot resolve to concrete labels."""
+
+
+# ---------------------------------------------------------------------------
+# Trigger and runner extraction
+# ---------------------------------------------------------------------------
+
+
+def _trigger_names(doc):
+    """Return the workflow's trigger event names (`on:` may be dict, list, str,
+    or the PyYAML boolean-True key for a bare `on:`)."""
+    trigger = doc.get("on")
+    if trigger is None:
+        trigger = doc.get(True)
+    if isinstance(trigger, dict):
+        return {name for name in trigger if isinstance(name, str)}
+    if isinstance(trigger, list):
+        return {name for name in trigger if isinstance(name, str)}
+    if isinstance(trigger, str):
+        return {trigger}
+    return set()
+
+
+def _runner_entries(job):
+    """Return the job's runs-on as a list of raw entries, or None if absent."""
+    raw = job.get("runs-on")
+    if raw is None:
+        return None
+    if isinstance(raw, list):
+        return [str(item) for item in raw]
+    return [str(raw)]
+
+
+# ---------------------------------------------------------------------------
+# Minimal GitHub Actions expression evaluator (fail closed)
+# ---------------------------------------------------------------------------
+
+_TOKEN_RE = re.compile(
+    r"""
+      (?P<string>'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*")
+    | (?P<number>-?\d+(?:\.\d+)?)
+    | (?P<ident>[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*)
+    | (?P<op>==|!=|>=|<=|\|\||&&|[+\-*/%<>=?:!()&|,])
+    | (?P<ws>\s+)
+    """,
+    re.VERBOSE,
+)
+
+
+def _truthy(value):
+    if value is None or value is False:
+        return False
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, (int, float)):
+        return value != 0
+    if isinstance(value, str):
+        return bool(value)
+    if isinstance(value, (list, tuple)):
+        return len(value) > 0
+    return True
+
+
+def _unquote(raw):
+    body = raw[1:-1]
+    escapes = {"n": "\n", "t": "\t", "r": "\r", "\\": "\\", "'": "'", '"': '"'}
+    out, i = [], 0
+    while i < len(body):
+        ch = body[i]
+        if ch == "\\" and i + 1 < len(body):
+            out.append(escapes.get(body[i + 1], body[i + 1]))
+            i += 2
+        else:
+            out.append(ch)
+            i += 1
+    return "".join(out)
+
+
+def _contains(haystack, needle):
+    if isinstance(haystack, (list, tuple)):
+        return needle in haystack
+    if isinstance(haystack, str):
+        return isinstance(needle, str) and needle in haystack
+    raise _ExprError("contains expects a string or list as first argument")
+
+
+def _format(template, *args):
+    def _sub(match):
+        index = int(match.group(1))
+        return str(args[index]) if index < len(args) else match.group(0)
+
+    return re.sub(r"\{(\d+)\}", _sub, template)
+
+
+_FUNCTIONS = {
+    "contains": _contains,
+    "startsWith": lambda s, p: isinstance(s, str) and s.startswith(p),
+    "endsWith": lambda s, p: isinstance(s, str) and s.endswith(p),
+    "join": lambda lst, sep=",": sep.join(str(item) for item in lst),
+    "split": lambda s, sep: s.split(sep),
+    "toJSON": lambda *a: json.dumps(a[0] if len(a) == 1 else list(a)),
+    "toLower": lambda s: s.lower(),
+    "toUpper": lambda s: s.upper(),
+    "trim": lambda s: s.strip(),
+    "format": _format,
+}
+
+
+def _call(name, args):
+    if name == "fromJSON":
+        if len(args) != 1 or not isinstance(args[0], str):
+            raise _ExprError("fromJSON takes exactly one string argument")
+        try:
+            return json.loads(args[0])
+        except json.JSONDecodeError as exc:
+            raise _ExprError(f"fromJSON: invalid JSON: {exc}") from None
+    func = _FUNCTIONS.get(name)
+    if func is None:
+        raise _ExprError(f"unsupported function in runs-on expression: {name}")
+    return func(*args)
+
+
+def _lookup(context, ident):
+    if ident in context:
+        return context[ident]
+    raise _ExprError(f"cannot resolve identifier '{ident}' in runs-on expression")
+
+
+class _Parser:
+    """Recursive descent over the Actions expression subset: literals,
+    dotted identifiers, function calls, `? :`, `&&`, `||`, `!`, comparison
+    and the four arithmetic operators, with JS short-circuit semantics."""
+
+    def __init__(self, tokens, context):
+        self.tokens = tokens
+        self.i = 0
+        self.context = context
+
+    def peek(self):
+        return self.tokens[self.i] if self.i < len(self.tokens) else ("eof", "")
+
+    def advance(self):
+        token = self.peek()
+        self.i += 1
+        return token
+
+    def expect_op(self, op):
+        kind, value = self.advance()
+        if kind != "op" or value != op:
+            raise _ExprError(f"expected {op!r}, got {value!r}")
+
+    def parse(self):
+        value = self.ternary()
+        if self.peek()[0] != "eof":
+            raise _ExprError(f"trailing token {self.peek()[1]!r} in expression")
+        return value
+
+    def ternary(self):
+        condition = self.or_expr()
+        if self.peek() == ("op", "?"):
+            self.advance()
+            then = self.ternary()
+            self.expect_op(":")
+            otherwise = self.ternary()
+            return then if _truthy(condition) else otherwise
+        return condition
+
+    def or_expr(self):
+        left = self.and_expr()
+        while self.peek() == ("op", "||"):
+            self.advance()
+            right = self.and_expr()
+            left = left if _truthy(left) else right
+        return left
+
+    def and_expr(self):
+        left = self.unary()
+        while self.peek() == ("op", "&&"):
+            self.advance()
+            right = self.unary()
+            left = right if _truthy(left) else left
+        return left
+
+    def unary(self):
+        if self.peek() == ("op", "!"):
+            self.advance()
+            return not _truthy(self.unary())
+        return self.comparison()
+
+    def comparison(self):
+        left = self.additive()
+        kind, value = self.peek()
+        if kind == "op" and value in {"==", "!=", ">", "<", ">=", "<="}:
+            self.advance()
+            right = self.additive()
+            if value == "==":
+                return left == right
+            if value == "!=":
+                return left != right
+            if value == ">":
+                return left > right
+            if value == "<":
+                return left < right
+            if value == ">=":
+                return left >= right
+            return left <= right
+        return left
+
+    def additive(self):
+        left = self.multiplicative()
+        while self.peek()[0] == "op" and self.peek()[1] in {"+", "-"}:
+            op = self.advance()[1]
+            right = self.multiplicative()
+            left = left + right if op == "+" else left - right
+        return left
+
+    def multiplicative(self):
+        left = self.primary()
+        while self.peek()[0] == "op" and self.peek()[1] in {"*", "/", "%"}:
+            op = self.advance()[1]
+            right = self.primary()
+            if op == "*":
+                left = left * right
+            elif op == "/":
+                left = left / right
+            else:
+                left = left % right
+        return left
+
+    def primary(self):
+        kind, value = self.advance()
+        if kind == "string":
+            return _unquote(value)
+        if kind == "number":
+            return float(value) if "." in value else int(value)
+        if kind == "ident":
+            if value == "true":
+                return True
+            if value == "false":
+                return False
+            if value in {"null", "nil"}:
+                return None
+            if self.peek() == ("op", "("):
+                self.advance()
+                args = []
+                if self.peek() != ("op", ")"):
+                    while True:
+                        args.append(self.ternary())
+                        if self.peek() == ("op", ","):
+                            self.advance()
+                        else:
+                            break
+                self.expect_op(")")
+                return _call(value, args)
+            return _lookup(self.context, value)
+        if kind == "op" and value == "(":
+            inner = self.ternary()
+            self.expect_op(")")
+            return inner
+        raise _ExprError(f"unexpected token {value!r} in expression")
+
+
+def _evaluate_expr(expression, event_name):
+    tokens, pos, text = [], 0, expression.strip()
+    while pos < len(text):
+        match = _TOKEN_RE.match(text, pos)
+        if not match:
+            raise _ExprError(f"cannot tokenize runs-on expression near {text[pos:pos + 20]!r}")
+        pos = match.end()
+        kind = match.lastgroup
+        if kind != "ws":
+            tokens.append((kind, match.group(kind)))
+    try:
+        return _Parser(tokens, {"github.event_name": event_name}).parse()
+    except TypeError as exc:
+        raise _ExprError(f"unsupported operand in runs-on expression: {exc}") from None
+
+
+# ---------------------------------------------------------------------------
+# Guard
+# ---------------------------------------------------------------------------
+
+
+def _resolve_runs_on(entries, event_name):
+    """Resolve a job's runs-on entries to concrete labels for a given event."""
+    labels = []
+    for entry in entries:
+        if "${{" in entry:
+            if not (entry.lstrip().startswith("${{") and entry.rstrip().endswith("}}")):
+                raise _ExprError(f"runs-on mixes literal text and expression: {entry!r}")
+            value = _evaluate_expr(entry.strip()[3:-2].strip(), event_name)
+        else:
+            value = entry
+        if isinstance(value, (list, tuple)):
+            labels.extend(str(item) for item in value)
+        else:
+            labels.append(str(value))
+    return labels
+
+
+def _violations_for_doc(doc, source_name):
+    """Return one violation string per PR-triggered job that resolves to a
+    self-hosted runner (or whose runs-on expression cannot be proven hosted)."""
+    if not isinstance(doc, dict):
+        return []
+    violations = []
+    pr_events = sorted(_trigger_names(doc) & PR_TRIGGERS)
+    if not pr_events:
+        return violations
+    jobs = doc.get("jobs") or {}
+    if not isinstance(jobs, dict):
+        return violations
+    for job_name, job in jobs.items():
+        if not isinstance(job, dict):
+            continue
+        entries = _runner_entries(job)
+        if entries is None:
+            continue
+        for event_name in pr_events:
+            try:
+                labels = _resolve_runs_on(entries, event_name)
+            except _ExprError as exc:
+                violations.append(
+                    f"{source_name}: job '{job_name}' ({event_name}): cannot prove the "
+                    f"runner is GitHub-hosted - {exc} (runs-on: {entries})"
+                )
+                continue
+            if "self-hosted" in labels:
+                violations.append(
+                    f"{source_name}: job '{job_name}' runs on self-hosted runner "
+                    f"'{', '.join(labels)}' when triggered by {event_name} "
+                    f"(runs-on: {entries})"
+                )
+    return violations
+
+
+# ---------------------------------------------------------------------------
+# Tests
+# ---------------------------------------------------------------------------
+
+
+def test_every_pull_request_job_runs_on_a_github_hosted_runner():
+    workflows = sorted(WORKFLOWS_DIR.glob("*.yml"))
+    assert workflows, f"no workflows found under {WORKFLOWS_DIR}"
+    violations = []
+    for path in workflows:
+        violations.extend(_violations_for_doc(yaml.safe_load(path.read_text()), path.name))
+    assert not violations, (
+        "pull-request jobs must never target the self-hosted production runners:\n"
+        + "\n".join(violations)
+    )
+
+
+def test_android_debug_pull_request_resolves_to_ubuntu_latest():
+    doc = yaml.safe_load((WORKFLOWS_DIR / "android-debug.yml").read_text())
+    entries = _runner_entries(doc["jobs"]["debug-apk"])
+    assert _resolve_runs_on(entries, "pull_request") == ["ubuntu-latest"]
+    # master pushes and maintainer dispatches still build on the GCP android runner
+    assert "self-hosted" in _resolve_runs_on(entries, "push")
+
+
+def test_synthetic_pull_request_job_on_self_hosted_is_rejected():
+    doc = {
+        "on": {"pull_request": {"branches": ["master"]}, "push": {"branches": ["master"]}},
+        "jobs": {
+            "debug": {
+                "runs-on": ["self-hosted", "linux", "x64", "diploma-quest-android"],
+                "steps": [{"run": "echo unmerged code on the production host"}],
+            }
+        },
+    }
+    violations = _violations_for_doc(doc, "synthetic-pr-self-hosted.yml")
+    assert len(violations) == 1
+    assert "synthetic-pr-self-hosted.yml" in violations[0]
+    assert "debug" in violations[0]
+    assert "diploma-quest-android" in violations[0]
+
+
+def test_synthetic_pull_request_target_job_on_self_hosted_is_rejected():
+    doc = {
+        "on": ["pull_request_target"],
+        "jobs": {
+            "deploy": {
+                "runs-on": ["self-hosted", "linux", "x64", "diploma-quest-deploy"],
+                "steps": [{"run": "echo unmerged code on the production host"}],
+            }
+        },
+    }
+    violations = _violations_for_doc(doc, "synthetic-pr-target-self-hosted.yml")
+    assert len(violations) == 1
+    assert "deploy" in violations[0]
+    assert "diploma-quest-deploy" in violations[0]
+
+
+def test_synthetic_expression_resolving_to_self_hosted_for_pr_is_rejected():
+    doc = {
+        "on": ["pull_request"],
+        "jobs": {
+            "build": {
+                "runs-on": "${{ 'self-hosted' }}",
+                "steps": [{"run": "echo hi"}],
+            }
+        },
+    }
+    violations = _violations_for_doc(doc, "synthetic-pr-expr-self-hosted.yml")
+    assert len(violations) == 1
+    assert "build" in violations[0]
+    assert "self-hosted" in violations[0]
+
+
+def test_synthetic_conditional_expression_hosting_pr_passes():
+    doc = {
+        "on": {
+            "pull_request": None,
+            "push": {"branches": ["master"]},
+            "workflow_dispatch": None,
+        },
+        "jobs": {
+            "debug": {
+                "runs-on": (
+                    r"${{ github.event_name == 'pull_request' && 'ubuntu-latest'"
+                    r" || fromJSON('[\"self-hosted\",\"linux\",\"x64\",\"diploma-quest-android\"]') }}"
+                ),
+                "steps": [{"run": "echo hi"}],
+            }
+        },
+    }
+    assert _violations_for_doc(doc, "synthetic-conditional-hosted.yml") == []
+
+
+def test_synthetic_unresolvable_expression_fails_closed():
+    doc = {
+        "on": ["pull_request"],
+        "jobs": {
+            "build": {
+                "runs-on": "${{ vars.SOME_RUNNER }}",
+                "steps": [{"run": "echo hi"}],
+            }
+        },
+    }
+    violations = _violations_for_doc(doc, "synthetic-pr-unresolvable.yml")
+    assert len(violations) == 1
+    assert "build" in violations[0]
