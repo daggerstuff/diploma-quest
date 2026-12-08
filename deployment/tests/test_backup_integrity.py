@@ -17,11 +17,18 @@ deployment/gcp/sqlite_snapshot.mjs as a subprocess and pin:
 4. the volume staging in dq-backup.sh keeps the non-DB volume contents
    (evidence/ and any other files) while the archive's quest.sqlite bytes
    come only from the proven snapshot - the live database, its -wal/-shm and
-   the in-volume stage itself never enter the archive.
+   the in-volume stage itself never enter the archive;
+5. the EXIT trap removes the in-volume stage only when the invocation held
+   the backup lock: a lock-busy timer skip or a timed-out waiter must never
+   delete the stage of the backup that is actively running;
+6. a failing volume copy (full destination disk) makes the staging command
+   exit nonzero, so a partial evidence archive can never ship.
 
 No docker and no network: a temp WAL database stands in for the volume, and
 the staging test runs the sh -c body extracted from the real dq-backup.sh
-against local stand-ins for the /from and /to container mounts.
+against local stand-ins for the /from and /to container mounts. The trap
+test extracts the cleanup() function from the same script and runs it
+against a fake volume through a docker shim.
 """
 
 import json
@@ -243,3 +250,116 @@ def test_staging_keeps_evidence_and_only_snapshot_db_bytes(tmp_path):
     names = {p.name for p in staged.iterdir()}
     assert "quest.sqlite-journal" not in names
     assert names == {"quest.sqlite", "evidence", "other.txt"}
+
+
+def test_non_owner_trap_cannot_delete_active_stage(tmp_path):
+    """F1: the EXIT trap must only remove the stage the invocation created.
+
+    The timer run that skips on a held lock (exit 0) and the waiter that
+    times out (fail) both run the trap without ever having created a
+    snapshot. Model the trap from the real script against a fake volume with
+    a docker shim: a non-owner invocation must leave the active backup's
+    stage alone, and the owner removes its own stage.
+    """
+    src = BACKUP_SCRIPT.read_text()
+    m = re.search(r"\ncleanup\(\) \{.*?\n\}\n", src, re.S)
+    assert m, "cleanup() not found in dq-backup.sh"
+    cleanup_src = m.group(0)
+    # The ownership gate: the flag starts at 0, is set exactly once, and only
+    # directly after the flock success check.
+    assert re.search(r"^LOCK_HELD=0$", src, re.M)
+    assert src.count("LOCK_HELD=1") == 1
+    assert re.search(r"\[ \"\$lock_rc\" -eq 0 \] \|\| fail[^\n]+\nLOCK_HELD=1\n", src), \
+        "LOCK_HELD=1 must sit directly after the flock success check"
+    assert 'if [ "$LOCK_HELD" = 1 ]' in cleanup_src
+
+    volume = tmp_path / "volume"
+    volume.mkdir()
+    active_stage = volume / ".backup-snapshot.sqlite"
+    active_stage.write_bytes(b"proven snapshot of the backup that owns the lock")
+
+    # docker shim: `docker exec deployment-api-1 rm -f /data/X` becomes an rm
+    # on the fake volume - the same command shape the trap issues.
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    shim = bin_dir / "docker"
+    shim.write_text(
+        "#!/bin/sh\n"
+        "[ \"$1\" = exec ] && [ \"$2\" = deployment-api-1 ] || exit 0\n"
+        "shift 2\n"
+        "[ \"$1\" = rm ] || exit 0\n"
+        "shift\n"
+        "[ \"$1\" = -f ] && shift\n"
+        "for f in \"$@\"; do\n"
+        "  case \"$f\" in /data/*) rm -f \"$VOLUME${f#/data}\" ;; esac\n"
+        "done\n"
+        "exit 0\n"
+    )
+    shim.chmod(0o755)
+
+    def run_invocation(lock_held):
+        env = dict(os.environ)
+        env["PATH"] = f"{bin_dir}:{env['PATH']}"
+        env["VOLUME"] = str(volume)
+        # Every invocation has its own $TMP (mktemp -d); model that.
+        env["TMP"] = str(tmp_path / f"invocation-{lock_held}")
+        env["LOCK_HELD"] = lock_held
+        return subprocess.run(["bash", "-c", cleanup_src + "\ncleanup\n"],
+                              capture_output=True, text=True, timeout=60, env=env)
+
+    # A second invocation arrives while the first holds the lock: the timer
+    # skips (LOCK_HELD stays 0) and exits, and its trap runs now.
+    res = run_invocation("0")
+    assert res.returncode == 0, res.stderr
+    # ...and it must not have touched the active backup's stage.
+    assert active_stage.read_bytes() == b"proven snapshot of the backup that owns the lock"
+
+    # The owner's own trap (success or failure) removes its stage.
+    res = run_invocation("1")
+    assert res.returncode == 0, res.stderr
+    assert not active_stage.exists()
+
+
+def test_failing_volume_copy_fails_staging(tmp_path):
+    """F2: a copy that fails mid-staging (a full destination disk) must make
+    the staging command exit nonzero, so the 'volume staging failed' guard
+    fires instead of archiving a partial evidence set.
+
+    Run the exact staging body from dq-backup.sh with a cp that always
+    fails; find must carry the failure to its own exit status.
+    """
+    src = BACKUP_SCRIPT.read_text()
+    body_matches = re.findall(r"sh -c '([^']*)'", src)
+    assert len(body_matches) == 1, "expected exactly one sh -c staging body in dq-backup.sh"
+    body = body_matches[0]
+    # The failure-propagating form: '-exec ... +', with {} last (GNU find
+    # requires it). Verified on alpine busybox to exit nonzero when a copy
+    # fails (the ';' form exits 0).
+    assert re.search(r"-exec cp -a -t /to/ \{\} \+", body)
+
+    volume = tmp_path / "volume"
+    (volume / "evidence").mkdir(parents=True)
+    (volume / "evidence" / "upload-1.pdf").write_bytes(b"%PDF-1.4 fake evidence")
+    (volume / "other.txt").write_bytes(b"notes at the volume root")
+    staged = tmp_path / "staged"
+    staged.mkdir()
+
+    # A cp that always fails: models the destination filling up mid-copy.
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    bad_cp = bin_dir / "cp"
+    bad_cp.write_text(
+        "#!/bin/sh\n"
+        "echo \"cp: cannot create: No space left on device\" >&2\n"
+        "exit 1\n")
+    bad_cp.chmod(0o755)
+
+    env = dict(os.environ)
+    env["PATH"] = f"{bin_dir}:{env['PATH']}"
+    command = body.replace("/to", str(staged)).replace("/from", str(volume))
+    res = subprocess.run(["sh", "-c", command], capture_output=True, text=True,
+                         timeout=60, env=env)
+
+    assert res.returncode != 0, "a failing cp must make the staging command exit nonzero"
+    # And nothing was archived: the partial state must not read as success.
+    assert not (staged / "other.txt").exists()
