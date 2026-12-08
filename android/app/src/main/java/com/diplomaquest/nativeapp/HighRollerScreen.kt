@@ -172,9 +172,12 @@ fun HighRollerScreen(
                         }
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        // A non-empty error is a bet the server recorded but the client has not
+                        // re-synced: spinning again would place the same wager twice, so the
+                        // button stays off until the refresh below lands the server's snapshot.
                         Button(
                             onClick = { vm.spinHighRoller(lockedBet, lockedLines) },
-                            enabled = !vm.working && (freeSpins > 0 || arcadeCoins >= totalBet),
+                            enabled = !vm.working && vm.error.isEmpty() && (freeSpins > 0 || arcadeCoins >= totalBet),
                             shape = hrShape,
                             colors = ButtonDefaults.buttonColors(containerColor = hrPlum, contentColor = hrParchment),
                             modifier = Modifier.weight(1f).heightIn(min = 52.dp).border(3.dp, hrGold, hrShape)
@@ -189,6 +192,9 @@ fun HighRollerScreen(
                     }
                     if (vm.error.isNotEmpty()) {
                         Text(vm.error, color = ArcadePalette.warning, fontFamily = PixelFontFamily, fontSize = 8.sp)
+                        TextButton(onClick = { vm.refresh() }, enabled = !vm.working, contentPadding = PaddingValues(0.dp)) {
+                            Text("Sync arcade", fontFamily = PixelFontFamily, fontSize = 8.sp)
+                        }
                     }
                     Text(
                         "THE SERVER OWNS THE REELS, PAYLINES AND WALLET. THREE OR MORE STARS ANYWHERE AWARD 10 FREE SPINS; FREE SPINS NEVER CHARGE THE ARCADE WALLET.",
