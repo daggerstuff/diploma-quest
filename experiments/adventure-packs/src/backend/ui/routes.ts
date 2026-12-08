@@ -7,7 +7,7 @@ import { ApiError } from "../errors.js";
 import type { Store } from "../database.js";
 import { enrollment, listEnrollments, readProgress, readReceipt } from "../enrollments.js";
 import { hasPackAccess } from "../entitlements.js";
-import { catalog, loadPack, packPreview } from "../packs.js";
+import { catalog, compareVersions, loadPack, packPreview } from "../packs.js";
 import { slug, version } from "../schemas.js";
 import type { User } from "../schemas.js";
 import { apiForm, page } from "./layout.js";
@@ -32,17 +32,28 @@ export function registerPlayer(app: Hono<Env>, options: PlayerOptions): void {
     c.header("Content-Type", asset.type);
     return c.body(asset.body);
   });
-  app.get("/", c => c.html(page("Your next expedition", html`
+  app.get("/", c => {
+    const packs = catalog(store);
+    // Published versions are immutable and kept, so pick the newest free one:
+    // a plain find() would send the CTA to the superseded demo questions.
+    const free = packs
+      .filter(pack => pack.access === "free")
+      .sort((a, b) => compareVersions(b.version, a.version) || a.id.localeCompare(b.id))
+      .at(0);
+    return c.html(page("Your next expedition", html`
     ${c.req.query("account") === "deleted" ? html`<p class="notice" role="status">Your learner account and progress were deleted.</p>` : ""}
     <section class="hero"><h1>Small quests.<br>Real capability.</h1>
     <p>Learn how to troubleshoot a workstation, investigate a connection and help someone get back to work.</p>
-    <a class="button" href="#catalog">Find your first expedition</a></section>
+    ${free ? html`<a class="button" href="/packs/${free.id}/${free.version}">Try the free first shift</a>
+      <p class="hero-note">${free.estimatedMinutes} minutes · one free adventure · no card</p>`
+      : html`<a class="button" href="#catalog">Find your first expedition</a>`}</section>
     <section id="catalog"><h2>Choose an adventure</h2><div class="catalog">
-    ${catalog(store).map(pack => html`<article><h3>${pack.title}</h3><p>${pack.audience}</p>
+    ${packs.map(pack => html`<article><h3>${pack.title}</h3><p>${pack.audience}</p>
       <p>${pack.estimatedMinutes} minutes suggested · Version ${pack.version} · ${pack.access === "free" ? "Free" : "Paid preview"}</p>
       <a href="/packs/${pack.id}/${pack.version}">Preview adventure</a></article>`)}
-    ${catalog(store).length === 0 ? html`<p>No adventures are published here yet. Return after the preview catalog is prepared.</p>` : ""}
-    </div></section>`, optionalUser(c))));
+    ${packs.length === 0 ? html`<p>No adventures are published here yet. Return after the preview catalog is prepared.</p>` : ""}
+    </div></section>`, optionalUser(c)));
+  });
   app.get("/packs/:id/:version", c => {
     const pack = loadPack(store, slug.parse(c.req.param("id")), version.parse(c.req.param("version")));
     const user = optionalUser(c);
@@ -173,9 +184,11 @@ export function registerPlayer(app: Hono<Env>, options: PlayerOptions): void {
   app.get("/about", c => c.html(page("About this preview", html`<div class="reading"><h1>A learning expedition, in development</h1>
     <p>Adventure Packs is a working name. This original IT-support introduction is a short practice experience, not a complete certification course.</p>
     <h2>Your data here</h2><p>This local installation stores an email, password hash, session and assessment attempts.
-    There is no advertising, billing, AI service or third-party analytics. Signed-in learners can change their password,
-    download their records and delete their account. Email verification and account recovery are not available yet;
-    this preview remains for synthetic testing until those controls and operator policies are ready.</p>
+    There is no advertising, billing, AI service or third-party analytics. The operator can read aggregate counts
+    (how many learners started or finished an adventure), never a separate tracking profile. A study session may
+    attach an experiment code to the account; it contains no name or school record. Signed-in learners can
+    change their password, download their records and delete their account. Email verification and account recovery
+    are not available yet; this preview remains for synthetic testing until those controls and operator policies are ready.</p>
     <h2>Learning honestly</h2><p>Reading a page does not grant mastery. Passing these short questions records practice mastery only.
     Try explaining the reasoning without your notes, then revisit the lessons later.</p></div>`, optionalUser(c))));
 }

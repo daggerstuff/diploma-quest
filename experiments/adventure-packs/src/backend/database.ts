@@ -22,12 +22,21 @@ export class Store {
         throw new StorageError("Unsupported database revision");
       }
       this.db.exec("PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL;");
+      // Additive side table, deliberately not a column on `users`: the previous
+      // binary inserts users positionally, so a rollback must keep opening this
+      // database. The table is created if absent and ignored by that binary, so
+      // user_version stays 4.
       this.transaction(() => {
         this.db.exec(`
           CREATE TABLE IF NOT EXISTS users (
             id TEXT PRIMARY KEY, email TEXT NOT NULL UNIQUE, password_hash TEXT NOT NULL,
             role TEXT NOT NULL CHECK(role IN ('learner','publisher')), created_at INTEGER NOT NULL
           ) STRICT;
+          CREATE TABLE IF NOT EXISTS user_cohorts (
+            user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+            cohort TEXT NOT NULL, assigned_at INTEGER NOT NULL
+          ) STRICT;
+          CREATE INDEX IF NOT EXISTS user_cohorts_cohort ON user_cohorts(cohort,user_id);
           CREATE TABLE IF NOT EXISTS sessions (
             token_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id), expires_at INTEGER NOT NULL
           ) STRICT;

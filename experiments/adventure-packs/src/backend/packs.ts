@@ -33,6 +33,17 @@ export function loadPack(store: Store, id: string, version: string): AdventurePa
   if (!record) throw new ApiError(404, "pack_not_found");
   return packSchema.parse(JSON.parse(record.content));
 }
+// Versions are "major.minor.patch" digits, so numeric comparison is exact and
+// "1.10.0" sorts above "1.9.0" (a string sort would not).
+export function compareVersions(a: string, b: string): number {
+  const left = a.split(".").map(Number);
+  const right = b.split(".").map(Number);
+  for (let index = 0; index < 3; index += 1) {
+    const difference = (left[index] ?? 0) - (right[index] ?? 0);
+    if (difference !== 0) return difference;
+  }
+  return 0;
+}
 export function packSummary(pack: AdventurePack) {
   return {
     id: pack.id, version: pack.version, title: pack.title, audience: pack.audience,

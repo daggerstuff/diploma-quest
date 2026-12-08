@@ -40,15 +40,20 @@ export async function verifyUserPassword(store: Store, userId: string, password:
   return verifyPassword(password, user?.password_hash ?? dummyHash);
 }
 export async function createUser(store: Store, input: Readonly<{
-  email: string; password: string; role: User["role"];
+  email: string; password: string; role: User["role"]; cohort?: string;
 }>): Promise<User> {
   const encoded = await hashPassword(input.password);
   return store.transaction(() => {
     if (store.row(userRow, "SELECT * FROM users WHERE email=?", [input.email])) {
       throw new ApiError(409, "account_unavailable");
     }
+    const now = Date.now();
     const user = { id: randomUUID(), email: input.email, role: input.role };
-    store.run("INSERT INTO users VALUES (?,?,?,?,?)", [user.id, user.email, encoded, user.role, Date.now()]);
+    store.run("INSERT INTO users VALUES (?,?,?,?,?)", [user.id, user.email, encoded, user.role, now]);
+    if (input.cohort !== undefined) {
+      store.run("INSERT INTO user_cohorts (user_id,cohort,assigned_at) VALUES (?,?,?)",
+        [user.id, input.cohort, now]);
+    }
     return user;
   });
 }

@@ -10,10 +10,12 @@ import { userRow } from "./schemas.js";
 import type { User } from "./schemas.js";
 
 const accountRow = userRow.extend({ created_at: z.number() });
+const cohortRow = z.object({ cohort: z.string() });
 
 export function accountExport(store: Store, user: User) {
   const account = store.row(accountRow, "SELECT * FROM users WHERE id=?", [user.id]);
   if (!account) throw new ApiError(401, "authentication_required");
+  const cohort = store.row(cohortRow, "SELECT cohort FROM user_cohorts WHERE user_id=?", [user.id])?.cohort ?? null;
   return {
     format: "adventure-packs-account",
     version: 1,
@@ -23,6 +25,7 @@ export function accountExport(store: Store, user: User) {
       email: account.email,
       role: account.role,
       createdAt: new Date(account.created_at).toISOString(),
+      cohort,
     },
     entitlements: listEntitlements(store, user.id).map(entitlement => ({
       packId: entitlement.pack_id,

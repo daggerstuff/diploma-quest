@@ -45,7 +45,10 @@ never creates a learner, charges money, calls a payment provider or grants a dif
 pack version. Existing revision-1 databases migrate to revision 2 by adding the
 entitlement relation; revision 3 adds products, offers, orders and billing events;
 revision 4 adds single-use password recovery tokens. The current schema revision is 4,
-and the service fails closed on unknown future revisions.
+and the service fails closed on unknown future revisions. A separate `user_cohorts`
+side table is additive: the previous binary ignores it, so the revision stays 4 and a
+rollback keeps opening the database. Do not move that label onto `users` without
+changing the previous binary's positional user insert first.
 
 Create products and offers only against synthetic pack versions:
 
@@ -78,6 +81,14 @@ data/ folder. AP_PORT and AP_ORIGIN must agree with the browser origin; do not c
 only the port and expect authenticated forms to work. The listener remains loopback.
 Registration is off without AP_ALLOW_REGISTRATION=1. The .env.example file is not
 loaded automatically. Shut down with SIGTERM or Ctrl-C. Rebuild after source edits.
+
+For an Experiment 1 cohort, start the service with `AP_ALLOW_REGISTRATION=1
+AP_COHORT=<code>` on a dedicated `AP_DATA_DIR`. Every learner registered in that
+process is tagged in `user_cohorts`; `pnpm funnel` scopes with
+`AP_FUNNEL_COHORT=<code>`, the study window (`AP_FUNNEL_SINCE`/`AP_FUNNEL_UNTIL`) and
+`AP_FUNNEL_COMPLETION_DAYS=7`. The label is an experiment code, never a name or school
+record, and it is deleted with the account. The [operator kit](OPERATOR_KIT.md) has
+the full procedure.
 
 `pnpm test` uses disposable database directories, ephemeral HTTP ports and synthetic
 accounts. The browser test uses its actual ephemeral origin, real Chromium and axe.

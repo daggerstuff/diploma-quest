@@ -4,7 +4,9 @@ Project: [diploma](https://linear.app/pixelated/project/diploma-ccfbda6a969b)
 
 Team: Diploma Quest (`DIP`)
 
-Reconciled: 2026-11-17 against `bc68d0f`
+Reconciled: 2026-11-17 against `bc68d0f`. Updated 2026-12-07 for DIP-23: the
+experiment design and aggregate funnel readout landed in
+[GROWTH_EXPERIMENTS.md](GROWTH_EXPERIMENTS.md); no launch, outreach or charge ran.
 
 The Linear project contains nine completed personal Diploma Quest hardening issues
 (`DIP-1` through `DIP-9`) and the 19 Adventure Packs commercial issues below. The
@@ -27,7 +29,7 @@ personal-game issues are not evidence of commercial progress.
 | DIP-10 | Done | Baseline audit, build, tests and commercial branch isolation verified |
 | DIP-11 | Done | Dedicated branch/worktree/storage isolation and server-side `master` protection verified |
 | DIP-12 | Done | Hono modular monolith, SQLite boundaries and architecture decisions documented |
-| DIP-13 | Backlog | Initial learner segment and willingness-to-pay remain unvalidated |
+| DIP-13 | In Review | Source-linked segment decision matrix and first paid-pack recommendation in [SEGMENT_DECISION.md](SEGMENT_DECISION.md): IT-support career-changer wedge, $19 first test, validation hypotheses and stop/go. No PMF or learner evidence claimed |
 | DIP-14 | Done | Immutable versioned pack catalog and publisher ownership enforced |
 | DIP-15 | Done | Learner authentication, session ownership and authorization boundaries implemented |
 | DIP-16 | Done | Enrollments, mastery, progress and transactionally idempotent attempts implemented |
@@ -37,7 +39,7 @@ personal-game issues are not evidence of commercial progress.
 | DIP-20 | In Progress | Explanations, retries and lesson review exist; spaced retrieval and delayed transfer evidence remain |
 | DIP-21 | In Progress | Commercial visual system and automated accessibility foundation exist; human assistive-technology audit and artwork remain |
 | DIP-22 | Done | Free/paid access, products, offers, orders, entitlements and signed local test-billing events implemented |
-| DIP-23 | Backlog | Pricing and acquisition experiments have not run |
+| DIP-23 | In Progress | Free demo shipped; hypotheses, funnel readout (`pnpm funnel` with cohort and 7-day completion window), competitor pricing, unit economics and stop/go thresholds recorded in [GROWTH_EXPERIMENTS.md](GROWTH_EXPERIMENTS.md); Experiment 1 [operator kit](OPERATOR_KIT.md) and synthetic H1 baseline verified. No launch, outreach or charge has run |
 | DIP-24 | In Progress | Export/deletion, local operations and test billing exist; recovery, backup drill, real provider and deployment gates remain |
 | DIP-25 | Backlog | Organizations, cohorts, roles and institutional licensing are not implemented |
 | DIP-26 | Backlog | Creator tooling, publishing workflow and marketplace are not implemented |

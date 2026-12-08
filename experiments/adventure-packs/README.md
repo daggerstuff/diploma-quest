@@ -26,12 +26,16 @@ pnpm test
 pnpm lint
 pnpm demo
 pnpm seed
+pnpm funnel
 AP_ALLOW_REGISTRATION=1 pnpm start
 ```
 
 Default listener/origin: `http://127.0.0.1:4317`. Default database: this experiment's
 `data/adventure-packs.sqlite`, independent of shell working directory. Registration
-is closed unless explicitly enabled. [.env.example](.env.example) lists environment
+is closed unless explicitly enabled. For the Experiment 1 study, start with
+`AP_ALLOW_REGISTRATION=1 AP_COHORT=<code>` on a dedicated `AP_DATA_DIR`; the
+[operator kit](docs/OPERATOR_KIT.md) has the consent note, session script, cohort
+commands and data handling. [.env.example](.env.example) lists environment
 variables; it is documentation, not an automatically loaded file. Never reuse the
 personal game's configuration, cookies, credentials or data directories.
 
@@ -79,6 +83,9 @@ order. Test billing is disabled unless `AP_ENABLE_TEST_BILLING=1` and a private
 webhook exists only for local contract testing and never contacts a payment provider.
 
 See [API](docs/API.md), [architecture](docs/ARCHITECTURE.md), [audit and test results](docs/AUDIT.md),
+[growth experiments and the activation funnel](docs/GROWTH_EXPERIMENTS.md),
+[Experiment 1 operator kit](docs/OPERATOR_KIT.md),
+[segment decision for the first paid pack](docs/SEGMENT_DECISION.md),
 [commercial roadmap](docs/ROADMAP.md) and [Linear tracking](docs/LINEAR.md). The
 original core API and console demo are preserved. Never serve `dist/` publicly: it
 contains server-only grading content. Only two named browser assets are served; there
