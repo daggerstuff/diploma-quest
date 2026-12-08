@@ -129,10 +129,12 @@ def _unquote(raw):
 
 
 def _contains(haystack, needle):
+    # GitHub's string functions ignore case; a case-sensitive match here would
+    # approve an expression that really selects the production runner.
     if isinstance(haystack, (list, tuple)):
-        return needle in haystack
+        return any(str(item).lower() == str(needle).lower() for item in haystack)
     if isinstance(haystack, str):
-        return isinstance(needle, str) and needle in haystack
+        return isinstance(needle, str) and needle.lower() in haystack.lower()
     raise _ExprError("contains expects a string or list as first argument")
 
 
@@ -146,8 +148,8 @@ def _format(template, *args):
 
 _FUNCTIONS = {
     "contains": _contains,
-    "startsWith": lambda s, p: isinstance(s, str) and s.startswith(p),
-    "endsWith": lambda s, p: isinstance(s, str) and s.endswith(p),
+    "startsWith": lambda s, p: isinstance(s, str) and isinstance(p, str) and s.lower().startswith(p.lower()),
+    "endsWith": lambda s, p: isinstance(s, str) and isinstance(p, str) and s.lower().endswith(p.lower()),
     "join": lambda lst, sep=",": sep.join(str(item) for item in lst),
     "split": lambda s, sep: s.split(sep),
     "toJSON": lambda *a: json.dumps(a[0] if len(a) == 1 else list(a)),
@@ -391,7 +393,9 @@ def _violations_for_doc(doc, source_name):
                     f"runner is GitHub-hosted - {exc} (runs-on: {entries})"
                 )
                 continue
-            offending = sorted(set(labels) & PRODUCTION_RUNNER_LABELS)
+            # Runner labels match without regard to case, so compare lowered.
+            production = {label.lower() for label in PRODUCTION_RUNNER_LABELS}
+            offending = sorted({label.lower() for label in labels} & production)
             if offending:
                 violations.append(
                     f"{source_name}: job '{job_name}' runs on self-hosted runner "
@@ -419,6 +423,24 @@ def test_a_mapping_runner_selector_is_rejected_for_pull_requests():
         doc = {"on": "pull_request", "jobs": {"x": {"runs-on": runs_on}}}
         violations = _violations_for_doc(doc, "synthetic-pr-mapping.yml")
         assert violations, f"mapping runs-on {runs_on} must be rejected"
+
+
+def test_mixed_case_runner_labels_are_rejected():
+    for label in ("DIPLOMA-QUEST-ANDROID", "Self-Hosted", "diploma-quest-DEPLOY"):
+        doc = {"on": "pull_request", "jobs": {"x": {"runs-on": label}}}
+        violations = _violations_for_doc(doc, "synthetic-pr-case-label.yml")
+        assert violations, f"label {label} must match the production runner"
+
+
+def test_case_insensitive_string_functions_cannot_hide_self_hosted():
+    doc = {
+        "on": "pull_request",
+        "jobs": {
+            "x": {"runs-on": "${{ contains(github.event_name, 'PULL') && 'self-hosted' || 'ubuntu-latest' }}"}
+        },
+    }
+    violations = _violations_for_doc(doc, "synthetic-pr-contains.yml")
+    assert violations, "contains() is case-insensitive in Actions"
 
 
 def test_expression_string_comparison_is_case_insensitive():
