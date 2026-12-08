@@ -17,18 +17,21 @@ deployment/gcp/sqlite_snapshot.mjs as a subprocess and pin:
 4. the volume staging in dq-backup.sh keeps the non-DB volume contents
    (evidence/ and any other files) while the archive's quest.sqlite bytes
    come only from the proven snapshot - the live database, its -wal/-shm and
-   the in-volume stage itself never enter the archive;
-5. the EXIT trap removes the in-volume stage only when the invocation held
-   the backup lock: a lock-busy timer skip or a timed-out waiter must never
-   delete the stage of the backup that is actively running;
+   every per-invocation in-volume stage never enter the archive;
+5. the EXIT trap removes only the stage this invocation created: the stage
+   path is per-invocation (named by the run's STAMP), a lock-busy timer skip
+   or a timed-out waiter must never delete the stage of the backup that is
+   actively running, and the owner's trap leaves the leftover stage of a run
+   killed before its trap ran, so two invocations cannot delete each
+   other's stage;
 6. a failing volume copy (full destination disk) makes the staging command
    exit nonzero, so a partial evidence archive can never ship.
 
 No docker and no network: a temp WAL database stands in for the volume, and
 the staging test runs the sh -c body extracted from the real dq-backup.sh
 against local stand-ins for the /from and /to container mounts. The trap
-test extracts the cleanup() function from the same script and runs it
-against a fake volume through a docker shim.
+tests extract the cleanup() function and the SNAP_FILE definition from the
+same script and run them against a fake volume through a docker shim.
 """
 
 import json
@@ -185,7 +188,12 @@ def test_staging_keeps_evidence_and_only_snapshot_db_bytes(tmp_path):
                 if re.match(r"\s*cp /from/\S+ /to/\S+", line)]
     assert len(cp_lines) == 1, "expected exactly one snapshot cp staging command in dq-backup.sh"
     cp_cmd = cp_lines[0]
-    assert cp_cmd == "cp /from/.backup-snapshot.sqlite /to/quest.sqlite"
+    # The staged snapshot path is per-invocation, named by the run's $STAMP.
+    assert cp_cmd == "cp /from/.backup-snapshot.$STAMP.sqlite /to/quest.sqlite"
+    # The volume walk excludes every per-invocation stage, so the leftover
+    # of a run killed mid-backup can never enter the archive either.
+    assert '! -name ".backup-snapshot.*"' in body
+    stamp = "20260102T030405Z"
 
     volume = tmp_path / "volume"
     volume.mkdir()
@@ -224,7 +232,7 @@ def test_staging_keeps_evidence_and_only_snapshot_db_bytes(tmp_path):
     con.executemany("INSERT INTO ledger (v) VALUES (?)", [(f"row{i}",) for i in range(10)])
     con.commit()
     con.close()
-    snapshot = volume / ".backup-snapshot.sqlite"
+    snapshot = volume / f".backup-snapshot.{stamp}.sqlite"
     res = run_snapshot("--db", str(source), "--out", str(snapshot))
     assert res.returncode == 0, res.stderr
     assert snapshot.read_bytes() != live.read_bytes()
@@ -232,10 +240,13 @@ def test_staging_keeps_evidence_and_only_snapshot_db_bytes(tmp_path):
     def localize(command):
         return command.replace("/to", str(staged)).replace("/from", str(volume))
 
+    env = dict(os.environ)
+    env["STAMP"] = stamp
     commands = [localize(cp_cmd), localize(body)]
     for command in commands:
         assert str(staged) in command and str(volume) in command
-        res = subprocess.run(["sh", "-c", command], capture_output=True, text=True, timeout=60)
+        res = subprocess.run(["sh", "-c", command], capture_output=True, text=True, timeout=60,
+                             env=env)
         assert res.returncode == 0, res.stderr
 
     db = staged / "quest.sqlite"
@@ -252,36 +263,9 @@ def test_staging_keeps_evidence_and_only_snapshot_db_bytes(tmp_path):
     assert names == {"quest.sqlite", "evidence", "other.txt"}
 
 
-def test_non_owner_trap_cannot_delete_active_stage(tmp_path):
-    """F1: the EXIT trap must only remove the stage the invocation created.
-
-    The timer run that skips on a held lock (exit 0) and the waiter that
-    times out (fail) both run the trap without ever having created a
-    snapshot. Model the trap from the real script against a fake volume with
-    a docker shim: a non-owner invocation must leave the active backup's
-    stage alone, and the owner removes its own stage.
-    """
-    src = BACKUP_SCRIPT.read_text()
-    m = re.search(r"\ncleanup\(\) \{.*?\n\}\n", src, re.S)
-    assert m, "cleanup() not found in dq-backup.sh"
-    cleanup_src = m.group(0)
-    # The ownership gate: the flag starts at 0, is set exactly once, and only
-    # directly after the flock success check.
-    assert re.search(r"^LOCK_HELD=0$", src, re.M)
-    assert src.count("LOCK_HELD=1") == 1
-    assert re.search(r"\[ \"\$lock_rc\" -eq 0 \] \|\| fail[^\n]+\nLOCK_HELD=1\n", src), \
-        "LOCK_HELD=1 must sit directly after the flock success check"
-    assert 'if [ "$LOCK_HELD" = 1 ]' in cleanup_src
-
-    volume = tmp_path / "volume"
-    volume.mkdir()
-    active_stage = volume / ".backup-snapshot.sqlite"
-    active_stage.write_bytes(b"proven snapshot of the backup that owns the lock")
-
-    # docker shim: `docker exec deployment-api-1 rm -f /data/X` becomes an rm
-    # on the fake volume - the same command shape the trap issues.
-    bin_dir = tmp_path / "bin"
-    bin_dir.mkdir()
+def _write_docker_shim(bin_dir):
+    """A fake `docker` on PATH: `docker exec deployment-api-1 rm -f /data/X`
+    becomes an rm on $VOLUME/X - the same command shape the trap issues."""
     shim = bin_dir / "docker"
     shim.write_text(
         "#!/bin/sh\n"
@@ -297,27 +281,110 @@ def test_non_owner_trap_cannot_delete_active_stage(tmp_path):
     )
     shim.chmod(0o755)
 
-    def run_invocation(lock_held):
+
+def test_non_owner_trap_cannot_delete_active_stage(tmp_path):
+    """F1: the EXIT trap must only remove the stage the invocation created.
+
+    The timer run that skips on a held lock (exit 0) and the waiter that
+    times out (fail) both run the trap without ever having created a
+    snapshot. Model the trap from the real script against a fake volume with
+    a docker shim: a non-owner invocation must leave the active backup's
+    stage alone, and the owner removes its own per-invocation stage.
+    """
+    src = BACKUP_SCRIPT.read_text()
+    m = re.search(r"\ncleanup\(\) \{.*?\n\}\n", src, re.S)
+    assert m, "cleanup() not found in dq-backup.sh"
+    cleanup_src = m.group(0)
+    # The stage path is per-invocation: one definition from $STAMP, and the
+    # trap removes exactly that file.
+    snap_def = re.search(r'^SNAP_FILE="/data/\.backup-snapshot\.\$STAMP\.sqlite"$', src, re.M)
+    assert snap_def, "the per-invocation SNAP_FILE definition is missing from dq-backup.sh"
+    assert 'rm -f "$SNAP_FILE"' in cleanup_src
+    # The ownership gate: the flag starts at 0, is set exactly once, and only
+    # directly after the flock success check.
+    assert re.search(r"^LOCK_HELD=0$", src, re.M)
+    assert src.count("LOCK_HELD=1") == 1
+    assert re.search(r"\[ \"\$lock_rc\" -eq 0 \] \|\| fail[^\n]+\nLOCK_HELD=1\n", src), \
+        "LOCK_HELD=1 must sit directly after the flock success check"
+    assert 'if [ "$LOCK_HELD" = 1 ]' in cleanup_src
+
+    owner_stamp = "20260101T000000Z"
+    other_stamp = "20260101T000001Z"
+    volume = tmp_path / "volume"
+    volume.mkdir()
+    active_stage = volume / f".backup-snapshot.{owner_stamp}.sqlite"
+    active_stage.write_bytes(b"proven snapshot of the backup that owns the lock")
+
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    _write_docker_shim(bin_dir)
+
+    def run_invocation(lock_held, stamp):
         env = dict(os.environ)
         env["PATH"] = f"{bin_dir}:{env['PATH']}"
         env["VOLUME"] = str(volume)
-        # Every invocation has its own $TMP (mktemp -d); model that.
-        env["TMP"] = str(tmp_path / f"invocation-{lock_held}")
+        # Every invocation has its own $TMP (mktemp -d) and its own $STAMP;
+        # model both, and run the script's own SNAP_FILE definition so the
+        # stage path is computed exactly as in the real run.
+        env["TMP"] = str(tmp_path / f"invocation-{lock_held}-{stamp}")
         env["LOCK_HELD"] = lock_held
-        return subprocess.run(["bash", "-c", cleanup_src + "\ncleanup\n"],
+        env["STAMP"] = stamp
+        return subprocess.run(["bash", "-c", f"{snap_def.group(0)}\n{cleanup_src}\ncleanup\n"],
                               capture_output=True, text=True, timeout=60, env=env)
 
     # A second invocation arrives while the first holds the lock: the timer
     # skips (LOCK_HELD stays 0) and exits, and its trap runs now.
-    res = run_invocation("0")
+    res = run_invocation("0", other_stamp)
     assert res.returncode == 0, res.stderr
     # ...and it must not have touched the active backup's stage.
     assert active_stage.read_bytes() == b"proven snapshot of the backup that owns the lock"
 
     # The owner's own trap (success or failure) removes its stage.
-    res = run_invocation("1")
+    res = run_invocation("1", owner_stamp)
     assert res.returncode == 0, res.stderr
     assert not active_stage.exists()
+
+
+def test_owner_trap_only_removes_its_own_stage(tmp_path):
+    """F1: two invocations cannot delete each other's stage.
+
+    A run killed mid-backup (SIGKILL, no trap) leaves its stage on the
+    volume. The next lock owner's trap must remove only this invocation's
+    per-invocation stage and leave the leftover alone - the volume walk's
+    .backup-snapshot.* exclusion keeps that leftover out of the new archive.
+    """
+    src = BACKUP_SCRIPT.read_text()
+    m = re.search(r"\ncleanup\(\) \{.*?\n\}\n", src, re.S)
+    assert m, "cleanup() not found in dq-backup.sh"
+    cleanup_src = m.group(0)
+    snap_def = re.search(r'^SNAP_FILE="/data/\.backup-snapshot\.\$STAMP\.sqlite"$', src, re.M)
+    assert snap_def, "the per-invocation SNAP_FILE definition is missing from dq-backup.sh"
+
+    my_stamp = "20260101T010000Z"
+    killed_stamp = "20260101T000000Z"  # a run killed before its trap could run
+    volume = tmp_path / "volume"
+    volume.mkdir()
+    leftover = volume / f".backup-snapshot.{killed_stamp}.sqlite"
+    leftover.write_bytes(b"stage of a run killed before its trap ran")
+    mine = volume / f".backup-snapshot.{my_stamp}.sqlite"
+    mine.write_bytes(b"this run's proven snapshot")
+
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    _write_docker_shim(bin_dir)
+
+    env = dict(os.environ)
+    env["PATH"] = f"{bin_dir}:{env['PATH']}"
+    env["VOLUME"] = str(volume)
+    env["TMP"] = str(tmp_path / "invocation-owner")
+    env["LOCK_HELD"] = "1"
+    env["STAMP"] = my_stamp
+    res = subprocess.run(["bash", "-c", f"{snap_def.group(0)}\n{cleanup_src}\ncleanup\n"],
+                         capture_output=True, text=True, timeout=60, env=env)
+    assert res.returncode == 0, res.stderr
+    assert not mine.exists(), "the owner must remove its own stage"
+    assert leftover.read_bytes() == b"stage of a run killed before its trap ran", \
+        "the owner must not delete another invocation's stage"
 
 
 def test_failing_volume_copy_fails_staging(tmp_path):

@@ -25,6 +25,12 @@ BACKUP_DIR=/opt/dq/backups
 STAMP=$(date -u +%Y%m%dT%H%M%SZ)
 TMP=$(mktemp -d)
 FINAL=""
+# The in-volume stage is per-invocation, named by this run's $STAMP: the EXIT
+# trap only removes this invocation's stage, so it can never delete the stage
+# of a backup that is actively running or the leftover of a run killed
+# mid-backup, and the volume walk excludes every .backup-snapshot.* stage so a
+# stale one can never enter an archive.
+SNAP_FILE="/data/.backup-snapshot.$STAMP.sqlite"
 log() { echo "[$(date -u +%FT%TZ)] $*" >> /var/log/dq-backup.log; }
 
 LOCK_HELD=0
@@ -34,11 +40,13 @@ cleanup() {
   # the timer's lock-busy skip (exit 0) and a timed-out waiter (fail) both run
   # this trap without ever creating a snapshot, and deleting the stage of a
   # backup that is actively running would fail that backup and could abort a
-  # deploy. The owner cleans up on both success and failure.
+  # deploy. The stage is per-invocation ($SNAP_FILE), so even the owner's
+  # remove can only touch this run's file. The owner cleans up on both
+  # success and failure.
   if [ "$LOCK_HELD" = 1 ]; then
     # The staged snapshot lives on the data volume inside the api container and
     # must not outlive the run, whether the backup succeeded or failed.
-    docker exec deployment-api-1 rm -f /data/.backup-snapshot.sqlite 2>/dev/null
+    docker exec deployment-api-1 rm -f "$SNAP_FILE" 2>/dev/null
   fi
 }
 trap cleanup EXIT
@@ -83,29 +91,32 @@ LOCK_HELD=1
 SNAPSHOT_SCRIPT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/sqlite_snapshot.mjs"
 [ -r "$SNAPSHOT_SCRIPT" ] || fail "snapshot script missing: $SNAPSHOT_SCRIPT" "\"snapshot script missing: $SNAPSHOT_SCRIPT\""
 SNAP_JSON=$(docker exec -i deployment-api-1 node - --db /data/quest.sqlite \
-  --out /data/.backup-snapshot.sqlite < "$SNAPSHOT_SCRIPT") \
+  --out "$SNAP_FILE" < "$SNAPSHOT_SCRIPT") \
   || fail "sqlite snapshot failed (busy WAL or corrupt stage)" "\"sqlite snapshot failed (busy WAL or corrupt stage)\""
 [ -n "$SNAP_JSON" ] || fail "sqlite snapshot produced no result" "\"sqlite snapshot produced no result\""
 log "snapshot: $SNAP_JSON"
 
 docker run --rm -v deployment_quest-data:/from:ro -v "$TMP:/to" alpine \
-  cp /from/.backup-snapshot.sqlite /to/quest.sqlite \
+  cp /from/.backup-snapshot.$STAMP.sqlite /to/quest.sqlite \
   || fail "snapshot staging failed" "\"snapshot staging failed\""
 
 # The rest of the volume is staged around the snapshot. Only the top level is
 # walked because the database files live at the volume root; the whole database
 # family - quest.sqlite and any sidecar (-wal, -shm, a hot rollback journal,
-# or whatever a future SQLite version adds) - and the in-volume stage itself
-# are excluded so their bytes never enter the archive and no nested file that
-# merely shares a name is caught up in it. cp runs as '-exec cp -a -t /to/ {} +'
+# or whatever a future SQLite version adds) - and every per-invocation in-volume
+# stage (.backup-snapshot.*, including the leftover of a run killed before its
+# trap could run) are excluded so their bytes never enter the archive and no
+# nested file that merely shares a name is caught up in it. cp runs as
+# '-exec cp -a -t /to/ {} +'
 # rather than '... \;' because only the '+' form makes find exit nonzero when a
 # copy fails (verified on alpine busybox), so a full destination disk trips the
 # staging guard instead of shipping a partial evidence archive; the destination
 # goes through -t because find (GNU) requires {} to be the command's last
 # argument. Both forms were checked on alpine and on the test host.
 docker run --rm -v deployment_quest-data:/from:ro -v "$TMP:/to" alpine \
-  sh -c 'cd /from && find . -maxdepth 1 ! -name . ! -name "quest.sqlite*" ! -name .backup-snapshot.sqlite -exec cp -a -t /to/ {} +' \
+  sh -c 'cd /from && find . -maxdepth 1 ! -name . ! -name "quest.sqlite*" ! -name ".backup-snapshot.*" -exec cp -a -t /to/ {} +' \
   || fail "volume staging failed" "\"volume staging failed\""
+
 
 FINAL="$BACKUP_DIR/dq-data-$STAMP.tar.gz"
 tar -C "$TMP" -czf "$FINAL" . || fail "tar failed" "\"tar failed\""
