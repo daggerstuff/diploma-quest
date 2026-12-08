@@ -45,11 +45,18 @@ async function seed(a){
   const {invite}=(await call('invite',{method:'POST',handle:'master',payload:{}})).body;
   const reg=await call('register',{method:'POST',handle:'player',payload:{acceptPolicy:true,username:'tailer',name:'Test adventurer',password:OLD_PASSWORD,invite}});
   assert.equal(reg.status,201,JSON.stringify(reg.body));
+  // The route answers inside its transaction, so the committed row can land a
+  // tick after the response on a slow runner; wait for it rather than racing it.
+  await waitFor(()=>{const db=new DatabaseSync(join(a.srv.tmp,'quest.sqlite'),{readOnly:true});try{return db.prepare('SELECT 1 FROM users WHERE username=?').get('tailer')?true:null}finally{db.close()}},'registered user row');
 }
 
 function userHash(dataDir,username){
-  const db=new DatabaseSync(join(dataDir,'quest.sqlite'));
-  try{return db.prepare('SELECT hash FROM users WHERE username=?').get(username).hash}finally{db.close()}
+  const db=new DatabaseSync(join(dataDir,'quest.sqlite'),{readOnly:true});
+  try{
+    const row=db.prepare('SELECT hash FROM users WHERE username=?').get(username);
+    if(!row)throw new Error(`no users row for ${username} in ${dataDir}`);
+    return row.hash;
+  }finally{db.close()}
 }
 
 test('a correct password change rehashes, revokes other sessions, and keeps the current one', async t => {
