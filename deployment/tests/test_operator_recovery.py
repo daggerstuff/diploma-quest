@@ -9,6 +9,9 @@ import pytest
 
 CHECKOUT = Path(__file__).resolve().parents[1] / "gcp/dq-ops.py"
 TIP = "f" * 40
+# The snapshot script the mocked trusted store carries next to dq-backup.sh. It must be
+# valid ES module source: the installer syntax-checks the staged copy with node.
+SNAPSHOT_BODY = "\n// snapshot\nconsole.log(\"snapshot\");\n"
 
 
 def _installed_helper(tmp_path: Path) -> Path:
@@ -56,6 +59,8 @@ def _host_run(calls, *, head, tip, head_body, master_body, reachable=True,
             ref, path = command[-1].split(":", 1)
             if path == "deployment/gcp/dq-backup.sh":
                 return 0, "#!/bin/bash\necho backup\n", ""
+            if path == "deployment/gcp/sqlite_snapshot.mjs":
+                return 0, SNAPSHOT_BODY, ""
             body = head_body if ref == head else master_body if ref == tip else None
             return (0, body, "") if body is not None else (1, "", "bad object")
         if is_git and "rev-parse" in command:
@@ -109,6 +114,8 @@ def _recover(monkeypatch, recovery, host_run, tmp_path, mount_leaf="server"):
     monkeypatch.setitem(recovery.__globals__, "SERVE_DIR", str(tmp_path / "serve"))
     monkeypatch.setitem(recovery.__globals__, "BACKUP_SCRIPT",
                         str(tmp_path / "bin" / "dq-backup.sh"))
+    monkeypatch.setitem(recovery.__globals__, "SNAPSHOT_SCRIPT",
+                        str(tmp_path / "bin" / "sqlite_snapshot.mjs"))
 
 
 @pytest.mark.parametrize("health_exit", [0, 1])
@@ -495,6 +502,7 @@ def _trusted_fixture(tmp_path, monkeypatch):
     helper.write_text(helper_body)
     (upstream / "deployment" / "gcp" / "dq-backup.sh").write_text(
         "#!/bin/bash\necho backup\n")
+    (upstream / "deployment" / "gcp" / "sqlite_snapshot.mjs").write_text(SNAPSHOT_BODY)
     compose = upstream / "deployment" / "compose.yaml"
     compose.write_text("services: {}\n")
     _run_git("add", "deployment", cwd=upstream)
@@ -552,6 +560,7 @@ def _trusted_fixture(tmp_path, monkeypatch):
                         ("STATE_DIR", str(tmp_path / "state")),
                         ("SERVE_DIR", str(tmp_path / "serve")),
                         ("BACKUP_SCRIPT", str(tmp_path / "installed" / "dq-backup.sh")),
+                        ("SNAPSHOT_SCRIPT", str(tmp_path / "installed" / "sqlite_snapshot.mjs")),
                         ("__file__", str(target))):
         monkeypatch.setitem(globals_, name, value)
     return module, tip, checkout, target, forged_tip, only_from_forged, marker

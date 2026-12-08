@@ -253,7 +253,9 @@ try{
     assert.equal(await panel.count(),1,'Profile exposes the session panel on phones');
     assert.ok((await panel.innerText()).includes('Sign out'));
     await panel.getByRole('button',{name:'Sign out'}).click();
-    await page.locator('input[type="password"]').waitFor();
+    // Scope to the sign-in form: the profile screen's own password fields are still in
+    // the DOM for a tick, so a bare input[type=password] locator is ambiguous.
+    await page.locator('form[data-form="login"] input[type="password"]').waitFor();
     await page.close();
   }
 

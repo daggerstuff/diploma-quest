@@ -11,12 +11,14 @@ artifact manifest and the pinned production certificate before an atomic
 replace. The retired root refresh_apk helper selected debug artifacts and must
 never return.
 """
+import getpass
 import hashlib
 import json
 import math
 import os
 import re
 import shutil
+import sqlite3
 import stat
 import subprocess
 import sys
@@ -77,15 +79,18 @@ SIDELOAD_PATHS = (
     ("quest", "/api/ios-release", ("application/json",), None),
 )
 ENV_FILE = "/opt/dq/secrets/deployment.env"
-STATE_DIR = "/opt/dq/state"
+# The override exists so the operations can run against a scratch data dir and
+# state dir in tests; sudo's env_reset means an unprivileged caller cannot set it.
+STATE_DIR = os.environ.get("DQ_OPS_STATE_DIR", "/opt/dq/state")
 BACKUP_DIR = "/opt/dq/backups"
 BACKUP_SCRIPT = "/opt/dq/bin/dq-backup.sh"
+SNAPSHOT_SCRIPT = "/opt/dq/bin/sqlite_snapshot.mjs"
 VERIFY_SCRIPT = "/opt/dq/bin/verify-backup.py"
 TUNNEL_UNIT = "cloudflared-dq.service"
 OPS = {
     "status", "diagnostics", "deploy", "restart", "health", "ensure_serving",
     "rollback", "reject", "restore", "backup_check", "runner_check", "recover", "restore_check",
-    "repair_permissions", "lock_host",
+    "repair_permissions", "lock_host", "password-reset",
 }
 ALLOWED_SERVICES = {"api", "caddy"}
 SHA_OK = re.compile(r"^[0-9a-f]{40}$")
@@ -99,7 +104,10 @@ ARCHIVE_OK = re.compile(r"^/opt/dq/backups/dq-data-[0-9]{8}T[0-9]{6}Z\.tar\.gz$"
 # back to the shorter route list without saying so.
 # Version 5 stops gating the lock hostname from a deploy: it is served by a Cloudflare
 # worker, so a v4 helper pins a host this VM does not answer and fails every deploy.
-HELPER_VERSION = 8
+# Version 9 ships sqlite_snapshot.mjs next to dq-backup.sh: the backup script runs the
+# snapshot script from beside itself, so a helper that ships the backup script alone
+# leaves an installed backup that fails immediately.
+HELPER_VERSION = 9
 # The canonical repository is the trust anchor for helper installs: compiled in
 # here, or named by the root-owned /etc/dq-ops/trusted.json when that file exists.
 # remote.origin.url lives in the runner-writable .git/config and is never read.
@@ -748,7 +756,10 @@ def install_operator_helper(sha, tip, fatal=True):
     The backup script ships in the same bundle. Until this change only dq-ops.py was
     installed, so a release that changed dq-backup.sh left the host running the
     previous copy: the R2 target merged as #155 never reached the timer or the
-    pre-deploy gate until someone ran install-ops.sh by hand.
+    pre-deploy gate until someone ran install-ops.sh by hand. sqlite_snapshot.mjs
+    ships with it: dq-backup.sh runs the snapshot script from beside itself, so both
+    are read from the same commit and a pair from mixed generations is refused
+    rather than installed.
 
     A deploy of a release older than the installed capability must not lower the copy
     and must not leave it missing or stale: when the deployed commit's helper predates
@@ -785,29 +796,46 @@ def install_operator_helper(sha, tip, fatal=True):
         return False
     # helper_body is set only from a non-empty candidate that passed the version gate.
     wanted = [("dq-ops.py", helper_body or "", "python", 0o644)]
+    # The backup script and the snapshot script are one pair: dq-backup.sh runs the
+    # snapshot script from beside itself, so both must come from the same commit.
     body = None
+    snapshot_body = None
     for ref in (source, tip):
-        rc, candidate, err = trusted_git(["show", ref + ":deployment/gcp/dq-backup.sh"],
-                                         timeout=60)
-        if rc == 0 and candidate.strip():
-            body = candidate
+        rc_b, candidate_b, err_b = trusted_git(
+            ["show", ref + ":deployment/gcp/dq-backup.sh"], timeout=60)
+        rc_s, candidate_s, err_s = trusted_git(
+            ["show", ref + ":deployment/gcp/sqlite_snapshot.mjs"], timeout=60)
+        if rc_b == 0 and candidate_b.strip() and rc_s == 0 and candidate_s.strip():
+            body = candidate_b
+            snapshot_body = candidate_s
+            err = err_b + err_s
             break
     if body is None:
-        _refuse(fatal, 10, "dq-backup.sh missing from the helper commit",
+        _refuse(fatal, 10,
+                "dq-backup.sh or sqlite_snapshot.mjs missing from the helper commit",
                 stderr=(err or "")[-300:])
-    wanted.append(("dq-backup.sh", body or "", "bash", 0o755))
+    wanted.append(("dq-backup.sh", body, "bash", 0o755))
+    wanted.append(("sqlite_snapshot.mjs", snapshot_body, "node", 0o644))
     staged = []
     try:
         for name, body, validator, mode in wanted:
-            target = os.path.realpath(__file__) if name == "dq-ops.py" else BACKUP_SCRIPT
+            if name == "dq-ops.py":
+                target = os.path.realpath(__file__)
+            elif name == "sqlite_snapshot.mjs":
+                target = SNAPSHOT_SCRIPT
+            else:
+                target = BACKUP_SCRIPT
             try:
                 with open(target) as current:
                     if current.read() == body:
                         continue
             except OSError:
                 pass
+            # The node validator checks the staged copy as a module: a plain .tmp name
+            # would make node guess the module system, which is version-dependent.
+            suffix = ".mjs" if validator == "node" else ".tmp"
             handle, temp = tempfile.mkstemp(dir=os.path.dirname(target),
-                                            prefix=".dq-ops-", suffix=".tmp")
+                                            prefix=".dq-ops-", suffix=suffix)
             staged.append((temp, target))
             with os.fdopen(handle, "w") as out:
                 out.write(body)
@@ -816,6 +844,8 @@ def install_operator_helper(sha, tip, fatal=True):
                 check = [sys.executable, "-c",
                          "import sys;compile(open(sys.argv[1]).read(),sys.argv[1],'exec')",
                          temp]
+            elif validator == "node":
+                check = ["node", "--check", temp]
             else:
                 check = ["bash", "-n", temp]
             rc, _, err = run(check, timeout=60)
@@ -1518,6 +1548,98 @@ def do_restore_check(archive):
     out({"op": "restore_check", "archive": archive, "result": payload})
 
 
+def scrypt_hash(password):
+    """Hash in the API's exact scheme: 16-byte random salt, scrypt N=16384 r=8 p=1,
+    64-byte key, stored as `salt_hex:hash_hex`.
+
+    Node's crypto.scryptSync(password, salt, 64) uses those same defaults, so a hash
+    written here passes the server's passcheck and vice versa (the server's tests run
+    the reset against a live database and log in through the API to prove it).
+    """
+    salt = os.urandom(16)
+    key = hashlib.scrypt(password.encode("utf-8"), salt=salt,
+                         n=16384, r=8, p=1, dklen=64)
+    return salt.hex() + ":" + key.hex()
+
+
+def valid_password(password):
+    # Same rules as the server's validPass at setup and registration: at least 12
+    # characters and at most 256 UTF-8 bytes.
+    return isinstance(password, str) and len(password) >= 12 \
+        and len(password.encode("utf-8")) <= 256
+
+
+def do_password_reset(username, password):
+    """Offline operator credential reset for one account (DIP-171).
+
+    Rehashes the user's password in the API's scrypt format and deletes every
+    session row for that user. Works whether or not the API is running: auth is
+    read from the database on each request, so no restart is needed. The record
+    appends to STATE_DIR/password_resets.json (newest first) - that file, not the
+    terminal transcript, is the audit trail.
+    """
+    if not valid_password(password):
+        die(2, "new password must be at least 12 characters and at most 256 bytes")
+    data_dir = os.environ.get("DQ_DATA_DIR") or None
+    if data_dir is None:
+        # DQ_DATA_DIR is the test/manual seam; production resolves the compose
+        # volume, which is where the API's DQ_DATA_DIR points inside the container.
+        mountpoint, _ = volume_state()
+        if not mountpoint:
+            die(6, "cannot find the quest-data volume mountpoint")
+        data_dir = mountpoint
+    db_path = os.path.join(data_dir, "quest.sqlite")
+    if not os.path.isfile(db_path):
+        die(6, "database not found", db=db_path)
+    conn = sqlite3.connect(db_path, timeout=10)
+    try:
+        conn.execute("PRAGMA busy_timeout = 10000")
+        user = conn.execute(
+            "SELECT id, username, role FROM users WHERE username = ?",
+            (username,)).fetchone()
+        if user is None:
+            die(4, "no user with that name", username=username)
+        user_id, name, role = user
+        # BEGIN IMMEDIATE so a running API cannot interleave a write between the
+        # hash swap and the session revocation.
+        conn.execute("BEGIN IMMEDIATE")
+        conn.execute("UPDATE users SET hash = ? WHERE id = ?",
+                     (scrypt_hash(password), user_id))
+        revoked = conn.execute(
+            "DELETE FROM sessions WHERE user_id = ?", (user_id,)).rowcount
+        conn.execute("COMMIT")
+    except Exception as failure:  # sqlite3 errors, I/O, lock contention
+        try:
+            conn.execute("ROLLBACK")
+        except sqlite3.Error:
+            pass
+        die(7, "password reset failed", error=str(failure))
+    finally:
+        conn.close()
+    record = {
+        "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "username": name,
+        "role": role,
+        "sessions_revoked": revoked,
+        "helper_version": HELPER_VERSION,
+    }
+    os.makedirs(STATE_DIR, exist_ok=True)
+    audit_path = os.path.join(STATE_DIR, "password_resets.json")
+    history = load_json(audit_path, [])
+    if not isinstance(history, list):
+        history = []
+    history.insert(0, record)
+    with open(audit_path, "w", encoding="utf-8") as f:
+        json.dump(history, f, indent=1)
+        f.write("\n")
+    try:
+        os.chmod(audit_path, 0o600)
+    except OSError:
+        pass
+    out({"op": "password-reset", "username": name, "role": role,
+         "sessions_revoked": revoked, "audit": audit_path})
+
+
 def main():
     args = sys.argv[1:]
     if args and args[0] in ("-h", "--help"):
@@ -1727,6 +1849,25 @@ def main():
         if len(args) < 2:
             die(2, "restore_check requires an archive path argument")
         do_restore_check(args[1])
+
+    elif op == "password-reset":
+        # Offline credential reset (DIP-171). The new password comes from the third
+        # argument or, when this runs on a TTY, from two getpass prompts; it never
+        # appears in the JSON on stdout or in the audit record.
+        if len(args) < 2 or not (args[1] or "").strip():
+            die(2, "password-reset requires a username argument")
+        username = args[1].strip()
+        password = args[2] if len(args) > 2 else None
+        if password is None:
+            if not sys.stdin.isatty():
+                die(2, "no new password given and no TTY to prompt on; "
+                       "pass it as the third argument")
+            first = getpass.getpass("New password for %s (12+ characters): " % username)
+            second = getpass.getpass("Confirm new password: ")
+            if first != second:
+                die(2, "password prompts did not match")
+            password = first
+        do_password_reset(username, password)
 
     elif op == "restart":
         svcs = [s for s in args[1:] if s in ALLOWED_SERVICES]
