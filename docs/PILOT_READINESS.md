@@ -408,7 +408,15 @@ touches the schema.
 
 Change control: master is protected with required checks `integration`,
 `web-check`, `ui-smoke`, and review threads must be resolved before merge.
-Production deploy requires the `production` environment approval.
+Production deploy runs through the `production` environment, which today
+enforces only a branch policy: it does not require a named reviewer, and
+master protection allows zero approving reviews. GitHub does not let a pull
+request author or a deploy initiator approve their own review, and the
+account has one human identity, so a required reviewer cannot be added
+without a second collaborator. That is a documented gap, not an enforced
+control: until a second identity exists, every deploy still passes the
+backup gate, the exact-commit dedicated-emulator gate and the deploy-history
+rollback path, and the deploy history is the audit trail.
 
 ## Remaining blockers
 

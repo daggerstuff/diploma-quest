@@ -147,10 +147,19 @@ def test_public_origin_must_serve_candidate_before_latest_changes(
 
     workflow = Path(__file__).resolve().parents[2] / ".github/workflows/android-publish.yml"
     steps = yaml.safe_load(workflow.read_text())["jobs"]["publish"]["steps"]
-    script = next(step["run"] for step in steps if "run" in step)
+    resolving = next(step for step in steps if step.get("name") == "Resolve candidate commit")
+    publishing = next(step for step in steps if step.get("name") == "Validate signed artifact and atomically publish")
+    script = publishing["run"]
     code = script.split("python3 - <<'PY'\n", 1)[1].split("\nPY", 1)[0]
     script_file = tmp_path / "publisher.py"
     script_file.write_text(code)
+    resolve_code = resolving["run"].split("python3 - <<'PY'\n", 1)[1].split("\nPY", 1)[0]
+    resolve_file = tmp_path / "resolver.py"
+    resolve_file.write_text(resolve_code)
+    # The bytes the publish step will take. The staged directory exists whenever `staged or
+    # both_sources` and the publisher prefers it, and the artifact copy is the same `apk`
+    # otherwise - so it is `apk` in every case; the padded artifact copy must never win.
+    expected_apk = apk
     monkeypatch.setenv("GH_TOKEN", "test")
     monkeypatch.setenv("GITHUB_SHA", trusted)
     monkeypatch.delenv("GITHUB_EVENT_NAME", raising=False)
@@ -161,6 +170,15 @@ def test_public_origin_must_serve_candidate_before_latest_changes(
         runtime.setattr(urllib.request, "build_opener", lambda _handler: RedirectOpener())
         runtime.setattr(subprocess, "check_output", public_bytes)
         runtime.setattr(pathlib, "Path", publication_path)
+        # Run the job's first step for real, then hand its outputs to the publisher the way
+        # $GITHUB_OUTPUT would: on automatic selection the resolve step queries the API.
+        resolve_output = tmp_path / "resolve-output.txt"
+        runtime.setenv("GITHUB_OUTPUT", str(resolve_output))
+        runpy.run_path(str(resolve_file), run_name="__main__")
+        resolved = dict(line.split("=", 1) for line in resolve_output.read_text().splitlines())
+        runtime.setenv("EXPECTED_SHA", resolved["sha"])
+        runtime.setenv("EXPECTED_RUN", resolved["run_id"])
+        runtime.setenv("EXPECTED_APK_SHA256", hashlib.sha256(expected_apk).hexdigest())
         if wrong_public_host or candidate_kind != "valid":
             with pytest.raises(SystemExit) as stopped:
                 runpy.run_path(str(script_file), run_name="__main__")
@@ -185,6 +203,95 @@ def test_public_origin_must_serve_candidate_before_latest_changes(
         assert json.loads((tmp_path / "release.json").read_text())["sha256"] == digest
 
 
+def test_publish_refuses_candidate_that_changed_after_the_gate(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A byte swap between the contract gate and publication must fail before any write."""
+    sha = "a" * 40
+    trusted = "b" * 40
+    pin = PRODUCTION.pin
+    apk = signed_apk(PRODUCTION)
+    before = b"previous installer"
+    (tmp_path / "diploma-quest-latest.apk").write_bytes(before)
+    manifest = {
+        "commit": sha,
+        "run_id": "7",
+        "apk_sha256": hashlib.sha256(apk).hexdigest(),
+        "certificate_sha256": pin,
+        "version_code": 14,
+        "version_name": "0.3.11",
+    }
+    run = {"id": 7, "head_sha": sha, "head_branch": "master", "event": "push", "conclusion": "success"}
+    api = "https://api.github.com/repos/daggerstuff/diploma-quest"
+    fixtures = {
+        api + "/actions/workflows/signed-release.yml/runs?branch=master&status=success&per_page=1": {"workflow_runs": [run]},
+        api + "/actions/workflows/android-emulator-selfhosted.yml/runs?head_sha=" + sha + "&per_page=20": {"workflow_runs": [run]},
+        api + "/contents/deployment/android-signing-identity.json?ref=" + sha: {
+            "content": base64.b64encode(json.dumps({"certificate_sha256": pin}).encode()).decode(),
+        },
+        api + "/contents/deployment/verify_apk_signature.py?ref=" + trusted: {
+            "content": base64.b64encode(
+                (Path(__file__).resolve().parents[2] / "deployment/verify_apk_signature.py").read_bytes()
+            ).decode(),
+        },
+    }
+
+    def response(request: urllib.request.Request | str, timeout: int) -> io.BytesIO:
+        url = request.full_url if isinstance(request, urllib.request.Request) else request
+        return io.BytesIO(json.dumps(fixtures[url]).encode())
+
+    def public_bytes(command: list[str], **_kwargs: object) -> bytes | str:
+        raise AssertionError("publication must not reach the public origin: " + str(command))
+
+    production = PosixPath("/opt/dq/app/repo")
+    apk_directories = (
+        str(production / "server/public/apk"),
+        str(production / "diploma-quest-v3/public/apk"),
+    )
+
+    def publication_path(value: str) -> Path:
+        candidate = PosixPath(value)
+        if value in apk_directories:
+            return tmp_path
+        if candidate.is_relative_to(production):
+            return tmp_path / candidate.relative_to(production)
+        if value == "/var/lib/diploma-quest/release-candidates":
+            return tmp_path / "release-candidates"
+        return candidate
+
+    staged = tmp_path / "release-candidates" / sha / "7"
+    staged.mkdir(parents=True)
+    (staged / "diploma-quest-release.apk").write_bytes(apk)
+    (staged / "release-manifest.json").write_text(json.dumps(manifest))
+    (staged / "release-manifest.bundle.json").write_bytes(b"{}")
+
+    workflow = Path(__file__).resolve().parents[2] / ".github/workflows/android-publish.yml"
+    steps = yaml.safe_load(workflow.read_text())["jobs"]["publish"]["steps"]
+    publishing = next(step for step in steps if step.get("name") == "Validate signed artifact and atomically publish")
+    code = publishing["run"].split("python3 - <<'PY'\n", 1)[1].split("\nPY", 1)[0]
+    script_file = tmp_path / "publisher.py"
+    script_file.write_text(code)
+    monkeypatch.setenv("GH_TOKEN", "test")
+    monkeypatch.setenv("GITHUB_SHA", trusted)
+    monkeypatch.delenv("GITHUB_EVENT_NAME", raising=False)
+    monkeypatch.setenv("EXPECTED_SHA", sha)
+    monkeypatch.setenv("EXPECTED_RUN", "7")
+    # The gate saw different bytes: the publisher must refuse before writing anything.
+    monkeypatch.setenv("EXPECTED_APK_SHA256", hashlib.sha256(b"swapped bytes").hexdigest())
+    with monkeypatch.context() as runtime:
+        runtime.setattr(urllib.request, "urlopen", response)
+        runtime.setattr(subprocess, "check_output", public_bytes)
+        runtime.setattr(pathlib, "Path", publication_path)
+        with pytest.raises(SystemExit) as stopped:
+            runpy.run_path(str(script_file), run_name="__main__")
+    reason = str(stopped.value.code)
+    assert "contract gate" in reason
+    assert (tmp_path / "diploma-quest-latest.apk").read_bytes() == before
+    assert not (tmp_path / "release.json").exists()
+    assert not (tmp_path / ("diploma-quest-signed-" + sha[:12] + ".apk")).exists()
+
+
 def test_a_publisher_only_push_notices_instead_of_publishing() -> None:
     """A workflow-file push has no signed candidate, so it must say so and publish nothing."""
     workflows = Path(__file__).resolve().parents[2] / ".github/workflows"
@@ -198,14 +305,16 @@ def test_a_publisher_only_push_notices_instead_of_publishing() -> None:
 
     job = publisher["jobs"]["publish"]
     assert "github.event_name == 'push'" in job["if"]
-    installer, publishing, noticing = job["steps"]
+    installer, noticing = job["steps"][0], job["steps"][-1]
+    publishing = next(step for step in job["steps"] if step.get("name") == "Validate signed artifact and atomically publish")
     assert installer["if"] == "github.event_name != 'push'"
     assert "cosign-installer" in installer["uses"]
     assert publishing["if"] == "github.event_name != 'push'"
     assert noticing["if"] == "github.event_name == 'push'"
     assert "::notice::" in noticing["run"]
-    # The notice step must stay after the publisher, which the other test finds by first run step.
+    # The notice step must stay after the publisher, which the other test finds by name.
     assert "verify_bytes" in publishing["run"]
+    assert job["steps"].index(noticing) > job["steps"].index(publishing)
 
 
 @pytest.mark.parametrize(
@@ -226,7 +335,7 @@ def test_push_notice_only_promises_publication_when_signed_release_triggers(
     """Unrelated changes alongside android-publish.yml must not claim Signed release build will run."""
     workflows = Path(__file__).resolve().parents[2] / ".github/workflows"
     publisher = yaml.safe_load((workflows / "android-publish.yml").read_text())
-    noticing = publisher["jobs"]["publish"]["steps"][2]
+    noticing = next(step for step in publisher["jobs"]["publish"]["steps"] if step.get("if") == "github.event_name == 'push'")
     code = noticing["run"].split("python3 - <<'PY'\n", 1)[1].split("\nPY", 1)[0]
     script_file = tmp_path / "notice.py"
     script_file.write_text(code)
