@@ -119,6 +119,11 @@ jobs:
                   if len(archive)>100*1024*1024:
                       raise SystemExit('Artifact exceeds size limit')
                   with zipfile.ZipFile(io.BytesIO(archive)) as zipped:
+                      # Same content and size guard the publish step applies, so a
+                      # hostile archive cannot make this step decompress a huge entry.
+                      names=zipped.namelist()
+                      if sorted(names)!=['diploma-quest-release.apk','release-manifest.bundle.json','release-manifest.json'] or any(i.file_size>100*1024*1024 for i in zipped.infolist()):
+                          raise SystemExit('Unexpected signed artifact contents')
                       data=zipped.read('diploma-quest-release.apk')
                   print('Checking signed artifact of run '+str(run_id))
               with open(apk_path,'wb') as output:
