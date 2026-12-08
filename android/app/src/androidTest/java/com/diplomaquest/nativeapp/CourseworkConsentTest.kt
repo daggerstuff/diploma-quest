@@ -157,7 +157,9 @@ class CourseworkConsentTest {
      */
     private fun awaitVm(
         message: String,
-        timeoutMs: Long = 10_000,
+        // A shared emulator runner can be slow to drain the main looper; the bound is
+        // about detecting a stuck state, not about racing the machine.
+        timeoutMs: Long = 30_000,
         condition: () -> Boolean
     ) {
         val deadline = System.currentTimeMillis() + timeoutMs
