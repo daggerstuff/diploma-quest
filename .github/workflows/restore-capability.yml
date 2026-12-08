@@ -1,7 +1,24 @@
-name: Restore CLI capability check
+name: Restore drill
+
+# Weekly real restore drill: the newest local backup is restored into an isolated scratch
+# directory and verified (SQLite integrity, foreign keys, evidence hashes) through the
+# operator helper the runner is sudo-granted for - /opt/dq/backups is root-only, so the
+# drill cannot run any other script there. A corrupt or truncated archive now fails this
+# gate instead of leaving the old capability probe green.
+#
+# The newest archive is located from /opt/dq/state/backup_state.json (last_backup_at),
+# which the backup timer writes on every successful run; the runner can read that state
+# file but not the backup directory itself.
+#
+# Mirrors the dq-watchdog issue pattern: one open issue for the restore-drill area,
+# labelled restore-drill, closed again on recovery.
+#
+# deployment/restore_drill.py carries the standalone form of the same drill (newest
+# archive, path-traversal-safe extraction, integrity check, users row count) and is
+# covered by deployment/tests/test_restore_drill.py.
+
 on:
   workflow_dispatch:
-  # Weekly read-only probe: fails loudly if the restore-check capability is missing.
   schedule:
     - cron: '17 13 * * 1'
   push:
@@ -9,23 +26,86 @@ on:
     paths: ['.github/workflows/restore-capability.yml']
 permissions:
   contents: read
+  issues: write
+
+concurrency:
+  group: restore-drill
+  cancel-in-progress: false
+
 jobs:
-  capability:
+  drill:
+    name: Restore newest backup and verify
     runs-on: [self-hosted, linux, x64, diploma-quest-deploy]
-    timeout-minutes: 3
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TITLE: 'Watchdog: restore drill'
     steps:
-      - name: Verify restore-check is advertised and runnable
+      - name: Locate the newest backup archive
+        id: locate
         run: |
-          python3 - <<'PY'
-          import re, sys
-          import subprocess
-          result = subprocess.run(['sudo', '-n', '/usr/bin/python3', '/opt/dq/bin/dq-ops.py', '--help'],
-                                  capture_output=True, text=True, timeout=20)
-          advertised = bool(re.search(r'\b(?:restore[_-](?:check|verify)|verify[_-]backup)\b', result.stdout))
-          print(f'help_exit_code={result.returncode} restore_help_advertised={advertised}')
-          if result.returncode != 0:
-              sys.exit('restore drill probe cannot run: dq-ops.py --help failed')
-          if not advertised:
-              sys.exit('restore drill NOT AVAILABLE: dq-ops.py does not advertise a restore-check; '
-                       'backups are unverified. Install the restore-check operation or read-only proof per SIGNING_AND_RECOVERY.md')
+          set -euo pipefail
+          state=/opt/dq/state/backup_state.json
+          [ -r "$state" ] || { echo "::error::$state is not readable"; exit 1; }
+          stamp=$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1])).get("last_backup_at") or "")' "$state")
+          [ -n "$stamp" ] || { echo "::error::no successful backup is recorded in $state"; exit 1; }
+          archive="/opt/dq/backups/dq-data-$stamp.tar.gz"
+          echo "newest archive: $archive"
+          echo "archive=$archive" >> "$GITHUB_OUTPUT"
+      - name: Restore and verify the archive in isolation
+        run: |
+          set -euo pipefail
+          set +e
+          out=$(sudo -n /usr/bin/python3 /opt/dq/bin/dq-ops.py restore_check "${{ steps.locate.outputs.archive }}" 2>&1)
+          rc=$?
+          set -e
+          printf '%s\n' "$out"
+          if [ "$rc" -ne 0 ]; then
+            echo "::error::restore drill failed: dq-ops.py restore_check exited $rc for ${{ steps.locate.outputs.archive }}"
+            exit 1
+          fi
+          DQ_OUT="$out" python3 - <<'PY'
+          import json, os
+          payload = json.loads(os.environ["DQ_OUT"])
+          result = payload.get("result") or {}
+          count = result.get("evidence_files_verified")
+          print("restore-drill ok archive=%s sqlite_integrity=%s foreign_keys=%s evidence_rows_checked=%s" % (
+              payload.get("archive") or "unknown",
+              "ok" if result.get("sqlite_integrity") else "FAILED",
+              "ok" if result.get("foreign_keys_valid") else "FAILED",
+              count))
+          if not (result.get("ok") and result.get("sqlite_integrity")
+                  and result.get("foreign_keys_valid") and count is not None):
+              raise SystemExit("restore drill result is not fully verified")
           PY
+      - name: Open or update the issue
+        if: failure()
+        run: |
+          set -euo pipefail
+          body="The restore drill failed at $(date -u +%FT%TZ).
+
+          Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID
+
+          The newest backup archive was restored in isolation and verified through
+          dq-ops.py restore_check; the archive name and failure details are in the
+          run log above. A corrupt or truncated backup keeps this issue open until
+          a run restores and verifies cleanly again."
+          gh label create restore-drill --force --color "FBCA04" >/dev/null 2>&1 || true
+          existing=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --limit 100 --json number,title \
+            --jq ".[] | select(.title == \"$TITLE\") | .number" | head -1)
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --repo "$GITHUB_REPOSITORY" --body "$body"
+          else
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$TITLE" --body "$body" --label restore-drill
+          fi
+      - name: Close the issue when healthy again
+        if: success()
+        run: |
+          set -euo pipefail
+          existing=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --limit 100 --json number,title \
+            --jq ".[] | select(.title == \"$TITLE\") | .number" | head -1)
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --repo "$GITHUB_REPOSITORY" \
+              --body "Recovered at $(date -u +%FT%TZ): the newest backup restores and verifies again."
+            gh issue close "$existing" --repo "$GITHUB_REPOSITORY"
+          fi
