@@ -137,10 +137,11 @@ class SessionStateTest {
         val (server, _, certA) = startTlsServer()
         val (serverB, _, certB) = startTlsServer()
         try {
-            val bothTls = HandshakeCertificates.Builder()
-                .addTrustedCertificate(certA.certificate)
-                .addTrustedCertificate(certB.certificate)
-                .build()
+            val bothTls =
+                HandshakeCertificates.Builder()
+                    .addTrustedCertificate(certA.certificate)
+                    .addTrustedCertificate(certB.certificate)
+                    .build()
             HttpsURLConnection.setDefaultSSLSocketFactory(bothTls.sslSocketFactory())
             prefs.edit().putString("server", server.url("/").toString()).commit()
             server.enqueue(authenticatedBootstrap(290))
@@ -332,7 +333,10 @@ class SessionStateTest {
             assertTrue(vm.state.optBoolean("initialized"))
             assertEquals(
                 "1.2.3",
-                vm.state.optJSONObject("release")?.optJSONObject("web")?.optString("versionName"),
+                vm.state
+                    .optJSONObject("release")
+                    ?.optJSONObject("web")
+                    ?.optString("versionName"),
             )
         } finally {
             tearDownTls(server, originalTls)
