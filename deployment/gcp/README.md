@@ -210,6 +210,37 @@ sudo -n /usr/bin/python3 /opt/dq/bin/dq-ops.py restore_check \
   /opt/dq/backups/dq-data-YYYYMMDDTHHMMSSZ.tar.gz
 ```
 
+### Password reset (DIP-171)
+
+When a learner's password is compromised and the learner cannot rotate it
+themselves (locked out of every device), reset it from the host. It rehashes
+the user's password in the same scrypt format the API checks and deletes every
+session row for that user, so every signed-in device - including the
+compromised one - is signed out immediately; no restart is needed. It works
+while the API is running or stopped (the volume is written directly, in the
+API's own scrypt format).
+
+```bash
+# interactive: two prompts for the new password (never echoed, never in argv)
+sudo -n /usr/bin/python3 /opt/dq/bin/dq-ops.py password-reset <username>
+
+# or pass the new password as the third argument (visible in this shell's
+# history and in `ps` while it runs - prefer the prompt form)
+sudo -n /usr/bin/python3 /opt/dq/bin/dq-ops.py password-reset <username> '<new-password>'
+```
+
+The new password must satisfy the same rules as registration (at least 12
+characters, at most 256 bytes). The command prints a one-line JSON summary
+(username, role, `sessions_revoked`) and never prints the password or the hash.
+
+**Audit.** Every reset appends a record to `/opt/dq/state/password_resets.json`
+(newest first: timestamp, username, role, sessions revoked, helper version).
+To audit: `sudo cat /opt/dq/state/password_resets.json`. Cross-check the entry's
+`at` against when you ran the command and confirm the account logged back in
+with the new password (the learner confirms out-of-band; the API logs no
+credential events). Backups include that state directory, so the ledger
+survives a restore.
+
 The deploy runner is granted exactly one passwordless command:
 `/usr/bin/python3 /opt/dq/bin/dq-ops.py *`. The Android runner has no sudo at
 all and only `kvm` group access.
