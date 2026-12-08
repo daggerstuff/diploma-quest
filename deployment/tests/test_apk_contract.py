@@ -160,3 +160,15 @@ def test_publish_workflow_checks_contract_before_publication() -> None:
     digest_check = script.index("EXPECTED_APK_SHA256")
     first_write = script.index("atomic_write('")
     assert 0 < digest_check < first_write
+
+
+def test_oversized_dex_entry_is_refused_before_reading(tmp_path: Path) -> None:
+    apk = tmp_path / "bomb.apk"
+    with zipfile.ZipFile(apk, "w", zipfile.ZIP_DEFLATED) as zipped:
+        zipped.writestr("classes.dex", b"\x00" * (apk_contract._MAX_DEX_BYTES + 1))
+    try:
+        apk_contract.apk_strings(str(apk))
+    except ValueError as exc:
+        assert "dex entry too large" in str(exc)
+    else:
+        raise AssertionError("an oversized dex entry must be refused")

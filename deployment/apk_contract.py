@@ -158,6 +158,10 @@ def required_registration_fields(server_source: str) -> list[str]:
     return fields
 
 
+_MAX_DEX_BYTES = 64 * 1024 * 1024
+_MAX_DEX_TOTAL_BYTES = 128 * 1024 * 1024
+
+
 def apk_strings(apk_path: str) -> set[str]:
     """The exact ASCII strings of length >= 4 in the APK's classes*.dex entries.
 
@@ -167,11 +171,21 @@ def apk_strings(apk_path: str) -> set[str]:
     """
     strings: set[str] = set()
     with zipfile.ZipFile(apk_path) as apk:
-        dex_entries = [name for name in apk.namelist() if _DEX_ENTRY.fullmatch(name)]
+        dex_entries = [info for info in apk.infolist() if _DEX_ENTRY.fullmatch(info.filename)]
         if not dex_entries:
             raise ValueError("no classes*.dex entries in APK")
-        for name in dex_entries:
-            strings.update(run.decode("ascii") for run in _ASCII_RUN.findall(apk.read(name)))
+        # A dex entry can decompress far beyond the APK's own size limit, and the
+        # staged candidate is writable by the build account, so bound every entry
+        # and the aggregate before reading any of them.
+        total = 0
+        for info in dex_entries:
+            if info.file_size > _MAX_DEX_BYTES:
+                raise ValueError(f"dex entry too large: {info.filename}")
+            total += info.file_size
+        if total > _MAX_DEX_TOTAL_BYTES:
+            raise ValueError("dex entries exceed the aggregate size limit")
+        for info in dex_entries:
+            strings.update(run.decode("ascii") for run in _ASCII_RUN.findall(apk.read(info)))
     return strings
 
 
