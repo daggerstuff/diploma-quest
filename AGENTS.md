@@ -14,12 +14,12 @@ diploma-quest/
 ├── android/               # primary native client: single-activity Compose
 ├── ios/                   # SwiftUI test client against the same API
 ├── deployment/            # Caddy + compose template, signing/backup ops scripts
-├── .github/workflows/     # 28 workflows: CI, VPS deploy, release, health, signing
+├── .github/workflows/     # 31 workflows: CI, VPS deploy, release, health, signing
 ├── design/                # brand contract (DESIGN.md) + token bindings for design work
 ├── docs/                  # pilot-readiness review, arcade/brand notes, signing and handoff request ledgers, OpenDesign ops
 ├── experiments/           # isolated commercial prototype: adventure-packs (own pnpm package + SQLite)
 ├── quest-to-the-cap/      # submodule: the standalone landing and lock-screen page product
-└── scripts/               # one-time repo publish bootstrap
+└── scripts/               # QA checkers, docs-truth check, repo publish helpers
 ```
 
 ## WHERE TO LOOK
