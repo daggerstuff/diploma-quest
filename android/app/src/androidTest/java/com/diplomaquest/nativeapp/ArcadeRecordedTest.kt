@@ -204,7 +204,9 @@ private class ArcadeServer {
     fun settleInitialRefresh() {
         server.enqueue(MockResponse().setBody(BOOTSTRAP_INITIAL))
         vm.refresh()
-        awaitVm("the constructor refresh settles") { !vm.working }
+        // !working alone can pass before the constructor refresh even starts; the
+        // scenario below is only ordered once the bootstrap snapshot is applied.
+        awaitVm("the initial bootstrap is applied") { !vm.working && vm.state.optBoolean("authenticated", false) }
         take("/api/bootstrap")
     }
 

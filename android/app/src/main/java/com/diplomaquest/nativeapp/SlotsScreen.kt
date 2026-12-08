@@ -348,7 +348,7 @@ private val compactArtHeight = 96.dp
             tiers = vm.casino.optJSONObject("collection")?.optJSONArray("perTier"),
             busy = vm.working || game.busy,
             error = error,
-            onSync = { vm.refresh() },
+            onSync = { game.sync() },
             buySpins = { vm.buyArcade("spins") },
             buyShield = { vm.buyArcade("shield") },
             close = { shop = false }
