@@ -313,8 +313,10 @@ class PlayerJourneyTest {
             // Registration is refused without the policy acceptance the server requires
             // (server.mjs POST /api/register); the submit button stays disabled until it is
             // ticked. The checkbox is the only toggleable control on this screen.
+            // The whole row toggles, so clicking the sentence is the stable way to
+            // accept: it does not depend on the checkbox's own hit box or scroll state.
             scrollToText("I have read and agree to the privacy notice and the terms.")
-            ui.onNode(isToggleable()).performClick()
+            ui.onNodeWithText("I have read and agree to the privacy notice and the terms.").performClick()
             dismissKeyboard()
             clickEnabled("Join game", scroll = true)
             waitText("CHOOSE YOUR HERO")
