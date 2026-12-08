@@ -12,6 +12,16 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.util.Base64
 
+/**
+ * A non-2xx API reply. It carries the HTTP status on top of the server's own
+ * message, so a caller can react to the code itself - a 403 consent gate is not
+ * the same problem as a 403 role check - without re-reading the copy.
+ */
+class ApiError(
+    val status: Int,
+    message: String
+) : IOException(message)
+
 /** Native HTTPS client with encrypted session restoration across process restarts. */
 class QuestApi(
     private val context: Context
@@ -82,7 +92,7 @@ class QuestApi(
                         ?.use { it.readText() } ?: "{}"
                 if (status !in 200..299) {
                     val reason = runCatching { JSONObject(body).optString("error", "HTTP $status") }.getOrDefault("HTTP $status")
-                    throw IOException(reason)
+                    throw ApiError(status, reason)
                 }
                 JSONObject(body)
             } finally {
@@ -122,6 +132,14 @@ class QuestApi(
         id: String,
         revision: Int
     ): JSONObject = call("drafts/$id?revision=$revision", "DELETE")
+
+    // Coursework consent (DIP-57): POST api/consent {category, granted}. The endpoint
+    // stores one choice per category; the caller re-fetches bootstrap so every screen
+    // sees the change from one snapshot.
+    suspend fun consent(
+        category: String,
+        granted: Boolean
+    ): JSONObject = action("consent", JSONObject().put("category", category).put("granted", granted))
 
     // USCI coursework workspace (DIP-52). The server joins the curriculum with the
     // pasted school schedule, lesson checkpoints and drafts; it is not a live school read.
