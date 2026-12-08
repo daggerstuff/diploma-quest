@@ -28,6 +28,16 @@ import yaml
 REPO = Path(__file__).resolve().parents[2]
 WORKFLOWS_DIR = REPO / ".github" / "workflows"
 PR_TRIGGERS = {"pull_request", "pull_request_target"}
+# GitHub routes a job to any runner that carries every requested label, and
+# `self-hosted` is not required for a custom label to match. A job that asks only
+# for the production runners' custom labels still lands on the VM, so those
+# labels count as production runners on their own.
+PRODUCTION_RUNNER_LABELS = {
+    "self-hosted",
+    "diploma-quest-android",
+    "diploma-quest-deploy",
+    "diploma-quest-lint",
+}
 
 
 class _ExprError(ValueError):
@@ -301,6 +311,8 @@ def _evaluate_expr(expression, event_name):
             raise _ExprError(f"cannot tokenize runs-on expression near {text[pos:pos + 20]!r}")
         pos = match.end()
         kind = match.lastgroup
+        if kind is None:
+            raise _ExprError(f"cannot classify token near {text[pos:pos + 20]!r}")
         if kind != "ws":
             tokens.append((kind, match.group(kind)))
     try:
@@ -358,11 +370,12 @@ def _violations_for_doc(doc, source_name):
                     f"runner is GitHub-hosted - {exc} (runs-on: {entries})"
                 )
                 continue
-            if "self-hosted" in labels:
+            offending = sorted(set(labels) & PRODUCTION_RUNNER_LABELS)
+            if offending:
                 violations.append(
                     f"{source_name}: job '{job_name}' runs on self-hosted runner "
                     f"'{', '.join(labels)}' when triggered by {event_name} "
-                    f"(runs-on: {entries})"
+                    f"(production label {', '.join(offending)}; runs-on: {entries})"
                 )
     return violations
 
@@ -370,6 +383,14 @@ def _violations_for_doc(doc, source_name):
 # ---------------------------------------------------------------------------
 # Tests
 # ---------------------------------------------------------------------------
+
+
+def test_a_bare_production_label_is_rejected_for_pull_requests():
+    for label in ("diploma-quest-android", "diploma-quest-deploy", "diploma-quest-lint"):
+        doc = {"on": "pull_request", "jobs": {"x": {"runs-on": label}}}
+        violations = _violations_for_doc(doc, "synthetic-pr-bare-label.yml")
+        assert violations, f"a PR job asking only for {label} must be rejected"
+        assert label in violations[0]
 
 
 def test_every_pull_request_job_runs_on_a_github_hosted_runner():
