@@ -129,6 +129,15 @@ test("the funnel CLI reads the commercial database and refuses an invalid window
   const observed = await cli({ AP_FUNNEL_JSON: "1" });
   assert.equal(observed.code, 0, observed.stderr);
   assert.equal(JSON.parse(observed.stdout).stages[0].learners, 1);
+
+  // Sourcing .env.example supplies "" for every unset optional variable; that
+  // must mean "unset", not a validation failure.
+  const blank = await cli({
+    AP_FUNNEL_SINCE: "", AP_FUNNEL_UNTIL: "", AP_FUNNEL_COHORT: "",
+    AP_FUNNEL_COMPLETION_DAYS: "", AP_FUNNEL_JSON: "",
+  });
+  assert.equal(blank.code, 0, blank.stderr);
+  assert.match(blank.stdout, /Accounts created\s+1/);
   const invalid = await cli({ AP_FUNNEL_SINCE: "not-a-date" });
   assert.notEqual(invalid.code, 0);
   assert.match(invalid.stderr, /AP_FUNNEL_SINCE must be an ISO date or timestamp/);

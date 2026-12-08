@@ -3,12 +3,18 @@ import { configuration, openStorage } from "./config.js";
 import { formatFunnelReport, funnelReport } from "./funnel.js";
 import { cohortPattern } from "./schemas.js";
 
+// An operator who sources .env.example gets "" for every unset optional value.
+// Treat that as unset, the way AP_COHORT's configuration already does, rather
+// than failing validation on the example's blank lines.
+const blank = (value: unknown): unknown => value === "" ? undefined : value;
+const optionalText = z.preprocess(blank, z.string().trim().min(1).optional());
+
 const input = z.object({
-  since: z.string().trim().min(1).optional(),
-  until: z.string().trim().min(1).optional(),
-  cohort: z.string().trim().min(1).optional(),
-  days: z.string().trim().min(1).optional(),
-  json: z.enum(["0", "1"]).default("0"),
+  since: optionalText,
+  until: optionalText,
+  cohort: optionalText,
+  days: optionalText,
+  json: z.preprocess(blank, z.enum(["0", "1"]).default("0")),
 }).parse({
   since: process.env["AP_FUNNEL_SINCE"],
   until: process.env["AP_FUNNEL_UNTIL"],

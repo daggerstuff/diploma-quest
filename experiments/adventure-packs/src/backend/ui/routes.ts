@@ -7,7 +7,7 @@ import { ApiError } from "../errors.js";
 import type { Store } from "../database.js";
 import { enrollment, listEnrollments, readProgress, readReceipt } from "../enrollments.js";
 import { hasPackAccess } from "../entitlements.js";
-import { catalog, loadPack, packPreview } from "../packs.js";
+import { catalog, compareVersions, loadPack, packPreview } from "../packs.js";
 import { slug, version } from "../schemas.js";
 import type { User } from "../schemas.js";
 import { apiForm, page } from "./layout.js";
@@ -34,7 +34,12 @@ export function registerPlayer(app: Hono<Env>, options: PlayerOptions): void {
   });
   app.get("/", c => {
     const packs = catalog(store);
-    const free = packs.find(pack => pack.access === "free");
+    // Published versions are immutable and kept, so pick the newest free one:
+    // a plain find() would send the CTA to the superseded demo questions.
+    const free = packs
+      .filter(pack => pack.access === "free")
+      .sort((a, b) => compareVersions(b.version, a.version) || a.id.localeCompare(b.id))
+      .at(0);
     return c.html(page("Your next expedition", html`
     ${c.req.query("account") === "deleted" ? html`<p class="notice" role="status">Your learner account and progress were deleted.</p>` : ""}
     <section class="hero"><h1>Small quests.<br>Real capability.</h1>
