@@ -516,13 +516,17 @@ class QuestViewModel(
             if (working) return@launch
             working = true
             error = ""
+            var recorded = false
             try {
                 val receipt = api.action("high-roller/spin", payload("betPerLine" to betPerLine, "lines" to lines))
                 lastHighRoller = receipt
+                recorded = true
                 applyHighRollerReceipt(receipt)
                 state = api.call("bootstrap")
             } catch (e: Exception) {
-                error = e.message ?: "High Roller spin failed"
+                // The bet is on the server once the action answered 2xx; a failed bootstrap
+                // must never read as a lost bet, or the player would spin the same wager twice.
+                error = if (recorded) "Spin saved. Sync arcade to refresh your wallet." else e.message ?: "High Roller spin failed"
             } finally {
                 working = false
             }
@@ -557,13 +561,15 @@ class QuestViewModel(
             if (working) return@launch
             working = true
             error = ""
+            var recorded = false
             try {
                 val receipt = api.action("casino/gamble", payload("risk" to risk))
                 lastDig = receipt
+                recorded = true
                 applyCasinoReceipt(receipt)
                 state = api.call("bootstrap")
             } catch (e: Exception) {
-                error = e.message ?: "Could not settle the raid"
+                error = if (recorded) "Bank or risk saved. Sync arcade to refresh your wallet." else e.message ?: "Could not settle the raid"
             } finally {
                 working = false
             }
@@ -575,13 +581,17 @@ class QuestViewModel(
             if (working) return@launch
             working = true
             error = ""
+            var recorded = false
             try {
                 val receipt = api.action("casino/buy", payload("item" to item))
+                recorded = true
                 applyCasinoReceipt(receipt)
                 state = api.call("bootstrap")
                 toast = if (item == "spins") "Five spins loaded" else "A shield is ready"
             } catch (e: Exception) {
-                error = e.message ?: "Purchase failed"
+                // A 2xx means the coins are already spent on the server; the receipt and the
+                // failed refresh must read as a saved purchase, not a failure to retry.
+                error = if (recorded) "Purchase saved. Sync arcade to refresh your wallet." else e.message ?: "Purchase failed"
             } finally {
                 working = false
             }
