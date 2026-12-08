@@ -31,7 +31,10 @@ jobs:
           base="${{ github.event.pull_request.base.sha }}"
           head="${{ github.event.pull_request.head.sha }}"
           git diff --name-only --no-renames -z "$(git merge-base "$base" "$head")" "$head" > "$RUNNER_TEMP/changed-paths.bin"
-          if grep -zEq '^(server/|diploma-quest-v3/|deployment/(tests/|signing-vm/|verify_apk_signature\.py|android-signing-identity\.json)|deployment/gcp/|scripts/tests/|ios/qa/|scripts/report_connected_failures[.]py|\.github/workflows/(backend|android-publish)\.yml)' "$RUNNER_TEMP/changed-paths.bin"; then
+          # Any workflow file counts: the operations suite carries guards that read
+          # the workflows themselves (for example the PR-runner guard), so a PR that
+          # only edits a workflow must still run it.
+          if grep -zEq '^(server/|diploma-quest-v3/|deployment/(tests/|signing-vm/|verify_apk_signature\.py|android-signing-identity\.json)|deployment/gcp/|scripts/tests/|ios/qa/|scripts/report_connected_failures[.]py|\.github/workflows/[^/]+\.yml)' "$RUNNER_TEMP/changed-paths.bin"; then
             echo "run=true" >> "$GITHUB_OUTPUT"
           else
             echo "run=false" >> "$GITHUB_OUTPUT"
