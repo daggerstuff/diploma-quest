@@ -21,12 +21,127 @@ jobs:
     steps:
       - uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
         if: github.event_name != 'push'
-      - name: Validate signed artifact and atomically publish
+      - name: Resolve candidate commit
         if: github.event_name != 'push'
+        id: resolve
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           EXPECTED_SHA: ${{ github.event.workflow_run.head_sha }}
           EXPECTED_RUN: ${{ github.event.workflow_run.id }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json,os,urllib.request
+          api='https://api.github.com/repos/daggerstuff/diploma-quest'
+          headers={'Authorization':'Bearer '+os.environ['GH_TOKEN'],'Accept':'application/vnd.github+json','User-Agent':'DiplomaQuestSignedPublisher'}
+          run_id=int(os.environ['EXPECTED_RUN'] or 0)
+          sha=os.environ['EXPECTED_SHA']
+          if not run_id:
+              # A workflow_dispatch has no workflow_run, so its candidate is the latest
+              # successful signed release; a workflow_run names the exact commit to publish.
+              with urllib.request.urlopen(urllib.request.Request(api+'/actions/workflows/signed-release.yml/runs?branch=master&status=success&per_page=1',headers=headers),timeout=30) as response:
+                  latest=json.load(response)['workflow_runs']
+              if not latest:
+                  raise SystemExit('No successful signed release exists')
+              run_id=latest[0]['id']
+              sha=latest[0]['head_sha']
+          with open(os.environ['GITHUB_OUTPUT'],'a') as output:
+              output.write('sha='+sha+'\n')
+              output.write('run_id='+str(run_id)+'\n')
+          print('Candidate commit '+sha)
+          print('Candidate run '+str(run_id))
+          PY
+      - name: Check out the verified commit
+        if: github.event_name != 'push'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ steps.resolve.outputs.sha }}
+          persist-credentials: false
+      - name: Check APK registration contract
+        if: github.event_name != 'push'
+        id: contract
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CANDIDATE_SHA: ${{ steps.resolve.outputs.sha }}
+          CANDIDATE_RUN: ${{ steps.resolve.outputs.run_id }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib,io,json,os,subprocess,tempfile,urllib.request,urllib.error,urllib.parse,zipfile
+          sha=os.environ['CANDIDATE_SHA']
+          run_id=int(os.environ['CANDIDATE_RUN'])
+          if not sha or not run_id:
+              raise SystemExit('Candidate commit and run are unresolved')
+          # The gate must judge the exact bytes the publish step will take, so it resolves the
+          # candidate the same way that step does: the staged candidate on this host first, the
+          # signed artifact as fallback. It runs before any publication write; the digest it
+          # reports through $GITHUB_OUTPUT is re-checked by the publish step before its first
+          # write, so a byte swap between the two steps fails the job. The publish step
+          # re-validates provenance and signature independently.
+          staged_dir='/var/lib/diploma-quest/release-candidates/'+sha+'/'+str(run_id)
+          api='https://api.github.com/repos/daggerstuff/diploma-quest'
+          headers={'Authorization':'Bearer '+os.environ['GH_TOKEN'],'Accept':'application/vnd.github+json','User-Agent':'DiplomaQuestSignedPublisher'}
+          fd,apk_path=tempfile.mkstemp(prefix='dq-contract-apk-',suffix='.apk')
+          os.close(fd)
+          try:
+              if os.path.isdir(staged_dir):
+                  for name in ('diploma-quest-release.apk','release-manifest.json','release-manifest.bundle.json'):
+                      if not os.path.isfile(staged_dir+'/'+name):
+                          raise SystemExit('Staged release candidate is incomplete')
+                  if os.path.getsize(staged_dir+'/diploma-quest-release.apk')>100*1024*1024:
+                      raise SystemExit('Staged release candidate exceeds size limit')
+                  data=open(staged_dir+'/diploma-quest-release.apk','rb').read()
+                  print('Checking staged candidate for '+sha[:12])
+              else:
+                  with urllib.request.urlopen(urllib.request.Request(api+'/actions/runs/'+str(run_id)+'/artifacts',headers=headers),timeout=30) as response:
+                      artifacts=json.load(response)['artifacts']
+                  artifacts=[a for a in artifacts if a['name']=='diploma-quest-production-signed' and not a['expired']]
+                  if len(artifacts)!=1:
+                      raise SystemExit('Expected exactly one signed artifact or a staged candidate')
+                  class NoRedirect(urllib.request.HTTPRedirectHandler):
+                      def redirect_request(self,req,fp,code,msg,hdrs,newurl):
+                          return None
+                  try:
+                      urllib.request.build_opener(NoRedirect).open(urllib.request.Request(artifacts[0]['archive_download_url'],headers=headers),timeout=30)
+                      raise SystemExit('Expected artifact download redirect')
+                  except urllib.error.HTTPError as response:
+                      if response.code!=302:
+                          raise
+                      location=response.headers['Location']
+                  if urllib.parse.urlparse(location).scheme!='https':
+                      raise SystemExit('Artifact redirect is not HTTPS')
+                  with urllib.request.urlopen(location,timeout=60) as response:
+                      archive=response.read(100*1024*1024+1)
+                  if len(archive)>100*1024*1024:
+                      raise SystemExit('Artifact exceeds size limit')
+                  with zipfile.ZipFile(io.BytesIO(archive)) as zipped:
+                      data=zipped.read('diploma-quest-release.apk')
+                  print('Checking signed artifact of run '+str(run_id))
+              with open(apk_path,'wb') as output:
+                  output.write(data)
+              digest=hashlib.sha256(data).hexdigest()
+              print('Candidate APK sha256 '+digest)
+              # deployment/apk_contract.py and server/server.mjs come from this job's checkout of
+              # the candidate commit, so the contract is judged as of the commit being published.
+              result=subprocess.run(['python3','deployment/apk_contract.py','--apk',apk_path,'--server','server/server.mjs'])
+              if result.returncode!=0:
+                  raise SystemExit('Candidate APK does not satisfy the server registration contract; refusing to publish')
+              # The publish step re-hashes the bytes it is about to write and refuses on any
+              # mismatch, so the checked digest travels with the candidate across steps.
+              with open(os.environ['GITHUB_OUTPUT'],'a') as output:
+                  output.write('apk_sha256='+digest+'\n')
+          finally:
+              os.unlink(apk_path)
+          PY
+      - name: Validate signed artifact and atomically publish
+        if: github.event_name != 'push'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          EXPECTED_SHA: ${{ steps.resolve.outputs.sha }}
+          EXPECTED_RUN: ${{ steps.resolve.outputs.run_id }}
+          EXPECTED_APK_SHA256: ${{ steps.contract.outputs.apk_sha256 }}
         shell: bash
         run: |
           set -euo pipefail
@@ -39,12 +154,8 @@ jobs:
                   return json.load(response)
           run_id=int(os.environ['EXPECTED_RUN'] or 0)
           sha=os.environ['EXPECTED_SHA']
-          if not run_id:
-              latest=get('/actions/workflows/signed-release.yml/runs?branch=master&status=success&per_page=1')['workflow_runs']
-              if not latest:
-                  raise SystemExit('No successful signed release exists')
-              run_id=latest[0]['id']
-              sha=latest[0]['head_sha']
+          if not sha or not run_id:
+              raise SystemExit('Candidate commit and run are unresolved')
           def validate_candidate():
               runs=get('/actions/workflows/signed-release.yml/runs?branch=master&status=success&per_page=1')['workflow_runs']
               if not runs or runs[0]['id']!=run_id or runs[0]['head_sha']!=sha or runs[0]['head_branch']!='master' or runs[0]['event'] not in ('push','workflow_dispatch'):
@@ -103,6 +214,11 @@ jobs:
           identity=get('/contents/deployment/android-signing-identity.json?ref='+sha)
           pinned=json.loads(base64.b64decode(identity['content']))['certificate_sha256']
           digest=hashlib.sha256(apk).hexdigest()
+          # The contract gate hashed these same candidate bytes in the previous step. If
+          # anything swapped them in between, the unchecked bytes must not be published.
+          expected_digest=os.environ.get('EXPECTED_APK_SHA256')
+          if not expected_digest or expected_digest!=digest:
+              raise SystemExit('Candidate APK bytes do not match the contract gate digest; refusing to publish')
           # The manifest is self-consistent, so a job on the build account could rewrite it
           # beside a substituted APK. The release run signs the manifest bytes with keyless
           # cosign; only this workflow on master can mint that certificate identity, so the
