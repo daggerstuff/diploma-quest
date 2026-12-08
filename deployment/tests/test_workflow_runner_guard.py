@@ -151,7 +151,8 @@ _FUNCTIONS: dict[str, Callable[..., object]] = {
     "contains": _contains,
     "startsWith": lambda s, p: isinstance(s, str) and isinstance(p, str) and s.lower().startswith(p.lower()),
     "endsWith": lambda s, p: isinstance(s, str) and isinstance(p, str) and s.lower().endswith(p.lower()),
-    "join": lambda lst, sep=",": sep.join(str(item) for item in lst),
+    # join() leaves a string argument as-is; iterating it would split the label.
+    "join": lambda lst, sep=",": lst if isinstance(lst, str) else sep.join(str(item) for item in lst),
     "split": lambda s, sep: s.split(sep),
     "toJSON": lambda *a: json.dumps(a[0] if len(a) == 1 else list(a)),
     "toLower": lambda s: s.lower(),
@@ -253,6 +254,24 @@ class _Parser:
             def same(a, b):
                 if isinstance(a, str) and isinstance(b, str):
                     return a.lower() == b.lower()
+                if isinstance(a, bool) or isinstance(b, bool) or isinstance(a, (int, float)) or isinstance(b, (int, float)):
+                    # Actions coerces mismatched types to numbers for ==.
+                    def number(value):
+                        if isinstance(value, bool):
+                            return 1.0 if value else 0.0
+                        if isinstance(value, (int, float)):
+                            return float(value)
+                        if value is None:
+                            return 0.0
+                        if isinstance(value, str):
+                            try:
+                                return float(value)
+                            except ValueError:
+                                return None
+                        return None
+
+                    left_number, right_number = number(a), number(b)
+                    return left_number is not None and right_number is not None and left_number == right_number
                 return a == b
             if value == "==":
                 return same(left, right)
@@ -431,6 +450,21 @@ def test_mixed_case_runner_labels_are_rejected():
         doc = {"on": "pull_request", "jobs": {"x": {"runs-on": label}}}
         violations = _violations_for_doc(doc, "synthetic-pr-case-label.yml")
         assert violations, f"label {label} must match the production runner"
+
+
+def test_loose_numeric_equality_cannot_hide_self_hosted():
+    doc = {
+        "on": "pull_request",
+        "jobs": {"x": {"runs-on": "${{ '0' == 0 && 'self-hosted' || 'ubuntu-latest' }}"}},
+    }
+    violations = _violations_for_doc(doc, "synthetic-pr-loose.yml")
+    assert violations, "Actions coerces '0' and 0 to the same number"
+
+
+def test_join_of_a_string_keeps_the_label_whole():
+    doc = {"on": "pull_request", "jobs": {"x": {"runs-on": "${{ join('self-hosted') }}"}}}
+    violations = _violations_for_doc(doc, "synthetic-pr-join.yml")
+    assert violations, "join('self-hosted') is still the self-hosted label"
 
 
 def test_case_insensitive_string_functions_cannot_hide_self_hosted():
