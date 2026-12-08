@@ -4,7 +4,7 @@ The self-hosted runners (diploma-quest-android, diploma-quest-deploy) live on
 the GCP VM that also serves production (DIP-189, DIP-241, DIP-242). A workflow
 job that is triggered by pull_request or pull_request_target and resolves to a
 self-hosted runner would execute unmerged, untrusted code on the production
-host. This guard parses every .github/workflows/*.yml and fails, naming the
+host. This guard parses every .github/workflows/*.yml or *.yaml and fails, naming the
 workflow, job and runner, if any such job exists.
 
 `runs-on` may be a label list, a single label, or an expression. Expressions
@@ -92,7 +92,7 @@ def _runner_entries(job):
 
 _TOKEN_RE = re.compile(
     r"""
-      (?P<string>'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*")
+      (?P<string>'(?:[^']|'')*'|"(?:[^"\\]|\\.)*")
     | (?P<number>-?\d+(?:\.\d+)?)
     | (?P<ident>[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*)
     | (?P<op>==|!=|>=|<=|\|\||&&|[+\-*/%<>=?:!()&|,])
@@ -117,7 +117,17 @@ def _truthy(value):
 
 
 def _unquote(raw):
-    body = raw[1:-1]
+    """Decode an Actions string literal.
+
+    A single-quoted literal is taken literally, as GitHub Actions does: a
+    backslash has no special meaning and a quote is written by doubling it
+    (''). Keeping backslashes intact is what lets fromJSON receive JSON text
+    such as '"self-hoste\\u0064"' and decode it to 'self-hosted'.
+    Double-quoted literals honour the usual backslash escapes.
+    """
+    quote, body = raw[0], raw[1:-1]
+    if quote == "'":
+        return body.replace("''", "'")
     escapes = {"n": "\n", "t": "\t", "r": "\r", "\\": "\\", "'": "'", '"': '"'}
     out, i = [], 0
     while i < len(body):
@@ -442,6 +452,24 @@ def _violations_for_doc(doc, source_name):
     return violations
 
 
+def _workflow_paths(directory=None):
+    """Every workflow file GitHub runs: both supported extensions."""
+    directory = WORKFLOWS_DIR if directory is None else directory
+    return sorted(
+        path
+        for pattern in ("*.yml", "*.yaml")
+        for path in directory.glob(pattern)
+    )
+
+
+def _scan_workflows(directory=None):
+    """Return the guard violations across every workflow file in `directory`."""
+    violations = []
+    for path in _workflow_paths(directory):
+        violations.extend(_violations_for_doc(yaml.safe_load(path.read_text()), path.name))
+    return violations
+
+
 # ---------------------------------------------------------------------------
 # Tests
 # ---------------------------------------------------------------------------
@@ -527,11 +555,8 @@ def test_expression_string_comparison_is_case_insensitive():
 
 
 def test_every_pull_request_job_runs_on_a_github_hosted_runner():
-    workflows = sorted(WORKFLOWS_DIR.glob("*.yml"))
-    assert workflows, f"no workflows found under {WORKFLOWS_DIR}"
-    violations = []
-    for path in workflows:
-        violations.extend(_violations_for_doc(yaml.safe_load(path.read_text()), path.name))
+    assert _workflow_paths(), f"no workflows found under {WORKFLOWS_DIR}"
+    violations = _scan_workflows()
     assert not violations, (
         "pull-request jobs must never target the self-hosted production runners:\n"
         + "\n".join(violations)
@@ -605,8 +630,8 @@ def test_synthetic_conditional_expression_hosting_pr_passes():
         "jobs": {
             "debug": {
                 "runs-on": (
-                    r"${{ github.event_name == 'pull_request' && 'ubuntu-latest'"
-                    r" || fromJSON('[\"self-hosted\",\"linux\",\"x64\",\"diploma-quest-android\"]') }}"
+                    r"""${{ github.event_name == 'pull_request' && 'ubuntu-latest'"""
+                    r""" || fromJSON('["self-hosted","linux","x64","diploma-quest-android"]') }}"""
                 ),
                 "steps": [{"run": "echo hi"}],
             }
@@ -646,3 +671,49 @@ def test_case_insensitive_startswith_and_endswith():
     assert _contains("PULL_REQUEST", "pull") is True
     assert _contains(["SELF-HOSTED"], "self-hosted") is True
     assert _contains(["ubuntu-latest"], "self-hosted") is False
+
+
+def test_single_quoted_literal_preserves_backslashes_for_from_json():
+    # Actions takes a single-quoted literal literally: the backslash is not an
+    # escape, so fromJSON receives the JSON text and decodes \u0064 to 'd'.
+    doc = {
+        "on": "pull_request",
+        "jobs": {"x": {"runs-on": r"""${{ fromJSON('"self-hoste\u0064"') }}"""}},
+    }
+    violations = _violations_for_doc(doc, "synthetic-pr-json-unicode.yml")
+    assert violations, "a single-quoted JSON escape must still resolve to self-hosted"
+    assert "self-hosted" in violations[0]
+
+
+def test_single_quoted_actions_literal_is_taken_literally():
+    assert _unquote(r"'a\bc'") == r"a\bc"
+    assert _unquote("'it''s'") == "it's"
+
+
+def test_yaml_workflow_extension_is_scanned(tmp_path):
+    (tmp_path / "example.yaml").write_text(
+        "on: pull_request\n"
+        "jobs:\n"
+        "  x:\n"
+        "    runs-on: [self-hosted, diploma-quest-android]\n"
+    )
+    violations = _scan_workflows(tmp_path)
+    assert len(violations) == 1
+    assert "example.yaml" in violations[0]
+    assert "diploma-quest-android" in violations[0]
+
+
+def test_backend_scope_filter_matches_yaml_workflow_changes():
+    backend = yaml.safe_load((WORKFLOWS_DIR / "backend.yml").read_text())
+    step = next(
+        item
+        for item in backend["jobs"]["integration"]["steps"]
+        if item.get("name") == "Detect relevant changes"
+    )
+    match = re.search(r"grep -zEq '([^']+)'", step["run"])
+    assert match, "backend scope filter no longer uses grep -zEq"
+    pattern = match.group(1)
+    assert re.search(pattern, ".github/workflows/example.yaml"), (
+        "a PR that only changes a .yaml workflow must still run the operations suite"
+    )
+    assert re.search(pattern, ".github/workflows/example.yml")

@@ -34,7 +34,7 @@ jobs:
           # Any workflow file counts: the operations suite carries guards that read
           # the workflows themselves (for example the PR-runner guard), so a PR that
           # only edits a workflow must still run it.
-          if grep -zEq '^(server/|diploma-quest-v3/|deployment/(tests/|signing-vm/|verify_apk_signature\.py|android-signing-identity\.json)|deployment/gcp/|scripts/tests/|ios/qa/|scripts/report_connected_failures[.]py|\.github/workflows/[^/]+\.yml)' "$RUNNER_TEMP/changed-paths.bin"; then
+          if grep -zEq '^(server/|diploma-quest-v3/|deployment/(tests/|signing-vm/|verify_apk_signature\.py|android-signing-identity\.json)|deployment/gcp/|scripts/tests/|ios/qa/|scripts/report_connected_failures[.]py|\.github/workflows/[^/]+\.ya?ml)' "$RUNNER_TEMP/changed-paths.bin"; then
             echo "run=true" >> "$GITHUB_OUTPUT"
           else
             echo "run=false" >> "$GITHUB_OUTPUT"
