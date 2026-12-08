@@ -446,11 +446,11 @@ class QuestViewModel(
                 if (requestSession != sessionGeneration || !authenticated) return@launch
                 state = JSONObject(state.toString()).put("birthday", event)
             } catch (e: Exception) {
+                if (requestSession != sessionGeneration || !authenticated) return@launch
                 if (e is ApiError && e.status == 401) {
                     invalidateSession()
                     return@launch
                 }
-                if (requestSession != sessionGeneration || !authenticated) return@launch
                 val notes = birthday.optJSONArray("hints")
                 state =
                     JSONObject(state.toString()).put(
@@ -473,6 +473,7 @@ class QuestViewModel(
 
     fun dismissBirthday() {
         if (birthdaySaving || !birthday.optBoolean("eligible")) return
+        val requestSession = sessionGeneration
         val eventId = birthday.optString("eventId")
         birthdaySaving = true
         birthdayError = ""
@@ -481,6 +482,7 @@ class QuestViewModel(
                 val event = api.action("birthday/dismiss", payload("eventId" to eventId))
                 state = JSONObject(state.toString()).put("birthday", event)
             } catch (e: Exception) {
+                if (requestSession != sessionGeneration || !authenticated) return@launch
                 if (e is ApiError && e.status == 401) {
                     invalidateSession()
                     return@launch
@@ -1000,7 +1002,7 @@ class QuestViewModel(
     fun changeServer(url: String) {
         runOperation({
             api.configure(url)
-            invalidateSession()
+            invalidateSession(preserveOrigin = false)
             api.call("bootstrap")
         }, "Server connected")
     }
@@ -1356,7 +1358,7 @@ class QuestViewModel(
     // A sign-in, a sign-out, a server change or an expired session (401) all leave through
     // here. The snapshot is the account itself - `authenticated` is read from it - and every
     // player-scoped surface must go with it, so no value from the previous player survives.
-    private fun invalidateSession() {
+    private fun invalidateSession(preserveOrigin: Boolean = true) {
         sessionGeneration++
         inboxTicket = 0L
         inboxApplied = 0L
@@ -1364,7 +1366,18 @@ class QuestViewModel(
         clearCompanion()
         // Drop the snapshot first: the shell renders Login the moment `authenticated` reads
         // false, and a stale one must not keep the previous player's data on screen.
-        state = JSONObject()
+        // Server-global initialization metadata survives the wipe so a failed sign-in on an
+        // initialized server cannot strand the auth screen on "CREATE GAME MASTER"; a server
+        // switch passes preserveOrigin=false and drops even that.
+        state = if (preserveOrigin) {
+            JSONObject().also { keep ->
+                for (key in listOf("initialized", "release", "lockWallpaper")) {
+                    state.opt(key)?.let { keep.put(key, it) }
+                }
+            }
+        } else {
+            JSONObject()
+        }
         error = ""
         toast = ""
         requestedTab = null
@@ -1407,6 +1420,14 @@ class QuestViewModel(
         birthdaySaving = false
     }
 
+    // The server keeps a focus session alive until it expires; cancel it while the
+    // credential is still valid so sign-out cannot strand the next sign-in behind a 409.
+    private suspend fun releaseServerFocusSession() {
+        val session = focusSessionId ?: return
+        focusSessionId = null
+        runCatching { api.action("focus/cancel", payload("sessionId" to session)) }
+    }
+
     fun execute(
         path: String,
         payload: JSONObject = JSONObject(),
@@ -1414,6 +1435,7 @@ class QuestViewModel(
         trackLevelUp: Boolean = false
     ) {
         runOperation({
+            if (path == "logout") releaseServerFocusSession()
             if (path in setOf("setup", "register", "login", "logout")) invalidateSession()
             val result = api.action(path, payload)
             toast = if (path == "weekly") result.optString("prize", message) else message

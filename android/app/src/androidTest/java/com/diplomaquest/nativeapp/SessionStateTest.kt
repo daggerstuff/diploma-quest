@@ -71,8 +71,11 @@ class SessionStateTest {
             val expired = take(server, "/api/bootstrap")
             assertEquals("dq_session=session_state_test_cookie", expired.getHeader("Cookie"))
 
-            // The 401 leaves no snapshot at all: the shell reads Login from the empty state.
-            assertEquals(0, vm.state.length())
+            // The 401 drops the player snapshot; initialization metadata stays.
+            // The player snapshot is dropped, but the server's initialization metadata stays:
+            // the auth screen needs it to offer login instead of setup on a live server.
+            assertTrue("initialized survives a 401", vm.state.optBoolean("initialized"))
+            assertNull(vm.state.optJSONObject("player"))
             assertEquals("Session expired", vm.error)
             assertEquals("", vm.toast)
             assertPlayerSurfacesCleared(vm)
@@ -99,6 +102,7 @@ class SessionStateTest {
 
             driveIntoDirtySession(vm, server)
 
+            server.enqueue(jsonResponse("""{"ok":true}"""))
             server.enqueue(
                 MockResponse()
                     .setHeader("Content-Type", "application/json")
@@ -108,6 +112,8 @@ class SessionStateTest {
             server.enqueue(anonymousBootstrap())
             vm.execute("logout", message = "Signed out")
             awaitVm("the sign-out lands") { !vm.authenticated && !vm.working }
+            val focus = take(server, "/api/focus/cancel")
+            assertEquals("fs-test", JSONObject(focus.body.readUtf8()).getString("sessionId"))
             val logout = take(server, "/api/logout")
             assertEquals("dq_session=session_state_test_cookie", logout.getHeader("Cookie"))
             val afterLogout = take(server, "/api/bootstrap")
@@ -147,7 +153,7 @@ class SessionStateTest {
             assertEquals(serverB.url("/").toString().trimEnd('/'), vm.api.baseUrl)
 
             assertEquals("Server connected", vm.toast)
-            assertPlayerSurfacesCleared(vm)
+            assertPlayerSurfacesCleared(vm, expectInitialized = false)
         } finally {
             tearDownTls(server, originalTls)
             runCatching { serverB.shutdown() }
@@ -236,10 +242,13 @@ class SessionStateTest {
     }
 
     /** Every player-scoped surface the shell renders must be empty or reset. */
-    private fun assertPlayerSurfacesCleared(vm: QuestViewModel) {
+    private fun assertPlayerSurfacesCleared(
+        vm: QuestViewModel,
+        expectInitialized: Boolean = true
+    ) {
         // The shell gate: MainActivity renders Login while `authenticated` reads false.
         assertFalse("the auth flag must drop", vm.authenticated)
-        assertFalse(vm.initialized)
+        assertEquals("server initialization metadata survives unless the origin changed", expectInitialized, vm.initialized)
         assertFalse(vm.master)
         assertNull(vm.state.optJSONObject("player"))
         // Arcade receipts and the level-up banner.
@@ -285,6 +294,44 @@ class SessionStateTest {
         assertEquals(0, vm.casino.length())
         assertEquals(0, vm.highRoller.length())
         assertNull(vm.requestedTab)
+    }
+
+    @Test fun failedLoginKeepsTheServerInitializedFlag() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val prefs = context.getSharedPreferences("dq_config", 0)
+        val prior = prefs.getString("server", null)
+        val originalTls = HttpsURLConnection.getDefaultSSLSocketFactory()
+        val (server, clientTls) = startTlsServer()
+        try {
+            HttpsURLConnection.setDefaultSSLSocketFactory(clientTls.sslSocketFactory())
+            prefs.edit().putString("server", server.url("/").toString()).commit()
+            server.enqueue(
+                jsonResponse("""{"authenticated":false,"initialized":true,"release":{"web":{"versionName":"1.2.3","versionCode":42}}}""")
+            )
+            val vm = QuestViewModel(context.applicationContext as Application)
+            awaitVm("the anonymous bootstrap lands") { !vm.working && vm.state.optBoolean("initialized") }
+            take(server, "/api/bootstrap")
+
+            server.enqueue(
+                MockResponse()
+                    .setResponseCode(401)
+                    .setHeader("Content-Type", "application/json")
+                    .setBody("""{"error":"Invalid credentials"}""")
+            )
+            vm.execute("login", message = "Welcome back")
+            awaitVm("the failed login settles") { !vm.working }
+            take(server, "/api/login")
+
+            assertFalse(vm.authenticated)
+            assertFalse(vm.master)
+            assertTrue("an initialized server must not fall back to setup", vm.initialized)
+            assertTrue(vm.state.optBoolean("initialized"))
+            assertEquals("1.2.3", vm.state.optJSONObject("release")?.optJSONObject("web")?.optString("versionName"))
+        } finally {
+            tearDownTls(server, originalTls)
+            if (prior == null) prefs.edit().remove("server").commit() else prefs.edit().putString("server", prior).commit()
+            SecureSessionStore(context).clear()
+        }
     }
 
     private fun startTlsServer(): Pair<MockWebServer, HandshakeCertificates> {
