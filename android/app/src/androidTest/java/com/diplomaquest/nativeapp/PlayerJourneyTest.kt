@@ -310,6 +310,11 @@ class PlayerJourneyTest {
             ui.onNodeWithText("Player nickname").performTextInput("Test Player")
             scrollToText("Invitation code")
             ui.onNodeWithText("Invitation code").performTextInput("local-test-invite")
+            // Registration is refused without the policy acceptance the server requires
+            // (server.mjs POST /api/register); the submit button stays disabled until it is
+            // ticked. The checkbox is the only toggleable control on this screen.
+            scrollToText("I have read and agree to the privacy notice and the terms.")
+            ui.onNode(isToggleable()).performClick()
             dismissKeyboard()
             clickEnabled("Join game", scroll = true)
             waitText("CHOOSE YOUR HERO")
