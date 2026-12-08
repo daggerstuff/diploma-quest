@@ -11,8 +11,9 @@ id -u cloudflared >/dev/null 2>&1 || useradd --system --no-create-home --shell /
 install -m 755 "$SRC/dq-ops.py" /opt/dq/bin/dq-ops.py
 install -m 755 "$SRC/../verify-backup.py" /opt/dq/bin/verify-backup.py
 install -m 755 "$SRC/dq-backup.sh" /opt/dq/bin/dq-backup.sh
-chown root:root /opt/dq/bin/dq-ops.py /opt/dq/bin/verify-backup.py /opt/dq/bin/dq-backup.sh
-chmod 644 /opt/dq/bin/dq-ops.py /opt/dq/bin/verify-backup.py
+install -m 644 "$SRC/sqlite_snapshot.mjs" /opt/dq/bin/sqlite_snapshot.mjs
+chown root:root /opt/dq/bin/dq-ops.py /opt/dq/bin/verify-backup.py /opt/dq/bin/dq-backup.sh /opt/dq/bin/sqlite_snapshot.mjs
+chmod 644 /opt/dq/bin/dq-ops.py /opt/dq/bin/verify-backup.py /opt/dq/bin/sqlite_snapshot.mjs
 
 cat > /etc/sudoers.d/dq-runner <<'EOF'
 dq-runner ALL=(ALL) NOPASSWD: /usr/bin/python3 /opt/dq/bin/dq-ops.py *
