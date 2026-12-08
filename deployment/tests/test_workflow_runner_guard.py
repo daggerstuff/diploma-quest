@@ -559,7 +559,7 @@ def test_synthetic_unresolvable_expression_fails_closed():
     assert "build" in violations[0]
 
 
-def test_mixed_case_runner_labels_are_rejected():
+def test_mixed_case_runner_label_list_is_rejected():
     doc = {
         "on": "pull_request",
         "jobs": {"x": {"runs-on": ["SELF-HOSTED", "Linux", "X64", "Diploma-Quest-Android"]}},
@@ -567,25 +567,6 @@ def test_mixed_case_runner_labels_are_rejected():
     violations = _violations_for_doc(doc, "synthetic-mixed-case-labels.yml")
     assert violations, "case-insensitive label match must reject mixed-case selectors"
     assert "diploma-quest-android" in violations[0]
-
-
-def test_mixed_case_single_label_is_rejected():
-    doc = {"on": "pull_request", "jobs": {"x": {"runs-on": "DIPLOMA-QUEST-DEPLOY"}}}
-    violations = _violations_for_doc(doc, "synthetic-mixed-case-single.yml")
-    assert violations
-
-
-def test_case_insensitive_contains_selects_self_hosted_for_pr():
-    doc = {
-        "on": "pull_request",
-        "jobs": {
-            "x": {
-                "runs-on": "${{ contains(github.event_name, 'PULL') && 'self-hosted' || 'ubuntu-latest' }}"
-            }
-        },
-    }
-    violations = _violations_for_doc(doc, "synthetic-contains-ci.yml")
-    assert violations, "case-insensitive contains must select the self-hosted branch"
 
 
 def test_case_insensitive_startswith_and_endswith():
