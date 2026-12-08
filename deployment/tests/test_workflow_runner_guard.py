@@ -69,6 +69,15 @@ def _runner_entries(job):
     raw = job.get("runs-on")
     if raw is None:
         return None
+    if isinstance(raw, dict):
+        # Mapping form: {labels: ...} or {group: ...}. A group cannot be proven
+        # GitHub-hosted, so keep it as a sentinel the guard rejects.
+        labels = raw.get("labels")
+        if labels is None:
+            return [f"group:{raw.get('group', '')}"]
+        if isinstance(labels, list):
+            return [str(item) for item in labels]
+        return [str(labels)]
     if isinstance(raw, list):
         return [str(item) for item in raw]
     return [str(raw)]
@@ -236,10 +245,16 @@ class _Parser:
         if kind == "op" and value in {"==", "!=", ">", "<", ">=", "<="}:
             self.advance()
             right = self.additive()
+            # GitHub compares strings without regard to case; a case-sensitive
+            # comparison here would approve an expression that really matches.
+            def same(a, b):
+                if isinstance(a, str) and isinstance(b, str):
+                    return a.lower() == b.lower()
+                return a == b
             if value == "==":
-                return left == right
+                return same(left, right)
             if value == "!=":
-                return left != right
+                return not same(left, right)
             if value == ">":
                 return left > right
             if value == "<":
@@ -362,6 +377,12 @@ def _violations_for_doc(doc, source_name):
         if entries is None:
             continue
         for event_name in pr_events:
+            if any(entry.startswith("group:") for entry in entries):
+                violations.append(
+                    f"{source_name}: job '{job_name}' ({event_name}): runner group "
+                    f"cannot be proven GitHub-hosted (runs-on: {entries})"
+                )
+                continue
             try:
                 labels = _resolve_runs_on(entries, event_name)
             except _ExprError as exc:
@@ -391,6 +412,24 @@ def test_a_bare_production_label_is_rejected_for_pull_requests():
         violations = _violations_for_doc(doc, "synthetic-pr-bare-label.yml")
         assert violations, f"a PR job asking only for {label} must be rejected"
         assert label in violations[0]
+
+
+def test_a_mapping_runner_selector_is_rejected_for_pull_requests():
+    for runs_on in ({"labels": ["self-hosted", "diploma-quest-android"]}, {"labels": "diploma-quest-deploy"}, {"group": "production"}):
+        doc = {"on": "pull_request", "jobs": {"x": {"runs-on": runs_on}}}
+        violations = _violations_for_doc(doc, "synthetic-pr-mapping.yml")
+        assert violations, f"mapping runs-on {runs_on} must be rejected"
+
+
+def test_expression_string_comparison_is_case_insensitive():
+    # GitHub compares strings without regard to case, so this expression really
+    # selects self-hosted for pull_request events.
+    doc = {
+        "on": "pull_request",
+        "jobs": {"x": {"runs-on": "${{ github.event_name == 'PULL_REQUEST' && 'self-hosted' || 'ubuntu-latest' }}"}},
+    }
+    violations = _violations_for_doc(doc, "synthetic-pr-case.yml")
+    assert violations, "case-insensitive equality must not approve self-hosted"
 
 
 def test_every_pull_request_job_runs_on_a_github_hosted_runner():
