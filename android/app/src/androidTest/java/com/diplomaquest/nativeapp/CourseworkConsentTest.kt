@@ -72,8 +72,11 @@ class CourseworkConsentTest {
                 vm.startDraft("CS-101", "First draft")
                 awaitVm("the consent gate refuses the first save") { vm.toast == GATE_MESSAGE }
                 assertNull(vm.draftEdit)
+                // The recorded body is the request the client sent, so it carries the draft
+                // the server refused - the gate message itself arrives in the 403 response and
+                // is already asserted through the notice above.
                 val refusedFirst = take(server, "/api/drafts").body.readUtf8().let(::JSONObject)
-                assertEquals(GATE_MESSAGE, refusedFirst.getString("error"))
+                assertEquals("First draft", refusedFirst.getString("title"))
 
                 // ── one tap grants; the bootstrap re-fetch carries the grant ─────────────
                 server.enqueue(consentReply(granted = true))

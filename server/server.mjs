@@ -881,6 +881,21 @@ const PURGE_SQL=[
 function purgeLearner(uid,pid){
   tx(()=>{for(const [sql,which] of PURGE_SQL)run(sql,which==='uid'?uid:pid)});
 }
+// The self-service export covers exactly the learner-owned tables PURGE_SQL deletes, so it is
+// derived from that same list: a table added to the deletion path lands in the export by the
+// same change instead of being silently dropped. Each entry reuses the purge statement's WHERE
+// clause (the study_questions/study_checkins columns are named player_id but hold the user id,
+// which is why the ? binds the same id the purge binds). `sessions` is the one deliberate
+// exclusion: a session is an auth token, not learner content, and the export must not hand the
+// reader a working credential. `users` and `players` ride as the manifest's user/player
+// objects (the user object never carries the password hash).
+const EXPORT_SQL=PURGE_SQL
+  .map(([sql,which])=>{const m=/^DELETE FROM (\w+) WHERE (.+)$/.exec(sql);return m?{table:m[1],sql:`SELECT * FROM ${m[1]} WHERE ${m[2]}`,which}:null})
+  .filter(e=>e&&e.table!=='sessions'&&e.table!=='users'&&e.table!=='players');
+// The four tables the manifest has always carried in created order; the rest are unsorted,
+// matching the purge's own ordering-agnostic view of them.
+const EXPORT_SORTED=new Set(['activity','ledger','claims','evidence']);
+const exportKey=table=>table.replace(/_([a-z])/g,(_,c)=>c.toUpperCase());
 function consentRows(playerId){
   const rows=all('SELECT category,granted,version,updated FROM consents WHERE player_id=?',playerId);
   return CONSENT_CATEGORIES.map(([key,label,detail,enforced])=>({key,label,detail,enforced,granted:rows.find(r=>r.category===key)?.granted===1,updated:rows.find(r=>r.category===key)?.updated||null}));
@@ -1590,6 +1605,11 @@ if(req.method==='POST'&&pathname==='/api/login'){const b=await body(req);const u
 if(req.method==='POST'&&pathname==='/api/logout'){const token=/\bdq_session=([^;]+)/.exec(req.headers.cookie||'')?.[1];if(token){const idHash=hash(token);run('DELETE FROM sessions WHERE id_hash=?',idHash);revokeNotificationStreams(idHash)}setCookie(res,'',true);return json(res,200,{ok:true})}
 if(req.method==='POST'&&pathname==='/api/register'){const b=await body(req);if(!validUser(b.username)||!validPass(b.password)||typeof b.invite!=='string')throw err(400,'Invalid registration');if(b.acceptPolicy!==true)throw err(400,'Accept the privacy notice and terms to register');return tx(()=>{const invite=one('SELECT * FROM invites WHERE hash=? AND used=0 AND expires>?',hash(b.invite),Date.now());if(!invite)throw err(403,'Invitation expired or invalid');if(one('SELECT 1 FROM players LIMIT 1'))throw err(409,'This release supports one player account');const id=uid(),playerId=uid();run('INSERT INTO users VALUES(?,?,?,?,?)',id,b.username,passhash(b.password),'player',now());run('INSERT INTO players(id,user_id,name,avatar) VALUES(?,?,?,?)',playerId,id,String(b.name||'Player One').slice(0,30),'🦊');run('UPDATE invites SET used=1 WHERE hash=?',invite.hash);recordPolicy(playerId);startSession(res,{id});json(res,201,{ok:true})})}
 const u=requireUser(req,current);if(req.method==='GET'&&pathname==='/api/state')return json(res,200,summarize(u));
+// Password rotation (DIP-171): a learner whose password is compromised can change it without
+// the Game Master. The new hash is written only after the current password verifies, and
+// every session row for the user is deleted except the caller's, so a stale device holding the
+// old password (or an old session) signs out while the rotating device stays signed in.
+if(req.method==='POST'&&pathname==='/api/password'){if(u.role!=='player')throw err(403,'Player only');const b=await body(req,2048);if(typeof b.current!=='string'||!passcheck(b.current,u.hash))throw err(403,'Password does not match');if(!validPass(b.new))throw err(400,'New password must be at least 12 characters');const token=/\bdq_session=([^;]+)/.exec(req.headers.cookie||'')?.[1];const keep=token?hash(token):null;tx(()=>{run('UPDATE users SET hash=? WHERE id=?',passhash(b.new),u.id);if(keep)run('DELETE FROM sessions WHERE user_id=? AND id_hash<>?',u.id,keep);else run('DELETE FROM sessions WHERE user_id=?',u.id)});return json(res,200,{ok:true})}
 // The inbox is one contract for every client: read it, mark it read, dismiss one, or
 // clear everything. Clear is a watermark, so it also hides anything a slower device
 // has not synced yet and cannot resurrect an older entry.
@@ -1944,7 +1964,9 @@ if(req.method==='POST'&&pathname==='/api/consent'){
 if(req.method==='GET'&&pathname==='/api/policy'){if(u.role!=='player')throw err(403,'Player only');return json(res,200,policyState(requirePlayer(u).id))}
 if(req.method==='POST'&&pathname==='/api/policy/accept'){if(u.role!=='player')throw err(403,'Player only');const p=requirePlayer(u);recordPolicy(p.id);return json(res,200,policyState(p.id))}
 // Self-service export: one zip with a JSON manifest and the evidence files themselves, so a
-// learner can leave with everything without asking the operator. Own data only.
+// learner can leave with everything without asking the operator. Own data only. The manifest's
+// table sections come from EXPORT_SQL - every table account deletion removes, bound the way the
+// purge binds it (study_questions/study_checkins are the user id despite the column name).
 if(req.method==='GET'&&pathname==='/api/export'){
   if(u.role!=='player')throw err(403,'Player only');
   const p=requirePlayer(u);
@@ -1953,25 +1975,32 @@ if(req.method==='GET'&&pathname==='/api/export'){
     format:'diploma-quest-export',version:1,exportedAt:now(),
     user:{username:u.username,role:u.role,created:u.created},
     player:{name:p.name,avatar:p.avatar},
-    account:account(p.id),policy:policyState(p.id),consent:consentRows(p.id),
-    activity:all('SELECT * FROM activity WHERE player_id=? ORDER BY created',p.id),
-    ledger:all('SELECT * FROM ledger WHERE player_id=? ORDER BY created',p.id),
-    claims:all('SELECT * FROM claims WHERE player_id=? ORDER BY created',p.id),
-    weeklyFunds:all('SELECT * FROM weekly_funds WHERE player_id=?',p.id),
-    courseXp:all('SELECT * FROM course_xp WHERE player_id=?',p.id),
-    studyNotes:all('SELECT * FROM study_notes WHERE player_id=?',p.id),
-    focusSessions:all('SELECT * FROM focus_sessions WHERE player_id=?',p.id),
-    courseworkDrafts:all('SELECT * FROM coursework_drafts WHERE player_id=?',p.id),
-    courseworkCheckpoints:all('SELECT * FROM coursework_checkpoints WHERE player_id=?',p.id),
-    schoolSnapshots:all('SELECT * FROM school_snapshots WHERE player_id=?',p.id),
-    evidence:evidenceRows.map(({filename,sha256,...rest})=>({...rest,filename:filename?path.basename(filename):null,sha256}))
+    account:account(p.id),policy:policyState(p.id),consent:consentRows(p.id)
   };
+  for(const {table,sql,which} of EXPORT_SQL){
+    const rows=all(EXPORT_SORTED.has(table)?sql+' ORDER BY created':sql,which==='uid'?u.id:p.id);
+    document[exportKey(table)]=table==='evidence'
+      ?rows.map(({filename,sha256,...rest})=>({...rest,filename:filename?path.basename(filename):null,sha256}))
+      :rows;
+  }
   const entries=[{name:'export.json',data:Buffer.from(JSON.stringify(document,null,1))}];
   for(const row of evidenceRows){
     if(!row.filename)continue;
     try{
       const bytes=fs.readFileSync(path.join(DIR,'evidence',path.basename(row.filename)));
       entries.push({name:'evidence/'+row.id+path.extname(row.filename),data:bytes});
+    }catch{}
+  }
+  // The byte tables (evidence_bytes, school_snapshot_bytes) store integer byte counts for the
+  // storage quota, not the bytes themselves: the manifest carries those rows, and the bytes
+  // ride the archive as zip entries the way the evidence files already do. Evidence bytes are
+  // evidence/<id><ext> above; a school snapshot's proof file (school_snapshots.evidence_ref)
+  // joins the same evidence/ namespace as evidence/<snapshot_id><ext>, so the data leaves with
+  // the learner rather than only its byte count.
+  for(const row of all('SELECT id,evidence_ref FROM school_snapshots WHERE player_id=? AND evidence_ref IS NOT NULL',p.id)){
+    try{
+      const bytes=fs.readFileSync(path.join(DIR,'evidence',path.basename(row.evidence_ref)));
+      entries.push({name:'evidence/'+row.id+path.extname(row.evidence_ref),data:bytes});
     }catch{}
   }
   const zip=zipStore(entries);
