@@ -29,6 +29,8 @@ import yaml
 REPO = Path(__file__).resolve().parents[2]
 WORKFLOWS_DIR = REPO / ".github" / "workflows"
 PR_TRIGGERS = {"pull_request", "pull_request_target"}
+# The only function a runs-on expression may call; everything else is unprovable.
+_ALLOWED_RUNS_ON_FUNCTIONS = {"fromJSON"}
 # GitHub routes a job to any runner that carries every requested label, and
 # `self-hosted` is not required for a custom label to match. A job that asks only
 # for the production runners' custom labels still lands on the VM, so those
@@ -370,7 +372,14 @@ def _resolve_runs_on(entries, event_name):
         if "${{" in entry:
             if not (entry.lstrip().startswith("${{") and entry.rstrip().endswith("}}")):
                 raise _ExprError(f"runs-on mixes literal text and expression: {entry!r}")
-            value = _evaluate_expr(entry.strip()[3:-2].strip(), event_name)
+            expression = entry.strip()[3:-2].strip()
+            # Only fromJSON is allowed. Every other function (contains, join, format,
+            # ...) has its own coercion rules, and a guard that models one of them
+            # wrongly approves the production runner. Anything else is unprovable.
+            for call in re.finditer(r"([A-Za-z_][A-Za-z0-9_]*)\s*\(", expression):
+                if call.group(1) not in _ALLOWED_RUNS_ON_FUNCTIONS:
+                    raise _ExprError(f"unsupported function {call.group(1)}() in runs-on expression")
+            value = _evaluate_expr(expression, event_name)
         else:
             value = entry
         if isinstance(value, (list, tuple)):
