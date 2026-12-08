@@ -283,6 +283,10 @@ class _Parser:
                 return same(left, right)
             if value == "!=":
                 return not same(left, right)
+            # Relational string comparison follows OrdinalIgnoreCase in Actions,
+            # which this evaluator does not model; refuse rather than guess.
+            if isinstance(left, str) or isinstance(right, str):
+                raise _ExprError("relational comparison of strings is not provable")
             if value == ">":
                 return left > right
             if value == "<":
@@ -463,6 +467,15 @@ def test_mixed_case_runner_labels_are_rejected():
         doc = {"on": "pull_request", "jobs": {"x": {"runs-on": label}}}
         violations = _violations_for_doc(doc, "synthetic-pr-case-label.yml")
         assert violations, f"label {label} must match the production runner"
+
+
+def test_relational_string_comparison_is_unprovable():
+    doc = {
+        "on": "pull_request",
+        "jobs": {"x": {"runs-on": "${{ 'a' < 'Z' && 'self-hosted' || 'ubuntu-latest' }}"}},
+    }
+    violations = _violations_for_doc(doc, "synthetic-pr-relational.yml")
+    assert violations, "relational string comparison cannot be decided here"
 
 
 def test_array_equality_is_unprovable():
