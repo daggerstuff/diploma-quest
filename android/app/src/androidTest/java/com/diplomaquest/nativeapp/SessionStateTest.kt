@@ -48,7 +48,7 @@ class SessionStateTest {
         val prefs = context.getSharedPreferences("dq_config", 0)
         val prior = prefs.getString("server", null)
         val originalTls = HttpsURLConnection.getDefaultSSLSocketFactory()
-        val (server, clientTls) = startTlsServer()
+        val (server, clientTls, _) = startTlsServer()
         try {
             HttpsURLConnection.setDefaultSSLSocketFactory(clientTls.sslSocketFactory())
             prefs.edit().putString("server", server.url("/").toString()).commit()
@@ -91,7 +91,7 @@ class SessionStateTest {
         val prefs = context.getSharedPreferences("dq_config", 0)
         val prior = prefs.getString("server", null)
         val originalTls = HttpsURLConnection.getDefaultSSLSocketFactory()
-        val (server, clientTls) = startTlsServer()
+        val (server, clientTls, _) = startTlsServer()
         try {
             HttpsURLConnection.setDefaultSSLSocketFactory(clientTls.sslSocketFactory())
             prefs.edit().putString("server", server.url("/").toString()).commit()
@@ -134,10 +134,14 @@ class SessionStateTest {
         val prefs = context.getSharedPreferences("dq_config", 0)
         val prior = prefs.getString("server", null)
         val originalTls = HttpsURLConnection.getDefaultSSLSocketFactory()
-        val (server, clientTls) = startTlsServer()
-        val (serverB, _) = startTlsServer()
+        val (server, _, certA) = startTlsServer()
+        val (serverB, _, certB) = startTlsServer()
         try {
-            HttpsURLConnection.setDefaultSSLSocketFactory(clientTls.sslSocketFactory())
+            val bothTls = HandshakeCertificates.Builder()
+                .addTrustedCertificate(certA.certificate)
+                .addTrustedCertificate(certB.certificate)
+                .build()
+            HttpsURLConnection.setDefaultSSLSocketFactory(bothTls.sslSocketFactory())
             prefs.edit().putString("server", server.url("/").toString()).commit()
             server.enqueue(authenticatedBootstrap(290))
             val vm = QuestViewModel(context.applicationContext as Application)
@@ -301,7 +305,7 @@ class SessionStateTest {
         val prefs = context.getSharedPreferences("dq_config", 0)
         val prior = prefs.getString("server", null)
         val originalTls = HttpsURLConnection.getDefaultSSLSocketFactory()
-        val (server, clientTls) = startTlsServer()
+        val (server, clientTls, _) = startTlsServer()
         try {
             HttpsURLConnection.setDefaultSSLSocketFactory(clientTls.sslSocketFactory())
             prefs.edit().putString("server", server.url("/").toString()).commit()
@@ -326,7 +330,10 @@ class SessionStateTest {
             assertFalse(vm.master)
             assertTrue("an initialized server must not fall back to setup", vm.initialized)
             assertTrue(vm.state.optBoolean("initialized"))
-            assertEquals("1.2.3", vm.state.optJSONObject("release")?.optJSONObject("web")?.optString("versionName"))
+            assertEquals(
+                "1.2.3",
+                vm.state.optJSONObject("release")?.optJSONObject("web")?.optString("versionName"),
+            )
         } finally {
             tearDownTls(server, originalTls)
             if (prior == null) prefs.edit().remove("server").commit() else prefs.edit().putString("server", prior).commit()
@@ -334,7 +341,7 @@ class SessionStateTest {
         }
     }
 
-    private fun startTlsServer(): Pair<MockWebServer, HandshakeCertificates> {
+    private fun startTlsServer(): Triple<MockWebServer, HandshakeCertificates, HeldCertificate> {
         val certificate =
             HeldCertificate
                 .Builder()
@@ -346,7 +353,7 @@ class SessionStateTest {
         val server = MockWebServer()
         server.useHttps(serverTls.sslSocketFactory(), false)
         server.start()
-        return server to clientTls
+        return Triple(server, clientTls, certificate)
     }
 
     private fun tearDownTls(

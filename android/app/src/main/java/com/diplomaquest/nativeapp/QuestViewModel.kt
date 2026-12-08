@@ -1369,15 +1369,16 @@ class QuestViewModel(
         // Server-global initialization metadata survives the wipe so a failed sign-in on an
         // initialized server cannot strand the auth screen on "CREATE GAME MASTER"; a server
         // switch passes preserveOrigin=false and drops even that.
-        state = if (preserveOrigin) {
-            JSONObject().also { keep ->
-                for (key in listOf("initialized", "release", "lockWallpaper")) {
-                    state.opt(key)?.let { keep.put(key, it) }
+        state =
+            if (preserveOrigin) {
+                JSONObject().also { keep ->
+                    for (key in listOf("initialized", "release", "lockWallpaper")) {
+                        state.opt(key)?.let { keep.put(key, it) }
+                    }
                 }
+            } else {
+                JSONObject()
             }
-        } else {
-            JSONObject()
-        }
         error = ""
         toast = ""
         requestedTab = null
@@ -1424,6 +1425,8 @@ class QuestViewModel(
     // credential is still valid so sign-out cannot strand the next sign-in behind a 409.
     private suspend fun releaseServerFocusSession() {
         val session = focusSessionId ?: return
+        focusTickerJob?.cancel()
+        focusTickerJob = null
         focusSessionId = null
         runCatching { api.action("focus/cancel", payload("sessionId" to session)) }
     }
