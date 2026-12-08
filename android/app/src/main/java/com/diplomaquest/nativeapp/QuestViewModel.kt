@@ -445,7 +445,11 @@ class QuestViewModel(
                 val event = api.call("birthday")
                 if (requestSession != sessionGeneration || !authenticated) return@launch
                 state = JSONObject(state.toString()).put("birthday", event)
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                if (e is ApiError && e.status == 401) {
+                    invalidateSession()
+                    return@launch
+                }
                 if (requestSession != sessionGeneration || !authenticated) return@launch
                 val notes = birthday.optJSONArray("hints")
                 state =
@@ -476,7 +480,11 @@ class QuestViewModel(
             try {
                 val event = api.action("birthday/dismiss", payload("eventId" to eventId))
                 state = JSONObject(state.toString()).put("birthday", event)
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                if (e is ApiError && e.status == 401) {
+                    invalidateSession()
+                    return@launch
+                }
                 birthdayError = "Could not save. Reconnect and try again; your progress is safe."
             } finally {
                 birthdaySaving = false
@@ -1252,6 +1260,9 @@ class QuestViewModel(
      * ordered after the grant and before the list refresh.
      */
     private suspend fun persistDraft(edit: DraftEdit) {
+        // The save may outlive the session: a logout or a 401 bumps the generation, and a
+        // late reply then must not put the previous player's draft back on screen.
+        val generation = sessionGeneration
         draftStatus = "Saving…"
         val payload =
             JSONObject()
@@ -1262,6 +1273,7 @@ class QuestViewModel(
         if (edit.id.isNotBlank()) payload.put("draft_id", edit.id).put("revision", edit.revision)
         runCatching { api.saveDraft(payload) }
             .onSuccess { r ->
+                if (generation != sessionGeneration) return@onSuccess
                 val d = r.optJSONObject("draft")
                 val revision = d?.optInt("revision", edit.revision) ?: edit.revision
                 draftEdit = draftEdit?.copy(id = d?.optString("id") ?: edit.id, revision = revision, dirty = false)
@@ -1269,6 +1281,7 @@ class QuestViewModel(
                 draftConflict = null
                 loadDrafts()
             }.onFailure { failure ->
+                if (generation != sessionGeneration) return@onFailure
                 draftStatus = "Not saved"
                 if (failure is ApiError && failure.status == 403) {
                     // The consent gate: the text stays where it is, and the editor
@@ -1340,25 +1353,58 @@ class QuestViewModel(
         state = JSONObject(state.toString()).put("notifications", payload)
     }
 
-    // Anyone signing in, signing out, or pointing the app at another server leaves the previous
-    // player's in-flight requests and companion conversation behind.
+    // A sign-in, a sign-out, a server change or an expired session (401) all leave through
+    // here. The snapshot is the account itself - `authenticated` is read from it - and every
+    // player-scoped surface must go with it, so no value from the previous player survives.
     private fun invalidateSession() {
         sessionGeneration++
         inboxTicket = 0L
         inboxApplied = 0L
         notificationPanelOpen = false
         clearCompanion()
+        // Drop the snapshot first: the shell renders Login the moment `authenticated` reads
+        // false, and a stale one must not keep the previous player's data on screen.
+        state = JSONObject()
+        error = ""
+        toast = ""
+        requestedTab = null
+        // Arcade receipts and the level-up banner belong to the previous player's bank.
+        lastSpin = null
+        lastDig = null
+        lastHighRoller = null
+        lastLevelUp = null
+        // The focus timer counts a server session that no longer exists; stop it instead of
+        // letting it keep ticking - or saving itself - on the next player's account.
+        focusTickerJob?.cancel()
+        focusTickerJob = null
+        focusSessionId = null
+        accumulatedPhaseMs = 0L
+        activeSegmentStartMs = null
+        focusState = FocusTimerState()
         // Learner data cached for the previous account must not survive a logout,
         // a different sign-in, or a server change.
         workspace = null
         drafts = JSONArray()
         draftsLoaded = false
+        draftSaveJob?.cancel()
+        draftSaveJob = null
         draftEdit = null
         draftConflict = null
         draftStatus = ""
         draftConsentBlocked = false
         draftConsentMessage = ""
         consentBusy = false
+        // The study suite keeps the previous player's lesson and conversation with Ellie.
+        studyModule = null
+        studyBusy = false
+        studyAnswer = ""
+        studyError = ""
+        studyQuiz = null
+        studyQuizResult = null
+        studyHistory = emptyList()
+        birthdayPreview = null
+        birthdayError = ""
+        birthdaySaving = false
     }
 
     fun execute(
@@ -1421,6 +1467,10 @@ class QuestViewModel(
                 if (success.isNotBlank()) toast = success
                 if (trackLevelUp) maybeLevelUp(beforeXp, "study")
             } catch (e: Exception) {
+                // The server dropped the session itself: the saved cookie is already gone
+                // (QuestApi), so the snapshot and every player-scoped surface go with it,
+                // or the shell would keep rendering the previous player as signed in.
+                if (e is ApiError && e.status == 401) invalidateSession()
                 error = e.message ?: "Request failed"
             } finally {
                 working = false
