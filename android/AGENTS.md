@@ -1,7 +1,7 @@
 # android
 
 ## OVERVIEW
-Primary native client: single-activity Jetpack Compose, no WebView, speaking to the v3 API over HTTPS. Earned a file: 28 files, 42 symbols, the most UI churn, and platform rules the other clients do not have.
+Primary native client: single-activity Jetpack Compose, no WebView, speaking to the v3 API over HTTPS. Earned a file: 92 files, the most UI churn, and platform rules the other clients do not have.
 
 ## WHERE TO LOOK
 | Task | Location | Notes |
@@ -25,7 +25,7 @@ Primary native client: single-activity Jetpack Compose, no WebView, speaking to 
 | Build config | `app/build.gradle.kts` | SDK 37/37/26, AGP 9.5.1, Kotlin 2.4.21, versionCode 13, versionName 0.3.10 (signed releases build on GCP after exact-commit verification) |
 | Backup rules | `app/src/main/res/xml/data_extraction_rules.xml` + `backup_rules.xml` | pre-12 and 12+ exclusion of `dq_session_v1`/`dq_arcade` from cloud backup and device transfer |
 | World mapping | `app/src/main/java/com/diplomaquest/nativeapp/Worlds.kt` | single course-ID to world index; unmatched falls back to Wildcard |
-| Instrumentation tests | `app/src/androidTest/java/com/diplomaquest/nativeapp/` | 6 classes; JVM unit tests live in `app/src/test/` |
+| Instrumentation tests | `app/src/androidTest/java/com/diplomaquest/nativeapp/` | 16 test classes (19 files with helpers); JVM unit tests live in `app/src/test/` |
 
 ## CONVENTIONS
 - Kotlin is linted with ktlint 1.8.0 (`.editorconfig` in this directory; run `ktlint "app/src/**/*.kt"` from here, or rely on `.github/workflows/native-lint.yml`). Compose wildcard imports and PascalCase composables are intentionally allowed; run `ktlint --format` before committing.

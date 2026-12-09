@@ -13,6 +13,9 @@ SwiftUI test client for the v3 API; not the primary client. iOS 17+, Xcode 16. E
 | Auth/settings/quests/rewards | `DiplomaQuest/Views/MoreViews.swift` | sign-in, server URL, daily quest, server-timed focus, shop |
 | Arcade | `DiplomaQuest/Views/SlotsView.swift` (`ArcadeView`) | dedicated tab: TimelineView fireflies, swipe/lever spin, trap digs, bank-or-risk, camp badges, reduce-motion path |
 | Records + Game Master | `DiplomaQuest/Views/RecordsAndMaster.swift` | evidence preview, review, funding |
+| Coursework + drafts | `DiplomaQuest/Views/CourseworkView.swift` | `CourseworkView` workspace and `DraftEditorView` autosave (DIP-53/56) |
+| Birthday/treasure/onboarding | `DiplomaQuest/Views/EventViews.swift` | `BirthdayView`, `TreasureView` (concealed-gift sheet), `OnboardingView` |
+| Quest Notes | `DiplomaQuest/Views/QuestNotes.swift` | `QuestNotesBell` + `QuestNotesSheet` (DQ-1..DQ-10) |
 | Theme/components | `DiplomaQuest/Views/Theme.swift` | `QuestTheme`, `QuestPanel`, `.questCanvas()` |
 | Project generator | `create_project.py` | rewrites `project.pbxproj` and the shared scheme from globbed Swift files |
 | Release | `release/archive.sh`, `release/TESTFLIGHT.md` | xcodebuild archive + TestFlight checklist |

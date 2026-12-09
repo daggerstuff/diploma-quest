@@ -1,7 +1,7 @@
 # PROJECT KNOWLEDGE BASE
 
-**Generated:** 2026-11-11T19:16:32Z
-**Commit:** eedf81d
+**Generated:** 2026-12-09T09:50:00Z
+**Commit:** 7fa06ef
 **Branch:** master
 
 ## OVERVIEW
@@ -48,8 +48,8 @@ Refs = files containing the symbol (no LSP configured for this repo).
 | `summarize` | fn | `server/server.mjs` | 1 | `/api/state` + bootstrap payload |
 | `QuestApi` | class | `android/app/src/main/java/com/diplomaquest/nativeapp/QuestApi.kt` | 5 | HTTPS + cookie transport |
 | `QuestViewModel` | class | `android/app/src/main/java/com/diplomaquest/nativeapp/QuestViewModel.kt` | 3 | Compose state + actions |
-| `QuestApp` | composable | `android/app/src/main/java/com/diplomaquest/nativeapp/MainActivity.kt:54` | 2 | tab switch root |
-| `EllieMascot` | composable | `android/app/src/main/java/com/diplomaquest/nativeapp/MainActivity.kt:467` | 5 | mood-based mascot art |
+| `QuestApp` | composable | `android/app/src/main/java/com/diplomaquest/nativeapp/MainActivity.kt:82` | 2 | tab switch root |
+| `EllieMascot` | composable | `android/app/src/main/java/com/diplomaquest/nativeapp/ui/theme/Theme.kt:122` | 5 | mood-based mascot art |
 | `QuestAPI` | class | `ios/DiplomaQuest/Services/QuestAPI.swift` | 6 | `@MainActor` API client |
 | `RootView` | struct | `ios/DiplomaQuest/Views/MainViews.swift` | 2 | auth gate + 5 tabs |
 

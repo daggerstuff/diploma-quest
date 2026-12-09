@@ -1,7 +1,7 @@
 # server
 
 ## OVERVIEW
-Node 24 server + SQLite ledger + dependency-free vanilla-JS/CSS web client; the single source of truth for both native clients. Earned a file: 35 files, high symbol density, and the API contract every other subproject consumes.
+Node 24 server + SQLite ledger + dependency-free vanilla-JS/CSS web client; the single source of truth for both native clients. Earned a file: 127 files, high symbol density, and the API contract every other subproject consumes.
 
 ## WHERE TO LOOK
 | Task | Location | Notes |
@@ -16,7 +16,7 @@ Node 24 server + SQLite ledger + dependency-free vanilla-JS/CSS web client; the 
 | Landing page | `public/landing.html` + `public/landing.js` | external module; CSP blocks inline scripts |
 | Mascot/icons/crests | `public/icons.js` | inline SVG; Ellie via `<img>` WebP |
 | Intro walkthrough | `public/intro.js` | slides + `renderIntro` |
-| Styles | `public/style.css` | hand-rolled, 1338 lines |
+| Styles | `public/style.css` | hand-rolled, 1956 lines |
 | Quest Notes (DQ-1..DQ-10) | `notifications.mjs` + `public/notifications.js` + `/api/notifications*` | server-owned copy, clear watermark, quiet hours (`deliver_after`), one note per kind per hour with an `event_count`, per-kind opt-out in `notification_prefs`; counters-only log lines `quest_note_produced`/`_coalesced`/`quest_notes_read`/`_cleared` |
 | Tests | `tests/*.test.mjs` | spawn a real server on a free port |
 | USCI bridge (DIP-50) | `usci-bridge.mjs` + `/api/bridge*` | normalized ext records, deterministic curriculum matching, master-only sync |
@@ -31,7 +31,7 @@ Node 24 server + SQLite ledger + dependency-free vanilla-JS/CSS web client; the 
 | Curriculum | `curriculum.json` | 28 entries / 170 modules / 24 credits |
 
 ## CONVENTIONS
-- `server.mjs` is deliberately one compact file: helpers at top, then an `if (method && pathname === ...)` chain inside `route()`.
+- `server.mjs` keeps the routing: `if (method && pathname === ...)` chain inside `route()`; domain logic lives in sibling modules imported at the top (`birthday`, `pdf-guard`, `high-roller`, `notifications`, `coursework`, `usci-bridge`, `usci-source`, `workspace`, `countdown`, `ios-release`, `app-release`, `reconcile`, …).
 - Every reward mutation runs inside `tx()` (`BEGIN IMMEDIATE`); ledger and activity rows are written together, never separately.
 - `account()` returns `studyCoins` (earn/mystery/birthday_gift minus redeem), `arcadeCoins` (casino) and `coins` (their total). Only `studyCoins` may redeem; arcade coins only buy spins/shields and absorb rival counter-raids.
 - Auth: scrypt password hashes, SHA-256 session hashes, `dq_session` cookie; `forbidCrossSite` checks Origin against Host; auth endpoints are throttled 30/15 min per address and every `/api/*` request is rate limited (240/min per user, 60/min per address before sign-in, `429` + `Retry-After`), except `GET /api/bootstrap`, which `route()` serves before `throttleApi` runs as the container health probe.
