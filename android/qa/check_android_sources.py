@@ -45,6 +45,7 @@ def main() -> None:
     java = root / 'app/src/main/java/com/diplomaquest/nativeapp'
     ui = '\n'.join((java / name).read_text() for name in ('MainActivity.kt', 'PlayerScreens.kt', 'MasterScreen.kt', 'AuthAndConfigScreens.kt', 'StudyProgressCards.kt'))
     vm = (java / 'QuestViewModel.kt').read_text()
+    focus = (java / 'FocusController.kt').read_text()
     api = (java / 'QuestApi.kt').read_text()
     manifest = (root / 'app/src/main/AndroidManifest.xml').read_text()
     theme = (java / 'ui/theme/Theme.kt').read_text()
@@ -62,7 +63,7 @@ def main() -> None:
         'CSV preview receives public notification method': 'vm.setNotice(' in ui and 'fun setNotice(' in vm,
         'CSV I/O happens on IO dispatcher': 'fun importCsv(' in vm and 'withContext(Dispatchers.IO)' in vm,
         'CSV import limited to 120 KB': 'output.size() > 120_000' in vm,
-        'Focus session uses elapsed realtime': 'SystemClock.elapsedRealtime()' in vm,
+        'Focus session uses elapsed realtime': 'SystemClock.elapsedRealtime()' in focus,
         'Focus completion is timer-driven, not a manual claim button': 'FocusTimerCard(' in ui and 'finishFocus' not in vm and 'focusState' in vm,
         'TLS-only remote server': 'url.protocol == "https"' in api,
         'No cleartext': 'android:usesCleartextTraffic="false"' in manifest,

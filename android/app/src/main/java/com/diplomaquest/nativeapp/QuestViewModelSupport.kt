@@ -1,0 +1,64 @@
+package com.diplomaquest.nativeapp
+
+import org.json.JSONArray
+import org.json.JSONObject
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+fun JSONObject?.string(
+    key: String,
+    fallback: String = ""
+): String = this?.optString(key, fallback) ?: fallback
+
+fun JSONObject?.int(key: String): Int = this?.optInt(key) ?: 0
+
+fun org.json.JSONArray?.objects(): List<JSONObject> = (0 until (this?.length() ?: 0)).mapNotNull { this?.optJSONObject(it) }
+
+fun payload(vararg args: Pair<String, Any>): JSONObject = JSONObject().apply { args.forEach { (k, v) -> put(k, v) } }
+
+/** Server `action` names map onto this client's tabs; an unknown action leaves the shell put. */
+internal fun notificationTab(action: String): String? =
+    when (action) {
+        "quests" -> "Quests"
+        "import" -> "Records"
+        "shop" -> "Rewards"
+        "claims" -> "Master"
+        "master" -> "Master"
+        "dashboard" -> "Home"
+        "profile" -> "Home"
+        "map" -> "Worlds"
+        else -> null
+    }
+
+/** The bell shows a count up to nine, then the same `9+` the web badge uses. */
+internal fun notificationBadgeLabel(unread: Int): String = if (unread > 9) "9+" else unread.toString()
+
+internal fun notificationBellLabel(unread: Int): String = if (unread > 0) "Quest notes, $unread unread" else "Quest notes"
+
+/** A bootstrap snapshot lands only while its own session is current and nothing newer has. */
+internal fun bootstrapApplies(
+    request: Long,
+    current: Long,
+    ticket: Long,
+    applied: Long
+): Boolean = request == current && ticket > applied
+
+/** Relative time for a note, in the words the web panel already uses. */
+internal fun notificationAge(
+    created: String,
+    now: Long = System.currentTimeMillis()
+): String {
+    val parsed = runCatching { Instant.parse(created) }.getOrNull() ?: return ""
+    val then = parsed.toEpochMilli()
+    val minutes = ((now - then) / 60_000L).coerceAtLeast(0)
+    if (minutes < 1) return "just now"
+    if (minutes < 60) return "${minutes}m ago"
+    val hours = minutes / 60
+    if (hours < 24) return "${hours}h ago"
+    val days = hours / 24
+    if (days < 7) return if (days == 1L) "yesterday" else "${days}d ago"
+    val format = DateTimeFormatter.ofPattern("MMM d", Locale.US)
+    return format.withZone(ZoneId.systemDefault()).format(Instant.ofEpochMilli(then))
+}
