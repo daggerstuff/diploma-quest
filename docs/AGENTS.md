@@ -1,0 +1,32 @@
+# docs
+
+## OVERVIEW
+29 committed evidence documents: pilot readiness and runbook, ops and signing ledgers, notification specs, and one retired HTML prototype. Earned a file: the documents are truth-checked against code and cite committed evidence only, so writing rules apply that the rest of the repo does not have.
+
+## WHERE TO LOOK
+| Task | Location | Notes |
+|------|----------|-------|
+| Pilot readiness verdict (DIP-24) | `PILOT_READINESS.md` | security/privacy/deployment blockers for outside learners |
+| Pilot runbook | `PILOT_RUNBOOK.md` | operator procedure, matched against a running server by `scripts/check-pilot-workspace.mjs` |
+| Secrets handling | `DOTENVX.md` | repo `.env` is dotenvx-encrypted in place |
+| iOS sideload | `IOS_SIDELOAD.md`, `APP_UPDATES.md` | unsigned-IPA and update distribution procedures |
+| Notifications spec | `NOTIFICATIONS.md` (+ push addendum) | Quest Notes DQ-1..DQ-10 |
+| Ops history | `*-request.txt` ledgers, signing request ledgers | append-only |
+
+## CONVENTIONS
+- Documents cite committed evidence only: workflow runs, tests, drill logs. The private narrative notes (birthday, handoff status, device acceptance, release hardening, artwork notes) are gitignored and must never be referenced from a committed doc.
+- `PILOT_READINESS.md` and `PILOT_RUNBOOK.md` are living truth documents; `scripts/check_docs_truth.py` validates their claims against the tree, run it after editing either.
+- Retired surfaces are documented as retired, with the reason, not silently deleted.
+
+## ANTI-PATTERNS
+- `lockscreen-prototype.html` is a retired export; do not redeploy it.
+- Runbook matching is by course code or id only, never by title; never send raw portal page text to the API.
+- A step that was not run is recorded as not run, never as pass.
+- Never email a raw database; never claim USCI credit or affiliation.
+- Never record credentials, signing material or personal learner data in any document.
+
+## COMMANDS
+```bash
+python3 scripts/check_docs_truth.py             # from repo root; truth-checks the pilot docs against the tree
+node scripts/check-pilot-workspace.mjs         # walks the runbook contract against a running server
+```
