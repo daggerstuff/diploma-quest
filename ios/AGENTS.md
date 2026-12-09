@@ -15,7 +15,12 @@ SwiftUI test client for the v3 API; not the primary client. iOS 17+, Xcode 16. E
 | Records + Game Master | `DiplomaQuest/Views/RecordsAndMaster.swift` | evidence preview, review, funding |
 | Theme/components | `DiplomaQuest/Views/Theme.swift` | `QuestTheme`, `QuestPanel`, `.questCanvas()` |
 | Project generator | `create_project.py` | rewrites `project.pbxproj` and the shared scheme from globbed Swift files |
-| Release | `release/archive.sh`, `release/TESTFLIGHT.md` | xcodebuild archive + TestFlight checklist |
+| Release | `release/archive.sh`, `release/unsigned-ipa.sh`, `release/TESTFLIGHT.md` | signed archive for TestFlight; unsigned `.ipa` + `release.json` for sideload markets (SideStore/AltStore re-sign) |
+| Countdown models | `DiplomaQuest/Models/Countdown.swift` | `CountdownPayload`/`CountdownCalendar`/`CountdownCache`; America/New_York calendar days, never elapsed 24h blocks |
+| Widget + Live Activity | `DiplomaQuestWidget/` | `CountdownLockWidget`, `CountdownLiveActivityWidget`; reads the App Group cache, never the network directly |
+| Coursework + Quest Notes | `DiplomaQuest/Views/CourseworkView.swift`, `QuestNotes.swift` | draft editor, bell/sheet, per-kind tones |
+| Events | `DiplomaQuest/Views/EventViews.swift` | birthday, treasure, onboarding sheets |
+| Compile gate QA | `qa/codemagic_gate.py` + `qa/tests/test_codemagic_gate.py` | starts and waits on the Codemagic build; 37 pytest tests cover verdict/deadline/ancestry/cancel paths |
 
 ## CONVENTIONS
 - Swift is linted with SwiftLint 0.65.1 (`.swiftlint.yml` in this directory; `swiftlint lint --config .swiftlint.yml`, enforced by `.github/workflows/native-lint.yml`). Warnings (mostly >160-char SwiftUI chains) are tolerated for now; errors are not.

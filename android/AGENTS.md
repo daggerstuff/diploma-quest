@@ -1,7 +1,7 @@
 # android
 
 ## OVERVIEW
-Primary native client: single-activity Jetpack Compose, no WebView, speaking to the v3 API over HTTPS. Earned a file: 28 files, 42 symbols, the most UI churn, and platform rules the other clients do not have.
+Primary native client: single-activity Jetpack Compose, no WebView, speaking to the v3 API over HTTPS. Earned a file: 26 Kotlin source files and ~47 top-level symbols in the main package, 16 instrumented test classes, the most UI churn, and platform rules the other clients do not have.
 
 ## WHERE TO LOOK
 | Task | Location | Notes |
@@ -25,13 +25,16 @@ Primary native client: single-activity Jetpack Compose, no WebView, speaking to 
 | Build config | `app/build.gradle.kts` | SDK 37/37/26, AGP 9.5.1, Kotlin 2.4.21, versionCode 13, versionName 0.3.10 (signed releases build on GCP after exact-commit verification) |
 | Backup rules | `app/src/main/res/xml/data_extraction_rules.xml` + `backup_rules.xml` | pre-12 and 12+ exclusion of `dq_session_v1`/`dq_arcade` from cloud backup and device transfer |
 | World mapping | `app/src/main/java/com/diplomaquest/nativeapp/Worlds.kt` | single course-ID to world index; unmatched falls back to Wildcard |
-| Instrumentation tests | `app/src/androidTest/java/com/diplomaquest/nativeapp/` | 6 classes; JVM unit tests live in `app/src/test/` |
+| Countdown widget + sync | `app/src/main/java/com/diplomaquest/nativeapp/QuestCountdownWidget.kt` (contains `CountdownStore` and `CountdownSyncWorker`) | snapshot keyed by origin; `res/layout/widget_countdown.xml` is the one XML layout |
+| App updates | `app/src/main/java/com/diplomaquest/nativeapp/AppUpdates.kt` (contains `AppUpdateWorker`) | checks `/api/app-release`; never guesses the download origin |
+| Character progression / focus | `CharacterProgression.kt`, `FocusTimer.kt` (contains `FocusTimerCalculator`), `StudyProgressCards.kt` | XP bar, level-up dialog, focus presets; timing from `SystemClock.elapsedRealtime()` |
+| Instrumentation tests | `app/src/androidTest/java/com/diplomaquest/nativeapp/` | 16 test classes plus 3 helpers (`JourneyTree`, `ArcadeCapture`, `ArcadeDisplayProfile`); JVM unit tests live in `app/src/test/` |
 
 ## CONVENTIONS
 - Kotlin is linted with ktlint 1.8.0 (`.editorconfig` in this directory; run `ktlint "app/src/**/*.kt"` from here, or rely on `.github/workflows/native-lint.yml`). Compose wildcard imports and PascalCase composables are intentionally allowed; run `ktlint --format` before committing.
 - Main content consumes safe system-bar/cutout insets; preserve reachable header controls under edge-to-edge rendering.
 - All emulator checks must pass `scripts/verify_connected_tests.py`: every expected unique test, no failures/errors/skips, no stale reports.
-- One activity, `when (tab)` string routing across `PlayerScreens`, `MasterScreen` and `AuthAndConfigScreens`. No Navigation library, Fragments, or XML layouts.
+- One activity, `when (tab)` string routing across `PlayerScreens`, `MasterScreen` and `AuthAndConfigScreens`. No Navigation library, Fragments, or XML layouts, except the RemoteViews widget layout `res/layout/widget_countdown.xml`, which uses direct hex colors and bundled fonts rather than Compose `QuestColors` tokens.
 - JSON via `org.json` (`JSONObject`/`JSONArray`), not kotlinx.serialization/Retrofit/Moshi.
 - No DI: `QuestApi` is constructed inside the ViewModel; `JSONObject` is used as Compose state.
 - Mutations: `api.action(...)` then `api.call("bootstrap")` to replace the whole state.
@@ -39,7 +42,7 @@ Primary native client: single-activity Jetpack Compose, no WebView, speaking to 
 - Server URL must be an HTTPS origin only (no path/query/userinfo/fragment); default `https://quest.pixelthis.app/`.
 - Shared UI primitives live in `ui/theme/Theme.kt` (`QuestCard`, `StatCard`, `Header`, `EllieMascot`, `EllieClues`) alongside the `QuestColors` tokens and the bundled pixel fonts; screens reference tokens rather than new literals.
 - Navigation is one activity with a `tab` string: a bottom bar under 720dp and a `NavigationRail` at or above it, both driven by `tabIcon`/`TabContent`.
-- JVM unit tests live in `app/src/test/` (`WorldMappingTest`); instrumentation transport tests use MockWebServer + okhttp-tls.
+- JVM unit tests live in `app/src/test/` (7 files: `ArcadeCampTest`, `ArcadeRevealTest`, `ArcadeSynthTest`, `CountdownScheduleTest`, `QuestNotesTest`, `StudyProgressTest`, `WorldMappingTest`). Instrumentation transport tests use MockWebServer + okhttp-tls with a self-signed cert, swapping the default SSL factory/verifier and restoring both in `finally`; journey helpers freeze rotation and density via `withArcadeDisplay` and append semantics-tree dumps (`JourneyTree`) to failures.
 
 ## RELEASE DECISIONS
 - `isMinifyEnabled` stays `false` until R8 is rehearsed against the exact-commit signed release gate; enabling it unverified risks breaking the production signing pipeline. Revisit deliberately.

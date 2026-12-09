@@ -1,7 +1,7 @@
 # PROJECT KNOWLEDGE BASE
 
-**Generated:** 2026-11-11T19:16:32Z
-**Commit:** eedf81d
+**Generated:** 2026-12-09
+**Commit:** 7fa06ef
 **Branch:** master
 
 ## OVERVIEW
@@ -48,8 +48,8 @@ Refs = files containing the symbol (no LSP configured for this repo).
 | `summarize` | fn | `server/server.mjs` | 1 | `/api/state` + bootstrap payload |
 | `QuestApi` | class | `android/app/src/main/java/com/diplomaquest/nativeapp/QuestApi.kt` | 5 | HTTPS + cookie transport |
 | `QuestViewModel` | class | `android/app/src/main/java/com/diplomaquest/nativeapp/QuestViewModel.kt` | 3 | Compose state + actions |
-| `QuestApp` | composable | `android/app/src/main/java/com/diplomaquest/nativeapp/MainActivity.kt:54` | 2 | tab switch root |
-| `EllieMascot` | composable | `android/app/src/main/java/com/diplomaquest/nativeapp/MainActivity.kt:467` | 5 | mood-based mascot art |
+| `QuestApp` | composable | `android/app/src/main/java/com/diplomaquest/nativeapp/MainActivity.kt:82` | 2 | tab switch root |
+| `EllieMascot` | composable | `android/app/src/main/java/com/diplomaquest/nativeapp/ui/theme/Theme.kt:122` | 5 | mood-based mascot art |
 | `QuestAPI` | class | `ios/DiplomaQuest/Services/QuestAPI.swift` | 6 | `@MainActor` API client |
 | `RootView` | struct | `ios/DiplomaQuest/Views/MainViews.swift` | 2 | auth gate + 5 tabs |
 
@@ -61,7 +61,7 @@ Refs = files containing the symbol (no LSP configured for this repo).
 - Android: one activity, private composables switched by a `tab` string, `org.json` instead of a serialization lib, HTTPS mandatory, session cookie encrypted with AndroidKeyStore.
 - iOS: `@MainActor` `ObservableObject`; `AppState` mirrors `/api/bootstrap`; snake_case JSON properties kept verbatim.
 - Native clients persist only the server URL and the public countdown; session state lives in the cookie (Android additionally encrypts it at rest). The countdown (`/api/countdown`) is public and server-owned, so its last answer is kept per origin for the widget and Live Activity to replay while offline (iOS App Group defaults keyed by origin, Android `CountdownStore`), and no account state ever goes there.
-- Ellie WebP bytes must be identical between `server/public/art/` and `android/app/src/main/res/drawable-nodpi/`; the QA script enforces it.
+- Ellie WebP bytes must be identical between `server/public/art/` and `android/app/src/main/res/drawable-nodpi/`; the QA script enforces it. Six assets are shared byte-for-byte, the five poses plus `ellie-master.webp`, with hyphen/underscore filename mapping between the two directories; `server/public/ipa/` holds only `.gitkeep`.
 - App icons are generated, never hand-drawn: `android/qa/build_icons.py` derives the Android adaptive layers and the web `favicon.png`/`apple-touch-icon.png` from the iOS master `ios/DiplomaQuest/Resources/Assets.xcassets/AppIcon.appiconset/AppIcon.png`. Rerun it after changing the master.
 
 ## ANTI-PATTERNS (THIS PROJECT)
@@ -76,7 +76,7 @@ Refs = files containing the symbol (no LSP configured for this repo).
 - Do not install dependencies in `server`; it has none (`playwright-core` is installed ad hoc in CI).
 
 ## UNIQUE STYLES
-- Retro pixel RPG: chunky 4dp/4px borders, purple/gold, pixel fonts. No gradients, glassmorphism, rounded-everything, or Inter.
+- Retro pixel RPG: chunky 4dp/4px borders, purple/gold, pixel fonts. No gradients, glassmorphism, rounded-everything, or Inter — but that header rule in `server/public/style.css` describes only the base layer; cartridge skins add radii and gradients deliberately.
 - Emoji are replaced by hand-drawn inline SVG; Ellie (pixel elephant, gold bow) is the mascot and narrator.
 - Personal voice ("Tay") is intentional; never genericize copy. Affiliation disclaimer "Not affiliated with USCI" is required.
 
@@ -117,5 +117,6 @@ cd experiments/adventure-packs && pnpm test:browser   # Playwright; needs Chromi
 - Web CSP is shared by HTML documents and static assets (`script-src 'self'`); the landing page script is external at `server/public/landing.js`.
 - Curriculum: 28 entries / 170 modules / 24 credits. Android bundles a copy at `android/app/src/main/assets/curriculum.json`; iOS fetches it from the API.
 - Private narrative docs live outside this repository and are gitignored (`.gitignore`): the birthday notes, the handoff status ledger, device and emulator acceptance, the release and hardening notes, and the artwork notes. Committed docs cite committed evidence — a workflow run, a test, a drill log — never one of those files, so nothing here dangles for a reader without them.
+- Subdirectory knowledge bases exist and stay closer to the code than this root file: `server/AGENTS.md`, `server/public/AGENTS.md`, `server/tests/AGENTS.md` (58 files; naming encodes the runner; 8 browser scripts), `android/AGENTS.md` (16 instrumented classes + 3 helpers, 7 JVM unit test files), `ios/AGENTS.md`, `deployment/AGENTS.md`, `docs/AGENTS.md`, `experiments/adventure-packs/AGENTS.md`, and `.github/workflows/AGENTS.md` (uniform pinned-checkout shape; `test_workflow_runner_guard.py` fails a PR job on self-hosted runners). Read the child file before editing a subtree.
 - `quest-to-the-cap` is a **submodule** pointing at `daggerstuff/quest-to-the-cap`, its own repository with its own deploys. Nothing in this repo builds or tests it, so a plain checkout without `--recurse-submodules` works; run `git submodule update --init quest-to-the-cap` to work on it, and commit there before updating the pointer here.
 - Public APK at `/apk/diploma-quest-latest.apk` uses the pinned production signing identity. Signed release requires exact-commit dedicated emulator success; the publisher validates provenance and public bytes before reporting success. NEVER invoke the legacy root `refresh_apk` helper: it selects debug artifacts and can overwrite signed distribution. Maintenance no longer exposes it. Physical-device and cross-version upgrade acceptance remain separate.
