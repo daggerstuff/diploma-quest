@@ -195,7 +195,7 @@ class SessionStateTest {
             driveIntoDirtySession(vm, server)
 
             vm.changeServer("http://insecure.example.com")
-            awaitVm("the rejected switch settles") { !vm.working }
+            awaitVm("the rejected switch settles") { vm.error.isNotBlank() && !vm.working }
             assertTrue("the error explains the origin rule", vm.error.isNotBlank())
             assertEquals("the focus block keeps running", FocusPhase.FOCUS_RUNNING, vm.focusState.phase)
 
