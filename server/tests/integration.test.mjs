@@ -27,6 +27,23 @@ test('end-to-end authorization, ledger, deduplication, and evidence',async t=>{
   assert.equal(introAsset.status,200);
   assert.match(introAsset.headers.get('content-type'),/text\/javascript/);
   assert.match(await introAsset.text(),/renderIntro/);
+  const styleAsset=await fetch(base+'/style.css',{headers:{'accept-encoding':'identity'}});
+  assert.equal(styleAsset.status,200);
+  const styleTag=styleAsset.headers.get('etag');
+  assert.ok(styleTag,'a static file carries a validator');
+  assert.equal(styleAsset.headers.get('cache-control'),'no-cache','a static file revalidates instead of forcing a re-download');
+  const styleBytes=(await styleAsset.arrayBuffer()).byteLength;
+  assert.equal(styleAsset.headers.get('content-length'),String(styleBytes));
+  if(process.env.DQ_TRUST_PROXY!=='1'){
+    const gzipped=await fetch(base+'/style.css',{headers:{'accept-encoding':'gzip'}});
+    assert.equal(gzipped.headers.get('content-encoding'),'gzip','a direct server compresses text when asked');
+    assert.equal((await gzipped.arrayBuffer()).byteLength,styleBytes,'the gzip body inflates to the same bytes');
+  }
+  const revalidated=await fetch(base+'/style.css',{headers:{'if-none-match':styleTag}});
+  assert.equal(revalidated.status,304,'an unchanged static file answers 304');
+  assert.equal((await revalidated.arrayBuffer()).byteLength,0,'a 304 carries no body');
+  const privateJson=await fetch(base+'/api/bootstrap');
+  assert.equal(privateJson.headers.get('cache-control'),'no-store','account JSON is never cached');
   const landingDoc=await fetch(base+'/');
   assert.equal(landingDoc.status,200);
   const landingCsp=landingDoc.headers.get('content-security-policy')||'';

@@ -1,44 +1,46 @@
 # server
 
 ## OVERVIEW
-Node 24 server + SQLite ledger + dependency-free vanilla-JS/CSS web client; the single source of truth for both native clients. Earned a file: 18 server modules plus a 44-file public/ client, 48 test suites plus 8 browser scripts, high symbol density, and the API contract every other subproject consumes.
+Node 24 server + SQLite ledger + dependency-free vanilla-JS/CSS web client; the single source of truth for both native clients. Earned a file: 24 server modules plus a 45-file public/ client, 49 test suites plus 8 browser scripts, high symbol density, and the API contract every other subproject consumes.
 
 ## WHERE TO LOOK
 | Task | Location | Notes |
 |------|----------|-------|
-| HTTP routing, auth, economy, static | `server.mjs` | `route()`; API chain, then static branches |
-| SQLite schema (39 tables) | `server.mjs` schema block plus `coursework.mjs`, `usci-bridge.mjs`, `usci-source.mjs` | `CREATE TABLE IF NOT EXISTS` everywhere; `node:sqlite` `DatabaseSync`, no migrations |
+| HTTP routing, auth | `server.mjs` | `route()`; API chain, then static dispatch to `http-static.mjs` |
+| Evidence intake/review | `evidence.mjs` + `pdf-guard.mjs` + `clamav.mjs` | magic-byte checks, bounded PDF structure, ClamAV, quota, pre-screen audit, SHA-256 verification |
+| SQLite schema (39 tables) | `schema.mjs` plus `coursework.mjs`, `usci-bridge.mjs`, `usci-source.mjs` | `CREATE TABLE IF NOT EXISTS` everywhere; `node:sqlite` `DatabaseSync`, guarded column migrations in `server.mjs` |
 | Birthday policy | `birthday.mjs` | pure `birthdayStatus()`; injected instant |
 | PDF verdict | `pdf-guard.mjs` | bounded xref/stream reader; rejects active content (including compressed object streams), damaged and too-complex files |
-| High Roller | `high-roller.mjs` + `/api/high-roller/spin` | 5x3, 20 paylines, wilds/scatters, 10 free spins at 2x; server owns the arcade wallet |
-| Ellie study suite | `server.mjs` `ellieComplete()` + `/api/study/{ask,explain,quiz,quiz/score,chat,notes,notes/delete}` | server-side chat-completions proxy, daily cap, server-scored quizzes, saved notes, no key in any client |
+| High Roller | `high-roller.mjs` + `economy.mjs` `highRollerSpin` + `/api/high-roller/spin` | 5x3, 20 paylines, wilds/scatters, 10 free spins at 2x; server owns the arcade wallet |
+| Ellie study suite | `study.mjs` `ellieComplete()` + `/api/study/{ask,explain,quiz,quiz/score,chat,notes,notes/delete}` | server-side chat-completions proxy, daily cap, server-scored quizzes, saved notes, no key in any client |
 | Web screens | `public/app.js` | `render()` switch on `screen`; `esc()` for HTML |
 | Landing page | `public/landing.html` + `public/landing.js` | external module; CSP blocks inline scripts |
 | Mascot/icons/crests | `public/icons.js` | inline SVG; Ellie via `<img>` WebP |
 | Intro walkthrough | `public/intro.js` | slides + `renderIntro` |
 | Styles | `public/style.css` | hand-rolled, ~1956 lines, several layered skins; see `public/AGENTS.md` |
-| Quest Notes (DQ-1..DQ-10) | `notifications.mjs` + `public/notifications.js` + `/api/notifications*` | server-owned copy, clear watermark, quiet hours (`deliver_after`), one note per kind per hour with an `event_count`, per-kind opt-out in `notification_prefs`; counters-only log lines `quest_note_produced`/`_coalesced`/`quest_notes_read`/`_cleared` |
-| Tests | `tests/*.test.mjs` (48 suites) | spawn a real server on a free port; see `tests/AGENTS.md` |
+| Quest Notes (DQ-1..DQ-10) | `notifications.mjs` + `notifications-service.mjs` + `public/notifications.js` + `/api/notifications*` | server-owned copy, clear watermark, quiet hours (`deliver_after`), one note per kind per hour with an `event_count`, per-kind opt-out in `notification_prefs`; counters-only log lines `quest_note_produced`/`_coalesced`/`quest_notes_read`/`_cleared` |
+| Tests | `tests/*.test.mjs` (49 suites) | spawn a real server on a free port; see `tests/AGENTS.md` |
 | USCI bridge (DIP-50) | `usci-bridge.mjs` + `/api/bridge*` | normalized ext records, deterministic curriculum matching, master-only sync |
 | USCI read-only source layer (DIP-51) | `usci-source.mjs` + `POST/GET /api/bridge/sync` | replaceable export adapter (`SYNC_SOURCES`, no endpoint declared), classification (ok/edited/partial/empty/stale/unauthorized/expired/rate_limited), one audit row per attempt in `usci_syncs`; an older `sourceTime`, or an empty/shrunken batch, is refused unless `acceptEmpty`/`acceptPartial`; the status rides `/api/workspace` as `sync` and the workspace says unknown/stale/refused rather than implying a connection |
 | Coursework drafts (DIP-53) | `coursework.mjs` + `/api/drafts*`, `/api/checkpoints` | revision-checked autosave (DELETE requires `?revision=`), player-only, discard tombstones (content purged, lineage kept); byte budgets on all writes; `POST /api/drafts` requires `coursework` consent |
 | USCI workspace + handoff (DIP-52/56) | `workspace.mjs` + `/api/workspace[/{course}]` | joins curriculum, the pasted schedule copy, module checkpoints and lesson drafts; versioned schedule codes match by code/id only (ambiguous bases stay unmatched); portal link is HTTPS-origin-only; never a live USCI read or a submission |
 | Consent (DIP-57) | `server.mjs` `CONSENT_CATEGORIES` + `/api/consent` | per-category `consents` rows with the copy version, carried on bootstrap; `coursework` is enforced, reads/deletes stay open so withdrawing never traps stored work |
-| Ellie's Slots | `server.mjs` casino helpers + `/api/casino/{spin,dig,gamble,buy}` | free play: self-refilling spins (2 min each, cap 50 +1 per full camp cycle, max 60) and study as the fast lane (focus +10, practice +5, weekly vault +10, accepted course +15); pays from its own 60-coin weekly jackpot allowance; one hidden trap per raid; final dig banks or risks double; `casino` ledger rows are the arcade wallet |
-| Daily quest | `server.mjs` `dailyQuestFor`/`dailyQuestView` + `/api/daily/claim` | deterministic from player id + New York day, rotates every day; progress from existing activity rows; 20 XP, 0 coins |
-| Focus sessions | `server.mjs` `focus_sessions` + `/api/focus/{start,cancel,complete}` | server-owned clock, 30s tolerance, one active session (cancel releases it by token), two-session daily cap shared with the offline `/api/focus` path |
+| Ellie's Slots | `economy.mjs` casino helpers + `/api/casino/{spin,dig,gamble,buy}` | free play: self-refilling spins (2 min each, cap 50 +1 per full camp cycle, max 60) and study as the fast lane (focus +10, practice +5, weekly vault +10, accepted course +15); pays from its own 60-coin weekly jackpot allowance; one hidden trap per raid; final dig banks or risks double; `casino` ledger rows are the arcade wallet |
+| Daily quest | `economy.mjs` `dailyQuestFor`/`dailyQuestView` + `/api/daily/claim` | deterministic from player id + New York day, rotates every day; progress from existing activity rows; 20 XP, 0 coins |
+| Focus sessions | `economy.mjs` presets/payout + `server.mjs` `/api/focus/{start,cancel,complete}` | server-owned clock, 30s tolerance, one active session (cancel releases it by token), two-session daily cap shared with the offline `/api/focus` path |
 | Browser tests | `tests/*.browser.mjs` (8 scripts: arcade, birthday, command-center, coursework, lock, notifications-a11y, phone-shell, workspace) | need `CHROME_PATH`; not in `npm test` |
 | Curriculum | `curriculum.json` | 28 entries / 170 modules / 24 credits |
 | Countdown (public) | `countdown.mjs` + `countdown-art.mjs` | `/api/countdown` is public and server-owned (America/New_York); `renderLockIcon`/`renderCountdownWallpaper` feed the lock PWA icons via `scripts/build_lock_icons.mjs` |
 | iOS release metadata | `ios-release.mjs` + `app-release.mjs` | serves `/ipa/*` and `/apk/*` from `DQ_IPA_DIR`/`DQ_APK_DIR`; download origin must be configured, never guessed |
-| Ambient companion | `companion-acp.mjs` | goose ACP client for check-ins; must never be able to read the study key |
+| Ambient companion | `study.mjs` + `companion-acp.mjs` | goose ACP client for check-ins; must never be able to read the study key |
 
 ## CONVENTIONS
-- `server.mjs` is deliberately one compact file: helpers at top, then an `if (method && pathname === ...)` chain inside `route()`.
+- `server.mjs` keeps the route chain and bootstrap; `schema.mjs`, `economy.mjs`, `evidence.mjs`, `study.mjs`, `notifications-service.mjs` and `http-static.mjs` hold the separable domains.
 - Every reward mutation runs inside `tx()` (`BEGIN IMMEDIATE`); ledger and activity rows are written together, never separately.
-- `account()` returns `studyCoins` (earn/mystery/birthday_gift minus redeem), `arcadeCoins` (casino) and `coins` (their total). Only `studyCoins` may redeem; arcade coins only buy spins/shields and absorb rival counter-raids.
+- `economy.mjs` `account()` returns `studyCoins` (earn/mystery/birthday_gift minus redeem), `arcadeCoins` (casino) and `coins` (their total). Only `studyCoins` may redeem; arcade coins only buy spins/shields and absorb rival counter-raids.
 - Auth: scrypt password hashes, SHA-256 session hashes, `dq_session` cookie; `forbidCrossSite` checks Origin against Host; auth endpoints are throttled 30/15 min per address and every `/api/*` request is rate limited (240/min per user, 60/min per address before sign-in, `429` + `Retry-After`), except `GET /api/bootstrap`, which `route()` serves before `throttleApi` runs as the container health probe.
 - Static serving is an explicit allowlist: exact filenames plus `/fonts/`, `/apk/`, `/art/` URL prefixes, each regex-validated. A new asset type needs a new branch.
+- Static files carry a weak ETag and `Cache-Control: no-cache`, so an unchanged shell revalidates with a 304 and no body; API JSON, evidence and installer metadata stay `no-store`. Direct serving (no `DQ_TRUST_PROXY=1`) gzips text and JSON; behind Caddy the proxy keeps the compression.
 - HTML documents and static assets carry the same CSP (`script-src 'self'`, `style-src 'self' 'unsafe-inline'` for dynamic progress widths, `img-src 'self' data:`); JSON/evidence responses use `default-src 'none'`.
 - Web client renders with `innerHTML` and `esc()`, keeps one `model` from `/api/bootstrap`, and re-renders after each `action()`.
 - Tests set `DQ_TEST=1` and a temp `DQ_DATA_DIR`; `npm test` runs only `tests/*.test.mjs`.

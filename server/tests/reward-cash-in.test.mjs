@@ -86,7 +86,7 @@ test('Tailer cash-in: verified gradebook -> evidence credit -> milestones -> red
   assert.equal((await req('POST', 'setup', {username: 'gmster', password: 'master-password-1234'})).status, 201);
   const invite = (await req('POST', 'invite', {})).body.invite;
   assert.equal((await req('POST', 'register', {
-    invite, name: 'Tailer', username: 'tailer', password: 'player-password-1234'
+    invite, name: 'Tailer', username: 'tailer', password: 'player-password-1234', acceptPolicy: true
   }, 'player')).status, 201);
 
   const {parseSchedule} = await import('../public/usci-schedule.js');
