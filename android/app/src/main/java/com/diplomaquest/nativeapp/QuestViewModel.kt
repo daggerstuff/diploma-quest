@@ -1011,6 +1011,9 @@ class QuestViewModel(
 
     fun changeServer(url: String) {
         runOperation({
+            // Reject an unusable origin before touching any state, so a typo
+            // leaves the current server, session and focus block intact.
+            api.validatedOrigin(url)
             // Release the server-held focus session before the credentials are swapped;
             // after configure() the old origin's 409 is unreachable.
             releaseServerFocusSession()

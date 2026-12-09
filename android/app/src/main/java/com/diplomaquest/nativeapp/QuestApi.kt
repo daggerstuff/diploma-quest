@@ -37,12 +37,17 @@ class QuestApi(
         const val DEFAULT_SERVER = "https://quest.pixelthis.app/"
     }
 
-    fun configure(origin: String) {
+    /** Validates a server origin without touching any state; returns the normalized origin. */
+    fun validatedOrigin(origin: String): String {
         val url = URL(origin.trim().trimEnd('/'))
         require(url.protocol == "https" && url.host.isNotBlank() && url.path.isEmpty() && url.query == null && url.ref == null && url.userInfo == null) {
             "Use a HTTPS server origin, such as https://quest.example.com"
         }
-        baseUrl = url.toString()
+        return url.toString()
+    }
+
+    fun configure(origin: String) {
+        baseUrl = validatedOrigin(origin)
         prefs.edit { putString("server", baseUrl) }
         sessions.clear()
     }

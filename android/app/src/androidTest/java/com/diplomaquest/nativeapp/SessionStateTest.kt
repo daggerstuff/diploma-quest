@@ -171,6 +171,48 @@ class SessionStateTest {
         }
     }
 
+    @Test fun invalidServerOriginKeepsFocusSession() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val prefs = context.getSharedPreferences("dq_config", 0)
+        val prior = prefs.getString("server", null)
+        val originalTls = HttpsURLConnection.getDefaultSSLSocketFactory()
+        val (server, _, certA) = startTlsServer()
+        val (serverB, _, certB) = startTlsServer()
+        try {
+            val bothTls =
+                HandshakeCertificates
+                    .Builder()
+                    .addTrustedCertificate(certA.certificate)
+                    .addTrustedCertificate(certB.certificate)
+                    .build()
+            HttpsURLConnection.setDefaultSSLSocketFactory(bothTls.sslSocketFactory())
+            prefs.edit().putString("server", server.url("/").toString()).commit()
+            server.enqueue(authenticatedBootstrap(290))
+            val vm = QuestViewModel(context.applicationContext as Application)
+            awaitVm("the first bootstrap lands") { vm.authenticated && !vm.working }
+            take(server, "/api/bootstrap")
+
+            driveIntoDirtySession(vm, server)
+
+            vm.changeServer("http://insecure.example.com")
+            awaitVm("the rejected switch settles") { !vm.working }
+            assertTrue("the error explains the origin rule", vm.error.isNotBlank())
+            assertEquals("the focus block keeps running", FocusPhase.FOCUS_RUNNING, vm.focusState.phase)
+
+            server.enqueue(jsonResponse("""{"ok":true}"""))
+            serverB.enqueue(anonymousBootstrap(initialized = false))
+            vm.changeServer(serverB.url("/").toString())
+            awaitVm("the valid switch lands") { !vm.authenticated && !vm.working }
+            val focus = take(server, "/api/focus/cancel")
+            assertEquals("the rejected edit never released the session", "fs-test", JSONObject(focus.body.readUtf8()).getString("sessionId"))
+        } finally {
+            tearDownTls(server, originalTls)
+            runCatching { serverB.shutdown() }
+            if (prior == null) prefs.edit().remove("server").commit() else prefs.edit().putString("server", prior).commit()
+            SecureSessionStore(context).clear()
+        }
+    }
+
     /**
      * Drives the ViewModel into a fully dirty authenticated state: a running focus block,
      * arcade receipts, a level-up, a coursework draft, the USCI workspace and an open
