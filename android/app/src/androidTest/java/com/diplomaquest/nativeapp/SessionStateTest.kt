@@ -152,9 +152,12 @@ class SessionStateTest {
 
             driveIntoDirtySession(vm, server)
 
-            serverB.enqueue(anonymousBootstrap())
+            server.enqueue(jsonResponse("""{"ok":true}"""))
+            serverB.enqueue(anonymousBootstrap(initialized = false))
             vm.changeServer(serverB.url("/").toString())
             awaitVm("the switch lands on the new server") { !vm.authenticated && !vm.working }
+            val focus = take(server, "/api/focus/cancel")
+            assertEquals("fs-test", JSONObject(focus.body.readUtf8()).getString("sessionId"))
             take(serverB, "/api/bootstrap")
             assertEquals(serverB.url("/").toString().trimEnd('/'), vm.api.baseUrl)
 
@@ -424,8 +427,8 @@ class SessionStateTest {
             .setBody(body)
     }
 
-    private fun anonymousBootstrap(): MockResponse =
+    private fun anonymousBootstrap(initialized: Boolean = true): MockResponse =
         MockResponse()
             .setHeader("Content-Type", "application/json")
-            .setBody(JSONObject().put("authenticated", false).toString())
+            .setBody(JSONObject().put("authenticated", false).put("initialized", initialized).toString())
 }

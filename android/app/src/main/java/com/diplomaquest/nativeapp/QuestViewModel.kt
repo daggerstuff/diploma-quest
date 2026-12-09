@@ -1011,6 +1011,9 @@ class QuestViewModel(
 
     fun changeServer(url: String) {
         runOperation({
+            // Release the server-held focus session before the credentials are swapped;
+            // after configure() the old origin's 409 is unreachable.
+            releaseServerFocusSession()
             api.configure(url)
             invalidateSession(preserveOrigin = false)
             api.call("bootstrap")
