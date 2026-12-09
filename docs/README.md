@@ -1,0 +1,37 @@
+# docs
+
+Human-facing index for the committed documentation. The agent-facing route map is
+[`AGENTS.md`](AGENTS.md). Files stay flat on purpose: scripts, workflows, the runbook
+checker and the truth checker reference these paths directly, so a folder move would break
+more than it organizes.
+
+## Readiness and operation
+
+- [`PILOT_READINESS.md`](PILOT_READINESS.md) — security, privacy, deployment and operations verdict, with the blockers for outside learners.
+- [`PILOT_RUNBOOK.md`](PILOT_RUNBOOK.md) — operator procedure, matched against a running server by `scripts/check-pilot-workspace.mjs`.
+- [`DOTENVX.md`](DOTENVX.md) — encrypted repo `.env` and per-host secret setup.
+- [`IOS_SIDELOAD.md`](IOS_SIDELOAD.md), [`APP_UPDATES.md`](APP_UPDATES.md) — unsigned IPA distribution and update notices.
+
+## Product, privacy and learning
+
+- [`PLATFORM_STRATEGY.md`](PLATFORM_STRATEGY.md) — platform and distribution direction.
+- [`PRIVACY.md`](PRIVACY.md), [`TERMS.md`](TERMS.md), [`STUDENT_RECORDS.md`](STUDENT_RECORDS.md) — the served notices and the student-record boundary.
+- [`LEARNING_SCIENCE.md`](LEARNING_SCIENCE.md), [`AI_TUTOR.md`](AI_TUTOR.md) — study design and the Ellie model boundary.
+
+## USCI workspace
+
+- [`USCI_CONNECTION.md`](USCI_CONNECTION.md) — the read-only source layer and what it will not claim.
+- [`USCI_WORKSPACE_ACCEPTANCE.md`](USCI_WORKSPACE_ACCEPTANCE.md) — acceptance evidence for the workspace handoff.
+
+## Features and surfaces
+
+- [`NOTIFICATIONS.md`](NOTIFICATIONS.md), [`NOTIFICATIONS-PUSH.md`](NOTIFICATIONS-PUSH.md), [`NOTIFICATIONS-A11Y.md`](NOTIFICATIONS-A11Y.md) — Quest Notes, push and accessibility.
+- [`ARCADE.md`](ARCADE.md), [`ARCADE-REFERENCES.md`](ARCADE-REFERENCES.md) — Ellie's Slots, High Roller and the arcade design references.
+- [`QUEST_STUDIO.md`](QUEST_STUDIO.md), [`DESIGN-REVIEW.md`](DESIGN-REVIEW.md), [`OPEN_DESIGN.md`](OPEN_DESIGN.md) — design workspace and review notes.
+- [`RELEASE-NOTES.md`](RELEASE-NOTES.md) — shipped release history.
+
+## Historical and append-only
+
+- [`lockscreen-prototype.html`](lockscreen-prototype.html) — retired export; do not redeploy.
+- `*-request.txt` and the signing ledgers — append-only trigger history; editing one is the trigger.
+- `lock-widget/` — lock-surface widget references.

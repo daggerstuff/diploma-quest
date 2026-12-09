@@ -35,7 +35,7 @@ FORBIDDEN = [
 REQUIRED_ANCHORS = [
     ("(docs claim account export exists)", "/api/export", "server/server.mjs"),
     ("(docs claim account deletion exists)", "/api/account", "server/server.mjs"),
-    ("(docs claim antivirus scanning exists)", "clamav.mjs", "server/server.mjs"),
+    ("(docs claim antivirus scanning exists)", "clamav.mjs", "server/evidence.mjs"),
     ("(docs claim antivirus tests exist)", "", "server/tests/antivirus.test.mjs"),
     ("(docs claim evidence hardening tests exist)", "", "server/tests/evidence-hardening.test.mjs"),
     ("(docs claim account-data tests exist)", "", "server/tests/account-data.test.mjs"),

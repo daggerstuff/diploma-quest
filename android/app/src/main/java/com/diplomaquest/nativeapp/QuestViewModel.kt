@@ -14,10 +14,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
-import java.time.Instant
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.util.Locale
 
 class QuestViewModel(
     app: Application
@@ -85,246 +81,40 @@ class QuestViewModel(
     var workspace by androidx.compose.runtime.mutableStateOf<JSONObject?>(null)
         private set
 
-    // Elapsed realtime cannot be advanced by adjusting the device wall clock.
-    // This is UX-level validation only: server-side attestations will be required for anti-abuse.
-    var focusState by androidx.compose.runtime.mutableStateOf(FocusTimerState())
-        private set
+    private val focus =
+        FocusController(
+            scope = viewModelScope,
+            api = api,
+            isWorking = { working },
+            setWorking = { working = it },
+            onError = { error = it },
+            onToast = { toast = it },
+            onBootstrap = { state = it },
+            playerXp = { playerXp() },
+            onLevelUp = { beforeXp, kind, coins -> maybeLevelUp(beforeXp, kind, coins) }
+        )
+    val focusState get() = focus.state
+
+    fun selectFocusPreset(preset: FocusPreset) = focus.selectPreset(preset)
+
+    fun selectFocusCourse(courseId: String) = focus.selectCourse(courseId)
+
+    fun startFocus() = focus.start()
+
+    fun recordOfflineFocus() = focus.recordOffline()
+
+    fun pauseFocus() = focus.pause()
+
+    fun resumeFocus() = focus.resume()
+
+    fun cancelFocus() = focus.cancel()
+
+    fun skipBreak() = focus.skipBreak()
+
+    private suspend fun startFocusSession(): Boolean = focus.startSession()
+
     var lastLevelUp by androidx.compose.runtime.mutableStateOf<StudySessionOutcome?>(null)
         private set
-    private var focusTickerJob: Job? = null
-    private var focusSessionId: String? = null
-    private var accumulatedPhaseMs = 0L
-    private var activeSegmentStartMs: Long? = null
-
-    fun selectFocusPreset(preset: FocusPreset) {
-        if (working || focusState.phase != FocusPhase.IDLE) return
-        focusState =
-            focusState.copy(
-                preset = preset,
-                remainingMs = preset.durationMs,
-                totalPhaseMs = preset.durationMs,
-                elapsedStudyMs = 0L
-            )
-    }
-
-    fun selectFocusCourse(courseId: String) {
-        if (working || focusState.phase != FocusPhase.IDLE) return
-        focusState = focusState.copy(selectedCourseId = courseId.trim().take(24))
-    }
-
-    fun startFocus() {
-        if (working || focusState.phase != FocusPhase.IDLE) return
-        viewModelScope.launch { startFocusSession() }
-    }
-
-    /** Starts the server-owned session and reports whether the server accepted it. */
-    private suspend fun startFocusSession(): Boolean {
-        if (working || focusState.phase != FocusPhase.IDLE) {
-            error = "Finish the running timer first"
-            return false
-        }
-        // The server issues the session and owns the clock; the local timer only shows it.
-        working = true
-        error = ""
-        return try {
-            // A failed reset keeps its token; release that session before opening a new one.
-            focusSessionId?.let { stale ->
-                val cancelled =
-                    runCatching { api.action("focus/cancel", payload("sessionId" to stale)) }.isSuccess
-                if (cancelled) focusSessionId = null
-            }
-            val payload = JSONObject().put("preset", focusState.preset.serverPreset)
-            if (focusState.selectedCourseId.isNotBlank()) {
-                payload.put("course_id", focusState.selectedCourseId)
-            }
-            val session = api.action("focus/start", payload)
-            val id = session.optString("sessionId")
-            if (id.isBlank()) throw IllegalStateException("The server did not start the timer")
-            focusSessionId = id
-            accumulatedPhaseMs = 0L
-            activeSegmentStartMs = SystemClock.elapsedRealtime()
-            focusState =
-                focusState.copy(
-                    phase = FocusPhase.FOCUS_RUNNING,
-                    remainingMs = focusState.preset.durationMs,
-                    totalPhaseMs = focusState.preset.durationMs,
-                    elapsedStudyMs = 0L,
-                    completedPomodoros = 0
-                )
-            startFocusTicker()
-            true
-        } catch (e: Exception) {
-            error = e.message ?: "Could not start focus session"
-            false
-        } finally {
-            working = false
-        }
-    }
-
-    /** The labelled fallback for studying away from the phone. */
-    fun recordOfflineFocus() {
-        if (working) return
-        viewModelScope.launch {
-            working = true
-            error = ""
-            val beforeXp = playerXp()
-            try {
-                val payload = JSONObject().put("preset", focusState.preset.serverPreset)
-                if (focusState.selectedCourseId.isNotBlank()) payload.put("course_id", focusState.selectedCourseId)
-                val receipt = api.action("focus", payload)
-                state = api.call("bootstrap")
-                toast = "Offline session recorded"
-                maybeLevelUp(beforeXp, "focus", receipt.optInt("coins").toLong())
-            } catch (e: Exception) {
-                error = e.message ?: "Could not record focus session"
-            } finally {
-                working = false
-            }
-        }
-    }
-
-    fun pauseFocus() {
-        val current = focusState
-        if (!current.isRunning) return
-        val now = SystemClock.elapsedRealtime()
-        accumulatedPhaseMs = FocusTimerCalculator.computeElapsedMs(accumulatedPhaseMs, activeSegmentStartMs, now)
-        activeSegmentStartMs = null
-        focusTickerJob?.cancel()
-        val pausedPhase = if (current.isBreakActive) FocusPhase.BREAK_PAUSED else FocusPhase.FOCUS_PAUSED
-        val remaining = FocusTimerCalculator.computeRemainingMs(current.totalPhaseMs, accumulatedPhaseMs, null, now)
-        focusState =
-            current.copy(
-                phase = pausedPhase,
-                remainingMs = remaining,
-                elapsedStudyMs = if (current.isFocusActive) accumulatedPhaseMs else current.elapsedStudyMs
-            )
-    }
-
-    fun resumeFocus() {
-        val current = focusState
-        if (!current.isPaused) return
-        activeSegmentStartMs = SystemClock.elapsedRealtime()
-        focusState = current.copy(phase = if (current.isBreakActive) FocusPhase.BREAK_RUNNING else FocusPhase.FOCUS_RUNNING)
-        startFocusTicker()
-    }
-
-    fun cancelFocus() {
-        val session = focusSessionId
-        focusSessionId = null
-        focusTickerJob?.cancel()
-        accumulatedPhaseMs = 0L
-        activeSegmentStartMs = null
-        focusState =
-            focusState.copy(
-                phase = FocusPhase.IDLE,
-                remainingMs = focusState.preset.durationMs,
-                totalPhaseMs = focusState.preset.durationMs,
-                elapsedStudyMs = 0L,
-                completedPomodoros = 0
-            )
-        // Reset releases the server-owned timer so the next block can start immediately.
-        if (session != null) {
-            working = true
-            viewModelScope.launch {
-                val cancelled =
-                    runCatching { api.action("focus/cancel", payload("sessionId" to session)) }.isSuccess
-                if (!cancelled && focusSessionId == null) {
-                    // Only a failed cancel needs the token back; a spent token would make the next
-                    // Start send a redundant request. A failed refresh must not restore it.
-                    focusSessionId = session
-                } else if (cancelled) {
-                    runCatching { state = api.call("bootstrap") }
-                }
-                working = false
-            }
-        }
-    }
-
-    fun skipBreak() {
-        if (!focusState.isBreakActive) return
-        cancelFocus()
-    }
-
-    private fun startFocusTicker() {
-        focusTickerJob?.cancel()
-        focusTickerJob =
-            viewModelScope.launch {
-                while (true) {
-                    delay(250)
-                    val current = focusState
-                    if (!current.isRunning) break
-                    val now = SystemClock.elapsedRealtime()
-                    val elapsed = FocusTimerCalculator.computeElapsedMs(accumulatedPhaseMs, activeSegmentStartMs, now)
-                    val remaining = FocusTimerCalculator.computeRemainingMs(current.totalPhaseMs, accumulatedPhaseMs, activeSegmentStartMs, now)
-                    focusState =
-                        current.copy(
-                            remainingMs = remaining,
-                            elapsedStudyMs = if (current.isFocusActive) elapsed.coerceAtMost(current.totalPhaseMs) else current.elapsedStudyMs
-                        )
-                    if (remaining == 0L) {
-                        if (current.phase == FocusPhase.FOCUS_RUNNING) {
-                            completeFocusPhase(current.copy(elapsedStudyMs = current.totalPhaseMs))
-                        } else if (current.phase == FocusPhase.BREAK_RUNNING) {
-                            accumulatedPhaseMs = 0L
-                            activeSegmentStartMs = null
-                            focusState =
-                                focusState.copy(
-                                    phase = FocusPhase.IDLE,
-                                    remainingMs = focusState.preset.durationMs,
-                                    totalPhaseMs = focusState.preset.durationMs,
-                                    elapsedStudyMs = 0L
-                                )
-                            toast = "Recharge break complete — ready for the next block."
-                        }
-                        break
-                    }
-                }
-            }
-    }
-
-    private fun completeFocusPhase(completedState: FocusTimerState) {
-        focusTickerJob?.cancel()
-        accumulatedPhaseMs = 0L
-        activeSegmentStartMs = null
-        focusState = completedState.copy(phase = FocusPhase.SAVING, remainingMs = 0L)
-        viewModelScope.launch {
-            working = true
-            error = ""
-            val beforeXp = playerXp()
-            try {
-                val payload = JSONObject()
-                val session = focusSessionId
-                val receipt =
-                    if (session != null) {
-                        payload.put("sessionId", session)
-                        api.action("focus/complete", payload)
-                    } else {
-                        payload.put("preset", completedState.preset.serverPreset)
-                        if (completedState.selectedCourseId.isNotBlank()) payload.put("course_id", completedState.selectedCourseId)
-                        api.action("focus", payload)
-                    }
-                focusSessionId = null
-                state = api.call("bootstrap")
-                toast = "Focus session recorded"
-                maybeLevelUp(beforeXp, "focus", receipt.optInt("coins").toLong())
-                accumulatedPhaseMs = 0L
-                activeSegmentStartMs = SystemClock.elapsedRealtime()
-                focusState =
-                    focusState.copy(
-                        phase = FocusPhase.BREAK_RUNNING,
-                        remainingMs = FocusTimerCalculator.BREAK_DURATION_MS,
-                        totalPhaseMs = FocusTimerCalculator.BREAK_DURATION_MS,
-                        completedPomodoros = focusState.completedPomodoros + 1
-                    )
-                startFocusTicker()
-            } catch (e: Exception) {
-                error = e.message ?: "Could not save focus session"
-                cancelFocus()
-            } finally {
-                working = false
-            }
-        }
-    }
 
     private fun playerXp(): Long = state.optJSONObject("player")?.optLong("xp") ?: -1L
 
@@ -392,7 +182,7 @@ class QuestViewModel(
     }
 
     override fun onCleared() {
-        focusTickerJob?.cancel()
+        focus.dispose()
     }
 
     var birthdayPreview by androidx.compose.runtime.mutableStateOf<JSONObject?>(null)
@@ -1403,14 +1193,7 @@ class QuestViewModel(
         lastDig = null
         lastHighRoller = null
         lastLevelUp = null
-        // The focus timer counts a server session that no longer exists; stop it instead of
-        // letting it keep ticking - or saving itself - on the next player's account.
-        focusTickerJob?.cancel()
-        focusTickerJob = null
-        focusSessionId = null
-        accumulatedPhaseMs = 0L
-        activeSegmentStartMs = null
-        focusState = FocusTimerState()
+        focus.reset()
         // Learner data cached for the previous account must not survive a logout,
         // a different sign-in, or a server change.
         workspace = null
@@ -1439,13 +1222,7 @@ class QuestViewModel(
 
     // The server keeps a focus session alive until it expires; cancel it while the
     // credential is still valid so sign-out cannot strand the next sign-in behind a 409.
-    private suspend fun releaseServerFocusSession() {
-        val session = focusSessionId ?: return
-        focusTickerJob?.cancel()
-        focusTickerJob = null
-        focusSessionId = null
-        runCatching { api.action("focus/cancel", payload("sessionId" to session)) }
-    }
+    private suspend fun releaseServerFocusSession() = focus.releaseServerSession()
 
     fun execute(
         path: String,
@@ -1520,64 +1297,8 @@ class QuestViewModel(
     }
 }
 
-fun JSONObject?.string(
-    key: String,
-    fallback: String = ""
-): String = this?.optString(key, fallback) ?: fallback
-
-fun JSONObject?.int(key: String): Int = this?.optInt(key) ?: 0
-
-fun org.json.JSONArray?.objects(): List<JSONObject> = (0 until (this?.length() ?: 0)).mapNotNull { this?.optJSONObject(it) }
-
-fun payload(vararg args: Pair<String, Any>): JSONObject = JSONObject().apply { args.forEach { (k, v) -> put(k, v) } }
-
 // Lazy so loading this file for its top-level helpers never touches org.json, which the
 // JVM unit-test classpath does not implement.
 private val EMPTY_NOTIFICATIONS by lazy { JSONObject() }
 
 private val EMPTY_CONSENT by lazy { JSONArray() }
-
-/** Server `action` names map onto this client's tabs; an unknown action leaves the shell put. */
-internal fun notificationTab(action: String): String? =
-    when (action) {
-        "quests" -> "Quests"
-        "import" -> "Records"
-        "shop" -> "Rewards"
-        "claims" -> "Master"
-        "master" -> "Master"
-        "dashboard" -> "Home"
-        "profile" -> "Home"
-        "map" -> "Worlds"
-        else -> null
-    }
-
-/** The bell shows a count up to nine, then the same `9+` the web badge uses. */
-internal fun notificationBadgeLabel(unread: Int): String = if (unread > 9) "9+" else unread.toString()
-
-internal fun notificationBellLabel(unread: Int): String = if (unread > 0) "Quest notes, $unread unread" else "Quest notes"
-
-/** A bootstrap snapshot lands only while its own session is current and nothing newer has. */
-internal fun bootstrapApplies(
-    request: Long,
-    current: Long,
-    ticket: Long,
-    applied: Long
-): Boolean = request == current && ticket > applied
-
-/** Relative time for a note, in the words the web panel already uses. */
-internal fun notificationAge(
-    created: String,
-    now: Long = System.currentTimeMillis()
-): String {
-    val parsed = runCatching { Instant.parse(created) }.getOrNull() ?: return ""
-    val then = parsed.toEpochMilli()
-    val minutes = ((now - then) / 60_000L).coerceAtLeast(0)
-    if (minutes < 1) return "just now"
-    if (minutes < 60) return "${minutes}m ago"
-    val hours = minutes / 60
-    if (hours < 24) return "${hours}h ago"
-    val days = hours / 24
-    if (days < 7) return if (days == 1L) "yesterday" else "${days}d ago"
-    val format = DateTimeFormatter.ofPattern("MMM d", Locale.US)
-    return format.withZone(ZoneId.systemDefault()).format(Instant.ofEpochMilli(then))
-}

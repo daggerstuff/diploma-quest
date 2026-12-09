@@ -1,7 +1,7 @@
 # android
 
 ## OVERVIEW
-Primary native client: single-activity Jetpack Compose, no WebView, speaking to the v3 API over HTTPS. Earned a file: 26 Kotlin source files and ~47 top-level symbols in the main package, 16 instrumented test classes, the most UI churn, and platform rules the other clients do not have.
+Primary native client: single-activity Jetpack Compose, no WebView, speaking to the v3 API over HTTPS. Earned a file: 28 Kotlin source files and ~48 top-level symbols in the main package, 16 instrumented test classes, the most UI churn, and platform rules the other clients do not have.
 
 ## WHERE TO LOOK
 | Task | Location | Notes |
@@ -14,7 +14,7 @@ Primary native client: single-activity Jetpack Compose, no WebView, speaking to 
 | Arcade | `app/src/main/java/com/diplomaquest/nativeapp/SlotsScreen.kt` + `ArcadeScene.kt`/`ArcadePresentation.kt` | dedicated `Arcade` tab: one animated stage, lever pull/swipe, reels, trap digs, bank-or-risk, camp badges; server owns all outcomes |
 | High Roller | `app/src/main/java/com/diplomaquest/nativeapp/HighRollerScreen.kt` + `QuestViewModel.spinHighRoller` | 5x3, 20-payline mode opened from the arcade; Crown-style purple/gold/neon skin |
 | Ellie study suite | `app/src/main/java/com/diplomaquest/nativeapp/EllieStudy.kt` | Chat/explain/quiz modes plus saved notes from a course module; all model calls and quiz scoring stay on `/api/study/*`, never a client SDK |
-| State and actions | `app/src/main/java/com/diplomaquest/nativeapp/QuestViewModel.kt` | Compose `mutableStateOf`, `viewModelScope`, `working` guard |
+| State and actions | `app/src/main/java/com/diplomaquest/nativeapp/QuestViewModel.kt` | Compose `mutableStateOf`, `viewModelScope`, `working` guard; pure JSON/notification helpers live in `QuestViewModelSupport.kt`, and the focus state machine in `FocusController.kt` |
 | HTTP, cookies, upload | `app/src/main/java/com/diplomaquest/nativeapp/QuestApi.kt` | `HttpURLConnection`, manual `Set-Cookie` parsing |
 | Encrypted session | `app/src/main/java/com/diplomaquest/nativeapp/SecureSessionStore.kt` | AES-GCM key in AndroidKeyStore |
 | Pre-login landing | `app/src/main/java/com/diplomaquest/nativeapp/GiftLanding.kt` | reads `app/src/main/assets/curriculum.json` |
@@ -27,7 +27,7 @@ Primary native client: single-activity Jetpack Compose, no WebView, speaking to 
 | World mapping | `app/src/main/java/com/diplomaquest/nativeapp/Worlds.kt` | single course-ID to world index; unmatched falls back to Wildcard |
 | Countdown widget + sync | `app/src/main/java/com/diplomaquest/nativeapp/QuestCountdownWidget.kt` (contains `CountdownStore` and `CountdownSyncWorker`) | snapshot keyed by origin; `res/layout/widget_countdown.xml` is the one XML layout |
 | App updates | `app/src/main/java/com/diplomaquest/nativeapp/AppUpdates.kt` (contains `AppUpdateWorker`) | checks `/api/app-release`; never guesses the download origin |
-| Character progression / focus | `CharacterProgression.kt`, `FocusTimer.kt` (contains `FocusTimerCalculator`), `StudyProgressCards.kt` | XP bar, level-up dialog, focus presets; timing from `SystemClock.elapsedRealtime()` |
+| Character progression / focus | `CharacterProgression.kt`, `FocusTimer.kt` (contains `FocusTimerCalculator`), `FocusController.kt`, `StudyProgressCards.kt` | XP bar, level-up dialog, focus presets; timing from `SystemClock.elapsedRealtime()` in the controller |
 | Instrumentation tests | `app/src/androidTest/java/com/diplomaquest/nativeapp/` | 16 test classes plus 3 helpers (`JourneyTree`, `ArcadeCapture`, `ArcadeDisplayProfile`); JVM unit tests live in `app/src/test/` |
 
 ## CONVENTIONS

@@ -1,0 +1,105 @@
+// The ledger schema is one idempotent script. Every table is created here before the
+// guarded column migrations in server.mjs, so a fresh database and an upgraded one follow
+// the same order. Keeping the DDL out of the request path makes it reviewable on its own.
+export const CORE_SCHEMA = `
+CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY,username TEXT UNIQUE NOT NULL,hash TEXT NOT NULL,role TEXT NOT NULL CHECK(role IN ('master','player')),created TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS sessions(id_hash TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id),expires INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS invites(hash TEXT PRIMARY KEY,expires INTEGER NOT NULL,used INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS players(id TEXT PRIMARY KEY,user_id TEXT UNIQUE NOT NULL REFERENCES users(id),name TEXT NOT NULL,avatar TEXT NOT NULL DEFAULT '🦊',legacy_deficit INTEGER);
+CREATE TABLE IF NOT EXISTS school_snapshots(id TEXT PRIMARY KEY, player_id TEXT NOT NULL REFERENCES players(id), courses TEXT NOT NULL, saved TEXT NOT NULL, verification_status TEXT NOT NULL DEFAULT 'unverified_paste', proof_score INTEGER NOT NULL DEFAULT 0, integrity_checks TEXT NOT NULL DEFAULT '{}', evidence_hash TEXT, evidence_ref TEXT, verified_by TEXT, verified_at TEXT, review_notes TEXT);
+CREATE TABLE IF NOT EXISTS weekly_funds(player_id TEXT NOT NULL REFERENCES players(id),week TEXT NOT NULL,amount_cents INTEGER NOT NULL,PRIMARY KEY(player_id,week));
+CREATE TABLE IF NOT EXISTS activity(id TEXT PRIMARY KEY,player_id TEXT NOT NULL REFERENCES players(id),kind TEXT NOT NULL,ref TEXT NOT NULL,xp INTEGER NOT NULL,coins INTEGER NOT NULL,week TEXT NOT NULL,created TEXT NOT NULL,UNIQUE(player_id,kind,ref));
+CREATE TABLE IF NOT EXISTS ledger(id TEXT PRIMARY KEY,player_id TEXT NOT NULL REFERENCES players(id),kind TEXT NOT NULL,coins INTEGER NOT NULL,amount_cents INTEGER NOT NULL DEFAULT 0,detail TEXT NOT NULL,created TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS evidence(id TEXT PRIMARY KEY,player_id TEXT NOT NULL REFERENCES players(id),course_id TEXT NOT NULL,status TEXT NOT NULL,grade TEXT,source TEXT NOT NULL,filename TEXT,sha256 TEXT,state TEXT NOT NULL CHECK(state IN ('pending','accepted','rejected')),reviewer TEXT,reviewed_at TEXT,created TEXT NOT NULL);
+-- Sizes live in their own table so a code-only rollback still sees the original 12-column
+-- evidence table and its column-less INSERT keeps working against the upgraded database.
+CREATE TABLE IF NOT EXISTS evidence_bytes(evidence_id TEXT PRIMARY KEY REFERENCES evidence(id),player_id TEXT NOT NULL REFERENCES players(id),bytes INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS school_snapshot_bytes(snapshot_id TEXT PRIMARY KEY REFERENCES school_snapshots(id),player_id TEXT NOT NULL REFERENCES players(id),bytes INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS official(player_id TEXT NOT NULL REFERENCES players(id),course_id TEXT NOT NULL,evidence_id TEXT NOT NULL REFERENCES evidence(id),reviewed_at TEXT NOT NULL,PRIMARY KEY(player_id,course_id));
+CREATE TABLE IF NOT EXISTS claims(id TEXT PRIMARY KEY,player_id TEXT NOT NULL REFERENCES players(id),reward_id TEXT NOT NULL,coins INTEGER NOT NULL,amount_cents INTEGER NOT NULL,fulfilled INTEGER NOT NULL DEFAULT 0,created TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS milestone_claims(player_id TEXT NOT NULL REFERENCES players(id),milestone_id TEXT NOT NULL,PRIMARY KEY(player_id,milestone_id));
+CREATE TABLE IF NOT EXISTS mystery_claims(player_id TEXT NOT NULL REFERENCES players(id),week TEXT NOT NULL,PRIMARY KEY(player_id,week));
+CREATE TABLE IF NOT EXISTS birthday_gift_claims(player_id TEXT NOT NULL REFERENCES players(id),gift_id TEXT NOT NULL,claim_id TEXT NOT NULL REFERENCES claims(id),PRIMARY KEY(player_id,gift_id));
+CREATE TABLE IF NOT EXISTS birthday_wishes(claim_id TEXT PRIMARY KEY REFERENCES claims(id) ON DELETE CASCADE,wish TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS evidence_audits(evidence_id TEXT PRIMARY KEY REFERENCES evidence(id) ON DELETE CASCADE,player_id TEXT NOT NULL REFERENCES players(id),confidence INTEGER NOT NULL,verdict TEXT NOT NULL,course_code TEXT,grade TEXT,gpa REAL,notes TEXT,flags TEXT,created TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS course_xp(player_id TEXT NOT NULL REFERENCES players(id),course_id TEXT NOT NULL,PRIMARY KEY(player_id,course_id));
+CREATE TABLE IF NOT EXISTS onboarding(user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, completed_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS birthday_events(
+user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+event_id TEXT NOT NULL, viewed_at TEXT NOT NULL, dismissed_at TEXT,
+PRIMARY KEY(user_id,event_id));
+CREATE TABLE IF NOT EXISTS casino(
+player_id TEXT PRIMARY KEY REFERENCES players(id),
+spins INTEGER NOT NULL DEFAULT 5,
+synced_at TEXT NOT NULL,
+shields INTEGER NOT NULL DEFAULT 0,
+rival_index INTEGER NOT NULL DEFAULT 0,
+rival_hp INTEGER NOT NULL DEFAULT 3,
+week TEXT NOT NULL DEFAULT '',
+week_coins INTEGER NOT NULL DEFAULT 0,
+raid_loots TEXT NOT NULL DEFAULT '[]',
+raid_mask INTEGER NOT NULL DEFAULT 0,
+raid_trap INTEGER NOT NULL DEFAULT -1,
+raid_id TEXT NOT NULL DEFAULT '',
+raid_bank INTEGER NOT NULL DEFAULT 0,
+cycles INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS high_roller(
+player_id TEXT PRIMARY KEY REFERENCES players(id),
+free_spins INTEGER NOT NULL DEFAULT 0,
+bet_per_line INTEGER NOT NULL DEFAULT 1,
+lines INTEGER NOT NULL DEFAULT 20,
+last_round TEXT NOT NULL DEFAULT '',
+updated TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS focus_sessions(
+player_id TEXT PRIMARY KEY REFERENCES players(id),
+token_hash TEXT NOT NULL,
+preset TEXT NOT NULL,
+started TEXT NOT NULL,
+ends_at TEXT NOT NULL,
+course_id TEXT NOT NULL DEFAULT '');
+CREATE TABLE IF NOT EXISTS study_questions(player_id TEXT NOT NULL REFERENCES users(id),day TEXT NOT NULL,count INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(player_id,day));
+CREATE TABLE IF NOT EXISTS study_checkins(player_id TEXT NOT NULL REFERENCES users(id),day TEXT NOT NULL,count INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(player_id,day));
+CREATE TABLE IF NOT EXISTS study_streaks(player_id TEXT PRIMARY KEY REFERENCES players(id),current INTEGER NOT NULL DEFAULT 0,best INTEGER NOT NULL DEFAULT 0,last_date TEXT NOT NULL DEFAULT '');
+CREATE TABLE IF NOT EXISTS study_quizzes(id TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id),course_id TEXT NOT NULL,module_index INTEGER NOT NULL,payload TEXT NOT NULL,claimed INTEGER NOT NULL DEFAULT 0,created TEXT NOT NULL,score INTEGER,scored TEXT);
+CREATE TABLE IF NOT EXISTS study_notes(id TEXT PRIMARY KEY,player_id TEXT NOT NULL REFERENCES players(id),course_id TEXT NOT NULL,module_name TEXT NOT NULL,prompt TEXT NOT NULL,response TEXT NOT NULL,mode TEXT NOT NULL,created TEXT NOT NULL);
+-- One server-owned inbox per account, shared by every client. Clearing is a per-user
+-- watermark instead of a per-row sweep, so "clear all" is a single write that every
+-- device observes on its next sync rather than a race between concurrent deletes.
+CREATE TABLE IF NOT EXISTS notifications(
+id TEXT PRIMARY KEY,
+user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+kind TEXT NOT NULL,
+title TEXT NOT NULL,
+body TEXT NOT NULL,
+tone TEXT NOT NULL DEFAULT 'info',
+action TEXT,
+created TEXT NOT NULL,
+read_at TEXT,
+dismissed_at TEXT);
+CREATE INDEX IF NOT EXISTS notifications_user_created ON notifications(user_id,created);
+CREATE TABLE IF NOT EXISTS notification_clears(
+user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+cleared_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS notification_prefs(
+user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+kind TEXT NOT NULL,
+enabled INTEGER NOT NULL DEFAULT 1,
+PRIMARY KEY(user_id,kind));
+-- Consent is captured per data category, with the copy the player agreed to and the version
+-- of that copy. Withdrawing it never hides data the player already stored: reads and deletes
+-- stay available, only new writes to that category are refused.
+CREATE TABLE IF NOT EXISTS consents(
+player_id TEXT NOT NULL REFERENCES players(id),
+category TEXT NOT NULL,
+granted INTEGER NOT NULL DEFAULT 0,
+version INTEGER NOT NULL DEFAULT 1,
+updated TEXT NOT NULL,
+PRIMARY KEY(player_id,category));
+-- Policy acceptance is separate from the per-category data consent above: it is the
+-- notice-and-terms agreement every account gives once, and withdrawing it is account
+-- deletion, not a toggle. The version pins which served text was read.
+CREATE TABLE IF NOT EXISTS policy_acceptance(
+player_id TEXT PRIMARY KEY REFERENCES players(id),
+version INTEGER NOT NULL,
+accepted TEXT NOT NULL);
+`;

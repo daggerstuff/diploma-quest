@@ -2,7 +2,7 @@
 
 ## 2026-11-21 — pdf-guard: bounded structural PDF verification (DIP-41..46)
 
-Replaced the raw-byte `pdfActiveContent` heuristic in `diploma-quest-v3/server.mjs`
+Replaced the raw-byte `pdfActiveContent` heuristic in `diploma-quest-v3/server.mjs` (now `server/server.mjs`)
 with `pdf-guard.mjs`, a bounded structural parser that closes the
 compressed-active-content hole: content hidden inside `/FlateDecode` streams and
 object streams is now decoded (within inflate budgets) and scanned.
