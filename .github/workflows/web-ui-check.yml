@@ -31,7 +31,7 @@ jobs:
           base="${{ github.event.pull_request.base.sha }}"
           head="${{ github.event.pull_request.head.sha }}"
           git diff --name-only --no-renames -z "$(git merge-base "$base" "$head")" "$head" > "$RUNNER_TEMP/changed-paths.bin"
-          if grep -zEq '^(server/public/|diploma-quest-v3/public/|\.github/workflows/web-ui-check\.yml)' "$RUNNER_TEMP/changed-paths.bin"; then
+          if grep -zEq '^(server/public/|\.github/workflows/web-ui-check\.yml)' "$RUNNER_TEMP/changed-paths.bin"; then
             echo "run=true" >> "$GITHUB_OUTPUT"
           else
             echo "run=false" >> "$GITHUB_OUTPUT"
@@ -43,6 +43,7 @@ jobs:
         if: steps.scope.outputs.run == 'true'
         run: |
           node --check server/public/app.js
+          node --check server/public/arcade.js
           node --check server/public/landing.js
           node --check server/public/intro.js
           node --check server/public/icons.js

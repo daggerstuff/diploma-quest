@@ -31,11 +31,12 @@
 # azd environment state (contains local values, never commit)
 .azure/
 
+# Local dotagents workspace (auto-generated)
+.agents/
+
 # Published Android artifacts are produced by android-publish.yml, never committed
 server/public/apk/*.apk
 server/public/apk/release.json
-diploma-quest-v3/public/apk/*.apk
-diploma-quest-v3/public/apk/release.json
 
 # Unsigned iOS builds are produced by release/unsigned-ipa.sh (or the Codemagic workflow)
 server/public/ipa/*.ipa

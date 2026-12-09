@@ -57,7 +57,7 @@ and stamps `dismissed_at` on existing rows. Reads are always filtered by
 ## Shipped in this change
 
 - `server/notifications.mjs` — server-owned copy for every kind, plus the client view.
-- `server/server.mjs` — schema, watermark, four routes, SSE hub, and the producers
+- `server/schema.mjs` + `server/notifications-service.mjs` + `server/server.mjs` — inbox schema, watermark, four routes, SSE hub, and the producers
   (`week-funded`, `evidence-accepted`, `evidence-rejected`, `schedule-verified`,
   `schedule-flagged`, `reward-redeemed`, `reward-fulfilled`, `milestone-reached`,
   `birthday-claimed`, `birthday-wish`, plus a `system` escape hatch).
