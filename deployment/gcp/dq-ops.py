@@ -47,6 +47,9 @@ PUBLIC_HOSTS = {"quest": "quest.pixelthis.app", "lock": "lock.pixelthis.app"}
 # Caddy serves the lock vhost under whatever DQ_LOCK_DOMAIN the deployment environment
 # names, so the default above is only the fallback used when the file does not set it.
 DEFAULT_LOCK_HOST = PUBLIC_HOSTS["lock"]
+# The quest vhost comes from DQ_DOMAIN when the deployment environment names one, so a host
+# serving a different name gates on that name instead of the compiled production default.
+DEFAULT_QUEST_HOST = PUBLIC_HOSTS["quest"]
 HOSTNAME_RE = re.compile(r"^(?=.{1,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$")
 IPV4_RE = re.compile(r"^\d{1,3}(?:\.\d{1,3}){3}$")
 # An AAAA answer is an answer even when it is not a plain address - an IPv4-mapped
@@ -985,6 +988,13 @@ def env_value(key):
     return None
 
 
+def quest_host():
+    """The quest vhost's configured name, validated, with the compiled default as the floor."""
+    candidate = (env_value("DQ_DOMAIN") or DEFAULT_QUEST_HOST).strip().lower()
+    if not HOSTNAME_RE.match(candidate):
+        die(7, "DQ_DOMAIN is not a hostname", value=candidate[:120])
+    return candidate
+
 def lock_host():
     """The lock vhost's configured name, validated, with the compiled default as the floor.
 
@@ -1009,7 +1019,7 @@ def public_surface(sha):
     Only hosts this VM answers are listed. The lock hostname is a Cloudflare Workers
     custom domain, so the public-health workflow probes it instead of this gate.
     """
-    hosts = {"quest": PUBLIC_HOSTS["quest"]}
+    hosts = {"quest": quest_host()}
     paths = PUBLIC_PATHS
     if not sha:
         return hosts, paths

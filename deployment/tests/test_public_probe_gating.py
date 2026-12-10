@@ -137,7 +137,8 @@ def test_a_tree_without_the_lock_surface_never_reads_the_lock_name(monkeypatch):
     surface = module["public_surface"]
     monkeypatch.setitem(surface.__globals__, "trusted_git", lambda args, timeout=180: (0, "", ""))
     monkeypatch.setitem(surface.__globals__, "env_value",
-                        lambda name: pytest.fail("read the lock domain with no lock surface"))
+                        lambda name: None if name == "DQ_DOMAIN"
+                        else pytest.fail("read the lock domain with no lock surface"))
 
     hosts, paths = surface("a" * 40)
 
