@@ -67,7 +67,12 @@ class ArcadeRecordedTest {
                 // A successful refresh (bootstrap) clears the saved state and re-opens the spin.
                 arcade.server.enqueue(MockResponse().setBody(BOOTSTRAP_AFTER_SYNC))
                 arcade.vm.refresh()
-                awaitVm("the refresh lands") { !arcade.vm.working }
+                awaitVm("the refresh lands") {
+                    !arcade.vm.working &&
+                        arcade.vm.state
+                            .optJSONObject("player")
+                            ?.optInt("arcadeCoins") == 20
+                }
                 assertTrue("the saved notice must clear on a successful refresh", arcade.vm.error.isEmpty())
                 assertTrue("the spin must re-open once the server snapshot is in", retryGate(arcade.vm))
                 arcade.take("/api/bootstrap")
@@ -105,7 +110,12 @@ class ArcadeRecordedTest {
 
                 arcade.server.enqueue(MockResponse().setBody(BOOTSTRAP_AFTER_SYNC))
                 arcade.vm.refresh()
-                awaitVm("the refresh lands") { !arcade.vm.working }
+                awaitVm("the refresh lands") {
+                    !arcade.vm.working &&
+                        arcade.vm.state
+                            .optJSONObject("player")
+                            ?.optInt("arcadeCoins") == 20
+                }
                 assertTrue(arcade.vm.error.isEmpty())
                 assertTrue(retryGate(arcade.vm))
                 arcade.take("/api/bootstrap")
@@ -139,7 +149,12 @@ class ArcadeRecordedTest {
 
                 arcade.server.enqueue(MockResponse().setBody(BOOTSTRAP_AFTER_SYNC))
                 arcade.vm.refresh()
-                awaitVm("the refresh lands") { !arcade.vm.working }
+                awaitVm("the refresh lands") {
+                    !arcade.vm.working &&
+                        arcade.vm.state
+                            .optJSONObject("player")
+                            ?.optInt("arcadeCoins") == 20
+                }
                 assertTrue(arcade.vm.error.isEmpty())
                 assertTrue(retryGate(arcade.vm))
                 arcade.take("/api/bootstrap")
