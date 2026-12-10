@@ -14,7 +14,10 @@ concurrency:
 jobs:
   verify:
     if: github.ref == 'refs/heads/master'
-    runs-on: [self-hosted, linux, x64, diploma-quest-deploy]
+    # The gate only polls the Actions API for the exact-commit emulator run, so it
+    # needs no production host access; a hosted runner keeps it working when the
+    # deploy runner is down and never reads a secret beyond the job token.
+    runs-on: ubuntu-latest
     timeout-minutes: 65
     steps:
       - name: Require exact-commit dedicated emulator verification
