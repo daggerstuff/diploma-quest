@@ -133,6 +133,17 @@ sudo bash deployment/gcp/register-runner.sh "$REGISTRATION_TOKEN" deploy
 sudo bash deployment/gcp/register-runner.sh "$REGISTRATION_TOKEN" android
 ```
 
+## Another host
+
+The runner roles are host-independent: the layout under `/opt/dq` is the contract, and the
+registration name is not. `register-runner.sh` defaults to `dq-<role>-gcp` for the original
+VM; on any other host pass `RUNNER_NAME=dq-deploy-<host>` (and `DQ_RUNNER_HOME` if the
+runner should live elsewhere). `dq-ops.py` reads `DQ_DOMAIN` from the deployment env file,
+so a host serving a different name gates on that name; without a GCP metadata server it
+skips the address comparison and proves the edge path from Cloudflare's `cf-ray` header.
+Install the same layout first (`provision-host.sh`, `install-ops.sh`, the deployment env
+file, the deploy key), then register the role.
+
 Two off-box targets are configured outside the installer. rclone must be 1.62 or
 newer: Ubuntu's 1.60 build returns `501 NotImplemented` on every R2 upload and
 only succeeds on rclone's retry. 1.76.0 is installed from the checksum-verified

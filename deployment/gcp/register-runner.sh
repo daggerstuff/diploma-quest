@@ -45,7 +45,9 @@ case "$ROLE" in
     ;;
 esac
 
-EXPECTED_NAME="dq-$ROLE-gcp"
+RUNNER_NAME=${RUNNER_NAME:-dq-$ROLE-gcp}
+RUNNER_HOME=${DQ_RUNNER_HOME:-$RUNNER_HOME}
+EXPECTED_NAME="$RUNNER_NAME"
 REGISTRATION=""
 # A copied host can carry both files, and the listener prefers .runner_migrated
 # over .runner, so every registration present has to name this host.
