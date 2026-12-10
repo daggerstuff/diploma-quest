@@ -82,7 +82,7 @@ class ArcadeRecordedTest {
             }
         }
 
-    @Test fun recordedRaidGambleWithFailedBootstrapShowsSavedAndBlocksRetryUntilRefresh() =
+    @Test fun recordedRaidGambleWithFailedBootstrapShowsSavedAndBlocksRetryUntilRefresh(): Unit =
         runBlocking {
             val arcade = ArcadeServer()
             try {
