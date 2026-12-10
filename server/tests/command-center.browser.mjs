@@ -27,6 +27,8 @@ try{
   const invite=(await request('POST','invite',{},admin.cookie)).json.invite;
   const player=await request('POST','register',{acceptPolicy:true,invite,name:'Tailer',username:'tailer',password:'player-strong-password'});
   await request('POST','onboarding/complete',{},player.cookie);
+  // One real activity row so Recent Progress has something to humanize.
+  await request('POST','focus',{preset:'classic'},player.cookie);
   const birthday=(await request('GET','birthday',undefined,player.cookie)).json;
   if(birthday.eligible)await request('POST','birthday/dismiss',{eventId:birthday.eventId},player.cookie);
 
@@ -83,13 +85,30 @@ try{
     }));
     assert.ok(sizes.document<=sizes.viewport+2,`Horizontal overflow at ${viewport.width}: ${JSON.stringify(sizes)}`);
     if(viewport.width<700){
-      const visibleTabs=await page.locator('.dq-adventure .nav').evaluateAll(items=>items.filter(el=>{
+      // The bar keeps four primary destinations plus a More sheet: every destination is
+      // reachable without scrolling the bar sideways, and each control keeps a thumb target.
+      const bar=await page.locator('.dq-adventure .nav:not(.nav-more-toggle)').evaluateAll(items=>items.filter(el=>getComputedStyle(el).display!=='none').map(el=>{
         const rect=el.getBoundingClientRect(),parent=el.parentElement.getBoundingClientRect();
-        return rect.left>=parent.left-2&&rect.right<=parent.right+2;
-      }).length);
-      const minimumTabs=viewport.width<360?1:2;
-      assert.ok(visibleTabs>=minimumTabs,`Mobile navigation must expose ${minimumTabs} complete destinations before scrolling; only ${visibleTabs} visible`);
+        return {id:el.dataset.nav,inside:rect.left>=parent.left-2&&rect.right<=parent.right+2,width:Math.round(rect.width)};
+      }));
+      assert.ok(bar.length>=4,`The phone bar keeps four primary destinations (${bar.length})`);
+      for(const tab of bar)assert.ok(tab.inside&&tab.width>=44,`${tab.id} stays whole and tappable (${JSON.stringify(tab)})`);
+      const more=page.getByRole('button',{name:'More',exact:true});
+      assert.ok(await more.isVisible(),'The phone bar exposes the More sheet');
+      await more.click();
+      assert.equal(await more.getAttribute('aria-expanded'),'true','More reports its open state');
+      const overflow=await page.locator('.nav-more .nav-more-item').evaluateAll(items=>items.filter(el=>el.offsetParent!==null).map(el=>el.dataset.nav));
+      assert.deepEqual(overflow.sort(),['import','shop'],`The More sheet carries the remaining destinations (${overflow.join(',')})`);
+      const reached=[...new Set([...bar.map(t=>t.id),...overflow,'profile'])].sort();
+      assert.deepEqual(reached,['arcade','dashboard','import','map','profile','quests','shop'],'Every player destination is reachable without horizontal scrolling');
+      await page.keyboard.press('Escape');
+      assert.equal(await more.getAttribute('aria-expanded'),'false','Escape closes the More sheet');
     }
+    const clipped=await page.evaluate(()=>['.dq-progress-measure','.dq-progress-measure small','.dq-progress-identity p'].map(sel=>{const el=document.querySelector(sel);return el?{sel,scroll:el.scrollWidth,client:el.clientWidth}:null}).filter(Boolean));
+    for(const el of clipped)assert.ok(el.scroll<=el.client+1,`${el.sel} is not clipped at ${viewport.width} (${JSON.stringify(el)})`);
+    const recent=await page.locator('.dq-activity-entry > div:nth-child(2) > span').allInnerTexts();
+    assert.ok(recent.length>=1,'the seeded focus session appears in Recent Progress');
+    for(const text of recent)assert.doesNotMatch(text,/[#]|::/,`Recent Progress shows a human label, not a raw ref (${text})`);
     assert.ok(sizes.art.includes('ellie-welcome.webp'),'Ellie uses canonical master artwork');
     assert.match(sizes.frame,/rpg-frame\.svg/,'Themed nine-slice frame should render');
     assert.equal(await page.locator('.dq-depth-far').count(),1,'Far room art layer is present');
@@ -164,6 +183,11 @@ try{
     assert.equal(plain.icons,0,'an unread manifest must not claim up-to-date with a check icon');
     assert.equal(plain.link,false,'no download link without a published release');
     assert.ok(plain.label.includes('release info unavailable'),'the chip claims nothing it has not verified');
+    await page.locator('.dq-version-chip').scrollIntoViewIfNeeded();
+    const chipBox=await page.locator('.dq-version-chip').evaluate(el=>{const r=el.getBoundingClientRect();const overlaps=[...document.querySelectorAll('.dq-rpg-panel,.dq-scene,.dq-topbar')].some(p=>{const q=p.getBoundingClientRect();return r.left<q.right&&r.right>q.left&&r.top<q.bottom&&r.bottom>q.top});return {left:r.left,right:r.right,footer:!!el.closest('.footer'),overlaps}});
+    assert.ok(chipBox.footer,'the version chip sits in the page footer, not over the content');
+    assert.ok(chipBox.left>=0&&chipBox.right<=viewport.width+1,`the version chip stays inside the page at ${viewport.width}`);
+    assert.equal(chipBox.overlaps,false,`the version chip never covers content at ${viewport.width}`);
     assert.deepEqual(errors,[],`Runtime errors at ${viewport.width}`);
     await page.close();
   }

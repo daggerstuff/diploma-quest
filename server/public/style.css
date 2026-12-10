@@ -50,6 +50,8 @@ a{color:var(--sky)}
 .brand-name b{color:var(--gold);font-weight:400}
 .subtitle{font-family:var(--font-pixel);font-size:7px;color:var(--slate);letter-spacing:1px;margin:8px 0 22px;padding-left:4px}
 .navs{display:flex;flex-direction:column;gap:4px}
+/* The rail shows every destination; the phone bar uses the More sheet instead. */
+.nav-more-toggle,.nav-more{display:none}
 .nav{
   display:flex;gap:10px;align-items:center;width:100%;text-align:left;
   font-family:var(--font-pixel);font-size:8px;letter-spacing:.5px;
@@ -928,7 +930,7 @@ body{background:#131127;image-rendering:auto}
 .dq-progress-identity{display:flex;align-items:center;gap:12px}
 .dq-progress-identity>div{min-width:0}
 .dq-progress-identity>div>strong{display:block;font:800 20px Georgia,serif}
-.dq-progress-identity p{color:#725775;font-size:13px;line-height:1.3;margin-top:6px}
+.dq-progress-identity p{color:#725775;font-size:13px;line-height:1.3;margin-top:6px;overflow-wrap:break-word}
 .dq-rank-medallion{
   width:72px;height:78px;flex:none;display:flex;align-items:center;justify-content:center;
   flex-direction:column;background:linear-gradient(#6a367a,#482163);
@@ -938,8 +940,8 @@ body{background:#131127;image-rendering:auto}
 .dq-rank-medallion strong{font-size:33px;line-height:1}
 .dq-progress-meter{height:18px;border:3px solid #6c5370;background:#172340;box-shadow:inset 1px 2px 0 #090d22;border-radius:2px;overflow:hidden}
 .dq-progress-meter>span{display:block;height:100%;background:var(--dq-teal);box-shadow:inset 2px 2px 0 #ffffff40,inset -2px -2px 0 #00000059}
-.dq-progress-measure{display:flex;align-items:center;justify-content:space-between;gap:5px;font:800 16px Georgia,serif}
-.dq-progress-measure small{font:600 12px var(--font-body);color:#86667e}
+.dq-progress-measure{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:2px 5px;font:800 16px Georgia,serif}
+.dq-progress-measure small{font:600 12px var(--font-body);color:#86667e;white-space:nowrap}
 .dq-progress-total{margin-top:auto;font:650 17px var(--font-body);display:flex;gap:8px;align-items:center}
 .dq-progress-total svg{height:27px;width:27px}
 .dq-progress-total strong{font:800 25px Georgia,serif;color:#552969}
@@ -1677,8 +1679,15 @@ img.guide-elephant{width:84px;height:100px}
   }
   .dq-adventure .nav svg{width:21px;height:21px;opacity:.9}
   /* Profile is the HUD gear on phones, exactly like the Android client, so the bar
-     keeps six destinations (eight for the Game Master) instead of nine. */
+     keeps four primary destinations plus a More sheet instead of nine. */
   .dq-adventure .nav[data-nav="profile"]{display:none}
+  .dq-adventure .nav-overflow{display:none}
+  .dq-adventure .nav-more-toggle{display:flex}
+  .dq-adventure .nav-more{display:flex;position:absolute;right:8px;bottom:calc(100% + 8px);z-index:41;flex-direction:column;min-width:190px;padding:6px;background:#241a3e;border:3px solid #c18a50;box-shadow:0 10px 26px #000b}
+  .dq-adventure .nav-more[hidden]{display:none}
+  .nav-more-item{display:flex;align-items:center;gap:10px;padding:11px 12px;background:transparent;border:0;color:#ffe9b3;font:700 15px var(--font-body);text-align:left;cursor:pointer}
+  .nav-more-item svg{width:22px;height:22px;flex:none}
+  .nav-more-item[aria-current="page"]{background:#3a2356}
   .dq-adventure .nav.active{background:#3a2356;color:#ffe9b3;border-top-color:#f8bf5c}
   .dq-adventure .nav.active::before{display:none}
   .nav-label .nav-wide{display:none}
@@ -1750,10 +1759,10 @@ img.guide-elephant{width:84px;height:100px}
 /* ══ Version chip ════════════════════════════════════════════════════════════
    Tiny corner marker: the shipped web version, with a green up-arrow when a
    newer release is published (the chip then links to its APK). */
-.dq-version-chip{position:fixed;right:8px;bottom:8px;z-index:20;display:inline-flex;align-items:center;gap:4px;padding:4px 8px;font:700 9px var(--font-pixel);letter-spacing:.4px;color:var(--cream-dim);background:#241a3ecc;border:2px solid #64547a;text-decoration:none;line-height:1}
+.dq-version-chip{display:inline-flex;align-items:center;gap:4px;padding:4px 8px;font:700 9px var(--font-pixel);letter-spacing:.4px;color:var(--cream-dim);background:#241a3ecc;border:2px solid #64547a;text-decoration:none;line-height:1}
 .dq-version-chip svg{width:11px;height:11px}
 .dq-version-chip.is-new{color:#ffe9b3;border-color:var(--gold)}
-@media(max-width:700px),(max-height:520px) and (max-width:1024px){.dq-version-chip{right:6px;bottom:calc(84px + env(safe-area-inset-bottom,0px))}}
+.footer .dq-version-chip,.auth .dq-version-chip{margin-top:12px}
 
 /* ══ USCI coursework workspace (DIP-52) and handoff (DIP-56) ═══════════════
    A school record is a pasted copy, never a live read; the "Opens USCI" pill
@@ -1917,6 +1926,16 @@ body::after{
 .toast{border-width:2px;border-radius:12px;outline:0;box-shadow:var(--lift)}
 .dq-note,.dq-note-panel{border-radius:12px}
 .dq-version-chip{border-radius:var(--radius-pill)}
+
+/* Profile sections fold by default: identity and character settings stay visible, and the
+   long privacy, notes and session panels open on demand instead of a 4,700px scroll. */
+.dq-fold{margin:8px;background:var(--dq-parchment);border:4px solid #c18a50;outline:2px solid #341b4b;outline-offset:2px;color:var(--dq-ink);box-shadow:inset 0 0 0 2px #fff9e2,var(--panel-rim),5px 6px 0 #0f0b24}
+.dq-fold>summary{cursor:pointer;padding:16px 20px;font-family:Georgia,'Times New Roman',serif;font-size:clamp(18px,2vw,27px);font-weight:800;color:#45215d;display:flex;align-items:center;justify-content:space-between;gap:12px;list-style:none}
+.dq-fold>summary::-webkit-details-marker{display:none}
+.dq-fold>summary::after{content:'+';font:800 26px/1 Georgia,serif;color:#8a5a2b}
+.dq-fold[open]>summary::after{content:'–'}
+.dq-fold[open]>summary{border-bottom:2px solid #c18a50}
+.dq-fold .panel{margin:0;border:0;outline:0;box-shadow:none;background:transparent;padding:16px 20px}
 
 /* The entry page's frame gets the same treatment. */
 .landing-card{border-width:2px;border-radius:14px;box-shadow:var(--lift);background-image:linear-gradient(180deg,#ffffff0c 0%,transparent 30%)}

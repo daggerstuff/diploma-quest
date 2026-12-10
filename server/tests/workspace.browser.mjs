@@ -145,6 +145,8 @@ try{
 
   // Same tab, player -> master: cached drafts and the player-only entry must not follow.
   await page.locator('[data-nav="profile"]:visible').first().click();
+  // Session folds by default; open it before signing out.
+  await page.locator('.dq-fold > summary').filter({hasText:'Session'}).click();
   await page.locator('[data-action="logout"]:visible').waitFor();
   await page.locator('[data-action="logout"]:visible').click();
   await page.locator('input[name="username"]').waitFor();

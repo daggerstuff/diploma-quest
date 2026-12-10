@@ -54,8 +54,8 @@ try {
     await page.locator('[data-arcade]').waitFor();
     assert.equal(await page.locator('[data-arcade] .dq-firefly').first().evaluate(el=>getComputedStyle(el).animationName),'none','reduced motion stops ambient travel');
     assert.match(await page.locator('.dq-arcade-stat').first().textContent(),/spins/);
-    assert.match(await page.locator('.dq-arcade-stat').nth(2).textContent(),/weekly room/);
-    assert.equal(await page.locator('.nav').count(),7,'the player sees the dedicated Arcade destination');
+    assert.match(await page.locator('.dq-arcade-stat').nth(2).textContent(),/weekly allowance/);
+    assert.equal(await page.locator('.nav:not(.nav-more-toggle)').count(),7,'the player sees the dedicated Arcade destination');
     await page.locator('[data-spin]').click();
     await page.locator('[data-arcade-result]').filter({hasNotText:'Pull the lever when you are ready.'}).waitFor();
     const reels=await page.locator('[data-reel]').evaluateAll(nodes=>nodes.map(n=>n.querySelector('[data-symbol]')?.getAttribute('data-symbol')));

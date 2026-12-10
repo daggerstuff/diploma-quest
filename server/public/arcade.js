@@ -172,7 +172,7 @@ function arcade(){
     <div class="dq-arcade-hud" role="group" aria-label="Arcade status">
       <div class="dq-arcade-stat">${icon('quests')}<strong>${c.spins}</strong><span>spins${c.nextSpinInSec?` · next in ${Math.floor(c.nextSpinInSec/60)}:${String(c.nextSpinInSec%60).padStart(2,'0')}`:''}</span></div>
       <div class="dq-arcade-stat">${icon('shield')}<strong>${c.shields}</strong><span>shields</span></div>
-      <div class="dq-arcade-stat">${icon('coin')}<strong>${c.room}</strong><span>weekly room of ${c.roomCap}</span></div>
+      <div class="dq-arcade-stat">${icon('coin')}<strong>${c.room}</strong><span title="Resets Monday at midnight New York time">of ${c.roomCap} weekly allowance</span></div>
       <div class="dq-arcade-stat dq-arcade-rival">${icon('hammer')}<strong>${esc(c.rivalName)}</strong><span>${c.rivalHp}/${c.rivalMaxHp} HP · tier ${c.rivalTier+1} · vault ${c.rivalVault}</span></div>
       <div class="dq-arcade-tools"><button class="btn small" data-buy="spins" ${p.arcadeCoins<20?'disabled':''}>+5 spins · 20 arcade</button><button class="btn small" data-buy="shield" ${p.arcadeCoins<30?'disabled':''}>+1 shield · 30 arcade</button><button class="btn small" data-arcade-sound aria-pressed="${arcadeSound}">${arcadeSound?'Sound on':'Sound off'}</button></div>
     </div>
