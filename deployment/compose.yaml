@@ -25,6 +25,9 @@ services:
       # X-Forwarded-For (set from the observed connection, not the client) is
       # the only way to rate limit per real client.
       DQ_TRUST_PROXY: "1"
+      # First-run setup token. When set, POST /api/setup requires it from anywhere; when
+      # empty, only a loopback request (never one through Caddy) may initialize the master.
+      DQ_SETUP_TOKEN: ${DQ_SETUP_TOKEN:-}
       # The lock wallpaper link host advertised on /api/bootstrap; must match the host
       # Caddy serves the lock vhost on, so a renamed deployment does not strand the link.
       DQ_LOCK_DOMAIN: ${DQ_LOCK_DOMAIN:-lock.pixelthis.app}
