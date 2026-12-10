@@ -18,6 +18,9 @@ jobs:
     if: (github.event_name == 'push') || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master') || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'master' && (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch'))
     runs-on: [self-hosted, linux, x64, diploma-quest-deploy]
     timeout-minutes: 10
+    env:
+      DQ_APP_DIR: ${{ vars.DQ_APP_DIR }}
+      DQ_CANDIDATE_ROOT: ${{ vars.DQ_CANDIDATE_ROOT }}
     steps:
       - uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
         if: github.event_name != 'push'
@@ -82,7 +85,7 @@ jobs:
           # reports through $GITHUB_OUTPUT is re-checked by the publish step before its first
           # write, so a byte swap between the two steps fails the job. The publish step
           # re-validates provenance and signature independently.
-          staged_dir='/var/lib/diploma-quest/release-candidates/'+sha+'/'+str(run_id)
+          staged_dir=(os.environ.get('DQ_CANDIDATE_ROOT') or '/var/lib/diploma-quest/release-candidates')+'/'+sha+'/'+str(run_id)
           api='https://api.github.com/repos/daggerstuff/diploma-quest'
           headers={'Authorization':'Bearer '+os.environ['GH_TOKEN'],'Accept':'application/vnd.github+json','User-Agent':'DiplomaQuestSignedPublisher'}
           fd,apk_path=tempfile.mkstemp(prefix='dq-contract-apk-',suffix='.apk')
@@ -177,7 +180,7 @@ jobs:
           # The signed release stages its candidate on this host, so publication does not
           # depend on artifact storage being available. The staged copy is validated by every
           # check below exactly as an uploaded artifact is; the artifact is only a fallback.
-          candidate=pathlib.Path('/var/lib/diploma-quest/release-candidates')/sha/str(run_id)
+          candidate=pathlib.Path(os.environ.get('DQ_CANDIDATE_ROOT') or '/var/lib/diploma-quest/release-candidates')/sha/str(run_id)
           if candidate.is_dir():
               apk_file=candidate/'diploma-quest-release.apk'
               manifest_file=candidate/'release-manifest.json'
@@ -262,10 +265,10 @@ jobs:
           except verifier.Bad as failure:
               raise SystemExit('Signed APK does not prove the pinned production signer: '+str(failure))
           print('Accepted APK signed by '+signer)
-          target_server=pathlib.Path('/opt/dq/app/repo/server/public/apk')
-          target_legacy=pathlib.Path('/opt/dq/app/repo/diploma-quest-v3/public/apk')
-          flat=pathlib.Path('/opt/dq/app/repo/server/server.mjs')
-          legacy=pathlib.Path('/opt/dq/app/repo/diploma-quest-v3/server.mjs')
+          target_server=pathlib.Path((os.environ.get('DQ_APP_DIR') or '/opt/dq/app/repo')+'/server/public/apk')
+          target_legacy=pathlib.Path((os.environ.get('DQ_APP_DIR') or '/opt/dq/app/repo')+'/diploma-quest-v3/public/apk')
+          flat=pathlib.Path((os.environ.get('DQ_APP_DIR') or '/opt/dq/app/repo')+'/server/server.mjs')
+          legacy=pathlib.Path((os.environ.get('DQ_APP_DIR') or '/opt/dq/app/repo')+'/diploma-quest-v3/server.mjs')
           # Publish to the layout the checked-out server serves, not whichever
           # directory happens to exist from an earlier layout.
           if flat.is_file():
