@@ -1,7 +1,7 @@
 # server
 
 ## OVERVIEW
-Node 24 server + SQLite ledger + dependency-free vanilla-JS/CSS web client; the single source of truth for both native clients. Earned a file: 24 server modules plus a 45-file public/ client, 49 test suites plus 8 browser scripts, high symbol density, and the API contract every other subproject consumes.
+Node 24 server + SQLite ledger + dependency-free vanilla-JS/CSS web client; the single source of truth for both native clients. Earned a file: 24 server modules plus a 45-file public/ client, 51 test suites plus 8 browser scripts, high symbol density, and the API contract every other subproject consumes.
 
 ## WHERE TO LOOK
 | Task | Location | Notes |
@@ -19,7 +19,7 @@ Node 24 server + SQLite ledger + dependency-free vanilla-JS/CSS web client; the 
 | Intro walkthrough | `public/intro.js` | slides + `renderIntro` |
 | Styles | `public/style.css` | hand-rolled, ~1956 lines, several layered skins; see `public/AGENTS.md` |
 | Quest Notes (DQ-1..DQ-10) | `notifications.mjs` + `notifications-service.mjs` + `public/notifications.js` + `/api/notifications*` | server-owned copy, clear watermark, quiet hours (`deliver_after`), one note per kind per hour with an `event_count`, per-kind opt-out in `notification_prefs`; counters-only log lines `quest_note_produced`/`_coalesced`/`quest_notes_read`/`_cleared` |
-| Tests | `tests/*.test.mjs` (49 suites) | spawn a real server on a free port; see `tests/AGENTS.md` |
+| Tests | `tests/*.test.mjs` (51 suites) | spawn a real server on a free port; see `tests/AGENTS.md` |
 | USCI bridge (DIP-50) | `usci-bridge.mjs` + `/api/bridge*` | normalized ext records, deterministic curriculum matching, master-only sync |
 | USCI read-only source layer (DIP-51) | `usci-source.mjs` + `POST/GET /api/bridge/sync` | replaceable export adapter (`SYNC_SOURCES`, no endpoint declared), classification (ok/edited/partial/empty/stale/unauthorized/expired/rate_limited), one audit row per attempt in `usci_syncs`; an older `sourceTime`, or an empty/shrunken batch, is refused unless `acceptEmpty`/`acceptPartial`; the status rides `/api/workspace` as `sync` and the workspace says unknown/stale/refused rather than implying a connection |
 | Coursework drafts (DIP-53) | `coursework.mjs` + `/api/drafts*`, `/api/checkpoints` | revision-checked autosave (DELETE requires `?revision=`), player-only, discard tombstones (content purged, lineage kept); byte budgets on all writes; `POST /api/drafts` requires `coursework` consent |

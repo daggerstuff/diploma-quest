@@ -20,6 +20,13 @@ async function request(path,who,payload) {
 }
 async function authenticate(page,who){const [name,value]=cookies[who].split('=');await page.context().addCookies([{name,value,url:base}]);}
 async function resync(page){await Promise.all([page.waitForResponse(r=>r.url().endsWith('/api/birthday')),page.evaluate(()=>window.dispatchEvent(new Event('focus')))]);}
+// Phones keep four primary destinations in the bar and the rest in the More sheet.
+async function goTo(page,id){
+  const rail=page.locator(`.dq-adventure .nav[data-nav="${id}"]`);
+  if(await rail.isVisible())return rail.click();
+  await page.getByRole('button',{name:'More',exact:true}).click();
+  return page.locator(`#nav-more [data-nav="${id}"]`).click();
+}
 try {
   mock.timers.enable({apis:['Date'],now:new Date('2026-11-15T17:00:00Z')});
   await request('setup','master',{username:'master',password:'test-password-1234'});
@@ -76,13 +83,13 @@ try {
     }
     assert.equal((await request('bootstrap','player')).claims.filter(c=>c.reward_id==='birthday-wish-2026').length,1);
     await page.getByRole('button',{name:'Continue adventure',exact:true}).click();
-    await page.locator('[data-nav=shop]').first().click();
+    await goTo(page,'shop');
     const chosenWish='A birthday trip <just for me>';
     await page.getByRole('textbox',{name:'What is your birthday wish?'}).fill(chosenWish);
     await page.getByRole('button',{name:'Save my wish',exact:true}).click();
     await page.getByText('Your birthday wish is saved. Your Game Master can see your choice.').waitFor();
     await page.reload();
-    await page.locator('[data-nav=shop]').first().click();
+    await goTo(page,'shop');
     await page.getByRole('textbox',{name:'What is your birthday wish?'}).waitFor();
     assert.equal(await page.getByRole('textbox',{name:'What is your birthday wish?'}).inputValue(),chosenWish);
     await page.locator('[data-nav=quests]').first().click();
@@ -109,7 +116,7 @@ try {
   }
   mock.timers.setTime(new Date('2026-11-15T17:00:00Z').getTime());
   const page=await browser.newPage();await authenticate(page,'master');
-  await page.goto(base+'/?web=1');await page.locator('[data-nav=master]').click();
+  await page.goto(base+'/?web=1');await page.locator('[data-nav=master]:visible').click();
   const before=db.prepare('SELECT * FROM birthday_events').all();
   await page.getByRole('button',{name:'Preview birthday event'}).click();
   await page.getByRole('dialog',{name:'Happy Birthday, Tailer'}).waitFor();

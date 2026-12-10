@@ -170,6 +170,19 @@ const hash=v=>crypto.createHash('sha256').update(v).digest('hex');
 const secret=()=>crypto.randomBytes(32).toString('base64url');
 const passhash=p=>{const salt=crypto.randomBytes(16);return `${salt.toString('hex')}:${crypto.scryptSync(p,salt,64).toString('hex')}`};
 const passcheck=(p,h)=>{const [salt,stored]=h.split(':');if(!salt||!stored||stored.length!==128)return false;return crypto.timingSafeEqual(crypto.scryptSync(p,Buffer.from(salt,'hex'),64),Buffer.from(stored,'hex'))};
+// An unknown username still pays for one scrypt check, so login timing cannot enumerate accounts.
+const DUMMY_HASH=passhash(crypto.randomBytes(24).toString('hex'));
+// First-run setup: a configured token gates it from anywhere; without one, only this host may
+// initialize, so a deployment reachable through Caddy cannot be claimed by its first visitor.
+const SETUP_TOKEN=String(process.env.DQ_SETUP_TOKEN||'');
+const SETUP_TOKEN_HASH=SETUP_TOKEN?hash(SETUP_TOKEN):'';
+const LOOPBACK_ADDRESSES=new Set(['127.0.0.1','::1','::ffff:127.0.0.1']);
+function setupAllowed(req,b){
+  if(!SETUP_TOKEN)return LOOPBACK_ADDRESSES.has(req.socket.remoteAddress||'');
+  const given=typeof b.token==='string'?b.token:'';
+  if(!given)return false;
+  return crypto.timingSafeEqual(Buffer.from(hash(given),'hex'),Buffer.from(SETUP_TOKEN_HASH,'hex'));
+}
 const validPass=p=>typeof p==='string'&&p.length>=12&&Buffer.byteLength(p)<=256;
 const validUser=u=>typeof u==='string'&&/^[a-zA-Z0-9_.-]{3,30}$/.test(u);
 const localDate=(d=new Date())=>new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'}).format(d);
@@ -417,7 +430,7 @@ res.setHeader('X-DQ-Instance',INSTANCE);
 // The release metadata routes live on both sides of the /api split, so their budget is
 // applied here, before either branch, rather than in two places.
 if(req.method==='GET')throttleRelease(req,pathname);
-if(req.method==='GET'&&pathname==='/api/bootstrap'){const user=auth(req);return json(res,200,{release:{web:{versionName:WEB_VERSION_NAME,versionCode:WEB_VERSION_CODE},published:readPublishedRelease()},initialized:!!one('SELECT 1 FROM users LIMIT 1'),authenticated:!!user,lockWallpaper:lockWallpaperUrl(),...(user?summarize(user):{})})};
+if(req.method==='GET'&&pathname==='/api/bootstrap'){const user=auth(req);return json(res,200,{release:{web:{versionName:WEB_VERSION_NAME,versionCode:WEB_VERSION_CODE},published:readPublishedRelease()},initialized:!!one('SELECT 1 FROM users LIMIT 1'),setupRequiresToken:!!SETUP_TOKEN,authenticated:!!user,lockWallpaper:lockWallpaperUrl(),...(user?summarize(user):{})})};
 if(pathname.startsWith('/api/')){
 const current=auth(req);
 if(req.method!=='GET'){forbidCrossSite(req);throttleAuth(req,pathname);}
@@ -427,8 +440,8 @@ if(req.method==='GET'&&pathname==='/api/ios-release')return json(res,200,publish
 // Public on purpose: the lock surface has no account, and the countdown carries no player data.
 if(req.method==='GET'&&pathname==='/api/countdown')return json(res,200,countdownPayload());
 if(req.method==='GET'&&pathname==='/api/countdown.png')return countdownImage(req,res);
-if(req.method==='POST'&&pathname==='/api/setup'){if(one('SELECT 1 FROM users LIMIT 1'))throw err(409,'Already initialized');const b=await body(req);if(!validUser(b.username)||!validPass(b.password))throw err(400,'Username 3–30 characters, password at least 12 characters');const id=uid();return tx(()=>{if(one('SELECT 1 FROM users LIMIT 1'))throw err(409,'Already initialized');run('INSERT INTO users VALUES(?,?,?,?,?)',id,b.username,passhash(b.password),'master',now());startSession(res,{id});json(res,201,{ok:true})})}
-if(req.method==='POST'&&pathname==='/api/login'){const b=await body(req);const u=one('SELECT * FROM users WHERE username=?',String(b.username||''));if(!u||typeof b.password!=='string'||!passcheck(b.password,u.hash))throw err(401,'Invalid login');startSession(res,u);return json(res,200,{ok:true})}
+if(req.method==='POST'&&pathname==='/api/setup'){if(one('SELECT 1 FROM users LIMIT 1'))throw err(409,'Already initialized');const b=await body(req);if(!setupAllowed(req,b))throw err(403,SETUP_TOKEN?'Setup requires the operator token':'Setup is only available from this host until it is initialized');if(!validUser(b.username)||!validPass(b.password))throw err(400,'Username 3–30 characters, password at least 12 characters');const id=uid();return tx(()=>{if(one('SELECT 1 FROM users LIMIT 1'))throw err(409,'Already initialized');run('INSERT INTO users VALUES(?,?,?,?,?)',id,b.username,passhash(b.password),'master',now());startSession(res,{id});json(res,201,{ok:true})})}
+if(req.method==='POST'&&pathname==='/api/login'){const b=await body(req);const u=one('SELECT * FROM users WHERE username=?',String(b.username||''));const ok=passcheck(typeof b.password==='string'?b.password:'',u?.hash||DUMMY_HASH);if(!u||!ok)throw err(401,'Invalid login');startSession(res,u);return json(res,200,{ok:true})}
 if(req.method==='POST'&&pathname==='/api/logout'){const token=/\bdq_session=([^;]+)/.exec(req.headers.cookie||'')?.[1];if(token){const idHash=hash(token);run('DELETE FROM sessions WHERE id_hash=?',idHash);revokeNotificationStreams(idHash)}setCookie(res,'',true);return json(res,200,{ok:true})}
 if(req.method==='POST'&&pathname==='/api/register'){const b=await body(req);if(!validUser(b.username)||!validPass(b.password)||typeof b.invite!=='string')throw err(400,'Invalid registration');if(b.acceptPolicy!==true)throw err(400,'Accept the privacy notice and terms to register');return tx(()=>{const invite=one('SELECT * FROM invites WHERE hash=? AND used=0 AND expires>?',hash(b.invite),Date.now());if(!invite)throw err(403,'Invitation expired or invalid');if(one('SELECT 1 FROM players LIMIT 1'))throw err(409,'This release supports one player account');const id=uid(),playerId=uid();run('INSERT INTO users VALUES(?,?,?,?,?)',id,b.username,passhash(b.password),'player',now());run('INSERT INTO players(id,user_id,name,avatar) VALUES(?,?,?,?)',playerId,id,String(b.name||'Player One').slice(0,30),'🦊');run('UPDATE invites SET used=1 WHERE hash=?',invite.hash);recordPolicy(playerId);startSession(res,{id});json(res,201,{ok:true})})}
 const u=requireUser(req,current);if(req.method==='GET'&&pathname==='/api/state')return json(res,200,summarize(u));

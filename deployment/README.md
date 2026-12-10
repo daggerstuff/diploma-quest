@@ -28,6 +28,15 @@ quest.pixelthis.app  --A-->  35.223.196.227 (diploma-quest-vm, DNS only)
 - Production data (SQLite database plus evidence uploads) lives in the named
   Docker volume `deployment_quest-data`, never in the git checkout.
 
+## First run
+
+A fresh deployment is reachable through Caddy before it is initialized, so
+`POST /api/setup` is gated. Set `DQ_SETUP_TOKEN` in the deployment environment
+file (the same file Compose reads); the setup form then asks for it, and a
+request without it is refused with 403. Without a token the route only answers
+from loopback, so open an SSH tunnel to `127.0.0.1:3000` instead of using the
+public origin. Either way the master is created once; a second call returns 409.
+
 ## Public Android installer
 
 `https://quest.pixelthis.app/apk/diploma-quest-latest.apk` is written by

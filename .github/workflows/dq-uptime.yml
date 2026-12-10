@@ -36,6 +36,28 @@ jobs:
             [ "$code" = "200" ] || fail=1
           done
           [ "$fail" = "0" ] || { echo "::error::a public route is not answering 200 from outside"; exit 1; }
+      - name: Probe the lock host
+        run: |
+          set -euo pipefail
+          # lock.pixelthis.app is a Cloudflare Worker, not this host, so only an outside
+          # probe sees it fail. Bot Fight Mode answers a bare curl with 403; a browser
+          # user agent gets the page, and 5xx/000 is the failure the issue tracks.
+          fail=0
+          code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 --retry 2 --retry-delay 3 \
+            -A 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/131 Safari/537.36' \
+            https://lock.pixelthis.app/ || echo 000)
+          echo "lock / -> $code"
+          case "$code" in 5*|000) fail=1;; esac
+          [ "$fail" = "0" ] || { echo "::error::the lock host is not answering from outside"; exit 1; }
+      - name: Lock-host certificate has headroom
+        run: |
+          set -euo pipefail
+          end=$(echo | openssl s_client -servername lock.pixelthis.app -connect lock.pixelthis.app:443 2>/dev/null \
+            | openssl x509 -noout -enddate | cut -d= -f2)
+          [ -n "$end" ] || { echo "::error::could not read the lock host certificate"; exit 1; }
+          days=$(( ( $(date -d "$end" +%s) - $(date +%s) ) / 86400 ))
+          echo "lock certificate expires in ${days} days (${end})"
+          [ "$days" -ge 10 ] || { echo "::error::lock certificate expires in ${days} days"; exit 1; }
       - name: Certificate has headroom
         run: |
           set -euo pipefail

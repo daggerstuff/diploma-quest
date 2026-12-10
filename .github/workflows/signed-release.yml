@@ -7,9 +7,6 @@ on:
 permissions:
   contents: read
   actions: read
-  # Keyless cosign signing of the release manifest needs the OIDC token; the
-  # certificate identity binds the signature to this workflow on master.
-  id-token: write
 concurrency:
   group: signed-release-${{ github.ref }}
   cancel-in-progress: false
@@ -42,6 +39,12 @@ jobs:
   release:
     needs: verify
     if: github.ref == 'refs/heads/master'
+    permissions:
+      contents: read
+      # Keyless cosign signing of the release manifest needs the OIDC token; the
+      # certificate identity binds the signature to this workflow on master.
+      # Only this job mints one, so a compromised build step cannot.
+      id-token: write
     runs-on: [self-hosted, linux, x64, diploma-quest-android]
     timeout-minutes: 75
     steps:

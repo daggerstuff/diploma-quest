@@ -67,6 +67,8 @@ try{
   await a.page.goto(`${base}/?web=1`,{waitUntil:'networkidle'});
   await a.page.getByRole('heading',{name:'Command Center'}).waitFor();
   await a.page.locator('[data-nav="profile"]').first().click();
+  // Privacy & data folds by default so the phone profile stays short.
+  await a.page.locator('.dq-fold > summary').filter({hasText:'Privacy'}).click();
   const consentPanel=a.page.locator('.dq-consent');
   await consentPanel.waitFor();
   assert.equal(await consentPanel.locator('[data-consent]').count(),5,'every data category is offered');

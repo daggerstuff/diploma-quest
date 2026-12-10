@@ -34,7 +34,7 @@ jobs:
           # Any workflow file counts: the operations suite carries guards that read
           # the workflows themselves (for example the PR-runner guard), so a PR that
           # only edits a workflow must still run it.
-          if grep -zEq '^(server/|deployment/(tests/|signing-vm/|verify_apk_signature\.py|android-signing-identity\.json)|deployment/gcp/|scripts/tests/|ios/qa/|scripts/report_connected_failures[.]py|\.github/workflows/[^/]+\.ya?ml)' "$RUNNER_TEMP/changed-paths.bin"; then
+          if grep -zEq '^(server/|deployment/(tests/|signing-vm/|verify_apk_signature\.py|android-signing-identity\.json|compose\.yaml|Caddyfile)|deployment/gcp/|scripts/tests/|ios/qa/|scripts/report_connected_failures[.]py|scripts/check_docs_truth[.]py|docs/|AGENTS[.]md|server/AGENTS[.]md|server/tests/AGENTS[.]md|\.github/workflows/[^/]+\.ya?ml)' "$RUNNER_TEMP/changed-paths.bin"; then
             echo "run=true" >> "$GITHUB_OUTPUT"
           else
             echo "run=false" >> "$GITHUB_OUTPUT"
@@ -45,6 +45,17 @@ jobs:
       - name: Static JS checks
         if: steps.scope.outputs.run == 'true'
         run: node --check server/server.mjs && node --check server/public/app.js
+      - name: Validate compose and Caddy config
+        if: steps.scope.outputs.run == 'true'
+        env:
+          DQ_DOMAIN: ci.example.test
+        run: |
+          set -euo pipefail
+          docker compose -f deployment/compose.yaml config -q
+          docker run --rm -e DQ_DOMAIN -v "$PWD/deployment/Caddyfile:/etc/caddy/Caddyfile:ro" caddy:2@sha256:4851e54a46b206517c574821bb5cc67f170d2156041e9fbc4c9193b45e84a75b caddy validate --config /etc/caddy/Caddyfile
+      - name: Docs truth check
+        if: steps.scope.outputs.run == 'true'
+        run: python3 scripts/check_docs_truth.py
       - name: Backend authorization and rewards integration tests
         if: steps.scope.outputs.run == 'true'
         working-directory: server

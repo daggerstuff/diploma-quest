@@ -1,7 +1,7 @@
 # docs
 
 ## OVERVIEW
-31 committed evidence documents: pilot readiness and runbook, ops and signing ledgers, notification specs, and one retired HTML prototype. `README.md` is the human-facing grouped index; `AGENTS.md` is the agent route map. Earned a file: the documents are truth-checked against code and cite committed evidence only, so writing rules apply that the rest of the repo does not have.
+Committed evidence documents: pilot readiness and runbook, ops and signing ledgers, notification specs, and one retired HTML prototype. `README.md` is the human-facing grouped index; `AGENTS.md` is the agent route map. Earned a file: the documents are truth-checked against code and cite committed evidence only, so writing rules apply that the rest of the repo does not have.
 
 ## WHERE TO LOOK
 | Task | Location | Notes |

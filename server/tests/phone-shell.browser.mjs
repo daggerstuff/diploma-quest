@@ -114,14 +114,21 @@ try{
     assert.ok(bar.zIndex>=40,'Tab bar paints above page content');
     assert.equal(bar.overflowX,0,`No horizontal overflow at ${viewport.width}`);
 
-    const tabs=await visibleTabs(page);
-    assert.deepEqual(tabs.map(tab=>tab.id),phoneTabs.map(([id])=>id),`Phone tabs at ${viewport.width}`);
-    assert.deepEqual(tabs.map(tab=>tab.short),phoneTabs.map(([,short])=>short),`Short labels at ${viewport.width}`);
+    const tabs=(await visibleTabs(page)).filter(tab=>tab.id);
+    assert.deepEqual(tabs.map(tab=>tab.id),['dashboard','quests','arcade','map'],`Primary phone tabs at ${viewport.width}`);
+    assert.deepEqual(tabs.map(tab=>tab.short),['Home','Quests','Arcade','Worlds'],`Short labels at ${viewport.width}`);
     for(const tab of tabs){
       assert.equal(await page.getByRole('button',{name:tab.short,exact:true}).and(page.locator('.nav')).count(),1);
       assert.ok(tab.labelWidth<=tab.width,`Tab label "${tab.short}" is clipped at ${viewport.width} (${tab.labelWidth}>${tab.width})`);
       assert.ok(tab.width>=44,`Tab "${tab.short}" is too narrow to tap at ${viewport.width}`);
     }
+    const more=page.getByRole('button',{name:'More',exact:true});
+    assert.ok(await more.isVisible(),`The More sheet is reachable at ${viewport.width}`);
+    await more.click();
+    const extra=await page.locator('.nav-more .nav-more-item').evaluateAll(items=>items.filter(el=>el.offsetParent!==null).map(el=>({id:el.dataset.nav,text:el.innerText.trim()})));
+    assert.deepEqual(extra.map(e=>e.id),['shop','import'],`Overflow destinations at ${viewport.width}`);
+    assert.deepEqual(extra.map(e=>e.text),['Reward Vault','Records & Evidence'],`Overflow labels at ${viewport.width}`);
+    await page.keyboard.press('Escape');
 
     // The HUD collapses to a single row: hero + level on the left, counters and controls on the right.
     const hud=await page.locator('.dq-topbar').evaluate(el=>{
@@ -142,13 +149,14 @@ try{
     assert.ok(await page.locator('.dq-player-sub').evaluate(el=>el.scrollWidth<=el.clientWidth),'Rank fits the HUD');
     const wide=await page.locator('.dq-player').evaluate(player=>({overflowX:getComputedStyle(player).overflowX,hidden:player.scrollWidth>player.clientWidth,nameClipped:player.querySelector('.dq-player-name').scrollWidth>player.querySelector('.dq-player-name').clientWidth}));
     assert.ok(!wide.nameClipped,`Hero name must not be truncated at ${viewport.width}`);
-    const chip=await page.locator('.dq-version-chip').evaluate(el=>({text:el.innerText.trim(),tag:el.tagName,rect:el.getBoundingClientRect(),href:el.getAttribute('href'),new:el.classList.contains('is-new')}));
-    assert.match(chip.text,/^v\d+\.\d+\.\d+$/,'The corner version chip reads a version at '+viewport.width);
+    await page.locator('.dq-version-chip').scrollIntoViewIfNeeded();
+    const chip=await page.locator('.dq-version-chip').evaluate(el=>{const r=el.getBoundingClientRect();return {text:el.innerText.trim(),tag:el.tagName,left:r.left,right:r.right,footer:!!el.closest('.footer'),href:el.getAttribute('href'),new:el.classList.contains('is-new')}});
+    assert.match(chip.text,/^v\d+\.\d+\.\d+$/,'The footer version chip reads a version at '+viewport.width);
     assert.equal(chip.tag,'A','a newer release is published, so the chip links to its APK');
     assert.ok(chip.href.endsWith('diploma-quest-signed-aaaaaaaaaaaa.apk'),'the chip links to the published APK at '+viewport.width);
     assert.ok(chip.new,'the chip carries the update marker class');
-    assert.ok(chip.rect.right<=viewport.width&&chip.rect.bottom<=viewport.height,'The version chip stays inside the viewport at '+viewport.width);
-    assert.ok(chip.rect.bottom<=chip.rect.top+44,'The version chip stays tiny at '+viewport.width);
+    assert.ok(chip.footer,'The version chip lives in the page footer at '+viewport.width);
+    assert.ok(chip.left>=0&&chip.right<=viewport.width+1,'The version chip stays inside the page at '+viewport.width);
     assert.equal(wide.overflowX,'hidden');
     assert.ok(!wide.hidden,`Rank and name must fit the player block at ${viewport.width}`);
 
@@ -182,7 +190,12 @@ try{
     await page.evaluate(()=>window.scrollTo(0,0));
 
     for(const [id,short] of phoneTabs){
-      await page.locator(`[data-nav="${id}"]`).first().click();
+      const rail=page.locator(`.dq-adventure .nav[data-nav="${id}"]`);
+      if(await rail.isVisible())await rail.click();
+      else{
+        await page.getByRole('button',{name:'More',exact:true}).click();
+        await page.locator(`#nav-more [data-nav="${id}"]`).click();
+      }
       await page.waitForTimeout(120);
       const active=await page.locator('.dq-adventure .nav.active .nav-compact').textContent();
       assert.equal(active,short,`Tab "${short}" marks itself active`);
@@ -249,6 +262,8 @@ try{
     await gear.click();
     await page.getByRole('heading',{name:'Profile & Settings'}).waitFor();
     assert.equal(await gear.getAttribute('aria-current'),'page','The gear reflects the profile screen');
+    // Privacy, notes and session fold by default so the phone profile is not a 4,700px scroll.
+    await page.locator('.dq-fold > summary').filter({hasText:'Session'}).click();
     const panel=page.locator('.dq-session-panel');
     assert.equal(await panel.count(),1,'Profile exposes the session panel on phones');
     assert.ok((await panel.innerText()).includes('Sign out'));
@@ -265,11 +280,16 @@ try{
     await sleep(400);
     const masterBar=await visibleTabs(master);
     const where=`${viewport.width}x${viewport.height}`;
-    assert.deepEqual(masterBar.map(tab=>tab.id),masterTabs.map(([id])=>id),`Game Master tab set at ${where}`);
-    for(const tab of masterBar){
+    assert.deepEqual(masterBar.map(tab=>tab.id).filter(Boolean),['dashboard','quests','map'],`Game Master primary tab set at ${where}`);
+    for(const tab of masterBar.filter(t=>t.id)){
       assert.ok(tab.labelWidth<=tab.width,`Master tab "${tab.short}" is clipped at ${where}`);
       assert.ok(tab.width>=44,`Master tab "${tab.short}" is too narrow to tap at ${where}`);
     }
+    const more=master.getByRole('button',{name:'More',exact:true});
+    assert.ok(await more.isVisible(),`The Game Master bar keeps the More sheet at ${where}`);
+    await more.click();
+    const extra=await master.locator('.nav-more .nav-more-item').evaluateAll(items=>items.filter(el=>el.offsetParent!==null).map(el=>el.dataset.nav));
+    assert.deepEqual(extra.sort(),['import','master','shop','users'],`Every Game Master destination is in the More sheet at ${where}`);
     await master.close();
   }
 
