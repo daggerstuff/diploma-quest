@@ -85,6 +85,7 @@ class QuestViewModel(
         FocusController(
             scope = viewModelScope,
             api = api,
+            store = PrefsFocusSnapshotStore(app),
             isWorking = { working },
             setWorking = { working = it },
             onError = { error = it },
