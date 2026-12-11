@@ -16,13 +16,15 @@ import org.json.JSONObject
 internal class FocusController(
     private val scope: CoroutineScope,
     private val api: QuestApi,
+    private val store: FocusSnapshotStore,
     private val isWorking: () -> Boolean,
     private val setWorking: (Boolean) -> Unit,
     private val onError: (String) -> Unit,
     private val onToast: (String) -> Unit,
     private val onBootstrap: (JSONObject) -> Unit,
     private val playerXp: () -> Long,
-    private val onLevelUp: (Long, String, Long) -> Unit
+    private val onLevelUp: (Long, String, Long) -> Unit,
+    private val nowWall: () -> Long = System::currentTimeMillis
 ) {
     // Elapsed realtime cannot be advanced by adjusting the device wall clock.
     // This is UX-level validation only: server-side attestations will be required for anti-abuse.
@@ -32,6 +34,10 @@ internal class FocusController(
     private var sessionId: String? = null
     private var accumulatedPhaseMs = 0L
     private var activeSegmentStartMs: Long? = null
+
+    init {
+        restore()
+    }
 
     fun selectPreset(preset: FocusPreset) {
         if (isWorking() || state.phase != FocusPhase.IDLE) return
@@ -88,6 +94,7 @@ internal class FocusController(
                     elapsedStudyMs = 0L,
                     completedPomodoros = 0
                 )
+            persist()
             startTicker()
             true
         } catch (e: Exception) {
@@ -135,6 +142,7 @@ internal class FocusController(
                 remainingMs = remaining,
                 elapsedStudyMs = if (current.isFocusActive) accumulatedPhaseMs else current.elapsedStudyMs
             )
+        persist()
     }
 
     fun resume() {
@@ -142,6 +150,7 @@ internal class FocusController(
         if (!current.isPaused) return
         activeSegmentStartMs = SystemClock.elapsedRealtime()
         state = current.copy(phase = if (current.isBreakActive) FocusPhase.BREAK_RUNNING else FocusPhase.FOCUS_RUNNING)
+        persist()
         startTicker()
     }
 
@@ -159,6 +168,7 @@ internal class FocusController(
                 elapsedStudyMs = 0L,
                 completedPomodoros = 0
             )
+        persist()
         // Reset releases the server-owned timer so the next block can start immediately.
         if (session != null) {
             setWorking(true)
@@ -241,6 +251,7 @@ internal class FocusController(
                         api.action("focus", payload)
                     }
                 sessionId = null
+                persist()
                 onBootstrap(api.call("bootstrap"))
                 onToast("Focus session recorded")
                 onLevelUp(beforeXp, "focus", receipt.optInt("coins").toLong())
@@ -270,6 +281,7 @@ internal class FocusController(
         accumulatedPhaseMs = 0L
         activeSegmentStartMs = null
         state = FocusTimerState()
+        persist()
     }
 
     fun dispose() {
@@ -282,6 +294,70 @@ internal class FocusController(
         tickerJob?.cancel()
         tickerJob = null
         sessionId = null
+        persist()
         runCatching { api.action("focus/cancel", payload("sessionId" to session)) }
+    }
+
+    private fun persist() {
+        val session = sessionId
+        if (session == null) {
+            store.clear()
+            return
+        }
+        val current = state
+        store.save(
+            FocusPersistence.encode(
+                FocusSnapshot(
+                    sessionId = session,
+                    preset = current.preset,
+                    phase = current.phase,
+                    selectedCourseId = current.selectedCourseId,
+                    totalPhaseMs = current.totalPhaseMs,
+                    remainingMs = current.remainingMs,
+                    accumulatedMs = accumulatedPhaseMs,
+                    segmentStartElapsedMs = if (current.isRunning) activeSegmentStartMs else null,
+                    elapsedStudyMs = current.elapsedStudyMs,
+                    completedPomodoros = current.completedPomodoros,
+                    savedAtWallMs = nowWall()
+                )
+            )
+        )
+    }
+
+    private fun restore() {
+        val raw = store.load() ?: return
+        val snapshot = FocusPersistence.decode(raw)
+        if (snapshot == null) {
+            store.clear()
+            return
+        }
+        if (FocusPersistence.isStale(snapshot, nowWall())) {
+            store.clear()
+            scope.launch {
+                runCatching { api.action("focus/cancel", payload("sessionId" to snapshot.sessionId)) }
+            }
+            return
+        }
+        sessionId = snapshot.sessionId
+        val remaining =
+            FocusPersistence.remainingAfterRestore(snapshot, SystemClock.elapsedRealtime(), nowWall())
+        accumulatedPhaseMs = (snapshot.totalPhaseMs - remaining).coerceAtLeast(0L)
+        val phase = if (snapshot.phase == FocusPhase.SAVING) FocusPhase.FOCUS_RUNNING else snapshot.phase
+        state =
+            FocusTimerState(
+                preset = snapshot.preset,
+                phase = phase,
+                selectedCourseId = snapshot.selectedCourseId,
+                remainingMs = if (snapshot.phase == FocusPhase.SAVING) 0L else remaining,
+                totalPhaseMs = snapshot.totalPhaseMs,
+                elapsedStudyMs = snapshot.elapsedStudyMs,
+                completedPomodoros = snapshot.completedPomodoros
+            )
+        if (phase == FocusPhase.FOCUS_RUNNING || phase == FocusPhase.BREAK_RUNNING) {
+            activeSegmentStartMs = SystemClock.elapsedRealtime()
+            startTicker()
+        } else {
+            activeSegmentStartMs = null
+        }
     }
 }
