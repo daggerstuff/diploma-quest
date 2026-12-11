@@ -1,0 +1,209 @@
+package com.diplomaquest.nativeapp
+
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.diplomaquest.nativeapp.ui.theme.Header
+import com.diplomaquest.nativeapp.ui.theme.QuestCard
+import com.diplomaquest.nativeapp.ui.theme.QuestColors
+import org.json.JSONObject
+
+internal object PrivacyActions {
+    const val CONFIRM_WORD = "DELETE"
+    const val EXPORT_FILE = "diploma-quest-export.zip"
+
+    fun confirmationReady(
+        password: String,
+        typed: String
+    ): Boolean = password.isNotEmpty() && typed.trim() == CONFIRM_WORD
+
+    fun deletePayload(password: String): JSONObject = JSONObject().put("confirm", CONFIRM_WORD).put("password", password)
+}
+
+@Composable
+internal fun PrivacySettingsScreen(
+    vm: QuestViewModel,
+    onClose: () -> Unit
+) {
+    val context = LocalContext.current
+    var pendingArchive by remember { mutableStateOf<ByteArray?>(null) }
+    var confirmingDelete by remember { mutableStateOf(false) }
+    val saver =
+        rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
+            val bytes = pendingArchive
+            pendingArchive = null
+            if (uri != null && bytes != null) {
+                runCatching { context.contentResolver.openOutputStream(uri)?.use { it.write(bytes) } }
+                    .onSuccess { vm.setNotice("Saved your archive") }
+                    .onFailure { vm.setNotice("Could not save the archive: ${it.message ?: "unknown error"}") }
+            }
+        }
+    val rows =
+        vm.consent.let { array ->
+            (0 until array.length()).mapNotNull { array.optJSONObject(it) }
+        }
+    LazyColumn(
+        Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        item { Header("PROFILE & SETTINGS", "Your data, your call.") }
+        item {
+            QuestCard {
+                Text("YOUR DATA", color = QuestColors.Gold, fontWeight = FontWeight.Black)
+                Text(
+                    "Take a copy of everything this server holds for you, or remove the account for good.",
+                    color = QuestColors.Muted
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Button(
+                        enabled = !vm.privacyBusy,
+                        onClick = {
+                            vm.exportData { bytes ->
+                                pendingArchive = bytes
+                                saver.launch(PrivacyActions.EXPORT_FILE)
+                            }
+                        }
+                    ) { Text("Export my data") }
+                    OutlinedButton(enabled = !vm.privacyBusy, onClick = { confirmingDelete = true }) {
+                        Text("Delete account")
+                    }
+                }
+            }
+        }
+        item {
+            QuestCard {
+                Text("CONSENT", color = QuestColors.Gold, fontWeight = FontWeight.Black)
+                Text(
+                    "Each choice is stored on the server and applies as soon as you change it. " +
+                        "Withdrawing coursework consent never deletes drafts you already wrote.",
+                    color = QuestColors.Muted
+                )
+            }
+        }
+        items(rows.size) { index -> ConsentRow(vm, rows[index]) }
+        item { PolicyCard(vm) }
+        item {
+            TextButton(onClick = {
+                vm.execute("logout", message = "Signed out")
+                onClose()
+            }) { Text("Sign out") }
+        }
+        item { TextButton(onClick = onClose) { Text("Back to the quest") } }
+    }
+    if (confirmingDelete) {
+        DeleteAccountDialog(
+            vm = vm,
+            onDismiss = { confirmingDelete = false },
+            onDeleted = {
+                confirmingDelete = false
+                onClose()
+            }
+        )
+    }
+}
+
+@Composable
+private fun ConsentRow(
+    vm: QuestViewModel,
+    row: JSONObject
+) {
+    QuestCard {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(row.optString("label", row.optString("key")), fontWeight = FontWeight.Bold)
+                Text(row.optString("detail"), color = QuestColors.Muted, fontSize = 12.sp)
+            }
+            Switch(
+                checked = row.optBoolean("granted"),
+                enabled = !vm.consentBusy && !vm.working,
+                onCheckedChange = { vm.setConsent(row.optString("key"), it) }
+            )
+        }
+    }
+}
+
+@Composable
+private fun PolicyCard(vm: QuestViewModel) {
+    val policy = vm.policy
+    val accepted = policy?.optBoolean("accepted") == true
+    QuestCard {
+        Text("POLICY", color = QuestColors.Gold, fontWeight = FontWeight.Black)
+        Text(
+            "Privacy policy version ${policy?.optInt("version") ?: 1}. " +
+                if (accepted) "You accepted this version." else "You have not accepted this version yet.",
+            color = QuestColors.Muted
+        )
+        if (!accepted) {
+            Button(enabled = !vm.privacyBusy, onClick = { vm.acceptPolicy() }) {
+                Text("Accept the current policy")
+            }
+        }
+    }
+}
+
+@Composable
+private fun DeleteAccountDialog(
+    vm: QuestViewModel,
+    onDismiss: () -> Unit,
+    onDeleted: () -> Unit
+) {
+    var password by remember { mutableStateOf("") }
+    var typed by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Delete this account?") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    "This removes your account, your progress, your drafts and your evidence files " +
+                        "from this server. It cannot be undone."
+                )
+                OutlinedTextField(
+                    value = password,
+                    onValueChange = { password = it },
+                    label = { Text("Password") },
+                    visualTransformation = PasswordVisualTransformation(),
+                    singleLine = true
+                )
+                OutlinedTextField(
+                    value = typed,
+                    onValueChange = { typed = it },
+                    label = { Text("Type DELETE to confirm") },
+                    singleLine = true
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = PrivacyActions.confirmationReady(password, typed) && !vm.privacyBusy,
+                onClick = { vm.deleteAccount(password) { onDeleted() } }
+            ) { Text("Delete forever") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+    )
+}

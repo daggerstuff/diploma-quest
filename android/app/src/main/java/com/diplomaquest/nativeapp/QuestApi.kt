@@ -146,6 +146,42 @@ class QuestApi(
         granted: Boolean
     ): JSONObject = action("consent", JSONObject().put("category", category).put("granted", granted))
 
+    // Self-service data rights (DIP-182, DIP-238). The export route answers a zip, so it
+    // cannot go through call(), which decodes JSON; deletion carries its own confirmation
+    // and the server refuses a wrong word or password on its own.
+    suspend fun exportArchive(): ByteArray =
+        withContext(Dispatchers.IO) {
+            if (baseUrl.isEmpty()) throw IOException("Configure your HTTPS server first")
+            val connection = (URL("$baseUrl/api/export").openConnection() as HttpURLConnection)
+            try {
+                connection.connectTimeout = 15000
+                connection.readTimeout = 60000
+                connection.instanceFollowRedirects = false
+                connection.requestMethod = "GET"
+                connection.setRequestProperty("Accept", "application/zip")
+                sessions.load()?.let { connection.setRequestProperty("Cookie", it) }
+                connection.setRequestProperty("X-Diploma-Quest-Client", "android-native")
+                val status = connection.responseCode
+                if (status == 401) sessions.clear()
+                if (status !in 200..299) {
+                    val body =
+                        connection.errorStream
+                            ?.bufferedReader()
+                            ?.use { it.readText() }
+                            .orEmpty()
+                    val reason = runCatching { JSONObject(body).optString("error", "HTTP $status") }.getOrDefault("HTTP $status")
+                    throw ApiError(status, reason)
+                }
+                connection.inputStream.use { it.readBytes() }
+            } finally {
+                connection.disconnect()
+            }
+        }
+
+    suspend fun deleteAccount(password: String): JSONObject = call("account", "DELETE", PrivacyActions.deletePayload(password))
+
+    suspend fun acceptPolicy(): JSONObject = action("policy/accept")
+
     // USCI coursework workspace (DIP-52). The server joins the curriculum with the
     // pasted school schedule, lesson checkpoints and drafts; it is not a live school read.
     suspend fun workspace(): JSONObject = call("workspace")

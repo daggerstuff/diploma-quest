@@ -935,7 +935,12 @@ class QuestViewModel(
      * that failed on the gate with the text it was holding, so one tap is all the editor
      * needs. A withdrawal changes nothing the player can read or discard.
      */
-    fun setCourseworkConsent(granted: Boolean) {
+    fun setCourseworkConsent(granted: Boolean) = setConsent("coursework", granted)
+
+    fun setConsent(
+        category: String,
+        granted: Boolean
+    ) {
         if (consentBusy || working) return
         val generation = sessionGeneration
         val ticket = ++inboxTicket
@@ -943,21 +948,83 @@ class QuestViewModel(
         viewModelScope.launch {
             try {
                 runCatching {
-                    api.consent("coursework", granted)
+                    api.consent(category, granted)
                     api.call("bootstrap")
                 }.onSuccess { fresh ->
                     applyBootstrap(generation, ticket, fresh)
-                    draftConsentBlocked = false
-                    draftConsentMessage = ""
-                    // A save the gate refused retries here, in this coroutine, so its request
-                    // lands after the grant and before the list refresh - with the text the
-                    // editor is still holding.
-                    val edit = draftEdit
-                    if (granted && edit != null && edit.dirty) persistDraft(edit)
-                    loadDrafts()
-                }.onFailure { setNotice(it.message ?: "Could not update the coursework consent") }
+                    if (category == "coursework") {
+                        draftConsentBlocked = false
+                        draftConsentMessage = ""
+                        // A save the gate refused retries here, in this coroutine, so its request
+                        // lands after the grant and before the list refresh - with the text the
+                        // editor is still holding.
+                        val edit = draftEdit
+                        if (granted && edit != null && edit.dirty) persistDraft(edit)
+                        loadDrafts()
+                    }
+                }.onFailure { setNotice(it.message ?: "Could not update the consent") }
             } finally {
                 consentBusy = false
+            }
+        }
+    }
+
+    // ── privacy & data (DIP-182, DIP-238) ────────────────────────────────
+    // The server owns export, deletion, consent and the policy version; these actions only
+    // carry the player's choice, and every mutation re-reads bootstrap so one snapshot feeds
+    // every screen. Deletion leaves through invalidateSession so no player surface survives.
+    val policy get() = state.optJSONObject("policy")
+    var privacyBusy by androidx.compose.runtime.mutableStateOf(false)
+        private set
+
+    fun acceptPolicy() {
+        if (privacyBusy || working) return
+        val generation = sessionGeneration
+        val ticket = ++inboxTicket
+        privacyBusy = true
+        viewModelScope.launch {
+            try {
+                api.acceptPolicy()
+                applyBootstrap(generation, ticket, api.call("bootstrap"))
+                setNotice("Policy accepted")
+            } catch (e: Exception) {
+                setNotice(e.message ?: "Could not record the policy acceptance")
+            } finally {
+                privacyBusy = false
+            }
+        }
+    }
+
+    fun exportData(onArchive: (ByteArray) -> Unit) {
+        if (privacyBusy || working) return
+        privacyBusy = true
+        viewModelScope.launch {
+            try {
+                onArchive(api.exportArchive())
+            } catch (e: Exception) {
+                setNotice(e.message ?: "Could not export your data")
+            } finally {
+                privacyBusy = false
+            }
+        }
+    }
+
+    fun deleteAccount(
+        password: String,
+        onDeleted: () -> Unit
+    ) {
+        if (privacyBusy || working) return
+        privacyBusy = true
+        viewModelScope.launch {
+            try {
+                api.deleteAccount(password)
+                invalidateSession()
+                setNotice("Your account and its data were deleted")
+                onDeleted()
+            } catch (e: Exception) {
+                setNotice(e.message ?: "Could not delete the account")
+            } finally {
+                privacyBusy = false
             }
         }
     }
