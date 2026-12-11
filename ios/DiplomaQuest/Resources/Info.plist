@@ -7,6 +7,7 @@
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
 <key>CFBundleDisplayName</key><string>Diploma Quest</string>
+<key>CFBundleIconName</key><string>AppIcon</string>
 <key>UILaunchScreen</key><dict/>
 <key>UIUserInterfaceStyle</key><string>Dark</string>
 <key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
