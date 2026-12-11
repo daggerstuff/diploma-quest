@@ -309,12 +309,15 @@ struct DigReceipt: Codable {
 struct GambleReceipt: Codable { let risk: Bool; let won: Bool?; let bank: Int; let payout: Int; let casino: CasinoState }
 struct BuyReceipt: Codable { let item: String; let cost: Int; let casino: CasinoState }
 struct StudyReply: Codable { let answer: String; let remaining: Int }
-struct AppRelease: Codable {
+struct IOSRelease: Codable {
     let available: Bool
-    let versionCode: Int?
-    let versionName: String?
+    let version: String?
+    let build: Int?
     let sha256: String?
+    let size: Int?
     let downloadPath: String?
+    let filename: String?
+    let publishedAt: String?
 }
 struct BirthdayGift: Codable {
     struct Gift: Codable { let id: String; let reward_id: String; let coins: Int; let amount_cents: Int; let fulfilled: Int; let created: String }
