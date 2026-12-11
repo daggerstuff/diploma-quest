@@ -155,6 +155,10 @@ class MainActivity : ComponentActivity() {
         vm.closeDraft()
         courseworkOpen = false
     }
+    // Profile & Settings is the second layer over the tab shell (DIP-238): export, deletion,
+    // consent and the policy live there, and system back closes it like coursework.
+    var privacyOpen by rememberSaveable { mutableStateOf(false) }
+    BackHandler(enabled = privacyOpen) { privacyOpen = false }
     var eggOpen by remember { mutableStateOf(false) }
     var tourStep by remember { mutableIntStateOf(0) }
     var tourClosedLocally by remember { mutableStateOf(false) }
@@ -178,6 +182,9 @@ class MainActivity : ComponentActivity() {
                 }
                 if (!showServerSettings && vm.authenticated && !vm.master && event.optBoolean("eligible")) {
                     TextButton(onClick = { birthdayReentry = true }) { Text("Birthday") }
+                }
+                if (!showServerSettings && vm.authenticated) {
+                    TextButton(onClick = { privacyOpen = true }) { Text("Settings") }
                 }
                 if (vm.configured && !showServerSettings) {
                     TextButton(onClick = { showServerSettings = true }) { Text("Server") }
@@ -226,7 +233,9 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                         Box(Modifier.weight(1f)) {
-                            if (courseworkOpen) {
+                            if (privacyOpen) {
+                                PrivacySettingsScreen(vm) { privacyOpen = false }
+                            } else if (courseworkOpen) {
                                 CourseworkScreen(vm) { courseworkOpen = false }
                             } else {
                                 TabContent(tab, vm, { tab = "Arcade" }, { tab = "Quests" }, { courseworkOpen = true }) { if (!vm.master) eggOpen = true }
@@ -236,7 +245,9 @@ class MainActivity : ComponentActivity() {
                 } else {
                     Column(Modifier.fillMaxSize()) {
                         Box(Modifier.weight(1f)) {
-                            if (courseworkOpen) {
+                            if (privacyOpen) {
+                                PrivacySettingsScreen(vm) { privacyOpen = false }
+                            } else if (courseworkOpen) {
                                 CourseworkScreen(vm) { courseworkOpen = false }
                             } else {
                                 TabContent(tab, vm, { tab = "Arcade" }, { tab = "Quests" }, { courseworkOpen = true }) { if (!vm.master) eggOpen = true }

@@ -93,7 +93,9 @@ import org.json.JSONObject
                 Text("Practice in your course worlds. Academic credits require reviewed evidence from USCI.", color = QuestColors.Muted)
             }
         }
-        item { TextButton(onClick = { vm.execute("logout", message = "Signed out") }) { Text("Sign out") } }
+        item {
+            Text("Your data, consent and sign-out live in Profile & Settings.", color = QuestColors.Muted, fontSize = 12.sp)
+        }
     }
 }
 
