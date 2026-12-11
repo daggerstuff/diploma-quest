@@ -121,6 +121,11 @@ candidate version and verifies both APK certificates, the preserved application
 UID, saved synthetic server origin and launch after replacement.
 
 An actual isolated-emulator 12-to-13 upgrade passed those checks on November 18.
+An actual isolated-emulator 13-to-14 upgrade passed the same checks on December 11
+(run 48838130646): `{"baseline_version": 13, "installed_version": 14,
+"production_certificate_verified": true, "application_uid_preserved": true,
+"saved_origin_preserved": true, "launch_after_upgrade": true,
+"candidate_apk_sha256": "236d55d6de0a8e8e6bb5f296fcf20df9d9f750528b1922b5ed7db46e76def972"}`.
 Physical-device upgrade acceptance remains separate.
 
 ## APK signature verification
