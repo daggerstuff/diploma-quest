@@ -1,9 +1,10 @@
 import SwiftUI
 
 enum QuestTheme {
-    static let background = Color(red: 0.035, green: 0.047, blue: 0.105)
+    static let background = Color(red: QuestContrast.canvas.red, green: QuestContrast.canvas.green, blue: QuestContrast.canvas.blue)
     static let card = Color(red: 0.085, green: 0.105, blue: 0.185)
-    static let violet = Color(red: 0.67, green: 0.49, blue: 1)
+    static let violet = Color(red: QuestContrast.violet.red, green: QuestContrast.violet.green, blue: QuestContrast.violet.blue)
+    static let ink = Color(red: QuestContrast.ink.red, green: QuestContrast.ink.green, blue: QuestContrast.ink.blue)
     static let mint = Color(red: 0.37, green: 0.91, blue: 0.76)
     static let gold = Color(red: 1, green: 0.76, blue: 0.35)
 }
@@ -41,10 +42,9 @@ struct ActionButton: View {
         Button(action: action) {
             Label(title, systemImage: symbol)
                 .font(.subheadline.bold())
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 13)
+                .frame(maxWidth: .infinity, minHeight: QuestContrast.minimumTarget)
                 .background(disabled ? Color.gray.opacity(0.3) : QuestTheme.violet, in: RoundedRectangle(cornerRadius: 13))
-                .foregroundStyle(.white)
+                .foregroundStyle(QuestTheme.ink)
         }.disabled(disabled)
     }
 }

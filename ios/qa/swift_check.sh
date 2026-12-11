@@ -25,6 +25,7 @@ echo "syntax OK: all Swift files parse"
 # ServerOrigin's canonical key, so checking either alone would let a rename pass this gate.
 swiftc -typecheck "$root/DiplomaQuest/Models/Models.swift" \
   "$root/DiplomaQuest/Models/Countdown.swift" \
+  "$root/DiplomaQuest/Models/Accessibility.swift" \
   "$root/DiplomaQuest/Services/ServerOrigin.swift" \
   && echo "typecheck OK: model layer"
 swiftc -parse "$root/DiplomaQuestTests/CountdownPayloadTests.swift" \
