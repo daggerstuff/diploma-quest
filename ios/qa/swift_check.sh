@@ -28,6 +28,7 @@ echo "syntax OK: all Swift files parse"
 swiftc -typecheck "$root/DiplomaQuest/Models/Models.swift" \
   "$root/DiplomaQuest/Models/Countdown.swift" \
   "$root/DiplomaQuest/Models/DraftAutosave.swift" \
+  "$root/DiplomaQuest/Models/LaunchState.swift" \
   "$root/DiplomaQuest/Services/ServerOrigin.swift" \
   && echo "typecheck OK: model layer"
 swiftc -parse "$root/DiplomaQuestTests/CountdownPayloadTests.swift" \
