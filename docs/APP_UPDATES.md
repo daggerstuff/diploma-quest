@@ -24,6 +24,9 @@ not advertised. No account session or school access is needed for this check.
 
 # iOS sideload releases
 
+The iOS client checks `/api/ios-release`, compares the remote `build` to `CFBundleVersion`,
+and opens `/ios` when a newer build is published; it never offers the Android APK.
+
 There is no App Store listing. `ios/release/unsigned-ipa.sh` on a Mac, or the Codemagic
 `ios-unsigned-ipa` workflow, produces an unsigned `.ipa` plus the `release.json` that describes
 it. Copying both into the publish directory makes `/altstore.json`, `/ios` and
