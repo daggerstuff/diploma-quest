@@ -65,7 +65,9 @@ look verified. `ios-unsigned-ipa` stays manual on purpose: it publishes an archi
 
 Bump `CFBundleShortVersionString` and `CFBundleVersion` in
 `ios/DiplomaQuest/Resources/Info.plist` before a new release; markets compare versions, and a
-build number that does not move is not offered as an update.
+build number that does not move is not offered as an update. The app's own update banner reads
+`/api/ios-release` and compares `build` to `CFBundleVersion`; when the remote build is newer it
+links to `/ios`, so the prompt never offers the Android APK.
 
 ## Publish
 

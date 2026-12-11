@@ -12,41 +12,46 @@ struct RootView: View {
         api.state.authenticated == true && api.state.user?.role == "player" && api.state.onboardingComplete == false
     }
 
+    private var screen: LaunchScreen {
+        LaunchRouter.screen(
+            authenticated: api.state.authenticated,
+            phase: api.launchPhase,
+            lastAuthenticated: api.lastAuthenticated
+        )
+    }
+
     var body: some View {
         Group {
-            if api.state.authenticated == true, api.state.user != nil {
-                if needsOnboarding {
+            switch screen {
+            case .splash:
+                LaunchSplashView()
+            case .offline:
+                OfflineLaunchView(
+                    retry: { await api.refresh() },
+                    forget: { api.clearLastAuthentication() }
+                )
+            case .signedOut:
+                SignInView()
+            case .signedIn:
+                if api.state.user == nil {
+                    SignInView()
+                } else if needsOnboarding {
                     OnboardingView()
                 } else {
-                    TabView(selection: $selected) {
-                        DashboardView(selectedTab: $selected).tabItem { Label("Home", systemImage: "house.fill") }.tag(0)
-                        WorldsView().tabItem { Label("Worlds", systemImage: "map.fill") }.tag(1)
-                        QuestsView().tabItem { Label("Quests", systemImage: "bolt.fill") }.tag(2)
-                        ArcadeView().tabItem { Label("Arcade", systemImage: "sparkles") }.tag(3)
-                        RewardsView().tabItem { Label("Rewards", systemImage: "gift.fill") }.tag(4)
-                        RecordsView().tabItem { Label("Records", systemImage: "checkmark.shield.fill") }.tag(5)
-                    }
-                    .tint(QuestTheme.violet)
-                    .fullScreenCover(isPresented: $showBirthday, onDismiss: { birthdayDismissed = true }, content: { BirthdayView() })
-                    .onChange(of: api.state.birthday?.shouldShow) { _, shouldShow in
-                        if shouldShow == false { birthdayDismissed = false }
-                        if shouldShow == true && !birthdayDismissed { showBirthday = true }
-                    }
-                    .onAppear {
-                        if api.state.birthday?.shouldShow == true && !birthdayDismissed { showBirthday = true }
-                    }
+                    signedInTabs
                 }
-            } else { SignInView() }
+            }
         }
         .task { await api.refresh() }
         .onChange(of: scenePhase) { _, phase in
-            // Both on return to the foreground: the birthday sheet is a once-only claim, and the
-            // countdown drifts while a phone sits in a pocket, so the widget and the in-app numbers
-            // must not disagree after a resume.
+            // A resume refreshes the whole bootstrap (DIP-237), not only the birthday and
+            // countdown: a session revoked on another device must not leave this UI up. The
+            // birthday sheet is a once-only claim, and the countdown drifts while a phone sits
+            // in a pocket, so both are re-read in the same pass.
             if phase == .active {
                 Task {
+                    await api.refresh()
                     await api.refreshBirthday()
-                    await api.refreshCountdown()
                     await api.syncNotifications()
                 }
             }
@@ -55,12 +60,37 @@ struct RootView: View {
             Button("OK") { api.lastError = nil }
         } message: { Text(api.lastError ?? "") }
     }
+
+    private var signedInTabs: some View {
+        VStack(spacing: 0) {
+            if api.launchPhase == .failed {
+                OfflineBanner(retry: { await api.refresh() })
+            }
+            TabView(selection: $selected) {
+                DashboardView(selectedTab: $selected).tabItem { Label("Home", systemImage: "house.fill") }.tag(0)
+                WorldsView().tabItem { Label("Worlds", systemImage: "map.fill") }.tag(1)
+                QuestsView().tabItem { Label("Quests", systemImage: "bolt.fill") }.tag(2)
+                ArcadeView().tabItem { Label("Arcade", systemImage: "sparkles") }.tag(3)
+                RewardsView().tabItem { Label("Rewards", systemImage: "gift.fill") }.tag(4)
+                RecordsView().tabItem { Label("Records", systemImage: "checkmark.shield.fill") }.tag(5)
+            }
+            .tint(QuestTheme.violet)
+            .fullScreenCover(isPresented: $showBirthday, onDismiss: { birthdayDismissed = true }, content: { BirthdayView() })
+            .onChange(of: api.state.birthday?.shouldShow) { _, shouldShow in
+                if shouldShow == false { birthdayDismissed = false }
+                if shouldShow == true && !birthdayDismissed { showBirthday = true }
+            }
+            .onAppear {
+                if api.state.birthday?.shouldShow == true && !birthdayDismissed { showBirthday = true }
+            }
+        }
+    }
 }
 
 struct DashboardView: View {
     @EnvironmentObject private var api: QuestAPI
     @Binding var selectedTab: Int
-    @State private var update: AppRelease?
+    @State private var update: IOSRelease?
     @State private var updateDismissed = false
     @State private var showBirthday = false
     var body: some View {
@@ -72,15 +102,15 @@ struct DashboardView: View {
                         QuestPanel {
                             HStack {
                                 VStack(alignment: .leading, spacing: 4) {
-                                    Text("UPDATE \(update.versionName ?? "") AVAILABLE").font(.caption.bold()).foregroundStyle(QuestTheme.gold)
-                                    Text("A newer signed build is published. Install it from the browser to keep your quests in sync.").font(.footnote).foregroundStyle(.secondary)
+                                    Text("UPDATE \(update.version ?? "") AVAILABLE").font(.caption.bold()).foregroundStyle(QuestTheme.gold)
+                                    Text("A newer unsigned build is published. Open the iOS install guide to update through SideStore, AltStore or TrollStore.").font(.footnote).foregroundStyle(.secondary)
                                 }
                                 Spacer()
                                 Button("Dismiss") { updateDismissed = true }.font(.caption)
                             }
-                            if let path = update.downloadPath, let base = URL(string: api.serverURL) {
-                                Link(destination: base.appendingPathComponent(path.hasPrefix("/") ? String(path.dropFirst()) : path)) {
-                                    Label("Download update", systemImage: "arrow.down.circle.fill")
+                            if let base = URL(string: api.serverURL) {
+                                Link(destination: base.appendingPathComponent("ios")) {
+                                    Label("Open iOS install guide", systemImage: "arrow.down.circle.fill")
                                         .font(.subheadline.bold())
                                         .frame(maxWidth: .infinity)
                                         .padding(.vertical, 11)
@@ -162,8 +192,8 @@ struct DashboardView: View {
     }
 
     private func checkForUpdate() async {
-        guard let release = try? await api.appRelease(), release.available,
-              let remote = release.versionCode,
+        guard let release = try? await api.iosRelease(), release.available,
+              let remote = release.build,
               let local = Int(Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "") else { return }
         if remote > local { update = release }
     }

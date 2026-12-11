@@ -45,5 +45,5 @@ Remaining before calling this done:
 
 ### Important limitations
 
-The app is live: the signed Android release (currently 0.3.10 / code 13) is publicly installable from `https://quest.pixelthis.app`, and the server runs on GCP behind Caddy with automatic in-app update notices. Remaining caveats: physical-device installation and cross-version upgrade acceptance are still unobserved, and USCI has no confirmed supported synchronization API — all school-record verification is manual. Be careful with evidence and student data.
+The app is live: the signed Android release (currently 0.4.0 / code 14) is publicly installable from `https://quest.pixelthis.app`, the iOS client ships as an unsigned sideload build (currently 0.4.0 / build 3) from `/ios`, and the server runs on GCP behind Caddy with automatic in-app update notices. Remaining caveats: physical-device installation and cross-version upgrade acceptance are still unobserved, and USCI has no confirmed supported synchronization API — all school-record verification is manual. Be careful with evidence and student data.
 
