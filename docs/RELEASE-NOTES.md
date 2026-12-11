@@ -1,8 +1,8 @@
 # Release notes
 
-Release notes for the web/server release deployed from `master`. The Android app carries
-the same version (`0.4.0`, version code 14) through its own signed-release pipeline; the
-iOS test client keeps its own `CFBundleVersion`.
+Release notes for the 0.4.0 release deployed from `master`. The Android app carries the
+same version (`0.4.0`, version code 14) through its signed-release pipeline; the iOS client
+ships `0.4.0` (build 3) as an unsigned sideload IPA.
 
 ## 0.4.0 — Pilot hardening and learner rights
 
@@ -89,8 +89,11 @@ notifies you. The panel is not a receipt log.
   without changing the API contract.
 - **Web.** The version chip, navigation, progress and profile defects are fixed, and the
   shell's atmosphere follows the lock page while keeping the pixel base.
-- **iOS.** The Quest Notes panel (bell, unread badge, sheet, dismiss, `Clear all`,
-  tap-to-open) and the unsigned sideload surface.
+- **iOS.** `0.4.0` (build 3) ships as an unsigned sideload IPA through `/ios`,
+  `/altstore.json` and `/ipa/`. The update prompt reads `/api/ios-release`, compares its
+  `build` to `CFBundleVersion`, and opens the iOS install guide instead of the Android APK.
+  The Quest Notes panel (bell, unread badge, sheet, dismiss, `Clear all`, tap-to-open) is
+  included.
 
 ### Release integrity
 

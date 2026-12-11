@@ -274,7 +274,7 @@ final class QuestAPI: ObservableObject {
     func studyAsk(question: String, course: String, module: String, learn: String, mastery: String) async throws -> StudyReply {
         try await request("study/ask", method: "POST", payload: ["question": question, "course": course, "module": module, "learn": learn, "mastery": mastery])
     }
-    func appRelease() async throws -> AppRelease { try await request("app-release") }
+    func iosRelease() async throws -> IOSRelease { try await request("ios-release") }
     func adminStatus() async throws -> AdminStatus { try await request("admin/status") }
     func adminUsers() async throws -> AdminUsers { try await request("admin/users") }
 

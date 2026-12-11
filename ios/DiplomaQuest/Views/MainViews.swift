@@ -60,7 +60,7 @@ struct RootView: View {
 struct DashboardView: View {
     @EnvironmentObject private var api: QuestAPI
     @Binding var selectedTab: Int
-    @State private var update: AppRelease?
+    @State private var update: IOSRelease?
     @State private var updateDismissed = false
     @State private var showBirthday = false
     var body: some View {
@@ -72,15 +72,15 @@ struct DashboardView: View {
                         QuestPanel {
                             HStack {
                                 VStack(alignment: .leading, spacing: 4) {
-                                    Text("UPDATE \(update.versionName ?? "") AVAILABLE").font(.caption.bold()).foregroundStyle(QuestTheme.gold)
-                                    Text("A newer signed build is published. Install it from the browser to keep your quests in sync.").font(.footnote).foregroundStyle(.secondary)
+                                    Text("UPDATE \(update.version ?? "") AVAILABLE").font(.caption.bold()).foregroundStyle(QuestTheme.gold)
+                                    Text("A newer unsigned build is published. Open the iOS install guide to update through SideStore, AltStore or TrollStore.").font(.footnote).foregroundStyle(.secondary)
                                 }
                                 Spacer()
                                 Button("Dismiss") { updateDismissed = true }.font(.caption)
                             }
-                            if let path = update.downloadPath, let base = URL(string: api.serverURL) {
-                                Link(destination: base.appendingPathComponent(path.hasPrefix("/") ? String(path.dropFirst()) : path)) {
-                                    Label("Download update", systemImage: "arrow.down.circle.fill")
+                            if let base = URL(string: api.serverURL) {
+                                Link(destination: base.appendingPathComponent("ios")) {
+                                    Label("Open iOS install guide", systemImage: "arrow.down.circle.fill")
                                         .font(.subheadline.bold())
                                         .frame(maxWidth: .infinity)
                                         .padding(.vertical, 11)
@@ -162,8 +162,8 @@ struct DashboardView: View {
     }
 
     private func checkForUpdate() async {
-        guard let release = try? await api.appRelease(), release.available,
-              let remote = release.versionCode,
+        guard let release = try? await api.iosRelease(), release.available,
+              let remote = release.build,
               let local = Int(Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "") else { return }
         if remote > local { update = release }
     }
