@@ -9,11 +9,11 @@ import {startServer} from './testkit.mjs';
 const data=mkdtempSync(join(tmpdir(),'dq-shell-'));
 // This test drives six viewports and every destination, so it raises the per-user API
 // ceiling (throttling itself is covered by rate-limit.test.mjs).
-// A crafted release outranks the shipped web version (13), so the corner chip must
+// A crafted release outranks the shipped web version (14), so the corner chip must
 // render as an update link instead of a plain marker - independent of checkout state.
 const releaseDir=join(data,'apk');fs.mkdirSync(releaseDir,{recursive:true});
 const fakeCommit='a'.repeat(40);
-fs.writeFileSync(join(releaseDir,'release.json'),JSON.stringify({versionCode:14,versionName:'0.3.11',commit:fakeCommit,sha256:'b'.repeat(64)}));
+fs.writeFileSync(join(releaseDir,'release.json'),JSON.stringify({versionCode:15,versionName:'0.4.1',commit:fakeCommit,sha256:'b'.repeat(64)}));
 fs.writeFileSync(join(releaseDir,`diploma-quest-signed-${fakeCommit.slice(0,12)}.apk`),'apk');
 let serverErrors='';
 const srv=await startServer(null,{port:Number(process.env.DQ_BROWSER_PORT||18784),tmp:data,args:['--import','./tests/ordinary-day-clock.mjs'],env:{HOST:'127.0.0.1',DQ_APK_DIR:releaseDir,DQ_API_RATE_PER_MIN:'100000'},onOutput:(s,which)=>{if(which==='stderr')serverErrors+=s}});
@@ -208,7 +208,7 @@ try{
   // serve those exact bytes, and /api/app-release must agree with bootstrap.
   {
     const boot=(await request('GET','bootstrap',undefined,player.cookie)).json.release;
-    assert.equal(boot.published.versionCode,14,'bootstrap reads the crafted release');
+    assert.equal(boot.published.versionCode,15,'bootstrap reads the crafted release');
     const appRelease=(await request('GET','app-release',undefined,player.cookie)).json;
     assert.equal(appRelease.versionCode,boot.published.versionCode,'app-release reads the same directory as bootstrap');
     const apk=await fetch(base+boot.published.downloadPath);

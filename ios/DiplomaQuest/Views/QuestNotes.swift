@@ -163,17 +163,15 @@ struct QuestNotesSheet: View {
                 Image(systemName: "xmark")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
+                    .frame(width: QuestContrast.minimumTarget, height: QuestContrast.minimumTarget)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Dismiss \(note.title)")
         }
         .padding(.vertical, 6)
         .contentShape(Rectangle())
-        .onTapGesture {
-            if !note.read { Task { try? await api.readNotifications([note.id]) } }
-            onOpen(note.action)
-            dismiss()
-        }
+        .onTapGesture { open(note) }
         .swipeActions(edge: .trailing, allowsFullSwipe: true) {
             Button(role: .destructive) {
                 Task { try? await api.dismissNotification(note.id) }
@@ -182,8 +180,17 @@ struct QuestNotesSheet: View {
             }
         }
         .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityHint("Opens the note")
+        .accessibilityAction { open(note) }
         .accessibilityAction(named: "Dismiss") {
             Task { try? await api.dismissNotification(note.id) }
         }
+    }
+
+    private func open(_ note: QuestNote) {
+        if !note.read { Task { try? await api.readNotifications([note.id]) } }
+        onOpen(note.action)
+        dismiss()
     }
 }
