@@ -1,6 +1,6 @@
 {
-  "version_code": 12,
-  "version_name": "0.3.9",
-  "apk_sha256": "6a00562008f682fd88027d6a16419b8af436e4096c04932dbe9ca0d0e747bdc0",
-  "storage_object": "gs://diploma-quest-backups-one-moon/android-upgrade/baseline-v12.apk"
+  "version_code": 13,
+  "version_name": "0.3.10",
+  "apk_sha256": "eb5b75350eea73385aaab6b78c0fdb5c8660960b8eac2d286c43353fd74b1df2",
+  "storage_object": "r2://diploma-quest-backups/android-upgrade/baseline-v13.apk"
 }
