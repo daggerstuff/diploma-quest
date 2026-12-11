@@ -1,10 +1,52 @@
 # Release notes
 
-Draft copy for the next web/server release. The Android app carries its own version
-(`0.3.10`, version code 13) and its own signed-release pipeline; these notes describe the
-web and API release, which is deployed from `master`.
+Release notes for the 0.4.0 release deployed from `master`. The Android app carries the
+same version (`0.4.0`, version code 14) through its signed-release pipeline; the iOS client
+ships `0.4.0` (build 3) as an unsigned sideload IPA.
 
-## 0.4.0 — Quest Notes
+## 0.4.0 — Pilot hardening and learner rights
+
+**0.4.0 is the pilot-hardening release.** It closes the safety and privacy blockers that
+stood between the game and an outside learner, brings every client to the same consent and
+session behaviour, and makes a release verifiable end to end.
+
+### Privacy and learner rights
+
+- **Privacy notice, terms and consent.** `/privacy` and `/terms` are served pages at
+  version 1. Registration requires `acceptPolicy: true`, the acceptance is recorded with
+  its version in `policy_acceptance`, and bootstrap and `GET /api/policy` expose it.
+  `POST /api/policy/accept` re-records it for an existing account after a revision. The web
+  signup form, Android Join and the iOS toggle all ask before an account exists.
+- **Export and delete.** Profile & Settings has **Export my data** — one zip with
+  `export.json` (account, progress, ledger, notes, drafts, consent, evidence metadata) plus
+  the evidence bytes — and **Delete my account**, which requires the password and the typed
+  word, purges every learner row in the documented order, removes the evidence files and
+  revokes the session.
+- **Password change.** Players can change their password from Profile & Settings; the
+  current session stays and every other session is revoked. The operator keeps a documented
+  reset path in `deployment/gcp/README.md`.
+- **Coursework consent.** Drafts and the workspace are gated on the `coursework` consent on
+  web, Android and iOS; withdrawing it never traps stored work.
+
+### Safety and operations
+
+- **Evidence uploads are scanned before they are stored.** A `clamav/clamav:stable`
+  sidecar speaks clamd INSTREAM; a flagged file is refused with 422 and an unreachable
+  scanner refuses the upload with 503 rather than storing it unscanned.
+- **Alerting.** `dq-watchdog` checks the public routes, the last backup, container state and
+  disk every 15 minutes on the host; `dq-uptime` probes the origin and certificate from
+  outside every six hours. Each opens and closes one issue per area on failure and recovery.
+- **Backups fail closed and are proven.** SQLite is staged with the online backup API, the
+  copy is integrity-checked, a partial WAL checkpoint aborts, and a weekly restore drill
+  restores the newest archive and checks a row count. The off-box target moved to SFTP and a
+  second copy goes to Cloudflare R2; the two legs run independently.
+- **Edge rules.** `quest.pixelthis.app` is behind Cloudflare with TLS Full (strict), a
+  custom ruleset for scanner paths and empty User-Agents on `/api`, a per-IP rate limit and
+  Bot Fight Mode. The in-memory limiter stays as the per-account guard.
+- **First-run setup token.** Initializing a fresh deployment requires the operator setup
+  token, and the login path no longer leaks whether a username exists through timing.
+
+### Quest Notes
 
 **Quest Notes — one quiet inbox for every device.**
 
@@ -12,8 +54,6 @@ A note now exists only when something changed somewhere else in the account: the
 funded, evidence was reviewed, a schedule was verified, a reward was redeemed or delivered,
 a milestone landed, a birthday event fired. A study session you just recorded never
 notifies you. The panel is not a receipt log.
-
-### What is new
 
 - **One inbox, four surfaces.** The server owns the copy, the read state and the clear
   watermark, so clearing a note on the laptop empties it on the phone at the next sync.
@@ -26,13 +66,48 @@ notifies you. The panel is not a receipt log.
 - **Per-kind opt-out.** Profile & Settings turns a kind off without turning off the event
   behind it: the week is still funded, the evidence is still reviewed, and no note is
   written.
-- **iOS panel.** The bell, the unread badge, the sheet, per-note dismiss, `Clear all` and
-  tap-to-open routing now exist on all three clients.
+
+### USCI connected learning
+
+- **A replaceable read-only source layer.** The bridge normalizes exported records,
+  classifies the result (`ok`, `edited`, `partial`, `empty`, `stale`, `unauthorized`,
+  `expired`, `rate_limited`), refuses an older or shrunken batch unless the operator accepts
+  it, and writes one audit row per attempt. There is no live USCI read and no submission.
+- **A coursework workspace with manual handoff.** Curriculum, the pasted schedule copy,
+  module checkpoints and lesson drafts join in one workspace; the portal link is
+  HTTPS-origin-only and the handoff stays manual.
+- **Drafts on every client.** Revision-checked autosave, discard tombstones, byte budgets
+  and cross-device checkpoints, gated on coursework consent.
+- **Cross-system reconciliation** for the USCI workspace, with idempotent re-application and
+  an explicit conflict policy.
+
+### Clients
+
+- **Android.** Focus sessions survive process death and are restored on relaunch; every
+  player surface clears on logout, a 401 or a server switch; recorded arcade actions are
+  tracked. The server, web client and Android view model are split into focused modules
+  without changing the API contract.
+- **Web.** The version chip, navigation, progress and profile defects are fixed, and the
+  shell's atmosphere follows the lock page while keeping the pixel base.
+- **iOS.** `0.4.0` (build 3) ships as an unsigned sideload IPA through `/ios`,
+  `/altstore.json` and `/ipa/`. The update prompt reads `/api/ios-release`, compares its
+  `build` to `CFBundleVersion`, and opens the iOS install guide instead of the Android APK.
+  The Quest Notes panel (bell, unread badge, sheet, dismiss, `Clear all`, tap-to-open) is
+  included.
+
+### Release integrity
+
+- Publication is gated on an APK↔server registration contract check, so an APK that cannot
+  register against the server that will serve it is refused.
+- The signed release manifest is bound with a keyless cosign signature to the workflow run
+  that built it; the publisher verifies that bundle before trusting any field.
+- The exact-commit emulator gate runs on a hosted runner, so a deploy host that is down
+  cannot block a release.
 
 ### Accessibility
 
-- The panel passes an axe-core 4.14.0 run (WCAG 2.1 AA rulesets) at 1440×900 and 390×844
-  with zero violations, in both the banner-stack and panel-open states.
+- The Quest Notes panel passes an axe-core 4.14.0 run (WCAG 2.1 AA rulesets) at 1440×900
+  and 390×844 with zero violations, in both the banner-stack and panel-open states.
 - Under Reduce Motion a banner no longer auto-dismisses; it waits for the reader.
 - Closing the panel with Escape returns focus to the bell.
 - Two pre-existing dashboard label mismatches were fixed (WCAG 2.5.3).
@@ -43,12 +118,15 @@ notifies you. The panel is not a receipt log.
 - **No push notifications.** Out-of-app delivery is a separate decision with its own
   inventory and cost estimate: `docs/NOTIFICATIONS-PUSH.md`. Nothing ships until per-device
   opt-in and quiet hours are enforced for it.
-- **No antivirus for uploads, no alerting, no multi-learner support.** The pilot blockers
-  are unchanged: `docs/PILOT_READINESS.md`.
+- **No multi-learner tenancy, data-processing terms, MFA/account recovery or external
+  penetration test.** These remain the open pilot blockers: `docs/PILOT_READINESS.md`.
 
 ### Upgrading
 
-The schema changes are additive and guarded (`PRAGMA table_info` plus `ALTER TABLE`), so an
-older binary still runs against the new database. Two columns (`deliver_after`,
-`event_count`) and one table (`notification_prefs`) are added on boot. A rollback that
-removes them is not reversible without a backup, so take one before the deploy as usual.
+The schema changes are additive and guarded (`CREATE TABLE IF NOT EXISTS`, `PRAGMA
+table_info` plus `ALTER TABLE`), so an older binary still runs against the new database.
+Since 0.3.10 the boot adds `policy_acceptance`, `consents`, `coursework_drafts`,
+`coursework_checkpoints`, `usci_syncs`, `ext_records` and `ext_links`, plus the
+`deliver_after`/`event_count` notification columns and the checkpoint `revision` column. A
+rollback that removes them is not reversible without a backup, so take one before the
+deploy as usual.

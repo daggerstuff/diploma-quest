@@ -112,7 +112,9 @@ struct DraftEditorView: View {
     @State private var status = "Loading…"
     @State private var conflictRevision: Int?
     @State private var saveTask: Task<Void, Never>?
+    @State private var inFlightSave: Task<Void, Never>?
     @State private var dirty = false
+    @State private var confirmingDiscard = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -140,7 +142,7 @@ struct DraftEditorView: View {
             HStack {
                 Button("Save now") { Task { await save() } }
                     .buttonStyle(.borderedProminent).tint(QuestTheme.violet)
-                Button("Discard", role: .destructive) { Task { await discard() } }
+                Button("Discard", role: .destructive) { confirmingDiscard = true }
                 Spacer()
             }
             Text("Local draft only. USCI remains the authority for submissions and grades.")
@@ -152,7 +154,17 @@ struct DraftEditorView: View {
         .navigationTitle("Draft")
         .navigationBarTitleDisplayMode(.inline)
         .task { await open() }
-        .onDisappear { saveTask?.cancel() }
+        .onDisappear { dismissNow() }
+        .confirmationDialog(
+            "Discard “\(title.isEmpty ? assignmentRef : title)”?",
+            isPresented: $confirmingDiscard,
+            titleVisibility: .visible
+        ) {
+            Button("Discard", role: .destructive) { Task { await discard() } }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("This deletes the draft and revision \(revision) from the server. It cannot be undone.")
+        }
     }
 
     private func open() async {
@@ -181,24 +193,48 @@ struct DraftEditorView: View {
         }
     }
 
+    private var currentContent: DraftSaveSnapshot {
+        DraftSaveSnapshot(assignmentRef: assignmentRef, title: title, body: text)
+    }
+
     private func save() async {
         guard dirty else { return }
         saveTask?.cancel()
+        // A save already on the wire must finish first; awaiting it also guarantees this
+        // save's snapshot is captured after the earlier response resolved.
+        if let inFlightSave { await inFlightSave }
+        guard dirty else { return }
+        inFlightSave = Task { await performSave(snapshot: currentContent) }
+    }
+
+    // The request itself. `snapshot` was captured before it went out, so the response
+    // decides the dirty flag by comparing it with what the editor holds now (DIP-234):
+    // text typed while the request was in flight keeps the editor dirty and arms
+    // another save instead of being marked clean.
+    private func performSave(snapshot: DraftSaveSnapshot) async {
+        defer { inFlightSave = nil }
         status = "Saving…"
         do {
             let response = try await api.saveDraft(
                 id: draftId,
                 revision: revision,
-                assignmentRef: assignmentRef,
-                title: title,
-                body: text
+                assignmentRef: snapshot.assignmentRef,
+                title: snapshot.title,
+                body: snapshot.body
             )
             revision = response.draft.revision
-            dirty = false
             conflictRevision = nil
-            status = "Saved · revision \(revision)"
-            onChanged()
+            if snapshot.dirty(after: .saved, editorNowHolds: currentContent) {
+                dirty = true
+                scheduleSave()
+                status = "Saved · revision \(revision) · unsaved changes"
+            } else {
+                dirty = false
+                status = "Saved · revision \(revision)"
+                onChanged()
+            }
         } catch {
+            dirty = snapshot.dirty(after: .failed, editorNowHolds: currentContent)
             status = "Not saved"
             // A refused save means another device moved on; re-read it so the player sees the
             // revision they are being asked to accept instead of a bare error.
@@ -207,6 +243,18 @@ struct DraftEditorView: View {
             } else {
                 status = "Not saved: \(error.localizedDescription) Your text is still here."
             }
+        }
+    }
+
+    // Dismissing must not drop work (DIP-235): the debounce timer stops, but if the
+    // editor is dirty and nothing is on the wire, the captured content is flushed on
+    // the api object, which outlives this view. A save already in flight is left to
+    // finish; its response re-checks the dirty rule and re-saves if newer text won the
+    // race. All values are captured before anything is awaited.
+    private func dismissNow() {
+        saveTask?.cancel()
+        if case .flush(let snapshot) = DraftDismissPlan.plan(dirty: dirty, saveInFlight: inFlightSave != nil, content: currentContent) {
+            inFlightSave = Task { await performSave(snapshot: snapshot) }
         }
     }
 
@@ -224,8 +272,15 @@ struct DraftEditorView: View {
     }
 
     private func discard() async {
+        // Let a save on the wire finish before the DELETE, or it would land after it and
+        // the draft would come back. Only the confirmed action gets here.
+        saveTask?.cancel()
+        if let inFlightSave { await inFlightSave }
         do {
             try await api.discardDraft(draftId, revision: revision)
+            saveTask?.cancel()
+            dirty = false
+            conflictRevision = nil
             onChanged()
             dismiss()
         } catch {

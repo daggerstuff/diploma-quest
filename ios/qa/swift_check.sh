@@ -23,8 +23,11 @@ if [ "$fail" -ne 0 ]; then exit 1; fi
 echo "syntax OK: all Swift files parse"
 # The model layer is type-checked with the service file it reads: Countdown.swift caches under
 # ServerOrigin's canonical key, so checking either alone would let a rename pass this gate.
+# DraftAutosave.swift carries the draft editor's dirty/snapshot rule (DIP-235) and stays
+# Foundation-only so it type-checks here and in the tests.
 swiftc -typecheck "$root/DiplomaQuest/Models/Models.swift" \
   "$root/DiplomaQuest/Models/Countdown.swift" \
+  "$root/DiplomaQuest/Models/DraftAutosave.swift" \
   "$root/DiplomaQuest/Models/LaunchState.swift" \
   "$root/DiplomaQuest/Services/ServerOrigin.swift" \
   && echo "typecheck OK: model layer"
