@@ -9,6 +9,7 @@ final class QuestAPI: ObservableObject {
     // repaint the panel without replacing the whole bootstrap payload.
     @Published private(set) var inbox: QuestInbox?
     @Published private(set) var busy = false
+    @Published private(set) var launchPhase: LaunchPhase = .loading
     @Published var lastError: String?
     @Published var serverURL: String {
         didSet {
@@ -61,19 +62,38 @@ final class QuestAPI: ObservableObject {
         let (data, response) = try await session.data(for: request)
         guard let response = response as? HTTPURLResponse else { throw APIError(message: "No HTTP response") }
         guard (200..<300).contains(response.statusCode) else {
-            let body = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
-            throw APIError(message: (body?["error"] as? String) ?? "Server returned HTTP \(response.statusCode)")
+            throw APIError.from(status: response.statusCode, body: data)
         }
         do { return try JSONDecoder().decode(T.self, from: data) }
         catch { throw APIError(message: "Could not decode API response: \(error.localizedDescription)") }
     }
 
+    var lastAuthenticated: Bool { LastAuthFlag(defaults: .standard, origin: serverURL).isSet }
+
+    private func rememberAuthenticated(_ value: Bool) {
+        LastAuthFlag(defaults: .standard, origin: serverURL).set(value)
+    }
+
+    func clearLastAuthentication() { rememberAuthenticated(false) }
+
     func refresh() async {
+        if state.authenticated == nil { launchPhase = .loading }
         do {
             state = try await request("bootstrap")
             inbox = state.notifications
+            launchPhase = .ready
+            rememberAuthenticated(state.authenticated == true)
+        } catch {
+            if let failure = error as? APIError, failure.status == 401 {
+                state = AppState()
+                inbox = nil
+                rememberAuthenticated(false)
+                launchPhase = .ready
+            } else {
+                lastError = error.localizedDescription
+                launchPhase = .failed
+            }
         }
-        catch { lastError = error.localizedDescription }
         await refreshCountdown()
     }
 
@@ -206,6 +226,7 @@ final class QuestAPI: ObservableObject {
     }
     func logout() async throws {
         try await submit("logout")
+        rememberAuthenticated(false)
         // Clear server cookies on device after revocation.
         if let host = URL(string: serverURL)?.host {
             HTTPCookieStorage.shared.cookies?.filter { $0.domain == host || $0.domain.hasSuffix("." + host) }.forEach(HTTPCookieStorage.shared.deleteCookie)

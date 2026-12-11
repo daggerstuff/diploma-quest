@@ -354,7 +354,13 @@ struct EvidenceReceipt: Decodable { let id: String; let course: String; let stat
 
 struct APIError: Error, LocalizedError {
     let message: String
+    var status: Int?
     var errorDescription: String? { message }
+
+    static func from(status: Int, body: Data) -> APIError {
+        let parsed = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any]
+        return APIError(message: (parsed?["error"] as? String) ?? "Server returned HTTP \(status)", status: status)
+    }
 }
 
 struct World: Identifiable {

@@ -12,41 +12,46 @@ struct RootView: View {
         api.state.authenticated == true && api.state.user?.role == "player" && api.state.onboardingComplete == false
     }
 
+    private var screen: LaunchScreen {
+        LaunchRouter.screen(
+            authenticated: api.state.authenticated,
+            phase: api.launchPhase,
+            lastAuthenticated: api.lastAuthenticated
+        )
+    }
+
     var body: some View {
         Group {
-            if api.state.authenticated == true, api.state.user != nil {
-                if needsOnboarding {
+            switch screen {
+            case .splash:
+                LaunchSplashView()
+            case .offline:
+                OfflineLaunchView(
+                    retry: { await api.refresh() },
+                    forget: { api.clearLastAuthentication() }
+                )
+            case .signedOut:
+                SignInView()
+            case .signedIn:
+                if api.state.user == nil {
+                    SignInView()
+                } else if needsOnboarding {
                     OnboardingView()
                 } else {
-                    TabView(selection: $selected) {
-                        DashboardView(selectedTab: $selected).tabItem { Label("Home", systemImage: "house.fill") }.tag(0)
-                        WorldsView().tabItem { Label("Worlds", systemImage: "map.fill") }.tag(1)
-                        QuestsView().tabItem { Label("Quests", systemImage: "bolt.fill") }.tag(2)
-                        ArcadeView().tabItem { Label("Arcade", systemImage: "sparkles") }.tag(3)
-                        RewardsView().tabItem { Label("Rewards", systemImage: "gift.fill") }.tag(4)
-                        RecordsView().tabItem { Label("Records", systemImage: "checkmark.shield.fill") }.tag(5)
-                    }
-                    .tint(QuestTheme.violet)
-                    .fullScreenCover(isPresented: $showBirthday, onDismiss: { birthdayDismissed = true }, content: { BirthdayView() })
-                    .onChange(of: api.state.birthday?.shouldShow) { _, shouldShow in
-                        if shouldShow == false { birthdayDismissed = false }
-                        if shouldShow == true && !birthdayDismissed { showBirthday = true }
-                    }
-                    .onAppear {
-                        if api.state.birthday?.shouldShow == true && !birthdayDismissed { showBirthday = true }
-                    }
+                    signedInTabs
                 }
-            } else { SignInView() }
+            }
         }
         .task { await api.refresh() }
         .onChange(of: scenePhase) { _, phase in
-            // Both on return to the foreground: the birthday sheet is a once-only claim, and the
-            // countdown drifts while a phone sits in a pocket, so the widget and the in-app numbers
-            // must not disagree after a resume.
+            // A resume refreshes the whole bootstrap (DIP-237), not only the birthday and
+            // countdown: a session revoked on another device must not leave this UI up. The
+            // birthday sheet is a once-only claim, and the countdown drifts while a phone sits
+            // in a pocket, so both are re-read in the same pass.
             if phase == .active {
                 Task {
+                    await api.refresh()
                     await api.refreshBirthday()
-                    await api.refreshCountdown()
                     await api.syncNotifications()
                 }
             }
@@ -54,6 +59,31 @@ struct RootView: View {
         .alert("Connection issue", isPresented: Binding(get: { api.lastError != nil }, set: { if !$0 { api.lastError = nil } })) {
             Button("OK") { api.lastError = nil }
         } message: { Text(api.lastError ?? "") }
+    }
+
+    private var signedInTabs: some View {
+        VStack(spacing: 0) {
+            if api.launchPhase == .failed {
+                OfflineBanner(retry: { await api.refresh() })
+            }
+            TabView(selection: $selected) {
+                DashboardView(selectedTab: $selected).tabItem { Label("Home", systemImage: "house.fill") }.tag(0)
+                WorldsView().tabItem { Label("Worlds", systemImage: "map.fill") }.tag(1)
+                QuestsView().tabItem { Label("Quests", systemImage: "bolt.fill") }.tag(2)
+                ArcadeView().tabItem { Label("Arcade", systemImage: "sparkles") }.tag(3)
+                RewardsView().tabItem { Label("Rewards", systemImage: "gift.fill") }.tag(4)
+                RecordsView().tabItem { Label("Records", systemImage: "checkmark.shield.fill") }.tag(5)
+            }
+            .tint(QuestTheme.violet)
+            .fullScreenCover(isPresented: $showBirthday, onDismiss: { birthdayDismissed = true }, content: { BirthdayView() })
+            .onChange(of: api.state.birthday?.shouldShow) { _, shouldShow in
+                if shouldShow == false { birthdayDismissed = false }
+                if shouldShow == true && !birthdayDismissed { showBirthday = true }
+            }
+            .onAppear {
+                if api.state.birthday?.shouldShow == true && !birthdayDismissed { showBirthday = true }
+            }
+        }
     }
 }
 
