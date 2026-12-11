@@ -97,17 +97,19 @@ after each run.
 ## Cross-version baseline
 
 `upgrade-baseline.json` pins the independently downloaded and signature-verified
-production version 12 (0.3.9). The former version 5 Actions artifact is no longer
-available. The baseline SHA-256 is
-`6a00562008f682fd88027d6a16419b8af436e4096c04932dbe9ca0d0e747bdc0`;
+production version 13 (0.3.10, commit `21f6dbd`). The former version 5 Actions artifact
+is no longer available. The baseline SHA-256 is
+`eb5b75350eea73385aaab6b78c0fdb5c8660960b8eac2d286c43353fd74b1df2`;
 its certificate matches `android-signing-identity.json`.
 
-The durable local copy is `/opt/dq/state/upgrade-baselines/12.apk`, owned by
+The durable local copy is `/opt/dq/state/upgrade-baselines/13.apk`, owned by
 `root:dq-android` with mode 0640 inside a 0750 directory. The off-host copy is
-`gs://diploma-quest-backups-one-moon/android-upgrade/baseline-v12.apk`; a download
-hash check matched the pin. An administrator can restore that object into the
-local baseline directory after host recovery. Keep it outside `public/apk`,
-whose old versioned APKs are pruned by publication.
+`r2://diploma-quest-backups/android-upgrade/baseline-v13.apk`; a read-back hash check
+matched the pin. The previous version 12 baseline remains at
+`/opt/dq/state/upgrade-baselines/12.apk` and
+`gs://diploma-quest-backups-one-moon/android-upgrade/baseline-v12.apk`. An administrator
+can restore the pinned object into the local baseline directory after host recovery.
+Keep it outside `public/apk`, whose old versioned APKs are pruned by publication.
 Preservation fails explicitly if that local copy is missing; it never falls back
 to a mutable installer or an old public URL that publication may have removed.
 
