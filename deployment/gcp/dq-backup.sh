@@ -10,10 +10,10 @@
 # non-DB files) is staged around it, and the live database files never are.
 # The archive is pushed
 # to two off-box targets - the daphne host over SSH (rsync, key-only,
-# source-IP pinned on the target) and Cloudflare R2 object storage - and each
-# copy is read back and compared to the local SHA-256 before the run counts as
-# success, so one provider outage cannot produce a backup that only looks
-# uploaded. Local and remote retention are both enforced. GCS was the previous
+# source-IP pinned on the target) and Cloudflare R2 object storage. Each leg
+# runs independently and reads its own copy back against the local SHA-256,
+# so one provider's outage cannot stop the other copy; a run is only a
+# success when both legs pass, and a partial run records which target failed. Local and remote retention are both enforced. GCS was the previous
 # target and is unusable while its project's billing is off.
 set -u
 PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/snap/bin
@@ -128,42 +128,88 @@ OFFBOX_USER="vivi"
 OFFBOX_HOST="40.160.4.49"
 OFFBOX_DIR="/home/vivi/dq-backups"
 SSH_OPTS="-i /root/.ssh/dq-backup -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o ConnectTimeout=15"
-rsync -q -e "ssh $SSH_OPTS" "$FINAL" "$OFFBOX_USER@$OFFBOX_HOST:$OFFBOX_DIR/" 2>>/var/log/dq-backup.log \
-  || fail "offbox push failed" "\"offbox push failed\""
+DAPHNE_ERROR=""
+R2_ERROR=""
 
-REMOTE_SHA=$(ssh $SSH_OPTS "$OFFBOX_USER@$OFFBOX_HOST" "sha256sum $OFFBOX_DIR/$(basename "$FINAL") | cut -d' ' -f1" 2>>/var/log/dq-backup.log)
-if [ "$REMOTE_SHA" != "$SHA" ]; then
-  fail "offbox checksum mismatch" "\"offbox checksum mismatch\""
-fi
-ssh $SSH_OPTS "$OFFBOX_USER@$OFFBOX_HOST" "ls -1t $OFFBOX_DIR/dq-data-*.tar.gz 2>/dev/null | tail -n +$((RETAIN_REMOTE+1)) | xargs -r rm -f" 2>>/var/log/dq-backup.log \
-  || log "remote retention sweep failed (non-fatal)"
+# Each off-box target runs on its own: a daphne outage must not stop the R2
+# copy, and an R2 outage must not stop the daphne copy. A leg returns nonzero
+# without exiting; the run records which target failed below.
+push_daphne() {
+  rsync -q -e "ssh $SSH_OPTS" "$FINAL" "$OFFBOX_USER@$OFFBOX_HOST:$OFFBOX_DIR/" 2>>/var/log/dq-backup.log \
+    || { DAPHNE_ERROR="offbox push failed"; log "FAIL: $DAPHNE_ERROR"; return 1; }
+  REMOTE_SHA=$(ssh $SSH_OPTS "$OFFBOX_USER@$OFFBOX_HOST" "sha256sum $OFFBOX_DIR/$(basename "$FINAL") | cut -d' ' -f1" 2>>/var/log/dq-backup.log)
+  if [ "$REMOTE_SHA" != "$SHA" ]; then
+    DAPHNE_ERROR="offbox checksum mismatch"
+    log "FAIL: $DAPHNE_ERROR"
+    return 1
+  fi
+  ssh $SSH_OPTS "$OFFBOX_USER@$OFFBOX_HOST" "ls -1t $OFFBOX_DIR/dq-data-*.tar.gz 2>/dev/null | tail -n +$((RETAIN_REMOTE+1)) | xargs -r rm -f" 2>>/var/log/dq-backup.log \
+    || log "remote retention sweep failed (non-fatal)"
+}
 
 # R2 is a second provider and a second failure domain. Its credentials live in a
 # root-only file the deploy never writes, so a repository checkout cannot carry them.
-R2_ENV=/opt/dq/backup-r2.env
-[ -r "$R2_ENV" ] || fail "R2 credentials missing ($R2_ENV)" "\"R2 credentials missing\""
-set -a
-. "$R2_ENV"
-set +a
-R2_BUCKET=${DQ_R2_BUCKET:-diploma-quest-backups}
-R2_OBJECT="R2:$R2_BUCKET/$(basename "$FINAL")"
-command -v rclone >/dev/null || fail "rclone missing (R2 target)" "\"rclone missing\""
-# The credential is scoped to this bucket, so rclone's bucket-level probe gets 403 and it
-# would try to create the bucket, which is also denied. --s3-no-check-bucket skips the
-# probe; the upload itself is the check, and the read-back below is the proof.
-R2_FLAGS="--s3-no-check-bucket"
-rclone --config /dev/null copyto $R2_FLAGS -q "$FINAL" "$R2_OBJECT" 2>>/var/log/dq-backup.log \
-  || fail "R2 push failed" "\"R2 push failed\""
-R2_SHA=$(rclone --config /dev/null cat $R2_FLAGS "$R2_OBJECT" 2>>/var/log/dq-backup.log | sha256sum | awk '{print $1}')
-[ "$R2_SHA" = "$SHA" ] || fail "R2 checksum mismatch" "\"R2 checksum mismatch\""
-rclone --config /dev/null lsf $R2_FLAGS --files-only "R2:$R2_BUCKET" 2>>/var/log/dq-backup.log \
-  | grep -E '^dq-data-.*\.tar\.gz$' | sort | head -n -"$RETAIN_REMOTE" \
-  | while read -r stale; do
-      rclone --config /dev/null deletefile $R2_FLAGS -q "R2:$R2_BUCKET/$stale" 2>>/var/log/dq-backup.log \
-        || log "R2 retention delete failed: $stale"
-    done
+push_r2() {
+  local r2_env=/opt/dq/backup-r2.env
+  [ -r "$r2_env" ] || { R2_ERROR="R2 credentials missing ($r2_env)"; log "FAIL: $R2_ERROR"; return 1; }
+  set -a
+  . "$r2_env"
+  set +a
+  local bucket=${DQ_R2_BUCKET:-diploma-quest-backups}
+  local object="R2:$bucket/$(basename "$FINAL")"
+  command -v rclone >/dev/null || { R2_ERROR="rclone missing (R2 target)"; log "FAIL: $R2_ERROR"; return 1; }
+  # The credential is scoped to this bucket, so rclone's bucket-level probe gets 403 and it
+  # would try to create the bucket, which is also denied. --s3-no-check-bucket skips the
+  # probe; the upload itself is the check, and the read-back below is the proof.
+  local flags="--s3-no-check-bucket"
+  rclone --config /dev/null copyto $flags -q "$FINAL" "$object" 2>>/var/log/dq-backup.log \
+    || { R2_ERROR="R2 push failed"; log "FAIL: $R2_ERROR"; return 1; }
+  local remote_sha
+  remote_sha=$(rclone --config /dev/null cat $flags "$object" 2>>/var/log/dq-backup.log | sha256sum | awk '{print $1}')
+  if [ "$remote_sha" != "$SHA" ]; then
+    R2_ERROR="R2 checksum mismatch"
+    log "FAIL: $R2_ERROR"
+    return 1
+  fi
+  rclone --config /dev/null lsf $flags --files-only "R2:$bucket" 2>>/var/log/dq-backup.log \
+    | grep -E '^dq-data-.*\.tar\.gz$' | sort | head -n -"$RETAIN_REMOTE" \
+    | while read -r stale; do
+        rclone --config /dev/null deletefile $flags -q "R2:$bucket/$stale" 2>>/var/log/dq-backup.log \
+          || log "R2 retention delete failed: $stale"
+      done
+}
+
+DAPHNE_RC=0
+R2_RC=0
+push_daphne || DAPHNE_RC=1
+push_r2 || R2_RC=1
 
 ls -1t "$BACKUP_DIR"/dq-data-*.tar.gz 2>/dev/null | tail -n +$((RETAIN_LOCAL+1)) | xargs -r rm -f
+
+if [ "$DAPHNE_RC" -ne 0 ] || [ "$R2_RC" -ne 0 ]; then
+  FAILED=""
+  [ "$DAPHNE_RC" -eq 0 ] || FAILED="daphne"
+  [ "$R2_RC" -eq 0 ] || FAILED="${FAILED:+$FAILED,}r2"
+  python3 - "$STAMP" "$SIZE" "$SHA" "$FAILED" "$DAPHNE_ERROR" "$R2_ERROR" <<'PY'
+import json, sys
+stamp, size, sha, failed, daphne_error, r2_error = sys.argv[1], int(sys.argv[2]), sys.argv[3], sys.argv[4], sys.argv[5], sys.argv[6]
+parts = [p for p in (("daphne: " + daphne_error) if daphne_error else "", ("r2: " + r2_error) if r2_error else "") if p]
+try:
+    s = json.load(open("/opt/dq/state/backup_state.json"))
+except Exception:
+    s = {}
+s.update({
+    "last_status": "partial" if failed != "daphne,r2" else "failed",
+    "last_attempt": stamp,
+    "last_archive": {"at": stamp, "size_bytes": size, "sha256": sha},
+    "failed_targets": failed.split(","),
+    "last_error": "; ".join(parts),
+})
+json.dump(s, open("/opt/dq/state/backup_state.json", "w"), indent=1)
+PY
+  log "PARTIAL $FINAL size=$SIZE sha=$SHA failed=$FAILED"
+  exit 1
+fi
 
 python3 - "$STAMP" "$SIZE" "$SHA" <<'PY'
 import json, sys
