@@ -65,12 +65,12 @@ def test_public_origin_must_serve_candidate_before_latest_changes(
         zipped.writestr("release-manifest.bundle.json", b"{}")
     archive_bytes = archive.getvalue()
     run = {"id": 7, "head_sha": sha, "head_branch": "master", "event": "push", "conclusion": "success"}
-    recovery_run = {**run, "id": 8, "head_sha": "c" * 40, "head_branch": "ops/recovery", "event": "workflow_dispatch"}
+    # A newer run that has not succeeded must be skipped by the publisher's own filter.
+    newer_failed = {**run, "id": 9, "head_sha": "d" * 40, "conclusion": "failure"}
     api = "https://api.github.com/repos/daggerstuff/diploma-quest"
 
     fixtures = {
-        api + "/actions/workflows/signed-release.yml/runs?status=success&per_page=1": {"workflow_runs": [recovery_run]},
-        api + "/actions/workflows/signed-release.yml/runs?branch=master&status=success&per_page=1": {"workflow_runs": [run]},
+        api + "/actions/workflows/signed-release.yml/runs?branch=master&per_page=20": {"workflow_runs": [newer_failed, run]},
         api + "/actions/workflows/android-emulator-selfhosted.yml/runs?head_sha=" + sha + "&per_page=20": {"workflow_runs": [run]},
         api + "/actions/runs/7/artifacts": {
             "artifacts": [] if (staged and not both_sources) else [{"name": "diploma-quest-production-signed", "expired": False, "archive_download_url": "https://api.github.com/artifact"}],
@@ -225,7 +225,7 @@ def test_publish_refuses_candidate_that_changed_after_the_gate(
     run = {"id": 7, "head_sha": sha, "head_branch": "master", "event": "push", "conclusion": "success"}
     api = "https://api.github.com/repos/daggerstuff/diploma-quest"
     fixtures = {
-        api + "/actions/workflows/signed-release.yml/runs?branch=master&status=success&per_page=1": {"workflow_runs": [run]},
+        api + "/actions/workflows/signed-release.yml/runs?branch=master&per_page=20": {"workflow_runs": [run]},
         api + "/actions/workflows/android-emulator-selfhosted.yml/runs?head_sha=" + sha + "&per_page=20": {"workflow_runs": [run]},
         api + "/contents/deployment/android-signing-identity.json?ref=" + sha: {
             "content": base64.b64encode(json.dumps({"certificate_sha256": pin}).encode()).decode(),
