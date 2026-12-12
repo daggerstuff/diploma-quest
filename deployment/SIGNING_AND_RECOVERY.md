@@ -128,6 +128,11 @@ An actual isolated-emulator 13-to-14 upgrade passed the same checks on December 
 "production_certificate_verified": true, "application_uid_preserved": true,
 "saved_origin_preserved": true, "launch_after_upgrade": true,
 "candidate_apk_sha256": "236d55d6de0a8e8e6bb5f296fcf20df9d9f750528b1922b5ed7db46e76def972"}`.
+An actual isolated-emulator 14-to-15 upgrade passed the same checks on December 12
+(run 48973903553): `{"baseline_version": 14, "installed_version": 15,
+"production_certificate_verified": true, "application_uid_preserved": true,
+"saved_origin_preserved": true, "launch_after_upgrade": true,
+"candidate_apk_sha256": "739938d6f93efdc4f590587f6a33b9d3de15e777bcf8d7e3bf7952fe327c6e4d"}`.
 Physical-device upgrade acceptance remains separate.
 
 ## APK signature verification
