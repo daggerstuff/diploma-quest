@@ -15,5 +15,5 @@
 <key>NSSupportsLiveActivitiesFrequentUpdates</key><true/>
 <key>DQAppGroup</key><string>$(DQ_APP_GROUP)</string>
 <key>CFBundleShortVersionString</key><string>0.4.0</string>
-<key>CFBundleVersion</key><string>3</string>
+<key>CFBundleVersion</key><string>4</string>
 </dict></plist>
