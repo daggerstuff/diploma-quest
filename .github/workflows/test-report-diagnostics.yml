@@ -83,8 +83,10 @@ jobs:
               # A green suite can still have no report when the artifact allowance is
               # full (that upload is deliberately non-fatal), so walk back to the newest
               # successful run that does have one instead of failing on the newest run.
-              runs=json.loads(subprocess.check_output(['gh','api','repos/daggerstuff/diploma-quest/actions/workflows/android-emulator-selfhosted.yml/runs?branch=master&status=success&per_page=20']))['workflow_runs']
-              trusted=[run for run in runs if run['head_branch']=='master' and run['event'] in ('push','workflow_dispatch')]
+              # The status=success filter lags a just-completed run, so filter the newest
+              # branch runs by conclusion here instead of trusting that filter.
+              runs=json.loads(subprocess.check_output(['gh','api','repos/daggerstuff/diploma-quest/actions/workflows/android-emulator-selfhosted.yml/runs?branch=master&per_page=20']))['workflow_runs']
+              trusted=[run for run in runs if run['conclusion']=='success' and run['head_branch']=='master' and run['event'] in ('push','workflow_dispatch')]
               if not trusted:
                   raise SystemExit('No successful trusted master emulator run exists')
               artifact=''

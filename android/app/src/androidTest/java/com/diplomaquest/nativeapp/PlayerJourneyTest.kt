@@ -2,6 +2,7 @@ package com.diplomaquest.nativeapp
 
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.test.core.app.ActivityScenario
@@ -312,11 +313,18 @@ class PlayerJourneyTest {
             ui.onNodeWithText("Invitation code").performTextInput("local-test-invite")
             // Registration is refused without the policy acceptance the server requires
             // (server.mjs POST /api/register); the submit button stays disabled until it is
-            // ticked. The checkbox is the only toggleable control on this screen.
-            // The whole row toggles, so clicking the sentence is the stable way to
-            // accept: it does not depend on the checkbox's own hit box or scroll state.
+            // ticked. The checkbox is the only toggleable control on this screen and is the
+            // control itself: a label tap that lands while the row re-lays out can be
+            // swallowed, so click the box and prove the state before submitting.
             scrollToText("I have read and agree to the privacy notice and the terms.")
-            ui.onNodeWithText("I have read and agree to the privacy notice and the terms.").performClick()
+            ui.onNode(isToggleable()).performClick()
+            ui.waitUntil(15_000) {
+                ui
+                    .onNode(isToggleable())
+                    .fetchSemanticsNode()
+                    .config
+                    .getOrElse(SemanticsProperties.ToggleableState) { ToggleableState.Indeterminate } == ToggleableState.On
+            }
             dismissKeyboard()
             clickEnabled("Join game", scroll = true)
             waitText("CHOOSE YOUR HERO")
