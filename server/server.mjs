@@ -409,7 +409,7 @@ function summarize(user){
   return {...summarizeBase(user,player),week:weekId(),today:localDate(),consent:player?consentRows(player.id):[],policy:player?policyState(player.id):null};
 }
 // Product version of the shipped web client; bump together with the Android versionName/versionCode.
-const WEB_VERSION_NAME='0.4.0',WEB_VERSION_CODE=14;
+const WEB_VERSION_NAME='0.4.1',WEB_VERSION_CODE=15;
 // The APK manifest is optional metadata on its own bind mount: a missing, malformed or
 // unreadable release.json must never take bootstrap (the container health probe) down.
 const APK_DIR=process.env.DQ_APK_DIR||path.join(ROOT,'public','apk');

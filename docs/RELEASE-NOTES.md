@@ -1,8 +1,22 @@
 # Release notes
 
-Release notes for the 0.4.0 release deployed from `master`. The Android app carries the
-same version (`0.4.0`, version code 14) through its signed-release pipeline; the iOS client
+Release notes for the 0.4.1 release deployed from `master`. The Android app carries the
+same version (`0.4.1`, version code 15) through its signed-release pipeline; the iOS client
 ships `0.4.0` (build 4) as an unsigned sideload IPA.
+
+## 0.4.1 — Android Profile & Settings
+
+**The Android client now carries the same privacy controls as the web.**
+
+- **Export and delete.** Profile & Settings has **Export my data** — the same zip the web
+  produces, with `export.json` and the evidence bytes — and **Delete my account**, which
+  requires the password and the typed word.
+- **Consent and policy.** The policy acceptance and the per-kind consent are visible and
+  editable on the phone; the coursework consent gates drafts and the workspace.
+- **Password change.** The player can rotate the password from the phone; the current
+  session stays and the others are revoked.
+- The web and API release marker moves to `0.4.1` (version code 15) so the in-app update
+  notice and the version chip agree. The iOS sideload build remains `0.4.0` (build 4).
 
 ## 0.4.0 — Pilot hardening and learner rights
 
