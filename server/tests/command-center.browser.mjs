@@ -3,8 +3,9 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {setTimeout as sleep} from 'node:timers/promises';
 import {strict as assert} from 'node:assert';
+import {DatabaseSync} from 'node:sqlite';
 import {chromium} from 'playwright-core';
-import {startServer} from './testkit.mjs';
+import {startServer,waitFor} from './testkit.mjs';
 
 const data=mkdtempSync(join(tmpdir(),'dq-browser-'));
 const apkDir=join(data,'empty-apk');fs.mkdirSync(apkDir,{recursive:true});
@@ -29,6 +30,15 @@ try{
   await request('POST','onboarding/complete',{},player.cookie);
   // One real activity row so Recent Progress has something to humanize.
   await request('POST','focus',{preset:'classic'},player.cookie);
+  // Three module days plus today's focus: four study days, but only one focus day. The
+  // weekly vault must count the mixed days exactly as the server does.
+  const boot=(await request('GET','bootstrap',undefined,player.cookie)).json;
+  const db=new DatabaseSync(join(data,'quest.sqlite'));
+  const playerId=(await waitFor(()=>db.prepare('SELECT id FROM players LIMIT 1').get(),'player row')).id;
+  const otherDays=[0,1,2,3,4,5,6].map(offset=>{const day=new Date(boot.week+'T12:00:00Z');day.setUTCDate(day.getUTCDate()+offset);return day.toISOString().slice(0,10)}).filter(day=>day!==boot.today).slice(0,3);
+  const insertActivity=db.prepare('INSERT INTO activity(id,player_id,kind,ref,xp,coins,week,created) VALUES(?,?,?,?,?,?,?,?)');
+  otherDays.forEach((day,index)=>insertActivity.run(`mixed-day-${index}`,playerId,'module',`HS002::${index}`,40,0,boot.week,`${day}T12:00:00Z`));
+  db.close();
   const birthday=(await request('GET','birthday',undefined,player.cookie)).json;
   if(birthday.eligible)await request('POST','birthday/dismiss',{eventId:birthday.eventId},player.cookie);
 
@@ -156,6 +166,8 @@ try{
     await assertNamePlateClearsMessage(page,`Quest Board at ${viewport.width}`);
     assert.equal(await page.locator('.dq-scene-ellie').getAttribute('data-ellie-state'),'guide');
     assert.ok((await page.locator('.dq-scene-ellie .dq-ellie-character').evaluate(el=>getComputedStyle(el).backgroundImage)).includes('ellie-guide.webp'));
+    assert.match(await page.locator('.quest-progress strong').innerText(),/^4 of 4 study days$/,'mixed study days count toward the vault');
+    assert.ok(await page.getByRole('button',{name:'Open weekly vault'}).isEnabled(),'four mixed study days unlock the vault button');
     if(viewport.width===1440){
       const funding=await request('POST','fund',{},admin.cookie);
       assert.equal(funding.json.ok,true);
