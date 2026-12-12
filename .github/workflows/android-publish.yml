@@ -43,8 +43,10 @@ jobs:
           if not run_id:
               # A workflow_dispatch has no workflow_run, so its candidate is the latest
               # successful signed release; a workflow_run names the exact commit to publish.
-              with urllib.request.urlopen(urllib.request.Request(api+'/actions/workflows/signed-release.yml/runs?branch=master&status=success&per_page=1',headers=headers),timeout=30) as response:
-                  latest=json.load(response)['workflow_runs']
+              # The status=success filter lags a just-completed run (the publisher is woken
+              # within seconds of it), so list the branch and pick the newest success here.
+              with urllib.request.urlopen(urllib.request.Request(api+'/actions/workflows/signed-release.yml/runs?branch=master&per_page=20',headers=headers),timeout=30) as response:
+                  latest=[r for r in json.load(response)['workflow_runs'] if r['conclusion']=='success']
               if not latest:
                   raise SystemExit('No successful signed release exists')
               run_id=latest[0]['id']
@@ -169,7 +171,9 @@ jobs:
           if not sha or not run_id:
               raise SystemExit('Candidate commit and run are unresolved')
           def validate_candidate():
-              runs=get('/actions/workflows/signed-release.yml/runs?branch=master&status=success&per_page=1')['workflow_runs']
+              # The status=success filter lags a just-completed run, so judge the newest
+              # successful run from the unfiltered branch list instead of trusting it.
+              runs=[r for r in get('/actions/workflows/signed-release.yml/runs?branch=master&per_page=20')['workflow_runs'] if r['conclusion']=='success']
               if not runs or runs[0]['id']!=run_id or runs[0]['head_sha']!=sha or runs[0]['head_branch']!='master' or runs[0]['event'] not in ('push','workflow_dispatch'):
                   raise SystemExit('Signed release is not the latest successful trusted candidate')
           validate_candidate()
