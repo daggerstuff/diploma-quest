@@ -435,6 +435,8 @@ class PlayerJourneyTest {
                 scrollToText("Birthday wish voucher • Pending")
             }
             ui.onNodeWithText("Home", useUnmergedTree = true).performClick()
+            // Sign-out moved into Profile & Settings, which the header opens (DIP-238).
+            ui.onNodeWithText("Settings").performClick()
             scrollToText("Sign out")
             ui.onNodeWithText("Sign out").performClick()
             waitText("Have an invitation? Register")
