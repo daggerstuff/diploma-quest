@@ -172,23 +172,36 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 Text("✦ DIPLOMA QUEST", color = gold, fontWeight = FontWeight.Black, fontSize = 19.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                if (!showServerSettings && vm.authenticated) {
-                    QuestNotesBell(
-                        unread = vm.notifications.optInt("unread"),
-                        expanded = vm.notificationPanelOpen,
-                        onClick = vm::toggleNotifications
-                    )
-                    Spacer(Modifier.width(8.dp))
-                }
-                if (!showServerSettings && vm.authenticated && !vm.master && event.optBoolean("eligible")) {
-                    TextButton(onClick = { birthdayReentry = true }) { Text("Birthday") }
-                }
-                if (!showServerSettings && vm.authenticated) {
-                    TextButton(onClick = { privacyOpen = true }) { Text("Settings") }
-                }
-                if (vm.configured && !showServerSettings) {
-                    TextButton(onClick = { showServerSettings = true }) { Text("Server") }
-                    TextButton(enabled = !vm.working, onClick = { vm.refresh() }) { Text("↻ Sync") }
+                if (!showServerSettings) {
+                    if (vm.authenticated) {
+                        QuestNotesBell(
+                            unread = vm.notifications.optInt("unread"),
+                            expanded = vm.notificationPanelOpen,
+                            onClick = vm::toggleNotifications
+                        )
+                        Spacer(Modifier.width(8.dp))
+                    }
+                    // At a narrow width or the largest text the fixed actions are wider than the
+                    // header, and a plain Row measured the last one at zero width: its label wrapped
+                    // to one character per line and the header grew to a quarter of the screen,
+                    // squeezing the arcade under its compact threshold. The actions keep their
+                    // intrinsic size inside their own scroll so every control stays reachable and
+                    // the header keeps one row at any scale.
+                    Row(
+                        Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (vm.authenticated && !vm.master && event.optBoolean("eligible")) {
+                            TextButton(onClick = { birthdayReentry = true }) { Text("Birthday", maxLines = 1) }
+                        }
+                        if (vm.authenticated) {
+                            TextButton(onClick = { privacyOpen = true }) { Text("Settings", maxLines = 1) }
+                        }
+                        if (vm.configured) {
+                            TextButton(onClick = { showServerSettings = true }) { Text("Server", maxLines = 1) }
+                            TextButton(enabled = !vm.working, onClick = { vm.refresh() }) { Text("↻ Sync", maxLines = 1) }
+                        }
+                    }
                 }
             }
         }
