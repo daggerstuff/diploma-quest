@@ -13,8 +13,9 @@ ships `0.4.0` (build 4) as an unsigned sideload IPA.
   requires the password and the typed word.
 - **Consent and policy.** The policy acceptance and the per-kind consent are visible and
   editable on the phone; the coursework consent gates drafts and the workspace.
-- **Password change.** The player can rotate the password from the phone; the current
-  session stays and the others are revoked.
+- **Sign out.** Sign-out moved off the Home screen into Profile & Settings, so the
+  account actions live on one screen; the phone and the web share the consent, export,
+  deletion and policy endpoints.
 - The web and API release marker moves to `0.4.1` (version code 15) so the in-app update
   notice and the version chip agree. The iOS sideload build remains `0.4.0` (build 4).
 
