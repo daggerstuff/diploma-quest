@@ -409,7 +409,13 @@ class PlayerJourneyTest {
             waitText("USCI SYNC LAB")
             if (fontScale == 1f) {
                 ui.onNodeWithText("Worlds", useUnmergedTree = true).performClick()
-                ui.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.HorizontalScrollAxisRange)).performScrollToNode(hasText("Wildcard Realm"))
+                // The header action row is a horizontal scroll too, so the world list is the
+                // horizontal scrollable that also offers scroll-to-index.
+                ui
+                    .onNode(
+                        SemanticsMatcher.keyIsDefined(SemanticsProperties.HorizontalScrollAxisRange) and
+                            SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsActions.ScrollToIndex)
+                    ).performScrollToNode(hasText("Wildcard Realm"))
                 ui.onNodeWithText("Wildcard Realm").performClick()
                 val secret = ui.onNode(hasText("Wildcard Realm") and SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
                 secret.performTouchInput { longClick() }
