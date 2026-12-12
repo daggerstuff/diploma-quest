@@ -16,13 +16,14 @@ on:
       - 'server/curriculum.json'
       - '.github/workflows/command-center-browser.yml'
   pull_request:
+  merge_group:
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   ui-smoke:
     # GitHub-hosted: Playwright installs its own Chromium when no Chrome is present.
-    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/master'
+    if: github.event_name == 'pull_request' || github.event_name == 'merge_group' || github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:

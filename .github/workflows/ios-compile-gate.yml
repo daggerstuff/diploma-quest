@@ -24,10 +24,7 @@ on:
       - 'codemagic.yaml'
       - '.github/workflows/ios-compile-gate.yml'
   pull_request:
-    paths:
-      - 'ios/**'
-      - 'codemagic.yaml'
-      - '.github/workflows/ios-compile-gate.yml'
+  merge_group:
   workflow_dispatch:
 permissions:
   contents: read
@@ -55,13 +52,36 @@ jobs:
           # push lands while the build queues, and the gate proves that commit contains the one
           # under test with `git merge-base --is-ancestor`.
           fetch-depth: 0
+      - name: Detect relevant changes
+        id: scope
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "${{ github.event_name }}" != "pull_request" ] && [ "${{ github.event_name }}" != "merge_group" ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [ "${{ github.event_name }}" = "merge_group" ]; then
+            base="${{ github.event.merge_group.base_sha }}"
+            head="${{ github.event.merge_group.head_sha }}"
+          else
+            base="${{ github.event.pull_request.base.sha }}"
+            head="${{ github.event.pull_request.head.sha }}"
+          fi
+          git diff --name-only --no-renames -z "$(git merge-base "$base" "$head")" "$head" > "$RUNNER_TEMP/changed-paths.bin"
+          if grep -zEq '^(ios/|codemagic[.]yaml$|[.]github/workflows/ios-compile-gate[.]yml$)' "$RUNNER_TEMP/changed-paths.bin"; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          fi
       - name: Compile the app on Codemagic and gate on the verdict
+        if: steps.scope.outputs.run == 'true'
         env:
           CODEMAGIC_API_TOKEN: ${{ secrets.CODEMAGIC_API_TOKEN }}
           CODEMAGIC_APP_ID: ${{ secrets.CODEMAGIC_APP_ID }}
           # On a pull request github.sha is the merge commit, which the head branch Codemagic
           # builds does not contain; the head commit is the one that has to compile.
-          GATE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          GATE_SHA: ${{ github.event.merge_group.head_sha || github.event.pull_request.head.sha || github.sha }}
           # Read-only token for the one fetch that brings a master tip which landed after this
           # checkout; the gate never persists it, and `permissions: contents: read` is the scope.
           GITHUB_TOKEN: ${{ github.token }}
