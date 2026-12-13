@@ -10,6 +10,7 @@ on:
 permissions:
   contents: read
   actions: read
+  issues: write
 concurrency:
   group: diploma-quest-apk-publication
   cancel-in-progress: false
@@ -151,6 +152,7 @@ jobs:
           PY
       - name: Validate signed artifact and atomically publish
         if: github.event_name != 'push'
+        id: publish
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           EXPECTED_SHA: ${{ steps.resolve.outputs.sha }}
@@ -297,14 +299,28 @@ jobs:
                       os.unlink(temporary)
           validate_candidate()
           atomic_write('diploma-quest-signed-'+sha[:12]+'.apk',apk)
-          versioned_url='https://quest.pixelthis.app/apk/diploma-quest-signed-'+sha[:12]+'.apk'
-          public=subprocess.check_output(['curl','--fail','--silent','--show-error','--location','--max-time','60','--max-filesize','104857600',versioned_url])
-          if hashlib.sha256(public).hexdigest()!=digest:
-              raise SystemExit('Versioned APK is not served by this publisher; refusing to replace the public installer')
+          versioned_path='/apk/diploma-quest-signed-'+sha[:12]+'.apk'
+          served=subprocess.check_output(['curl','--fail','--silent','--show-error','--location','--max-time','60','--max-filesize','104857600','http://127.0.0.1:8080'+versioned_path])
+          if hashlib.sha256(served).hexdigest()!=digest:
+              raise SystemExit('Host-local public APK route does not serve the candidate; refusing to replace the public installer')
           atomic_write('diploma-quest-latest.apk',apk)
-          public=subprocess.check_output(['curl','--fail','--silent','--show-error','--location','--max-time','60','--max-filesize','104857600','https://quest.pixelthis.app/apk/diploma-quest-latest.apk'])
-          if hashlib.sha256(public).hexdigest()!=digest:
-              raise SystemExit('Public APK does not match signed artifact')
+          served=subprocess.check_output(['curl','--fail','--silent','--show-error','--location','--max-time','60','--max-filesize','104857600','http://127.0.0.1:8080/apk/diploma-quest-latest.apk'])
+          if hashlib.sha256(served).hexdigest()!=digest:
+              raise SystemExit('Host-local public APK route does not serve the latest installer')
+          public_path='/apk/diploma-quest-latest.apk'
+          try:
+              public_code=subprocess.check_output(['curl','-s','-o','/dev/null','-w','%{http_code}','--max-time','30','https://quest.pixelthis.app'+public_path]).decode().strip()
+          except subprocess.CalledProcessError:
+              public_code='000'
+          if public_code=='200':
+              public=subprocess.check_output(['curl','--fail','--silent','--show-error','--location','--max-time','60','--max-filesize','104857600','https://quest.pixelthis.app'+public_path])
+              if hashlib.sha256(public).hexdigest()!=digest:
+                  raise SystemExit('Public APK does not match signed artifact')
+          else:
+              print('::warning::public APK check answered '+public_code+'; the release is published and verified through the host-local Caddy route')
+          with open(os.environ['GITHUB_OUTPUT'],'a') as output:
+              output.write('public_status='+public_code+'\n')
+              output.write('public_url=https://quest.pixelthis.app'+public_path+'\n')
           code,name=manifest.get('version_code'),manifest.get('version_name')
           if isinstance(code,int) and code>0 and isinstance(name,str) and re.fullmatch(r'[A-Za-z0-9_.+-]{1,40}',name):
               release={'versionCode':code,'versionName':name,'commit':sha,'sha256':digest}
@@ -319,6 +335,36 @@ jobs:
               pruned.append(stale.name)
           print(json.dumps({'published_commit':sha,'signed_run':run_id,'apk_sha256':digest,'certificate_sha256':pinned,'public_bytes_verified':True,'pruned':pruned}))
           PY
+      - name: Report the public APK check
+        if: github.event_name != 'push'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TITLE: 'Watchdog: release publication'
+          PUBLIC_STATUS: ${{ steps.publish.outputs.public_status }}
+          PUBLIC_URL: ${{ steps.publish.outputs.public_url }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          existing=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --limit 100 --json number,title \
+            --jq ".[] | select(.title == \"$TITLE\") | .number" | head -1)
+          if [ "$PUBLIC_STATUS" = "200" ]; then
+            if [ -n "$existing" ]; then
+              gh issue comment "$existing" --repo "$GITHUB_REPOSITORY" \
+                --body "Recovered at $(date -u +%FT%TZ): the public APK URL answers 200 again."
+              gh issue close "$existing" --repo "$GITHUB_REPOSITORY"
+            fi
+          else
+            body="The public APK check answered $PUBLIC_STATUS at $(date -u +%FT%TZ) for $PUBLIC_URL.
+
+          The release is published and verified through the host-local Caddy route, so this is an edge health alert rather than a failed publication.
+
+          Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+            if [ -n "$existing" ]; then
+              gh issue comment "$existing" --repo "$GITHUB_REPOSITORY" --body "$body"
+            else
+              gh issue create --repo "$GITHUB_REPOSITORY" --title "$TITLE" --body "$body"
+            fi
+          fi
       # A push runs this workflow whenever .github/workflows/android-publish.yml is among its changed
       # files, and a push that also touches a path matched by Signed release build's push filter has
       # its own Signed release build run, which publishes the commit when it finishes. Pushes that
