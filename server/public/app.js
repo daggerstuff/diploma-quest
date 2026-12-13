@@ -423,7 +423,7 @@ function quests(){
   if(!p)return '<div class="notice">A player must register first.</div>';
   const today=model.today;
   const studied=model.activities.filter(a=>a.kind==='focus'&&a.ref.startsWith(today)).length;
-  const days=new Set(model.activities.filter(a=>a.kind==='focus'&&a.week===model.week).map(a=>a.ref.split('#')[0]));
+  const days=new Set(model.weeklyDays||[]);
   const streak=model.streak||{};
   const preset=FOCUS_PRESETS[focusPreset]||FOCUS_PRESETS.classic;
   return `<div class="quest-quiet">
