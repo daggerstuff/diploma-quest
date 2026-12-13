@@ -44,7 +44,7 @@ jobs:
           # them reached 8.6 GB of the repository's 10 GB cache allowance. Restore only.
           cache-read-only: true
       - name: Set up uv for QA tests
-        uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
         with:
           enable-cache: false
       - name: Run Android source checker regression tests
