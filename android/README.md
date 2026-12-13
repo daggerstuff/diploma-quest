@@ -11,8 +11,8 @@ Native Android client for the shared Diploma Quest v3 server. **This is not a We
 - Session cookies are held by the Android networking stack **in memory**, and are not saved to preferences. Server URL is stored; no USCI credentials are collected.
 
 ## Build
-1. Open `android` in recent Android Studio with Android SDK Platform 37, build-tools 37.0.0 and JDK 25 installed.
-2. Install dependencies through Gradle sync. Use compatible Gradle 9.9.1; `gradle/wrapper/gradle-wrapper.properties` documents the expected version but this source package **does not include a wrapper JAR or scripts**. Android Studio can use its configured Gradle installation or generate a wrapper.
+1. Open `android` in recent Android Studio with Android SDK Platform 37.1, build-tools 37.0.0 and JDK 25 installed.
+2. Install dependencies through Gradle sync. Use compatible Gradle 9.9.3; `gradle/wrapper/gradle-wrapper.properties` documents the expected version but this source package **does not include a wrapper JAR or scripts**. Android Studio can use its configured Gradle installation or generate a wrapper.
 3. Build and run on Android 8.0+ (API 26+). In Settings/Connect, set a valid `https://` API origin.
 4. Run `server` behind the supplied Caddy HTTPS deployment template before testing on a physical device.
 5. Configure the Game Master account, fund a week, and create a player invitation in the web or native app. Sign in on Android as the player.
@@ -22,7 +22,7 @@ Native Android client for the shared Diploma Quest v3 server. **This is not a We
 - Android **does not permit cleartext HTTP**. HTTPS is mandatory even in emulator builds.
 - All progress is on the shared Node backend. Neither native client directly authenticates USCI. Claims are reviewed records, not independently verified school data.
 - No production security audit, cloud deployment, Play Store publishing, or Play signing was performed. Production deployment needs encrypted backups, secret/configuration management, monitoring and privacy review.
-- Verified build environment: Temurin JDK 25.0.5, Gradle 9.9.1, AGP 9.5.1 with built-in Kotlin, Kotlin 2.4.21, Compose BOM 2026.09.00, compile/target SDK 37, build-tools 37.0.0, instrumentation on an API 37 `google_apis` x86_64 emulator with KVM.
+- Verified build environment: Temurin JDK 25.0.5, Gradle 9.9.3, AGP 9.5.3 with built-in Kotlin, Kotlin 2.5.0, Compose BOM 2026.12.00, compile SDK 37.1, target SDK 37, build-tools 37.0.0, instrumentation on an API 37 `google_apis` x86_64 emulator with KVM.
 
 ## Server contract
 Use `/api/bootstrap`, `/api/login`, `/api/register`, `/api/focus`, `/api/practice`, `/api/weekly`, `/api/redeem`, `/api/import/preview`, `/api/import/stage`, `/api/evidence`, `/api/invite`, `/api/fund`, `/api/milestone`, `/api/fulfill` and `/api/evidence/review`.
