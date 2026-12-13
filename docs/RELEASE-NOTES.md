@@ -50,7 +50,10 @@ session behaviour, and makes a release verifiable end to end.
   scanner refuses the upload with 503 rather than storing it unscanned.
 - **Alerting.** `dq-watchdog` checks the public routes, the last backup, container state and
   disk every 15 minutes on the host; `dq-uptime` probes the origin and certificate from
-  outside every six hours. Each opens and closes one issue per area on failure and recovery.
+  outside every six hours and treats a Cloudflare challenge as edge-up rather than a
+  failure; `dq-runner-watchdog` checks every 15 minutes from a hosted runner that each
+  release label has an online runner. Each opens and closes one issue per area on failure
+  and recovery.
 - **Backups fail closed and are proven.** SQLite is staged with the online backup API, the
   copy is integrity-checked, a partial WAL checkpoint aborts, and a weekly restore drill
   restores the newest archive and checks a row count. The off-box target moved to SFTP and a

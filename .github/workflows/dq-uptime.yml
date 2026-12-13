@@ -26,16 +26,12 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       TITLE: 'Watchdog: public surface'
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
       - name: Probe the public origin
-        run: |
-          set -euo pipefail
-          fail=0
-          for path in /api/bootstrap /api/countdown / /ios /lock/; do
-            code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 --retry 2 --retry-delay 3 "https://quest.pixelthis.app$path" || echo 000)
-            echo "$path -> $code"
-            [ "$code" = "200" ] || fail=1
-          done
-          [ "$fail" = "0" ] || { echo "::error::a public route is not answering 200 from outside"; exit 1; }
+        run: bash scripts/probe-public-surface.sh
       - name: Probe the lock host
         run: |
           set -euo pipefail

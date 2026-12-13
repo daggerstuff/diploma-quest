@@ -43,6 +43,7 @@ REQUIRED_ANCHORS = [
     ("(docs claim account-data tests exist)", "", "server/tests/account-data.test.mjs"),
     ("(docs claim watchdog workflow exists)", "", ".github/workflows/dq-watchdog.yml"),
     ("(docs claim uptime workflow exists)", "", ".github/workflows/dq-uptime.yml"),
+    ("(docs claim runner watchdog workflow exists)", "", ".github/workflows/dq-runner-watchdog.yml"),
 ]
 
 
