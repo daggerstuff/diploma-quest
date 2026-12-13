@@ -188,6 +188,7 @@ struct QuestsView: View {
                                             }
                                         }
                                     }
+                                    .disabled(api.state.user?.role != "player")
                                     .font(.caption.bold())
                                 }
                             }
