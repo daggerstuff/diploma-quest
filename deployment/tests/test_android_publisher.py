@@ -23,12 +23,12 @@ from apk_fixture import FOREIGN, PRODUCTION, forged_apk, signed_apk
 @pytest.mark.parametrize("both_sources", [True, False])
 @pytest.mark.parametrize("staged", [True, False])
 @pytest.mark.parametrize("candidate_kind", ["valid", "foreign-signed", "certificate-forgery", "payload-tamper", "manifest-signature-invalid"])
-@pytest.mark.parametrize("wrong_public_host", [True, False])
+@pytest.mark.parametrize("local_route_wrong", [True, False])
 @pytest.mark.parametrize("automatic_selection", [True, False])
-def test_public_origin_must_serve_candidate_before_latest_changes(
+def test_host_local_route_must_serve_candidate_before_latest_changes(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
-    wrong_public_host: bool,
+    local_route_wrong: bool,
     candidate_kind: str,
     automatic_selection: bool,
     staged: bool,
@@ -112,8 +112,10 @@ def test_public_origin_must_serve_candidate_before_latest_changes(
             if candidate_kind == "manifest-signature-invalid":
                 raise subprocess.CalledProcessError(1, "cosign", stderr=b"signature verification failed")
             return b""
+        if "%{http_code}" in command:
+            return b"403" if local_route_wrong else b"200"
         name = PosixPath(urllib.parse.urlparse(command[-1]).path).name
-        if wrong_public_host:
+        if local_route_wrong:
             return before
         return (tmp_path / name).read_bytes()
 
@@ -179,7 +181,7 @@ def test_public_origin_must_serve_candidate_before_latest_changes(
         runtime.setenv("EXPECTED_SHA", resolved["sha"])
         runtime.setenv("EXPECTED_RUN", resolved["run_id"])
         runtime.setenv("EXPECTED_APK_SHA256", hashlib.sha256(expected_apk).hexdigest())
-        if wrong_public_host or candidate_kind != "valid":
+        if local_route_wrong or candidate_kind != "valid":
             with pytest.raises(SystemExit) as stopped:
                 runpy.run_path(str(script_file), run_name="__main__")
             reason = str(stopped.value.code)
@@ -242,7 +244,7 @@ def test_publish_refuses_candidate_that_changed_after_the_gate(
         return io.BytesIO(json.dumps(fixtures[url]).encode())
 
     def public_bytes(command: list[str], **_kwargs: object) -> bytes | str:
-        raise AssertionError("publication must not reach the public origin: " + str(command))
+        raise AssertionError("publication must not fetch a served route: " + str(command))
 
     production = PosixPath("/opt/dq/app/repo")
     apk_directories = (
@@ -367,5 +369,122 @@ def test_push_notice_only_promises_publication_when_signed_release_triggers(
     else:
         assert "Signed release build run publishes" not in output
         assert "nothing was published" in output
+
+
+def _run_publisher_with_public_probe(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    public_status: str,
+    public_body: bytes,
+) -> tuple[str | None, Path, bytes, bytes]:
+    sha = "a" * 40
+    trusted = "b" * 40
+    pin = PRODUCTION.pin
+    apk = signed_apk(PRODUCTION)
+    before = b"previous installer"
+    (tmp_path / "diploma-quest-latest.apk").write_bytes(before)
+    digest = hashlib.sha256(apk).hexdigest()
+    manifest = {
+        "commit": sha,
+        "run_id": "7",
+        "apk_sha256": digest,
+        "certificate_sha256": pin,
+        "version_code": 14,
+        "version_name": "0.3.11",
+    }
+    run = {"id": 7, "head_sha": sha, "head_branch": "master", "event": "push", "conclusion": "success"}
+    api = "https://api.github.com/repos/daggerstuff/diploma-quest"
+    fixtures = {
+        api + "/actions/workflows/signed-release.yml/runs?branch=master&per_page=20": {"workflow_runs": [run]},
+        api + "/actions/workflows/android-emulator-selfhosted.yml/runs?head_sha=" + sha + "&per_page=20": {"workflow_runs": [run]},
+        api + "/contents/deployment/android-signing-identity.json?ref=" + sha: {
+            "content": base64.b64encode(json.dumps({"certificate_sha256": pin}).encode()).decode(),
+        },
+        api + "/contents/deployment/verify_apk_signature.py?ref=" + trusted: {
+            "content": base64.b64encode(
+                (Path(__file__).resolve().parents[2] / "deployment/verify_apk_signature.py").read_bytes()
+            ).decode(),
+        },
+    }
+
+    def response(request: urllib.request.Request | str, timeout: int) -> io.BytesIO:
+        url = request.full_url if isinstance(request, urllib.request.Request) else request
+        return io.BytesIO(json.dumps(fixtures[url]).encode())
+
+    def served(command: list[str], **_kwargs: object) -> bytes | str:
+        if command[0] == "cosign":
+            return b""
+        if "%{http_code}" in command:
+            return public_status.encode()
+        name = PosixPath(urllib.parse.urlparse(command[-1]).path).name
+        if "quest.pixelthis.app" in command[-1]:
+            return public_body
+        return (tmp_path / name).read_bytes()
+
+    production = PosixPath("/opt/dq/app/repo")
+    apk_directories = (
+        str(production / "server/public/apk"),
+        str(production / "diploma-quest-v3/public/apk"),
+    )
+
+    def publication_path(value: str) -> Path:
+        candidate = PosixPath(value)
+        if value in apk_directories:
+            return tmp_path
+        if candidate.is_relative_to(production):
+            return tmp_path / candidate.relative_to(production)
+        if value == "/var/lib/diploma-quest/release-candidates":
+            return tmp_path / "release-candidates"
+        return candidate
+
+    staged = tmp_path / "release-candidates" / sha / "7"
+    staged.mkdir(parents=True)
+    (staged / "diploma-quest-release.apk").write_bytes(apk)
+    (staged / "release-manifest.json").write_text(json.dumps(manifest))
+    (staged / "release-manifest.bundle.json").write_bytes(b"{}")
+
+    workflow = Path(__file__).resolve().parents[2] / ".github/workflows/android-publish.yml"
+    steps = yaml.safe_load(workflow.read_text())["jobs"]["publish"]["steps"]
+    publishing = next(step for step in steps if step.get("name") == "Validate signed artifact and atomically publish")
+    code = publishing["run"].split("python3 - <<'PY'\n", 1)[1].split("\nPY", 1)[0]
+    script_file = tmp_path / "publisher.py"
+    script_file.write_text(code)
+    monkeypatch.setenv("GH_TOKEN", "test")
+    monkeypatch.setenv("GITHUB_SHA", trusted)
+    monkeypatch.delenv("GITHUB_EVENT_NAME", raising=False)
+    monkeypatch.setenv("EXPECTED_SHA", sha)
+    monkeypatch.setenv("EXPECTED_RUN", "7")
+    monkeypatch.setenv("EXPECTED_APK_SHA256", digest)
+    output = tmp_path / "publish-output.txt"
+    monkeypatch.setenv("GITHUB_OUTPUT", str(output))
+    with monkeypatch.context() as runtime:
+        runtime.setattr(urllib.request, "urlopen", response)
+        runtime.setattr(subprocess, "check_output", served)
+        runtime.setattr(pathlib, "Path", publication_path)
+        try:
+            runpy.run_path(str(script_file), run_name="__main__")
+            reason = None
+        except SystemExit as stopped:
+            reason = str(stopped.code)
+    return reason, output, apk, before
+
+
+def test_public_challenge_alerts_without_blocking_publication(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    reason, output, apk, _before = _run_publisher_with_public_probe(tmp_path, monkeypatch, "403", b"")
+    assert reason is None
+    assert (tmp_path / "diploma-quest-latest.apk").read_bytes() == apk
+    assert "public_status=403" in output.read_text()
+
+
+def test_public_byte_mismatch_fails_after_local_publication(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    reason, _output, apk, _before = _run_publisher_with_public_probe(
+        tmp_path, monkeypatch, "200", b"stale edge bytes"
+    )
+    assert reason is not None and "Public APK does not match" in reason
+    assert (tmp_path / "diploma-quest-latest.apk").read_bytes() == apk
 
 
