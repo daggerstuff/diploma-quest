@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
+import {DatabaseSync} from 'node:sqlite';
 import {startServer,ROOT} from './testkit.mjs';
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -553,4 +554,47 @@ test('a midnight-crossing answer charges and reports its allowance on the day th
   const pid = (await req('GET', 'state')).body.player.id;
   assert.equal(srv.dailyQuestProgress(pid, dayAfter, 'ask'), 1, 'the fresh day quest counts the answer');
   assert.equal(srv.dailyQuestProgress(pid, dayBefore, 'ask'), 2, 'the admission day quest counts only its own answers');
+});
+
+test('Ellie quiz generation refuses a quiz that is not exactly three questions', async t => {
+  let questionCount = 2;
+  const provider = await stubProvider(() => JSON.stringify({questions: Array.from({length: questionCount}, (_, index) => ({
+    question: `Question ${index + 1}?`,
+    options: ['One', 'Two', 'Three', 'Four'],
+    correctIndex: 0,
+    explanation: 'One.',
+  }))}));
+  const srv = await startServer(t, {
+    prefix: 'dq-quiz-length-',
+    env: {STUDY_API_URL: `http://127.0.0.1:${provider.port}/generate`, STUDY_API_KEY: 'test-key', STUDY_DAILY_CAP: '10'},
+  });
+  t.after(() => provider.server.close());
+
+  const base = srv.base;
+  const cookies = {master: '', player: ''};
+  async function req(method, route, payload, who = 'player') {
+    const r = await fetch(base + '/api/' + route, {
+      method,
+      headers: {...(payload === undefined ? {} : {'Content-Type': 'application/json'}), ...(cookies[who] ? {Cookie: cookies[who]} : {})},
+      body: payload === undefined ? undefined : JSON.stringify(payload),
+    });
+    const set = r.headers.get('set-cookie');
+    if (set) cookies[who] = set.split(';')[0];
+    return {status: r.status, body: await r.json()};
+  }
+  assert.equal((await req('POST', 'setup', {username: 'gmster', password: 'master-password-1234'}, 'master')).status, 201);
+  const invite = (await req('POST', 'invite', {}, 'master')).body.invite;
+  assert.equal((await req('POST', 'register', {acceptPolicy: true, invite, name: 'Tailer', username: 'tailer', password: 'player-password-1234'})).status, 201);
+
+  assert.equal((await req('POST', 'study/quiz', {course_id: 'HS002', index: 0})).status, 502, 'a two-question quiz is refused');
+  questionCount = 5;
+  assert.equal((await req('POST', 'study/quiz', {course_id: 'HS002', index: 0})).status, 502, 'a five-question quiz is refused');
+  const db = new DatabaseSync(path.join(srv.tmp, 'quest.sqlite'));
+  assert.equal(db.prepare('SELECT count(*) AS c FROM study_quizzes').get().c, 0, 'a refused quiz stores no row');
+  db.close();
+
+  questionCount = 3;
+  const exact = await req('POST', 'study/quiz', {course_id: 'HS002', index: 0});
+  assert.equal(exact.status, 201);
+  assert.equal(exact.body.total, 3, 'the accepted quiz has exactly three questions');
 });

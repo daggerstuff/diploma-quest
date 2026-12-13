@@ -88,7 +88,7 @@ import org.json.JSONObject
         item {
             QuestCard {
                 Text("MISSION BRIEF", color = QuestColors.Gold, fontWeight = FontWeight.Black)
-                Text("Finish 4 focused sessions on different days to unlock the weekly Mystery Vault.")
+                Text("Finish 4 study days — focus, practice or a quiz — to unlock the weekly Mystery Vault.")
                 Text("Finished sessions and module practice also load Ellie's fortune machine with spins on the Quest Board.", color = QuestColors.Muted)
                 Text("Practice in your course worlds. Academic credits require reviewed evidence from USCI.", color = QuestColors.Muted)
             }
