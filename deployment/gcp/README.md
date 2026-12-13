@@ -70,9 +70,9 @@ compared to the local SHA-256. Archives are a few kilobytes today.
   state/                 deployed.json, deploy_history.json, backup_state.json
 /opt/dq/actions-runner/     deploy runner (dq-deploy-gcp)
 /opt/dq-android-runner/     android runner (dq-android-01)
-/opt/android-sdk/           cmdline-tools 23.0, platform 37, build-tools 37.0.0
+/opt/android-sdk/           cmdline-tools 23.0, platform 37.1, build-tools 37.0.0
 /opt/java/temurin-25/       JDK 25.0.5 LTS
-/opt/gradle/gradle-9.9.1/   Gradle 9.9.1
+/opt/gradle/gradle-9.9.3/   Gradle 9.9.3
 ```
 
 The production data volume is the Docker named volume `deployment_quest-data`

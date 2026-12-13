@@ -4,8 +4,8 @@
 # Target: n2-standard-4 (4 vCPU / 16 GiB) with enableNestedVirtualization=true,
 # Ubuntu 24.04+ x86_64. Safe to re-run; every step is guarded.
 #
-# Installs Node.js 24 LTS, Temurin JDK 25, Gradle 9.9.1, the Android SDK
-# (cmdline-tools 23.0, platform 37, build-tools 37.0.0, emulator, API 37 x86_64
+# Installs Node.js 24 LTS, Temurin JDK 25, Gradle 9.9.3, the Android SDK
+# (cmdline-tools 23.0, platform 37.1, build-tools 37.0.0, emulator, API 37 x86_64
 # system image), emulator runtime libraries, cloudflared, Docker, and the two
 # unprivileged runner accounts.
 #
@@ -15,7 +15,7 @@ export DEBIAN_FRONTEND=noninteractive
 
 NODE_MAJOR=24
 JAVA_VERSION=25.0.5+8
-GRADLE_VERSION=9.9.1
+GRADLE_VERSION=9.9.3
 CMDLINE_TOOLS=23.0
 CMDLINE_TOOLS_ZIP=16111833
 BUILD_TOOLS=37.0.0
@@ -106,7 +106,7 @@ export PATH="$JAVA_HOME/bin:$SDK/cmdline-tools/latest/bin:$SDK/platform-tools:$S
 yes | sdkmanager --licenses >/dev/null 2>&1 || true
 log "installing Android SDK packages"
 sdkmanager --install \
-  platform-tools 'platforms;android-37.0' "build-tools;${BUILD_TOOLS}" \
+  platform-tools 'platforms;android-37.1' "build-tools;${BUILD_TOOLS}" \
   emulator "$SYSTEM_IMAGE" >/dev/null
 
 cat > /etc/profile.d/android-sdk.sh <<EOF
