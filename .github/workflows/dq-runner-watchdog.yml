@@ -1,0 +1,67 @@
+name: dq-runner-watchdog
+
+# A runner outage used to be invisible: dq-watchdog runs on the host and goes
+# silent with it, while dq-uptime only sees HTTP. This runs on a hosted runner
+# every 15 minutes and opens one issue when a release label has no online runner.
+
+on:
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: dq-runner-watchdog
+  cancel-in-progress: false
+
+jobs:
+  runners:
+    name: Runner heartbeats
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ secrets.GH_TOKEN }}
+      TITLE: 'Watchdog: runners'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Require an online runner for every release label
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runners" > "$RUNNER_TEMP/runners.json"
+          python3 scripts/check-runners.py "$RUNNER_TEMP/runners.json" 2>&1 | tee "$RUNNER_TEMP/runner-check.txt"
+      - name: Open or update the issue
+        if: failure()
+        run: |
+          set -euo pipefail
+          detail=$(sed 's/^::error:://' "$RUNNER_TEMP/runner-check.txt" 2>/dev/null || true)
+          body="The runner watchdog failed at $(date -u +%FT%TZ).
+
+          $detail
+
+          Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID
+
+          This check runs every 15 minutes from a hosted runner, so a dead host or runner cannot silence it."
+          existing=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --limit 100 --json number,title \
+            --jq ".[] | select(.title == \"$TITLE\") | .number" | head -1)
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --repo "$GITHUB_REPOSITORY" --body "$body"
+          else
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$TITLE" --body "$body"
+          fi
+      - name: Close the issue when healthy again
+        if: success()
+        run: |
+          set -euo pipefail
+          existing=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --limit 100 --json number,title \
+            --jq ".[] | select(.title == \"$TITLE\") | .number" | head -1)
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --repo "$GITHUB_REPOSITORY" \
+              --body "Recovered at $(date -u +%FT%TZ): every release label has an online runner again."
+            gh issue close "$existing" --repo "$GITHUB_REPOSITORY"
+          fi
