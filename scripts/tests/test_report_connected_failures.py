@@ -1,6 +1,6 @@
 """Regression fixtures for scripts/report_connected_failures.py.
 
-The connected runner under AGP 9.5.1 (android-test-engine 1.0.8) writes ``TEST-<device>.xml`` with
+The connected runner under AGP 9.5.3 (android-test-engine 1.0.8) writes ``TEST-<device>.xml`` with
 only the failure trace and no per-test stream element, and ``LogcatCollector`` writes each test's
 device output in a sibling file named ``logcat-<package>.<class>-<method>.txt`` inside the same
 results directory. That is the layout these fixtures build: a device directory holding

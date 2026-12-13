@@ -4,7 +4,9 @@ plugins {
 }
 android {
     namespace = "com.diplomaquest.nativeapp"
-    compileSdk = 37
+    compileSdk {
+        version = release(37) { minorApiLevel = 1 }
+    }
     defaultConfig {
         applicationId = "com.diplomaquest.nativeapp"
         minSdk = 26

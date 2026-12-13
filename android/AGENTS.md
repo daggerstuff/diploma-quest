@@ -22,7 +22,7 @@ Primary native client: single-activity Jetpack Compose, no WebView, speaking to 
 | Static QA gate | `qa/check_android_sources.py` | source/asset contracts incl. curriculum.json parity with the web copy |
 | Widget coverage rule | `qa/check_android_sources.py` | tree-sitter call-node check: the instrumented suite must call `QuestCountdownWidget.render`; that it executes is proven by the connected test gate, not by this rule |
 | Launcher icon builder | `qa/build_icons.py` | derives adaptive layers and web icons from the iOS master |
-| Build config | `app/build.gradle.kts` | SDK 37/37/26, AGP 9.5.1, Kotlin 2.4.21, versionCode 15, versionName 0.4.1 (signed releases build on GCP after exact-commit verification) |
+| Build config | `app/build.gradle.kts` | SDK 37.1/37/26, AGP 9.5.3, Kotlin 2.5.0, versionCode 15, versionName 0.4.1 (signed releases build on GCP after exact-commit verification) |
 | Backup rules | `app/src/main/res/xml/data_extraction_rules.xml` + `backup_rules.xml` | pre-12 and 12+ exclusion of `dq_session_v1`/`dq_arcade` from cloud backup and device transfer |
 | World mapping | `app/src/main/java/com/diplomaquest/nativeapp/Worlds.kt` | single course-ID to world index; unmatched falls back to Wildcard |
 | Countdown widget + sync | `app/src/main/java/com/diplomaquest/nativeapp/QuestCountdownWidget.kt` (contains `CountdownStore` and `CountdownSyncWorker`) | snapshot keyed by origin; `res/layout/widget_countdown.xml` is the one XML layout |
@@ -62,7 +62,7 @@ uv run --no-project --python 3.11 --with tree-sitter==0.27.0 --with tree-sitter-
 python3 qa/build_icons.py [--preview DIR]    # regenerate launcher and web icons
 gradle --no-daemon :app:testDebugUnitTest :app:assembleDebug
 gradle :app:connectedDebugAndroidTest      # emulator/device
-# no wrapper JAR/scripts committed; use Android Studio Gradle or CI setup-gradle 9.9.1
+# no wrapper JAR/scripts committed; use Android Studio Gradle or CI setup-gradle 9.9.3
 ```
 
 ## NOTES
