@@ -2,6 +2,7 @@ package com.diplomaquest.nativeapp
 
 import android.content.Context
 import android.content.Intent
+import android.content.SharedPreferences
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -49,6 +50,8 @@ import kotlinx.coroutines.delay
 import org.json.JSONObject
 import java.time.Duration
 import java.time.Instant
+import java.util.Locale
+import kotlin.math.roundToInt
 
 @Composable internal fun HomeScreen(vm: QuestViewModel) {
     val player = vm.state.optJSONObject("player")
@@ -107,11 +110,31 @@ import java.time.Instant
     }
 }
 
+/** 0.5-credit courses exist, so the card must not round a half credit away. */
+private fun creditLabel(credits: Double): String {
+    val shown = credits.coerceIn(0.0, 24.0)
+    return if (shown % 1.0 == 0.0) shown.toInt().toString() else String.format(Locale.US, "%.1f", shown)
+}
+
 @Composable
 internal fun LockCountdownCard(credits: Double) {
     val context = LocalContext.current
-    val snapshot = remember { CountdownStore.snapshot(context) }
+    var snapshot by remember { mutableStateOf(CountdownStore.snapshot(context)) }
     var now by remember { mutableStateOf(Instant.now()) }
+    // The card owns its refresh: the widget worker only runs when a widget exists, so a
+    // widget-less install would otherwise keep the compiled default under a LIVE badge.
+    LaunchedEffect(Unit) {
+        snapshot = CountdownStore.refresh(context)
+    }
+    // The worker and the card both write the snapshot; follow it so a background sync lands.
+    DisposableEffect(context) {
+        val listener =
+            SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
+                snapshot = CountdownStore.snapshot(context)
+            }
+        CountdownStore.addListener(context, listener)
+        onDispose { CountdownStore.removeListener(context, listener) }
+    }
     LaunchedEffect(snapshot.target) {
         while (true) {
             now = Instant.now()
@@ -187,7 +210,7 @@ internal fun LockCountdownCard(credits: Double) {
             )
         }
         Text(
-            "${credits.toInt()} / 24 credits earned · ${(earned * 100).toInt()}%",
+            "${creditLabel(credits)} / 24 credits earned · ${(earned * 100).roundToInt()}%",
             color = QuestColors.LockFg,
             fontSize = 11.sp,
             textAlign = TextAlign.Center,

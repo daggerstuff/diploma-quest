@@ -290,6 +290,53 @@ object CountdownStore {
         LEGACY_FIELDS.forEach { name -> editor.remove(name) }
         editor.apply()
     }
+
+    /**
+     * The dashboard's own read. The card needs the server's target whether or not a widget is
+     * installed, so it cannot lean on [CountdownSyncWorker], which only runs for a widget. A
+     * failed read keeps whatever is already stored.
+     */
+    suspend fun refresh(context: Context): CountdownSnapshot {
+        val origin = activeOrigin(context)
+        val body = readPayload(origin) ?: return snapshot(context, origin)
+        runCatching { save(context, origin, JSONObject(body)) }
+        return snapshot(context, origin)
+    }
+
+    /** GET /api/countdown: the body on 2xx, null on any other answer or no connection. */
+    private suspend fun readPayload(origin: String): String? =
+        withContext(Dispatchers.IO) {
+            try {
+                val connection = URL("$origin/api/countdown").openConnection() as HttpURLConnection
+                try {
+                    connection.connectTimeout = 15000
+                    connection.readTimeout = 15000
+                    connection.requestMethod = "GET"
+                    connection.setRequestProperty("Accept", "application/json")
+                    if (connection.responseCode !in 200..299) return@withContext null
+                    connection.inputStream.bufferedReader().use { it.readText() }
+                } finally {
+                    connection.disconnect()
+                }
+            } catch (e: IOException) {
+                null
+            }
+        }
+
+    /** Snapshot writes are the one signal both the widget worker and the card follow. */
+    fun addListener(
+        context: Context,
+        listener: SharedPreferences.OnSharedPreferenceChangeListener
+    ) {
+        context.getSharedPreferences(PREFS, 0).registerOnSharedPreferenceChangeListener(listener)
+    }
+
+    fun removeListener(
+        context: Context,
+        listener: SharedPreferences.OnSharedPreferenceChangeListener
+    ) {
+        context.getSharedPreferences(PREFS, 0).unregisterOnSharedPreferenceChangeListener(listener)
+    }
 }
 
 class CountdownSyncWorker(

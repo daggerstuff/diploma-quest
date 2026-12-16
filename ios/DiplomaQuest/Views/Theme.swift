@@ -232,10 +232,10 @@ struct LockCountdownCard: View {
     @EnvironmentObject private var api: QuestAPI
     @State private var payload: CountdownPayload?
 
-    private var days: Int {
+    private func days(at now: Date) -> Int {
         guard let payload else { return 0 }
         guard let target = payload.targetInstant else { return payload.days ?? 0 }
-        return CountdownCalendar.daysUntil(target, from: .now, in: payload.zone)
+        return CountdownCalendar.daysUntil(target, from: now, in: payload.zone)
     }
 
     private var credits: Double { api.state.player?.credits ?? 0 }
@@ -292,24 +292,26 @@ struct LockCountdownCard: View {
     }
 
     private var count: some View {
-        HStack(alignment: .lastTextBaseline, spacing: 14) {
-            VStack(spacing: 6) {
-                Text("\(days)")
-                    .font(QuestFont.display(66, weight: .bold))
-                    .monospacedDigit()
-                    .foregroundStyle(QuestTheme.gold)
-                    .shadow(color: QuestTheme.gold.opacity(0.22), radius: 16, x: 0, y: 8)
-                Text("DAYS").font(QuestFont.pixel(8)).tracking(2).foregroundStyle(Color.white.opacity(0.55))
-            }
-            TimelineView(.periodic(from: .now, by: 1)) { context in
+        // Both numbers live in the timeline: across midnight the day must roll with the clock,
+        // not keep yesterday's value until the view happens to be rebuilt.
+        TimelineView(.periodic(from: .now, by: 1)) { context in
+            HStack(alignment: .lastTextBaseline, spacing: 14) {
+                VStack(spacing: 6) {
+                    Text("\(days(at: context.date))")
+                        .font(QuestFont.display(66, weight: .bold))
+                        .monospacedDigit()
+                        .foregroundStyle(QuestTheme.gold)
+                        .shadow(color: QuestTheme.gold.opacity(0.22), radius: 16, x: 0, y: 8)
+                    Text("DAYS").font(QuestFont.pixel(8)).tracking(2).foregroundStyle(Color.white.opacity(0.55))
+                }
                 Text(remaining(context.date))
                     .font(QuestFont.display(20, weight: .semibold))
                     .monospacedDigit()
                     .foregroundStyle(Color.white.opacity(0.82))
+                    .padding(.bottom, 16)
             }
-            .padding(.bottom, 16)
+            .frame(maxWidth: .infinity, alignment: .center)
         }
-        .frame(maxWidth: .infinity, alignment: .center)
     }
 
     @ViewBuilder private var gate: some View {
@@ -329,8 +331,10 @@ struct LockCountdownCard: View {
         }
     }
 
+    /// 0.5-credit courses exist, so a half credit must not round away.
     private var formattedCredits: String {
-        String(format: "%.0f", credits)
+        let shown = min(24, credits)
+        return shown == shown.rounded() ? String(format: "%.0f", shown) : String(format: "%.1f", shown)
     }
 
     private func remaining(_ now: Date) -> String {
