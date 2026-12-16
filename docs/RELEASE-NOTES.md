@@ -1,8 +1,29 @@
 # Release notes
 
-Release notes for the 0.4.1 release deployed from `master`. The Android app carries the
-same version (`0.4.1`, version code 15) through its signed-release pipeline; the iOS client
+Release notes for the 0.4.2 release deployed from `master`. The Android app carries the
+same version (`0.4.2`, version code 16) through its signed-release pipeline; the iOS client
 ships `0.4.0` (build 4) as an unsigned sideload IPA.
+
+## 0.4.2 — Lock theme across the clients
+
+**The web client, both PWAs and the Android app now carry the lock page's design language.**
+
+- **One visual language.** The dashboard, landing and auth, and every screen share the lock
+  page's OLED ambient room (radial glows, a masked skyline and grain), frosted-glass cards with
+  1px light borders, pill chrome, Outfit and Plus Jakarta Sans with Press Start 2P kept for
+  labels, gold gradient primary buttons and mint-to-gold progress.
+- **The dashboard countdown.** The dashboard gains the lock-style live countdown card. It reads
+  the server's target and rolls the day at New York midnight with the clock, and it keeps the
+  half credit a 0.5-credit course earns.
+- **Panels no longer clip.** The dashboard's nine-slice panels had been painting the frame's
+  inner lines over their own copy; the frame is now a slim 8px accent around the glass face.
+- **Offline is complete.** Both service workers carry a new release: the app shell precaches the
+  command-center near depth layer the hero renders, and the lock page precaches its fonts, crest
+  and room scene so it opens fully offline. Installed clients refresh on their next visit.
+- **iOS is in the tree.** The SwiftUI client carries the same palette, bundled fonts, ambient
+  room, glass panels and countdown card; it ships when the next sideload IPA is cut.
+- The web and API release marker moves to `0.4.2` (version code 16) so the in-app update notice
+  and the version chip agree. The iOS sideload build remains `0.4.0` (build 4).
 
 ## 0.4.1 — Android Profile & Settings
 
