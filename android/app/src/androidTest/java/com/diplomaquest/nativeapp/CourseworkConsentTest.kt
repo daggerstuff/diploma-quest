@@ -57,12 +57,14 @@ class CourseworkConsentTest {
             server.start()
             try {
                 HttpsURLConnection.setDefaultSSLSocketFactory(clientTls.sslSocketFactory())
+                // Point the app at the mock before the ViewModel exists, so the constructor's
+                // refresh consumes the bootstrap enqueued below instead of leaving for production.
+                prefs.edit().putString("server", server.url("/").toString()).commit()
+                server.enqueue(bootstrap(courseworkGranted = false))
                 val vm = QuestViewModel(context.applicationContext as Application)
                 vm.api.configure(server.url("/").toString())
 
                 // ── fresh account: the bootstrap consent row is ungranted ────────────────
-                server.enqueue(bootstrap(courseworkGranted = false))
-                vm.refresh()
                 awaitVm("fresh bootstrap lands") { vm.state.optJSONArray("consent") != null && !vm.working }
                 assertFalse(vm.courseworkConsentGranted)
                 take(server, "/api/bootstrap")
