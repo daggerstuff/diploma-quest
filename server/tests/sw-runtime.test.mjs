@@ -161,11 +161,11 @@ test('activation keeps the lock surface release in the same origin',async()=>{
   const worker=boot({
     store:new Map(),
     fetchImpl:online('app-v1'),
-    initial:{'dq-lock-v1':[['/lock/',new FakeResponse('lock')]],[PREVIOUS]:[['/app.js',new FakeResponse('old')]]}
+    initial:{'dq-lock-v2':[['/lock/',new FakeResponse('lock')]],[PREVIOUS]:[['/app.js',new FakeResponse('old')]]}
   });
   await worker.dispatch('install',{});
   await worker.dispatch('activate',{});
-  assert.ok(worker.maps.has('dq-lock-v1'),'the lock surface survives an app activation');
+  assert.ok(worker.maps.has('dq-lock-v2'),'the lock surface survives an app activation');
   assert.equal(worker.maps.has(PREVIOUS),false,'an older app release is still removed');
 });
 
