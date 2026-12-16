@@ -105,4 +105,25 @@
   --dq-ink: #2a1944;
   --dq-teal: #36b9b0;
   --dq-border: #ad783f;
+
+  /* Lock skin (§12): the later layer over the base, mirrored from
+     server/public/style.css. Radii are namespaced so they cannot overwrite
+     the base --radius-pill: 0 that the pixel cartridge depends on. */
+  --lock-bg: #080612;
+  --lock-bg-2: #0b0918;
+  --lock-surface: rgba(35, 30, 62, 0.55);
+  --lock-surface-2: rgba(16, 13, 34, 0.78);
+  --lock-line: rgba(255, 255, 255, 0.14);
+  --lock-line-gold: rgba(255, 212, 108, 0.3);
+  --lock-fg: #ffffff;
+  --lock-fg-dim: #f3efff;
+  --lock-muted: #a69ebd;
+  --lock-glow-gold: rgba(255, 212, 108, 0.35);
+  --lock-glow-teal: rgba(95, 224, 219, 0.3);
+  --lock-shadow: 0 24px 60px -30px #000000e6;
+  --lock-sheen: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  --lock-blur: blur(20px) saturate(1.3);
+  --lock-radius-card: 20px;
+  --lock-radius-control: 12px;
+  --lock-radius-pill: 999px;
 }
