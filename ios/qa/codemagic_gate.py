@@ -26,7 +26,7 @@ import urllib.request
 API = "https://api.codemagic.io"
 # The Codemagic app that owns codemagic.yaml. Not a secret: it is in every Codemagic URL, and the
 # token below is what actually authorises the request.
-DEFAULT_APP = "6afa873f1839e00ddbaeba8b"
+DEFAULT_APP = "6b229e80ba2ba6a5dd5529e0"
 DEFAULT_WORKFLOW = "ios-simulator"
 DONE = {"finished"}
 FAILED = {"failed", "canceled", "cancelled", "timeout", "skipped", "stopped"}
