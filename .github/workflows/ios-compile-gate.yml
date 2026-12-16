@@ -16,13 +16,11 @@ name: iOS compile gate
 # safer for PR-controlled code than the persistent self-hosted VPS, and the wait no longer
 # holds the single Android runner. GITHUB_TOKEN is contents:read and checkout does not persist
 # credentials.
+# No `push` trigger on purpose. Branch protection keeps a PR up to date before it merges, so
+# the merge commit's tree is the tree this gate already compiled on the PR; building it again on
+# master spent a second Codemagic build for the same result. Free M2 minutes are scarce (250 a
+# month since 2026-12-16, down from 500), so the gate builds once per iOS-touching PR.
 on:
-  push:
-    branches: [master]
-    paths:
-      - 'ios/**'
-      - 'codemagic.yaml'
-      - '.github/workflows/ios-compile-gate.yml'
   pull_request:
   merge_group:
   workflow_dispatch:
