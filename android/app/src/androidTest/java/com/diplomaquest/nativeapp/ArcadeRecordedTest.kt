@@ -206,21 +206,21 @@ private class ArcadeServer {
         server.useHttps(serverTls.sslSocketFactory(), false)
         server.start()
         HttpsURLConnection.setDefaultSSLSocketFactory(clientTls.sslSocketFactory())
+        // Point the app at the mock before the ViewModel exists. The constructor refreshes when a
+        // server is configured, so the enqueued bootstrap below is the one that refresh consumes -
+        // and it never leaves for production.
+        prefs.edit().putString("server", server.url("/").toString()).commit()
+        server.enqueue(MockResponse().setBody(BOOTSTRAP_INITIAL))
         vm = QuestViewModel(context.applicationContext as Application)
         vm.api.configure(server.url("/").toString())
     }
 
     /**
-     * The constructor refreshes as soon as a server is configured. Normally that refresh is
-     * still in flight and consumes the enqueued response; if it already failed against the
-     * empty queue, the explicit refresh covers it instead. Either way exactly one bootstrap
-     * lands, so the scenario that follows starts from an ordered, settled state.
+     * The constructor's refresh consumes the bootstrap enqueued in `init`; this only waits for it
+     * to land. It deliberately issues no refresh of its own: runOperation drops a call while
+     * `working`, which is what used to leave a scenario with no bootstrap at all.
      */
     fun settleInitialRefresh() {
-        server.enqueue(MockResponse().setBody(BOOTSTRAP_INITIAL))
-        vm.refresh()
-        // !working alone can pass before the constructor refresh even starts; the
-        // scenario below is only ordered once the bootstrap snapshot is applied.
         awaitVm("the initial bootstrap is applied") { !vm.working && vm.state.optBoolean("authenticated", false) }
         take("/api/bootstrap")
     }
