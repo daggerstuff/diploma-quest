@@ -21,6 +21,8 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -30,10 +32,12 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import com.diplomaquest.nativeapp.ui.theme.DisplayFontFamily
 import com.diplomaquest.nativeapp.ui.theme.EllieClues
 import com.diplomaquest.nativeapp.ui.theme.EllieMascot
 import com.diplomaquest.nativeapp.ui.theme.Header
@@ -41,7 +45,10 @@ import com.diplomaquest.nativeapp.ui.theme.PixelFontFamily
 import com.diplomaquest.nativeapp.ui.theme.QuestCard
 import com.diplomaquest.nativeapp.ui.theme.QuestColors
 import com.diplomaquest.nativeapp.ui.theme.StatCard
+import kotlinx.coroutines.delay
 import org.json.JSONObject
+import java.time.Duration
+import java.time.Instant
 
 @Composable internal fun HomeScreen(vm: QuestViewModel) {
     val player = vm.state.optJSONObject("player")
@@ -52,6 +59,7 @@ import org.json.JSONObject
     var hintIndex by rememberSaveable { mutableIntStateOf(0) }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         item { Header("COMMAND CENTER", "Your next chapter starts here.") }
+        item { LockCountdownCard(credits) }
         if (vm.master || vm.state.optBoolean("onboardingComplete")) {
             item { EllieCompanionCard(vm) }
         }
@@ -96,6 +104,95 @@ import org.json.JSONObject
         item {
             Text("Your data, consent and sign-out live in Profile & Settings.", color = QuestColors.Muted, fontSize = 12.sp)
         }
+    }
+}
+
+@Composable
+internal fun LockCountdownCard(credits: Double) {
+    val context = LocalContext.current
+    val snapshot = remember { CountdownStore.snapshot(context) }
+    var now by remember { mutableStateOf(Instant.now()) }
+    LaunchedEffect(snapshot.target) {
+        while (true) {
+            now = Instant.now()
+            delay(1_000)
+        }
+    }
+    val days = snapshot.daysLeft(now)
+    val seconds = Duration.between(now, snapshot.target).seconds.coerceAtLeast(0) % 86_400
+    val clock = "%02d:%02d:%02d".format(seconds / 3600, (seconds % 3600) / 60, seconds % 60)
+    val earned = (credits.coerceIn(0.0, 24.0) / 24.0).toFloat()
+    QuestCard {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                "GRADUATION DAY",
+                fontFamily = PixelFontFamily,
+                fontSize = 9.sp,
+                color = QuestColors.Cream,
+                modifier =
+                    Modifier
+                        .background(QuestColors.GlassLine, RoundedCornerShape(999.dp))
+                        .border(1.dp, QuestColors.GlassLine, RoundedCornerShape(999.dp))
+                        .padding(horizontal = 12.dp, vertical = 6.dp)
+            )
+            Spacer(Modifier.weight(1f))
+            Box(Modifier.size(8.dp).background(QuestColors.Mint, RoundedCornerShape(999.dp)))
+            Spacer(Modifier.width(6.dp))
+            Text("LIVE", fontFamily = PixelFontFamily, fontSize = 8.sp, color = QuestColors.Mint)
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.Bottom,
+            horizontalArrangement = Arrangement.Center
+        ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    "$days",
+                    fontFamily = DisplayFontFamily,
+                    fontSize = 58.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = QuestColors.Gold
+                )
+                Text("DAYS", fontFamily = PixelFontFamily, fontSize = 8.sp, color = QuestColors.Muted)
+            }
+            Spacer(Modifier.width(14.dp))
+            Text(
+                clock,
+                fontFamily = DisplayFontFamily,
+                fontSize = 19.sp,
+                color = QuestColors.LockFg,
+                modifier = Modifier.padding(bottom = 12.dp)
+            )
+        }
+        Text(
+            snapshot.dateLabel,
+            color = QuestColors.LockMuted,
+            fontSize = 12.sp,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth()
+        )
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(9.dp)
+                .clip(RoundedCornerShape(999.dp))
+                .background(QuestColors.InkDeep)
+                .border(1.dp, QuestColors.GlassLine, RoundedCornerShape(999.dp))
+        ) {
+            Box(
+                Modifier
+                    .fillMaxHeight()
+                    .fillMaxWidth(earned)
+                    .background(Brush.horizontalGradient(listOf(QuestColors.Mint, QuestColors.Gold)))
+            )
+        }
+        Text(
+            "${credits.toInt()} / 24 credits earned · ${(earned * 100).toInt()}%",
+            color = QuestColors.LockFg,
+            fontSize = 11.sp,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth()
+        )
     }
 }
 
