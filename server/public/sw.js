@@ -2,7 +2,7 @@
 // refreshes the cache this worker serves from in place, so a worker-only update never empties
 // the shell the running release still answers from. Only a shell-list change moves the next
 // visit to a new name, and the previous release keeps its own cache until this one activates.
-const CACHE='dq-shell-v4';
+const CACHE='dq-shell-v6';
 const APP_SHELL='/?web=1';
 const SHELL=[
   APP_SHELL,
@@ -22,7 +22,24 @@ const ASSETS=[
   '/favicon.png',
   '/apple-touch-icon.png',
   '/icon-192.png',
-  '/icon-512.png'
+  '/icon-512.png',
+  // The lock theme's room and type: decorative, so a failed copy never fails the install.
+  '/fonts/outfit-latin.woff2',
+  '/fonts/plus-jakarta-sans-latin.woff2',
+  '/fonts/press-start-2p-latin.woff2',
+  '/fonts/pixelify-sans-latin.woff2',
+  '/art/command-center-far.svg',
+  '/art/command-center-near.svg',
+  '/art/rpg-frame.svg',
+  '/art/adventure-study.svg',
+  '/art/reward-vault.svg',
+  '/art/world-tiles.webp',
+  '/art/ellie-welcome.webp',
+  '/art/ellie-guide.webp',
+  '/art/ellie-thinking.webp',
+  '/art/ellie-celebrate.webp',
+  '/art/ellie-encourage.webp',
+  '/art/ellie-master.webp'
 ];
 const MUTABLE=new Set([...SHELL,...ASSETS]);
 const CACHEABLE=/\.(?:js|css|png|webp|svg|woff2|webmanifest|json)$/;

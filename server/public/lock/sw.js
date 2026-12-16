@@ -1,19 +1,34 @@
 // The lock surface must open with no network: the shell is precached and the last countdown
 // payload is replayed. The countdown itself keeps ticking from the cached target instant.
-const CACHE = 'dq-lock-v1';
+const CACHE = 'dq-lock-v2';
+// Required for the surface to boot offline; a miss here fails the install on purpose.
 const SHELL = [
   '/lock/',
   '/lock/app.js',
   '/lock/style.css',
   '/lock/manifest.webmanifest',
   '/lock/icon-192.png',
-  '/lock/icon-512.png',
+  '/lock/icon-512.png'
+];
+// The room scene, crest and type are decorative: like the main app's asset list, a failed
+// copy must not cost the countdown an offline launch, so each is cached best-effort.
+const ASSETS = [
   '/fonts/press-start-2p-latin.woff2',
-  '/fonts/pixelify-sans-latin.woff2'
+  '/fonts/outfit-latin.woff2',
+  '/fonts/plus-jakarta-sans-latin.woff2',
+  '/art/ellie-welcome.webp',
+  '/art/command-center-far.svg'
 ];
 
 self.addEventListener('install', event => {
-  event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(SHELL)).then(() => self.skipWaiting()));
+  // `addAll` resolves to `undefined`, so the asset pass must read the cache from the closure,
+  // not from the promise chain.
+  event.waitUntil(
+    caches.open(CACHE).then(cache =>
+      cache.addAll(SHELL)
+        .then(() => Promise.all(ASSETS.map(url => cache.add(url).catch(() => {}))))
+    ).then(() => self.skipWaiting())
+  );
 });
 
 // Cache Storage belongs to the origin, not to this worker's scope, so deleting every other

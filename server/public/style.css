@@ -1,13 +1,16 @@
 /* ═══════════════════════════════════════════════════════════════════
-   DIPLOMA QUEST — CARTRIDGE UI
-   A 16-bit RPG brought to a browser: twilight-navy ground, cream
-   dialog-box chrome, chunky beveled controls, hand-drawn pixel SVG
-   crests. One pixel grid: 4px. Nothing rounded. Nothing gradient.
-   Nothing emoji. Fonts self-hosted (Press Start 2P + Pixelify Sans).
+   DIPLOMA QUEST — LOCK SCREEN UI
+   The quest-to-the-cap lock page's room, carried through the app: an
+   OLED night with violet/gold/teal ambient light and a masked skyline,
+   frosted-glass cards, pill chrome, Outfit display type and Plus Jakarta
+   Sans body copy. The pixel cartridge survives as Ellie, the crests and
+   the Press Start 2P labels. Fonts are self-hosted, never a CDN.
    ═══════════════════════════════════════════════════════════════════ */
 
 @font-face{font-family:'Press Start 2P';src:url('/fonts/press-start-2p-latin.woff2') format('woff2');font-display:swap;unicode-range:U+0000-00FF,U+0131,U+2013-2014,U+2018-201A,U+201C-201E,U+2022}
 @font-face{font-family:'Pixelify Sans';src:url('/fonts/pixelify-sans-latin.woff2') format('woff2');font-weight:400 700;font-display:swap;unicode-range:U+0000-00FF,U+0131,U+2013-2014,U+2018-201A,U+201C-201E,U+2022}
+@font-face{font-family:'Outfit';src:url('/fonts/outfit-latin.woff2') format('woff2');font-weight:300 800;font-display:swap;unicode-range:U+0000-00FF,U+0131,U+2013-2014,U+2018-201A,U+201C-201E,U+2022}
+@font-face{font-family:'Plus Jakarta Sans';src:url('/fonts/plus-jakarta-sans-latin.woff2') format('woff2');font-weight:400 800;font-display:swap;unicode-range:U+0000-00FF,U+0131,U+2013-2014,U+2018-201A,U+201C-201E,U+2022}
 
 :root{
   /* Canvas and text */
@@ -16,7 +19,7 @@
   /* Signals and pixel grid */
   --gold:#ffd46c;--gold-deep:#a66b28;--grass:#65d9b1;--grass-deep:#267a66;--mint:#65d7af;
   --sky:#5fe0db;--sky-deep:#167f90;--rose:#ff9cc2;--plum:#cf6aa6;--peach:#ffd9aa;
-  --font-pixel:'Press Start 2P',monospace;--font-body:'Pixelify Sans',sans-serif;--u:4px;
+  --font-pixel:'Press Start 2P',monospace;--font-display:'Outfit','Plus Jakarta Sans',sans-serif;--font-body:'Plus Jakarta Sans',sans-serif;--u:4px;
   /* Rim lighting every panel variant shares so later overrides keep it */
   --panel-rim:inset 2px 2px 0 #ffffff26,inset -2px -2px 0 #00000059;
   /* Shared art and illustrated panels */
@@ -897,7 +900,10 @@ body{background:#131127;image-rendering:auto}
 .dq-command-primary:focus-visible{outline:4px solid #fff4bc;outline-offset:5px}
 .dq-command-primary-icon{display:grid;place-items:center;width:58px;height:58px;flex:none}
 .dq-command-primary-icon svg{width:56px;height:56px;filter:drop-shadow(2px 2px #312643)}
-.dq-command-panels{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:stretch}
+.dq-command-panels{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:repeat(auto-fill,minmax(0,1fr));align-items:stretch}
+/* The lock card opens the dashboard as a full-width grid item, so it is the first panel in
+   every viewport (the landscape shell contract) and spans the three-column row on desktop. */
+.dq-command-panels>.dq-lock-card{grid-column:1/-1}
 .dq-rpg-panel{
   position:relative;display:flex;flex-direction:column;min-width:0;min-height:288px;
   color:var(--dq-page-ink);background:#ffeed1;padding:25px 19px 17px;
@@ -1973,3 +1979,375 @@ a,.btn,.nav,.tag,.pill,.dq-text-action,.dq-command-primary,.dq-hud-bell,.dq-hud-
 .dq-data .dq-danger-zone{margin-top:18px;padding-top:14px;border-top:4px solid var(--line,#3a2550)}
 .dq-data .dq-danger-zone h3{margin:0 0 6px;font-size:15px}
 .dq-data a{text-decoration:underline}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   LOCK THEME — the quest-to-the-cap room, carried through the whole app.
+   One OLED night, three ambient lights, a masked skyline, frosted-glass
+   surfaces, pill chrome and Outfit / Plus Jakarta Sans type. The pixel
+   cartridge stays as Ellie, the crests, the nine-slice frames and the
+   Press Start 2P labels. Everything here is a later layer on purpose: it
+   must beat the parchment/cartridge rules above without deleting them.
+   ══════════════════════════════════════════════════════════════════════════ */
+:root{
+  --lock-bg:#080612;--lock-bg-2:#0b0918;
+  --lock-surface:rgba(35,30,62,.55);--lock-surface-2:rgba(16,13,34,.78);
+  --lock-line:rgba(255,255,255,.14);--lock-line-gold:rgba(255,212,108,.30);
+  --lock-fg:#ffffff;--lock-fg-dim:#f3efff;--lock-muted:#a69ebd;
+  --lock-glow-gold:rgba(255,212,108,.35);--lock-glow-teal:rgba(95,224,219,.30);
+  --lock-shadow:0 24px 60px -30px #000000e6;
+  --lock-sheen:inset 0 1px 0 rgba(255,255,255,.12);
+  --lock-blur:blur(20px) saturate(1.3);
+  --radius-card:20px;--radius-control:12px;--radius-pill:999px;
+}
+
+/* ── the room: OLED ground, violet crown, gold/teal hints, skyline, grain ── */
+body{
+  background-color:var(--lock-bg);
+  background-image:
+    radial-gradient(120% 100% at 50% 0%,transparent 50%,#05030d99 100%),
+    radial-gradient(1100px 640px at 50% -12%,#3b2363d9 0%,#24154070 40%,transparent 72%),
+    radial-gradient(820px 540px at 4% 18%,#2a1a4da6 0%,transparent 62%),
+    radial-gradient(900px 660px at 98% 84%,#1830508c 0%,transparent 64%),
+    linear-gradient(180deg,#151129 0%,#100f24 55%,#080612 100%);
+  background-attachment:fixed;
+}
+body::before{
+  content:'';position:fixed;left:0;right:0;bottom:0;height:52vh;min-height:300px;
+  z-index:-1;pointer-events:none;
+  background:url('/art/command-center-far.svg') center bottom/cover no-repeat;
+  opacity:.22;filter:blur(.6px) saturate(1.3);
+  mask-image:linear-gradient(to top,rgba(0,0,0,.95) 0%,rgba(0,0,0,.45) 55%,transparent 100%);
+  -webkit-mask-image:linear-gradient(to top,rgba(0,0,0,.95) 0%,rgba(0,0,0,.45) 55%,transparent 100%);
+}
+body::after{opacity:.24}
+.dq-adventure{background:transparent}
+
+/* ── type: Outfit carries the titles, Jakarta the copy, pixels the labels ── */
+.dq-brand-title{font-family:var(--font-display);font-size:23px;line-height:1.05;letter-spacing:-.6px;font-weight:800;color:#fff;text-shadow:none}
+.dq-brand-crest small{font:700 7px var(--font-pixel);letter-spacing:1px;color:var(--gold);background:rgba(255,212,108,.10);border:1px solid var(--lock-line-gold);border-radius:var(--radius-pill);padding:6px 10px}
+.dq-player{font-family:var(--font-display);font-weight:700;font-size:21px;letter-spacing:-.3px;color:#fff}
+.dq-player-sub{font:600 11px/1.2 var(--font-body);color:#e7c184}
+.dq-level{font:600 13px var(--font-body);color:#ffe7b0;background:rgba(255,212,108,.08);border:1px solid var(--lock-line-gold);border-radius:var(--radius-pill);padding:6px 14px}
+.title,.welcome-explain h1,.onboard h1,.auth h2,.modal h2,.landing-title{font-family:var(--font-display);letter-spacing:-.6px;font-weight:800;color:#fff}
+.eyebrow,.dq-scene-eyebrow,.onboard-brand{color:var(--sky)}
+.dq-scene h1,.dq-command-heading h1{font-family:var(--font-display);font-weight:800;letter-spacing:-1.4px;color:#fff;text-shadow:none}
+.dq-page-content .panel h2,.dq-page-content .panel h3,.dq-page-content .world h3,
+.dq-map-heading h2,.dq-vault-hero h2,.dq-loot-card h3,.dq-page-map .module h4,
+.dq-rpg-panel-heading h2,.dq-progress-identity>div>strong,.dq-progress-measure,
+.dq-progress-total strong,.dq-coin-total strong,.dq-big-number,.dq-activity-entry strong,
+.dq-location strong,.dq-fold>summary{font-family:var(--font-display);letter-spacing:-.3px;color:#fff}
+.dq-page-content .panel h2,.dq-page-content .panel h3,.dq-page-content .world h3{font-weight:700}
+.dq-ellie-name{font-family:var(--font-display);font-weight:600;font-size:16px;letter-spacing:-.2px;color:#ffe7b0;background:rgba(255,212,108,.14);border:1px solid var(--lock-line-gold);border-radius:var(--radius-pill);box-shadow:none}
+.dq-ellie-dialogue p{font-family:var(--font-body);font-weight:500;color:#f3efff}
+
+/* ── glass surfaces replace parchment ── */
+.dq-page-content .panel,.dq-page-content .world,.dq-fold{
+  background:linear-gradient(180deg,rgba(42,35,74,.62),rgba(16,13,34,.82));
+  border:1px solid var(--lock-line);outline:0;border-radius:var(--radius-card);
+  color:var(--lock-fg-dim);box-shadow:var(--lock-sheen),var(--lock-shadow);
+  backdrop-filter:var(--lock-blur);-webkit-backdrop-filter:var(--lock-blur);
+}
+.dq-page-content .panel .muted,.dq-page-content .world p,.dq-page-content .muted,
+.dq-page-content .panel .level,.dq-page-content .panel .eyebrow,.dq-page-content .eyebrow,
+.dq-page-content .stat span,.dq-page-content .stat small,.dq-page-content .field-help,
+.dq-progress-measure small,.dq-progress-identity p,.dq-activity-entry span,
+.dq-empty-history,.dq-location small,.dq-page-content .world .number{color:var(--lock-muted)}
+.dq-page-content .panel h3,.dq-page-content .panel .level{color:var(--gold)}
+.dq-page-content .panel .eyebrow,.dq-page-content .eyebrow{color:var(--sky)}
+
+/* inner rows and cards sit on a slightly darker glass */
+.dq-page-content .record,.dq-page-content .module,.dq-page-content .quest,.dq-page-content .reward,
+.dq-page-content .stat,.dq-attention-item,.dq-page-map .module{
+  background:rgba(255,255,255,.045);border:1px solid rgba(255,255,255,.10);border-radius:14px;color:var(--lock-fg-dim)
+}
+.dq-page-content .record h4,.dq-page-content .module h4{color:#fff}
+.dq-page-content .stat b{color:#fff}
+.dq-page-content .notice{background:rgba(95,224,219,.10);border:1px solid rgba(95,224,219,.28);border-radius:14px;color:#c9fbf8}
+.dq-page-content .notice::before{background:var(--sky)}
+.dq-page-content .tablewrap{border:1px solid var(--lock-line);background:rgba(255,255,255,.03);border-radius:14px}
+.dq-page-content table{color:var(--lock-fg-dim)}
+.dq-page-content th{background:rgba(255,212,108,.10);color:#ffe7b0}
+.dq-page-content td{border-bottom-color:rgba(255,255,255,.08)}
+
+/* ── chrome: a floating glass rail and a glass HUD ── */
+@media(min-width:701px) and (min-height:521px){
+  .dq-adventure .sidebar{
+    background:linear-gradient(180deg,rgba(34,25,62,.88),rgba(12,10,28,.94));
+    border-right:1px solid var(--lock-line-gold);
+    box-shadow:inset -1px 0 0 #00000066,18px 0 50px -40px #000;
+    backdrop-filter:var(--lock-blur);-webkit-backdrop-filter:var(--lock-blur);
+    padding:18px 13px;
+  }
+  .dq-brand-crest{border-bottom:1px solid var(--lock-line);background:none;padding:10px 4px 18px;margin-bottom:14px}
+  .dq-brand-crest>svg{filter:drop-shadow(0 6px 16px #0009)}
+  .dq-adventure .nav{min-height:44px;border:1px solid transparent;border-radius:12px;font-family:var(--font-body);font-size:15px;font-weight:600;color:#cfc6e4;padding:10px 11px}
+  .dq-adventure .nav svg{opacity:.9}
+  .dq-adventure .nav:hover{background:rgba(255,255,255,.06);border-color:rgba(255,255,255,.12);color:#fff}
+  .dq-adventure .nav.active{background:linear-gradient(180deg,rgba(255,212,108,.18),rgba(255,212,108,.06));border-color:var(--lock-line-gold);color:#ffe7b0;box-shadow:inset 0 1px 0 #ffffff1f,0 10px 22px -16px #000}
+  .dq-side-banner{background:linear-gradient(145deg,rgba(255,212,108,.16),rgba(95,224,219,.08));border:1px solid var(--lock-line-gold);clip-path:none;border-radius:18px;color:var(--gold);box-shadow:var(--lock-sheen);padding:6px 6px 4px}
+  .dq-side-banner img{width:84px;height:84px;object-fit:contain;image-rendering:pixelated;filter:drop-shadow(0 8px 16px #0009)}
+  .dq-side-banner span{font-size:14px;line-height:1}
+  .dq-adventure .sidefoot{border-top-color:var(--lock-line);color:var(--lock-muted)}
+}
+.dq-topbar{
+  border:1px solid var(--lock-line);border-top:0;border-radius:0 0 18px 18px;
+  background:linear-gradient(180deg,rgba(42,34,72,.80),rgba(16,13,34,.86));
+  box-shadow:var(--lock-sheen),0 18px 40px -28px #000;
+  backdrop-filter:var(--lock-blur);-webkit-backdrop-filter:var(--lock-blur);
+}
+.dq-avatar{border:1px solid var(--lock-line-gold);border-radius:12px;background:rgba(95,224,219,.16)}
+.dq-topbar .tag{background:rgba(255,255,255,.06);border:1px solid var(--lock-line);color:#ffe7b0}
+.dq-hud-settings,.dq-hud-bell{background:rgba(255,255,255,.06);border:1px solid var(--lock-line);border-radius:12px;color:#ffe7b0;box-shadow:var(--lock-sheen)}
+.dq-hud-settings:hover,.dq-hud-bell:hover{background:rgba(255,255,255,.12);border-color:var(--lock-line-gold)}
+
+/* ── illustrated scenes: a lit glass frame, not a carved board ── */
+.dq-command-scene,.dq-scene{
+  border:1px solid var(--lock-line);border-radius:24px;outline:0;overflow:hidden;
+  box-shadow:inset 0 0 0 1px #ffffff0f,0 30px 70px -38px #000;
+}
+.dq-command-scene::before,.dq-scene::after{border-color:rgba(255,212,108,.16);border-radius:18px}
+.dq-command-heading>span{background:rgba(255,212,108,.12);border:1px solid var(--lock-line-gold);border-radius:var(--radius-pill);color:var(--gold);box-shadow:none}
+.dq-command-heading h1{
+  background:linear-gradient(180deg,rgba(40,34,70,.72),rgba(18,14,40,.84));
+  border:1px solid var(--lock-line-gold);border-radius:20px;clip-path:none;
+  padding:16px 28px;box-shadow:var(--lock-sheen),0 22px 50px -30px #000;
+  backdrop-filter:var(--lock-blur);-webkit-backdrop-filter:var(--lock-blur);
+}
+.dq-ellie-dialogue{
+  background:linear-gradient(160deg,rgba(42,35,74,.78),rgba(18,14,40,.88));
+  border:1px solid rgba(255,255,255,.18);border-radius:18px;color:#fff;outline:0;
+  box-shadow:var(--lock-sheen),0 20px 44px -28px #000;
+  backdrop-filter:var(--lock-blur);-webkit-backdrop-filter:var(--lock-blur);
+}
+.dq-ellie-dialogue::before{border-right-color:rgba(42,35,74,.86)}
+.dq-command-primary{
+  background:linear-gradient(135deg,#ffd46c 0%,#f59e0b 100%);color:#120e28;
+  border:1px solid #ffd46c;border-radius:18px;outline:0;text-shadow:none;
+  box-shadow:0 4px 16px var(--lock-glow-gold),0 26px 60px -32px #000;
+  font-family:var(--font-display);font-weight:800;letter-spacing:-.6px;
+}
+.dq-command-primary:hover{filter:brightness(1.04);transform:translateY(-2px);box-shadow:0 6px 24px rgba(255,212,108,.48),0 30px 66px -34px #000}
+.dq-command-primary:active{transform:translateY(1px);box-shadow:0 2px 8px var(--lock-glow-gold)}
+.dq-command-primary small{color:rgba(18,14,40,.72);font-family:var(--font-body);font-weight:600}
+.dq-command-primary-icon{background:rgba(18,14,40,.14);border-radius:14px;padding:6px}
+.dq-command-primary-arrow{color:#120e28}
+
+/* ── controls: gold gradient primary, glass secondary, pill chips ── */
+.btn{border:1px solid var(--lock-line);border-radius:var(--radius-control);background:rgba(255,255,255,.07);color:#fff;box-shadow:var(--lock-sheen),0 10px 20px -14px #000;font-family:var(--font-body);font-weight:700}
+.btn:hover:not(:disabled){background:rgba(255,255,255,.13);border-color:rgba(255,255,255,.24);filter:none}
+.btn:active:not(:disabled){transform:translateY(1px);box-shadow:inset 0 2px 6px #00000073}
+.btn.primary,.btn.gold{background:linear-gradient(135deg,#ffd46c 0%,#f59e0b 100%);color:#120e28;border-color:#ffd46c;box-shadow:0 4px 16px var(--lock-glow-gold),var(--lock-sheen)}
+.btn.primary:hover:not(:disabled),.btn.gold:hover:not(:disabled){background:linear-gradient(135deg,#ffe08f 0%,#ebb54c 100%);border-color:#ffe08f;filter:none}
+.btn.mint{background:linear-gradient(135deg,#65d7af 0%,#2f8a74 100%);color:#062a22;border-color:#65d7af;box-shadow:0 4px 16px rgba(101,215,175,.30),var(--lock-sheen)}
+.btn.danger{background:linear-gradient(135deg,#ff9cc2 0%,#b24363 100%);color:#2a0713;border-color:#ff9cc2}
+.btn.small{font-family:var(--font-pixel);font-size:8px;letter-spacing:.4px}
+.tag,.pill,.dq-status,.dq-note-offline,.dq-version-chip{border-radius:var(--radius-pill)}
+.tag{background:rgba(255,255,255,.06);border:1px solid var(--lock-line);color:#ffe7b0}
+.pill,.dq-page-content .pill{background:rgba(255,255,255,.07);border:1px solid var(--lock-line);color:var(--lock-fg-dim)}
+.pill.good,.dq-page-content .pill.good{background:rgba(101,215,175,.14);border-color:rgba(101,215,175,.36);color:#b9f6e0}
+.pill.warn,.dq-page-content .pill.warn{background:rgba(255,212,108,.14);border-color:rgba(255,212,108,.36);color:#ffe7b0}
+.pill.bad,.dq-page-content .pill.bad{background:rgba(255,156,194,.14);border-color:rgba(255,156,194,.36);color:#ffd0e1}
+.dq-status.is-funded{background:rgba(101,215,175,.16);border-color:rgba(101,215,175,.4);color:#b9f6e0}
+.dq-status.is-unfunded{background:rgba(255,212,108,.14);border-color:rgba(255,212,108,.36);color:#ffe7b0}
+.dq-text-action{background:rgba(255,255,255,.06);border:1px solid var(--lock-line);border-radius:var(--radius-control);color:#ffe7b0;box-shadow:var(--lock-sheen);font-weight:700}
+.dq-text-action:hover{background:rgba(255,255,255,.12)}
+.dq-ellie-hint{background:rgba(255,212,108,.12);border:1px solid var(--lock-line-gold);border-radius:var(--radius-control);color:#ffe7b0;box-shadow:none}
+.dq-lockscreen-link{background:rgba(255,212,108,.10);border:1px solid var(--lock-line-gold);border-radius:var(--radius-pill);color:#ffe7b0;box-shadow:none}
+
+/* progress reads as the lock page's lit bar */
+.progress,.dq-progress-meter{background:rgba(0,0,0,.45);border:1px solid rgba(255,255,255,.10);border-radius:var(--radius-pill);box-shadow:inset 0 1px 3px #00000080}
+.progress>i,.dq-progress-meter>span{background:linear-gradient(90deg,var(--mint) 0%,var(--gold) 100%);box-shadow:0 0 12px rgba(101,215,175,.55)}
+.progress.gold>i{background:linear-gradient(90deg,var(--gold),#f59e0b)}
+.progress.sky>i{background:linear-gradient(90deg,var(--sky),#2f8a74)}
+.dq-page-content .progress{background:rgba(0,0,0,.45);border-color:rgba(255,255,255,.10)}
+.dq-page-content .progress:not(.goal):not(.milestone) i{background:linear-gradient(90deg,var(--sky),var(--mint))}
+
+/* fields, tables and inline values */
+.field input,.field select,.field textarea,.dq-page-content .field input,.dq-page-content .field select,.dq-page-content .field textarea{
+  background:rgba(0,0,0,.38);border:1px solid rgba(255,255,255,.15);border-radius:var(--radius-control);color:#fff;box-shadow:inset 0 2px 6px #00000040
+}
+.field input::placeholder,.field textarea::placeholder,.dq-page-content .field input::placeholder,.dq-page-content .field textarea::placeholder{color:#8f87a6}
+.field input:focus,.field select:focus,.field textarea:focus,.dq-page-content .field input:focus,.dq-page-content .field select:focus,.dq-page-content .field textarea:focus{border-color:var(--gold);box-shadow:inset 0 2px 6px #00000040,0 0 0 4px rgba(255,212,108,.16);outline:none}
+.dq-page-content .field{color:var(--lock-fg-dim)}
+.code{color:var(--sky)}
+.dq-version-chip{background:rgba(255,255,255,.06);border:1px solid var(--lock-line);color:var(--lock-muted)}
+.dq-version-chip.is-new{color:#ffe7b0;border-color:var(--gold)}
+
+/* floating layers */
+.overlay{background:rgba(5,3,13,.72);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+.modal{background:linear-gradient(180deg,rgba(42,35,74,.94),rgba(16,13,34,.96));border:1px solid var(--lock-line-gold);outline:0;border-radius:22px;box-shadow:var(--lock-sheen),0 30px 80px -30px #000;backdrop-filter:var(--lock-blur);-webkit-backdrop-filter:var(--lock-blur)}
+.modal h2{color:#fff}
+.toast{background:linear-gradient(180deg,rgba(42,35,74,.94),rgba(16,13,34,.96));border:1px solid var(--lock-line-gold);border-radius:14px;color:#fff;box-shadow:var(--lock-shadow);backdrop-filter:var(--lock-blur)}
+.onboard-card{background:linear-gradient(180deg,rgba(42,35,74,.90),rgba(16,13,34,.94));border:1px solid var(--lock-line-gold);outline:0;border-radius:22px;box-shadow:var(--lock-sheen),var(--lock-shadow)}
+.onboard-dots span{background:rgba(255,255,255,.14);border:0;border-radius:999px}
+.onboard-dots span.active{background:var(--gold);width:22px}
+.onboard-note{background:rgba(255,212,108,.08);border:1px solid var(--lock-line-gold);border-radius:12px;color:#ffe7b0}
+
+/* The welcome guide sits on the room like the lock page: no boxed panel, no left rule.
+   The inline brand emblem keeps a fixed box so the viewBox SVG cannot fill its row. */
+.welcome-guide{background:transparent;border-left:0;padding:0}
+.welcome-explain svg.pixel-icon,.brand-row svg.pixel-icon{width:26px;height:26px}
+
+/* The character gallery's parchment bubble and chips get the glass face too. */
+.dq-page-content .dq-ellie-gallery{background:linear-gradient(160deg,#241540,#0d0a1f);border:1px solid var(--lock-line-gold);outline:0;border-radius:18px}
+.dq-page-content .dq-ellie-gallery-caption{background:linear-gradient(180deg,rgba(42,35,74,.94),rgba(16,13,34,.96));border:1px solid var(--lock-line-gold);border-radius:14px;color:#fff!important;font:700 18px/1.4 var(--font-display);letter-spacing:-.3px;box-shadow:var(--lock-sheen)}
+.dq-page-content .dq-ellie-gallery-choice{background:rgba(255,255,255,.06);border:1px solid var(--lock-line);border-radius:10px;color:var(--lock-fg-dim)}
+.dq-page-content .dq-ellie-gallery-choice[aria-pressed="true"]{background:rgba(255,212,108,.16);color:#ffe7b0;border-color:var(--lock-line-gold)}
+.dq-page-content .dq-ellie-gallery-choice:hover{border-color:var(--lock-line-gold)}
+
+/* File pickers: the native button gets the same pill chrome as the fields. */
+.field input[type="file"]{padding:8px 10px}
+.field input[type="file"]::file-selector-button{margin-right:12px;background:rgba(255,255,255,.07);border:1px solid var(--lock-line);border-radius:10px;color:#fff;font:700 13px var(--font-body);padding:8px 14px;cursor:pointer}
+.field input[type="file"]::file-selector-button:hover{background:rgba(255,255,255,.13);border-color:var(--lock-line-gold)}
+.field input[type="file"]::-webkit-file-upload-text{color:var(--lock-muted);font-size:13px}
+.field input[type="file"]::-moz-file-placeholder{color:var(--lock-muted)}
+
+/* ── auth + landing: the lock page's centred hero and glass card ── */
+.welcome-layout{grid-template-columns:minmax(0,1fr) 440px;gap:48px}
+.welcome-explain h1{font-size:clamp(34px,4.4vw,58px);line-height:1.04;letter-spacing:-1.6px;margin:16px 0 14px;color:#fff}
+.welcome-explain h1 span{color:var(--gold)}
+.welcome-explain>p{font-size:16px;line-height:1.65;color:var(--lock-muted)}
+.welcome-guide-bubble{background:rgba(35,30,62,.68);border:1px solid rgba(255,255,255,.18);border-radius:16px;color:#fff;box-shadow:var(--lock-sheen),var(--lock-shadow);backdrop-filter:var(--lock-blur);font-size:14px}
+.welcome-guide-bubble::before{background:rgba(35,30,62,.8)}
+.intro-benefits>div{color:var(--lock-fg-dim)}
+.intro-benefits b{color:var(--gold);font-family:var(--font-pixel)}
+.auth{background:linear-gradient(180deg,rgba(42,35,74,.72),rgba(16,13,34,.86));border:1px solid var(--lock-line-gold);border-radius:22px;box-shadow:var(--lock-sheen),var(--lock-shadow);backdrop-filter:var(--lock-blur);padding:28px}
+.auth h2{font-size:26px}
+.auth-switch{background:rgba(0,0,0,.28);border:1px solid var(--lock-line);border-radius:999px;padding:3px;gap:3px;margin:18px 0}
+.auth-switch button{border-radius:999px;font-family:var(--font-body);font-size:13px;font-weight:700;padding:9px 8px;color:var(--lock-muted)}
+.auth-switch button.selected{background:rgba(255,212,108,.16);color:#ffe7b0;box-shadow:none}
+.form-feedback:not([hidden]){background:rgba(255,156,194,.12);border:1px solid rgba(255,156,194,.35);border-radius:12px;color:#ffd0e1}
+.landing-card{background:linear-gradient(180deg,rgba(42,35,74,.86),rgba(16,13,34,.92));border:1px solid var(--lock-line-gold);border-radius:22px;box-shadow:var(--lock-sheen),var(--lock-shadow);backdrop-filter:var(--lock-blur)}
+.landing-art{background:linear-gradient(160deg,#241540,#0d0a1f);border-radius:16px}
+.landing-art::before{border-color:rgba(255,212,108,.18);border-radius:16px}
+.store-badge{border-radius:999px;background:rgba(255,255,255,.06);border:1px solid var(--lock-line)}
+
+/* Inline pixel icons carry their own box: an SVG with a viewBox and no width fills its
+   parent, which once blew the vault's coin icon up to the full hero width. */
+svg.pixel-icon{display:inline-block;width:1.5em;height:1.5em;vertical-align:-.25em;flex:none;image-rendering:pixelated}
+
+/* Quest Board: its own welcome/main/next blocks predate .panel and need the same glass. */
+.dq-page-content .quest-welcome{background:linear-gradient(180deg,rgba(42,35,74,.62),rgba(16,13,34,.84));border:1px solid var(--lock-line-gold);border-radius:20px;color:#fff;box-shadow:var(--lock-sheen),var(--lock-shadow);backdrop-filter:var(--lock-blur);-webkit-backdrop-filter:var(--lock-blur)}
+.dq-page-content .quest-welcome h2{font-family:var(--font-display);font-weight:700;letter-spacing:-.5px;color:#fff}
+.dq-page-content .quest-welcome p{color:var(--lock-muted)}
+.dq-page-content .quest-sigil{background:rgba(255,212,108,.10);border:1px solid var(--lock-line-gold);border-radius:14px}
+.dq-page-content .quest-main{background:linear-gradient(180deg,rgba(42,35,74,.62),rgba(16,13,34,.84));border:1px solid var(--lock-line);border-radius:20px;box-shadow:var(--lock-sheen),var(--lock-shadow);backdrop-filter:var(--lock-blur);-webkit-backdrop-filter:var(--lock-blur)}
+.dq-page-content .quest-main h2{font-family:var(--font-display);font-weight:700;color:#fff}
+.dq-page-content .quest-main p{color:var(--lock-fg-dim)}
+.dq-page-content .quest-next>div{background:linear-gradient(180deg,rgba(42,35,74,.62),rgba(16,13,34,.84));border:1px solid var(--lock-line);border-radius:18px;color:var(--lock-fg-dim);box-shadow:var(--lock-sheen),var(--lock-shadow);backdrop-filter:var(--lock-blur);-webkit-backdrop-filter:var(--lock-blur)}
+.dq-page-content .quest-next .muted,.dq-page-content .quest-next p{color:var(--lock-muted)}
+.dq-page-content .quest-next h3{color:#fff;font-family:var(--font-display);font-weight:700}
+.dq-page-content .quest-progress strong{color:#fff;font-family:var(--font-display)}
+.dq-page-content .quest-explore h3{font-family:var(--font-display)}
+
+/* Reward Vault: the loot cards carry their own parchment rule; give them the glass face. */
+.dq-page-content .loot .panel,.dq-page-content .dq-loot-card{background:linear-gradient(180deg,rgba(42,35,74,.62),rgba(16,13,34,.84));border:1px solid var(--lock-line);border-radius:18px;color:var(--lock-fg-dim);box-shadow:var(--lock-sheen),var(--lock-shadow);backdrop-filter:var(--lock-blur);-webkit-backdrop-filter:var(--lock-blur)}
+.dq-page-content .dq-loot-card .muted{color:var(--lock-muted)}
+.dq-page-content .dq-loot-card .coin{color:var(--gold)}
+.dq-page-content .dq-vault-hero .row{min-width:0}
+.dq-page-content .dq-vault-hero h2{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+
+/* ── dashboard: the lock page's live activity card ── */
+.dq-lock-card{
+  position:relative;margin:0 0 18px;padding:20px 22px 18px;overflow:hidden;
+  background:linear-gradient(180deg,rgba(42,35,74,.66),rgba(16,13,34,.86));
+  border:1px solid var(--lock-line-gold);border-radius:24px;
+  box-shadow:var(--lock-sheen),var(--lock-shadow);
+  backdrop-filter:var(--lock-blur);-webkit-backdrop-filter:var(--lock-blur);
+  color:#fff;
+}
+.dq-lock-card::before{content:'';position:absolute;inset:0;pointer-events:none;background:radial-gradient(120% 90% at 50% -20%,rgba(150,85,205,.28),transparent 62%)}
+.dq-lock-top{position:relative;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.dq-lock-badge{display:inline-flex;align-items:center;gap:7px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.16);border-radius:999px;padding:5px 13px;font:700 9px var(--font-pixel);letter-spacing:.8px;color:#fff;text-transform:uppercase}
+.dq-lock-badge svg{width:14px;height:14px}
+.dq-lock-state{display:inline-flex;align-items:center;gap:6px;font:700 8px var(--font-pixel);letter-spacing:1px;color:var(--mint)}
+.dq-lock-state i{width:8px;height:8px;border-radius:50%;background:var(--mint);box-shadow:0 0 10px var(--mint)}
+.dq-lock-state[data-mode="cached"]{color:var(--gold)}
+.dq-lock-state[data-mode="cached"] i{background:var(--gold);box-shadow:0 0 10px var(--gold)}
+.dq-lock-count{position:relative;display:flex;align-items:flex-end;justify-content:center;gap:14px;flex-wrap:wrap;margin:10px 0 0;text-align:center}
+.dq-lock-days{display:flex;flex-direction:column;align-items:center}
+.dq-lock-days strong{font-family:var(--font-display);font-weight:800;font-size:clamp(52px,7vw,78px);line-height:.95;letter-spacing:-3px;color:var(--gold);font-variant-numeric:tabular-nums;text-shadow:0 10px 30px rgba(255,212,108,.22)}
+.dq-lock-days span{font:700 8px var(--font-pixel);letter-spacing:2px;color:rgba(255,255,255,.55);margin-top:6px}
+.dq-lock-clock{font-family:var(--font-display);font-weight:600;font-size:clamp(16px,2.2vw,24px);letter-spacing:.5px;color:rgba(255,255,255,.82);font-variant-numeric:tabular-nums;padding-bottom:18px}
+.dq-lock-date{position:relative;text-align:center;margin:6px 0 14px;font-size:12px;color:var(--lock-muted)}
+.dq-lock-progress{position:relative;margin:0 0 12px}
+.dq-lock-bar{height:9px;border-radius:999px;background:rgba(0,0,0,.45);border:1px solid rgba(255,255,255,.10);padding:1px;overflow:hidden;box-shadow:inset 0 1px 3px #00000080}
+.dq-lock-bar i{display:block;height:100%;border-radius:999px;background:linear-gradient(90deg,var(--mint) 0%,var(--gold) 100%);box-shadow:0 0 12px rgba(101,215,175,.55)}
+.dq-lock-progress p{margin:7px 0 0;text-align:center;font-size:11.5px;color:rgba(255,255,255,.78)}
+.dq-lock-progress strong{color:#fff;font-weight:700}
+.dq-lock-gate{position:relative;display:flex;align-items:center;justify-content:center;gap:7px;padding:8px 13px;border-radius:999px;background:rgba(95,224,219,.08);border:1px solid rgba(95,224,219,.25);color:#8beee9;font-size:11.5px;font-weight:600;text-align:center}
+.dq-lock-gate svg{width:14px;height:14px;flex:none}
+.dq-lock-gate span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* The dashboard panels keep the nine-slice as the pixel accent, but slim.
+   `fill` is deliberately absent: it paints the middle slice across the padding box,
+   which stretched the frame's inner lines into fat gold bars over the heading and
+   clipped the copy. Without it the 8px frame rings the glass face and the copy is
+   intact. The 1px light line is an inset shadow, so it costs no layout width. */
+.dq-rpg-panel{
+  background:linear-gradient(180deg,rgba(42,35,74,.62),rgba(16,13,34,.84));color:var(--lock-fg-dim);
+  border:8px solid transparent;border-image-source:url('/art/rpg-frame.svg');
+  border-image-slice:32;border-image-width:8px;border-image-repeat:stretch;
+  border-radius:0;padding:12px 10px 10px;overflow:hidden;filter:none;
+  box-shadow:inset 0 0 0 1px var(--lock-line),var(--lock-shadow);
+  backdrop-filter:var(--lock-blur);-webkit-backdrop-filter:var(--lock-blur);
+}
+.dq-rpg-panel-heading{background:rgba(255,212,108,.12);border:1px solid var(--lock-line-gold);border-radius:10px;color:#ffe7b0;margin:0 0 16px;padding:8px 10px}
+.dq-rpg-panel-heading h2{color:#fff}
+.dq-rpg-panel-footer{border-top-color:rgba(255,255,255,.10);margin-top:14px}
+.dq-progress-measure{gap:2px 8px}
+.dq-progress-measure small{white-space:nowrap}
+.dq-progress-identity>div{min-width:0}
+.dq-coin-total{min-width:0}
+.dq-fund-status{gap:8px}
+.dq-rpg-panel-body>*{min-width:0}
+.dq-progress-identity p,.dq-empty-history{color:var(--lock-muted)}
+.dq-rank-medallion{background:linear-gradient(180deg,rgba(255,212,108,.20),rgba(95,224,219,.10));border:1px solid var(--lock-line-gold);color:#ffe7b0;clip-path:none;border-radius:14px}
+.dq-activity-entry{border-bottom-color:rgba(255,255,255,.08)}
+.dq-activity-mark{background:rgba(255,212,108,.10);border:1px solid var(--lock-line-gold);border-radius:10px}
+.dq-activity-entry strong{color:#fff}
+.dq-activity-check{color:var(--mint)!important}
+.dq-coin-total strong{color:#fff}
+.dq-fund-status{border-top-color:rgba(255,255,255,.10)}
+.dq-progress-total strong{color:#fff}
+
+/* world map, vault and profile share the glass face */
+.dq-overworld{border:1px solid var(--lock-line);outline:0;border-radius:24px;box-shadow:var(--lock-sheen),var(--lock-shadow)}
+.dq-map-heading{background:rgba(35,30,62,.72);border:1px solid var(--lock-line-gold);border-radius:18px;box-shadow:var(--lock-sheen),var(--lock-shadow);backdrop-filter:var(--lock-blur)}
+.dq-map-heading h2{color:#fff}
+.dq-map-heading p{color:var(--lock-muted)}
+.dq-location{background:linear-gradient(180deg,rgba(42,35,74,.72),rgba(16,13,34,.86));border:1px solid var(--lock-line);border-radius:16px;box-shadow:var(--lock-sheen),0 18px 36px -24px #000;color:#fff}
+.dq-location:hover{border-color:var(--lock-line-gold);box-shadow:0 0 0 1px var(--lock-line-gold),0 24px 44px -24px #000}
+.dq-location strong{color:#fff}
+.dq-location small{color:var(--lock-muted)}
+.dq-location-progress{border:1px solid rgba(255,255,255,.12);background:rgba(0,0,0,.4);border-radius:999px;overflow:hidden}
+.dq-location-progress>i{background:linear-gradient(90deg,var(--mint),var(--gold))}
+.dq-page-content .dq-vault-hero{background:linear-gradient(115deg,rgba(67,37,94,.86),rgba(42,34,86,.82));border:1px solid var(--lock-line-gold);border-radius:20px;box-shadow:var(--lock-sheen),var(--lock-shadow)}
+.dq-page-content .dq-vault-hero h2{color:#ffe8ae}
+.dq-page-content .dq-vault-hero p{color:var(--lock-fg-dim)}
+.dq-page-content .dq-vault-hero .muted{color:var(--lock-muted)}
+.dq-loot-icon{background:rgba(255,212,108,.10);border:1px solid var(--lock-line-gold);border-radius:14px}
+.dq-profile-portrait{background:rgba(255,212,108,.10);border:1px solid var(--lock-line-gold);border-radius:18px}
+.dq-page-content .dq-profile-settings .dq-tour-again{background:rgba(255,212,108,.08)}
+.dq-ellie-gallery{background:rgba(0,0,0,.24);border:1px solid var(--lock-line);border-radius:16px}
+.dq-fold>summary{color:#fff}
+.dq-fold[open]>summary{border-bottom-color:rgba(255,255,255,.10)}
+.dq-fold>summary::after{color:var(--gold)}
+
+/* ── phone: the same room, with the existing thumb bar kept intact ── */
+@media(max-width:700px),(max-height:520px) and (max-width:1024px){
+  .dq-adventure .sidebar{background:rgba(16,13,34,.86);backdrop-filter:var(--lock-blur);-webkit-backdrop-filter:var(--lock-blur);border-top:4px solid #c18a50;box-shadow:inset 0 1px 0 #ffffff1f,0 -18px 40px -26px #000}
+  .dq-adventure .nav.active{background:rgba(255,212,108,.14);box-shadow:inset 0 1px 0 #ffffff1f}
+  .dq-command-scene,.dq-scene{border-radius:20px}
+  .dq-command-heading h1{border-radius:16px;padding:12px 16px}
+  .dq-ellie-dialogue{border-radius:14px}
+  .dq-command-primary{border-radius:14px}
+  .dq-lock-card{padding:16px 14px 14px;border-radius:20px}
+  .dq-lock-days strong{font-size:clamp(46px,16vw,64px)}
+  .dq-lock-clock{padding-bottom:12px}
+  .dq-page-content .panel,.dq-page-content .world{border-radius:16px}
+  .welcome-layout{grid-template-columns:1fr}
+}
+@media(prefers-reduced-motion:reduce){
+  .dq-command-primary:hover,.dq-command-primary:active,.dq-location:hover{transform:none}
+}

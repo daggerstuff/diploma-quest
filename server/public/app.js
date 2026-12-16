@@ -16,12 +16,48 @@ let model=null,lastUserId=null,screen='dashboard',worldIndex=0,selectedCourse=nu
 // The timed focus session lives in sessionStorage so a reload can still finish it; the server
 // still owns the clock and the payout.
 let focusSession=loadFocusSession(),focusTicker=null;
+// The public countdown is server-owned; the client keeps the last answer so the dashboard card
+// still ticks offline, exactly like the /lock/ surface. It carries no account state.
+let countdown=null,lockTimer=null,countdownSync=null;
 
 
 const OFFLINE_USER_KEY='dq_offline_user';
 function loadOfflineUser(){try{return JSON.parse(localStorage.getItem(OFFLINE_USER_KEY)||'null')}catch{return null}}
 function saveOfflineUser(user){try{if(user?.id)localStorage.setItem(OFFLINE_USER_KEY,JSON.stringify({id:user.id,role:user.role,username:user.username}));else localStorage.removeItem(OFFLINE_USER_KEY)}catch{}}
 function loadFocusSession(){try{const raw=sessionStorage.getItem('dq_focus');return raw?JSON.parse(raw):null}catch{return null}}
+const COUNTDOWN_KEY='dq_countdown_cache';
+function calendarDays(target,now){const zone=countdown?.timeZone||'America/New_York';const day=instant=>new Intl.DateTimeFormat('en-CA',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(instant));return Math.max(0,Math.round((Date.parse(day(target))-Date.parse(day(now)))/86400000))}
+function clockText(remainingMs){const total=Math.max(0,Math.floor(remainingMs/1000));return [Math.floor(total/3600)%24,Math.floor(total/60)%60,total%60].map(v=>String(v).padStart(2,'0')).join(':')}
+function loadCountdown(){try{const saved=JSON.parse(localStorage.getItem(COUNTDOWN_KEY)||'null');return saved&&Number.isFinite(Date.parse(saved.target))?{...saved,live:false}:null}catch{return null}}
+function saveCountdown(value){try{localStorage.setItem(COUNTDOWN_KEY,JSON.stringify({...value,savedAt:Date.now()}))}catch{}}
+async function fetchCountdown(){
+  try{
+    const response=await fetch('/api/countdown',{headers:{Accept:'application/json'},cache:'no-store'});
+    if(!response.ok)return;
+    const payload=await response.json();
+    if(!Number.isFinite(Date.parse(payload.target)))return;
+    countdown={title:String(payload.title||'GRADUATION DAY'),target:payload.target,dateLabel:String(payload.dateLabel||''),timeZone:String(payload.timeZone||'America/New_York'),live:true};
+    saveCountdown(countdown);paintLock();
+  }catch{}
+}
+function paintLock(){
+  if(!countdown||!Number.isFinite(Date.parse(countdown.target)))return;
+  const target=Date.parse(countdown.target),remaining=Math.max(0,target-Date.now()),reached=remaining===0;
+  const days=reached?0:calendarDays(target,Date.now()),clock=reached?'00:00:00':clockText(remaining);
+  const set=(selector,value)=>document.querySelectorAll(selector).forEach(node=>{node.textContent=value});
+  set('[data-lock-days]',String(days).padStart(3,'0'));
+  set('[data-lock-clock]',clock);
+  set('[data-lock-label]',reached?'THE DAY IS HERE':'DAYS');
+  set('[data-lock-title]',countdown.title);
+  set('[data-lock-date]',countdown.dateLabel);
+  document.querySelectorAll('[data-lock-state]').forEach(node=>{node.dataset.mode=countdown.live?'live':'cached';const text=node.querySelector('span');if(text)text.textContent=countdown.live?'LIVE':'CACHED'});
+}
+function startCountdown(){
+  countdown=loadCountdown();paintLock();fetchCountdown();
+  if(!lockTimer)lockTimer=setInterval(paintLock,1000);
+  if(!countdownSync)countdownSync=setInterval(fetchCountdown,15*60000);
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)fetchCountdown()});
+}
 function saveFocusSession(session){focusSession=session;try{if(session)sessionStorage.setItem('dq_focus',JSON.stringify(session));else sessionStorage.removeItem('dq_focus')}catch{}}
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const arcadeUI=createArcade({get model(){return model},api,action,render,refresh,notify,popup,esc,icon,has});
@@ -233,7 +269,7 @@ function shell(content){
        <button type="button" class="nav nav-more-toggle" data-nav-more aria-expanded="false" aria-controls="nav-more" title="More destinations">${icon('sparkle')}<span class="nav-label"><span class="nav-wide">More</span><span class="nav-compact">More</span></span></button>
      </div>
      <div class="nav-more" id="nav-more" hidden>${overflow.filter(([id])=>id!=='profile').map(([id,label])=>`<button type="button" class="nav-more-item" data-nav="${id}" ${screen===id?'aria-current="page"':''}>${icon(icons[id])}<span>${label}</span></button>`).join('')}</div>
-     <div class="dq-side-banner" aria-hidden="true">${icon('scroll')}<span>✦</span></div>
+     <div class="dq-side-banner" aria-hidden="true"><img src="/art/ellie-welcome.webp" alt="" width="84" height="84"><span>✦</span></div>
      <div class="spacer"></div>
      <div class="sidefoot"><button class="btn small" data-intro-replay>Ellie's walkthrough</button>
        <p>Private progress. School credits require evidence review.</p>
@@ -305,10 +341,36 @@ function dashboard(){
  const rewardContent=`<div class="dq-treasure-summary"><div class="dq-coin-total">${icon('coin')}<strong>${p.studyCoins}</strong> <span>study coins</span></div><div class="dq-coin-total">${icon('sparkle')}<strong>${p.arcadeCoins}</strong> <span>arcade coins</span></div><div class="dq-treasure-picture" aria-hidden="true"></div></div>
  <div class="dq-fund-status">Current week: <span class="dq-status ${p.regularFunded?'is-funded':'is-unfunded'}">${p.regularFunded?'Funded':'Not funded'}</span></div>`;
  return `<div class="dq-command-panels">
+  ${lockCard(p)}
  ${rpgPanel({title:'Your Progress',iconName:'trophy',variant:'dq-progress-panel',content:progressContent,footer:'<button class="dq-text-action" data-nav="profile">View your profile →</button>'})}
  ${rpgPanel({title:'Recent Progress',iconName:'scroll',variant:'dq-recent-panel',content:recentContent,footer:'<button class="dq-text-action" data-nav="map">Explore your chapters →</button>'})}
  ${rpgPanel({title:'Your Rewards',iconName:'shop',variant:'dq-reward-panel',content:rewardContent,footer:'<button class="dq-text-action" data-nav="shop">Open Reward Vault →</button>'})}
  </div>`;
+}
+// The lock page's live activity card, carried onto the dashboard: one glass card with the
+// server-owned countdown, the credit bar and the next gate. It is the same layout a player
+// sees on the lock screen, so the product reads as one surface across web and phone.
+function lockCard(p){
+ const total=Math.max(1,(model.curriculum||[]).reduce((sum,course)=>sum+(Number(course.credits)||0),0));
+ const credits=Math.max(0,Number(p.credits)||0);
+ const percent=Math.max(0,Math.min(100,Math.round(credits/total*100)));
+ const gate=p.nextRank?`Next rank: ${p.nextRank} · Level ${p.nextRankLevel}`:'Highest rank reached';
+ return `<section class="panel dq-lock-card" aria-labelledby="dq-lock-title">
+   <div class="dq-lock-top">
+     <span class="dq-lock-badge">${icon('scroll')}<span id="dq-lock-title" data-lock-title>${esc(countdown?.title||'GRADUATION DAY')}</span></span>
+     <span class="dq-lock-state" data-lock-state data-mode="${countdown?.live?'live':'cached'}"><i aria-hidden="true"></i><span>${countdown?.live?'LIVE':'CACHED'}</span></span>
+   </div>
+   <div class="dq-lock-count">
+     <div class="dq-lock-days"><strong data-lock-days>---</strong><span data-lock-label>DAYS</span></div>
+     <div class="dq-lock-clock" data-lock-clock>--:--:--</div>
+   </div>
+   <p class="dq-lock-date" data-lock-date>${esc(countdown?.dateLabel||'SYNCING COUNTDOWN')}</p>
+   <div class="dq-lock-progress">
+     <div class="dq-lock-bar" role="progressbar" aria-label="Credits earned" aria-valuenow="${credits}" aria-valuemin="0" aria-valuemax="${total}"><i style="width:${percent}%"></i></div>
+     <p><strong>${credits} / ${total}</strong> credits earned · ${percent}%</p>
+   </div>
+   <div class="dq-lock-gate">${icon('sparkle')}<span>${esc(gate)}</span></div>
+ </section>`;
 }
 function profileScreen(){
  const p=model.player;
@@ -901,7 +963,7 @@ function showDraftConflict(payload){
 }
 function renderContent(){if(!model){app.innerHTML=`<div class="boot">${icon('elliehero')}<br>Loading...</div>`;return}if(!model.authenticated){authScreen();return}if(model.offline){shell(offlineScreen());return}if(model.user?.role==='player'&&pickAvatar){renderAvatarPicker();return}
 if(model.user?.role==='player'&&(!model.onboardingComplete||introReplay)){screen='quests';shell(quests());renderIntro(app,esc,introPage);return}shell(({dashboard,quests,arcade:arcadeUI.render,map:chapterMap,shop,import:imports,profile:profileScreen,master,users:usersScreen,coursework:courseworkScreen})[screen]())}
-function render(){renderContent();syncBirthday();startFocusTicker();notifications.renderBadge();dirtyForm=false}
+function render(){renderContent();syncBirthday();startFocusTicker();notifications.renderBadge();paintLock();dirtyForm=false}
 // Typing marks the draft dirty and schedules a save; nothing here ever submits it anywhere.
 app.addEventListener('input',e=>{
   const body=e.target.closest('[data-draft-body]'),title=e.target.closest('[data-draft-title]'),ref=e.target.closest('[data-draft-ref]');
@@ -1006,6 +1068,7 @@ app.addEventListener('submit',async e=>{const f=e.target.closest('form[data-form
 // The passwords go only into the request body - nothing is logged or left in the toast.
 if(type==='change-password'){if(v.new!==v.confirm){notify('The new passwords do not match');return}const button=f.querySelector('[type=submit]');if(button)button.disabled=true;try{await action('password',{current:v.current,new:v.new},()=>notify('Password changed. Your other devices were signed out.'))}finally{if(button)button.disabled=false}return}
 if(type==='birthday/wish')return action('birthday/wish',v,()=>notify('Your birthday wish is saved. Your Game Master can see your choice.'));if(type==='profile')return action('profile',v);if(type==='schedule')return previewSchedule(f);if(type==='csv'){try{const prev=await api('import/preview',{csv:v.csv});if(!prev.matched.length){notify('No matched course records');return}const result=document.querySelector('#csv-result');result.innerHTML=`<div class="notice">${prev.matched.length} matched courses; ${prev.unknown.length} unmatched. These are unverified claims.</div><button class="btn" id="stage-csv">Stage matched records</button>`;result.querySelector('button').onclick=()=>action('import/stage',{csv:v.csv})}catch(ex){notify(ex.message)}return}if(type==='evidence'){try{const file=f.querySelector('input[type=file]').files[0];if(!file){notify('Please attach an original record');return}if(file.size>5*1024*1024){notify('File too large (5MB maximum)');return}const data=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(',')[1]);reader.onerror=()=>reject(Error('File read failed'));reader.readAsDataURL(file)});await action('evidence',{course_id:v.course_id,status:v.status,grade:v.grade,source:'portal_screenshot',file:data})}catch(ex){notify(ex.message)}}});
+startCountdown();
 refresh().catch(e=>{app.textContent='Could not contact local server: '+e.message});
 
 

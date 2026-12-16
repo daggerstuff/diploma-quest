@@ -45,6 +45,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.diplomaquest.nativeapp.ui.theme.DiplomaQuestTheme
+import com.diplomaquest.nativeapp.ui.theme.DisplayFontFamily
 import com.diplomaquest.nativeapp.ui.theme.EllieClues
 import com.diplomaquest.nativeapp.ui.theme.EllieMascot
 import com.diplomaquest.nativeapp.ui.theme.Header
@@ -52,6 +53,7 @@ import com.diplomaquest.nativeapp.ui.theme.PixelFontFamily
 import com.diplomaquest.nativeapp.ui.theme.QuestCard
 import com.diplomaquest.nativeapp.ui.theme.QuestColors
 import com.diplomaquest.nativeapp.ui.theme.StatCard
+import com.diplomaquest.nativeapp.ui.theme.lockAmbientRoom
 import kotlinx.coroutines.delay
 import org.json.JSONObject
 
@@ -60,6 +62,11 @@ private val panel = QuestColors.Panel
 private val bright = QuestColors.BrightPurple
 private val gold = QuestColors.Gold
 private val muted = QuestColors.Muted
+
+// The shell keeps the lock page's room: a violet crown over the OLED ground, and the glass
+// navigation surfaces carry the same 1px light line as the web client.
+private val roomTop = Color(0xFF2A1F45)
+private val navSurface = Color(0xCC160F2E)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -163,7 +170,13 @@ class MainActivity : ComponentActivity() {
     var tourStep by remember { mutableIntStateOf(0) }
     var tourClosedLocally by remember { mutableStateOf(false) }
     var selectedIntroAvatar by remember { mutableStateOf("🐘") }
-    Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF211838), bg, Color(0xFF0F1329)))).safeDrawingPadding()) {
+    Column(
+        Modifier
+            .fillMaxSize()
+            .background(Brush.verticalGradient(listOf(roomTop, bg, QuestColors.InkOled)))
+            .lockAmbientRoom()
+            .safeDrawingPadding()
+    ) {
         if (vm.configured || showServerSettings) {
             Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (showServerSettings) {
@@ -171,7 +184,7 @@ class MainActivity : ComponentActivity() {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                     }
                 }
-                Text("✦ DIPLOMA QUEST", color = gold, fontWeight = FontWeight.Black, fontSize = 19.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                Text("✦ DIPLOMA QUEST", fontFamily = DisplayFontFamily, color = gold, fontWeight = FontWeight.Bold, fontSize = 18.sp, letterSpacing = (-0.2).sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                 if (!showServerSettings) {
                     if (vm.authenticated) {
                         QuestNotesBell(
@@ -235,7 +248,7 @@ class MainActivity : ComponentActivity() {
             BoxWithConstraints(Modifier.weight(1f)) {
                 if (maxWidth >= 720.dp) {
                     Row(Modifier.fillMaxSize()) {
-                        NavigationRail(containerColor = panel) {
+                        NavigationRail(containerColor = navSurface) {
                             tabs.forEach { item ->
                                 NavigationRailItem(
                                     selected = tab == item,
@@ -266,7 +279,7 @@ class MainActivity : ComponentActivity() {
                                 TabContent(tab, vm, { tab = "Arcade" }, { tab = "Quests" }, { courseworkOpen = true }) { if (!vm.master) eggOpen = true }
                             }
                         }
-                        NavigationBar(containerColor = panel) {
+                        NavigationBar(containerColor = navSurface) {
                             tabs.forEach { item ->
                                 NavigationBarItem(
                                     selected = tab == item,

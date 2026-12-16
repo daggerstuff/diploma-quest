@@ -206,6 +206,10 @@ system display faces, emoji in place of SVG, CDN assets, optimistic balances,
 new hues for new features, decoration that carries essential text, or any
 change to the required USCI disclaimer.
 
+The one sanctioned exception is the lock skin in §12. It is a later layer over
+the base, never a replacement for it: the pixel cartridge (Ellie, the crests,
+Press Start 2P labels) stays visible underneath.
+
 ## 11. Reference map
 
 | Concern | Source of truth |
@@ -217,3 +221,30 @@ change to the required USCI disclaimer.
 | iOS test-client theme | `ios/DiplomaQuest/Views/Theme.swift` |
 | Product truths and copy rules | `PRODUCT.md` |
 | Compiled token bindings | `design/tokens.css` |
+
+## 12. The lock skin
+
+`lock.pixelthis.app` is the second layer: one OLED night with a violet crown, a
+masked skyline and grain; frosted-glass surfaces with 1px light borders and soft
+shadows; pill chrome; Outfit for titles and Plus Jakarta Sans for copy, with
+Press Start 2P kept for labels; gold-gradient primary buttons; mint-to-gold
+progress. It ships on the web client, the `/lock/` countdown PWA, the Android
+client and the iOS client, and it is the only place radii, gradients, blur and
+glow are allowed.
+
+| Token | Value | Role |
+|---|---|---|
+| `--lock-bg` | `#080612` | OLED ground |
+| `--lock-surface` | `rgba(35,30,62,.55)` | glass fill |
+| `--lock-line` | `rgba(255,255,255,.14)` | 1px light border |
+| `--lock-line-gold` | `rgba(255,212,108,.30)` | gold hairline |
+| `--lock-fg` / `--lock-muted` | `#ffffff` / `#a69ebd` | text |
+| `--lock-glow-gold` | `rgba(255,212,108,.35)` | primary glow |
+| `--lock-blur` | `blur(20px) saturate(1.3)` | frosted glass |
+| `--radius-card` | `20px` | card |
+| `--radius-control` | `12px` | control |
+| `--radius-pill` | `999px` | pill chrome |
+
+Dashboard cards are plain glass with a 1px border: the nine-slice is kept for
+the illustrated command frames, not for cards, where its 20px border steals
+width and clips copy.

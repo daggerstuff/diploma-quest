@@ -24,7 +24,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -40,12 +46,89 @@ import androidx.compose.ui.unit.sp
 import com.diplomaquest.nativeapp.R
 import org.json.JSONArray
 
+/**
+ * The lock page's ambient room, drawn behind whatever the modifier is applied to: a violet
+ * crown, a violet edge glow, a cool corner, a masked skyline and grain. Draw-only, so it adds
+ * the atmosphere without changing any layout.
+ */
+fun Modifier.lockAmbientRoom(): Modifier =
+    drawWithCache {
+        val crown =
+            Brush.radialGradient(
+                listOf(QuestColors.BrightPurple.copy(alpha = 0.42f), Color.Transparent),
+                center = Offset(size.width * 0.5f, size.height * 0.02f),
+                radius = size.width * 1.05f
+            )
+        val leftGlow =
+            Brush.radialGradient(
+                listOf(QuestColors.Panel.copy(alpha = 0.55f), Color.Transparent),
+                center = Offset(size.width * 0.04f, size.height * 0.18f),
+                radius = size.width * 0.70f
+            )
+        val rightGlow =
+            Brush.radialGradient(
+                listOf(QuestColors.RoomRight.copy(alpha = 0.55f), Color.Transparent),
+                center = Offset(size.width * 0.98f, size.height * 0.84f),
+                radius = size.width * 0.75f
+            )
+        val skyline = lockSkyline(size)
+        val grain = lockGrain(size)
+        onDrawBehind {
+            drawRect(crown)
+            drawRect(leftGlow)
+            drawRect(rightGlow)
+            drawPath(skyline, QuestColors.Panel.copy(alpha = 0.45f))
+            drawPath(grain, Color.White.copy(alpha = 0.035f))
+        }
+    }
+
+private fun lockSkyline(size: Size): Path {
+    val path = Path()
+    var state = 0x51CEL
+    var x = 0f
+    while (x < size.width) {
+        state = state * 6364136223846793005L + 1442695040888963407L
+        val width = 16f + (state ushr 33 and 0xFFFF).toFloat() / 0xFFFF * 44f
+        state = state * 6364136223846793005L + 1442695040888963407L
+        val height = 30f + (state ushr 33 and 0xFFFF).toFloat() / 0xFFFF * 140f
+        path.addRect(Rect(x, size.height - height, x + width, size.height))
+        x += width + 6f
+    }
+    return path
+}
+
+private fun lockGrain(size: Size): Path {
+    val path = Path()
+    var state = 0x5EEDL
+    repeat(900) {
+        state = state * 6364136223846793005L + 1442695040888963407L
+        val x = (state ushr 33 and 0xFFFF).toFloat() / 0xFFFF * size.width
+        state = state * 6364136223846793005L + 1442695040888963407L
+        val y = (state ushr 33 and 0xFFFF).toFloat() / 0xFFFF * size.height
+        path.addRect(Rect(x, y, x + 1f, y + 1f))
+    }
+    return path
+}
+
 object QuestColors {
     val InkOled = Color(0xFF080614)
-    val InkBg = Color(0xFF11162C)
+    val InkBg = Color(0xFF080612)
     val InkDeep = Color(0xFF0B1025)
     val Panel = Color(0xFF272043)
     val HeroPanel = Color(0xFF33224D)
+
+    // Lock-theme room and glass: the same OLED night, ambient violet and 1px light line
+    // the web client and lock.pixelthis.app use. Alpha lives in the colour so a card can
+    // sit over the illustrated room without a second compositing layer.
+    val RoomTop = Color(0xFF1A1230)
+    val RoomMid = Color(0xFF100F24)
+    val Glass = Color(0xCC2A234A)
+    val GlassDeep = Color(0xD9120E22)
+    val GlassLine = Color(0x24FFFFFF)
+    val GlassLineGold = Color(0x4DFFD46C)
+    val LockMuted = Color(0xFFA69EBD)
+    val RoomRight = Color(0xFF183050)
+    val LockFg = Color(0xFFF3EFFF)
     val BrightPurple = Color(0xFFA984D8)
     val Gold = Color(0xFFFFD46C)
     val GoldBorder = Color(0xFFD9A256)
@@ -69,18 +152,30 @@ val PixelFontFamily =
         Font(R.font.press_start_2p, FontWeight.Normal)
     )
 
+val DisplayFontFamily =
+    FontFamily(
+        Font(R.font.outfit_regular, FontWeight.Normal),
+        Font(R.font.outfit_semibold, FontWeight.SemiBold),
+        Font(R.font.outfit_bold, FontWeight.Bold),
+        Font(R.font.outfit_extrabold, FontWeight.ExtraBold)
+    )
+
 val BodyFontFamily =
     FontFamily(
-        Font(R.font.pixelify_sans, FontWeight.Normal)
+        Font(R.font.jakarta_regular, FontWeight.Normal),
+        Font(R.font.jakarta_medium, FontWeight.Medium),
+        Font(R.font.jakarta_semibold, FontWeight.SemiBold),
+        Font(R.font.jakarta_bold, FontWeight.Bold),
+        Font(R.font.jakarta_extrabold, FontWeight.ExtraBold)
     )
 
 private val QuestColorScheme =
     darkColorScheme(
-        primary = QuestColors.BrightPurple,
+        primary = QuestColors.Gold,
         onPrimary = QuestColors.InkBg,
-        secondary = QuestColors.Gold,
+        secondary = QuestColors.Mint,
         onSecondary = QuestColors.InkBg,
-        tertiary = QuestColors.Mint,
+        tertiary = QuestColors.Sky,
         onTertiary = QuestColors.InkBg,
         background = QuestColors.InkBg,
         onBackground = QuestColors.Cream,
@@ -94,23 +189,23 @@ private val QuestColorScheme =
 
 private val QuestTypography =
     Typography(
-        displaySmall = TextStyle(fontFamily = PixelFontFamily, fontSize = 20.sp, lineHeight = 28.sp),
-        headlineSmall = TextStyle(fontFamily = PixelFontFamily, fontSize = 15.sp, lineHeight = 22.sp),
-        titleLarge = TextStyle(fontFamily = BodyFontFamily, fontWeight = FontWeight.Bold, fontSize = 22.sp, lineHeight = 28.sp),
-        titleMedium = TextStyle(fontFamily = BodyFontFamily, fontWeight = FontWeight.Bold, fontSize = 18.sp, lineHeight = 24.sp),
-        bodyLarge = TextStyle(fontFamily = BodyFontFamily, fontSize = 16.sp, lineHeight = 22.sp),
-        bodyMedium = TextStyle(fontFamily = BodyFontFamily, fontSize = 14.sp, lineHeight = 20.sp),
+        displaySmall = TextStyle(fontFamily = DisplayFontFamily, fontWeight = FontWeight.ExtraBold, fontSize = 26.sp, lineHeight = 32.sp, letterSpacing = (-0.5).sp),
+        headlineSmall = TextStyle(fontFamily = DisplayFontFamily, fontWeight = FontWeight.Bold, fontSize = 20.sp, lineHeight = 26.sp, letterSpacing = (-0.3).sp),
+        titleLarge = TextStyle(fontFamily = DisplayFontFamily, fontWeight = FontWeight.Bold, fontSize = 22.sp, lineHeight = 28.sp),
+        titleMedium = TextStyle(fontFamily = DisplayFontFamily, fontWeight = FontWeight.SemiBold, fontSize = 18.sp, lineHeight = 24.sp),
+        bodyLarge = TextStyle(fontFamily = BodyFontFamily, fontSize = 16.sp, lineHeight = 24.sp),
+        bodyMedium = TextStyle(fontFamily = BodyFontFamily, fontSize = 14.sp, lineHeight = 21.sp),
         labelLarge = TextStyle(fontFamily = BodyFontFamily, fontWeight = FontWeight.Bold, fontSize = 14.sp),
         labelSmall = TextStyle(fontFamily = PixelFontFamily, fontSize = 9.sp, lineHeight = 14.sp)
     )
 
 private val QuestShapes =
     Shapes(
-        extraSmall = RoundedCornerShape(4.dp),
-        small = RoundedCornerShape(4.dp),
-        medium = RoundedCornerShape(4.dp),
-        large = RoundedCornerShape(4.dp),
-        extraLarge = RoundedCornerShape(4.dp)
+        extraSmall = RoundedCornerShape(10.dp),
+        small = RoundedCornerShape(12.dp),
+        medium = RoundedCornerShape(16.dp),
+        large = RoundedCornerShape(20.dp),
+        extraLarge = RoundedCornerShape(24.dp)
     )
 
 @Composable
@@ -167,9 +262,11 @@ fun Header(
         modifier =
             Modifier
                 .fillMaxWidth()
-                .background(QuestColors.HeroPanel, RoundedCornerShape(4.dp))
-                .border(3.dp, QuestColors.GoldBorder, RoundedCornerShape(4.dp))
-                .padding(horizontal = 15.dp, vertical = 11.dp),
+                .background(
+                    Brush.verticalGradient(listOf(QuestColors.Glass, QuestColors.GlassDeep)),
+                    RoundedCornerShape(20.dp)
+                ).border(1.dp, QuestColors.GlassLineGold, RoundedCornerShape(20.dp))
+                .padding(horizontal = 16.dp, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
@@ -183,9 +280,11 @@ fun Header(
             )
             Text(
                 title,
-                fontFamily = PixelFontFamily,
-                fontSize = 16.sp,
-                lineHeight = 22.sp,
+                fontFamily = DisplayFontFamily,
+                fontWeight = FontWeight.ExtraBold,
+                fontSize = 24.sp,
+                lineHeight = 29.sp,
+                letterSpacing = (-0.5).sp,
                 color = QuestColors.CreamTitle,
                 modifier = Modifier.semantics { heading() }
             )
@@ -212,9 +311,15 @@ fun QuestCard(
     content: @Composable ColumnScope.() -> Unit
 ) {
     Surface(
-        color = QuestColors.Panel,
-        shape = RoundedCornerShape(4.dp),
-        modifier = modifier.fillMaxWidth().border(2.dp, QuestColors.GoldDeep, RoundedCornerShape(4.dp))
+        color = Color.Transparent,
+        shape = RoundedCornerShape(16.dp),
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .background(
+                    Brush.verticalGradient(listOf(QuestColors.Glass, QuestColors.GlassDeep)),
+                    RoundedCornerShape(16.dp)
+                ).border(1.dp, QuestColors.GlassLine, RoundedCornerShape(16.dp))
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp), content = content)
     }
@@ -227,9 +332,15 @@ fun StatCard(
     sub: String
 ) {
     Surface(
-        color = QuestColors.Panel,
-        shape = RoundedCornerShape(4.dp),
-        modifier = Modifier.fillMaxWidth().border(1.dp, QuestColors.GoldDeep, RoundedCornerShape(4.dp))
+        color = Color.Transparent,
+        shape = RoundedCornerShape(14.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .background(
+                    Brush.verticalGradient(listOf(QuestColors.Glass, QuestColors.GlassDeep)),
+                    RoundedCornerShape(14.dp)
+                ).border(1.dp, QuestColors.GlassLine, RoundedCornerShape(14.dp))
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(label, fontFamily = PixelFontFamily, color = QuestColors.Muted, fontSize = 9.sp)

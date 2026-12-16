@@ -9,6 +9,8 @@ testfiles=sorted([p for p in tests.rglob('*.swift')])
 info=root/'DiplomaQuest/Resources/Info.plist'
 catalog=root/'DiplomaQuest/Resources/Assets.xcassets'
 privacy=root/'DiplomaQuest/Resources/PrivacyInfo.xcprivacy'
+fontdir=root/'DiplomaQuest/Resources/Fonts'
+fonts=sorted(fontdir.glob('*.ttf')) if fontdir.exists() else []
 for required in (info,catalog,privacy,tests):
     if not required.exists():exit('missing '+str(required.relative_to(root)))
 
@@ -43,15 +45,22 @@ add(catref,'Assets.xcassets',['isa = PBXFileReference;','lastKnownFileType = fol
 add(catbuild,'Assets.xcassets',['isa = PBXBuildFile;','fileRef = '+catref+';'])
 add(privref,'PrivacyInfo.xcprivacy',['isa = PBXFileReference;','lastKnownFileType = text.xml;','path = DiplomaQuest/Resources/PrivacyInfo.xcprivacy;','sourceTree = "<group>";'])
 add(privbuild,'PrivacyInfo.xcprivacy',['isa = PBXBuildFile;','fileRef = '+privref+';'])
+fontrefs=[];fontbuilds=[]
+for f in fonts:
+    key=str(f.relative_to(root))
+    rid=id('ref'+key);bid=id('build'+key)
+    add(rid,f.name,['isa = PBXFileReference;','lastKnownFileType = file;','path = '+q(key)+';','sourceTree = "<group>";'])
+    add(bid,f.name,['isa = PBXBuildFile;','fileRef = '+rid+';'])
+    fontrefs.append(rid);fontbuilds.append(bid)
 add(product,'DiplomaQuest.app',['isa = PBXFileReference;','explicitFileType = wrapper.application;','includeInIndex = 0;','path = DiplomaQuest.app;','sourceTree = BUILT_PRODUCTS_DIR;'])
 add(testproduct,'DiplomaQuestTests.xctest',['isa = PBXFileReference;','explicitFileType = wrapper.cfbundle;','includeInIndex = 0;','path = DiplomaQuestTests.xctest;','sourceTree = BUILT_PRODUCTS_DIR;'])
 add(widgetproduct,'DiplomaQuestWidget.appex',['isa = PBXFileReference;','explicitFileType = "wrapper.app-extension";','includeInIndex = 0;','path = DiplomaQuestWidget.appex;','sourceTree = BUILT_PRODUCTS_DIR;'])
 add(widgetinfo,'Info.plist',['isa = PBXFileReference;','lastKnownFileType = text.plist.xml;','path = DiplomaQuestWidget/Info.plist;','sourceTree = "<group>";'])
 add(testgroup,'DiplomaQuestTests',['isa = PBXGroup;','children = ('+','.join(testrefs)+');','path = DiplomaQuestTests;','sourceTree = "<group>";'])
-add(group,'Main Group',['isa = PBXGroup;','children = ('+','.join(refs)+','+','.join(widgetrefs)+','+widgetinfo+','+catref+','+privref+','+testgroup+','+prodgroup+');','sourceTree = "<group>";'])
+add(group,'Main Group',['isa = PBXGroup;','children = ('+','.join(refs)+','+','.join(widgetrefs)+','+widgetinfo+','+catref+','+privref+','+','.join(fontrefs)+','+testgroup+','+prodgroup+');','sourceTree = "<group>";'])
 add(prodgroup,'Products',['isa = PBXGroup;','children = ('+product+','+testproduct+','+widgetproduct+');','name = Products;','sourceTree = "<group>";'])
 add(srcphase,'Sources',['isa = PBXSourcesBuildPhase;','buildActionMask = 2147483647;','files = ('+','.join(builds)+');','runOnlyForDeploymentPostprocessing = 0;'])
-add(resphase,'Resources',['isa = PBXResourcesBuildPhase;','buildActionMask = 2147483647;','files = ('+catbuild+','+privbuild+');','runOnlyForDeploymentPostprocessing = 0;'])
+add(resphase,'Resources',['isa = PBXResourcesBuildPhase;','buildActionMask = 2147483647;','files = ('+','.join([catbuild,privbuild]+fontbuilds)+');','runOnlyForDeploymentPostprocessing = 0;'])
 add(target,'DiplomaQuest',['isa = PBXNativeTarget;','buildConfigurationList = '+conft+';','buildPhases = ('+srcphase+','+resphase+','+embedphase+');','buildRules = ();','dependencies = ('+widgetdep+');','name = DiplomaQuest;','productName = DiplomaQuest;','productReference = '+product+';','productType = "com.apple.product-type.application";'])
 add(testsrcphase,'Sources',['isa = PBXSourcesBuildPhase;','buildActionMask = 2147483647;','files = ('+','.join(testbuilds)+');','runOnlyForDeploymentPostprocessing = 0;'])
 add(testproxy,'PBXContainerItemProxy',['isa = PBXContainerItemProxy;','containerPortal = '+proj+';','proxyType = 1;','remoteGlobalIDString = '+target+';','remoteInfo = DiplomaQuest;'])
