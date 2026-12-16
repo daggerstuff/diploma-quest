@@ -6,8 +6,8 @@
   "scope": "/lock/",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#11162c",
-  "theme_color": "#11162c",
+  "background_color": "#080612",
+  "theme_color": "#080612",
   "icons": [
     {"src": "/lock/icon-192.png", "sizes": "192x192", "type": "image/png"},
     {"src": "/lock/icon-512.png", "sizes": "512x512", "type": "image/png"},
