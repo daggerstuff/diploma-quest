@@ -98,6 +98,7 @@ struct DashboardView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
                     PageHeader(eyebrow: "Your adventure awaits", title: "Command Center")
+                    LockCountdownCard()
                     if let update, !updateDismissed {
                         QuestPanel {
                             HStack {
@@ -137,7 +138,7 @@ struct DashboardView: View {
                                 VStack(alignment: .leading, spacing: 8) {
                                     Text(player.name).font(.title2.bold())
                                     Text("LEVEL \(player.level ?? (player.xp / 300 + 1)) · \(player.rank ?? "APPRENTICE SCHOLAR")").font(.caption.bold()).foregroundStyle(QuestTheme.mint)
-                                    ProgressView(value: Double(player.xp % 300), total: 300).tint(QuestTheme.violet)
+                                    QuestProgress(value: Double(player.xp % 300), total: 300)
                                     Text("\(player.xp % 300) / 300 XP to next level").font(.caption).foregroundStyle(.secondary)
                                     if let nextRank = player.nextRank, let nextRankLevel = player.nextRankLevel {
                                         Text("Next rank: \(nextRank) at level \(nextRankLevel)").font(.caption).foregroundStyle(.secondary)
@@ -157,7 +158,7 @@ struct DashboardView: View {
                         }
                         QuestPanel {
                             Text("THE DIPLOMA PATH").font(.caption.bold()).tracking(1.5).foregroundStyle(QuestTheme.gold)
-                            ProgressView(value: min(24, player.credits), total: 24).tint(QuestTheme.mint)
+                            QuestProgress(value: min(24, player.credits), total: 24)
                             Text("Official credit progress requires reviewed USCI evidence. Study achievements are tracked separately.")
                                 .font(.footnote).foregroundStyle(.secondary)
                         }

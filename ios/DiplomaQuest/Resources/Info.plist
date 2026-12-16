@@ -10,6 +10,17 @@
 <key>CFBundleIconName</key><string>AppIcon</string>
 <key>UILaunchScreen</key><dict/>
 <key>UIUserInterfaceStyle</key><string>Dark</string>
+<key>UIAppFonts</key><array>
+<string>Outfit-Regular.ttf</string>
+<string>Outfit-SemiBold.ttf</string>
+<string>Outfit-Bold.ttf</string>
+<string>Outfit-ExtraBold.ttf</string>
+<string>PlusJakartaSans-Regular.ttf</string>
+<string>PlusJakartaSans-Medium.ttf</string>
+<string>PlusJakartaSans-SemiBold.ttf</string>
+<string>PlusJakartaSans-Bold.ttf</string>
+<string>PressStart2P-Regular.ttf</string>
+</array>
 <key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
 <key>NSSupportsLiveActivities</key><true/>
 <key>NSSupportsLiveActivitiesFrequentUpdates</key><true/>
