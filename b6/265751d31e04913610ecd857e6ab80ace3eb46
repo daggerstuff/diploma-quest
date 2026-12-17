@@ -1,0 +1,18 @@
+docs/DATA_PROCESSING.md
+  h_07d84030f79d30 17,26-29
+docs/PRIVACY.md
+  h_07d84030f79d30 5,13
+server/public/privacy.html
+  h_07d84030f79d30 52
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "b6265751d31e04913610ecd857e6ab80ace3eb46",
+  "prompts": {},
+  "humans": {
+    "h_07d84030f79d30": {
+      "author": "Dagger <dagger@pixelated.love>"
+    }
+  }
+}
