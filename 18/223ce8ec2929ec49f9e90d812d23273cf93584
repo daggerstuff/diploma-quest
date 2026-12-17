@@ -1,0 +1,18 @@
+deployment/compose.yaml
+  h_07d84030f79d30 51-55,76-79,85-109,141-143
+deployment/tests/test_compose_hardening.py
+  h_07d84030f79d30 1-96
+docs/PILOT_READINESS.md
+  h_07d84030f79d30 453-466
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "18223ce8ec2929ec49f9e90d812d23273cf93584",
+  "prompts": {},
+  "humans": {
+    "h_07d84030f79d30": {
+      "author": "Dagger <dagger@pixelated.love>"
+    }
+  }
+}
