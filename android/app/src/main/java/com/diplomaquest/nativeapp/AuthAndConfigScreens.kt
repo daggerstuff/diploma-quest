@@ -53,6 +53,12 @@ import org.json.JSONObject
 }
 
 @Composable internal fun Login(vm: QuestViewModel) {
+    // The second step of a two-step sign-in: the password was right, no session exists yet.
+    val challenge = vm.mfaChallenge
+    if (challenge != null) {
+        MfaChallengeForm(vm)
+        return
+    }
     var username by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var invite by remember { mutableStateOf("") }
@@ -121,7 +127,7 @@ import org.json.JSONObject
                 } else {
                     payload("username" to username, "password" to password, "name" to nickname, "invite" to invite)
                 }
-            vm.execute(path, body, "Signed in")
+            vm.signIn(path, body)
         }, enabled = !(register && vm.initialized) || acceptPolicy, modifier = Modifier.fillMaxWidth()) {
             Text(
                 if (!vm.initialized) {
@@ -134,5 +140,40 @@ import org.json.JSONObject
             )
         }
         if (vm.initialized) TextButton(onClick = { register = !register }) { Text(if (register) "Already have an account? Sign in" else "Have an invitation? Register") }
+    }
+}
+
+@Composable
+private fun MfaChallengeForm(vm: QuestViewModel) {
+    var code by remember { mutableStateOf("") }
+    Column(
+        Modifier
+            .fillMaxSize()
+            .imePadding()
+            .verticalScroll(rememberScrollState())
+            .padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Header("ONE MORE CODE", "Your password was right. The session starts when the code arrives.")
+        OutlinedTextField(
+            code,
+            { code = it },
+            label = { Text("Code from your authenticator app") },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            placeholder = { Text("123456 or a recovery code") },
+            keyboardOptions =
+                androidx.compose.foundation.text
+                    .KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Ascii)
+        )
+        if (vm.error.isNotBlank()) {
+            Text(vm.error, color = QuestColors.ErrorRose, style = MaterialTheme.typography.bodySmall)
+        }
+        Button(
+            onClick = { vm.submitMfaCode(code.trim()) },
+            enabled = !vm.working && code.isNotBlank(),
+            modifier = Modifier.fillMaxWidth()
+        ) { Text("Continue") }
+        TextButton(onClick = { vm.cancelMfaChallenge() }) { Text("Start over") }
     }
 }

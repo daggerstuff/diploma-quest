@@ -66,6 +66,9 @@ DELETE FROM ext_records WHERE player_id=:pid;
 DELETE FROM coursework_drafts WHERE player_id=:pid;
 DELETE FROM coursework_checkpoints WHERE player_id=:pid;
 DELETE FROM usci_syncs WHERE player_id=:pid;
+DELETE FROM mfa_recovery WHERE user_id=:uid;
+DELETE FROM mfa_challenges WHERE user_id=:uid;
+DELETE FROM mfa_secrets WHERE user_id=:uid;
 DELETE FROM sessions WHERE user_id=:uid;
 DELETE FROM players WHERE id=:pid;
 DELETE FROM users WHERE id=:uid;
@@ -122,6 +125,9 @@ test('the documented deletion sequence removes every learner row',async t=>{
   ins('INSERT INTO coursework_drafts VALUES(?,?,?,?,?,?,?,?,?,?,?,?)','draft1',pid,'usci','asgn:1',null,'Title','body text','[]',1,'draft',now,now);
   ins('INSERT INTO coursework_checkpoints(player_id,source,scope,ref,position,updated) VALUES(?,?,?,?,?,?)',pid,'usci','lesson','les:1','pos',now);
   ins('INSERT INTO usci_syncs(id,player_id,source,started_at,source_time,status,applied,added,changed,unchanged,retired,reasons,error_code,cursor,etag,summary) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)','sync1',pid,'fixture',now,now,'ok',1,1,0,0,0,'[]',null,null,null,'{}');
+  ins('INSERT INTO mfa_secrets VALUES(?,?,?,?,?)',uid,'MFA-SECRET',now,0,now);
+  ins('INSERT INTO mfa_recovery VALUES(?,?,?,?)',uid,'recovery-hash',null,now);
+  ins('INSERT INTO mfa_challenges VALUES(?,?,?,?)','challenge-hash',uid,Date.now()+60000,0);
 
   // sanity: every seeded table actually holds a row before the run
   for(const [table,col] of [['players','id'],['users','id'],['evidence','id'],['claims','id'],['study_notes','id'],['notifications','id'],['birthday_wishes','claim_id']]){
@@ -133,7 +139,7 @@ test('the documented deletion sequence removes every learner row',async t=>{
 
   // Every table with a learner key must have been seeded above; a table that is
   // discovered but not seeded would pass the row sweep vacuously.
-  const SEEDED=new Set(['users','players','sessions','school_snapshots','school_snapshot_bytes','weekly_funds','activity','ledger','evidence','evidence_bytes','official','evidence_audits','claims','milestone_claims','mystery_claims','birthday_gift_claims','birthday_wishes','course_xp','onboarding','birthday_events','casino','high_roller','focus_sessions','study_questions','study_checkins','study_streaks','study_quizzes','study_notes','notifications','notification_clears','notification_prefs','consents','policy_acceptance','ext_records','ext_links','coursework_drafts','coursework_checkpoints','usci_syncs']);
+  const SEEDED=new Set(['users','players','sessions','school_snapshots','school_snapshot_bytes','weekly_funds','activity','ledger','evidence','evidence_bytes','official','evidence_audits','claims','milestone_claims','mystery_claims','birthday_gift_claims','birthday_wishes','course_xp','onboarding','birthday_events','casino','high_roller','focus_sessions','study_questions','study_checkins','study_streaks','study_quizzes','study_notes','notifications','notification_clears','notification_prefs','consents','policy_acceptance','ext_records','ext_links','coursework_drafts','coursework_checkpoints','usci_syncs','mfa_secrets','mfa_recovery','mfa_challenges']);
   const tables=db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'").all().map(r=>r.name);
   const learnerKeyed=[];
   for(const table of tables){

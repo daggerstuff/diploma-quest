@@ -13,6 +13,10 @@ const lockWallpaperUrl=()=>model?.lockWallpaper||'https://lock.pixelthis.app/';
 const app=document.querySelector('#app'),overlay=document.querySelector('#overlay');
 if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol))navigator.serviceWorker.register('/sw.js').catch(()=>{});
 let model=null,lastUserId=null,screen='dashboard',worldIndex=0,selectedCourse=null,authMode='login',introPage=0,introReplay=false,pickAvatar=false,pickedAvatar='🦊',focusPreset='classic';
+// Two-step sign-in (DIP-175) holds three pieces of client state: the challenge token between
+// the password and the code, the pending enrollment shown once, and the recovery codes the
+// confirm response returns once.
+let mfaChallenge=null,mfaEnroll=null,mfaRecovery=[];
 // The timed focus session lives in sessionStorage so a reload can still finish it; the server
 // still owns the clock and the payout.
 let focusSession=loadFocusSession(),focusTicker=null;
@@ -128,7 +132,13 @@ async function refresh(keepDraft=false){
     // Drafts and the course workspace are learner data. A different account (or a
     // logout) must not inherit the previous session's cached copy.
     const userId=model.user?.id||null;
-    if(userId!==lastUserId){coursework={drafts:[],checkpoints:[],loaded:false,error:''};draftEdit=null;draftReturnCourse=null;workspace={courseId:null,data:null,loading:false,error:'',checkedAt:null};lastUserId=userId}
+    if(userId!==lastUserId){
+      coursework={drafts:[],checkpoints:[],loaded:false,error:''};draftEdit=null;draftReturnCourse=null;workspace={courseId:null,data:null,loading:false,error:'',checkedAt:null};
+      mfaChallenge=null;mfaEnroll=null;mfaRecovery=[];
+      // A different account must not keep looking at the previous one's dialog or form,
+      // so this render happens even when the caller asked to preserve a dirty draft.
+      closePopup();keepDraft=false;lastUserId=userId;
+    }
     saveOfflineUser(model.authenticated?model.user:null);
     notifications.setUser(model.user?.id||null);
     if(firstBootstrap)resetPickerFromProfile();
@@ -282,6 +292,7 @@ function shell(content){
  </div>`;
 }
 function authScreen(){
+  if(mfaChallenge)return mfaChallengeScreen();
   const init=model.initialized, joining=init&&authMode==="register";
   const formType=!init?"setup":joining?"register":"login";
   const fields=joining?`<label class="field">Invitation code<input name="invite" required autocomplete="off" placeholder="Paste your invitation code"><span class="field-help">The Game Master sent you this code. It works once.</span></label><label class="field">What should we call you?<input name="name" required maxlength="30" autocomplete="nickname" placeholder="Tay"></label>`:"";
@@ -292,6 +303,10 @@ function authScreen(){
   // loopback setup does not, so the field only appears when it will be checked.
   const setupTokenField=!init&&model.setupRequiresToken?`<label class="field">Operator setup token<input name="token" type="password" required autocomplete="off"><span class="field-help">From DQ_SETUP_TOKEN in the deployment environment. Asked once, on the first run.</span></label>`:"";
   app.innerHTML=`<div class="welcome-layout"><section class="welcome-explain"><div class="welcome-guide">${icon("elliehero","guide-elephant")}<div class="welcome-guide-bubble">Hi! I'm Ellie. I'll keep your quest on track.</div></div><div class="eyebrow brand-row">${icon("emblem")} DIPLOMA QUEST</div><h1>A little progress.<br><span>A big adventure.</span></h1><p>Your personal companion to finishing your high school diploma. Do your real classes in the school portal, then track your effort, build momentum, and earn optional rewards here.</p><div class="intro-benefits"><div><b>01</b> Pick something to study</div><div><b>02</b> Record your study time or practice</div><div><b>03</b> Watch your progress grow</div></div><p class="muted small">No school password needed. No pressure to learn everything today.</p></section><section class="panel auth auth-friendly"><div class="eyebrow">${!init?"GAME MASTER SETUP":joining?"WELCOME, NEW ADVENTURER":"WELCOME BACK"}</div><h2>${!init?"Set up Game Master":joining?"Join your quest":"Sign in"}</h2><p class="muted">${!init?"Create the account that manages rewards.":joining?"This takes about a minute. We will show you around afterwards.":"Your progress will be right where you left it."}</p>${init?`<div class="auth-switch"><button type="button" class="${!joining?"selected":""}" data-auth-mode="login" aria-pressed="${!joining}">Sign in</button><button type="button" class="${joining?"selected":""}" data-auth-mode="register" aria-pressed="${joining}">I am new</button></div>`:""}<form data-form="${formType}" class="friendly-form">${setupTokenField}${fields}<label class="field">${joining?"Choose a username":"Username"}<input name="username" required minlength="3" maxlength="30" pattern="[A-Za-z0-9_.\\-]{3,30}" autocomplete="username" placeholder="3–30 letters, numbers, . _ or -"></label><label class="field">${joining||!init?"Create a password":"Password"}<span class="password-control"><input name="password" type="password" required minlength="12" maxlength="256" autocomplete="${joining||!init?"new-password":"current-password"}" placeholder="${joining||!init?"At least 12 characters":"Your password"}"><button type="button" data-show-password class="show-password">Show</button></span>${joining||!init?`<span class="field-help">A phrase with 12 or more characters works well.</span>`:""}</label>${consentField}<p class="form-feedback" role="alert" aria-live="polite" hidden></p><button class="btn primary auth-submit" type="submit">${!init?"Create account":joining?"Create my account":"Sign in"}</button></form><p class="auth-footnote">Independent of USCI. Actual school credits are reviewed separately.</p>${versionChip()}</section></div>`;
+}
+// The second step of a two-step sign-in: the password was right and no session exists yet.
+function mfaChallengeScreen(){
+  app.innerHTML=`<div class="welcome-layout"><section class="welcome-explain"><div class="welcome-guide">${icon("elliehero","guide-elephant")}<div class="welcome-guide-bubble">Almost in! One more code.</div></div><div class="eyebrow brand-row">${icon("emblem")} DIPLOMA QUEST</div><h1>One more<br><span>step inside.</span></h1><p>A second code keeps your record safe even if someone learns your password.</p></section><section class="panel auth auth-friendly"><div class="eyebrow">TWO-STEP SIGN-IN</div><h2>One more code</h2><p class="muted">Type the six-digit code from your authenticator app, or one of the recovery codes you saved.</p><form data-form="login-mfa" class="friendly-form"><label class="field">Code<input name="code" required autocomplete="one-time-code" maxlength="11" placeholder="123456 or ABCDE-FGHIJ"></label><p class="form-feedback" role="alert" aria-live="polite" hidden></p><button class="btn primary auth-submit" type="submit">Continue</button></form><p class="auth-footnote"><button type="button" class="btn small" data-mfa-cancel>Start over</button></p></section></div>`;
 }
 function offlineScreen(){
   return `<section class="panel dq-offline-panel"><h2>You're offline</h2><p>Quest notes are read-only until the connection returns. Your last synced notes are in the bell.</p><button class="btn primary" type="button" data-offline-retry>Try again</button></section>`;
@@ -378,7 +393,7 @@ function profileScreen(){
  // adventurer registers - the Game Master sets a lock screen up from the web app too.
  if(!p)return `<div class="dq-profile-settings"><section class="panel"><h2>Character not ready</h2><p>The adventurer has not joined yet.</p></section><section class="panel dq-lockscreen-panel"><h2>Lock Screen Wallpaper</h2><p>Take your streak to your phone: the wallpaper keeps today's countdown and Ellie's encouragement in sight.</p>
    <a href="${esc(lockWallpaperUrl())}" target="_blank" rel="noopener" class="dq-lockscreen-link" title="Generate your personalized 1080×1920 mobile countdown lock screen">✦ Lock Screen Wallpaper ↗</a></section>
-  ${sessionPanel()}</div>`;
+  ${securityPanel()}${sessionPanel()}</div>`;
  const avatars=[['🦊','Fox'],['🐉','Dragon'],['🐈','Cat'],['🦄','Unicorn'],['🦉','Owl'],['🐼','Panda'],['🐺','Wolf'],['🦋','Butterfly'],['🐘','Ellie']];
  return `<div class="dq-profile-settings">
    <section class="panel dq-profile-hero">
@@ -421,6 +436,7 @@ function profileScreen(){
    </details>
    <details class="dq-fold" data-fold="session" ${openFolds.has('session')?'open':''}>
      <summary>Session</summary>
+     ${securityPanel()}
      ${sessionPanel()}
    </details>
  </div>`;
@@ -475,6 +491,30 @@ function noteSettingsPanel(){
  return `<section class="panel dq-note-settings"><h2>Quest Notes</h2><p class="muted small">One quiet inbox for every device. Turn off the notes you never want to see; the event itself still happens.</p>
    <div class="dq-note-prefs">${Object.entries(NOTE_KIND_LABELS).map(([kind,label])=>{const on=prefs[kind]!==false;return `<div class="row between"><span>${esc(label)}</span><button type="button" class="btn small ${on?'primary':''}" data-note-pref="${kind}" aria-pressed="${on}">${on?'On':'Off'}</button></div>`}).join('')}</div>
    <p class="muted small">Notes never arrive between 9:30 pm and 7:00 am New York time; they wait for your first morning sync.</p></section>`;
+}
+// Two-step sign-in: enrolling shows the secret once, confirming returns the recovery codes
+// once, and turning it off needs the password and a live code. The server owns every step.
+function securityPanel(){
+ const mfa=model.user?.mfa||{};
+ if(mfaEnroll)return `<section class="panel dq-mfa"><h2>Two-step sign-in</h2>
+   <p class="muted small">Add this account to your authenticator app with the key below, then type the six-digit code it shows. Nothing changes until that code is confirmed.</p>
+   <p class="dq-mfa-secret"><code>${esc(mfaEnroll.secret)}</code></p>
+   <p class="muted small"><a href="${esc(mfaEnroll.otpauth)}">Open in your authenticator app</a> (if this device has one).</p>
+   <form data-form="mfa-confirm"><label class="field">Code from the app<input name="code" required autocomplete="one-time-code" inputmode="numeric" maxlength="6" pattern="[0-9]{6}"></label><button class="btn primary" type="submit">Turn on two-step sign-in</button></form>
+   <button type="button" class="btn small" data-mfa-cancel>Cancel</button></section>`;
+ if(mfa.enabled)return `<section class="panel dq-mfa"><h2>Two-step sign-in</h2>
+   <p class="muted small">On. Signing in needs your password and a code from your authenticator app. ${mfa.recoveryRemaining} recovery code${mfa.recoveryRemaining===1?'':'s'} left; each one works once.</p>
+   <form data-form="mfa-disable"><h3>Turn it off</h3><p class="muted small">Needs your password and a current code. Every other device is signed out.</p>
+   <label class="field">Password<input name="password" type="password" required autocomplete="current-password"></label>
+   <label class="field">Code<input name="code" required autocomplete="one-time-code" maxlength="11" placeholder="123456 or ABCDE-FGHIJ"></label>
+   <button class="btn" type="submit">Turn off two-step sign-in</button></form></section>`;
+ return `<section class="panel dq-mfa"><h2>Two-step sign-in</h2>
+   <p class="muted small">Off. A code from an authenticator app on your phone, on top of your password, keeps your record safe if the password is ever leaked. You will get ten recovery codes to save.</p>
+   <form data-form="mfa-enroll"><label class="field">Your password<input name="password" type="password" required autocomplete="current-password"></label><button class="btn primary" type="submit">Set up two-step sign-in</button></form></section>`;
+}
+function recoveryPopup(codes){
+ mfaRecovery=codes;
+ popup('Two-step sign-in is on',`<p>Save these recovery codes somewhere safe. Each one signs you in once if you lose your phone. They are shown only now.</p><ol class="dq-recovery-codes">${codes.map(code=>`<li><code>${esc(code)}</code></li>`).join('')}</ol><button class="btn" type="button" data-mfa-download>Download the codes</button>`,'shield');
 }
 // Phones hide the sidebar footer, so the account actions live on the profile screen.
 function sessionPanel(){
@@ -1030,6 +1070,7 @@ if(b.dataset.ellieTip!==undefined){
     guide.dataset.ellieState='thinking';b.textContent='Encourage me ✦';b.setAttribute('aria-label','Encourage me');b.removeAttribute('data-ellie-tip');b.setAttribute('data-ellie-encourage','');
   }return;
 }
+if(b.dataset.mfaCancel!==undefined){mfaChallenge=null;mfaEnroll=null;render();return}
 if(b.dataset.acceptPolicy!==undefined){return action('policy/accept',{})}
 if(b.dataset.exportData!==undefined){try{const r=await fetch('/api/export',{credentials:'same-origin'});if(!r.ok)throw Error('Export failed ('+r.status+')');const blob=await r.blob();const link=document.createElement('a');const href=URL.createObjectURL(blob);link.href=href;link.download='diploma-quest-export.zip';document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(href),10000);notify('Your export is downloading.')}catch(ex){notify(ex.message)}return}
 if(b.dataset.introReplay!==undefined){introReplay=true;introPage=0;render();return}if(b.dataset.introBack!==undefined){introPage=Math.max(0,introPage-1);render();return}if(b.dataset.introNext!==undefined){if(introPage<introSlides.length-1){introPage++;render()}else await finishIntro(true);return}if(b.dataset.introSkip!==undefined){await finishIntro(false);return}
@@ -1037,7 +1078,7 @@ if(b.dataset.pickAvatar!==undefined){pickedAvatar=b.dataset.pickAvatar;render();
 if(b.dataset.avatarConfirm!==undefined){try{await api('profile',{name:model.player?.name||'Player',avatar:pickedAvatar});pickAvatar=false;model=await api('bootstrap');introPage=0;render()}catch(ex){notify(ex.message)}return}
 if(b.dataset.refreshUsers!==undefined){usersCache=null;loadUsers();return}if(b.dataset.accountStatus!==undefined){try{const result=await api('admin/status');const container=document.querySelector('#account-status');container.textContent=result.playerRegistered?'Registered: '+result.player.name+' ('+result.player.username+'). Intro: '+(result.player.onboardingComplete?'completed':'not completed')+'. Study activities: '+result.player.activityCount+'.':'No player account has been registered yet.'}catch(ex){notify(ex.message)}return}if(b.dataset.nav)return nav(b.dataset.nav);if(arcadeUI.handleClick(b))return;if(b.dataset.focusStart!==undefined)return startFocus();if(b.dataset.focusFinish!==undefined)return completeFocus();if(b.dataset.dailyClaim!==undefined)return action('daily/claim',{},r=>popup('Daily quest complete!',`<p>+${r.xp} XP</p>`,'star'));if(b.dataset.focusPreset!==undefined){focusPreset=b.dataset.focusPreset;render();return}if(b.dataset.world!==undefined){worldIndex=Number(b.dataset.world);selectedCourse=null;location.hash=worldIndex===-1?'':'world'+worldIndex;return render()}if(b.dataset.course)return openCourse(b.dataset.course);if(b.dataset.module){const [course_id,index]=b.dataset.module.split(':');if(!confirm('Record independent practice for this module? Reviews unlock seven days after the last practice.'))return;return action('practice',{course_id,index:Number(index)},r=>popup(r.review?'Review complete!':'Module practiced!',`<p>+${r.xp} XP · +${r.coins} coins</p>`,r.review?'star':'scroll'))}
 if(b.dataset.reward){if(confirm('Redeem this reward? The Game Master will mark it delivered later.'))return action('redeem',{id:b.dataset.reward})}if(b.dataset.milestone){if(confirm('Award this verified milestone from the funded reserve?'))return action('milestone',{id:b.dataset.milestone})}if(b.dataset.fulfill)return action('fulfill',{id:b.dataset.fulfill});if(b.dataset.review){const [id,decision]=b.dataset.review.split(':');if(!confirm(decision==='accept'?'Confirm you personally inspected the original USCI portal evidence and it shows completed?':'Reject this record?'))return;return action('evidence/review',{id,decision})}if(b.dataset.reviewSchedule){const [id,decision]=b.dataset.reviewSchedule.split(':');if(!confirm(decision==='verify'?'Confirm verifying this USCI course schedule snapshot?':'Flag this USCI schedule snapshot?'))return;return action('import/schedule/review',{id,decision})}
-if(b.dataset.action==='focus'){const preset=FOCUS_PRESETS[focusPreset]||FOCUS_PRESETS.classic;if(confirm(`Confirm a completed ${preset.minutes}-minute study session?`))return action('focus',{preset:focusPreset},r=>popup('Quest complete!',`<p>+${r.xp} XP · +${r.coins} coins earned.</p>`,'quests'))}if(b.dataset.action==='weekly')return action('weekly',{},r=>popup('Mystery vault opened!',`<p>${esc(r.prize)} · +${r.xp} XP</p>`,'star'));if(b.dataset.action==='fund'){if(confirm('Record this week’s $25 budget allocation?'))return action('fund',{})}if(b.dataset.action==='invite'){try{const r=await api('invite',{});document.querySelector('#invite-result').innerHTML=`<div class="notice"><div class="tiny">Share this single-use code privately (expires in 72 hours):</div><p class="code">${esc(r.invite)}</p><button class="btn small" data-copy="${esc(r.invite)}">Copy invitation</button></div>`}catch(e){notify(e.message)}}if(b.dataset.copy){navigator.clipboard?.writeText(b.dataset.copy).then(()=>notify('Copied')).catch(()=>notify('Copy manually'))}if(b.dataset.action==='logout'){authMode='login';await action('logout',{});screen='dashboard';model=await api('bootstrap');render()}});
+if(b.dataset.action==='focus'){const preset=FOCUS_PRESETS[focusPreset]||FOCUS_PRESETS.classic;if(confirm(`Confirm a completed ${preset.minutes}-minute study session?`))return action('focus',{preset:focusPreset},r=>popup('Quest complete!',`<p>+${r.xp} XP · +${r.coins} coins earned.</p>`,'quests'))}if(b.dataset.action==='weekly')return action('weekly',{},r=>popup('Mystery vault opened!',`<p>${esc(r.prize)} · +${r.xp} XP</p>`,'star'));if(b.dataset.action==='fund'){if(confirm('Record this week’s $25 budget allocation?'))return action('fund',{})}if(b.dataset.action==='invite'){try{const r=await api('invite',{});document.querySelector('#invite-result').innerHTML=`<div class="notice"><div class="tiny">Share this single-use code privately (expires in 72 hours):</div><p class="code">${esc(r.invite)}</p><button class="btn small" data-copy="${esc(r.invite)}">Copy invitation</button></div>`}catch(e){notify(e.message)}}if(b.dataset.copy){navigator.clipboard?.writeText(b.dataset.copy).then(()=>notify('Copied')).catch(()=>notify('Copy manually'))}if(b.dataset.action==='logout'){authMode='login';mfaEnroll=null;mfaChallenge=null;await action('logout',{});screen='dashboard';model=await api('bootstrap');render()}});
 let treasureHold;
 function birthdayWishPanel(){
   const gift=model.claims?.find(c=>c.reward_id==='birthday-wish-2026');if(!gift)return '';
@@ -1054,6 +1095,9 @@ app.addEventListener('keydown',e=>{if(e.target.closest('[data-treasure]')&&['Ent
 arcadeUI.bind(app);
 overlay.addEventListener('click',async e=>{
   if(e.target.dataset.close!==undefined)closePopup();
+  // The recovery codes are shown once, inside this dialog, so the download lives here:
+  // the app behind it is inert and would never see the click.
+  if(e.target.closest('[data-mfa-download]')){const text=`Diploma Quest recovery codes\nEach code works once. Keep this file somewhere safe.\n\n${mfaRecovery.join('\n')}\n`;const blob=new Blob([text],{type:'text/plain'});const link=document.createElement('a');const href=URL.createObjectURL(blob);link.href=href;link.download='diploma-quest-recovery-codes.txt';document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(href),10000);return}
   if(e.target.closest('[data-birthday-present]')){
     const button=e.target.closest('button');button.disabled=true;
     try{await api('birthday/present',{});await refresh();revealTreasure()}catch(error){button.disabled=false;notify(error.message)}
@@ -1062,7 +1106,13 @@ overlay.addEventListener('click',async e=>{
 // A lesson's "Opens USCI" link records which lesson was opened before the new tab
 // leaves; the link is a normal anchor, so the browser still opens it.
 app.addEventListener('click',e=>{const link=e.target.closest('a[data-usci-module]');if(!link)return;const course=workspace.data?.courses?.[0];if(course&&model.user?.role==='player')saveCheckpoint(`${course.id}#${Number(link.dataset.usciModule)}`)});
-app.addEventListener('submit',async e=>{const f=e.target.closest('form[data-form]');if(!f)return;e.preventDefault();const type=f.dataset.form,v=Object.fromEntries(new FormData(f).entries());if(type==='register')v.acceptPolicy=v.acceptPolicy==='on';if(['setup','login','register'].includes(type)){const button=f.querySelector('[type=submit]'),feedback=f.querySelector('.form-feedback');if(feedback)feedback.hidden=true;button.disabled=true;try{await api(type,v);await refresh();introPage=0;introReplay=false;screen='dashboard';resetPickerFromProfile();render();window.scrollTo(0,0);applyDeepLink()}catch(ex){if(feedback){feedback.textContent=ex.message;feedback.hidden=false}else notify(ex.message);button.disabled=false}return}if(type==='delete-account'){if(!confirm('Delete your account, progress, drafts and evidence? This cannot be undone.'))return;try{await api('account',{password:v.password,confirm:v.confirm},'DELETE');notify('Your account was deleted. Signing out.');setTimeout(()=>location.reload(),1500)}catch(ex){notify(ex.message)}return}
+app.addEventListener('submit',async e=>{const f=e.target.closest('form[data-form]');if(!f)return;e.preventDefault();const type=f.dataset.form,v=Object.fromEntries(new FormData(f).entries());if(type==='register')v.acceptPolicy=v.acceptPolicy==='on';if(['setup','login','register'].includes(type)){const button=f.querySelector('[type=submit]'),feedback=f.querySelector('.form-feedback');if(feedback)feedback.hidden=true;button.disabled=true;try{const result=await api(type,v);if(result?.mfaRequired){mfaChallenge=result.challenge;button.disabled=false;render();return}await refresh();introPage=0;introReplay=false;screen='dashboard';resetPickerFromProfile();render();window.scrollTo(0,0);applyDeepLink()}catch(ex){if(feedback){feedback.textContent=ex.message;feedback.hidden=false}else notify(ex.message);button.disabled=false}return}
+// The second step of a two-step login. A wrong code keeps the challenge; an expired one
+// sends the person back to the password form rather than retrying a dead token.
+if(type==='login-mfa'){const button=f.querySelector('[type=submit]'),feedback=f.querySelector('.form-feedback');if(feedback)feedback.hidden=true;button.disabled=true;try{await api('login/mfa',{challenge:mfaChallenge,code:v.code});mfaChallenge=null;await refresh();introPage=0;introReplay=false;screen='dashboard';resetPickerFromProfile();render();window.scrollTo(0,0);applyDeepLink()}catch(ex){if(ex.status===401&&/expired|again/i.test(ex.message)){mfaChallenge=null;render();return}if(feedback){feedback.textContent=ex.message;feedback.hidden=false}button.disabled=false}return}
+if(type==='mfa-enroll'){const button=f.querySelector('[type=submit]');if(button)button.disabled=true;try{const r=await api('mfa/enroll',{password:v.password});mfaEnroll={secret:r.secret,otpauth:r.otpauth};render()}catch(ex){notify(ex.message);if(button)button.disabled=false}return}
+if(type==='mfa-confirm'){const button=f.querySelector('[type=submit]');if(button)button.disabled=true;try{const r=await api('mfa/confirm',{code:v.code});mfaEnroll=null;const codes=r.recoveryCodes||[];if(model?.user)model.user.mfa={enabled:true,pending:false,recoveryRemaining:codes.length};render();recoveryPopup(codes);refresh().catch(()=>{})}catch(ex){notify(ex.message);if(button)button.disabled=false}return}
+if(type==='mfa-disable'){const button=f.querySelector('[type=submit]');if(button)button.disabled=true;try{await action('mfa/disable',{password:v.password,code:v.code},()=>notify('Two-step sign-in is off. Your other devices were signed out.'))}finally{if(button)button.disabled=false}return}if(type==='delete-account'){if(!confirm('Delete your account, progress, drafts and evidence? This cannot be undone.'))return;try{await api('account',{password:v.password,confirm:v.confirm},'DELETE');notify('Your account was deleted. Signing out.');setTimeout(()=>location.reload(),1500)}catch(ex){notify(ex.message)}return}
 // Confirm-match is checked before anything is sent; the server's own error text is shown on
 // failure (via action's notify), and the success notice names what happened to other devices.
 // The passwords go only into the request body - nothing is logged or left in the toast.

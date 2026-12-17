@@ -1259,6 +1259,10 @@ class QuestViewModel(
     // here. The snapshot is the account itself - `authenticated` is read from it - and every
     // player-scoped surface must go with it, so no value from the previous player survives.
     private fun invalidateSession(preserveOrigin: Boolean = true) {
+        mfaChallenge = null
+        mfaEnrollSecret = null
+        // One-time recovery codes are credentials; they must not survive a session change.
+        mfaRecoveryCodes = emptyList()
         // A cached inspection copy of school evidence is private and only exists for the length
         // of the review session that opened it (DIP-183).
         runCatching { java.io.File(getApplication<android.app.Application>().cacheDir, "evidence").deleteRecursively() }
@@ -1336,6 +1340,81 @@ class QuestViewModel(
         }, trackLevelUp = trackLevelUp)
     }
 
+    // Two-step sign-in (DIP-175). The password may only answer a challenge, so the form keeps
+    // the username step and shows a code field until the session actually starts.
+    var mfaChallenge by androidx.compose.runtime.mutableStateOf<String?>(null)
+        private set
+
+    var mfaEnrollSecret by androidx.compose.runtime.mutableStateOf<String?>(null)
+        private set
+
+    var mfaRecoveryCodes by androidx.compose.runtime.mutableStateOf<List<String>>(emptyList())
+        private set
+
+    fun signIn(
+        path: String,
+        payload: JSONObject
+    ) {
+        runOperation({
+            if (path in setOf("setup", "register", "login")) invalidateSession()
+            val result = api.action(path, payload)
+            val challenge = result.optString("challenge")
+            if (result.optBoolean("mfaRequired") && challenge.isNotBlank()) {
+                mfaChallenge = challenge
+                toast = "One more code"
+            } else {
+                toast = "Signed in"
+            }
+            api.call("bootstrap")
+        })
+    }
+
+    fun submitMfaCode(code: String) {
+        val challenge = mfaChallenge ?: return
+        runOperation({
+            try {
+                api.loginMfa(challenge, code)
+                mfaChallenge = null
+                toast = "Signed in"
+            } catch (e: ApiError) {
+                // An expired challenge is dead; a wrong code keeps it for another attempt.
+                if (e.status == 401 && e.message.orEmpty().contains("expired", ignoreCase = true)) mfaChallenge = null
+                throw e
+            }
+            api.call("bootstrap")
+        }, sessionLossOn401 = false)
+    }
+
+    fun mfaEnroll(password: String) {
+        runOperation({
+            mfaEnrollSecret = api.mfaEnroll(password).optString("secret")
+            api.call("bootstrap")
+        })
+    }
+
+    fun mfaConfirm(code: String) {
+        runOperation({
+            val result = api.mfaConfirm(code)
+            mfaEnrollSecret = null
+            val codes = result.optJSONArray("recoveryCodes")
+            mfaRecoveryCodes = if (codes == null) emptyList() else (0 until codes.length()).map { codes.optString(it) }
+            toast = "Two-step sign-in is on"
+            api.call("bootstrap")
+        })
+    }
+
+    fun cancelMfaChallenge() {
+        mfaChallenge = null
+    }
+
+    fun dismissMfaRecoveryCodes() {
+        mfaRecoveryCodes = emptyList()
+    }
+
+    fun cancelMfaEnrollment() {
+        mfaEnrollSecret = null
+    }
+
     fun upload(
         uri: android.net.Uri,
         course: String,
@@ -1371,7 +1450,8 @@ class QuestViewModel(
         block: suspend () -> JSONObject,
         success: String = "",
         trackLevelUp: Boolean = false,
-        offlineAware: Boolean = false
+        offlineAware: Boolean = false,
+        sessionLossOn401: Boolean = true
     ) {
         viewModelScope.launch {
             if (working) return@launch
@@ -1387,7 +1467,7 @@ class QuestViewModel(
                 // The server dropped the session itself: the saved cookie is already gone
                 // (QuestApi), so the snapshot and every player-scoped surface go with it,
                 // or the shell would keep rendering the previous player as signed in.
-                if (e is ApiError && e.status == 401) invalidateSession()
+                if (e is ApiError && e.status == 401 && sessionLossOn401) invalidateSession()
                 error = e.message ?: "Request failed"
                 // An ApiError means the server answered and refused; anything else on a
                 // bootstrap read is the network, and only a snapshot already on screen can

@@ -59,7 +59,7 @@ Actors and top risks:
 
 | Risk | Control today | Residual |
 | --- | --- | --- |
-| Credential stuffing / brute force | scrypt, 30 attempts per address per 15 min per auth endpoint | no MFA; no self-service recovery, so a locked-out learner needs the operator |
+| Credential stuffing / brute force | scrypt, 30 attempts per address per 15 min per auth endpoint; optional TOTP second factor with single-use recovery codes, a five-attempt sign-in challenge and replay refusal | the second factor is opt-in per account; a learner who loses both the phone and the recovery codes needs the operator's `mfa-reset` |
 | Session theft | hashed server-side sessions, 7-day expiry, `HttpOnly`, `SameSite=Strict`, `Secure` in production | no device binding or rotation on privilege change; one role per account |
 | CSRF | Origin/Host comparison and `Sec-Fetch-Site` on writes, strict cookie | non-browser clients that omit `Origin` pass the header check but still need the session cookie |
 | Economy abuse (XP/coins/rewards) | server recomputes every reward, daily caps, one player, funded-week ceiling, arcade wallet separated from redeemable coins | client can still automate legitimate actions up to the caps |
@@ -202,6 +202,9 @@ DELETE FROM ext_records           WHERE player_id=:pid;
 DELETE FROM coursework_drafts     WHERE player_id=:pid;
 DELETE FROM coursework_checkpoints WHERE player_id=:pid;
 DELETE FROM usci_syncs WHERE player_id=:pid;
+DELETE FROM mfa_recovery          WHERE user_id=:uid;
+DELETE FROM mfa_challenges        WHERE user_id=:uid;
+DELETE FROM mfa_secrets           WHERE user_id=:uid;
 DELETE FROM sessions              WHERE user_id=:uid;
 DELETE FROM players               WHERE id=:pid;
 DELETE FROM users                 WHERE id=:uid;
@@ -450,14 +453,23 @@ be approved by the person who started it.
    client asks at signup: a required checkbox on the web form, a checkbox that gates the
    Join button on Android, and a toggle on iOS. `tests/policy.test.mjs` covers the gate,
    the re-ask and the public pages.
-3. **Antivirus scanning (resolved 2026-12-06).** A `clamav/clamav:stable` sidecar runs
-   beside the API with signatures in a named volume, and `server/clamav.mjs` speaks clamd's
-   INSTREAM protocol: every evidence upload is scanned before anything is written, a flagged
-   file is refused with 422, and an unreachable scanner refuses the upload with 503 rather
-   than storing it unscanned. `tests/antivirus.test.mjs` drives a fake clamd over the real
-   protocol for the clean, flagged and unavailable cases. The first start of the sidecar
-   needs a few minutes to download signatures, and uploads answer 503 until it is ready - by
-   design, so a broken scanner cannot become a silent unscanned upload.
+3. **Antivirus scanning (resolved 2026-12-06, hardened 2026-12-17).** A
+   `clamav/clamav:stable` sidecar runs beside the API with signatures in a named volume, and
+   `server/clamav.mjs` speaks clamd's INSTREAM protocol: every evidence upload is scanned
+   before anything is written, a flagged file is refused with 422, and an unreachable scanner
+   refuses the upload with 503 rather than storing it unscanned. `tests/antivirus.test.mjs`
+   drives a fake clamd over the real protocol for the clean, flagged and unavailable cases.
+   The sidecar parses untrusted uploads, so `deployment/compose.yaml` pins its image by digest
+   and runs it with a read-only root filesystem (tmpfs only where the daemons write), every
+   capability dropped except the four its own entrypoint needs, `no-new-privileges`, and a
+   `clamnet` network that only the API joins; `deployment/tests/test_compose_hardening.py`
+   enforces each of those. An operator ran the pinned image under exactly that config on
+   2026-12-17 and confirmed it starts and answers clean and EICAR through `server/clamav.mjs`;
+   that check is manual, not a CI artifact. Residual: inbound is API-only, but freshclam keeps
+   outbound internet for signature updates, so a compromised scanner could exfiltrate the bytes
+   it scans. The first start of the sidecar needs a few minutes to download signatures, and
+   uploads answer 503 until it is ready - by design, so a broken scanner cannot become a silent
+   unscanned upload.
 4. **Edge rules (resolved 2026-12-07).** `quest.pixelthis.app` is behind Cloudflare: orange
    record, TLS Full (strict), Caddy trusting only Cloudflare's published ranges for the client
    address, and the deploy gate matching the origin's `X-DQ-Instance` through the edge. On top
@@ -496,7 +508,15 @@ be approved by the person who started it.
    (An earlier revision of this line read only `dq-deploy` and wrongly
    concluded that the 2026-11-26 and 2026-11-28 releases never ran.)
 8. **No data-processing terms** with Google Cloud or Cloudflare Workers AI.
-9. **No MFA and no account recovery.** A lost password is an operator task.
+9. **MFA and account recovery (resolved 2026-12-17).** A learner can turn on a TOTP second
+   factor from any client: the secret is confirmed with one code before it activates, ten
+   single-use recovery codes come back once, and signing in then needs the password plus a
+   code. Turning it off needs the password and a live code and signs every other device out,
+   and the password change route already revokes the rest. The operator clears a lost second
+   factor with `dq-ops.py mfa-reset <username>`, which appends to
+   `/opt/dq/state/mfa_resets.json`; `tests/mfa.test.mjs` covers enrollment, the challenge,
+   recovery, replay, disabling, the operator reset and the export staying credential-free.
+   The second factor stays opt-in, and a lost password is still an operator task.
 10. **No external penetration test.**
 11. **Off-host backups failed from 2026-12-02 to 2026-12-05 (resolved).** The GCP
     project's billing account is disabled, so every `dq-backup.sh` run checkpointed

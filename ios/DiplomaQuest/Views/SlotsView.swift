@@ -27,6 +27,9 @@ struct ArcadeView: View {
                     stage
                     hud
                     machine
+                    NavigationLink("High Roller · 20 paylines", destination: HighRollerView())
+                        .font(.subheadline.bold())
+                        .foregroundStyle(QuestTheme.gold)
                     if let raid = casino?.raid { raidBoard(raid) }
                     collection
                 }

@@ -1982,6 +1982,13 @@ a,.btn,.nav,.tag,.pill,.dq-text-action,.dq-command-primary,.dq-hud-bell,.dq-hud-
 .dq-data .dq-danger-zone h3{margin:0 0 6px;font-size:15px}
 .dq-data a{text-decoration:underline}
 
+/* Two-step sign-in: the secret is typed into a phone, so it is large and monospaced. */
+.dq-mfa .dq-mfa-secret{margin:10px 0;padding:10px 12px;border:4px solid var(--line,#3a2550);background:#0f0b1a;overflow-wrap:anywhere}
+.dq-mfa .dq-mfa-secret code{font-size:16px;letter-spacing:.12em;color:var(--gold,#f2c14e)}
+.dq-recovery-codes{columns:2;column-gap:24px;margin:12px 0;padding-left:22px}
+.dq-recovery-codes code{font-size:15px;letter-spacing:.08em}
+@media(max-width:700px){.dq-recovery-codes{columns:1}}
+
 /* ══════════════════════════════════════════════════════════════════════════
    LOCK THEME — the quest-to-the-cap room, carried through the whole app.
    One OLED night, three ambient lights, a masked skyline, frosted-glass

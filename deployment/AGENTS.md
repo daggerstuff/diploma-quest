@@ -14,7 +14,7 @@ Production ops surface: 57 tracked files of host provisioning, an allowlisted op
 ## WHERE TO LOOK
 | Task | Location | Notes |
 |------|----------|-------|
-| Operator operations | `gcp/dq-ops.py` | only invoked as `sudo -n /usr/bin/python3 /opt/dq/bin/dq-ops.py <op>`; fixed allowlist (deploy, restart, rollback, health, ensure_serving, backup_check, runner_check, recover, password-reset, ...), no free-form execution; git decisions use the trust anchor `/opt/dq/state/trusted.git`, never the checkout's `.git` |
+| Operator operations | `gcp/dq-ops.py` | only invoked as `sudo -n /usr/bin/python3 /opt/dq/bin/dq-ops.py <op>`; fixed allowlist (deploy, restart, rollback, health, ensure_serving, backup_check, runner_check, recover, password-reset, mfa-reset, ...), no free-form execution; git decisions use the trust anchor `/opt/dq/state/trusted.git`, never the checkout's `.git` |
 | Backups | `gcp/dq-backup.sh` + `gcp/sqlite_snapshot.mjs` | daily timer 03:15 UTC; stage with `VACUUM INTO` + `PRAGMA integrity_check`, SHA-256 compare both off-box copies; `verify-backup.py` is the quarterly restore drill |
 | Workflow runner policy | `tests/test_workflow_runner_guard.py` | embeds a full Actions expression parser; fails if any PR job resolves to a self-hosted or production runner |
 | Release provenance | `verify_apk_signature.py` + `tests/apk_fixture.py` | in-memory APK signer for signed/forged fixtures; publisher re-verifies bytes before publish |
@@ -31,7 +31,7 @@ Production ops surface: 57 tracked files of host provisioning, an allowlisted op
 - Never archive the live DB files or a busy-WAL checkpoint; never point backups at GCS while its billing is off.
 - Do not point the tunnel at `http://127.0.0.1:80` for all traffic (Caddy redirects to HTTPS and the loop forms); `tunnel-setup.sh` touches only `quest.pixelthis.app`.
 - Do not operate `android-runner/` (Azure, historical) and never copy `.runner`/`.credentials` files from a retired host.
-- `password-reset` prints only a JSON summary; never commit or print passwords or hashes.
+- `password-reset` and `mfa-reset` print only a JSON summary; never commit or print passwords, TOTP secrets or code hashes. `mfa-reset` appends to `/opt/dq/state/mfa_resets.json` and skips tables an older database does not have yet.
 
 ## COMMANDS
 ```bash

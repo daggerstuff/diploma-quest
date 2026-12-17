@@ -14,9 +14,18 @@ struct Course: Codable, Identifiable, Hashable {
     let modules: [CourseModule]
 }
 
+// Two-step sign-in state as bootstrap reports it (DIP-175). The secret, the code hashes and
+// the challenge token never ride bootstrap; this is only whether the factor is on.
+struct MfaState: Codable {
+    let enabled: Bool?
+    let pending: Bool?
+    let recoveryRemaining: Int?
+}
+
 struct UserIdentity: Codable {
     let role: String
     let username: String
+    let mfa: MfaState?
     var isMaster: Bool { role == "master" }
 }
 
@@ -144,6 +153,7 @@ struct AppState: Codable {
     var notifications: QuestInbox?
     var policy: PolicyState?
     var consent: [ConsentCategory]?
+    var highRoller: HighRollerState?
 }
 
 // The server owns the copy and the read/dismiss/clear state, so a note cleared on the
@@ -263,6 +273,54 @@ struct DailyQuest: Codable {
 }
 struct FocusSessionReceipt: Codable { let sessionId: String; let preset: String; let minutes: Int; let startedAt: String; let endsAt: String }
 struct FocusCancelAck: Decodable { let cancelled: Bool }
+
+// High Roller (DIP-186). The server owns the wallet, the free spins and every reel result;
+// these types only carry what it sends so the screen can draw it. They live here because the
+// widget target compiles this file and AppState names HighRollerState.
+struct HighRollerWallet: Codable, Equatable {
+    let arcadeCoins: Int?
+    let studyCoins: Int?
+}
+
+struct HighRollerWin: Codable, Equatable {
+    let line: Int
+    let symbol: String
+    let count: Int
+    let payout: Int
+}
+
+struct HighRollerRound: Codable, Equatable {
+    // The engine's reel strips start as nulls and return them unchanged, so a blank cell is a
+    // real payload value, not a missing one (DIP-186).
+    let reels: [[String?]]
+    let wins: [HighRollerWin]
+    let payout: Int
+    let scatters: Int
+    let free: Bool
+    let freeSpinsAwarded: Int
+}
+
+struct HighRollerState: Codable, Equatable {
+    let freeSpins: Int
+    let betPerLine: Int
+    let lines: Int
+    let betOptions: [Int]
+    let maxLines: Int
+    let lastRound: HighRollerRound?
+    let wallet: HighRollerWallet?
+}
+
+struct HighRollerSpinResult: Decodable {
+    let reels: [[String?]]
+    let wins: [HighRollerWin]
+    let payout: Int
+    let scatters: Int
+    let free: Bool
+    let freeSpinsAwarded: Int
+    let freeSpins: Int
+    let totalBet: Int
+    let highRoller: HighRollerState
+}
 
 // Bootstrap carries both for a player (DIP-239). They live here rather than beside the privacy
 // screen because the widget target compiles this file, so AppState has to resolve them there too.

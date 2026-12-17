@@ -93,7 +93,7 @@ TUNNEL_UNIT = "cloudflared-dq.service"
 OPS = {
     "status", "diagnostics", "deploy", "restart", "health", "ensure_serving",
     "rollback", "reject", "restore", "backup_check", "runner_check", "recover", "restore_check",
-    "repair_permissions", "lock_host", "password-reset",
+    "repair_permissions", "lock_host", "password-reset", "mfa-reset",
 }
 ALLOWED_SERVICES = {"api", "caddy"}
 SHA_OK = re.compile(r"^[0-9a-f]{40}$")
@@ -112,7 +112,9 @@ ARCHIVE_OK = re.compile(r"^/opt/dq/backups/dq-data-[0-9]{8}T[0-9]{6}Z\.tar\.gz$"
 # leaves an installed backup that fails immediately.
 # Version 10 points dq-backup.sh at the replacement GCP daphne host (34.170.63.175) so
 # a rollback cannot revert backups to the retired OVH IP.
-HELPER_VERSION = 10
+# Version 11 adds `mfa-reset`: a learner who loses the authenticator and the recovery
+# codes needs the second factor cleared without an operator hand-edit of the database.
+HELPER_VERSION = 11
 # The canonical repository is the trust anchor for helper installs: compiled in
 # here, or named by the root-owned /etc/dq-ops/trusted.json when that file exists.
 # remote.origin.url lives in the runner-writable .git/config and is never read.
@@ -1619,6 +1621,11 @@ def do_password_reset(username, password):
                      (scrypt_hash(password), user_id))
         revoked = conn.execute(
             "DELETE FROM sessions WHERE user_id = ?", (user_id,)).rowcount
+        # A challenge issued before the reset must not finish a sign-in against the old
+        # password. The table only exists once the two-step release has run.
+        if conn.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' "
+                        "AND name = 'mfa_challenges'").fetchone():
+            conn.execute("DELETE FROM mfa_challenges WHERE user_id = ?", (user_id,))
         conn.execute("COMMIT")
     except Exception as failure:  # sqlite3 errors, I/O, lock contention
         try:
@@ -1650,6 +1657,94 @@ def do_password_reset(username, password):
         pass
     out({"op": "password-reset", "username": name, "role": role,
          "sessions_revoked": revoked, "audit": audit_path})
+
+
+def write_audit(path, history):
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(history, f, indent=1)
+        f.write("\n")
+        f.flush()
+        os.fsync(f.fileno())
+    try:
+        os.chmod(path, 0o600)
+    except OSError:
+        pass
+
+
+def do_mfa_reset(username):
+    """Clear one account's second factor and every session it held (DIP-175).
+
+    The learner who loses the phone and the recovery codes signs in with the password
+    afterwards; this is the documented operator path for that case. Tables that the
+    running release does not have yet are skipped, so a helper installed ahead of the
+    release is safe against an older database. The record appends to
+    STATE_DIR/mfa_resets.json, which is the audit trail rather than the transcript.
+    """
+    data_dir = os.environ.get("DQ_DATA_DIR") or None
+    if data_dir is None:
+        mountpoint, _ = volume_state()
+        if not mountpoint:
+            die(6, "cannot find the quest-data volume mountpoint")
+        data_dir = mountpoint
+    db_path = os.path.join(data_dir, "quest.sqlite")
+    if not os.path.isfile(db_path):
+        die(6, "database not found", db=db_path)
+    conn = sqlite3.connect(db_path, timeout=10)
+    cleared = {}
+    audit_path = os.path.join(STATE_DIR, "mfa_resets.json")
+    audit_written = False
+    history = []
+    try:
+        conn.execute("PRAGMA busy_timeout = 10000")
+        user = conn.execute(
+            "SELECT id, username, role FROM users WHERE username = ?",
+            (username,)).fetchone()
+        if user is None:
+            die(4, "no user with that name", username=username)
+        user_id, name, role = user
+        present = {row[0] for row in conn.execute(
+            "SELECT name FROM sqlite_master WHERE type = 'table'")}
+        conn.execute("BEGIN IMMEDIATE")
+        for table in ("mfa_recovery", "mfa_challenges", "mfa_secrets"):
+            if table in present:
+                cleared[table] = conn.execute(
+                    "DELETE FROM %s WHERE user_id = ?" % table, (user_id,)).rowcount
+        revoked = conn.execute(
+            "DELETE FROM sessions WHERE user_id = ?", (user_id,)).rowcount
+        # The audit record is written before the commit, so a state directory that cannot
+        # take it rolls the reset back instead of clearing the factor without a record.
+        record = {
+            "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+            "username": name,
+            "role": role,
+            "cleared": cleared,
+            "sessions_revoked": revoked,
+            "helper_version": HELPER_VERSION,
+        }
+        os.makedirs(STATE_DIR, exist_ok=True)
+        history = load_json(audit_path, [])
+        if not isinstance(history, list):
+            history = []
+        history.insert(0, record)
+        write_audit(audit_path, history)
+        audit_written = True
+        conn.execute("COMMIT")
+    except Exception as failure:  # sqlite3 errors, I/O, lock contention
+        try:
+            conn.execute("ROLLBACK")
+        except sqlite3.Error:
+            pass
+        if audit_written:
+            # Best effort: the commit failed, so the record must not claim a reset.
+            try:
+                write_audit(audit_path, history[1:])
+            except OSError:
+                pass
+        die(7, "MFA reset failed", error=str(failure))
+    finally:
+        conn.close()
+    out({"op": "mfa-reset", "username": name, "role": role,
+         "cleared": cleared, "sessions_revoked": revoked, "audit": audit_path})
 
 
 def main():
@@ -1880,6 +1975,11 @@ def main():
                 die(2, "password prompts did not match")
             password = first
         do_password_reset(username, password)
+
+    elif op == "mfa-reset":
+        if len(args) < 2 or not (args[1] or "").strip():
+            die(2, "mfa-reset requires a username argument")
+        do_mfa_reset(args[1].strip())
 
     elif op == "restart":
         svcs = [s for s in args[1:] if s in ALLOWED_SERVICES]
