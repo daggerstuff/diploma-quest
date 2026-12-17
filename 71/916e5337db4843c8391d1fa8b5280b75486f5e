@@ -1,0 +1,16 @@
+ios/DiplomaQuest/Services/QuestAPI.swift
+  h_07d84030f79d30 250-252,259
+ios/DiplomaQuest/Views/PrivacyView.swift
+  h_07d84030f79d30 80,83,114-120
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "71916e5337db4843c8391d1fa8b5280b75486f5e",
+  "prompts": {},
+  "humans": {
+    "h_07d84030f79d30": {
+      "author": "Dagger <dagger@pixelated.love>"
+    }
+  }
+}
