@@ -703,7 +703,8 @@ private fun ArcadeLever(
     var pulled by remember { mutableFloatStateOf(0f) }
     BoxWithConstraints(
         modifier
-            .width(42.dp)
+            // 48dp is the platform minimum touch target; the 42dp rod was under it (DIP-247).
+            .width(48.dp)
             .pointerInput(game.busy) {
                 var total = 0f
                 detectVerticalDragGestures(
