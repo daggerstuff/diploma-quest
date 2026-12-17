@@ -15,27 +15,52 @@ reuse the production host for the same reason.
 ## Provision
 
 ```bash
-# 1. The VM: same family as production, small, its own boot disk.
+# 1. The VM: small, its own boot disk, no nested virtualization needed.
 gcloud compute instances create dq-staging \
   --project one-moon-505501-u3 --zone us-central1-a \
   --machine-type e2-small --boot-disk-size 40GB \
   --image-family ubuntu-2404-lts-amd64 --image-project ubuntu-os-cloud \
   --tags http-server,https-server
 
-# 2. Base host: the same script production uses, which installs Docker and the
-#    operator helper's prerequisites.
-gcloud compute ssh dq-staging --project one-moon-505501-u3 --zone us-central1-a \
-  --command 'sudo bash -s' < deployment/gcp/provision-host.sh
+# 2. Docker only. Do NOT run deployment/gcp/provision-host.sh here: it provisions the
+#    Android runner and ends by opening /dev/kvm and asserting the KVM API, which this
+#    VM does not have (that is why the repo's own README records no /dev/kvm on its E2
+#    host). Under `set -euo pipefail` that assertion aborts the script.
+gcloud compute ssh dq-staging --project one-moon-505501-u3 --zone us-central1-a --command '
+  sudo apt-get update -qq && sudo apt-get install -y -qq docker.io docker-compose-v2 &&
+  sudo systemctl enable --now docker
+'
 
-# 3. Checkout and environment.
-#    DQ_DOMAIN=staging.pixelthis.app (a DNS record you control, or a temporary
-#    sslip.io name), DQ_SECURE_COOKIE=1, DQ_TRUST_PROXY=1,
-#    DQ_PROXY_SECRET=<generated>, DQ_SETUP_TOKEN=<generated>.
-#    No STUDY_API_KEY: the study route then answers 503 instead of spending money.
+# 3. The checkout, at the commit under test, in the layout compose expects.
+gcloud compute ssh dq-staging --project one-moon-505501-u3 --zone us-central1-a --command '
+  sudo mkdir -p /opt/dq/app /opt/dq/secrets /opt/dq/state &&
+  sudo git clone https://github.com/daggerstuff/diploma-quest /opt/dq/app/repo &&
+  sudo git -C /opt/dq/app/repo checkout <sha>
+'
+
+# 4. The environment file (0600). DQ_DOMAIN is a name you control (a temporary
+#    <ip>.sslip.io works), DQ_SECURE_COOKIE=1, DQ_TRUST_PROXY=1, a generated
+#    DQ_PROXY_SECRET and DQ_SETUP_TOKEN, and NO study key so the route answers 503
+#    instead of spending money.
 ```
 
-Then deploy the commit under test with the same allowlisted path production uses
-(`dq-ops.py deploy <sha>`), and seed it with synthetic rows only.
+**The first start is not `dq-ops.py deploy`.** `do_deploy()` runs the pre-deploy backup
+before Compose, and `dq-backup.sh` snapshots `/data/quest.sqlite` through
+`docker exec deployment-api-1`, which does not exist on a fresh VM - so the first deploy
+would abort with a backup failure. Bootstrap once by hand, then let the helper take over:
+
+```bash
+gcloud compute ssh dq-staging --project one-moon-505501-u3 --zone us-central1-a --command '
+  cd /opt/dq/app/repo/deployment &&
+  sudo docker compose --env-file /opt/dq/secrets/deployment.env up -d &&
+  curl -fsS http://127.0.0.1:3000/api/bootstrap >/dev/null && echo stack-up
+'
+```
+
+From then on the API container exists, so `dq-ops.py deploy <sha>` works normally - and
+installing the helper (`install-operator-helper` through a deploy, or by hand from
+`/opt/dq/app/repo/deployment/gcp/`) is what makes `status`, `health` and `rollback`
+available. Seed it with synthetic rows only.
 
 ## Isolation checklist (all must be true before a tester connects)
 
