@@ -58,7 +58,7 @@ Primary native client: single-activity Jetpack Compose, no WebView, speaking to 
 
 ## COMMANDS
 ```bash
-uv run --no-project --python 3.11 --with tree-sitter==0.27.0 --with tree-sitter-kotlin==1.1.0 python3 qa/check_android_sources.py
+uv run --no-project --python 3.11 --with tree-sitter==0.27.0 --with tree-sitter-kotlin==1.1.0 -- python3 qa/check_android_sources.py
 python3 qa/build_icons.py [--preview DIR]    # regenerate launcher and web icons
 gradle --no-daemon :app:testDebugUnitTest :app:assembleDebug
 gradle :app:connectedDebugAndroidTest      # emulator/device
