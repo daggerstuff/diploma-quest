@@ -4,11 +4,11 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -83,16 +83,17 @@ import org.json.JSONObject
         if (register && vm.initialized) {
             OutlinedTextField(nickname, { nickname = it }, label = { Text("Player nickname") }, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(invite, { invite = it }, label = { Text("Invitation code") }, modifier = Modifier.fillMaxWidth())
-            // The whole row toggles: the sentence is part of the control, so tapping the
-            // label works as well as the box, and the instrumented journey can click either.
+            // The whole row is the checkbox: `toggleable` gives TalkBack one On/Off control
+            // with the sentence as its label, instead of a clickable row that reads as a
+            // plain button next to a separate box (DIP-247).
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier =
                     Modifier
                         .fillMaxWidth()
-                        .clickable { acceptPolicy = !acceptPolicy }
+                        .toggleable(value = acceptPolicy, role = Role.Checkbox, onValueChange = { acceptPolicy = it })
             ) {
-                Checkbox(checked = acceptPolicy, onCheckedChange = { acceptPolicy = it })
+                Checkbox(checked = acceptPolicy, onCheckedChange = null)
                 Text(
                     "I have read and agree to the privacy notice and the terms.",
                     style = MaterialTheme.typography.bodySmall,
