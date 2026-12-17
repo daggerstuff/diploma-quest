@@ -73,6 +73,9 @@ import org.json.JSONObject
         items(evidence) { item ->
             QuestCard {
                 Text("${item.string("course_id")} • ${item.string("status")}")
+                // The provenance the learner's file produced: a PDF export and a screenshot are
+                // different evidence, so the reviewer sees which one arrived (DIP-184).
+                Text("Source: ${item.string("source")}", color = QuestColors.Muted)
                 Text(if (item.string("filename").isNotEmpty()) "Attached file: review on the secured web Game Master portal" else "No file attached", color = QuestColors.Muted)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = { vm.execute("evidence/review", payload("id" to item.string("id"), "decision" to "reject"), "Evidence rejected") }) { Text("Reject") }
