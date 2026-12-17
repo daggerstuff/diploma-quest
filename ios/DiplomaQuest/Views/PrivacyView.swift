@@ -87,7 +87,7 @@ struct PrivacyDataView: View {
         }
     }
 
-    private var consentPanel: some View {
+    @ViewBuilder private var consentPanel: some View {
         QuestPanel {
             Text("CONSENT").font(.caption.bold()).tracking(1.5).foregroundStyle(QuestTheme.gold)
             Text("Each choice is stored on the server and applies as soon as you change it. Withdrawing coursework consent never deletes drafts you already wrote.")
