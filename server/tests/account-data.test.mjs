@@ -190,7 +190,7 @@ test('the export covers every table account deletion removes, and keeps secrets 
   ins('INSERT INTO notification_clears VALUES(?,?)',uid,'cleared-sentinel');
   ins('INSERT INTO notification_prefs VALUES(?,?,?)',uid,'kind-sentinel',0);
   db.prepare('INSERT OR REPLACE INTO consents(player_id,category,granted,version,updated) VALUES(?,?,?,?,?)').run(pid,'coursework',1,1,'consent-updated-sentinel');
-  db.prepare('INSERT OR REPLACE INTO policy_acceptance VALUES(?,?,?)').run(pid,1,'accepted-sentinel');
+  db.prepare('INSERT OR REPLACE INTO policy_acceptance VALUES(?,?,?)').run(pid,2,'accepted-sentinel');
   ins('INSERT INTO ext_links VALUES(?,?,?,?,?,?,?,?,?,?,?)','link-comp',pid,'usci','course','ext-link-sentinel','course','local-sentinel','code','confirmed',now,now);
   ins('INSERT INTO ext_records VALUES(?,?,?,?,?,?,?,?,?,?,?)','rec-comp',pid,'usci','course','ext-record-sentinel',null,'record-sentinel-payload',1,'active',now,now);
   ins('INSERT INTO coursework_drafts VALUES(?,?,?,?,?,?,?,?,?,?,?,?)','draft-comp',pid,'usci','assign-sentinel',null,'draft-sentinel','draft body','[]',1,'draft',now,now);
@@ -233,7 +233,7 @@ test('the export covers every table account deletion removes, and keeps secrets 
     }
     if(table==='policy_acceptance'){
       assert.equal(manifest.policy.accepted,true,'policy acceptance rides the manifest');
-      assert.equal(manifest.policy.version,1);
+      assert.equal(manifest.policy.version,2);
       continue;
     }
     const key=keyOf(table);
