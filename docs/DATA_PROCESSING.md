@@ -38,13 +38,12 @@ That is the DIP-174 gap: the Cloudflare DPA has not been generated for the accou
 
 | Processor | Agreement to accept | Where | What to keep as evidence |
 |---|---|---|---|
-| Google Cloud | Cloud Data Processing Addendum, incorporated into the Cloud Terms of Service: the terms are accepted for the project's billing account, so the DPA applies to the services unless the customer opts out - **but its application to this account has not been confirmed, and that confirmation is what is outstanding** | Cloud console → **IAM & Admin → Privacy & Security** (confirm the DPA is listed for the account) | the project and billing-account identifiers, kept in the private pilot notes with a screenshot of the DPA page |
+| Google Cloud | Cloud Data Processing Addendum, incorporated into the Cloud Terms of Service: the terms are accepted for the project's billing account, so the DPA applies to the services unless the customer opts out - **but its application to this account has not been confirmed, and that confirmation is what is outstanding** | Cloud console → **IAM & Admin → Privacy & Security** (confirm the DPA is listed for the account) | a screenshot of the DPA page, filed outside the repository |
 | Cloudflare | Self-serve Data Processing Addendum (Cloudflare offers a click-through DPA for the account) | Cloudflare dashboard → **Manage Account → Billing/Account settings** for the DPA flow | the confirmation page or the generated DPA PDF |
 | Backup VM (`daphne`, rsync over SSH) | **Presumed covered, unconfirmed**: it is a Google Cloud VM in the same project as the app host, so the Cloud DPA should reach it - question 6 below is exactly that, and until the provider answers this stays part of the blocker | — | an internal note in the backup runbook: what is stored (the archive), the retention (14 per target) and the deletion duty (delete the target's copy on request, not just the live row) |
 
-The identifiers a receipt needs (project id, billing account id) stay in the private
-pilot notes with the screenshot or PDF and the date it was filed; this page names the
-processor, not the account.
+The receipt - a screenshot or the generated PDF, with the date it was filed - is kept
+outside the repository; this page names the processor, not the account.
 
 ## Questions to put to each provider before an institutional pilot
 
