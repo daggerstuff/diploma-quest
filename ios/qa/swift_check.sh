@@ -34,5 +34,12 @@ swiftc -typecheck "$root/DiplomaQuest/Models/Models.swift" \
   "$root/DiplomaQuest/Models/LaunchState.swift" \
   "$root/DiplomaQuest/Services/ServerOrigin.swift" \
   && echo "typecheck OK: model layer"
+# The widget target compiles Models.swift too, with only Countdown.swift and ServerOrigin.swift
+# beside it. A type AppState names from an app-only file breaks that target and nothing above
+# catches it, so the shared layer is type-checked on its own here.
+swiftc -typecheck "$root/DiplomaQuest/Models/Models.swift" \
+  "$root/DiplomaQuest/Models/Countdown.swift" \
+  "$root/DiplomaQuest/Services/ServerOrigin.swift" \
+  && echo "typecheck OK: widget shared layer"
 swiftc -parse "$root/DiplomaQuestTests/CountdownPayloadTests.swift" \
   && echo "parse OK: countdown payload tests"
