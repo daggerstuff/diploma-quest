@@ -453,14 +453,23 @@ be approved by the person who started it.
    client asks at signup: a required checkbox on the web form, a checkbox that gates the
    Join button on Android, and a toggle on iOS. `tests/policy.test.mjs` covers the gate,
    the re-ask and the public pages.
-3. **Antivirus scanning (resolved 2026-12-06).** A `clamav/clamav:stable` sidecar runs
-   beside the API with signatures in a named volume, and `server/clamav.mjs` speaks clamd's
-   INSTREAM protocol: every evidence upload is scanned before anything is written, a flagged
-   file is refused with 422, and an unreachable scanner refuses the upload with 503 rather
-   than storing it unscanned. `tests/antivirus.test.mjs` drives a fake clamd over the real
-   protocol for the clean, flagged and unavailable cases. The first start of the sidecar
-   needs a few minutes to download signatures, and uploads answer 503 until it is ready - by
-   design, so a broken scanner cannot become a silent unscanned upload.
+3. **Antivirus scanning (resolved 2026-12-06, hardened 2026-12-17).** A
+   `clamav/clamav:stable` sidecar runs beside the API with signatures in a named volume, and
+   `server/clamav.mjs` speaks clamd's INSTREAM protocol: every evidence upload is scanned
+   before anything is written, a flagged file is refused with 422, and an unreachable scanner
+   refuses the upload with 503 rather than storing it unscanned. `tests/antivirus.test.mjs`
+   drives a fake clamd over the real protocol for the clean, flagged and unavailable cases.
+   The sidecar parses untrusted uploads, so `deployment/compose.yaml` pins its image by digest
+   and runs it with a read-only root filesystem (tmpfs only where the daemons write), every
+   capability dropped except the four its own entrypoint needs, `no-new-privileges`, and a
+   `clamnet` network that only the API joins; `deployment/tests/test_compose_hardening.py`
+   enforces each of those. An operator ran the pinned image under exactly that config on
+   2026-12-17 and confirmed it starts and answers clean and EICAR through `server/clamav.mjs`;
+   that check is manual, not a CI artifact. Residual: inbound is API-only, but freshclam keeps
+   outbound internet for signature updates, so a compromised scanner could exfiltrate the bytes
+   it scans. The first start of the sidecar needs a few minutes to download signatures, and
+   uploads answer 503 until it is ready - by design, so a broken scanner cannot become a silent
+   unscanned upload.
 4. **Edge rules (resolved 2026-12-07).** `quest.pixelthis.app` is behind Cloudflare: orange
    record, TLS Full (strict), Caddy trusting only Cloudflare's published ranges for the client
    address, and the deploy gate matching the origin's `X-DQ-Instance` through the edge. On top
