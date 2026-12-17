@@ -14,9 +14,18 @@ struct Course: Codable, Identifiable, Hashable {
     let modules: [CourseModule]
 }
 
+// Two-step sign-in state as bootstrap reports it (DIP-175). The secret, the code hashes and
+// the challenge token never ride bootstrap; this is only whether the factor is on.
+struct MfaState: Codable {
+    let enabled: Bool?
+    let pending: Bool?
+    let recoveryRemaining: Int?
+}
+
 struct UserIdentity: Codable {
     let role: String
     let username: String
+    let mfa: MfaState?
     var isMaster: Bool { role == "master" }
 }
 

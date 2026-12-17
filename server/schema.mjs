@@ -102,4 +102,25 @@ CREATE TABLE IF NOT EXISTS policy_acceptance(
 player_id TEXT PRIMARY KEY REFERENCES players(id),
 version INTEGER NOT NULL,
 accepted TEXT NOT NULL);
+-- Two-step sign-in (DIP-175). A secret stays pending until a code from the authenticator
+-- confirms it, so a mistyped enrollment never locks the account out; last_step refuses a
+-- replayed code. Recovery codes are stored only as SHA-256 hashes and are single-use, and a
+-- login challenge is a short-lived token between the password and the code.
+CREATE TABLE IF NOT EXISTS mfa_secrets(
+user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+secret TEXT NOT NULL,
+confirmed TEXT,
+last_step INTEGER NOT NULL DEFAULT 0,
+created TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS mfa_recovery(
+user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+code_hash TEXT NOT NULL,
+used TEXT,
+created TEXT NOT NULL,
+PRIMARY KEY(user_id,code_hash));
+CREATE TABLE IF NOT EXISTS mfa_challenges(
+id_hash TEXT PRIMARY KEY,
+user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+expires INTEGER NOT NULL,
+attempts INTEGER NOT NULL DEFAULT 0);
 `;

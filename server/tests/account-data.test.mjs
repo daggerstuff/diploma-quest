@@ -138,6 +138,9 @@ function purgeTables(){
   assert.ok(start>0&&end>start,'PURGE_SQL is defined in server.mjs');
   return [...src.slice(start,end).matchAll(/DELETE FROM (\w+)/g)].map(m=>m[1]);
 }
+// Sessions and two-step sign-in rows are auth material: deletion removes them, and the
+// export omits them the way it omits a session token.
+const CREDENTIAL_TABLES=new Set(['sessions','mfa_secrets','mfa_recovery','mfa_challenges']);
 const KEY_BY_TABLE={users:'user',players:'player',consents:'consent',policy_acceptance:'policy'};
 const keyOf=table=>KEY_BY_TABLE[table]||table.replace(/_([a-z])/g,(_,c)=>c.toUpperCase());
 
@@ -193,9 +196,12 @@ test('the export covers every table account deletion removes, and keeps secrets 
   ins('INSERT INTO coursework_drafts VALUES(?,?,?,?,?,?,?,?,?,?,?,?)','draft-comp',pid,'usci','assign-sentinel',null,'draft-sentinel','draft body','[]',1,'draft',now,now);
   ins('INSERT INTO coursework_checkpoints VALUES(?,?,?,?,?,?,?)',pid,'usci','module','checkpoint-sentinel',12,now,1);
   ins('INSERT INTO usci_syncs VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)','sync-comp',pid,'usci',now,'time-sentinel','ok',1,1,0,0,0,'[]',null,'cursor-sentinel','etag-sentinel','{}');
-  // sessions is the one table the export must NOT carry: seed it to prove its absence.
+  // Credential tables are the ones the export must NOT carry: seed each to prove its absence.
   const sessionHash=sha('session-token-sentinel');
   ins('INSERT INTO sessions VALUES(?,?,?)',sessionHash,uid,Date.now()+86400000);
+  ins('INSERT INTO mfa_secrets VALUES(?,?,?,?,?)',uid,'MFA-SECRET-SENTINEL',now,0,now);
+  ins('INSERT INTO mfa_recovery VALUES(?,?,?,?)',uid,sha('recovery-sentinel'),null,now);
+  ins('INSERT INTO mfa_challenges VALUES(?,?,?,?)',sha('challenge-sentinel'),uid,Date.now()+86400000,0);
   db.close();
 
   const res=await fetch(base+'/api/export',{headers:{Cookie:cookies.player}});
@@ -221,8 +227,8 @@ test('the export covers every table account deletion removes, and keeps secrets 
     coursework_checkpoints:'checkpoint-sentinel',usci_syncs:'cursor-sentinel'
   };
   for(const table of purgeTables()){
-    if(table==='sessions'){
-      assert.ok(!('sessions' in manifest),'session tokens are not learner content; the export stays credential-free');
+    if(CREDENTIAL_TABLES.has(table)){
+      assert.ok(!(table in manifest),`${table} holds credentials, not learner content; the export stays credential-free`);
       continue;
     }
     if(table==='policy_acceptance'){
@@ -235,7 +241,11 @@ test('the export covers every table account deletion removes, and keeps secrets 
     assert.ok(manifest[key],`the manifest carries ${table} as ${key}`);
     assert.ok(manifestText.includes(sentinel[table]),`${table}: the seeded row rides the export (${key})`);
   }
-  assert.equal(Object.keys(sentinel).length+2,purgeTables().length,'sentinels cover every purge table except sessions and policy_acceptance');
+  for(const secret of ['MFA-SECRET-SENTINEL',sha('recovery-sentinel'),sha('challenge-sentinel')]){
+    assert.ok(!manifestText.includes(secret),'no MFA secret, recovery-code hash or challenge hash rides the export');
+  }
+  const covered=new Set([...Object.keys(sentinel),...CREDENTIAL_TABLES,'policy_acceptance']);
+  assert.deepEqual([...purgeTables()].sort(),[...covered].sort(),'every purge table is either exported or a documented credential table');
 
   // The byte tables store only integer byte counts; the bytes themselves ride the archive as
   // zip entries, like the evidence files (school snapshot proof under the same evidence/ path).

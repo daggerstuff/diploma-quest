@@ -12,6 +12,7 @@ import {zipStore} from './zip.mjs';
 import {renderCountdownWallpaper} from './countdown-art.mjs';
 import {defaultDataDir} from './data-dir.mjs';
 import {CORE_SCHEMA} from './schema.mjs';
+import {newSecret as newMfaSecret,verifyTotp,otpauthUri,newRecoveryCodes,formatRecovery,normalizeRecovery,hashRecovery,TOTP_STEP_SECONDS,RECOVERY_CODE_COUNT} from './mfa.mjs';
 import {createEconomy} from './economy.mjs';
 import {createNotificationService} from './notifications-service.mjs';
 import {createEvidence} from './evidence.mjs';
@@ -194,7 +195,7 @@ const all=(sql,...params)=>db.prepare(sql).all(...params);
 const run=(sql,...params)=>db.prepare(sql).run(...params);
 const {EVIDENCE_QUOTA_BYTES,evidenceSize,totalEvidenceBytes,evidenceGradeNumber,briefGrade,evidenceFileFlag,auditEvidenceRow,scanUpload,saveEvidence,verifyEvidence}=createEvidence({one,all,run,tx,uid,now,hash,courseMap,DIR});
 // Expired sessions and invites are only filtered at read time otherwise; sweep them so the tables stay small.
-function pruneExpired(){const nowMs=Date.now();try{run('DELETE FROM sessions WHERE expires<=?',nowMs);run('DELETE FROM invites WHERE expires<=?',nowMs)}catch(e){console.error('prune failed',e)}}
+function pruneExpired(){const nowMs=Date.now();try{run('DELETE FROM sessions WHERE expires<=?',nowMs);run('DELETE FROM invites WHERE expires<=?',nowMs);run('DELETE FROM mfa_challenges WHERE expires<=?',nowMs)}catch(e){console.error('prune failed',e)}}
 pruneExpired();
 if(process.env.DQ_TEST!=='1'){const pruneTimer=setInterval(pruneExpired,60*60*1000);pruneTimer.unref()}
 // Evidence rows that predate the audit table get their pre-screen once at boot; per-row
@@ -208,6 +209,18 @@ function getPlayer(user){if(user.role==='player')return one('SELECT * FROM playe
 function auth(req){const token=/\bdq_session=([^;]+)/.exec(req.headers.cookie||'')?.[1];if(!token)return null;const s=one('SELECT users.* FROM sessions JOIN users ON users.id=sessions.user_id WHERE sessions.id_hash=? AND sessions.expires>?',hash(token),Date.now());return s||null}
 function setCookie(res,token,clear=false){res.setHeader('Set-Cookie',`dq_session=${token}; HttpOnly; SameSite=Strict; Path=/; ${clear?'Max-Age=0':'Max-Age=604800'}${process.env.DQ_SECURE_COOKIE==='1'?'; Secure':''}`)}
 function startSession(res,user){const token=secret();run('INSERT INTO sessions VALUES(?,?,?)',hash(token),user.id,Date.now()+7*86400000);setCookie(res,token)}
+// ── two-step sign-in (DIP-175) ────────────────────────────────────────────
+// The password proves the first factor; when a confirmed TOTP secret exists the login stops
+// at a short-lived challenge instead of issuing a session, and only a code from the
+// authenticator (or an unused recovery code) finishes it. Enrolling and disabling both
+// re-check the password, so a stolen session cannot add or remove the second factor alone.
+const MFA_CHALLENGE_MS=5*60*1000;
+const MFA_MAX_ATTEMPTS=5;
+const mfaRow=userId=>one('SELECT * FROM mfa_secrets WHERE user_id=?',userId);
+function mfaView(userId){const row=mfaRow(userId);return {enabled:!!row?.confirmed,pending:!!row&&!row.confirmed,recoveryRemaining:one('SELECT COUNT(*) AS n FROM mfa_recovery WHERE user_id=? AND used IS NULL',userId).n}}
+function userView(u){return {id:u.id,role:u.role,username:u.username,mfa:mfaView(u.id)}}
+function startMfaChallenge(userId){const token=secret();run('INSERT INTO mfa_challenges VALUES(?,?,?,0)',hash(token),userId,Date.now()+MFA_CHALLENGE_MS);return token}
+function mfaCodeAccepted(u,mfa,code,{replayGuard=true}={}){const given=String(code??'').trim();if(/^\d{6}$/.test(given)){const result=verifyTotp(mfa.secret,given,{lastStep:replayGuard?Number(mfa.last_step??-1):-1});if(result.ok)return {step:result.step}}const codeHash=hashRecovery(normalizeRecovery(given));const recovery=one('SELECT 1 FROM mfa_recovery WHERE user_id=? AND code_hash=? AND used IS NULL',u.id,codeHash);if(recovery){run('UPDATE mfa_recovery SET used=? WHERE user_id=? AND code_hash=?',now(),u.id,codeHash);return {step:0,recovery:true}}return null}
 function json(res,status,data){
   const body=Buffer.from(JSON.stringify(data));
   const gzip=process.env.DQ_TRUST_PROXY!=='1'&&body.length>=1024&&/\bgzip\b/i.test(String(res.req?.headers?.['accept-encoding']||''));
@@ -256,7 +269,7 @@ function clientIp(req){
 }
 const authAttempts=new Map();
 function throttleAuth(req,pathname){
-  if(!['/api/setup','/api/login','/api/register'].includes(pathname))return;
+  if(!['/api/setup','/api/login','/api/login/mfa','/api/register'].includes(pathname))return;
   const ip=clientIp(req);const key=pathname+':'+ip;const t=Date.now();
   const entry=authAttempts.get(key)||{count:0,start:t};
   if(t-entry.start>15*60*1000){entry.count=0;entry.start=t}
@@ -377,7 +390,9 @@ const PURGE_SQL=[
   ['DELETE FROM consents WHERE player_id=?','pid'],['DELETE FROM policy_acceptance WHERE player_id=?','pid'],
   ['DELETE FROM ext_links WHERE player_id=?','pid'],['DELETE FROM ext_records WHERE player_id=?','pid'],
   ['DELETE FROM coursework_drafts WHERE player_id=?','pid'],['DELETE FROM coursework_checkpoints WHERE player_id=?','pid'],
-  ['DELETE FROM usci_syncs WHERE player_id=?','pid'],['DELETE FROM sessions WHERE user_id=?','uid'],
+  ['DELETE FROM usci_syncs WHERE player_id=?','pid'],['DELETE FROM mfa_recovery WHERE user_id=?','uid'],
+  ['DELETE FROM mfa_challenges WHERE user_id=?','uid'],['DELETE FROM mfa_secrets WHERE user_id=?','uid'],
+  ['DELETE FROM sessions WHERE user_id=?','uid'],
   ['DELETE FROM players WHERE id=?','pid'],['DELETE FROM users WHERE id=?','uid'],
 ];
 function purgeLearner(uid,pid){
@@ -391,9 +406,12 @@ function purgeLearner(uid,pid){
 // exclusion: a session is an auth token, not learner content, and the export must not hand the
 // reader a working credential. `users` and `players` ride as the manifest's user/player
 // objects (the user object never carries the password hash).
+// MFA secrets, recovery-code hashes and login challenges are credentials like a session
+// token, so the export omits them too; the manifest says whether two-step sign-in is on.
+const EXPORT_EXCLUDED=new Set(['sessions','users','players','mfa_secrets','mfa_recovery','mfa_challenges']);
 const EXPORT_SQL=PURGE_SQL
   .map(([sql,which])=>{const m=/^DELETE FROM (\w+) WHERE (.+)$/.exec(sql);return m?{table:m[1],sql:`SELECT * FROM ${m[1]} WHERE ${m[2]}`,which}:null})
-  .filter(e=>e&&e.table!=='sessions'&&e.table!=='users'&&e.table!=='players');
+  .filter(e=>e&&!EXPORT_EXCLUDED.has(e.table));
 // The four tables the manifest has always carried in created order; the rest are unsorted,
 // matching the purge's own ordering-agnostic view of them.
 const EXPORT_SORTED=new Set(['activity','ledger','claims','evidence']);
@@ -417,7 +435,7 @@ const APK_DIR=process.env.DQ_APK_DIR||path.join(ROOT,'public','apk');
 // image is read-only, so a sideload build lands in a directory the deploy owns.
 const IPA_DIR=process.env.DQ_IPA_DIR||path.join(ROOT,'public','ipa');
 function readPublishedRelease(){try{return publishedRelease(APK_DIR)}catch{return {available:false,readError:true}}}
-function summarizeBase(user,knownPlayer){const p=knownPlayer===undefined?getPlayer(user):knownPlayer;if(!p)return {user:{id:user.id,role:user.role,username:user.username},birthday:birthdayFor(user),onboardingComplete:!!one('SELECT 1 FROM onboarding WHERE user_id=?',user.id),player:null,curriculum,rewards,milestones,modules:{},moduleSummary:{practiced:0,reviewed:0,mastered:0,total:CURRICULUM_MODULES},reviewQueue:[],studyNotes:[],dailyQuest:null,usci:USCI_PROVIDER,notifications:notificationsSummary(user)};const a=account(p.id),modules=moduleStates(p.id);const claimed=schoolSnapshot(p.id),verified=verifiedSchoolSnapshot(p.id);return {user:{id:user.id,role:user.role,username:user.username},birthday:birthdayFor(user),onboardingComplete:!!one('SELECT 1 FROM onboarding WHERE user_id=?',user.id),player:{id:p.id,name:p.name,avatar:p.avatar,...a},schoolSnapshot:claimed,verifiedSnapshot:verified,verifiedSchoolSnapshot:verified,claimedProgress:claimed?.summary||null,verifiedProgress:verified?.summary||null,streak:streakView(p.id),weeklyDays:[...studyDays(p.id,weekId())],curriculum,rewards,milestones,activities:all("SELECT kind,ref,xp,coins,week,created FROM activity WHERE player_id=? AND kind!='casino' ORDER BY created DESC LIMIT 300",p.id),evidence:all(`SELECT e.id,e.course_id,e.status,e.grade,e.source,e.filename,e.state,e.reviewer,e.reviewed_at,e.created,a.confidence,a.verdict,a.course_code AS audit_course_code,a.grade AS audit_grade,a.gpa AS audit_gpa,a.notes AS audit_notes,a.flags AS audit_flags FROM evidence e LEFT JOIN evidence_audits a ON a.evidence_id=e.id WHERE e.player_id=? ORDER BY e.created DESC LIMIT 100`,p.id).map(r=>({...r,audit_flags:r.audit_flags?(()=>{try{return JSON.parse(r.audit_flags)}catch{return []}})():[]})),claims:all('SELECT claims.*,birthday_wishes.wish AS birthday_wish FROM claims LEFT JOIN birthday_wishes ON birthday_wishes.claim_id=claims.id WHERE claims.player_id=? ORDER BY claims.created DESC LIMIT 100',p.id),funds:all('SELECT week,amount_cents FROM weekly_funds WHERE player_id=? ORDER BY week DESC LIMIT 52',p.id),ledger:all('SELECT kind,coins,amount_cents,detail,created FROM ledger WHERE player_id=? ORDER BY created DESC LIMIT 100',p.id),casino:casinoView(p.id,a),highRoller:highRollerView(p.id,a),dailyQuest:dailyQuestView(p.id),modules,moduleSummary:moduleSummary(modules),reviewQueue:reviewQueue(p.id,modules).slice(0,20),studyNotes:all('SELECT id,course_id,module_name,prompt,response,mode,created FROM study_notes WHERE player_id=? ORDER BY created DESC LIMIT 50',p.id),usci:USCI_PROVIDER,notifications:notificationsSummary(user)} }
+function summarizeBase(user,knownPlayer){const p=knownPlayer===undefined?getPlayer(user):knownPlayer;if(!p)return {user:userView(user),birthday:birthdayFor(user),onboardingComplete:!!one('SELECT 1 FROM onboarding WHERE user_id=?',user.id),player:null,curriculum,rewards,milestones,modules:{},moduleSummary:{practiced:0,reviewed:0,mastered:0,total:CURRICULUM_MODULES},reviewQueue:[],studyNotes:[],dailyQuest:null,usci:USCI_PROVIDER,notifications:notificationsSummary(user)};const a=account(p.id),modules=moduleStates(p.id);const claimed=schoolSnapshot(p.id),verified=verifiedSchoolSnapshot(p.id);return {user:userView(user),birthday:birthdayFor(user),onboardingComplete:!!one('SELECT 1 FROM onboarding WHERE user_id=?',user.id),player:{id:p.id,name:p.name,avatar:p.avatar,...a},schoolSnapshot:claimed,verifiedSnapshot:verified,verifiedSchoolSnapshot:verified,claimedProgress:claimed?.summary||null,verifiedProgress:verified?.summary||null,streak:streakView(p.id),weeklyDays:[...studyDays(p.id,weekId())],curriculum,rewards,milestones,activities:all("SELECT kind,ref,xp,coins,week,created FROM activity WHERE player_id=? AND kind!='casino' ORDER BY created DESC LIMIT 300",p.id),evidence:all(`SELECT e.id,e.course_id,e.status,e.grade,e.source,e.filename,e.state,e.reviewer,e.reviewed_at,e.created,a.confidence,a.verdict,a.course_code AS audit_course_code,a.grade AS audit_grade,a.gpa AS audit_gpa,a.notes AS audit_notes,a.flags AS audit_flags FROM evidence e LEFT JOIN evidence_audits a ON a.evidence_id=e.id WHERE e.player_id=? ORDER BY e.created DESC LIMIT 100`,p.id).map(r=>({...r,audit_flags:r.audit_flags?(()=>{try{return JSON.parse(r.audit_flags)}catch{return []}})():[]})),claims:all('SELECT claims.*,birthday_wishes.wish AS birthday_wish FROM claims LEFT JOIN birthday_wishes ON birthday_wishes.claim_id=claims.id WHERE claims.player_id=? ORDER BY claims.created DESC LIMIT 100',p.id),funds:all('SELECT week,amount_cents FROM weekly_funds WHERE player_id=? ORDER BY week DESC LIMIT 52',p.id),ledger:all('SELECT kind,coins,amount_cents,detail,created FROM ledger WHERE player_id=? ORDER BY created DESC LIMIT 100',p.id),casino:casinoView(p.id,a),highRoller:highRollerView(p.id,a),dailyQuest:dailyQuestView(p.id),modules,moduleSummary:moduleSummary(modules),reviewQueue:reviewQueue(p.id,modules).slice(0,20),studyNotes:all('SELECT id,course_id,module_name,prompt,response,mode,created FROM study_notes WHERE player_id=? ORDER BY created DESC LIMIT 50',p.id),usci:USCI_PROVIDER,notifications:notificationsSummary(user)} }
 const {askEllie,explainEllie,quizEllie,quizScore,chatEllie,saveNote,deleteNote,companionEllie}=createStudy({one,all,run,tx,uid,now,localDate,weekId,courseMap,curriculum,CURRICULUM_MODULES,account,moduleStates,reviewQueue,streakView,touchStreak,regularEarn,activity,dailyQuestView,moduleSummary,briefGrade,getPlayer,requirePlayer,json});
 function requireUser(req,user){const u=user||auth(req);if(!u)throw err(401,'Sign in required');return u}
 function requireMaster(u){if(u.role!=='master')throw err(403,'Game Master access required')}
@@ -441,15 +459,30 @@ if(req.method==='GET'&&pathname==='/api/ios-release')return json(res,200,publish
 if(req.method==='GET'&&pathname==='/api/countdown')return json(res,200,countdownPayload());
 if(req.method==='GET'&&pathname==='/api/countdown.png')return countdownImage(req,res);
 if(req.method==='POST'&&pathname==='/api/setup'){if(one('SELECT 1 FROM users LIMIT 1'))throw err(409,'Already initialized');const b=await body(req);if(!setupAllowed(req,b))throw err(403,SETUP_TOKEN?'Setup requires the operator token':'Setup is only available from this host until it is initialized');if(!validUser(b.username)||!validPass(b.password))throw err(400,'Username 3–30 characters, password at least 12 characters');const id=uid();return tx(()=>{if(one('SELECT 1 FROM users LIMIT 1'))throw err(409,'Already initialized');run('INSERT INTO users VALUES(?,?,?,?,?)',id,b.username,passhash(b.password),'master',now());startSession(res,{id});json(res,201,{ok:true})})}
-if(req.method==='POST'&&pathname==='/api/login'){const b=await body(req);const u=one('SELECT * FROM users WHERE username=?',String(b.username||''));const ok=passcheck(typeof b.password==='string'?b.password:'',u?.hash||DUMMY_HASH);if(!u||!ok)throw err(401,'Invalid login');startSession(res,u);return json(res,200,{ok:true})}
+if(req.method==='POST'&&pathname==='/api/login'){const b=await body(req);const u=one('SELECT * FROM users WHERE username=?',String(b.username||''));const ok=passcheck(typeof b.password==='string'?b.password:'',u?.hash||DUMMY_HASH);if(!u||!ok)throw err(401,'Invalid login');if(mfaRow(u.id)?.confirmed)return json(res,200,{mfaRequired:true,challenge:startMfaChallenge(u.id),expiresIn:MFA_CHALLENGE_MS/1000});startSession(res,u);return json(res,200,{ok:true})}
+// The second step of a two-step login. A wrong code burns an attempt and the challenge dies
+// after five, so a six-digit space cannot be walked one guess at a time.
+if(req.method==='POST'&&pathname==='/api/login/mfa'){const b=await body(req,2048);const token=typeof b.challenge==='string'?b.challenge:'';const challenge=token?one('SELECT * FROM mfa_challenges WHERE id_hash=?',hash(token)):null;if(!challenge||challenge.expires<=Date.now()){if(challenge)run('DELETE FROM mfa_challenges WHERE id_hash=?',hash(token));throw err(401,'That sign-in expired. Sign in again')}const u=one('SELECT * FROM users WHERE id=?',challenge.user_id);const mfa=u?mfaRow(u.id):null;if(!u||!mfa?.confirmed){run('DELETE FROM mfa_challenges WHERE id_hash=?',challenge.id_hash);throw err(401,'Sign in again')}const accepted=mfaCodeAccepted(u,mfa,b.code);if(!accepted){const attempts=Number(challenge.attempts)+1;if(attempts>=MFA_MAX_ATTEMPTS)run('DELETE FROM mfa_challenges WHERE id_hash=?',challenge.id_hash);else run('UPDATE mfa_challenges SET attempts=? WHERE id_hash=?',attempts,challenge.id_hash);throw err(401,'That code did not match')}run('DELETE FROM mfa_challenges WHERE id_hash=?',challenge.id_hash);if(accepted.step)run('UPDATE mfa_secrets SET last_step=? WHERE user_id=?',accepted.step,u.id);startSession(res,u);return json(res,200,{ok:true,mfa:true,recoveryRemaining:mfaView(u.id).recoveryRemaining})}
 if(req.method==='POST'&&pathname==='/api/logout'){const token=/\bdq_session=([^;]+)/.exec(req.headers.cookie||'')?.[1];if(token){const idHash=hash(token);run('DELETE FROM sessions WHERE id_hash=?',idHash);revokeNotificationStreams(idHash)}setCookie(res,'',true);return json(res,200,{ok:true})}
 if(req.method==='POST'&&pathname==='/api/register'){const b=await body(req);if(!validUser(b.username)||!validPass(b.password)||typeof b.invite!=='string')throw err(400,'Invalid registration');if(b.acceptPolicy!==true)throw err(400,'Accept the privacy notice and terms to register');return tx(()=>{const invite=one('SELECT * FROM invites WHERE hash=? AND used=0 AND expires>?',hash(b.invite),Date.now());if(!invite)throw err(403,'Invitation expired or invalid');if(one('SELECT 1 FROM players LIMIT 1'))throw err(409,'This release supports one player account');const id=uid(),playerId=uid();run('INSERT INTO users VALUES(?,?,?,?,?)',id,b.username,passhash(b.password),'player',now());run('INSERT INTO players(id,user_id,name,avatar) VALUES(?,?,?,?)',playerId,id,String(b.name||'Player One').slice(0,30),'🦊');run('UPDATE invites SET used=1 WHERE hash=?',invite.hash);recordPolicy(playerId);startSession(res,{id});json(res,201,{ok:true})})}
 const u=requireUser(req,current);if(req.method==='GET'&&pathname==='/api/state')return json(res,200,summarize(u));
 // Password rotation (DIP-171): a learner whose password is compromised can change it without
 // the Game Master. The new hash is written only after the current password verifies, and
 // every session row for the user is deleted except the caller's, so a stale device holding the
-// old password (or an old session) signs out while the rotating device stays signed in.
-if(req.method==='POST'&&pathname==='/api/password'){if(u.role!=='player')throw err(403,'Player only');const b=await body(req,2048);if(typeof b.current!=='string'||!passcheck(b.current,u.hash))throw err(403,'Password does not match');if(!validPass(b.new))throw err(400,'New password must be at least 12 characters');const token=/\bdq_session=([^;]+)/.exec(req.headers.cookie||'')?.[1];const keep=token?hash(token):null;tx(()=>{run('UPDATE users SET hash=? WHERE id=?',passhash(b.new),u.id);if(keep)run('DELETE FROM sessions WHERE user_id=? AND id_hash<>?',u.id,keep);else run('DELETE FROM sessions WHERE user_id=?',u.id)});return json(res,200,{ok:true})}
+// old password (or an old session) signs out while the rotating device stays signed in. Any
+// two-step challenge issued before the change dies with it, so a pending code cannot finish a
+// sign-in against the old password.
+// Enrollment hands back the secret and its otpauth:// URI once; nothing is active until a
+// code from that secret confirms it, so a mistyped secret cannot lock the account out.
+if(req.method==='POST'&&pathname==='/api/mfa/enroll'){const b=await body(req,2048);if(typeof b.password!=='string'||!passcheck(b.password,u.hash))throw err(403,'Password does not match');if(mfaRow(u.id)?.confirmed)throw err(409,'Two-step sign-in is already on');const value=newMfaSecret();run('INSERT INTO mfa_secrets(user_id,secret,confirmed,last_step,created) VALUES(?,?,NULL,0,?) ON CONFLICT(user_id) DO UPDATE SET secret=excluded.secret,confirmed=NULL,last_step=0,created=excluded.created',u.id,value,now());return json(res,200,{secret:value,otpauth:otpauthUri({secret:value,account:u.username}),digits:6,period:TOTP_STEP_SECONDS})}
+// Confirming switches it on and returns the recovery codes in the clear exactly once; the
+// database keeps only their hashes, so losing them means an operator reset, not a reprint.
+if(req.method==='POST'&&pathname==='/api/mfa/confirm'){const b=await body(req,2048);const row=mfaRow(u.id);if(!row)throw err(409,'Start enrollment first');if(row.confirmed)throw err(409,'Two-step sign-in is already on');if(!verifyTotp(row.secret,String(b.code??'')).ok)throw err(400,'That code did not match');const codes=newRecoveryCodes();tx(()=>{run('UPDATE mfa_secrets SET confirmed=?,last_step=0 WHERE user_id=?',now(),u.id);run('DELETE FROM mfa_recovery WHERE user_id=?',u.id);for(const code of codes)run('INSERT INTO mfa_recovery(user_id,code_hash,used,created) VALUES(?,?,NULL,?)',u.id,hashRecovery(code),now())});return json(res,200,{enabled:true,recoveryCodes:codes.map(formatRecovery),recoveryCodeCount:RECOVERY_CODE_COUNT})}
+// Turning it off needs the password and a code the account has not already used to sign in,
+// and signs out every other device: a learner whose phone was stolen removes the factor and
+// every stale session in one step, while a captured code cannot be replayed into a downgrade.
+if(req.method==='POST'&&pathname==='/api/mfa/disable'){const b=await body(req,2048);if(typeof b.password!=='string'||!passcheck(b.password,u.hash))throw err(403,'Password does not match');const row=mfaRow(u.id);if(!row?.confirmed)throw err(409,'Two-step sign-in is not on');if(!mfaCodeAccepted(u,row,b.code))throw err(400,'That code did not match');const token=/\bdq_session=([^;]+)/.exec(req.headers.cookie||'')?.[1];const keep=token?hash(token):null;tx(()=>{run('DELETE FROM mfa_secrets WHERE user_id=?',u.id);run('DELETE FROM mfa_recovery WHERE user_id=?',u.id);run('DELETE FROM mfa_challenges WHERE user_id=?',u.id);if(keep)run('DELETE FROM sessions WHERE user_id=? AND id_hash<>?',u.id,keep);else run('DELETE FROM sessions WHERE user_id=?',u.id)});return json(res,200,{enabled:false})}
+if(req.method==='POST'&&pathname==='/api/password'){if(u.role!=='player')throw err(403,'Player only');const b=await body(req,2048);if(typeof b.current!=='string'||!passcheck(b.current,u.hash))throw err(403,'Password does not match');if(!validPass(b.new))throw err(400,'New password must be at least 12 characters');const token=/\bdq_session=([^;]+)/.exec(req.headers.cookie||'')?.[1];const keep=token?hash(token):null;tx(()=>{run('UPDATE users SET hash=? WHERE id=?',passhash(b.new),u.id);run('DELETE FROM mfa_challenges WHERE user_id=?',u.id);if(keep)run('DELETE FROM sessions WHERE user_id=? AND id_hash<>?',u.id,keep);else run('DELETE FROM sessions WHERE user_id=?',u.id)});return json(res,200,{ok:true})}
 // The inbox is one contract for every client: read it, mark it read, dismiss one, or
 // clear everything. Clear is a watermark, so it also hides anything a slower device
 // has not synced yet and cannot resurrect an older entry.

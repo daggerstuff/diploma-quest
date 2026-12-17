@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import UniformTypeIdentifiers
 
 private let dqISOFractional: ISO8601DateFormatter = {
@@ -16,6 +17,52 @@ struct SignInView: View {
     @State private var acceptPolicy = false
     @State private var message: String?
     @State private var mode = 0
+    @State private var mfaChallenge: String?
+    private var signInPanel: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            QuestPanel {
+                Picker("Account action", selection: $mode) {
+                    Text("Sign in").tag(0)
+                    Text("Join").tag(1)
+                }.pickerStyle(.segmented)
+                TextField("Username", text: $username).textContentType(.username).textInputAutocapitalization(.never).autocorrectionDisabled()
+                    .padding(12).background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 10))
+                SecureField("Password (12+ characters)", text: $password).textContentType(mode == 0 ? .password : .newPassword)
+                    .padding(12).background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 10))
+                if mode == 1 && api.state.initialized == true {
+                    TextField("Player display name", text: $playerName).padding(12).background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 10))
+                    TextField("Game Master invitation", text: $invite).textInputAutocapitalization(.never).autocorrectionDisabled()
+                        .padding(12).background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 10))
+                    // The server refuses a registration without this, so it is a required,
+                    // never pre-ticked choice.
+                    Toggle("I have read and agree to the privacy notice and the terms.", isOn: $acceptPolicy)
+                        .font(.footnote)
+                    HStack(spacing: 16) {
+                        if let privacy = URL(string: api.serverURL + "/privacy") { Link("Privacy notice", destination: privacy).font(.footnote) }
+                        if let terms = URL(string: api.serverURL + "/terms") { Link("Terms", destination: terms).font(.footnote) }
+                    }
+                }
+                ActionButton(
+                    title: mode == 0 ? "Sign in" : (api.state.initialized == true ? "Create player account" : "Create Game Master"),
+                    symbol: "arrow.right.circle",
+                    disabled: username.isEmpty || password.count < 12 || api.busy
+                        || (mode == 1 && api.state.initialized == true && !acceptPolicy)
+                ) {
+                    Task {
+                        do {
+                            if mode == 0 { mfaChallenge = try await api.login(username: username, password: password) }
+                            else if api.state.initialized == true { try await api.register(username: username, password: password, name: playerName, invite: invite, acceptPolicy: acceptPolicy) }
+                            else { try await api.setup(username: username, password: password) }
+                        } catch { message = error.localizedDescription }
+                    }
+                }
+                if api.state.initialized != true {
+                    Text("First-time installation: select Join to create the Game Master account.").font(.caption).foregroundStyle(.secondary)
+                }
+            }
+        }
+    }
+
     var body: some View {
         NavigationStack {
             ScrollView {
@@ -24,45 +71,10 @@ struct SignInView: View {
                     Text("✦").font(.system(size: 64)).foregroundStyle(QuestTheme.violet)
                     PageHeader(eyebrow: "Level up your diploma", title: "DIPLOMA QUEST")
                     Text("Your next chapter starts here.").foregroundStyle(.secondary)
-                    QuestPanel {
-                        Picker("Account action", selection: $mode) {
-                            Text("Sign in").tag(0)
-                            Text("Join").tag(1)
-                        }.pickerStyle(.segmented)
-                        TextField("Username", text: $username).textContentType(.username).textInputAutocapitalization(.never).autocorrectionDisabled()
-                            .padding(12).background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 10))
-                        SecureField("Password (12+ characters)", text: $password).textContentType(mode == 0 ? .password : .newPassword)
-                            .padding(12).background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 10))
-                        if mode == 1 && api.state.initialized == true {
-                            TextField("Player display name", text: $playerName).padding(12).background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 10))
-                            TextField("Game Master invitation", text: $invite).textInputAutocapitalization(.never).autocorrectionDisabled()
-                                .padding(12).background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 10))
-                            // The server refuses a registration without this, so it is a required,
-                            // never pre-ticked choice.
-                            Toggle("I have read and agree to the privacy notice and the terms.", isOn: $acceptPolicy)
-                                .font(.footnote)
-                            HStack(spacing: 16) {
-                                if let privacy = URL(string: api.serverURL + "/privacy") { Link("Privacy notice", destination: privacy).font(.footnote) }
-                                if let terms = URL(string: api.serverURL + "/terms") { Link("Terms", destination: terms).font(.footnote) }
-                            }
-                        }
-                        ActionButton(
-                            title: mode == 0 ? "Sign in" : (api.state.initialized == true ? "Create player account" : "Create Game Master"),
-                            symbol: "arrow.right.circle",
-                            disabled: username.isEmpty || password.count < 12 || api.busy
-                                || (mode == 1 && api.state.initialized == true && !acceptPolicy)
-                        ) {
-                            Task {
-                                do {
-                                    if mode == 0 { try await api.login(username: username, password: password) }
-                                    else if api.state.initialized == true { try await api.register(username: username, password: password, name: playerName, invite: invite, acceptPolicy: acceptPolicy) }
-                                    else { try await api.setup(username: username, password: password) }
-                                } catch { message = error.localizedDescription }
-                            }
-                        }
-                        if api.state.initialized != true {
-                            Text("First-time installation: select Join to create the Game Master account.").font(.caption).foregroundStyle(.secondary)
-                        }
+                    if let challenge = mfaChallenge {
+                        QuestPanel { MfaCodeStep(challenge: challenge, message: $message, onCancel: { mfaChallenge = nil }) }
+                    } else {
+                        signInPanel
                     }
                     NavigationLink("Configure server connection", destination: SettingsView())
                         .font(.footnote).foregroundStyle(QuestTheme.mint)
@@ -71,6 +83,42 @@ struct SignInView: View {
                 .alert("Account error", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
                     Button("OK") { message = nil }
                 } message: { Text(message ?? "") }
+        }
+    }
+}
+
+// The second step of a two-step sign-in: the password was right and no session exists yet.
+private struct MfaCodeStep: View {
+    @EnvironmentObject private var api: QuestAPI
+    let challenge: String
+    @Binding var message: String?
+    let onCancel: () -> Void
+    @State private var code = ""
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("One more code").font(.headline)
+            Text("Type the six-digit code from your authenticator app, or one of the recovery codes you saved.")
+                .font(.footnote).foregroundStyle(.secondary)
+            TextField("123456 or ABCDE-FGHIJ", text: $code)
+                .textContentType(.oneTimeCode)
+                .textInputAutocapitalization(.characters)
+                .autocorrectionDisabled()
+                .padding(12).background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 10))
+            ActionButton(title: "Continue", symbol: "arrow.right.circle", disabled: code.isEmpty || api.busy) {
+                Task {
+                    do { try await api.submitMfa(challenge: challenge, code: code.trimmingCharacters(in: .whitespaces)) }
+                    catch {
+                        message = error.localizedDescription
+                        // An expired or revoked challenge is dead; a wrong code is not.
+                        if (error as? APIError)?.status == 401,
+                           error.localizedDescription.localizedCaseInsensitiveContains("expired")
+                            || error.localizedDescription.localizedCaseInsensitiveContains("again") {
+                            onCancel()
+                        }
+                    }
+                }
+            }
+            Button("Start over") { onCancel() }.font(.footnote)
         }
     }
 }
@@ -115,6 +163,11 @@ struct SettingsView: View {
                     }
                 }
             }
+            if api.state.authenticated == true {
+                Section("Sign-in") {
+                    NavigationLink("Two-step sign-in") { MfaSettingsView() }
+                }
+            }
             Section("Notifications") {
                 if api.state.user?.role == "player" {
                     NavigationLink("Notification preferences") { NotificationPreferencesView() }
@@ -132,6 +185,90 @@ struct SettingsView: View {
             .alert("Sign-out error", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
                 Button("OK") { message = nil }
             } message: { Text(message ?? "") }
+    }
+}
+
+// DIP-175: two-step sign-in. The secret is typed into an authenticator app once, the recovery
+// codes come back once, and turning it off needs the password and a live code; the server
+// signs the other devices out when it is disabled.
+struct MfaSettingsView: View {
+    @EnvironmentObject private var api: QuestAPI
+    @State private var enteredPassword = ""
+    @State private var code = ""
+    @State private var enrollment: MfaEnrollment?
+    @State private var recoveryCodes: [String] = []
+    @State private var message: String?
+    private var enabled: Bool { api.state.user?.mfa?.enabled == true }
+    private var enrollReady: Bool { enteredPassword.count > 0 && !api.busy }
+    private var disableReady: Bool { enteredPassword.count > 0 && !code.isEmpty && !api.busy }
+    var body: some View {
+        Form {
+            if let enrollment {
+                Section("Add to your authenticator app") {
+                    Text(enrollment.secret)
+                        .font(.system(.body, design: .monospaced))
+                        .textSelection(.enabled)
+                    Text("Type this key into your authenticator app, then enter the six-digit code it shows. Nothing changes until the code is confirmed.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                    TextField("Code from the app", text: $code)
+                        .textContentType(.oneTimeCode)
+                        .keyboardType(.numberPad)
+                    Button("Turn on two-step sign-in") {
+                        Task {
+                            do {
+                                recoveryCodes = try await api.mfaConfirm(code: code.trimmingCharacters(in: .whitespaces))
+                                self.enrollment = nil
+                                code = ""
+                            } catch { message = error.localizedDescription }
+                        }
+                    }
+                    Button("Cancel", role: .cancel) { self.enrollment = nil }
+                }
+            } else if enabled {
+                Section("Two-step sign-in is on") {
+                    Text("\(api.state.user?.mfa?.recoveryRemaining ?? 0) recovery codes left; each one works once.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                    SecureField("Password", text: $enteredPassword).textContentType(.password)
+                    TextField("Current code", text: $code).textContentType(.oneTimeCode)
+                    Button("Turn off two-step sign-in", role: .destructive) {
+                        Task {
+                            do {
+                                try await api.mfaDisable(password: enteredPassword, code: code.trimmingCharacters(in: .whitespaces))
+                                enteredPassword = ""; code = ""
+                            } catch { message = error.localizedDescription }
+                        }
+                    }
+                    .disabled(!disableReady)
+                }
+            } else {
+                Section("Two-step sign-in is off") {
+                    Text("A code from an authenticator app, on top of your password, keeps your record safe if the password is ever leaked. You will get ten recovery codes to save.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                    SecureField("Your password", text: $enteredPassword).textContentType(.password)
+                    Button("Set up two-step sign-in") {
+                        Task {
+                            do { enrollment = try await api.mfaEnroll(password: enteredPassword); enteredPassword = "" }
+                            catch { message = error.localizedDescription }
+                        }
+                    }
+                    .disabled(!enrollReady)
+                }
+            }
+            if !recoveryCodes.isEmpty {
+                Section("Save your recovery codes") {
+                    Text("Each code signs you in once if you lose your phone. They are shown only now.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                    ForEach(recoveryCodes, id: \.self) { Text($0).font(.system(.body, design: .monospaced)) }
+                    Button("Copy all") { UIPasteboard.general.string = recoveryCodes.joined(separator: "\n") }
+                    Button("Done") { recoveryCodes = [] }
+                }
+            }
+        }
+        .navigationTitle("Two-step sign-in")
+        .questCanvas()
+        .alert("Two-step sign-in", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
+            Button("OK") { message = nil }
+        } message: { Text(message ?? "") }
     }
 }
 
