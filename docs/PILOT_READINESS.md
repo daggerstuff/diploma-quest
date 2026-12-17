@@ -312,9 +312,12 @@ would be the proxy itself. Since 2026-12-17 Caddy also stamps
 address only when that value matches - so a compromised container sharing a
 network (the evidence scanner does) cannot forge a client address and hand
 itself a fresh per-address budget. `tests/proxy-trust.test.mjs` drives both
-directions. With the secret unset the API keeps the old behaviour and warns once
-at boot, so the protection arrives when `DQ_PROXY_SECRET` is added to the
-deployment environment.
+directions. Compose defaults the value to empty so a restart never breaks, and
+the requirement is enforced where a release is decided: `dq-ops.py deploy`
+refuses to land a commit while the deployment environment has no non-empty
+`DQ_PROXY_SECRET` (`tests/test_proxy_secret_gate.py`). Rollback and recovery call
+the deploy path directly and stay available through an outage. Until the line is
+added, the running API keeps the old behaviour and warns once at boot.
 
 ## Upload safety
 

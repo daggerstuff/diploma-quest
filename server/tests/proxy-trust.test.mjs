@@ -41,7 +41,9 @@ test('a wrong secret is as good as none', async t => {
 });
 
 test('without a configured secret the header is trusted as before', async t => {
-  const app=await startServer(t,{prefix:'dq-proxy-open-',env:{DQ_TRUST_PROXY:'1'}});
+  // An explicit empty value, so a secret exported by the runner cannot make this case pass
+  // for the wrong reason.
+  const app=await startServer(t,{prefix:'dq-proxy-open-',env:{DQ_TRUST_PROXY:'1',DQ_PROXY_SECRET:''}});
   const statuses=await failedLogins(app,{addresses:forged});
   assert.ok(statuses.every(status=>status===401),'a local run keeps the old behaviour');
 });
