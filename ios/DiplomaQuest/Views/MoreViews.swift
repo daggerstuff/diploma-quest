@@ -116,6 +116,9 @@ struct SettingsView: View {
                 }
             }
             Section("Privacy") {
+                if api.state.user?.role == "player" {
+                    NavigationLink("Privacy & data") { PrivacyDataView() }
+                }
                 Text("Sign-in is maintained using a server session cookie. No school portal password is requested or stored by this app. USCI records are pending until reviewed.")
                     .font(.footnote)
             }
