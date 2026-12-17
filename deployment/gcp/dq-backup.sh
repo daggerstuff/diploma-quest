@@ -125,7 +125,7 @@ SIZE=$(stat -c %s "$FINAL")
 SHA=$(sha256sum "$FINAL" | awk '{print $1}')
 
 OFFBOX_USER="vivi"
-OFFBOX_HOST="40.160.4.49"
+OFFBOX_HOST="34.170.63.175"
 OFFBOX_DIR="/home/vivi/dq-backups"
 SSH_OPTS="-i /root/.ssh/dq-backup -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o ConnectTimeout=15"
 DAPHNE_ERROR=""
@@ -225,7 +225,7 @@ s.update({
     "last_sha256": sha,
     "last_attempt": stamp,
     "last_error": None,
-    "offbox_target": "sftp://vivi@40.160.4.49:/home/vivi/dq-backups",
+    "offbox_target": "sftp://vivi@34.170.63.175:/home/vivi/dq-backups",
     "offbox_r2_target": "r2://diploma-quest-backups",
     "retain_local": 7, "retain_remote": 14,
     "history": ([{"at": stamp, "size": size, "sha256": sha[:12]}] + s.get("history", []))[:20],
