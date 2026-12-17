@@ -72,7 +72,6 @@ struct RootView: View {
                 QuestsView().tabItem { Label("Quests", systemImage: "bolt.fill") }.tag(2)
                 ArcadeView().tabItem { Label("Arcade", systemImage: "sparkles") }.tag(3)
                 RewardsView().tabItem { Label("Rewards", systemImage: "gift.fill") }.tag(4)
-                RecordsView().tabItem { Label("Records", systemImage: "checkmark.shield.fill") }.tag(5)
             }
             .tint(QuestTheme.violet)
             .fullScreenCover(isPresented: $showBirthday, onDismiss: { birthdayDismissed = true }, content: { BirthdayView() })
@@ -93,6 +92,11 @@ struct DashboardView: View {
     @State private var update: IOSRelease?
     @State private var updateDismissed = false
     @State private var showBirthday = false
+    // Records and Coursework moved off the tab bar (DIP-187): iOS 17 pushes a sixth tab into
+    // "More", which buried the review queue. Both stay one tap from Home and reachable by a
+    // note's own action (DIP-188).
+    @State private var showRecords = false
+    @State private var showCoursework = false
     var body: some View {
         NavigationStack {
             ScrollView {
@@ -165,6 +169,7 @@ struct DashboardView: View {
                     } else {
                         QuestPanel { Text("Player invitation not yet accepted.").foregroundStyle(.secondary) }
                     }
+                    NavigationLink("Academic records", destination: RecordsView()).font(.footnote)
                     if api.state.user?.isMaster == true { NavigationLink("Open Game Master controls", destination: MasterView()).buttonStyle(.borderedProminent).tint(QuestTheme.violet) }
                     NavigationLink("Connection & account settings", destination: SettingsView()).font(.footnote)
                 }.padding(18)
@@ -176,6 +181,8 @@ struct DashboardView: View {
                 }
                 .task { await checkForUpdate() }
                 .fullScreenCover(isPresented: $showBirthday) { BirthdayView() }
+                .navigationDestination(isPresented: $showRecords) { RecordsView() }
+                .navigationDestination(isPresented: $showCoursework) { CourseworkView() }
         }
     }
 
@@ -185,8 +192,10 @@ struct DashboardView: View {
         switch action {
         case "quests": selectedTab = 2
         case "map": selectedTab = 1
+        case "arcade": selectedTab = 3
         case "shop", "claims": selectedTab = 4
-        case "import", "master": selectedTab = 5
+        case "import", "master", "records": showRecords = true
+        case "coursework": showCoursework = true
         case "dashboard", "profile": selectedTab = 0
         default: break
         }
