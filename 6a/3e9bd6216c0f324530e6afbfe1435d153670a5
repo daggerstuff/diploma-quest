@@ -1,0 +1,30 @@
+AGENTS.md
+  h_07d84030f79d30 63
+ios/AGENTS.md
+  h_07d84030f79d30 31
+ios/DiplomaQuest.xcodeproj/project.pbxproj
+  h_07d84030f79d30 67-76,255-264,444,450,462,485
+ios/DiplomaQuest/Models/FocusReceipt.swift
+  h_07d84030f79d30 1-27
+ios/DiplomaQuest/Models/Models.swift
+  h_07d84030f79d30 263
+ios/DiplomaQuest/Services/QuestAPI.swift
+  h_07d84030f79d30 244-247
+ios/DiplomaQuest/Views/MoreViews.swift
+  h_07d84030f79d30 137-139,241,244-245,251,257-259,303-312,319-341
+ios/DiplomaQuestTests/FocusReceiptTests.swift
+  h_07d84030f79d30 1-75
+ios/qa/swift_check.sh
+  h_07d84030f79d30 30
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "6a3e9bd6216c0f324530e6afbfe1435d153670a5",
+  "prompts": {},
+  "humans": {
+    "h_07d84030f79d30": {
+      "author": "Dagger <dagger@pixelated.love>"
+    }
+  }
+}
