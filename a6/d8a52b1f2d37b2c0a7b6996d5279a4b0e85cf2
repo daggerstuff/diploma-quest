@@ -1,0 +1,18 @@
+.github/CODEOWNERS
+  h_07d84030f79d30 1-5
+.pr-body.md
+  h_07d84030f79d30 1-17
+docs/PILOT_READINESS.md
+  h_07d84030f79d30 421-429
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "a6d8a52b1f2d37b2c0a7b6996d5279a4b0e85cf2",
+  "prompts": {},
+  "humans": {
+    "h_07d84030f79d30": {
+      "author": "Dagger <dagger@pixelated.love>"
+    }
+  }
+}
