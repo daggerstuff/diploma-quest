@@ -89,13 +89,16 @@ test('the metrics snapshot counts requests, latency and the host', async t => {
   assert.equal(first.status,200);
   const metrics=first.body;
   assert.ok(metrics.uptimeSec>=0);
-  assert.ok(metrics.requests.total>=6,`requests are counted: ${metrics.requests.total}`);
+  assert.ok(metrics.requests.lifetimeTotal>=6,`requests are counted: ${metrics.requests.lifetimeTotal}`);
   assert.ok(metrics.requests.byStatus['200']>=5,'status classes are counted');
   assert.ok(metrics.latency.count>=5);
   assert.ok(metrics.latency.p95>=0);
   assert.equal(metrics.series.length,60,'the chart gets a full hour of one-minute slots');
-  assert.ok(metrics.series.at(-1).count>=1,'the current minute carries the requests');
+  // The snapshot request is recorded after snapshot() runs, so the newest slot may still be
+  // empty at a minute boundary; any slot carrying the traffic is what matters.
+  assert.ok(metrics.series.some(point=>point.count>=5),'the requests land in the series');
   assert.ok(metrics.host,'the host gauges are present');
+  assert.ok(Array.isArray(metrics.host.series)&&metrics.host.series.length>=1,'the host gauges are kept as a series');
   assert.ok(metrics.host.memoryPercent===null||typeof metrics.host.memoryPercent==='number');
   assert.ok(metrics.host.diskPercent===null||typeof metrics.host.diskPercent==='number');
   // The CPU percentage needs two /proc/stat samples, so a second read fills it in.

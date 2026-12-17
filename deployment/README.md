@@ -30,7 +30,11 @@ quest.pixelthis.app  --A-->  35.223.196.227 (diploma-quest-vm, DNS only)
   `X-Forwarded-For`. Without it the API warns once at boot and trusts the header
   from any peer, so another container on the network could forge a client
   address and win a fresh rate-limit budget. Set it in the deployment
-  environment file, alongside `DQ_DOMAIN`.
+  environment file, alongside `DQ_DOMAIN`, then recreate both readers together
+  with `docker compose up -d` (a plain `restart` keeps the old value in the
+  running containers): if only one side picks up a new value, every request
+  looks like it came from Caddy and all clients share one budget. `dq-ops.py
+  deploy` refuses to land a release until the line exists.
 - Production data (SQLite database plus evidence uploads) lives in the named
   Docker volume `deployment_quest-data`, never in the git checkout.
 

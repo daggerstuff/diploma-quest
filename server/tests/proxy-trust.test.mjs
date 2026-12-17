@@ -30,13 +30,14 @@ test('a stamped forwarded address gets its own auth budget', async t => {
 test('an unstamped forwarded address falls back to the socket peer', async t => {
   const app=await startServer(t,{prefix:'dq-proxy-unstamped-',env:{DQ_TRUST_PROXY:'1',DQ_PROXY_SECRET:SECRET}});
   const statuses=await failedLogins(app,{addresses:forged});
-  assert.equal(statuses.at(-1),429,'31 attempts from one socket address hit the 30-per-window cap');
-  assert.equal(statuses.filter(status=>status===429).length,1,'only the last one is refused');
+  assert.deepEqual(statuses.slice(0,30),Array(30).fill(401),'the first thirty are ordinary login refusals');
+  assert.equal(statuses.at(-1),429,'the 31st attempt from one socket address hits the 30-per-window cap');
 });
 
 test('a wrong secret is as good as none', async t => {
   const app=await startServer(t,{prefix:'dq-proxy-wrong-',env:{DQ_TRUST_PROXY:'1',DQ_PROXY_SECRET:SECRET}});
   const statuses=await failedLogins(app,{secret:'not-the-secret',addresses:forged});
+  assert.deepEqual(statuses.slice(0,30),Array(30).fill(401),'the forged secret buys no extra budget');
   assert.equal(statuses.at(-1),429,'a forged secret does not win a new budget');
 });
 
@@ -51,5 +52,6 @@ test('without a configured secret the header is trusted as before', async t => {
 test('without DQ_TRUST_PROXY the header is ignored entirely', async t => {
   const app=await startServer(t,{prefix:'dq-proxy-off-',env:{DQ_TRUST_PROXY:'0',DQ_PROXY_SECRET:SECRET}});
   const statuses=await failedLogins(app,{secret:SECRET,addresses:forged});
+  assert.deepEqual(statuses.slice(0,30),Array(30).fill(401),'the first thirty are login refusals');
   assert.equal(statuses.at(-1),429,'a direct deployment throttles the socket peer');
 });

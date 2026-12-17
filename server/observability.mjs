@@ -83,7 +83,7 @@ export function createObservability({dataDir, now = Date.now} = {}) {
     const minute = Math.floor(t / 60000);
     let entry = buckets.get(minute);
     if (!entry) {
-      entry = {minute, count: 0, errors: 0, statuses: {}, durations: []};
+      entry = {minute, count: 0, errors: 0, statuses: {}, durations: [], cursor: 0};
       buckets.set(minute, entry);
       if (buckets.size > MAX_BUCKETS) buckets.delete(Math.min(...buckets.keys()));
     }
@@ -96,7 +96,11 @@ export function createObservability({dataDir, now = Date.now} = {}) {
     total++;
     entry.statuses[status] = (entry.statuses[status] || 0) + 1;
     if (status >= 500) entry.errors++;
-    if (entry.durations.length < MAX_DURATIONS) entry.durations.push(durationMs);
+    // A ring, not a cap: a minute with more than MAX_DURATIONS responses keeps its latest
+    // samples instead of dropping everything after the first burst.
+    if (entry.durations.length >= MAX_DURATIONS) entry.durations[entry.cursor % MAX_DURATIONS] = durationMs;
+    else entry.durations.push(durationMs);
+    entry.cursor = (entry.cursor || 0) + 1;
   }
 
   function capture(req, status, error, t = now()) {
@@ -116,7 +120,12 @@ export function createObservability({dataDir, now = Date.now} = {}) {
     return id;
   }
 
-  function host() {
+  // The gauges are also kept as an hour of samples, because a spike between two reads of a
+  // single number is invisible. Thirty seconds gives 120 points without a scrape agent.
+  const hostSeries = [];
+  const HOST_SAMPLE_MS = 30000;
+  const HOST_SERIES_MAX = 120;
+  function sampleHost() {
     const sample = readCpuSample();
     if (sample && cpu) {
       const totalDelta = sample.total - cpu.total;
@@ -126,15 +135,31 @@ export function createObservability({dataDir, now = Date.now} = {}) {
     cpu = sample;
     const memory = readMemory();
     const disk = dataDir ? readDisk(dataDir) : null;
-    if (!memory && !disk && cpuPercent === null) return null;
-    return {
+    const point = {
       at: new Date(now()).toISOString(),
       cpuPercent,
       memoryPercent: memory?.usedPercent ?? null,
-      memoryTotalBytes: memory?.totalBytes ?? null,
       diskPercent: disk?.usedPercent ?? null,
+    };
+    if (point.cpuPercent !== null || point.memoryPercent !== null || point.diskPercent !== null) {
+      hostSeries.push(point);
+      if (hostSeries.length > HOST_SERIES_MAX) hostSeries.shift();
+    }
+    return point;
+  }
+  const hostTimer = setInterval(sampleHost, HOST_SAMPLE_MS);
+  if (typeof hostTimer.unref === 'function') hostTimer.unref();
+  function host() {
+    const point = sampleHost();
+    const memory = readMemory();
+    const disk = dataDir ? readDisk(dataDir) : null;
+    if (!memory && !disk && cpuPercent === null) return null;
+    return {
+      ...point,
+      memoryTotalBytes: memory?.totalBytes ?? null,
       diskTotalBytes: disk?.totalBytes ?? null,
       loadAverage: (() => { try { return fs.readFileSync('/proc/loadavg', 'utf8').split(' ').slice(0, 3).map(Number); } catch { return null; } })(),
+      series: [...hostSeries],
     };
   }
 
@@ -164,7 +189,8 @@ export function createObservability({dataDir, now = Date.now} = {}) {
     return {
       uptimeSec: Math.round((now() - startedAt) / 1000),
       requests: {
-        total,
+        lifetimeTotal: total,
+        windowMinutes: MAX_BUCKETS,
         lastMinute: lastMinute.count,
         errorsLastMinute: lastMinute.errors,
         byStatus: [...buckets.values()].reduce((acc, entry) => {
