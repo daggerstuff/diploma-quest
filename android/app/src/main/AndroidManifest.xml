@@ -32,5 +32,16 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/quest_countdown_widget_info"/>
         </receiver>
+        <!-- DIP-183: the Game Master's inspected PDF is written to the app cache and handed to a
+             viewer as a read-only content URI. Not exported; the grant is per-URI. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.evidence"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/evidence_paths"/>
+        </provider>
     </application>
 </manifest>

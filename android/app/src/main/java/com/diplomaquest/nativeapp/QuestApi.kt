@@ -178,6 +178,39 @@ class QuestApi(
             }
         }
 
+    // The Game Master's inspection copy of one evidence file (DIP-183). The route is master-only,
+    // answers the stored bytes with their own content type, and verifies a PDF before serving it;
+    // a refusal keeps the server's message so the queue can show why.
+    suspend fun evidenceFile(id: String): Pair<String, ByteArray> =
+        withContext(Dispatchers.IO) {
+            if (baseUrl.isEmpty()) throw IOException("Configure your HTTPS server first")
+            require(id.matches(Regex("[\\w-]+"))) { "Invalid evidence id" }
+            val connection = (URL("$baseUrl/api/evidence/$id/file").openConnection() as HttpURLConnection)
+            try {
+                connection.connectTimeout = 15000
+                connection.readTimeout = 60000
+                connection.instanceFollowRedirects = false
+                connection.requestMethod = "GET"
+                sessions.load()?.let { connection.setRequestProperty("Cookie", it) }
+                connection.setRequestProperty("X-Diploma-Quest-Client", "android-native")
+                val status = connection.responseCode
+                if (status == 401) sessions.clear()
+                if (status !in 200..299) {
+                    val body =
+                        connection.errorStream
+                            ?.bufferedReader()
+                            ?.use { it.readText() }
+                            .orEmpty()
+                    val reason = runCatching { JSONObject(body).optString("error", "HTTP $status") }.getOrDefault("HTTP $status")
+                    throw ApiError(status, reason)
+                }
+                val type = connection.contentType?.substringBefore(';') ?: "application/octet-stream"
+                type to connection.inputStream.use { it.readBytes() }
+            } finally {
+                connection.disconnect()
+            }
+        }
+
     suspend fun deleteAccount(password: String): JSONObject = call("account", "DELETE", PrivacyActions.deletePayload(password))
 
     suspend fun acceptPolicy(): JSONObject = action("policy/accept")

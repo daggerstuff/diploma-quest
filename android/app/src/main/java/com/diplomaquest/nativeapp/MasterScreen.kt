@@ -1,7 +1,10 @@
 package com.diplomaquest.nativeapp
 
+import android.content.Intent
+import android.graphics.BitmapFactory
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -17,6 +20,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -34,6 +41,7 @@ import com.diplomaquest.nativeapp.ui.theme.QuestColors
 import com.diplomaquest.nativeapp.ui.theme.StatCard
 import kotlinx.coroutines.delay
 import org.json.JSONObject
+import java.io.File
 
 @Composable internal fun MasterScreen(vm: QuestViewModel) {
     var invite by remember { mutableStateOf("") }
@@ -70,17 +78,19 @@ import org.json.JSONObject
         }
         item { Text("EVIDENCE QUEUE (REQUIRES MANUAL INSPECTION)", color = QuestColors.Gold, fontWeight = FontWeight.Black) }
         items(evidence) { item ->
+            var viewing by remember(item.string("id")) { mutableStateOf(false) }
             QuestCard {
                 Text("${item.string("course_id")} • ${item.string("status")}")
                 // The provenance the learner's file produced: a PDF export and a screenshot are
                 // different evidence, so the reviewer sees which one arrived (DIP-184).
                 Text("Source: ${item.string("source")}", color = QuestColors.Muted)
-                Text(if (item.string("filename").isNotEmpty()) "Attached file: review on the secured web Game Master portal" else "No file attached", color = QuestColors.Muted)
+                Text(if (item.string("filename").isNotEmpty()) "Original file attached" else "No file attached", color = QuestColors.Muted)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(enabled = item.string("filename").isNotEmpty(), onClick = { viewing = true }) { Text("Inspect & decide") }
                     OutlinedButton(onClick = { vm.execute("evidence/review", payload("id" to item.string("id"), "decision" to "reject"), "Evidence rejected") }) { Text("Reject") }
-                    Text("Accept on web after inspecting source", color = QuestColors.Muted, fontSize = 11.sp, modifier = Modifier.weight(1f))
                 }
             }
+            if (viewing) EvidenceReviewDialog(vm, item) { viewing = false }
         }
         item { Text("MILESTONE PRIZES", color = QuestColors.Gold, fontWeight = FontWeight.Black) }
         items(milestones) { item ->
@@ -100,4 +110,122 @@ import org.json.JSONObject
             }
         }
     }
+}
+
+// DIP-183: the review step the Android queue used to hand to the web. The server's own copy of
+// the file is fetched for this dialog only, an image is drawn here, and a PDF is handed to the
+// device's viewer through a cache-backed content URI. Accept is offered only once the file has
+// arrived, so the decision follows an actual look at it.
+@Composable
+private fun EvidenceReviewDialog(
+    vm: QuestViewModel,
+    item: JSONObject,
+    onClose: () -> Unit
+) {
+    val context = LocalContext.current
+    val uriHandler = LocalUriHandler.current
+    val id = item.string("id")
+    var mime by remember { mutableStateOf("") }
+    var bytes by remember { mutableStateOf<ByteArray?>(null) }
+    var failure by remember { mutableStateOf("") }
+    var confirming by remember { mutableStateOf(false) }
+    var pdfNote by remember { mutableStateOf("") }
+    LaunchedEffect(id) {
+        vm.loadEvidenceFile(id) { result ->
+            result
+                .onSuccess { (type, data) ->
+                    mime = type
+                    bytes = data
+                }.onFailure { failure = it.message ?: "Could not open that file" }
+        }
+    }
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text("${item.string("course_id")} evidence") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("${item.string("status")} • ${item.string("source")}", color = QuestColors.Muted)
+                val loaded = bytes
+                when {
+                    failure.isNotEmpty() -> {
+                        Text(failure, color = QuestColors.ErrorRose)
+                    }
+
+                    loaded == null -> {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                            Spacer(Modifier.width(10.dp))
+                            Text("Fetching the original file…", color = QuestColors.Muted)
+                        }
+                    }
+
+                    mime.startsWith("image/") -> {
+                        val bitmap = remember(loaded) { BitmapFactory.decodeByteArray(loaded, 0, loaded.size) }
+                        if (bitmap != null) {
+                            Image(
+                                bitmap.asImageBitmap(),
+                                contentDescription = "Evidence for ${item.string("course_id")}",
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier.fillMaxWidth().heightIn(max = 320.dp)
+                            )
+                        } else {
+                            Text("The image could not be decoded.", color = QuestColors.ErrorRose)
+                        }
+                    }
+
+                    else -> {
+                        Text("PDF evidence opens in your device's viewer. Read it, then come back to accept or reject.", color = QuestColors.Muted)
+                        Button(onClick = { pdfNote = openPdf(context, id, loaded) }) { Text("Open PDF") }
+                        if (pdfNote.isNotEmpty()) Text(pdfNote, color = QuestColors.Muted, fontSize = 12.sp)
+                    }
+                }
+                TextButton(onClick = { uriHandler.openUri(vm.api.baseUrl.trimEnd('/') + "/?web=1#evidence-" + id) }) { Text("Open the web row") }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = bytes != null, onClick = { confirming = true }) { Text("Accept") }
+        },
+        dismissButton = {
+            TextButton(onClick = {
+                vm.execute("evidence/review", payload("id" to id, "decision" to "reject"), "Evidence rejected")
+                onClose()
+            }) { Text("Reject") }
+        }
+    )
+    if (confirming) {
+        AlertDialog(
+            onDismissRequest = { confirming = false },
+            title = { Text("Accept this evidence?") },
+            text = { Text("This records ${item.string("course_id")} as reviewed from the original you just inspected and awards its credit. It cannot be undone.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    vm.execute("evidence/review", payload("id" to id, "decision" to "accept"), "Evidence accepted")
+                    confirming = false
+                    onClose()
+                }) { Text("Accept after inspection") }
+            },
+            dismissButton = { TextButton(onClick = { confirming = false }) { Text("Cancel") } }
+        )
+    }
+}
+
+// Android has no PDF renderer, so the inspected copy is written to the app cache and handed to
+// whichever viewer the device has; the grant is per-URI and read-only.
+private fun openPdf(
+    context: android.content.Context,
+    id: String,
+    bytes: ByteArray
+): String {
+    val dir = File(context.cacheDir, "evidence").apply { mkdirs() }
+    val file = File(dir, "$id.pdf")
+    file.writeBytes(bytes)
+    val uri =
+        androidx.core.content.FileProvider
+            .getUriForFile(context, "${context.packageName}.evidence", file)
+    val intent =
+        Intent(Intent.ACTION_VIEW)
+            .setDataAndType(uri, "application/pdf")
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    return runCatching { context.startActivity(intent) }
+        .fold({ "Opened in your PDF viewer." }, { "No PDF viewer answered. Use the web row instead." })
 }

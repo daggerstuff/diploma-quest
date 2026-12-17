@@ -1062,6 +1062,15 @@ class QuestViewModel(
         }
     }
 
+    // DIP-183: the Game Master's inspection copy. The bytes are handed straight to the viewer and
+    // never stored; the dialog keeps them only while it is open.
+    fun loadEvidenceFile(
+        id: String,
+        onResult: (Result<Pair<String, ByteArray>>) -> Unit
+    ) {
+        viewModelScope.launch { onResult(runCatching { api.evidenceFile(id) }) }
+    }
+
     fun openDraft(id: String) {
         viewModelScope.launch {
             runCatching { api.draft(id) }
