@@ -1,0 +1,22 @@
+android/app/src/main/java/com/diplomaquest/nativeapp/CourseworkScreen.kt
+  h_07d84030f79d30 102-112
+android/app/src/main/java/com/diplomaquest/nativeapp/MainActivity.kt
+  h_07d84030f79d30 221-231
+android/app/src/main/java/com/diplomaquest/nativeapp/MasterScreen.kt
+  h_07d84030f79d30 72,84,92
+android/app/src/main/java/com/diplomaquest/nativeapp/PlayerScreens.kt
+  h_07d84030f79d30 747,838
+android/app/src/main/java/com/diplomaquest/nativeapp/QuestViewModel.kt
+  h_07d84030f79d30 25-32,825,932,937,1353-1354,1363,1372-1375
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "eeca8999346958cbfa069001878bcd2ecd62f6bb",
+  "prompts": {},
+  "humans": {
+    "h_07d84030f79d30": {
+      "author": "Dagger <dagger@pixelated.love>"
+    }
+  }
+}
