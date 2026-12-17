@@ -267,8 +267,8 @@ final class QuestAPI: ObservableObject {
         try await submit("consent", ["category": key, "granted": granted])
     }
 
-    func focus() async throws -> ProgressResponse {
-        let result: ProgressResponse = try await request("focus", method: "POST", payload: [:]); await refresh(); return result
+    func focus(preset: String = "classic") async throws -> ProgressResponse {
+        let result: ProgressResponse = try await request("focus", method: "POST", payload: ["preset": preset]); await refresh(); return result
     }
     func focusStart(preset: String, courseId: String?) async throws -> FocusSessionReceipt {
         var payload: [String: Any] = ["preset": preset]
