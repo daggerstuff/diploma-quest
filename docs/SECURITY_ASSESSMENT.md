@@ -67,7 +67,9 @@ Hand this to the tester with the repository at a pinned commit.
   fixed or accepted in writing.
 - **Budget and timing**: a small web-app engagement (source-assisted, two
   accounts, one staging host) is the shape; the price is the owner's to obtain.
-  Do not commission until `PILOT_READINESS.md` shows no open blocker and the
-  staging instance exists.
+  Do not commission until the staging instance exists and every other
+  `PILOT_READINESS.md` blocker is closed - **excluding item 10 itself**, which is
+  the test this brief commissions. Reading that item as a prerequisite would
+  make the gate circular.
 - **Before the test**: a staging VM with its own volume, `DQ_SETUP_TOKEN` set, no
   CI runners on it, and a backup taken immediately before.

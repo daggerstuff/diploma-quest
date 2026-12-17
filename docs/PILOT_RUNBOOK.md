@@ -312,7 +312,8 @@ observed run; a row that cannot be provoked is recorded as not run with the reas
 | Duplicate request | Tap Record session twice quickly, or resend a draft save with the same revision | The second call is a no-op or a 409, never a second reward row (the ledger's `UNIQUE(player_id,kind,ref)` is the guard) | | |
 | Changed assignment | Re-paste a schedule with one course row dropped, after verification | **NEEDS ATTENTION** with the item named, verified figures unchanged (step 15 above) | | |
 | Partial submission | N/A until a submission adapter exists | Recorded as not applicable: there is no write path (DIP-54 is gated on provider approval) | | |
-| Retakes / stale source record | Re-paste an older copy of the schedule | The older `sourceTime` is refused; the workspace says stale rather than applying it | | |
+| Retakes | Re-paste the schedule with a different grade for a completed course | Step 15's **NEEDS ATTENTION** path: both numbers shown, the verified figure unchanged until the Game Master re-reviews | | |
+| Stale source record | Only through `POST /api/bridge/sync` (the read-only bridge, not the manual paste): send a document whose `sourceTime` is older than the last applied sync | The sync is refused as stale and the applied snapshot does not move; `server/tests/usci-sync.test.mjs` holds the rule. A manual paste carries no `sourceTime` comparison, so on the paste path the newest copy is a new snapshot and step 15 is the guard - record this row as not run when no bridge grant exists | | |
 
 ### Sign-off
 
