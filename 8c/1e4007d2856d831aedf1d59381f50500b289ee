@@ -1,0 +1,14 @@
+docs/PILOT_READINESS.md
+  h_07d84030f79d30 422-432
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "8c1e4007d2856d831aedf1d59381f50500b289ee",
+  "prompts": {},
+  "humans": {
+    "h_07d84030f79d30": {
+      "author": "Dagger <dagger@pixelated.love>"
+    }
+  }
+}
