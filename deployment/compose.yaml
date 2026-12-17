@@ -48,6 +48,11 @@ services:
     expose: ["3000"]
     ports:
       - "127.0.0.1:3000:3000"
+    # The default bridge carries Caddy and the internet; `clamnet` carries the scanner and
+    # nothing else, so the API is the only service that can open a socket to it.
+    networks:
+      - default
+      - clamnet
     restart: unless-stopped
     read_only: true
     tmpfs:
@@ -68,14 +73,40 @@ services:
       driver: json-file
       options: { max-size: "10m", max-file: "3" }
   clamav:
-    # Evidence scanning engine. Signatures live in a named volume so a recreate does not
-    # re-download the database; the first start still needs a few minutes of network.
-    image: clamav/clamav:stable
+    # Evidence scanning engine. Pinned by digest; Dependabot bumps /deployment/compose.yaml
+    # weekly. Signatures live in a named volume so a recreate does not re-download the
+    # database; the first start still needs a few minutes of network.
+    image: clamav/clamav:stable@sha256:46eb6eaa5c37f92e472b9347090a5bb09f6d2ed57a0fce36af0843ddea98eddd
     restart: unless-stopped
     environment:
       CLAMAV_NO_MILTERD: "true"
     volumes:
       - clamav-db:/var/lib/clamav
+    # This container parses untrusted uploads, so it is treated like the API: an immutable
+    # root filesystem, tmpfs only where the daemons write, every capability dropped except
+    # the four its own entrypoint needs (`install -d -o clamav` needs CHOWN+FOWNER, the
+    # `chown -R` of the signature volume needs CHOWN, and clamd's `User clamav` needs
+    # SETUID+SETGID), and no way to gain more. Verified against the pinned image 2026-12-17:
+    # without those four it exits before scanning, with them it answers clean and EICAR.
+    read_only: true
+    tmpfs:
+      - /tmp:mode=1777
+      - /run:mode=755
+      # clamd and freshclam open their logs after dropping to uid 100, and Docker's tmpfs
+      # has no uid/gid option, so this one directory is world-writable inside the container.
+      - /var/log/clamav:mode=1777
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - FOWNER
+      - SETGID
+      - SETUID
+    security_opt:
+      - no-new-privileges:true
+    # Only the API joins `clamnet`; Caddy and anything else on the default bridge cannot reach
+    # the scanner, and no port is published on the host.
+    networks: [clamnet]
     expose: ["3310"]
     mem_limit: 2g
     cpus: 1.0
@@ -107,6 +138,9 @@ services:
     logging:
       driver: json-file
       options: { max-size: "10m", max-file: "3" }
+networks:
+  clamnet:
+    driver: bridge
 volumes:
   quest-data:
   caddy-data:
