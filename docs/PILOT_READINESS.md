@@ -419,13 +419,17 @@ backup gate, the exact-commit dedicated-emulator gate and the deploy-history
 rollback path, and the deploy history is the audit trail.
 
 `.github/CODEOWNERS` already names the owner for every path, so enabling the
-two settings once a second identity has write access is two changes and no
-file hunt: add that account to `CODEOWNERS`, then turn on "Require review
-from Code Owners" on the `master` rule and add it as a required reviewer on
-the `production` environment. Until then, do not enable either one alone:
-code-owner review with one identity blocks every merge, and a required
-environment reviewer with one identity blocks every deploy, because GitHub
-will not let an author or a deploy initiator approve their own request.
+two settings once a second identity has write access is three changes and no
+file hunt: add that account to `CODEOWNERS`, turn on "Require review from
+Code Owners" on the `master` rule, and add it as a required reviewer on the
+`production` environment **with "Prevent self-review" ticked**. That last box
+is a separate setting: without it a required reviewer may approve the
+deployment they started themselves, so the gate would not require a second
+person at all. Until then, do not enable either one alone: code-owner review
+with one identity blocks every merge, and a required environment reviewer
+with one identity blocks every deploy, because a pull request cannot be
+approved by its author and, with self-review prevented, a deployment cannot
+be approved by the person who started it.
 
 ## Remaining blockers
 
