@@ -178,6 +178,8 @@ a{color:var(--sky)}
   border:2px solid var(--ink-4);background:var(--ink-5);padding:14px;margin:10px 0;
 }
 .module h4,.record h4{margin:0 0 6px;font-family:var(--font-pixel);font-weight:400;font-size:9px;color:var(--cream)}
+/* A native client's #evidence-<id> link lands on this row; the outline says which one (DIP-183). */
+.record.deep-linked{outline:2px solid var(--gold);outline-offset:2px}
 
 /* ── worlds grid ── */
 .section{

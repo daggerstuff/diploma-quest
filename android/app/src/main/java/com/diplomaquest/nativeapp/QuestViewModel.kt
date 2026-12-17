@@ -1079,6 +1079,15 @@ class QuestViewModel(
         }
     }
 
+    // DIP-183: the Game Master's inspection copy. The bytes are handed straight to the viewer and
+    // never stored; the dialog keeps them only while it is open.
+    fun loadEvidenceFile(
+        id: String,
+        onResult: (Result<Pair<String, ByteArray>>) -> Unit
+    ) {
+        viewModelScope.launch { onResult(runCatching { api.evidenceFile(id) }) }
+    }
+
     fun openDraft(id: String) {
         viewModelScope.launch {
             runCatching { api.draft(id) }
@@ -1250,6 +1259,9 @@ class QuestViewModel(
     // here. The snapshot is the account itself - `authenticated` is read from it - and every
     // player-scoped surface must go with it, so no value from the previous player survives.
     private fun invalidateSession(preserveOrigin: Boolean = true) {
+        // A cached inspection copy of school evidence is private and only exists for the length
+        // of the review session that opened it (DIP-183).
+        runCatching { java.io.File(getApplication<android.app.Application>().cacheDir, "evidence").deleteRecursively() }
         sessionGeneration++
         inboxTicket = 0L
         inboxApplied = 0L

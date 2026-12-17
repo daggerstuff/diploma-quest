@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Only the inspection copies the Game Master opened live here; nothing else in the cache is
+     reachable through the provider. -->
+<paths>
+    <cache-path name="evidence" path="evidence/"/>
+</paths>
