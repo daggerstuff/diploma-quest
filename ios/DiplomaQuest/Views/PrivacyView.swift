@@ -77,10 +77,10 @@ struct PrivacyDataView: View {
                 .disabled(working)
             }
             HStack {
-                if let notice = URL(string: api.serverURL + policy.privacyPath) {
+                if let notice = serverPage(policy.privacyPath) {
                     Link("Privacy notice", destination: notice).font(.footnote)
                 }
-                if let terms = URL(string: api.serverURL + policy.termsPath) {
+                if let terms = serverPage(policy.termsPath) {
                     Link("Terms", destination: terms).font(.footnote)
                 }
             }
@@ -109,6 +109,13 @@ struct PrivacyDataView: View {
                 }
             }
         }
+    }
+
+    // The configured origin may carry a trailing slash; joining the server's absolute path onto
+    // it directly would ask for `//privacy`, which the static handler does not serve.
+    private func serverPage(_ path: String) -> URL? {
+        let origin = api.serverURL.hasSuffix("/") ? String(api.serverURL.dropLast()) : api.serverURL
+        return URL(string: origin + path)
     }
 
     private func export() async {

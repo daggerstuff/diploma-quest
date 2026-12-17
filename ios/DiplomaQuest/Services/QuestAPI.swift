@@ -247,14 +247,16 @@ final class QuestAPI: ObservableObject {
         return data
     }
 
-    // Deletion revokes the session server-side; the client drops everything it held rather
-    // than waiting for a bootstrap that would 401.
+    // Deletion revokes the session server-side. The account state goes immediately, then the
+    // unauthenticated bootstrap is read back: it still reports that the server is initialized,
+    // and losing that would make the sign-in screen offer a first-time setup the server refuses.
     func deleteAccount(password: String) async throws {
         let _: AccountDeleted = try await request("account", method: "DELETE", payload: PrivacyActions.deletePayload(password: password))
         state = AppState()
         inbox = nil
         rememberAuthenticated(false)
         launchPhase = .ready
+        await refresh()
     }
 
     func acceptPolicy() async throws {
