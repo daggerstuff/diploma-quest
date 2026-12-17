@@ -134,6 +134,9 @@ struct QuestsView: View {
     @State private var error: String?
     @State private var session: FocusSessionReceipt?
     @State private var starting = false
+    @State private var confirmCancel = false
+
+    private var receiptStore: FocusReceiptStore { FocusReceiptStore(defaults: .standard, origin: api.serverURL) }
     var body: some View {
         NavigationStack {
             ScrollView {
@@ -235,23 +238,25 @@ struct QuestsView: View {
                                     Task {
                                         do {
                                             let result = try await api.focusComplete(sessionId: completedId)
-                                            if self.session?.sessionId == completedId { self.session = nil }
+                                            clearReceipt(matching: completedId)
                                             showResult = "+\(result.xp) XP · +\(result.coins) study coins"
                                         } catch let failure {
-                                            if failure.localizedDescription.localizedCaseInsensitiveContains("not active"),
-                                               self.session?.sessionId == completedId {
-                                                self.session = nil
+                                            if failure.localizedDescription.localizedCaseInsensitiveContains("not active") {
+                                                clearReceipt(matching: completedId)
                                             }
                                             error = failure.localizedDescription
                                         }
                                     }
                                 }
+                                Button("Cancel", role: .destructive) { confirmCancel = true }
                             } else {
                                 ActionButton(title: "Start 25-minute timer", symbol: "play.fill", disabled: starting) {
                                     Task {
                                         starting = true
                                         do {
-                                            session = try await api.focusStart(preset: "classic", courseId: nil)
+                                            let started = try await api.focusStart(preset: "classic", courseId: nil)
+                                            session = started
+                                            receiptStore.save(started)
                                         } catch let failure {
                                             error = failure.localizedDescription
                                         }
@@ -295,11 +300,44 @@ struct QuestsView: View {
                         Task { do { let result = try await api.focus(); showResult = "+\(result.xp) XP · +\(result.coins) coins" } catch let failure { error = failure.localizedDescription } }
                     }
                 }
+                .confirmationDialog("Cancel this focus block?", isPresented: $confirmCancel, titleVisibility: .visible) {
+                    Button("Cancel the block", role: .destructive) {
+                        guard let running = session else { return }
+                        Task { await cancelSession(running) }
+                    }
+                    Button("Keep it running", role: .cancel) {}
+                } message: {
+                    Text("The server frees the block immediately, but it earns no XP and no study coins.")
+                }
+                .onAppear { if session == nil { session = receiptStore.load() } }
                 .alert("Quest complete", isPresented: Binding(get: { showResult != nil }, set: { if !$0 { showResult = nil } })) {
                     Button("Continue") { showResult = nil }
                 } message: { Text(showResult ?? "") }
                 .alert("Quest unavailable", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) { Button("OK") { error = nil } } message: { Text(error ?? "") }
         }
+    }
+
+    // The receipt is the only handle on a server-owned block, so a cancel that the server
+    // refused to find still clears it locally; leaving it would keep a dead timer on screen.
+    private func cancelSession(_ running: FocusSessionReceipt) async {
+        do {
+            try await api.focusCancel(sessionId: running.sessionId)
+            clearReceipt(matching: running.sessionId)
+            showResult = "Block cancelled — no XP, and a new block can start now."
+        } catch let failure {
+            if failure.localizedDescription.localizedCaseInsensitiveContains("not active") {
+                clearReceipt(matching: running.sessionId)
+                showResult = "That block had already ended. Start a new one when you are ready."
+            } else {
+                error = failure.localizedDescription
+            }
+        }
+    }
+
+    private func clearReceipt(matching id: String) {
+        guard session?.sessionId == id else { return }
+        session = nil
+        receiptStore.save(nil)
     }
 }
 

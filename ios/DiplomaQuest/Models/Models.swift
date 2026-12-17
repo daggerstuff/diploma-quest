@@ -260,6 +260,7 @@ struct DailyQuest: Codable {
     let day: String
 }
 struct FocusSessionReceipt: Codable { let sessionId: String; let preset: String; let minutes: Int; let startedAt: String; let endsAt: String }
+struct FocusCancelAck: Decodable { let cancelled: Bool }
 struct CasinoState: Codable {
     let spins: Int
     let spinsCap: Int

@@ -241,6 +241,10 @@ final class QuestAPI: ObservableObject {
         if let courseId, !courseId.isEmpty { payload["course_id"] = courseId }
         return try await request("focus/start", method: "POST", payload: payload)
     }
+    func focusCancel(sessionId: String) async throws {
+        let _: FocusCancelAck = try await request("focus/cancel", method: "POST", payload: ["sessionId": sessionId])
+    }
+
     func focusComplete(sessionId: String) async throws -> ProgressResponse {
         let result: ProgressResponse = try await request("focus/complete", method: "POST", payload: ["sessionId": sessionId]); await refresh(); return result
     }

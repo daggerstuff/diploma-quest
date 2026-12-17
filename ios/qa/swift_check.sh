@@ -27,6 +27,7 @@ echo "syntax OK: all Swift files parse"
 # Foundation-only so it type-checks here and in the tests.
 swiftc -typecheck "$root/DiplomaQuest/Models/Models.swift" \
   "$root/DiplomaQuest/Models/Countdown.swift" \
+  "$root/DiplomaQuest/Models/FocusReceipt.swift" \
   "$root/DiplomaQuest/Models/Accessibility.swift" \
   "$root/DiplomaQuest/Models/DraftAutosave.swift" \
   "$root/DiplomaQuest/Models/LaunchState.swift" \
