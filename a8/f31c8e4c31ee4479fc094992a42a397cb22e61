@@ -1,0 +1,14 @@
+ios/DiplomaQuest/Views/PrivacyView.swift
+  h_07d84030f79d30 90
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "a8f31c8e4c31ee4479fc094992a42a397cb22e61",
+  "prompts": {},
+  "humans": {
+    "h_07d84030f79d30": {
+      "author": "Dagger <dagger@pixelated.love>"
+    }
+  }
+}
