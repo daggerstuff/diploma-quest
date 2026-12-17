@@ -281,7 +281,9 @@ struct HighRollerWin: Codable, Equatable {
 }
 
 struct HighRollerRound: Codable, Equatable {
-    let reels: [[String]]
+    // The engine's reel strips start as nulls and return them unchanged, so a blank cell is a
+    // real payload value, not a missing one (DIP-186).
+    let reels: [[String?]]
     let wins: [HighRollerWin]
     let payout: Int
     let scatters: Int
@@ -300,7 +302,7 @@ struct HighRollerState: Codable, Equatable {
 }
 
 struct HighRollerSpinResult: Decodable {
-    let reels: [[String]]
+    let reels: [[String?]]
     let wins: [HighRollerWin]
     let payout: Int
     let scatters: Int

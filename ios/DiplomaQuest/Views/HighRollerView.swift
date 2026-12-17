@@ -14,7 +14,7 @@ struct HighRollerView: View {
 
     private var machine: HighRollerState? { api.state.highRoller }
     private var arcadeCoins: Int { api.state.player?.arcadeCoins ?? 0 }
-    private var reels: [[String]] { round?.reels ?? machine?.lastRound?.reels ?? [] }
+    private var reels: [[String?]] { round?.reels ?? machine?.lastRound?.reels ?? [] }
     private var freeSpins: Int { machine?.freeSpins ?? 0 }
     private var totalBet: Int { betPerLine * lines }
 
@@ -53,7 +53,7 @@ struct HighRollerView: View {
             ForEach(0..<5, id: \.self) { reel in
                 VStack(spacing: 6) {
                     ForEach(0..<3, id: \.self) { row in
-                        cell(reels.indices.contains(reel) && reels[reel].indices.contains(row) ? reels[reel][row] : "")
+                        cell(reels.indices.contains(reel) && reels[reel].indices.contains(row) ? reels[reel][row] : nil)
                     }
                 }
             }
@@ -63,10 +63,10 @@ struct HighRollerView: View {
         .background(RoundedRectangle(cornerRadius: QuestTheme.cardRadius, style: .continuous).fill(QuestTheme.ink.opacity(0.55)))
         .overlay(RoundedRectangle(cornerRadius: QuestTheme.cardRadius, style: .continuous).strokeBorder(QuestTheme.line, lineWidth: 1))
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Five reels, three rows. \(reels.flatMap { $0 }.joined(separator: ", ")).")
+        .accessibilityLabel("Five reels, three rows. \(reels.flatMap { $0 }.compactMap { $0 }.joined(separator: ", ")).")
     }
 
-    private func cell(_ symbol: String) -> some View {
+    private func cell(_ symbol: String?) -> some View {
         Text(label(symbol))
             .font(.caption.bold())
             .minimumScaleFactor(0.6)
@@ -137,7 +137,8 @@ struct HighRollerView: View {
         }
     }
 
-    private func label(_ symbol: String) -> String {
+    private func label(_ symbol: String?) -> String {
+        guard let symbol else { return "—" }
         switch symbol {
         case "diamond": return "DIA"
         case "seven": return "7"
@@ -147,17 +148,16 @@ struct HighRollerView: View {
         case "orange": return "ORG"
         case "wild": return "WILD"
         case "star": return "★"
-        case "": return "—"
         default: return symbol.uppercased()
         }
     }
 
-    private func tint(_ symbol: String) -> Color {
+    private func tint(_ symbol: String?) -> Color {
+        guard let symbol else { return QuestTheme.muted }
         switch symbol {
         case "diamond", "wild": return QuestTheme.sky
         case "seven", "star": return QuestTheme.gold
         case "bell": return QuestTheme.mint
-        case "": return QuestTheme.muted
         default: return .white.opacity(0.9)
         }
     }
