@@ -1992,6 +1992,10 @@ a,.btn,.nav,.tag,.pill,.dq-text-action,.dq-command-primary,.dq-hud-bell,.dq-hud-
 .dq-ops .dq-ops-latency{display:flex;flex-wrap:wrap;gap:16px;margin:6px 0 10px;font-size:13px;color:var(--muted,#b9aecd)}
 .dq-ops .dq-ops-latency b{color:var(--cream,#f2ead8)}
 .dq-ops .dq-ops-chart{display:block;width:100%;height:48px;background:#0f0b1a;border:4px solid var(--line,#3a2550)}
+.dq-ops .dq-ops-funnel{margin:12px 0;display:grid;gap:6px}
+.dq-ops .dq-ops-funnel div{position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px;font-size:12px;color:var(--muted,#b9aecd)}
+.dq-ops .dq-ops-funnel i{position:absolute;left:0;bottom:-2px;height:2px;background:var(--mint,#65d7af)}
+.dq-ops .dq-ops-funnel b{color:var(--cream,#f2ead8)}
 .dq-ops .dq-ops-errors{margin:10px 0}
 .dq-ops .dq-ops-errors p{margin:4px 0;font-size:12px;color:var(--muted,#b9aecd)}
 .dq-ops .dq-ops-errors code{color:var(--gold,#f2c14e)}
