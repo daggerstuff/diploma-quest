@@ -110,7 +110,9 @@ ARCHIVE_OK = re.compile(r"^/opt/dq/backups/dq-data-[0-9]{8}T[0-9]{6}Z\.tar\.gz$"
 # Version 9 ships sqlite_snapshot.mjs next to dq-backup.sh: the backup script runs the
 # snapshot script from beside itself, so a helper that ships the backup script alone
 # leaves an installed backup that fails immediately.
-HELPER_VERSION = 9
+# Version 10 points dq-backup.sh at the replacement GCP daphne host (34.170.63.175) so
+# a rollback cannot revert backups to the retired OVH IP.
+HELPER_VERSION = 10
 # The canonical repository is the trust anchor for helper installs: compiled in
 # here, or named by the root-owned /etc/dq-ops/trusted.json when that file exists.
 # remote.origin.url lives in the runner-writable .git/config and is never read.

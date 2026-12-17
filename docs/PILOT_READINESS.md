@@ -498,7 +498,7 @@ rollback path, and the deploy history is the audit trail.
     uploaded. GCS remains unusable while billing is off, so do not point the
     script back at it without a live project. Evidence:
     `/var/log/dq-backup.log`, `/opt/dq/state/backup_state.json`
-    (`offbox_target: sftp://vivi@40.160.4.49:/home/vivi/dq-backups`,
+    (`offbox_target: sftp://vivi@34.170.63.175:/home/vivi/dq-backups`,
     `offbox_r2_target: r2://diploma-quest-backups`).
 
 Item 8 (data-processing terms) still gates a non-owner account, and item 6 (single-player
