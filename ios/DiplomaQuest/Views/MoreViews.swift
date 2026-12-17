@@ -239,9 +239,15 @@ struct QuestsView: View {
                                 }
                                 ActionButton(title: "Finish timed session", symbol: "checkmark.circle.fill") {
                                     // Only clear the receipt this request completed; a duplicate
-                                    // response must not wipe a newer timer.
+                                    // response must not wipe a newer timer. The token is only
+                                    // valid on the server that issued it, so a block left
+                                    // behind by a server switch is never sent to the new one.
                                     let completedId = session.sessionId
                                     let origin = sessionOrigin ?? api.serverURL
+                                    guard stillSelected(origin) else {
+                                        error = "That block belongs to the previous server. Switch back to finish or cancel it."
+                                        return
+                                    }
                                     Task {
                                         do {
                                             let result = try await api.focusComplete(sessionId: completedId)
@@ -263,9 +269,14 @@ struct QuestsView: View {
                                         starting = true
                                         do {
                                             let started = try await api.focusStart(preset: "classic", courseId: nil)
-                                            session = started
-                                            sessionOrigin = origin
                                             receiptStore(for: origin).save(started)
+                                            // A response that lands after the address changed is
+                                            // stored for its own origin but not shown here, or
+                                            // the old server's timer would sit over the new one.
+                                            if stillSelected(origin) {
+                                                session = started
+                                                sessionOrigin = origin
+                                            }
                                         } catch let failure {
                                             error = failure.localizedDescription
                                         }
@@ -331,6 +342,10 @@ struct QuestsView: View {
     // refused to find still clears it locally; leaving it would keep a dead timer on screen.
     private func cancelSession(_ running: FocusSessionReceipt) async {
         let origin = sessionOrigin ?? api.serverURL
+        guard stillSelected(origin) else {
+            error = "That block belongs to the previous server. Switch back to cancel it."
+            return
+        }
         do {
             try await api.focusCancel(sessionId: running.sessionId)
             clearReceipt(matching: running.sessionId, origin: origin)
@@ -343,6 +358,10 @@ struct QuestsView: View {
                 error = failure.localizedDescription
             }
         }
+    }
+
+    private func stillSelected(_ origin: String) -> Bool {
+        ServerOrigin.canonicalKey(origin) == ServerOrigin.canonicalKey(api.serverURL)
     }
 
     private func clearReceipt(matching id: String, origin: String) {
