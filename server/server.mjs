@@ -375,7 +375,9 @@ const CONSENT_CATEGORIES=Object.freeze([
   ['evidence','Evidence files','Store the PDF or screenshot you upload until the Game Master reviews it.',false]
 ]);
 const CONSENT_BY_KEY=new Set(CONSENT_CATEGORIES.map(([key])=>key));
-const POLICY_VERSION=1;
+// Version 2 (2026-12-17): the notice now says what the companion view sends to the model
+// and names Google Cloud as the hosting processor. A bump asks every account to re-accept.
+const POLICY_VERSION=2;
 function policyState(playerId){
   const row=one('SELECT version,accepted FROM policy_acceptance WHERE player_id=?',playerId);
   return {version:POLICY_VERSION,acceptedVersion:row?.version??null,accepted:row?.version===POLICY_VERSION,acceptedAt:row?.accepted||null,privacyPath:'/privacy',termsPath:'/terms'};

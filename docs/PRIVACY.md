@@ -1,6 +1,8 @@
 # Privacy notice: policy, version and change process
 
-**Version 1, effective 2026-12-06. Served at `/privacy` from `server/public/privacy.html`.** That page is the notice a learner reads; this file records what it covers, what the code enforces, and how to revise it.
+**Version 2, effective 2026-12-17. Served at `/privacy` from `server/public/privacy.html`.** That page is the notice a learner reads; this file records what it covers, what the code enforces, and how to revise it.
+
+Version 2 corrects two statements version 1 got wrong: the notice now lists what the companion sends to the model for either role (the learner's display name, level and XP, verified courses, streak, focus sessions today, module progress, today's quest and coins, plus the Game Master's review and funding figures on their call), and it names Google Cloud as the processor that stores the database, the evidence and the error log, alongside Cloudflare for the edge, R2 backups and Workers AI. `POLICY_VERSION` moved to 2 with it, so every account re-accepts.
 
 ## What the notice says
 
@@ -8,7 +10,9 @@ Stored: username, scrypt password hash, display name, study and progress records
 
 Visible to: the learner and the Game Master for that account. No third party, no analytics, no USCI connection by default.
 
-Study help: the text of a question asked to Ellie goes to Cloudflare Workers AI to produce an answer; no account data, progress or evidence travels with it.
+Study help: a question or chat message to Ellie goes to Cloudflare Workers AI with the last few turns and the course/module names; the companion sends the learner's display name, level and XP, verified courses, streak, focus sessions today, module progress, today's quest and coins - for either role, since a learner can open the companion too - and the Game Master's call adds the pending evidence review and the latest funding figure. Evidence files, password hashes, session tokens and consent choices are never sent.
+
+Hosting: the virtual machine, its disk, the evidence folder and the error log are Google Cloud; the edge, the R2 backup copy and the model are Cloudflare; the second backup copy is a separate operator-controlled server.
 
 Retention: until account deletion. Backups are 7 local and 14 per off-site target, so deleted data ages out of backups within roughly two weeks.
 

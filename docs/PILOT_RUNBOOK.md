@@ -298,6 +298,26 @@ there is only one.
 | 15 | Player: after the Game Master has verified (step 13), re-paste the schedule with one grade changed, or with one course row dropped | The course card shows **NEEDS ATTENTION** with an item naming what changed; a grade change shows both the verified and the new number, and the verified figures do not change until the Game Master re-reviews. A dropped course appears as missing from the newest copy, with the action "re-paste to confirm", not as deleted. | | | |
 | 16 | Player (two devices, same account): open a lesson on the second device, then reload the course on the first | The first device shows the newer position — the lesson the second device opened. Resaving the position it already had is a no-op: the server answers `unchanged: true` and does not bump the revision. The explicit 409 "checkpoint changed on another device" path needs a *different* position value for the same lesson, which the shipped clients never write (see [section 7](#7-what-this-runbook-does-not-cover)). | | | |
 
+### DIP-58 continuity matrix
+
+DIP-58 names behaviours the table above does not provoke on its own. Each row is one
+observed run; a row that cannot be provoked is recorded as not run with the reason.
+
+| Case | How to provoke it | Expected | Actual | Pass/fail |
+|---|---|---|---|---|
+| Offline (Android) | Airplane mode, then open the app and the Quests tab | The last snapshot stays readable with the offline banner; no write is attempted; the retry button re-reads when the network returns | | |
+| Offline (web) | Airplane mode, reload | The read-only offline shell appears (the web client caches no learner snapshot); it does not claim to show live data | | |
+| Flaky network | Toggle airplane mode during a draft save | The save either lands or reports a retryable error; the draft text stays in the editor either way | | |
+| Expired authorization (Android/iOS) | Wait out the session (or delete the session row on the server) and act | One 401, back to sign-in, and the draft or deep link is kept where the client promises to keep it | | |
+| Expired authorization (web) | Same, then save a draft | The action reports the failure; the page keeps the draft text in the editor. The web client does not force a return to sign-in on a single 401, so record what it actually does rather than a pass | | |
+| Reinstall | Uninstall and reinstall the Android app | No local account state survives; the focus receipt and the public countdown are the only cached values; sign-in returns the same record | | |
+| Duplicate request (draft) | Resend a draft save with the same revision | 409 or a no-op; never two drafts (revision check on `POST /api/drafts`) | | |
+| Duplicate request (focus) | Tap Record session twice quickly | **Not idempotent**: each tap is a new ref, so two rewarded rows can be written. Record it as observed, and treat an accidental double record as a manual correction | | |
+| Changed assignment | Re-paste a schedule with one course row dropped, after verification | **NEEDS ATTENTION** with the item named, verified figures unchanged (step 15 above) | | |
+| Partial submission | N/A until a submission adapter exists | Recorded as not applicable: there is no write path (DIP-54 is gated on provider approval) | | |
+| Retakes | Re-paste the schedule with a different grade for a completed course | Step 15's **NEEDS ATTENTION** path: both numbers shown, the verified figure unchanged until the Game Master re-reviews | | |
+| Stale source record | Only through `POST /api/bridge/sync` (the read-only bridge, not the manual paste): send a document whose `sourceTime` is older than the last applied sync | The sync is refused as stale and the applied snapshot does not move; `server/tests/usci-sync.test.mjs` holds the rule. A manual paste carries no `sourceTime` comparison, so on the paste path the newest copy is a new snapshot and step 15 is the guard - record this row as not run when no bridge grant exists | | |
+
 ### Sign-off
 
 ```

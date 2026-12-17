@@ -239,3 +239,44 @@ owns.
 The parser was exercised locally against the signed-in schedule's rendered table text. The test fixture in the repository is synthetic. A separate gradebook inspection confirmed that graded submission totals omit zero-weight practice. The importer covers course rows only. Program summary metrics and individual assignment rows are not imported. Copy behavior on a physical Android phone and production end-to-end import require separate verification.
 
 Hands-off sync still requires a school-approved read-only grant or recurring export, a documented or authorized academic data contract, and a successful retrieval using that grant. Continue using the manual snapshot until these exist.
+
+## Follow-up draft (not sent)
+
+The first two messages went to `hsregistrar@uscareerinstitute.edu` (CC
+`partners@uscareerinstitute.edu`) on 2026-11-22 and 2026-12-03 and are unanswered.
+This is the text to send on the existing thread, not a new one; it is kept here so
+sending is a paste, and nothing is sent automatically. The sender identity stays in
+the operator's private record, not in this file, and the placeholder below is
+replaced at send time.
+
+> **To:** hsregistrar@uscareerinstitute.edu · **CC:** partners@uscareerinstitute.edu
+> **Thread:** the existing December 3 exchange
+
+> Subject: Re: Read-only gradebook access for a single authorized student
+>
+> Hello,
+>
+> I am following up on my message of December 3 about read-only access to my own
+> grades and course progress for a single adult high-school student. I am not
+> asking for a write integration, a bulk export of any other student, or an
+> automated submission path.
+>
+> To make this easy to answer, the four questions are:
+>
+> 1. Does CloudOLE support a student-authorized, read-only API or scheduled
+>    export for grades and course progress for one student? If so, who can
+>    approve it?
+> 2. Is the Student Information Release form in the 2026 High School Catalog the
+>    right instrument, and to whom should it be submitted?
+> 3. If no API exists, is there a recurring report or export a student can
+>    request on a schedule?
+> 4. Separately, is any integration that uploads or submits coursework permitted
+>    at all? If not, I will keep the manual, student-driven workflow.
+>
+> A short answer to any of the four is enough to move this forward.
+>
+> Thank you,
+> [sender name]
+
+Record the reply, the date and the person in this file. A capability only moves
+from Unknown to Supported when the answer is in writing.

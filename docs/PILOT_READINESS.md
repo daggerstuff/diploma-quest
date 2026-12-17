@@ -34,7 +34,7 @@ was approved by this review.
 | Upload content scanning | PASS | PDFs with JavaScript, launch, embedded-file, rich-media or additional actions are refused (`tests/evidence-hardening.test.mjs`), and every evidence upload is scanned by the clamd sidecar before anything is written (`tests/antivirus.test.mjs`); an unreachable scanner refuses the upload |
 | Per-learner storage quota | PASS | `DQ_EVIDENCE_QUOTA_BYTES` (default 100 MB) checked before every write; sizes in `evidence_bytes` (a separate table, so a code-only rollback still inserts) |
 | Secrets in repository | PASS | tracked-file scan for private keys/API tokens found only the scanner's own pattern |
-| Off-host backup | PASS | nightly 03:15 UTC to two providers - SFTP to the daphne host (rsync, key-only, source-IP pinned on the target, checksum verified there) and Cloudflare R2 (`diploma-quest-backups`, read back and compared to the local SHA-256) - 7 local / 14 per off-box target; last verified run 2026-12-06T05:32:57Z. GCS was the target until its project's billing was disabled - see blocker 11 |
+| Off-host backup | PASS | nightly 03:15 UTC to two providers - rsync over SSH to the daphne host (key-only, source-IP pinned on the target, checksum verified there) and Cloudflare R2 (`diploma-quest-backups`, read back and compared to the local SHA-256) - 7 local / 14 per off-box target; last verified run 2026-12-06T05:32:57Z. GCS was the target until its project's billing was disabled - see blocker 11 |
 | Restore drill | PASS | isolated container and fresh-VM restores 2026-11-18; the drill log in `deployment/SIGNING_AND_RECOVERY.md` records each run. The weekly `restore-capability.yml` job restores the newest archive through `dq-ops.py restore_check`, checks its integrity and a row count, and opens or closes one issue per outcome |
 | Signing-key recovery | PASS | encrypted export + passphrase in Secret Manager; recovery drill 2026-11-18 |
 | Account export / deletion | PASS | `GET /api/export` (zip: manifest + evidence bytes) and `DELETE /api/account` (password + typed word) in Profile & Settings; `tests/account-data.test.mjs` |
@@ -114,7 +114,7 @@ Actors and top risks:
 | `usci_syncs` | read-only source sync attempts: source time, counts, status and reasons (DIP-51) | behavioural | indefinite |
 | `birthday_wishes` | free-text wish | personal, potentially sensitive | indefinite |
 | `onboarding`, `birthday_events` | completion and event state | behavioural | indefinite |
-| Backup archives | full database and evidence | as above | 7 local, 14 on each off-box target (SFTP to daphne, Cloudflare R2) |
+| Backup archives | full database and evidence | as above | 7 local, 14 on each off-box target (rsync over SSH to daphne, Cloudflare R2) |
 
 There is no automatic expiry for learner content. That is acceptable for one
 consenting adult and is a blocker for outside learners.
@@ -357,7 +357,11 @@ per-address windows, their separation, and `Retry-After`.
 There is no tenant model. "Isolation" here means the single-player invariant and
 the master/player split, not multi-tenant separation. Supporting cohorts would
 need a player-ownership column on every table and a rewrite of the registration
-gate.
+gate; [`ORGANIZATIONS.md`](ORGANIZATIONS.md) sketches that schema delta (orgs with a
+term and seat cap, memberships, cohorts with their instructor link, a nullable
+`players.org_id`, and the user-keyed tables the scope has to cover too), the
+invariants it must not break and the five questions a partner has to answer before
+it is built.
 
 ## Policy and regulatory applicability
 
@@ -527,7 +531,13 @@ be approved by the person who started it.
    `dq-deploy` on dispatch - so check both before claiming what is served.
    (An earlier revision of this line read only `dq-deploy` and wrongly
    concluded that the 2026-11-26 and 2026-11-28 releases never ran.)
-8. **No data-processing terms** with Google Cloud or Cloudflare Workers AI.
+8. **Data-processing terms are unsigned** with Google Cloud and Cloudflare Workers
+   AI, and the SSH backup server has no written arrangement at all.
+   [`DATA_PROCESSING.md`](DATA_PROCESSING.md) records what reaches each processor,
+   which click-through agreement closes each cloud one, the one-paragraph arrangement
+   the backup host needs (data, retention, deletion duty), the questions to put to
+   them and the receipt to keep; arranging all three is the operator's step, and an
+   institutional pilot should not start before it.
 9. **MFA and account recovery (resolved 2026-12-17).** A learner can turn on a TOTP second
    factor from any client: the secret is confirmed with one code before it activates, ten
    single-use recovery codes come back once, and signing in then needs the password plus a
@@ -537,7 +547,11 @@ be approved by the person who started it.
    `/opt/dq/state/mfa_resets.json`; `tests/mfa.test.mjs` covers enrollment, the challenge,
    recovery, replay, disabling, the operator reset and the export staying credential-free.
    The second factor stays opt-in, and a lost password is still an operator task.
-10. **No external penetration test.**
+10. **No external penetration test.** [`SECURITY_ASSESSMENT.md`](SECURITY_ASSESSMENT.md)
+    records a white-box self-assessment (what is already mitigated, seven findings with
+    their status) and the commissioning brief: scope, rules of engagement, deliverables,
+    pass criteria and what has to exist first (a staging instance). It is not a
+    substitute for the external test.
 11. **Off-host backups failed from 2026-12-02 to 2026-12-05 (resolved).** The GCP
     project's billing account is disabled, so every `dq-backup.sh` run checkpointed
     SQLite and then failed at the GCS upload. The pre-deploy backup is a hard gate
