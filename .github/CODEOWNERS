@@ -1,0 +1,5 @@
+# Every path is owned by the single repository owner today, so this file changes nothing
+# while there is one human identity. It exists so that requiring code-owner review (DIP-244)
+# becomes one setting on the branch rule instead of a hunt for the right paths: add the
+# second reviewer here, then turn on "Require review from Code Owners".
+* @daggerstuff
