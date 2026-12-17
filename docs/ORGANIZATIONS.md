@@ -79,24 +79,25 @@ date and a seat cap is enough for a pilot, and billing stays manual.
 4. What is the retention requirement after a term ends?
 5. Who may delete a student's record, and what does the institution expect to keep?
 
-## Permission matrix
+## Permission matrix (proposed)
 
-The acceptance asks for a permission matrix before implementation. This is the one a
-tenancy change would have to satisfy; every cell is a route or a table operation the
-current code already has, with the role that would own it.
+The acceptance asks for a permission matrix before implementation. **None of the
+instructor or owner cells exist in the code today** - they describe the permissions a
+tenancy change would have to add, so the review is about the shape rather than about an
+implementation. The rows marked *today* are the current master/player split.
 
 | Action | Learner | Instructor | Owner | Platform operator |
 |---|---|---|---|---|
-| Read own progress, drafts, notes, evidence | yes | — | — | only through the operator tooling, not the API |
+| Read own progress, drafts, notes, evidence (today) | yes | — | — | no |
 | Read another learner's progress in the same cohort | no | yes, read-only | yes | no |
-| Accept / reject evidence in the cohort | no | yes | yes | no |
-| Award a milestone or mark a reward delivered | no | yes, inside the funded reserve | yes | no |
-| Fund a week | no | no | yes | no |
+| Accept / reject evidence (today: the Game Master) | no | yes | yes | no |
+| Award a milestone / mark a reward delivered (today: the Game Master) | no | yes, inside the funded reserve | yes | no |
+| Fund a week (today: the Game Master) | no | no | yes | no |
 | Create or remove a cohort, add a learner to one | no | no | yes | no |
-| Export own data / delete own account | yes | yes | yes | no |
-| Export or delete a learner's data on their behalf | no | no (request it from the learner) | no (same) | yes, only through `dq-ops.py` with an audit record |
-| Read the operations panel / funnel | no | no | no | yes (master-only routes) |
-| Change the deployment | no | no | no | yes, through the gated deploy |
+| Export own data / delete own account (today) | yes | yes | yes | no |
+| Export or delete a learner's data on their behalf | no | no (request it from the learner) | no (same) | **not available today**: no operator command exports or deletes a learner's data; deletion is the learner's own route |
+| Read the operations panel / funnel (today) | no | no | no | yes (master-only routes) |
+| Change the deployment (today) | no | no | no | yes, through the gated deploy |
 
 Two rows are deliberately narrow: nobody but the learner deletes their own record, and
 the platform operator touches learner data only through the audited operator path. A
@@ -116,8 +117,11 @@ must get 403/404 on every route, read and write.
 
 **Consequences.** Every future learner table has to carry `player_id` or `user_id` so
 the scope can reach it (the current tables do). The single-player tests become tenancy
-tests with a second org. The registration gate is the one line that changes shape: from
-"one player ever" to "one player per seat".
+tests with a second org. Three single-player resolutions change shape together: the
+registration gate ("one player ever" becomes "one player per seat"), `getPlayer()`
+resolving `ORDER BY rowid LIMIT 1` for the Game Master (it has to resolve a player of
+*this* org), and the master-only review routes (they become instructor routes scoped to
+a cohort).
 
 ## Recommendation
 

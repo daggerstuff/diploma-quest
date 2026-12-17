@@ -34,17 +34,17 @@ Two flows deserve their own sentence because they are easy to miss:
 
 ## What is missing, and what accepting it looks like
 
-That is the DIP-174 gap: the Cloudflare DPA has not been generated for the account, and the Google one has not been confirmed and recorded even though the terms it rides on are accepted.
+That is the DIP-174 gap: the Cloudflare DPA has not been generated for the account, and the Google DPA's application to this account has not been confirmed or recorded, even though the terms it rides on are accepted.
 
 | Processor | Agreement to accept | Where | What to keep as evidence |
 |---|---|---|---|
-| Google Cloud | Cloud Data Processing Addendum, which is incorporated into the Cloud Terms of Service and applies to the services under the billing account unless the customer opts out - so it is in force for `one-moon-505501-u3` under billing account `013214-CFE7B2-9F16D5` as soon as that account's terms were accepted | Cloud console → **IAM & Admin → Privacy & Security** (confirm the DPA is listed for the account) | the billing account id above plus a screenshot of the DPA page, filed outside the repo |
+| Google Cloud | Cloud Data Processing Addendum, incorporated into the Cloud Terms of Service: the terms are accepted for the project's billing account, so the DPA applies to the services unless the customer opts out - **but its application to this account has not been confirmed, and that confirmation is what is outstanding** | Cloud console → **IAM & Admin → Privacy & Security** (confirm the DPA is listed for the account) | the project and billing-account identifiers, kept in the private pilot notes with a screenshot of the DPA page |
 | Cloudflare | Self-serve Data Processing Addendum (Cloudflare offers a click-through DPA for the account) | Cloudflare dashboard → **Manage Account → Billing/Account settings** for the DPA flow | the confirmation page or the generated DPA PDF |
-| Backup VM (`daphne`, rsync over SSH) | **Already covered**: it is a Google Cloud VM in the same project (`one-moon-505501-u3`) as the app host, so the Cloud DPA accepted for the project covers it too | — | an internal note in the backup runbook: what is stored (the archive), the retention (14 per target) and the deletion duty (delete the target's copy on request, not just the live row) |
+| Backup VM (`daphne`, rsync over SSH) | **Presumed covered, unconfirmed**: it is a Google Cloud VM in the same project as the app host, so the Cloud DPA should reach it - question 6 below is exactly that, and until the provider answers this stays part of the blocker | — | an internal note in the backup runbook: what is stored (the archive), the retention (14 per target) and the deletion duty (delete the target's copy on request, not just the live row) |
 
-The identifiers this page needs to name a processor (project and billing account) are
-here; the receipt itself - a screenshot or the generated PDF - stays in the private
-pilot notes with the date it was filed, because it carries account details.
+The identifiers a receipt needs (project id, billing account id) stay in the private
+pilot notes with the screenshot or PDF and the date it was filed; this page names the
+processor, not the account.
 
 ## Questions to put to each provider before an institutional pilot
 
