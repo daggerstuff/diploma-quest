@@ -1,0 +1,24 @@
+deployment/Caddyfile
+  h_07d84030f79d30 35-39
+deployment/README.md
+  h_07d84030f79d30 28-33
+deployment/compose.yaml
+  h_07d84030f79d30 28-30,139-140
+docs/PILOT_READINESS.md
+  h_07d84030f79d30 310-317,408-420
+server/server.mjs
+  h_07d84030f79d30 16,198,264-277,280,505-509,1187-1191
+server/tests/proxy-trust.test.mjs
+  h_07d84030f79d30 1-53
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "8ebc12641af1b7a34aaf32ec6123440c4c1975ed",
+  "prompts": {},
+  "humans": {
+    "h_07d84030f79d30": {
+      "author": "Dagger <dagger@pixelated.love>"
+    }
+  }
+}
