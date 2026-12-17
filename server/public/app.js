@@ -1062,22 +1062,24 @@ overlay.addEventListener('click',async e=>{
 // A lesson's "Opens USCI" link records which lesson was opened before the new tab
 // leaves; the link is a normal anchor, so the browser still opens it.
 app.addEventListener('click',e=>{const link=e.target.closest('a[data-usci-module]');if(!link)return;const course=workspace.data?.courses?.[0];if(course&&model.user?.role==='player')saveCheckpoint(`${course.id}#${Number(link.dataset.usciModule)}`)});
-app.addEventListener('submit',async e=>{const f=e.target.closest('form[data-form]');if(!f)return;e.preventDefault();const type=f.dataset.form,v=Object.fromEntries(new FormData(f).entries());if(type==='register')v.acceptPolicy=v.acceptPolicy==='on';if(['setup','login','register'].includes(type)){const button=f.querySelector('[type=submit]'),feedback=f.querySelector('.form-feedback');if(feedback)feedback.hidden=true;button.disabled=true;try{await api(type,v);await refresh();introPage=0;introReplay=false;screen='dashboard';resetPickerFromProfile();render();window.scrollTo(0,0)}catch(ex){if(feedback){feedback.textContent=ex.message;feedback.hidden=false}else notify(ex.message);button.disabled=false}return}if(type==='delete-account'){if(!confirm('Delete your account, progress, drafts and evidence? This cannot be undone.'))return;try{await api('account',{password:v.password,confirm:v.confirm},'DELETE');notify('Your account was deleted. Signing out.');setTimeout(()=>location.reload(),1500)}catch(ex){notify(ex.message)}return}
+app.addEventListener('submit',async e=>{const f=e.target.closest('form[data-form]');if(!f)return;e.preventDefault();const type=f.dataset.form,v=Object.fromEntries(new FormData(f).entries());if(type==='register')v.acceptPolicy=v.acceptPolicy==='on';if(['setup','login','register'].includes(type)){const button=f.querySelector('[type=submit]'),feedback=f.querySelector('.form-feedback');if(feedback)feedback.hidden=true;button.disabled=true;try{await api(type,v);await refresh();introPage=0;introReplay=false;screen='dashboard';resetPickerFromProfile();render();window.scrollTo(0,0);applyDeepLink()}catch(ex){if(feedback){feedback.textContent=ex.message;feedback.hidden=false}else notify(ex.message);button.disabled=false}return}if(type==='delete-account'){if(!confirm('Delete your account, progress, drafts and evidence? This cannot be undone.'))return;try{await api('account',{password:v.password,confirm:v.confirm},'DELETE');notify('Your account was deleted. Signing out.');setTimeout(()=>location.reload(),1500)}catch(ex){notify(ex.message)}return}
 // Confirm-match is checked before anything is sent; the server's own error text is shown on
 // failure (via action's notify), and the success notice names what happened to other devices.
 // The passwords go only into the request body - nothing is logged or left in the toast.
 if(type==='change-password'){if(v.new!==v.confirm){notify('The new passwords do not match');return}const button=f.querySelector('[type=submit]');if(button)button.disabled=true;try{await action('password',{current:v.current,new:v.new},()=>notify('Password changed. Your other devices were signed out.'))}finally{if(button)button.disabled=false}return}
 if(type==='birthday/wish')return action('birthday/wish',v,()=>notify('Your birthday wish is saved. Your Game Master can see your choice.'));if(type==='profile')return action('profile',v);if(type==='schedule')return previewSchedule(f);if(type==='csv'){try{const prev=await api('import/preview',{csv:v.csv});if(!prev.matched.length){notify('No matched course records');return}const result=document.querySelector('#csv-result');result.innerHTML=`<div class="notice">${prev.matched.length} matched courses; ${prev.unknown.length} unmatched. These are unverified claims.</div><button class="btn" id="stage-csv">Stage matched records</button>`;result.querySelector('button').onclick=()=>action('import/stage',{csv:v.csv})}catch(ex){notify(ex.message)}return}if(type==='evidence'){try{const file=f.querySelector('input[type=file]').files[0];if(!file){notify('Please attach an original record');return}if(file.size>5*1024*1024){notify('File too large (5MB maximum)');return}const data=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(',')[1]);reader.onerror=()=>reject(Error('File read failed'));reader.readAsDataURL(file)});await action('evidence',{course_id:v.course_id,status:v.status,grade:v.grade,source:'portal_screenshot',file:data})}catch(ex){notify(ex.message)}}});
 startCountdown();
-refresh().then(()=>{
-  // A native client can link straight to one evidence row (DIP-183): open the Game Master
-  // screen and put that row in view instead of landing on the dashboard.
+// A native client can link straight to one evidence row (DIP-183). The hash survives a
+// sign-in redirect, so this runs again after the auth screen hands over to the app.
+function applyDeepLink(){
   const match=/^#evidence-([\w-]+)$/.exec(window.location.hash);
-  if(!match)return;
+  if(!match)return false;
   // The inbox rows live on the import screen, not the Game Master dashboard.
   screen='import';render();
   const row=document.getElementById('evidence-'+match[1]);
   if(row){row.scrollIntoView({block:'center'});row.classList.add('deep-linked')}
-}).catch(e=>{app.textContent='Could not contact local server: '+e.message});
+  return true;
+}
+refresh().then(applyDeepLink).catch(e=>{app.textContent='Could not contact local server: '+e.message});
 
 
