@@ -1,0 +1,30 @@
+ios/AGENTS.md
+  h_07d84030f79d30 14
+ios/DiplomaQuest.xcodeproj/project.pbxproj
+  h_07d84030f79d30 97-106,177-186,315-324
+ios/DiplomaQuest/Models/Models.swift
+  h_07d84030f79d30 145-146
+ios/DiplomaQuest/Models/PrivacyData.swift
+  h_07d84030f79d30 1-44
+ios/DiplomaQuest/Services/QuestAPI.swift
+  h_07d84030f79d30 236-267
+ios/DiplomaQuest/Views/MoreViews.swift
+  h_07d84030f79d30 119-121
+ios/DiplomaQuest/Views/PrivacyView.swift
+  h_07d84030f79d30 1-196
+ios/DiplomaQuestTests/PrivacyDataTests.swift
+  h_07d84030f79d30 1-79
+ios/qa/swift_check.sh
+  h_07d84030f79d30 33
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "9ad2fa7cd68065b56063922d156470a16c9126d3",
+  "prompts": {},
+  "humans": {
+    "h_07d84030f79d30": {
+      "author": "Dagger <dagger@pixelated.love>"
+    }
+  }
+}
