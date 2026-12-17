@@ -39,7 +39,9 @@ import com.diplomaquest.nativeapp.ui.theme.Header
 import com.diplomaquest.nativeapp.ui.theme.QuestCard
 import com.diplomaquest.nativeapp.ui.theme.QuestColors
 import com.diplomaquest.nativeapp.ui.theme.StatCard
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
 
@@ -130,6 +132,12 @@ private fun EvidenceReviewDialog(
     var failure by remember { mutableStateOf("") }
     var confirming by remember { mutableStateOf(false) }
     var pdfNote by remember { mutableStateOf("") }
+    var preview by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
+    // Nothing this dialog wrote survives it: the cache copy of a school record is private and
+    // only exists for the length of the inspection (DIP-183).
+    DisposableEffect(Unit) {
+        onDispose { File(context.cacheDir, "evidence").deleteRecursively() }
+    }
     LaunchedEffect(id) {
         vm.loadEvidenceFile(id) { result ->
             result
@@ -138,6 +146,13 @@ private fun EvidenceReviewDialog(
                     bytes = data
                 }.onFailure { failure = it.message ?: "Could not open that file" }
         }
+    }
+    LaunchedEffect(bytes) {
+        val data = bytes ?: return@LaunchedEffect
+        if (!mime.startsWith("image/")) return@LaunchedEffect
+        // A 5 MB upload can still be a 20000 px image; decode bounds first and downsample so the
+        // reviewer cannot be handed an out-of-memory crash by opening a file.
+        preview = withContext(Dispatchers.Default) { decodeBounded(data) }
     }
     AlertDialog(
         onDismissRequest = onClose,
@@ -160,8 +175,8 @@ private fun EvidenceReviewDialog(
                     }
 
                     mime.startsWith("image/") -> {
-                        val bitmap = remember(loaded) { BitmapFactory.decodeByteArray(loaded, 0, loaded.size) }
-                        if (bitmap != null) {
+                        if (preview != null) {
+                            val bitmap = preview!!
                             Image(
                                 bitmap.asImageBitmap(),
                                 contentDescription = "Evidence for ${item.string("course_id")}",
@@ -207,6 +222,18 @@ private fun EvidenceReviewDialog(
             dismissButton = { TextButton(onClick = { confirming = false }) { Text("Cancel") } }
         )
     }
+}
+
+private fun decodeBounded(
+    bytes: ByteArray,
+    maxPx: Int = 1080
+): android.graphics.Bitmap? {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+    var sample = 1
+    while (bounds.outWidth / sample > maxPx || bounds.outHeight / sample > maxPx) sample *= 2
+    val options = BitmapFactory.Options().apply { inSampleSize = sample }
+    return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
 }
 
 // Android has no PDF renderer, so the inspected copy is written to the app cache and handed to

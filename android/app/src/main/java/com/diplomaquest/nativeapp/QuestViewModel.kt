@@ -1242,6 +1242,9 @@ class QuestViewModel(
     // here. The snapshot is the account itself - `authenticated` is read from it - and every
     // player-scoped surface must go with it, so no value from the previous player survives.
     private fun invalidateSession(preserveOrigin: Boolean = true) {
+        // A cached inspection copy of school evidence is private and only exists for the length
+        // of the review session that opened it (DIP-183).
+        runCatching { java.io.File(getApplication<android.app.Application>().cacheDir, "evidence").deleteRecursively() }
         sessionGeneration++
         inboxTicket = 0L
         inboxApplied = 0L

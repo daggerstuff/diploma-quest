@@ -1074,7 +1074,8 @@ refresh().then(()=>{
   // screen and put that row in view instead of landing on the dashboard.
   const match=/^#evidence-([\w-]+)$/.exec(window.location.hash);
   if(!match)return;
-  screen='master';render();
+  // The inbox rows live on the import screen, not the Game Master dashboard.
+  screen='import';render();
   const row=document.getElementById('evidence-'+match[1]);
   if(row){row.scrollIntoView({block:'center'});row.classList.add('deep-linked')}
 }).catch(e=>{app.textContent='Could not contact local server: '+e.message});
