@@ -32,6 +32,11 @@
     }
     reverse_proxy api:3000 {
         header_up X-Forwarded-For {client_ip}
+        # The API honours that header only from a peer that stamps this secret, so a
+        # compromised sidecar sharing a network cannot forge a client address and win a
+        # fresh per-address budget. Set DQ_PROXY_SECRET in the deployment environment; an
+        # empty value sends an empty header and the API warns once at boot.
+        header_up X-DQ-Proxy-Secret {$DQ_PROXY_SECRET}
     }
 }
 

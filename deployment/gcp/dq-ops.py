@@ -1295,6 +1295,30 @@ def api_running():
     return rc == 0 and out.strip() == "true"
 
 
+def proxy_secret_configured(env_file=None):
+    """True when the deployment environment carries a non-empty DQ_PROXY_SECRET.
+
+    The API honours X-Forwarded-For only from a request Caddy stamped with this
+    value; with it unset the header is trusted from any peer on the network, which
+    is how a container could forge a client address and win a fresh rate-limit
+    budget. Compose defaults it to empty so a restart never breaks, so the deploy
+    is where the requirement is enforced: no new release lands until the operator
+    adds one line to the environment file.
+    """
+    path = env_file or ENV_FILE
+    try:
+        with open(path, encoding="utf-8") as handle:
+            for line in handle:
+                line = line.strip()
+                if not line.startswith("DQ_PROXY_SECRET="):
+                    continue
+                value = line.split("=", 1)[1].strip().strip('"').strip("'")
+                return bool(value)
+    except OSError:
+        return False
+    return False
+
+
 def do_deploy(sha, allow_reexec=True, record_previous=True, skip_backup_if_down=False):
     tip, fetch_error = fetch_trusted_master()
     if fetch_error is not None:
@@ -1874,6 +1898,12 @@ def main():
     elif op == "deploy":
         if len(args) < 2 or not SHA_OK.match(args[1] or ""):
             die(2, "deploy requires a full 40-hex commit SHA argument")
+        # Forward deploys only: rollback and recovery call do_deploy directly and must keep
+        # working through an outage, even if the environment file predates this key.
+        if not proxy_secret_configured():
+            die(3, "DQ_PROXY_SECRET is not set in " + ENV_FILE +
+                   "; the API would trust X-Forwarded-For from any peer",
+                env_file=ENV_FILE)
         do_deploy(args[1])
 
     elif op == "ensure_serving":
