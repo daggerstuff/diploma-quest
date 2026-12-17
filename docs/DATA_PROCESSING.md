@@ -12,7 +12,7 @@ provider's own agreement text governs.
 | Accounts, hashes, sessions, MFA secrets | SQLite on the `quest-data` volume of `diploma-quest-vm` | Google Cloud (compute + persistent disk) |
 | Course progress, drafts, checkpoints, notifications | same volume | Google Cloud |
 | Evidence files (PDF/screenshot) | same volume, outside the web root | Google Cloud |
-| Nightly archive of the whole volume | the operator's backup server, copied with `rsync` over SSH (key-only; current target `34.170.63.175`, set in `deployment/gcp/dq-backup.sh`) **and** Cloudflare R2 bucket `diploma-quest-backups` (14 retained) | the backup server's owner; Cloudflare |
+| Nightly archive of the whole volume | the operator's second Google Cloud VM (`daphne`, same project `one-moon-505501-u3`), copied with `rsync` over SSH, key-only **and** Cloudflare R2 bucket `diploma-quest-backups` (14 retained) | the operator (same Google Cloud account as the app host); Cloudflare |
 | Every HTTP request in transit | Cloudflare edge → Caddy → API | Cloudflare sees request metadata, headers and bodies up to the 8 MB Caddy cap |
 | Study questions and chat turns, course/module names, numeric grades; and, for the companion from either role, the learner's free-form display name, level and XP, verified courses, streak, focus sessions today, module progress, today's quest and coins (the Game Master's call adds the pending review and funding figures) | Cloudflare Workers AI (`@cf/deepseek-ai/deepseek-v4.1-flash-1017`) | Cloudflare, per inference |
 | Server error traces | `<data>/logs/app.log` → the nightly archive | Google Cloud, the SSH backup server, Cloudflare R2 |
@@ -34,17 +34,16 @@ Two flows deserve their own sentence because they are easy to miss:
 
 ## What is missing, and what accepting it looks like
 
-Neither processor agreement is signed today, and that is the DIP-174 gap.
+That is the DIP-174 gap: the Cloudflare DPA has not been generated for the account, and the Google DPA's application to this account has not been confirmed or recorded, even though the terms it rides on are accepted.
 
 | Processor | Agreement to accept | Where | What to keep as evidence |
 |---|---|---|---|
-| Google Cloud | Cloud Data Processing Addendum (it is incorporated into the Cloud Terms of Service and accepted per project/billing account) | Cloud console → **IAM & Admin → Privacy & Security** (or the account's Terms page) | the accepted-terms record (screenshot with the project id and date) filed outside the repo |
+| Google Cloud | Cloud Data Processing Addendum, incorporated into the Cloud Terms of Service: the terms are accepted for the project's billing account, so the DPA applies to the services unless the customer opts out - **but its application to this account has not been confirmed, and that confirmation is what is outstanding** | Cloud console → **IAM & Admin → Privacy & Security** (confirm the DPA is listed for the account) | a screenshot of the DPA page, filed outside the repository |
 | Cloudflare | Self-serve Data Processing Addendum (Cloudflare offers a click-through DPA for the account) | Cloudflare dashboard → **Manage Account → Billing/Account settings** for the DPA flow | the confirmation page or the generated DPA PDF |
-| Backup server (rsync over SSH) | No standard DPA; it is a personal host | — | a one-paragraph written arrangement naming the data, the retention and the deletion duty, kept with the backup notes |
+| Backup VM (`daphne`, rsync over SSH) | **Presumed covered, unconfirmed**: it is a Google Cloud VM in the same project as the app host, so the Cloud DPA should reach it - question 6 below is exactly that, and until the provider answers this stays part of the blocker | — | an internal note in the backup runbook: what is stored (the archive), the retention (14 per target) and the deletion duty (delete the target's copy on request, not just the live row) |
 
-After accepting, record the date, the account/project id and where the receipt
-lives in the pilot notes, not in this repository (receipts carry account
-identifiers).
+The receipt - a screenshot or the generated PDF, with the date it was filed - is kept
+outside the repository; this page names the processor, not the account.
 
 ## Questions to put to each provider before an institutional pilot
 
@@ -56,6 +55,8 @@ identifiers).
    inference logs?
 5. For R2: is server-side encryption on by default for this bucket, and who holds
    the keys?
+6. Does the Cloud DPA as accepted cover a second VM in the same project used only as
+   a backup target, or does it need its own recorded scope?
 
 The answers belong in this file's next revision, with the date they were
 received. Until then the honest statement in `PILOT_READINESS.md` is that the
@@ -65,8 +66,9 @@ terms are unsigned, and an institutional pilot should not start.
 
 Version 2 of `/privacy` (2026-12-17, `POLICY_VERSION = 2`) names Google Cloud for the
 hosting, disk and error log, Cloudflare for the edge, the R2 backup and Workers AI,
-and lists what the companion view sends to the model; it still does not name the SSH
-backup server as a processor, so that arrangement is a gap until the written
-agreement exists. If a DPA answer changes what is collected or retained, the notice
+and lists what the companion sends to the model. It says the second backup copy goes
+to "a separate backup server"; that server is the operator's own Google Cloud VM in
+the same project, so no third processor is unnamed - the notice could say "a second
+Google Cloud VM" for clarity, which is a version-3 wording change, not a new party. If a DPA answer changes what is collected or retained, the notice
 version moves with it: `POLICY_VERSION` in `server/server.mjs` gates a re-acceptance
 for every account.

@@ -531,8 +531,12 @@ be approved by the person who started it.
    `dq-deploy` on dispatch - so check both before claiming what is served.
    (An earlier revision of this line read only `dq-deploy` and wrongly
    concluded that the 2026-11-26 and 2026-11-28 releases never ran.)
-8. **Data-processing terms are unsigned** with Google Cloud and Cloudflare Workers
-   AI, and the SSH backup server has no written arrangement at all.
+8. **Data-processing terms are not confirmed** for Google Cloud (the DPA rides accepted
+   terms but its application to this account is unconfirmed) and **not generated** for
+   Cloudflare, which sees the edge, the model and the full archive in R2. The backup VM
+   is the operator's own second Google Cloud VM in the same project, presumed covered by
+   the same DPA pending the same confirmation, and it needs an internal
+   retention/deletion note.
    [`DATA_PROCESSING.md`](DATA_PROCESSING.md) records what reaches each processor,
    which click-through agreement closes each cloud one, the one-paragraph arrangement
    the backup host needs (data, retention, deletion duty), the questions to put to

@@ -73,4 +73,5 @@ Hand this to the tester with the repository at a pinned commit.
   cohorts but not a one-learner test). Reading either as a prerequisite would make
   the gate circular or unmeetable; item 6 is required before a cohort pilot.
 - **Before the test**: a staging VM with its own volume, `DQ_SETUP_TOKEN` set, no
-  CI runners on it, and a backup taken immediately before.
+  CI runners on it, and a backup taken immediately before. The steps, the isolation
+  checklist and the teardown are in [`../deployment/STAGING.md`](../deployment/STAGING.md).
