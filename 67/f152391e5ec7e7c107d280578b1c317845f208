@@ -1,0 +1,30 @@
+docs/AGENTS.md
+  h_07d84030f79d30 12-15
+docs/DATA_PROCESSING.md
+  h_07d84030f79d30 1-67
+docs/NATIVE_ACCESSIBILITY_SWEEP.md
+  h_07d84030f79d30 1-57
+docs/ORGANIZATIONS.md
+  h_07d84030f79d30 1-73
+docs/PILOT_READINESS.md
+  h_07d84030f79d30 360-362,532-536,546-550
+docs/PILOT_RUNBOOK.md
+  h_07d84030f79d30 301-316
+docs/README.md
+  h_07d84030f79d30 21-23,25
+docs/SECURITY_ASSESSMENT.md
+  h_07d84030f79d30 1-73
+docs/USCI_CONNECTION.md
+  h_07d84030f79d30 242-277
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "67f152391e5ec7e7c107d280578b1c317845f208",
+  "prompts": {},
+  "humans": {
+    "h_07d84030f79d30": {
+      "author": "Dagger <dagger@pixelated.love>"
+    }
+  }
+}
