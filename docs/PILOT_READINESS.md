@@ -307,7 +307,14 @@ Client addresses: the API publishes on `127.0.0.1:3000` and Caddy is its only
 peer. Caddy replaces any client-supplied `X-Forwarded-For` with the observed
 connection address, so with `DQ_TRUST_PROXY=1` the last hop is the real client.
 Without that flag the server uses the socket address, which behind the proxy
-would be the proxy itself.
+would be the proxy itself. Since 2026-12-17 Caddy also stamps
+`X-DQ-Proxy-Secret` from `DQ_PROXY_SECRET`, and the API honours the forwarded
+address only when that value matches - so a compromised container sharing a
+network (the evidence scanner does) cannot forge a client address and hand
+itself a fresh per-address budget. `tests/proxy-trust.test.mjs` drives both
+directions. With the secret unset the API keeps the old behaviour and warns once
+at boot, so the protection arrives when `DQ_PROXY_SECRET` is added to the
+deployment environment.
 
 ## Upload safety
 
@@ -398,9 +405,19 @@ A commercial pilot should not reuse that host:
 Observability today: Docker `json-file` logs rotated at 10 MB × 3 per container,
 Caddy's request log, the container health check every 30 s, `dq-public-health`
 (manual or request-file triggered, not scheduled), `backup_state.json`, and
-`deploy_history.json`. There are no metrics, no error tracker and no log
-shipping; the uptime alerting that exists is the `dq-watchdog` and `dq-uptime`
-issue-per-incident flow, not a dashboard.
+`deploy_history.json`. On top of that, since 2026-12-17 (DIP-195) the API counts
+every response into one-minute buckets with its latency, reads host CPU, memory
+and disk from `/proc` and `statfs`, and keeps the last 40 5xx traces in memory;
+the Game Master's **Operations** panel charts the last hour of p95 latency with
+the three host gauges and lists the recent traces. A 5xx answers with
+`X-DQ-Error-Id` and the same id in its body, and every trace is appended to
+`<data>/logs/app.log` (rotated at 5 MB, one old copy), which rides the daily
+off-box archive because the backup stages the whole data volume except the live
+database files - so the error trail survives a lost host, with an RPO of one
+backup cycle. Caddy's own access log stays host-local; there is still no
+third-party error tracker, no time-series database and no dashboard vendor, and
+the uptime alerting remains the `dq-watchdog` and `dq-uptime` issue-per-incident
+flow.
 
 Rollback: `dq-ops.py rollback` redeploys a previous SHA from
 `deploy_history.json` (10 entries), and deploy is backup-guarded. Schema changes

@@ -25,6 +25,9 @@ services:
       # X-Forwarded-For (set from the observed connection, not the client) is
       # the only way to rate limit per real client.
       DQ_TRUST_PROXY: "1"
+      # Shared with Caddy: the API honours X-Forwarded-For only from a request that carries
+      # this value, so another container on the network cannot forge a client address.
+      DQ_PROXY_SECRET: ${DQ_PROXY_SECRET:-}
       # First-run setup token. When set, POST /api/setup requires it from anywhere; when
       # empty, only a loopback request (never one through Caddy) may initialize the master.
       DQ_SETUP_TOKEN: ${DQ_SETUP_TOKEN:-}
@@ -133,6 +136,8 @@ services:
       DQ_DOMAIN: ${DQ_DOMAIN:?Set DQ_DOMAIN in the deployment environment file}
       # The lock surface hostname; the default keeps the deployed lock.pixelthis.app working.
       DQ_LOCK_DOMAIN: ${DQ_LOCK_DOMAIN:-lock.pixelthis.app}
+      # Stamped onto every proxied request; the API trusts X-Forwarded-For only with it.
+      DQ_PROXY_SECRET: ${DQ_PROXY_SECRET:-}
     depends_on: [api]
     restart: unless-stopped
     mem_limit: 256m

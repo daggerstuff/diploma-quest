@@ -25,6 +25,12 @@ quest.pixelthis.app  --A-->  35.223.196.227 (diploma-quest-vm, DNS only)
   which needs inbound TCP 80/443 (the `http-server`/`https-server` tags are set
   and the default VPC firewall allows both).
 - `DQ_SECURE_COOKIE=1` makes the session cookie `Secure`.
+- `DQ_PROXY_SECRET` is a shared value Caddy stamps on every proxied request
+  (`X-DQ-Proxy-Secret`) and the API requires before it honours
+  `X-Forwarded-For`. Without it the API warns once at boot and trusts the header
+  from any peer, so another container on the network could forge a client
+  address and win a fresh rate-limit budget. Set it in the deployment
+  environment file, alongside `DQ_DOMAIN`.
 - Production data (SQLite database plus evidence uploads) lives in the named
   Docker volume `deployment_quest-data`, never in the git checkout.
 

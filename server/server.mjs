@@ -13,6 +13,7 @@ import {renderCountdownWallpaper} from './countdown-art.mjs';
 import {defaultDataDir} from './data-dir.mjs';
 import {CORE_SCHEMA} from './schema.mjs';
 import {newSecret as newMfaSecret,verifyTotp,otpauthUri,newRecoveryCodes,formatRecovery,normalizeRecovery,hashRecovery,TOTP_STEP_SECONDS,RECOVERY_CODE_COUNT} from './mfa.mjs';
+import {createObservability} from './observability.mjs';
 import {createEconomy} from './economy.mjs';
 import {createNotificationService} from './notifications-service.mjs';
 import {createEvidence} from './evidence.mjs';
@@ -194,6 +195,7 @@ const one=(sql,...params)=>db.prepare(sql).get(...params);
 const all=(sql,...params)=>db.prepare(sql).all(...params);
 const run=(sql,...params)=>db.prepare(sql).run(...params);
 const {EVIDENCE_QUOTA_BYTES,evidenceSize,totalEvidenceBytes,evidenceGradeNumber,briefGrade,evidenceFileFlag,auditEvidenceRow,scanUpload,saveEvidence,verifyEvidence}=createEvidence({one,all,run,tx,uid,now,hash,courseMap,DIR});
+const observability=createObservability({dataDir:DIR});
 // Expired sessions and invites are only filtered at read time otherwise; sweep them so the tables stay small.
 function pruneExpired(){const nowMs=Date.now();try{run('DELETE FROM sessions WHERE expires<=?',nowMs);run('DELETE FROM invites WHERE expires<=?',nowMs);run('DELETE FROM mfa_challenges WHERE expires<=?',nowMs)}catch(e){console.error('prune failed',e)}}
 pruneExpired();
@@ -259,9 +261,23 @@ function body(req,limit=7000000){return new Promise((resolve,reject)=>{let size=
 // and the API is reachable only through that proxy (compose publishes it on
 // loopback). Caddy discards a client-supplied header by default and sets it to
 // the observed peer, so the last hop is the real client.
+//
+// The proxy also stamps X-DQ-Proxy-Secret. Without it any container on a shared
+// network could forge X-Forwarded-For and hand itself a fresh per-address
+// budget, which is exactly what the auth throttle keys on; a request whose
+// secret does not match is treated as its socket address. An empty secret keeps
+// the old behaviour for local runs and warns once at boot.
+const PROXY_SECRET=String(process.env.DQ_PROXY_SECRET||'');
+if(process.env.DQ_TRUST_PROXY==='1'&&!PROXY_SECRET)console.warn('DQ_TRUST_PROXY=1 without DQ_PROXY_SECRET: X-Forwarded-For is trusted from any peer');
+function proxyStamped(req){
+  if(!PROXY_SECRET)return true;
+  const given=String(req.headers['x-dq-proxy-secret']||'');
+  const a=Buffer.from(given),b=Buffer.from(PROXY_SECRET);
+  return a.length===b.length&&crypto.timingSafeEqual(a,b);
+}
 function clientIp(req){
   const forwarded=req.headers['x-forwarded-for'];
-  if(process.env.DQ_TRUST_PROXY==='1'&&typeof forwarded==='string'){
+  if(process.env.DQ_TRUST_PROXY==='1'&&typeof forwarded==='string'&&proxyStamped(req)){
     const hops=forwarded.split(',').map(v=>v.trim()).filter(Boolean);
     if(hops.length)return hops[hops.length-1];
   }
@@ -486,6 +502,11 @@ if(req.method==='POST'&&pathname==='/api/password'){if(u.role!=='player')throw e
 // The inbox is one contract for every client: read it, mark it read, dismiss one, or
 // clear everything. Clear is a watermark, so it also hides anything a slower device
 // has not synced yet and cannot resurrect an older entry.
+// Operations (DIP-195). Master-only: request counts and latency, the host gauges, and the
+// recent 5xx traces. Nothing here carries learner content, and the response never leaves
+// the operator's session.
+if(req.method==='GET'&&pathname==='/api/ops/metrics'){requireMaster(u);return json(res,200,observability.snapshot())}
+if(req.method==='GET'&&pathname==='/api/ops/errors'){requireMaster(u);return json(res,200,{errors:observability.errors()})}
 if(req.method==='GET'&&pathname==='/api/notifications')return json(res,200,notificationsPayload(u));
 if(req.method==='GET'&&pathname==='/api/notifications/stream')return openNotificationStream(req,res,u);
 if(req.method==='POST'&&pathname==='/api/notifications/read')return json(res,200,markNotificationsRead(u.id,notificationIds(await body(req,4096))));
@@ -1163,7 +1184,10 @@ if(req.method==='GET'&&(pathname==='/app.js'||pathname==='/arcade.js'||pathname=
   const mime=file.endsWith('.html')?'text/html; charset=utf-8':file.endsWith('.js')?'text/javascript; charset=utf-8':file.endsWith('.svg')?'image/svg+xml; charset=utf-8':file.endsWith('.webp')?'image/webp':file.endsWith('.png')?'image/png':file.endsWith('.woff2')?'font/woff2':file.endsWith('.apk')?'application/vnd.android.package-archive':(file.endsWith('.json')||file.endsWith('.webmanifest'))?'application/manifest+json; charset=utf-8':'text/css; charset=utf-8';
   return serveFile(req,res,file,mime,{cache:safe.startsWith('apk/')?'no-store':'no-cache',headers:{'Content-Security-Policy':CSP}});
 }
-throw err(404,'Not found')})().catch(e=>{const status=e.status||(e.code==='ERR_SQLITE_ERROR'&&[2067,1555].includes(e.errcode)?409:500);if(status>=500)console.error(e);if(!res.headersSent){if(e.retryAfter)res.setHeader('Retry-After',String(e.retryAfter));json(res,status,{error:status>=500?'Internal server error':e.message})}})}
-if(process.env.DQ_TEST!=='1')http.createServer(route).listen(PORT,HOST,()=>console.log(`Diploma Quest v3 http://${HOST}:${PORT}`));
+throw err(404,'Not found')})().catch(e=>{const status=e.status||(e.code==='ERR_SQLITE_ERROR'&&[2067,1555].includes(e.errcode)?409:500);const errorId=status>=500?observability.capture(req,status,e):null;if(status>=500)console.error(errorId||'',e);if(!res.headersSent){if(errorId)res.setHeader('X-DQ-Error-Id',errorId);if(e.retryAfter)res.setHeader('Retry-After',String(e.retryAfter));json(res,status,{error:status>=500?'Internal server error':e.message,...(errorId?{errorId}:{})})}})}
+// Every response is counted with its latency, and a 5xx is recorded with a short id that the
+// handler puts on the response, so a reported error maps to a stack without a tracker.
+const httpServer=http.createServer((req,res)=>{const started=performance.now();res.on('finish',()=>observability.record(res.statusCode,performance.now()-started));route(req,res)});
+if(process.env.DQ_TEST!=='1')httpServer.listen(PORT,HOST,()=>console.log(`Diploma Quest v3 http://${HOST}:${PORT}`));
 export {route,db,parseCSV,weekId,account,regularEarn,dailyQuestFor,dailyQuestProgress,ROOT};
 
