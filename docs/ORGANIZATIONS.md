@@ -21,15 +21,29 @@ single-player schema as the blocker.
 
 | Concept | Why it is needed | Shape |
 |---|---|---|
-| Organization | The billing and policy boundary: one institution, one data-processing agreement | `orgs(id, name, created, status)` |
+| Organization | The billing and policy boundary: one institution, one data-processing agreement | `orgs(id, name, created, status, term_end, seat_cap)` - the term and cap the licensing shapes below price |
 | Membership | A person belongs to an org with a role | `org_members(org_id, user_id, role)` where role is `owner`, `instructor`, `learner` |
-| Cohort | A class or intake inside an org, so an instructor sees only their students | `cohorts(id, org_id, name, term)` and `cohort_members(cohort_id, player_id)` |
-| Ownership on learner rows | Every existing `player_id`-keyed table stays as it is; isolation comes from the player belonging to exactly one org | `players.org_id` plus a guard on every read |
+| Cohort | A class or intake inside an org | `cohorts(id, org_id, name, term)` |
+| Cohort membership | Which learners are in it, and who reviews them | `cohort_members(cohort_id, player_id)` plus `cohort_instructors(cohort_id, user_id)` - without the instructor link there is no review boundary to enforce |
+| Ownership on learner rows | Isolation comes from the player belonging to exactly one org | `players.org_id`, and a scope applied in the data layer |
 
-The migration is additive: add `orgs`, `org_members`, `cohorts`, `cohort_members`,
-and a nullable `players.org_id`. A null `org_id` keeps the current single-player
-deployment working unchanged, which is also the rollback story (`PILOT_READINESS`
-notes the schema is additive and guarded).
+The migration is additive: add those tables and a nullable `players.org_id`. A null
+`org_id` keeps the current single-player deployment working unchanged, which is also
+the rollback story (`PILOT_READINESS` notes the schema is additive and guarded).
+
+**Every learner table is not keyed the same way.** Most carry `player_id`, but
+`notifications`, `notification_prefs`, `onboarding`, `birthday_events`,
+`study_quizzes`, `study_questions`, `study_checkins` and the three MFA tables carry
+`user_id`. The ownership plan therefore has two joins - `player_id` through
+`players.org_id`, and `user_id` through `users.id = players.user_id` - and a tenancy
+test has to cover both, or a notification list or an onboarding flag escapes the
+scope.
+
+**Guarding reads is not isolation.** Evidence review, membership removal, account
+deletion, export, consent changes and every economy write are authorization-sensitive
+too. Enforce the scope in the data layer - one `scopeFor(user)` that yields the org or
+player predicate every query must carry - rather than at each call site, and add the
+test that a second org's instructor gets 403/404 on every route, read and write alike.
 
 ## The invariants a tenancy change must not break
 
@@ -51,7 +65,7 @@ notes the schema is additive and guarded).
 |---|---|---|
 | Per-seat annual | N learner accounts, one instructor seat | membership + seat count + an expiry check |
 | Site license | Unlimited learners inside one org for a year | org status and a term date, no per-seat metering |
-| Pilot agreement | 10–25 learners for one term, paid or free | the cohort model alone; no billing integration |
+| Pilot agreement | 10–25 learners for one term, paid or free | the full tenancy change - registration gate, ownership columns, scoped reads and writes, cohorts and instructor links - with billing still manual |
 
 None of these requires a payment integration to prototype: an org with a term
 date and a seat cap is enough for a pilot, and billing stays manual.

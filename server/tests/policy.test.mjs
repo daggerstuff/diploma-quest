@@ -40,9 +40,9 @@ test('registration is refused until the notice and terms are accepted',async t=>
 
   const state=await req('GET','policy',undefined,'player');
   assert.equal(state.status,200);
-  assert.equal(state.body.version,1);
+  assert.equal(state.body.version,2);
   assert.equal(state.body.accepted,true);
-  assert.equal(state.body.acceptedVersion,1);
+  assert.equal(state.body.acceptedVersion,2);
   assert.equal(state.body.privacyPath,'/privacy');
   assert.equal(state.body.termsPath,'/terms');
   assert.ok(state.body.acceptedAt);
@@ -64,7 +64,7 @@ test('an existing account is asked again and can accept from the policy route',a
   const after=await req('POST','policy/accept',{},'player');
   assert.equal(after.status,200);
   assert.equal(after.body.accepted,true);
-  assert.equal(after.body.version,1);
+  assert.equal(after.body.version,2);
 });
 
 test('the notice and terms are public pages with the acceptance wording',async t=>{
@@ -77,7 +77,7 @@ test('the notice and terms are public pages with the acceptance wording',async t
     assert.equal(page.status,200,route);
     assert.match(page.headers.get('content-type')||'',/text\/html/);
     assert.match(body,new RegExp(needle,'i'));
-    assert.match(body,/version 1/i);
+    assert.match(body,/version 2/i);
   }
   const privacy=await (await fetch(base+'/privacy')).text();
   assert.match(privacy,/not affiliated/i);
@@ -90,6 +90,6 @@ test('bootstrap carries the policy block for every client',async t=>{
   assert.equal((await req('POST','register',{invite,name:'Tay',username:'tailer',password:'player-strong-password',acceptPolicy:true},'player')).status,201);
 
   const boot=await req('GET','bootstrap',undefined,'player');
-  assert.equal(boot.body.policy.version,1);
+  assert.equal(boot.body.policy.version,2);
   assert.equal(boot.body.policy.accepted,true);
 });

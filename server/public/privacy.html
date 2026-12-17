@@ -20,7 +20,7 @@
 </head>
 <body>
 <main class="doc">
-  <p class="meta">Privacy notice · version 1 · 6 December 2026</p>
+  <p class="meta">Privacy notice · version 2 · 17 December 2026</p>
   <h1>What Diploma Quest does with your information</h1>
   <p class="lede">Diploma Quest is a personal study companion. It is one small server and one database, run by the person who invited you. This page says exactly what is stored, who can see it, and how to take it back.</p>
   <p class="meta">Independent companion, not affiliated with USCI.</p>
@@ -46,10 +46,16 @@
   </ul>
 
   <h2>Study help and AI</h2>
-  <p>If you ask Ellie a study question, the text of that question is sent to a language-model provider (Cloudflare Workers AI) to produce the answer. No account details, progress or evidence files are sent with it. If that provider is unavailable the feature returns an error instead of guessing.</p>
+  <p>Ellie runs on Cloudflare Workers AI. What is sent depends on what you use:</p>
+  <ul>
+    <li><b>A study question or a chat</b>: your question or message, the last few turns of that conversation, and the course and module names involved. No grade text and no evidence files.</li>
+    <li><b>The Game Master's companion view</b>: the player's display name, level and XP, verified credits, streak, focus count, quest progress, coins, and the Game Master's own pending review and funding figures.</li>
+    <li><b>Evidence files, password hashes, session tokens and consent choices are never sent</b> to the model.</li>
+  </ul>
+  <p>If the provider is unavailable the feature returns an error instead of guessing.</p>
 
   <h2>Where it lives, and backups</h2>
-  <p>Everything is stored on the server that runs this app, in one SQLite database plus an evidence folder. Nightly backups copy that database to two off-site locations controlled by the same operator. Backups are kept for 7 local and 14 off-site runs, so deleted data also ages out of them within about two weeks.</p>
+  <p>Everything is stored on the server that runs this app, in one SQLite database plus an evidence folder. That server is a Google Cloud virtual machine, so Google Cloud stores the database, your uploaded evidence and the server's error log. Nightly backups copy the database and evidence to two off-site locations controlled by the same operator: Cloudflare R2 object storage and a separate backup server. Backups are kept for 7 local and 14 off-site runs, so deleted data also ages out of them within about two weeks.</p>
 
   <h2>How long it is kept</h2>
   <p>Until you delete your account. There is no automatic expiry of learner content, because the progress record is the point of the app.</p>

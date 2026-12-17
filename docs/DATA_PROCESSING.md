@@ -12,9 +12,9 @@ provider's own agreement text governs.
 | Accounts, hashes, sessions, MFA secrets | SQLite on the `quest-data` volume of `diploma-quest-vm` | Google Cloud (compute + persistent disk) |
 | Course progress, drafts, checkpoints, notifications | same volume | Google Cloud |
 | Evidence files (PDF/screenshot) | same volume, outside the web root | Google Cloud |
-| Nightly archive of the whole volume | SFTP host `vivi@40.160.4.49` **and** Cloudflare R2 bucket `diploma-quest-backups` (14 retained) | the SFTP host's owner; Cloudflare |
+| Nightly archive of the whole volume | the operator's backup server over SFTP (current target `34.170.63.175`, set in `deployment/gcp/dq-backup.sh`) **and** Cloudflare R2 bucket `diploma-quest-backups` (14 retained) | the backup server's owner; Cloudflare |
 | Every HTTP request in transit | Cloudflare edge → Caddy → API | Cloudflare sees request metadata, headers and bodies up to the 8 MB Caddy cap |
-| Study questions, chat history, course/module names, numeric grades, the player's first name (companion briefing only) | Cloudflare Workers AI (`@cf/deepseek-ai/deepseek-v4.1-flash-1017`) | Cloudflare, per inference |
+| Study questions and chat turns, course/module names, numeric grades; for the companion view also the player's free-form display name, level and XP, verified credits, streak, focus count, quest progress, coins, and the Game Master's pending review and funding figures | Cloudflare Workers AI (`@cf/deepseek-ai/deepseek-v4.1-flash-1017`) | Cloudflare, per inference |
 | Server error traces | `<data>/logs/app.log` → the nightly archive | Google Cloud, the SFTP host, Cloudflare R2 |
 | App builds | GitHub Actions and Codemagic | no learner data is in a build |
 
@@ -22,9 +22,10 @@ Two flows deserve their own sentence because they are easy to miss:
 
 - **Evidence never reaches the model.** `study.mjs` sends course and module names,
   the learner's question and the last eight chat turns; the companion briefing
-  sends course ids, a *numeric* grade only (`briefGrade` refuses free text),
-  credit counts and the player's display name. Evidence files and raw grade
-  strings stay on the VM.
+  sends course ids, a *numeric* grade only (`briefGrade` refuses free text), the
+  player's free-form display name, level and XP, verified credits, streak, focus
+  count, quest progress, coins, and the Game Master's own pending review and
+  funding figures. Evidence files and raw grade strings stay on the VM.
 - **The nightly archive is the widest copy.** It holds the database, the evidence
   files and the error log in one file on two providers. Deleting an account
   removes it from the live database and the volume, but an archive taken before
@@ -61,7 +62,10 @@ terms are unsigned, and an institutional pilot should not start.
 
 ## What the learner is told
 
-`/privacy` already names Google Cloud and Cloudflare Workers AI as processors and
-describes export and deletion. If a DPA answer changes what is collected or
-retained, the notice version must move with it: `POLICY_VERSION` in
-`server/server.mjs` gates a re-acceptance for every account.
+Version 2 of `/privacy` (2026-12-17, `POLICY_VERSION = 2`) names Google Cloud for the
+hosting, disk and error log, Cloudflare for the edge, the R2 backup and Workers AI,
+and lists what the companion view sends to the model; it still does not name the SFTP
+backup server as a processor, so that arrangement is a gap until the written
+agreement exists. If a DPA answer changes what is collected or retained, the notice
+version moves with it: `POLICY_VERSION` in `server/server.mjs` gates a re-acceptance
+for every account.

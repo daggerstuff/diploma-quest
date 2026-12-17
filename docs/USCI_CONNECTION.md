@@ -243,9 +243,14 @@ Hands-off sync still requires a school-approved read-only grant or recurring exp
 ## Follow-up draft (not sent)
 
 The first two messages went to `hsregistrar@uscareerinstitute.edu` (CC
-`partners@`) on 2026-11-22 and 2026-12-03 and are unanswered. This is the text to
-send on the existing thread, not a new one; it is kept here so sending is a
-paste, and nothing is sent automatically.
+`partners@uscareerinstitute.edu`) on 2026-11-22 and 2026-12-03 and are unanswered.
+This is the text to send on the existing thread, not a new one; it is kept here so
+sending is a paste, and nothing is sent automatically. The sender identity stays in
+the operator's private record, not in this file, and the placeholder below is
+replaced at send time.
+
+> **To:** hsregistrar@uscareerinstitute.edu · **CC:** partners@uscareerinstitute.edu
+> **Thread:** the existing December 3 exchange
 
 > Subject: Re: Read-only gradebook access for a single authorized student
 >
@@ -271,7 +276,7 @@ paste, and nothing is sent automatically.
 > A short answer to any of the four is enough to move this forward.
 >
 > Thank you,
-> Chad
+> [sender name]
 
 Record the reply, the date and the person in this file. A capability only moves
 from Unknown to Supported when the answer is in writing.

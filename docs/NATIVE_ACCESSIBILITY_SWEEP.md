@@ -1,18 +1,19 @@
 # Native accessibility sweep (DIP-201)
 
-The code side of DIP-201 shipped with DIP-247: the consent and "course completed"
-rows are `Modifier.toggleable(role = Role.Checkbox)`, decorative nav icons carry
-`contentDescription = null`, the arcade lever is 48 dp, the iOS violet was darkened
-until white text clears 4.5:1, and the notes row has `.isButton` plus an open
-action. What no test in this repository can do is **hear** the result. This is the
-script for that hour.
+The code side of DIP-201 shipped with DIP-247: the registration and "course completed"
+controls are `Modifier.toggleable(role = Role.Checkbox)`, the consent rows are
+switches with their own labels, decorative nav icons carry `contentDescription = null`,
+the arcade lever is 48 dp, and the notes row has `.isButton` plus an open action. On
+iOS the palette moved to dark ink on violet: white on that violet still measures about
+2.96:1, so the shipped button text is not white. What no test in this repository can do
+is **hear** the result. This is the script for that hour.
 
 ## What is automated, and what is not
 
 | Check | Automated | Where |
 |---|---|---|
 | Contrast ratios | yes | `scripts/check_native_contrast.py`, `native-text-contrast.yml` |
-| Widget/notification copy and tones | partly | `tests/notifications-a11y.browser.mjs` (web) |
+| Widget/notification copy and tones | partly | `server/tests/notifications-a11y.browser.mjs` (web) |
 | Toggle roles, decorative-icon labels, target sizes in the Kotlin source | **no** | this sweep (the source checker does not grep for them on purpose: a syntactic rule for a modifier chain is the kind of rule that produced eleven review rounds on #90) |
 | What TalkBack/VoiceOver actually announce, focus order, gestures | **no** | this sweep |
 
@@ -29,9 +30,9 @@ script for that hour.
 
 | Screen | Control | Expected announcement | PASS/FAIL |
 |---|---|---|---|
-| Sign-in | Username / Password fields | "Username, edit box" / "Password, edit box"; the Show button says "Show" | |
+| Sign-in | Username / Password fields | "Username, edit box" / "Password, edit box" (there is no Show button on either native client) | |
 | Sign-in | Invitation checkbox | one control: "I have read and agree…, checkbox, not checked", double-tap toggles | |
-| Profile → Privacy | Each consent row | "Course progress, switch, off" — a switch, not a button plus a stray box | |
+| Sign-in / Profile → Privacy | Consent rows | "Course progress, switch, off" — one switch per category, not a button plus a stray box | |
 | Quests | Focus preset chips | "15m Sprint, button, selected" for the chosen one | |
 | Arcade | Lever | "Pull the lever, button"; 48 dp target means a thumb can hit it without zooming | |
 | Records | A "course completed" row | "Course completed, checkbox, checked" | |
@@ -51,7 +52,8 @@ script for that hour.
 
 ## Recording the result
 
-Add one line per screen to the pilot acceptance notes with the device, OS version
-and TalkBack/VoiceOver version. If a line fails, open an issue with the announced
-text — the fix is usually a `contentDescription`, a role, or a target size, all of
-which the source checker can then hold.
+Record the result on DIP-201 (or in the private device-acceptance record, never in a
+committed file), one line per screen, with the device, OS version and
+TalkBack/VoiceOver version. If a line fails, open an issue with the announced text -
+the fix is usually a `contentDescription`, a role or a target size, and the sweep is
+the only check that proves it.

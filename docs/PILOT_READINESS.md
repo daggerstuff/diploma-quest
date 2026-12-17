@@ -357,9 +357,11 @@ per-address windows, their separation, and `Retry-After`.
 There is no tenant model. "Isolation" here means the single-player invariant and
 the master/player split, not multi-tenant separation. Supporting cohorts would
 need a player-ownership column on every table and a rewrite of the registration
-gate; `ORGANIZATIONS.md` sketches that schema delta (orgs, memberships, cohorts, a
-nullable `players.org_id`), the invariants it must not break and the five questions
-a partner has to answer before it is built.
+gate; [`ORGANIZATIONS.md`](ORGANIZATIONS.md) sketches that schema delta (orgs with a
+term and seat cap, memberships, cohorts with their instructor link, a nullable
+`players.org_id`, and the user-keyed tables the scope has to cover too), the
+invariants it must not break and the five questions a partner has to answer before
+it is built.
 
 ## Policy and regulatory applicability
 
@@ -530,10 +532,12 @@ be approved by the person who started it.
    (An earlier revision of this line read only `dq-deploy` and wrongly
    concluded that the 2026-11-26 and 2026-11-28 releases never ran.)
 8. **Data-processing terms are unsigned** with Google Cloud and Cloudflare Workers
-   AI. `DATA_PROCESSING.md` records what reaches each processor, which click-through
-   agreement closes each one, the questions to put to them and the receipt to keep;
-   accepting them is the operator's step, and an institutional pilot should not start
-   before it.
+   AI, and the SFTP backup server has no written arrangement at all.
+   [`DATA_PROCESSING.md`](DATA_PROCESSING.md) records what reaches each processor,
+   which click-through agreement closes each cloud one, the one-paragraph arrangement
+   the backup host needs (data, retention, deletion duty), the questions to put to
+   them and the receipt to keep; arranging all three is the operator's step, and an
+   institutional pilot should not start before it.
 9. **MFA and account recovery (resolved 2026-12-17).** A learner can turn on a TOTP second
    factor from any client: the secret is confirmed with one code before it activates, ten
    single-use recovery codes come back once, and signing in then needs the password plus a
@@ -543,11 +547,11 @@ be approved by the person who started it.
    `/opt/dq/state/mfa_resets.json`; `tests/mfa.test.mjs` covers enrollment, the challenge,
    recovery, replay, disabling, the operator reset and the export staying credential-free.
    The second factor stays opt-in, and a lost password is still an operator task.
-10. **No external penetration test.** `SECURITY_ASSESSMENT.md` records a white-box
-    self-assessment (what is already mitigated, seven findings with their status) and
-    the commissioning brief: scope, rules of engagement, deliverables, pass criteria
-    and what has to exist first (a staging instance). It is not a substitute for the
-    external test.
+10. **No external penetration test.** [`SECURITY_ASSESSMENT.md`](SECURITY_ASSESSMENT.md)
+    records a white-box self-assessment (what is already mitigated, seven findings with
+    their status) and the commissioning brief: scope, rules of engagement, deliverables,
+    pass criteria and what has to exist first (a staging instance). It is not a
+    substitute for the external test.
 11. **Off-host backups failed from 2026-12-02 to 2026-12-05 (resolved).** The GCP
     project's billing account is disabled, so every `dq-backup.sh` run checkpointed
     SQLite and then failed at the GCS upload. The pre-deploy backup is a hard gate

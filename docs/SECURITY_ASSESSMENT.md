@@ -19,19 +19,19 @@ tester should attack first.
 ## What is already in place (with evidence)
 
 - **Auth throttling**: 30 attempts per address per 15 min per auth endpoint, plus
-  a per-user/per-address API window — `tests/rate-limit.test.mjs`,
-  `tests/proxy-trust.test.mjs`.
+  a per-user/per-address API window — `server/tests/rate-limit.test.mjs`,
+  `server/tests/proxy-trust.test.mjs`.
 - **Proxy trust**: `X-Forwarded-For` honoured only when Caddy stamped
   `X-DQ-Proxy-Secret`; the deploy refuses to land without the secret —
-  `tests/proxy-trust.test.mjs`, `tests/test_proxy_secret_gate.py`.
+  `server/tests/proxy-trust.test.mjs`, `deployment/tests/test_proxy_secret_gate.py`.
 - **CSRF**: Origin/Host comparison and `Sec-Fetch-Site` on every write.
 - **Upload safety**: PDF active content refused, scanner fail-closed, per-learner
-  byte quota, SHA-256 verified on review and download — `tests/evidence-hardening.test.mjs`,
-  `tests/antivirus.test.mjs`.
+  byte quota, SHA-256 verified on review and download —
+  `server/tests/evidence-hardening.test.mjs`, `server/tests/antivirus.test.mjs`.
 - **Secrets**: repo `.env` is dotenvx-encrypted; `.env.keys` is `0600` and ignored;
   no credential in argv — `docs/DOTENVX.md`.
-- **Data rights**: self-service export and deletion — `tests/account-data.test.mjs`,
-  `tests/deletion.test.mjs`.
+- **Data rights**: self-service export and deletion — `server/tests/account-data.test.mjs`,
+  `server/tests/deletion.test.mjs`.
 - **CSP**: `script-src 'self'`, no inline scripts, `frame-ancestors 'none'`.
 - **Containers**: API and scanner run read-only with dropped capabilities and
   `no-new-privileges` — `deployment/tests/test_compose_hardening.py`.
@@ -44,8 +44,8 @@ tester should attack first.
 | 2 | No account lockout beyond the 30/15 min throttle; a distributed attempt against one account is bounded per address only | Low | **Accepted**: a per-account lockout is a denial-of-service lever on a one-learner deployment. Revisit for cohorts. |
 | 3 | The nightly archive holds the database and evidence in one file on two providers, so erasure has a two-week tail | Medium | **Documented** in `DATA_PROCESSING.md`; the privacy notice says backups age out. |
 | 4 | Error traces in `<data>/logs/app.log` carry request paths and stacks, which can include evidence filenames (random, not personal) | Low | **Accepted**, rotation at 5 MB. |
-| 5 | A compromised scanner could still egress (freshclam needs the internet) and could reach the API to forge headers if the secret were unset | Medium | **Mitigated**: inbound is API-only, and the header is gated on the proxy secret. |
-| 6 | The study proxy posts to an operator-configured URL; a misconfiguration could send prompts elsewhere | Low | **Accepted**: the URL is an env var only root can change, and the key never leaves the server. |
+| 5 | A compromised scanner could still egress (freshclam needs the internet) and could reach the API to forge headers if the secret were unset | Medium | **Partly mitigated**: inbound is API-only and the header is gated on the proxy secret once `DQ_PROXY_SECRET` is configured. With the compose default (empty) the forgeable-header path remains a residual until the deploy gate's requirement is met. |
+| 6 | The study proxy posts to an operator-configured URL; a misconfiguration could send prompts elsewhere | Low | **Accepted**: the URL is an env var only root can change, the key is sent to that URL in an `Authorization` header, and the key never reaches a client. |
 | 7 | Single-player schema: any second account is refused at registration, so tenancy isolation is untested because it does not exist | High (for cohorts) | **Known**: `PILOT_READINESS.md` item 6 and `ORGANIZATIONS.md`. |
 
 ## Commissioning brief
@@ -68,8 +68,9 @@ Hand this to the tester with the repository at a pinned commit.
 - **Budget and timing**: a small web-app engagement (source-assisted, two
   accounts, one staging host) is the shape; the price is the owner's to obtain.
   Do not commission until the staging instance exists and every other
-  `PILOT_READINESS.md` blocker is closed - **excluding item 10 itself**, which is
-  the test this brief commissions. Reading that item as a prerequisite would
-  make the gate circular.
+  `PILOT_READINESS.md` blocker is closed - **excluding item 10 itself** (the test
+  this brief commissions) and **item 6** (the single-player schema, which limits
+  cohorts but not a one-learner test). Reading either as a prerequisite would make
+  the gate circular or unmeetable; item 6 is required before a cohort pilot.
 - **Before the test**: a staging VM with its own volume, `DQ_SETUP_TOKEN` set, no
   CI runners on it, and a backup taken immediately before.

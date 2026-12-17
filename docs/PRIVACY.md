@@ -1,6 +1,8 @@
 # Privacy notice: policy, version and change process
 
-**Version 1, effective 2026-12-06. Served at `/privacy` from `server/public/privacy.html`.** That page is the notice a learner reads; this file records what it covers, what the code enforces, and how to revise it.
+**Version 2, effective 2026-12-17. Served at `/privacy` from `server/public/privacy.html`.** That page is the notice a learner reads; this file records what it covers, what the code enforces, and how to revise it.
+
+Version 2 corrects two statements version 1 got wrong: the notice now lists what the Game Master's companion view sends to the model (the display name, level, verified credits, streak, focus count, quest progress, coins and the review/funding figures), and it names Google Cloud as the processor that stores the database, the evidence and the error log, alongside Cloudflare for the edge, R2 backups and Workers AI. `POLICY_VERSION` moved to 2 with it, so every account re-accepts.
 
 ## What the notice says
 
@@ -8,7 +10,9 @@ Stored: username, scrypt password hash, display name, study and progress records
 
 Visible to: the learner and the Game Master for that account. No third party, no analytics, no USCI connection by default.
 
-Study help: the text of a question asked to Ellie goes to Cloudflare Workers AI to produce an answer; no account data, progress or evidence travels with it.
+Study help: a question or chat message to Ellie goes to Cloudflare Workers AI with the last few turns and the course/module names; the companion view sends the player's display name, level, verified credits, streak, focus count, quest progress, coins and the Game Master's pending review and funding figures. Evidence files, password hashes, session tokens and consent choices are never sent.
+
+Hosting: the virtual machine, its disk, the evidence folder and the error log are Google Cloud; the edge, the R2 backup copy and the model are Cloudflare; the second backup copy is a separate operator-controlled server.
 
 Retention: until account deletion. Backups are 7 local and 14 per off-site target, so deleted data ages out of backups within roughly two weeks.
 
