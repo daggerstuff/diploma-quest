@@ -1,0 +1,28 @@
+deployment/AGENTS.md
+  h_07d84030f79d30 21
+deployment/README.md
+  h_07d84030f79d30 33-37
+docs/README.md
+  h_07d84030f79d30 18
+server/observability.mjs
+  h_07d84030f79d30 86,99-103,123-128,138,143-159,162,192-193
+server/public/app.js
+  h_07d84030f79d30 887-893,896
+server/server.mjs
+  h_07d84030f79d30 515
+server/tests/observability.test.mjs
+  h_07d84030f79d30 92,97-99,101
+server/tests/proxy-trust.test.mjs
+  h_07d84030f79d30 33-34,40,55
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "ad1e8bc1d5b3b93bc32349bf095ec08aa87eff44",
+  "prompts": {},
+  "humans": {
+    "h_07d84030f79d30": {
+      "author": "Dagger <dagger@pixelated.love>"
+    }
+  }
+}
