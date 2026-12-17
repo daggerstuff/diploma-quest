@@ -69,6 +69,7 @@ import org.json.JSONObject
             }
         }
         item { Text("EVIDENCE QUEUE (REQUIRES MANUAL INSPECTION)", color = QuestColors.Gold, fontWeight = FontWeight.Black) }
+        if (evidence.isEmpty()) item { Text("Nothing waiting for review.", color = QuestColors.Muted) }
         items(evidence) { item ->
             QuestCard {
                 Text("${item.string("course_id")} • ${item.string("status")}")
@@ -83,6 +84,7 @@ import org.json.JSONObject
             }
         }
         item { Text("MILESTONE PRIZES", color = QuestColors.Gold, fontWeight = FontWeight.Black) }
+        if (milestones.isEmpty()) item { Text("No milestone prizes configured on this server.", color = QuestColors.Muted) }
         items(milestones) { item ->
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("${item.string("name")} • $${"%.2f".format(item.int("cents") / 100.0)}", modifier = Modifier.weight(1f), fontSize = 13.sp)
@@ -90,6 +92,7 @@ import org.json.JSONObject
             }
         }
         item { Text("PENDING CLAIMS", color = QuestColors.Gold, fontWeight = FontWeight.Black) }
+        if (claims.isEmpty()) item { Text("No rewards waiting to be fulfilled.", color = QuestColors.Muted) }
         items(claims) { claim ->
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
