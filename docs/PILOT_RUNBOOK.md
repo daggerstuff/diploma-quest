@@ -311,7 +311,7 @@ observed run; a row that cannot be provoked is recorded as not run with the reas
 | Expired authorization (Android/iOS) | Wait out the session (or delete the session row on the server) and act | One 401, back to sign-in, and the draft or deep link is kept where the client promises to keep it | | |
 | Expired authorization (web) | Same, then save a draft | The action reports the failure; the page keeps the draft text in the editor. The web client does not force a return to sign-in on a single 401, so record what it actually does rather than a pass | | |
 | Reinstall | Uninstall and reinstall the Android app | No local account state survives; the focus receipt and the public countdown are the only cached values; sign-in returns the same record | | |
-| Duplicate request (draft) | Resend a draft save with the same revision | 409 or a no-op; never two drafts (revision check in `PUT /api/drafts`) | | |
+| Duplicate request (draft) | Resend a draft save with the same revision | 409 or a no-op; never two drafts (revision check on `POST /api/drafts`) | | |
 | Duplicate request (focus) | Tap Record session twice quickly | **Not idempotent**: each tap is a new ref, so two rewarded rows can be written. Record it as observed, and treat an accidental double record as a manual correction | | |
 | Changed assignment | Re-paste a schedule with one course row dropped, after verification | **NEEDS ATTENTION** with the item named, verified figures unchanged (step 15 above) | | |
 | Partial submission | N/A until a submission adapter exists | Recorded as not applicable: there is no write path (DIP-54 is gated on provider approval) | | |

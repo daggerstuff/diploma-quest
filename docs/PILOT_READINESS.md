@@ -34,7 +34,7 @@ was approved by this review.
 | Upload content scanning | PASS | PDFs with JavaScript, launch, embedded-file, rich-media or additional actions are refused (`tests/evidence-hardening.test.mjs`), and every evidence upload is scanned by the clamd sidecar before anything is written (`tests/antivirus.test.mjs`); an unreachable scanner refuses the upload |
 | Per-learner storage quota | PASS | `DQ_EVIDENCE_QUOTA_BYTES` (default 100 MB) checked before every write; sizes in `evidence_bytes` (a separate table, so a code-only rollback still inserts) |
 | Secrets in repository | PASS | tracked-file scan for private keys/API tokens found only the scanner's own pattern |
-| Off-host backup | PASS | nightly 03:15 UTC to two providers - SFTP to the daphne host (rsync, key-only, source-IP pinned on the target, checksum verified there) and Cloudflare R2 (`diploma-quest-backups`, read back and compared to the local SHA-256) - 7 local / 14 per off-box target; last verified run 2026-12-06T05:32:57Z. GCS was the target until its project's billing was disabled - see blocker 11 |
+| Off-host backup | PASS | nightly 03:15 UTC to two providers - rsync over SSH to the daphne host (key-only, source-IP pinned on the target, checksum verified there) and Cloudflare R2 (`diploma-quest-backups`, read back and compared to the local SHA-256) - 7 local / 14 per off-box target; last verified run 2026-12-06T05:32:57Z. GCS was the target until its project's billing was disabled - see blocker 11 |
 | Restore drill | PASS | isolated container and fresh-VM restores 2026-11-18; the drill log in `deployment/SIGNING_AND_RECOVERY.md` records each run. The weekly `restore-capability.yml` job restores the newest archive through `dq-ops.py restore_check`, checks its integrity and a row count, and opens or closes one issue per outcome |
 | Signing-key recovery | PASS | encrypted export + passphrase in Secret Manager; recovery drill 2026-11-18 |
 | Account export / deletion | PASS | `GET /api/export` (zip: manifest + evidence bytes) and `DELETE /api/account` (password + typed word) in Profile & Settings; `tests/account-data.test.mjs` |
@@ -114,7 +114,7 @@ Actors and top risks:
 | `usci_syncs` | read-only source sync attempts: source time, counts, status and reasons (DIP-51) | behavioural | indefinite |
 | `birthday_wishes` | free-text wish | personal, potentially sensitive | indefinite |
 | `onboarding`, `birthday_events` | completion and event state | behavioural | indefinite |
-| Backup archives | full database and evidence | as above | 7 local, 14 on each off-box target (SFTP to daphne, Cloudflare R2) |
+| Backup archives | full database and evidence | as above | 7 local, 14 on each off-box target (rsync over SSH to daphne, Cloudflare R2) |
 
 There is no automatic expiry for learner content. That is acceptable for one
 consenting adult and is a blocker for outside learners.
@@ -532,7 +532,7 @@ be approved by the person who started it.
    (An earlier revision of this line read only `dq-deploy` and wrongly
    concluded that the 2026-11-26 and 2026-11-28 releases never ran.)
 8. **Data-processing terms are unsigned** with Google Cloud and Cloudflare Workers
-   AI, and the SFTP backup server has no written arrangement at all.
+   AI, and the SSH backup server has no written arrangement at all.
    [`DATA_PROCESSING.md`](DATA_PROCESSING.md) records what reaches each processor,
    which click-through agreement closes each cloud one, the one-paragraph arrangement
    the backup host needs (data, retention, deletion duty), the questions to put to

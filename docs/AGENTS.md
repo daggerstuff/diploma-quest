@@ -9,7 +9,7 @@ Committed evidence documents: pilot readiness and runbook, ops and signing ledge
 | Pilot readiness verdict (DIP-24) | `PILOT_READINESS.md` | security/privacy/deployment blockers for outside learners |
 | Pilot runbook | `PILOT_RUNBOOK.md` | operator procedure, matched against a running server by `scripts/check-pilot-workspace.mjs` |
 | Secrets handling | `DOTENVX.md` | repo `.env` is dotenvx-encrypted in place |
-| Processor terms and data flows (DIP-174) | `DATA_PROCESSING.md` | what reaches Google Cloud, Cloudflare and the SFTP backup host; a click-through agreement closes each cloud processor, while the backup host needs a written one-paragraph arrangement |
+| Processor terms and data flows (DIP-174) | `DATA_PROCESSING.md` | what reaches Google Cloud, Cloudflare and the SSH backup server; a click-through agreement closes each cloud processor, while the backup host needs a written one-paragraph arrangement |
 | Security self-assessment and pentest brief (DIP-250) | `SECURITY_ASSESSMENT.md` | findings with status plus the commissioning scope; never presented as a test |
 | Cohorts, roles and tenancy delta (DIP-25) | `ORGANIZATIONS.md` | schema sketch, invariants and the questions a partner must answer |
 | Native accessibility sweep (DIP-201) | `NATIVE_ACCESSIBILITY_SWEEP.md` | the TalkBack/VoiceOver script the automated checks cannot replace |

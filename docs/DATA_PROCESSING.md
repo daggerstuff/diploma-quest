@@ -12,10 +12,10 @@ provider's own agreement text governs.
 | Accounts, hashes, sessions, MFA secrets | SQLite on the `quest-data` volume of `diploma-quest-vm` | Google Cloud (compute + persistent disk) |
 | Course progress, drafts, checkpoints, notifications | same volume | Google Cloud |
 | Evidence files (PDF/screenshot) | same volume, outside the web root | Google Cloud |
-| Nightly archive of the whole volume | the operator's backup server over SFTP (current target `34.170.63.175`, set in `deployment/gcp/dq-backup.sh`) **and** Cloudflare R2 bucket `diploma-quest-backups` (14 retained) | the backup server's owner; Cloudflare |
+| Nightly archive of the whole volume | the operator's backup server, copied with `rsync` over SSH (key-only; current target `34.170.63.175`, set in `deployment/gcp/dq-backup.sh`) **and** Cloudflare R2 bucket `diploma-quest-backups` (14 retained) | the backup server's owner; Cloudflare |
 | Every HTTP request in transit | Cloudflare edge → Caddy → API | Cloudflare sees request metadata, headers and bodies up to the 8 MB Caddy cap |
 | Study questions and chat turns, course/module names, numeric grades; for the companion view also the player's free-form display name, level and XP, verified credits, streak, focus count, quest progress, coins, and the Game Master's pending review and funding figures | Cloudflare Workers AI (`@cf/deepseek-ai/deepseek-v4.1-flash-1017`) | Cloudflare, per inference |
-| Server error traces | `<data>/logs/app.log` → the nightly archive | Google Cloud, the SFTP host, Cloudflare R2 |
+| Server error traces | `<data>/logs/app.log` → the nightly archive | Google Cloud, the SSH backup server, Cloudflare R2 |
 | App builds | GitHub Actions and Codemagic | no learner data is in a build |
 
 Two flows deserve their own sentence because they are easy to miss:
@@ -39,7 +39,7 @@ Neither processor agreement is signed today, and that is the DIP-174 gap.
 |---|---|---|---|
 | Google Cloud | Cloud Data Processing Addendum (it is incorporated into the Cloud Terms of Service and accepted per project/billing account) | Cloud console → **IAM & Admin → Privacy & Security** (or the account's Terms page) | the accepted-terms record (screenshot with the project id and date) filed outside the repo |
 | Cloudflare | Self-serve Data Processing Addendum (Cloudflare offers a click-through DPA for the account) | Cloudflare dashboard → **Manage Account → Billing/Account settings** for the DPA flow | the confirmation page or the generated DPA PDF |
-| SFTP backup host | No standard DPA; it is a personal host | — | a one-paragraph written arrangement naming the data, the retention and the deletion duty, kept with the backup notes |
+| Backup server (rsync over SSH) | No standard DPA; it is a personal host | — | a one-paragraph written arrangement naming the data, the retention and the deletion duty, kept with the backup notes |
 
 After accepting, record the date, the account/project id and where the receipt
 lives in the pilot notes, not in this repository (receipts carry account
@@ -64,7 +64,7 @@ terms are unsigned, and an institutional pilot should not start.
 
 Version 2 of `/privacy` (2026-12-17, `POLICY_VERSION = 2`) names Google Cloud for the
 hosting, disk and error log, Cloudflare for the edge, the R2 backup and Workers AI,
-and lists what the companion view sends to the model; it still does not name the SFTP
+and lists what the companion view sends to the model; it still does not name the SSH
 backup server as a processor, so that arrangement is a gap until the written
 agreement exists. If a DPA answer changes what is collected or retained, the notice
 version moves with it: `POLICY_VERSION` in `server/server.mjs` gates a re-acceptance
