@@ -1,0 +1,26 @@
+android/app/src/main/AndroidManifest.xml
+  h_07d84030f79d30 35-45
+android/app/src/main/java/com/diplomaquest/nativeapp/MasterScreen.kt
+  h_07d84030f79d30 3-4,7,23-26,44,81,86-87,89,93,114-231
+android/app/src/main/java/com/diplomaquest/nativeapp/QuestApi.kt
+  h_07d84030f79d30 181-213
+android/app/src/main/java/com/diplomaquest/nativeapp/QuestViewModel.kt
+  h_07d84030f79d30 1065-1073
+android/app/src/main/res/xml/evidence_paths.xml
+  h_07d84030f79d30 1-6
+server/public/app.js
+  h_07d84030f79d30 826,1072-1080
+server/public/style.css
+  h_07d84030f79d30 181-182
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "3e4a9416418e6a49fb226dea8a4277bc6af7dcbb",
+  "prompts": {},
+  "humans": {
+    "h_07d84030f79d30": {
+      "author": "Dagger <dagger@pixelated.love>"
+    }
+  }
+}
