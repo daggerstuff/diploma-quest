@@ -1,0 +1,20 @@
+docs/AGENTS.md
+  h_07d84030f79d30 12
+docs/DATA_PROCESSING.md
+  h_07d84030f79d30 15,18,42,67
+docs/PILOT_READINESS.md
+  h_07d84030f79d30 37,117,535
+docs/PILOT_RUNBOOK.md
+  h_07d84030f79d30 314
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "06ea04af88641c04e677be326d5006a7c5de97f5",
+  "prompts": {},
+  "humans": {
+    "h_07d84030f79d30": {
+      "author": "Dagger <dagger@pixelated.love>"
+    }
+  }
+}
