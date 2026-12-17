@@ -34,7 +34,7 @@ quest.pixelthis.app  --A-->  35.223.196.227 (diploma-quest-vm, DNS only)
   with `docker compose up -d` (a plain `restart` keeps the old value in the
   running containers): if only one side picks up a new value, every request
   looks like it came from Caddy and all clients share one budget. `dq-ops.py
-  deploy` refuses to land a release until the line exists.
+  deploy` refuses to land a release until that line holds a non-empty value.
 - Production data (SQLite database plus evidence uploads) lives in the named
   Docker volume `deployment_quest-data`, never in the git checkout.
 

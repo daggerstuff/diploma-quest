@@ -888,8 +888,14 @@ function opsFunnel(funnel){
 function opsHostChart(series){
   if(!series?.length)return '';
   const width=600,height=48,step=width/Math.max(1,series.length-1);
-  const line=(key,color)=>`<polyline fill="none" stroke="${color}" stroke-width="2" points="${series.map((point,index)=>`${(index*step).toFixed(1)},${(height-((Number(point[key])||0)/100)*(height-4)-2).toFixed(1)}`).join(' ')}"/>`;
-  return `<svg class="dq-ops-chart" viewBox="0 0 ${width} ${height}" role="img" aria-label="CPU, memory and disk over the last hour" preserveAspectRatio="none">${line('cpuPercent','#ffd46c')}${line('memoryPercent','#65d7af')}${line('diskPercent','#5fe0db')}</svg><p class="muted small">CPU gold · memory mint · disk teal, over the last ${series.length} samples.</p>`;
+  // A null sample is a gap, not 0%: the line breaks rather than dipping to the floor.
+  const line=(key,color)=>{
+    const runs=[];let run=[];
+    series.forEach((point,index)=>{const value=point[key];if(value===null||value===undefined){if(run.length>1)runs.push(run);run=[]}else run.push([index,Number(value)])});
+    if(run.length>1)runs.push(run);
+    return runs.map(points=>`<polyline fill="none" stroke="${color}" stroke-width="2" points="${points.map(([index,value])=>`${(index*step).toFixed(1)},${(height-(value/100)*(height-4)-2).toFixed(1)}`).join(' ')}"/>`).join('');
+  };
+  return `<svg class="dq-ops-chart" viewBox="0 0 ${width} ${height}" role="img" aria-label="CPU, memory and disk over the last hour" preserveAspectRatio="none">${line('cpuPercent','#ffd46c')}${line('memoryPercent','#65d7af')}${line('diskPercent','#5fe0db')}</svg><p class="muted small">CPU gold · memory mint · disk teal, over the last ${series.length} samples; a gap is a reading the host did not give.</p>`;
 }
 function operationsPanel(){
   const metrics=opsCache;

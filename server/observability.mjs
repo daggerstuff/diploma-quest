@@ -183,6 +183,10 @@ export function createObservability({dataDir, now = Date.now} = {}) {
   }
 
   function snapshot() {
+    // Idle gaps do not evict buckets on their own, so prune by age before anything claims a
+    // window: byStatus and the latency percentiles must cover the last MAX_BUCKETS minutes.
+    const currentMinute = Math.floor(now() / 60000);
+    for (const minute of [...buckets.keys()]) if (minute <= currentMinute - MAX_BUCKETS) buckets.delete(minute);
     const all = [...buckets.values()].flatMap((entry) => entry.durations).sort((a, b) => a - b);
     const lastMinute = bucket(now());
     const memory = process.memoryUsage();
