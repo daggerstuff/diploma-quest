@@ -99,7 +99,17 @@ private fun DraftList(vm: QuestViewModel) {
                 }
             }
         }
-        if (!vm.draftsLoaded) {
+        if (vm.draftsError.isNotEmpty()) {
+            // A failed load used to leave "Loading your drafts…" up forever, which reads as an
+            // empty account instead of a request that did not answer (DIP-185).
+            item {
+                QuestCard {
+                    Text("Could not load your drafts.", color = QuestColors.ErrorRose, fontWeight = FontWeight.Bold)
+                    Text(vm.draftsError, color = QuestColors.Muted, fontSize = 12.sp)
+                    Button(onClick = vm::loadDrafts) { Text("Retry") }
+                }
+            }
+        } else if (!vm.draftsLoaded) {
             item { Text("Loading your drafts…", color = QuestColors.Muted) }
         } else if (drafts.isEmpty()) {
             item { Text("No drafts yet.", color = QuestColors.Muted) }

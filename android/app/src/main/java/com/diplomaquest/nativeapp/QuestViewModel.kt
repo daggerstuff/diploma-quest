@@ -22,6 +22,14 @@ class QuestViewModel(
     var state by androidx.compose.runtime.mutableStateOf(JSONObject())
         private set
     var error by androidx.compose.runtime.mutableStateOf("")
+
+    // True only when a bootstrap refresh failed for a reason that is not the server answering
+    // (a dead network, not a refusal) and there is a snapshot to keep showing (DIP-185).
+    var offline by androidx.compose.runtime.mutableStateOf(false)
+
+    // A drafts load that failed, kept apart from [error] so the coursework screen can offer a
+    // Retry in place of a spinner that never resolves.
+    var draftsError by androidx.compose.runtime.mutableStateOf("")
     var working by androidx.compose.runtime.mutableStateOf(false)
         private set
     var toast by androidx.compose.runtime.mutableStateOf("")
@@ -90,7 +98,7 @@ class QuestViewModel(
             setWorking = { working = it },
             onError = { error = it },
             onToast = { toast = it },
-            onBootstrap = { state = it },
+            onBootstrap = { acceptSnapshot(it) },
             playerXp = { playerXp() },
             onLevelUp = { beforeXp, kind, coins -> maybeLevelUp(beforeXp, kind, coins) }
         )
@@ -313,7 +321,7 @@ class QuestViewModel(
                 lastHighRoller = receipt
                 recorded = true
                 applyHighRollerReceipt(receipt)
-                state = api.call("bootstrap")
+                acceptSnapshot(api.call("bootstrap"))
             } catch (e: Exception) {
                 // The bet is on the server once the action answered 2xx; a failed bootstrap
                 // must never read as a lost bet, or the player would spin the same wager twice.
@@ -336,7 +344,7 @@ class QuestViewModel(
                 lastSpin = receipt
                 recorded = true
                 applyCasinoReceipt(receipt)
-                state = api.call("bootstrap")
+                acceptSnapshot(api.call("bootstrap"))
             } catch (e: Exception) {
                 error = if (recorded) "Turn saved. Sync arcade to refresh your wallet." else e.message ?: "Spin failed"
             } finally {
@@ -358,7 +366,7 @@ class QuestViewModel(
                 lastDig = receipt
                 recorded = true
                 applyCasinoReceipt(receipt)
-                state = api.call("bootstrap")
+                acceptSnapshot(api.call("bootstrap"))
             } catch (e: Exception) {
                 error = if (recorded) "Bank or risk saved. Sync arcade to refresh your wallet." else e.message ?: "Could not settle the raid"
             } finally {
@@ -377,7 +385,7 @@ class QuestViewModel(
                 val receipt = api.action("casino/buy", payload("item" to item))
                 recorded = true
                 applyCasinoReceipt(receipt)
-                state = api.call("bootstrap")
+                acceptSnapshot(api.call("bootstrap"))
                 toast = if (item == "spins") "Five spins loaded" else "A shield is ready"
             } catch (e: Exception) {
                 // A 2xx means the coins are already spent on the server; the receipt and the
@@ -407,7 +415,7 @@ class QuestViewModel(
                 lastDig = receipt
                 recorded = true
                 applyCasinoReceipt(receipt)
-                state = api.call("bootstrap")
+                acceptSnapshot(api.call("bootstrap"))
             } catch (e: Exception) {
                 error = if (recorded) "Dig saved. Sync arcade to refresh your wallet." else e.message ?: "Dig failed"
             } finally {
@@ -581,7 +589,7 @@ class QuestViewModel(
                 // the answer if that refresh fails. A sign-out during the refresh bumps the
                 // generation: restoring the old player's bootstrap then would put private
                 // records back on the signed-out screen, so the refresh is dropped.
-                runCatching { api.call("bootstrap") }.onSuccess { if (generation == sessionGeneration) state = it }
+                runCatching { api.call("bootstrap") }.onSuccess { if (generation == sessionGeneration) acceptSnapshot(it) }
             } catch (e: Exception) {
                 // The session this failure belongs to is gone: clearCompanion() already reset
                 // the companion surface, and the stale error must not land on whatever - or
@@ -762,7 +770,7 @@ class QuestViewModel(
             try {
                 val result = api.action("study/quiz/score", payload("quiz_id" to quiz.string("quiz_id"), "answers" to answers))
                 studyQuizResult = result
-                state = api.call("bootstrap")
+                acceptSnapshot(api.call("bootstrap"))
                 maybeLevelUp(beforeXp, "study", result.optInt("coins").toLong())
             } catch (e: Exception) {
                 error = e.message ?: "Quiz could not be scored"
@@ -814,7 +822,7 @@ class QuestViewModel(
         }, "Server connected")
     }
 
-    fun refresh() = runOperation({ api.call("bootstrap") })
+    fun refresh() = runOperation({ api.call("bootstrap") }, offlineAware = true)
 
     /** Pulls the inbox without touching [working], so a background sync never flashes the bar. */
     fun syncNotifications() {
@@ -836,6 +844,14 @@ class QuestViewModel(
         if (ticket <= inboxApplied) return
         inboxApplied = ticket
         applyNotifications(payload)
+    }
+
+    // Every accepted bootstrap means the server answered, so the offline banner goes with it.
+    // Mutations and background syncs replace the snapshot on their own paths, not only through
+    // runOperation, and a stale banner after a successful spin reads as a broken app (DIP-185).
+    private fun acceptSnapshot(snapshot: JSONObject) {
+        state = snapshot
+        offline = false
     }
 
     /**
@@ -921,11 +937,12 @@ class QuestViewModel(
 
     fun loadDrafts() {
         viewModelScope.launch {
+            draftsError = ""
             runCatching { api.drafts() }
                 .onSuccess {
                     drafts = it.optJSONArray("drafts") ?: JSONArray()
                     draftsLoaded = true
-                }.onFailure { setNotice(it.message ?: "Could not load drafts") }
+                }.onFailure { draftsError = it.message ?: "Could not load drafts" }
         }
     }
 
@@ -1341,7 +1358,8 @@ class QuestViewModel(
     private fun runOperation(
         block: suspend () -> JSONObject,
         success: String = "",
-        trackLevelUp: Boolean = false
+        trackLevelUp: Boolean = false,
+        offlineAware: Boolean = false
     ) {
         viewModelScope.launch {
             if (working) return@launch
@@ -1350,6 +1368,7 @@ class QuestViewModel(
             val beforeXp = if (trackLevelUp) playerXp() else -1L
             try {
                 state = block()
+                offline = false
                 if (success.isNotBlank()) toast = success
                 if (trackLevelUp) maybeLevelUp(beforeXp, "study")
             } catch (e: Exception) {
@@ -1358,6 +1377,10 @@ class QuestViewModel(
                 // or the shell would keep rendering the previous player as signed in.
                 if (e is ApiError && e.status == 401) invalidateSession()
                 error = e.message ?: "Request failed"
+                // An ApiError means the server answered and refused; anything else on a
+                // bootstrap read is the network, and only a snapshot already on screen can
+                // be labelled as the last synced state.
+                if (offlineAware && e !is ApiError && state.length() > 0) offline = true
             } finally {
                 working = false
             }
