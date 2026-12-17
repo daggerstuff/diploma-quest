@@ -115,6 +115,11 @@ struct SettingsView: View {
                     }
                 }
             }
+            Section("Notifications") {
+                if api.state.user?.role == "player" {
+                    NavigationLink("Notification preferences") { NotificationPreferencesView() }
+                }
+            }
             Section("Privacy") {
                 if api.state.user?.role == "player" {
                     NavigationLink("Privacy & data") { PrivacyDataView() }
@@ -127,6 +132,43 @@ struct SettingsView: View {
             .alert("Sign-out error", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
                 Button("OK") { message = nil }
             } message: { Text(message ?? "") }
+    }
+}
+
+// DIP-186: the switches that mute a kind of note. Delivery, quiet hours and the copy stay on
+// the server; this screen only writes `notification_prefs` and shows what came back.
+struct NotificationPreferencesView: View {
+    @EnvironmentObject private var api: QuestAPI
+    @State private var error: String?
+
+    var body: some View {
+        Form {
+            Section {
+                Text("A switch here turns that kind of note off on every device. The note's wording is always the server's.")
+                    .font(.footnote)
+            }
+            Section("Kinds") {
+                ForEach(NotificationKinds.ordered, id: \.key) { kind in
+                    Toggle(
+                        kind.label,
+                        isOn: Binding(
+                            get: { api.inbox?.prefs?[kind.key] ?? true },
+                            set: { value in Task { await set(kind.key, value) } }
+                        )
+                    )
+                }
+            }
+        }
+        .navigationTitle("Notifications")
+        .questCanvas()
+        .alert("Notifications", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
+            Button("OK") { error = nil }
+        } message: { Text(error ?? "") }
+    }
+
+    private func set(_ kind: String, _ enabled: Bool) async {
+        do { try await api.setNotificationPref(kind: kind, enabled: enabled) }
+        catch let failure { error = failure.localizedDescription }
     }
 }
 

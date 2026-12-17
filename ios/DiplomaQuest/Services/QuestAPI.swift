@@ -267,6 +267,20 @@ final class QuestAPI: ObservableObject {
         try await submit("consent", ["category": key, "granted": granted])
     }
 
+    // High Roller (DIP-186). The server owns the reels, the wallet and the free spins; the
+    // screen only sends the bet and draws what comes back, then re-reads bootstrap.
+    func highRollerSpin(betPerLine: Int, lines: Int) async throws -> HighRollerSpinResult {
+        let result: HighRollerSpinResult = try await request("high-roller/spin", method: "POST", payload: ["betPerLine": betPerLine, "lines": lines])
+        await refresh()
+        return result
+    }
+
+    func setNotificationPref(kind: String, enabled: Bool) async throws {
+        let payload: QuestInbox = try await request("notifications/prefs", method: "POST", payload: ["kind": kind, "enabled": enabled])
+        inbox = payload
+        state.notifications = payload
+    }
+
     func focus() async throws -> ProgressResponse {
         let result: ProgressResponse = try await request("focus", method: "POST", payload: [:]); await refresh(); return result
     }
