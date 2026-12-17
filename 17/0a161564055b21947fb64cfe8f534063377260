@@ -1,0 +1,32 @@
+android/app/src/main/java/com/diplomaquest/nativeapp/PrivacyScreens.kt
+  h_07d84030f79d30 21,168-173
+android/app/src/main/java/com/diplomaquest/nativeapp/QuestViewModel.kt
+  h_07d84030f79d30 1264-1265,1385,1453-1454,1470
+deployment/gcp/dq-ops.py
+  h_07d84030f79d30 1624-1628,1662-1673,1694-1696,1714-1730,1737-1742
+ios/DiplomaQuest/Services/QuestAPI.swift
+  h_07d84030f79d30 242-244,247-248,250-251,253
+ios/DiplomaQuest/Views/MoreViews.swift
+  h_07d84030f79d30 110-118
+server/mfa.mjs
+  h_07d84030f79d30 87-89,95
+server/public/app.js
+  h_07d84030f79d30 1108
+server/server.mjs
+  h_07d84030f79d30 223,472-474,481-485
+server/tests/account-data.test.mjs
+  h_07d84030f79d30 244-245
+server/tests/mfa.test.mjs
+  h_07d84030f79d30 12,138-140,198-237
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "170a161564055b21947fb64cfe8f534063377260",
+  "prompts": {},
+  "humans": {
+    "h_07d84030f79d30": {
+      "author": "Dagger <dagger@pixelated.love>"
+    }
+  }
+}
