@@ -318,6 +318,24 @@ struct QuestsView: View {
     @State private var sessionOrigin: String?
     @State private var starting = false
     @State private var confirmCancel = false
+    // The web offers three blocks and the server already aliases them; iOS offered only the
+    // 25-minute one (DIP-188). The keys are the server's own preset names.
+    @State private var preset = "classic"
+    private let focusPresets: [(key: String, label: String, minutes: Int)] = [
+        ("sprint", "15m Sprint", 15),
+        ("classic", "25m Classic", 25),
+        ("deep", "45m Deep", 45),
+    ]
+
+    // The panel promises what the chosen block pays (sprint 20/6, classic 30/10, deep 55/14);
+    // a running block advertises its own preset, not whatever is selected now (DIP-188).
+    private var focusReward: (xp: Int, coins: Int) {
+        switch session?.preset ?? preset {
+        case "sprint": return (20, 6)
+        case "deep": return (55, 14)
+        default: return (30, 10)
+        }
+    }
 
     // The receipt belongs to the server that issued it, so every write names the origin captured
     // before the request. Reading `api.serverURL` after an await would file a block started on
@@ -410,7 +428,7 @@ struct QuestsView: View {
                         Label("Focus session", systemImage: "timer").font(.title3.bold())
                         Text("The server issues the timer and checks the elapsed time, so pausing cannot earn faster. Up to two rewarded sessions per day.")
                             .foregroundStyle(.secondary)
-                        HStack { Text("+30 XP"); Spacer(); Text("Up to 10 study coins").foregroundStyle(QuestTheme.gold) }.font(.subheadline.bold())
+                        HStack { Text("+\(focusReward.xp) XP"); Spacer(); Text("Up to \(focusReward.coins) study coins").foregroundStyle(QuestTheme.gold) }.font(.subheadline.bold())
                         if api.state.user?.role == "player" {
                             if let session {
                                 TimelineView(.periodic(from: .now, by: 1)) { context in
@@ -445,12 +463,28 @@ struct QuestsView: View {
                                 }
                                 Button("Cancel", role: .destructive) { confirmCancel = true }
                             } else {
-                                ActionButton(title: "Start 25-minute timer", symbol: "play.fill", disabled: starting) {
+                                HStack(spacing: 8) {
+                                    ForEach(focusPresets, id: \.key) { option in
+                                        Button(option.label) { preset = option.key }
+                                            .font(.caption.bold())
+                                            .padding(.horizontal, 10)
+                                            .padding(.vertical, 7)
+                                            .background(Capsule().fill(preset == option.key ? QuestTheme.violet : QuestTheme.line))
+                                            .foregroundStyle(preset == option.key ? QuestTheme.ink : .secondary)
+                                            .buttonStyle(.plain)
+                                    }
+                                }
+                                ActionButton(
+                                    title: "Start \(focusPresets.first { $0.key == preset }?.minutes ?? 25)-minute timer",
+                                    symbol: "play.fill",
+                                    disabled: starting
+                                ) {
+                                    let chosen = preset
                                     let origin = api.serverURL
                                     Task {
                                         starting = true
                                         do {
-                                            let started = try await api.focusStart(preset: "classic", courseId: nil)
+                                            let started = try await api.focusStart(preset: chosen, courseId: nil)
                                             receiptStore(for: origin).save(started)
                                             // A response that lands after the address changed is
                                             // stored for its own origin but not shown here, or
@@ -499,7 +533,8 @@ struct QuestsView: View {
             }.questCanvas()
                 .confirmationDialog("Did you study away from this device?", isPresented: $confirmFocus) {
                     Button("Yes, record the offline session") {
-                        Task { do { let result = try await api.focus(); showResult = "+\(result.xp) XP · +\(result.coins) coins" } catch let failure { error = failure.localizedDescription } }
+                        let chosen = preset
+                        Task { do { let result = try await api.focus(preset: chosen); showResult = "+\(result.xp) XP · +\(result.coins) coins" } catch let failure { error = failure.localizedDescription } }
                     }
                 }
                 .confirmationDialog("Cancel this focus block?", isPresented: $confirmCancel, titleVisibility: .visible) {

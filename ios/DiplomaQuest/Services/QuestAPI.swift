@@ -318,8 +318,8 @@ final class QuestAPI: ObservableObject {
         state.notifications = payload
     }
 
-    func focus() async throws -> ProgressResponse {
-        let result: ProgressResponse = try await request("focus", method: "POST", payload: [:]); await refresh(); return result
+    func focus(preset: String = "classic") async throws -> ProgressResponse {
+        let result: ProgressResponse = try await request("focus", method: "POST", payload: ["preset": preset]); await refresh(); return result
     }
     func focusStart(preset: String, courseId: String?) async throws -> FocusSessionReceipt {
         var payload: [String: Any] = ["preset": preset]
