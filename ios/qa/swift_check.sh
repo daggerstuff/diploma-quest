@@ -30,6 +30,7 @@ swiftc -typecheck "$root/DiplomaQuest/Models/Models.swift" \
   "$root/DiplomaQuest/Models/FocusReceipt.swift" \
   "$root/DiplomaQuest/Models/Accessibility.swift" \
   "$root/DiplomaQuest/Models/DraftAutosave.swift" \
+  "$root/DiplomaQuest/Models/PrivacyData.swift" \
   "$root/DiplomaQuest/Models/LaunchState.swift" \
   "$root/DiplomaQuest/Services/ServerOrigin.swift" \
   && echo "typecheck OK: model layer"

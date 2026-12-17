@@ -142,6 +142,8 @@ struct AppState: Codable {
     var moduleSummary: ModuleSummary?
     var reviewQueue: [ReviewItem]?
     var notifications: QuestInbox?
+    var policy: PolicyState?
+    var consent: [ConsentCategory]?
 }
 
 // The server owns the copy and the read/dismiss/clear state, so a note cleared on the

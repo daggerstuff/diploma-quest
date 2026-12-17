@@ -11,6 +11,7 @@ SwiftUI test client for the v3 API; not the primary client. iOS 17+, Xcode 16. E
 | Models | `DiplomaQuest/Models/Models.swift` | `AppState` mirrors `/api/bootstrap`; `World.all` hardcodes 7 |
 | Dashboard/worlds/course | `DiplomaQuest/Views/MainViews.swift` | auth gate, five tabs including Arcade, concealed-gift long-press |
 | Auth/settings/quests/rewards | `DiplomaQuest/Views/MoreViews.swift` | sign-in, server URL, daily quest, server-timed focus, shop |
+| Privacy + data rights | `DiplomaQuest/Views/PrivacyView.swift` | export zip, delete account, policy accept, consent toggles; the copy and the payloads are the server's |
 | Arcade | `DiplomaQuest/Views/SlotsView.swift` (`ArcadeView`) | dedicated tab: TimelineView fireflies, swipe/lever spin, trap digs, bank-or-risk, camp badges, reduce-motion path |
 | Records + Game Master | `DiplomaQuest/Views/RecordsAndMaster.swift` | evidence preview, review, funding |
 | Theme/components | `DiplomaQuest/Views/Theme.swift` | `QuestTheme`, `QuestPanel`, `.questCanvas()` |
