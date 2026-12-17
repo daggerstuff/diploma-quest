@@ -18,7 +18,8 @@ Production ops surface: 57 tracked files of host provisioning, an allowlisted op
 | Backups | `gcp/dq-backup.sh` + `gcp/sqlite_snapshot.mjs` | daily timer 03:15 UTC; stage with `VACUUM INTO` + `PRAGMA integrity_check`, SHA-256 compare both off-box copies; `verify-backup.py` is the quarterly restore drill |
 | Workflow runner policy | `tests/test_workflow_runner_guard.py` | embeds a full Actions expression parser; fails if any PR job resolves to a self-hosted or production runner |
 | Release provenance | `verify_apk_signature.py` + `tests/apk_fixture.py` | in-memory APK signer for signed/forged fixtures; publisher re-verifies bytes before publish |
-| Web topology | `compose.yaml` + `Caddyfile` | node:24 image pinned by digest (Dependabot weekly), `DQ_SECURE_COOKIE=1`, `DQ_TRUST_PROXY=1`, loopback-only API behind Caddy; Caddy trusts static Cloudflare IP ranges for `CF-Connecting-IP` |
+| Web topology | `compose.yaml` + `Caddyfile` | node:24 image pinned by digest (Dependabot weekly), `DQ_SECURE_COOKIE=1`, `DQ_TRUST_PROXY=1`, loopback-only API behind Caddy; Caddy trusts static Cloudflare IP ranges for `CF-Connecting-IP` and stamps `X-DQ-Proxy-Secret` from `DQ_PROXY_SECRET`, which the API requires before honouring `X-Forwarded-For` |
+| Observability | `server/observability.mjs` + the Game Master's Operations panel | request counts and latency per minute, host CPU/memory/disk from `/proc` and `statfs`, a 40-entry 5xx ring with `X-DQ-Error-Id`, and `<data>/logs/app.log` (5 MB, one rotation) that the daily backup archives with the volume |
 
 ## CONVENTIONS
 - Ops Python is stdlib + pytest + PyYAML only; shell is idempotent `set -euo pipefail` with fixed host paths (`/opt/dq/...`) and host identity `dq-<role>-gcp`; accounts `dq-runner` (docker group, narrow sudo) and `dq-android` (kvm group, no sudo).

@@ -1982,6 +1982,21 @@ a,.btn,.nav,.tag,.pill,.dq-text-action,.dq-command-primary,.dq-hud-bell,.dq-hud-
 .dq-data .dq-danger-zone h3{margin:0 0 6px;font-size:15px}
 .dq-data a{text-decoration:underline}
 
+/* Operations: three gauges, one latency strip and a per-minute bar chart (DIP-195). */
+.dq-ops .dq-ops-gauges{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:12px 0}
+.dq-ops .dq-ops-gauge{position:relative;padding:10px 12px 14px;border:4px solid var(--line,#3a2550);background:#0f0b1a;overflow:hidden}
+.dq-ops .dq-ops-gauge span{display:block;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted,#b9aecd)}
+.dq-ops .dq-ops-gauge b{font-size:22px}
+.dq-ops .dq-ops-gauge small{display:block;color:var(--muted,#b9aecd);font-size:11px}
+.dq-ops .dq-ops-gauge i{position:absolute;left:0;bottom:0;height:4px;background:var(--gold,#f2c14e)}
+.dq-ops .dq-ops-latency{display:flex;flex-wrap:wrap;gap:16px;margin:6px 0 10px;font-size:13px;color:var(--muted,#b9aecd)}
+.dq-ops .dq-ops-latency b{color:var(--cream,#f2ead8)}
+.dq-ops .dq-ops-chart{display:block;width:100%;height:48px;background:#0f0b1a;border:4px solid var(--line,#3a2550)}
+.dq-ops .dq-ops-errors{margin:10px 0}
+.dq-ops .dq-ops-errors p{margin:4px 0;font-size:12px;color:var(--muted,#b9aecd)}
+.dq-ops .dq-ops-errors code{color:var(--gold,#f2c14e)}
+@media(max-width:700px){.dq-ops .dq-ops-gauges{grid-template-columns:1fr}}
+
 /* Two-step sign-in: the secret is typed into a phone, so it is large and monospaced. */
 .dq-mfa .dq-mfa-secret{margin:10px 0;padding:10px 12px;border:4px solid var(--line,#3a2550);background:#0f0b1a;overflow-wrap:anywhere}
 .dq-mfa .dq-mfa-secret code{font-size:16px;letter-spacing:.12em;color:var(--gold,#f2c14e)}
