@@ -1,0 +1,28 @@
+AGENTS.md
+  h_07d84030f79d30 120
+deployment/AGENTS.md
+  h_07d84030f79d30 21-22
+server/AGENTS.md
+  h_07d84030f79d30 4,22
+server/observability.mjs
+  h_07d84030f79d30 1-190
+server/public/app.js
+  h_07d84030f79d30 867-885,1097
+server/public/style.css
+  h_07d84030f79d30 1985-1999
+server/tests/AGENTS.md
+  h_07d84030f79d30 4
+server/tests/observability.test.mjs
+  h_07d84030f79d30 1-85
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "7c5457f0a87f67ab367904fec2690a5f9132a99b",
+  "prompts": {},
+  "humans": {
+    "h_07d84030f79d30": {
+      "author": "Dagger <dagger@pixelated.love>"
+    }
+  }
+}
