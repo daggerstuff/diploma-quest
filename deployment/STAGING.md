@@ -64,8 +64,20 @@ gcloud compute ssh dq-staging --project=one-moon-505501-u3 --zone=us-central1-a 
 '
 ```
 
-To move to a new commit during the engagement, repeat step 3's `checkout` and run the
-same `compose up -d`. Nothing is backed up, because nothing on staging is worth keeping.
+To move to a new commit during the engagement, fetch it first, then **force-recreate** the
+API: the source is bind-mounted, so Compose sees no configuration change and would leave
+the old Node process running - and the tester would be attacking the previous code.
+
+```bash
+gcloud compute ssh dq-staging --project=one-moon-505501-u3 --zone=us-central1-a --command '
+  sudo git -C /opt/dq/app/repo fetch origin &&
+  sudo git -C /opt/dq/app/repo checkout <sha> &&
+  cd /opt/dq/app/repo/deployment &&
+  sudo docker compose --env-file /opt/dq/secrets/deployment.env up -d --force-recreate api
+'
+```
+
+Nothing is backed up, because nothing on staging is worth keeping.
 
 ## Isolation checklist (all true before a tester connects)
 
