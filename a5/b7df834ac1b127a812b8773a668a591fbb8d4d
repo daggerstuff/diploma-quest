@@ -1,0 +1,16 @@
+AGENTS.md
+  h_07d84030f79d30 120
+android/AGENTS.md
+  h_07d84030f79d30 45
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "a5b7df834ac1b127a812b8773a668a591fbb8d4d",
+  "prompts": {},
+  "humans": {
+    "h_07d84030f79d30": {
+      "author": "Dagger <dagger@pixelated.love>"
+    }
+  }
+}
