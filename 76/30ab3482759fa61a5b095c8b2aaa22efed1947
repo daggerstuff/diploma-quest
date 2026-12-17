@@ -1,0 +1,38 @@
+docs/AGENTS.md
+  h_07d84030f79d30 12
+docs/DATA_PROCESSING.md
+  h_07d84030f79d30 15,17,25-28,65-71
+docs/NATIVE_ACCESSIBILITY_SWEEP.md
+  h_07d84030f79d30 3-9,16,33,35,55-59
+docs/ORGANIZATIONS.md
+  h_07d84030f79d30 24,26-28,30-46,68
+docs/PILOT_READINESS.md
+  h_07d84030f79d30 360-364,535-540,550-554
+docs/PILOT_RUNBOOK.md
+  h_07d84030f79d30 308-309,311-312,314-315
+docs/PRIVACY.md
+  h_07d84030f79d30 3-5,13-15
+docs/SECURITY_ASSESSMENT.md
+  h_07d84030f79d30 22-23,26,29-30,33-34,47-48,71-74
+docs/USCI_CONNECTION.md
+  h_07d84030f79d30 246-253,279
+server/public/privacy.html
+  h_07d84030f79d30 23,49-55,58
+server/public/terms.html
+  h_07d84030f79d30 20
+server/server.mjs
+  h_07d84030f79d30 378-380
+server/tests/policy.test.mjs
+  h_07d84030f79d30 43,45,67,80,93
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "7630ab3482759fa61a5b095c8b2aaa22efed1947",
+  "prompts": {},
+  "humans": {
+    "h_07d84030f79d30": {
+      "author": "Dagger <dagger@pixelated.love>"
+    }
+  }
+}
