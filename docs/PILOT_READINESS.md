@@ -418,6 +418,15 @@ control: until a second identity exists, every deploy still passes the
 backup gate, the exact-commit dedicated-emulator gate and the deploy-history
 rollback path, and the deploy history is the audit trail.
 
+`.github/CODEOWNERS` already names the owner for every path, so enabling the
+two settings once a second identity has write access is two changes and no
+file hunt: add that account to `CODEOWNERS`, then turn on "Require review
+from Code Owners" on the `master` rule and add it as a required reviewer on
+the `production` environment. Until then, do not enable either one alone:
+code-owner review with one identity blocks every merge, and a required
+environment reviewer with one identity blocks every deploy, because GitHub
+will not let an author or a deploy initiator approve their own request.
+
 ## Remaining blockers
 
 1. **Self-service export and deletion (resolved 2026-12-06).** Profile & Settings now has
