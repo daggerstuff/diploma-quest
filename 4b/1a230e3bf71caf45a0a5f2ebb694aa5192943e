@@ -1,0 +1,20 @@
+docs/GROWTH_EXPERIMENTS.md
+  h_07d84030f79d30 1-79
+docs/README.md
+  h_07d84030f79d30 18
+server/server.mjs
+  h_07d84030f79d30 510-513
+server/tests/observability.test.mjs
+  h_07d84030f79d30 64-83
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "4b1a230e3bf71caf45a0a5f2ebb694aa5192943e",
+  "prompts": {},
+  "humans": {
+    "h_07d84030f79d30": {
+      "author": "Dagger <dagger@pixelated.love>"
+    }
+  }
+}
