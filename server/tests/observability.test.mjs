@@ -61,6 +61,26 @@ test('an induced 5xx carries an id and appears with its stack', async t => {
   assert.match(written.stack,/Error/,'the stack is written with it');
 });
 
+test('the activation funnel counts the ledger rows each step needs', async t => {
+  const app=await startServer(t,{prefix:'dq-ops-funnel-'});
+  const {call}=await seed(app);
+  assert.equal((await call('ops/funnel',{handle:'player'})).status,403,'the player is refused');
+  const before=await call('ops/funnel',{handle:'master'});
+  assert.equal(before.status,200);
+  const step=key=>before.body.steps.find(entry=>entry.key===key).count;
+  assert.equal(step('registered'),1,'the player account is counted');
+  assert.equal(step('onboarded'),0,'the walkthrough has not been finished yet');
+  assert.equal((await call('onboarding/complete',{method:'POST',handle:'player',payload:{}})).status,200);
+  await call('focus',{method:'POST',handle:'player',payload:{preset:'classic'}});
+  const after=await call('ops/funnel',{handle:'master'});
+  const later=key=>after.body.steps.find(entry=>entry.key===key).count;
+  assert.equal(later('onboarded'),1);
+  assert.equal(later('first_activity'),1,'the focus block is an activity row');
+  assert.equal(later('first_focus'),1);
+  assert.equal(later('first_evidence'),0);
+  assert.ok(after.body.weeklyActive>=1,'a recent action counts as weekly active');
+});
+
 test('the metrics snapshot counts requests, latency and the host', async t => {
   const app=await startServer(t,{prefix:'dq-ops-metrics-'});
   const {call}=await seed(app);

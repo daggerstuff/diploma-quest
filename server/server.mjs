@@ -507,6 +507,10 @@ if(req.method==='POST'&&pathname==='/api/password'){if(u.role!=='player')throw e
 // the operator's session.
 if(req.method==='GET'&&pathname==='/api/ops/metrics'){requireMaster(u);return json(res,200,observability.snapshot())}
 if(req.method==='GET'&&pathname==='/api/ops/errors'){requireMaster(u);return json(res,200,{errors:observability.errors()})}
+// The activation funnel (DIP-23), counted from rows the ledger already keeps: no analytics
+// vendor, no per-request event stream, no learner content. Each step is a count of accounts
+// that reached it, so a drop-off is visible without shipping anything off the host.
+if(req.method==='GET'&&pathname==='/api/ops/funnel'){requireMaster(u);const count=(sql,...params)=>one(sql,...params).n;const registered=count('SELECT COUNT(*) AS n FROM players');const onboarded=count('SELECT COUNT(*) AS n FROM onboarding');const firstActivity=count('SELECT COUNT(DISTINCT player_id) AS n FROM activity');const firstFocus=count('SELECT COUNT(DISTINCT player_id) AS n FROM activity WHERE kind=\'focus\'');const firstEvidence=count('SELECT COUNT(DISTINCT player_id) AS n FROM evidence');const weeklyActive=count('SELECT COUNT(DISTINCT player_id) AS n FROM activity WHERE created>=?',new Date(Date.now()-7*86400000).toISOString());return json(res,200,{steps:[{key:'registered',label:'Account created',count:registered},{key:'onboarded',label:'Walkthrough finished',count:onboarded},{key:'first_activity',label:'First study action',count:firstActivity},{key:'first_focus',label:'First focus block',count:firstFocus},{key:'first_evidence',label:'First evidence upload',count:firstEvidence}],weeklyActive,generatedAt:now()})}
 if(req.method==='GET'&&pathname==='/api/notifications')return json(res,200,notificationsPayload(u));
 if(req.method==='GET'&&pathname==='/api/notifications/stream')return openNotificationStream(req,res,u);
 if(req.method==='POST'&&pathname==='/api/notifications/read')return json(res,200,markNotificationsRead(u.id,notificationIds(await body(req,4096))));

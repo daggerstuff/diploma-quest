@@ -15,6 +15,7 @@ more than it organizes.
 ## Product, privacy and learning
 
 - [`PLATFORM_STRATEGY.md`](PLATFORM_STRATEGY.md) — platform and distribution direction.
+- [`GROWTH_EXPERIMENTS.md`](GROWTH_EXPERIMENTS.md) — hypotheses, the activation funnel the server counts, the unit-economics worksheet and stop/go thresholds.
 - [`PRIVACY.md`](PRIVACY.md), [`TERMS.md`](TERMS.md), [`STUDENT_RECORDS.md`](STUDENT_RECORDS.md) — the served notices and the student-record boundary.
 - [`LEARNING_SCIENCE.md`](LEARNING_SCIENCE.md), [`AI_TUTOR.md`](AI_TUTOR.md) — study design and the Ellie model boundary.
 
