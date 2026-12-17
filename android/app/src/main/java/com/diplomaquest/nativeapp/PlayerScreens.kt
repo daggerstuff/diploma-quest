@@ -744,6 +744,7 @@ private fun openHttps(
         claims.firstOrNull { it.string("reward_id") == "birthday-wish-2026" }?.let { claim ->
             item { BirthdayWishCard(vm, claim) }
         }
+        if (rewards.isEmpty()) item { Text("No rewards in the vault yet.", color = QuestColors.Muted) }
         items(rewards) { reward ->
             QuestCard {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -834,6 +835,7 @@ private fun openHttps(
             }
         }
         item { Text("EVIDENCE HISTORY", color = QuestColors.Gold, fontWeight = FontWeight.Bold) }
+        if (evidence.isEmpty()) item { Text("No evidence uploaded yet. Attach a school screenshot or PDF above.", color = QuestColors.Muted) }
         items(evidence.take(40)) { e ->
             QuestCard {
                 Text("${e.string("course_id")} • ${e.string("status")}")

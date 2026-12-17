@@ -218,6 +218,17 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+        // A dead network is not the same as a refusal: the last synced snapshot stays on screen
+        // and says so, with the one action that can change it (DIP-185).
+        if (vm.authenticated && vm.offline) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Offline — showing the last synced state.", color = gold, modifier = Modifier.weight(1f), fontSize = 12.sp)
+                TextButton(onClick = vm::refresh) { Text("Retry", maxLines = 1) }
+            }
+        }
         if (vm.error.isNotEmpty()) Text(vm.error, Modifier.fillMaxWidth().padding(horizontal = 16.dp).semantics { liveRegion = LiveRegionMode.Polite }, color = Color(0xFFFF9999))
         vm.appRelease?.let { release ->
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp).semantics { liveRegion = LiveRegionMode.Polite }, verticalAlignment = Alignment.CenterVertically) {

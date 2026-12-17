@@ -22,6 +22,14 @@ class QuestViewModel(
     var state by androidx.compose.runtime.mutableStateOf(JSONObject())
         private set
     var error by androidx.compose.runtime.mutableStateOf("")
+
+    // True only when a bootstrap refresh failed for a reason that is not the server answering
+    // (a dead network, not a refusal) and there is a snapshot to keep showing (DIP-185).
+    var offline by androidx.compose.runtime.mutableStateOf(false)
+
+    // A drafts load that failed, kept apart from [error] so the coursework screen can offer a
+    // Retry in place of a spinner that never resolves.
+    var draftsError by androidx.compose.runtime.mutableStateOf("")
     var working by androidx.compose.runtime.mutableStateOf(false)
         private set
     var toast by androidx.compose.runtime.mutableStateOf("")
@@ -814,7 +822,7 @@ class QuestViewModel(
         }, "Server connected")
     }
 
-    fun refresh() = runOperation({ api.call("bootstrap") })
+    fun refresh() = runOperation({ api.call("bootstrap") }, offlineAware = true)
 
     /** Pulls the inbox without touching [working], so a background sync never flashes the bar. */
     fun syncNotifications() {
@@ -921,11 +929,12 @@ class QuestViewModel(
 
     fun loadDrafts() {
         viewModelScope.launch {
+            draftsError = ""
             runCatching { api.drafts() }
                 .onSuccess {
                     drafts = it.optJSONArray("drafts") ?: JSONArray()
                     draftsLoaded = true
-                }.onFailure { setNotice(it.message ?: "Could not load drafts") }
+                }.onFailure { draftsError = it.message ?: "Could not load drafts" }
         }
     }
 
@@ -1341,7 +1350,8 @@ class QuestViewModel(
     private fun runOperation(
         block: suspend () -> JSONObject,
         success: String = "",
-        trackLevelUp: Boolean = false
+        trackLevelUp: Boolean = false,
+        offlineAware: Boolean = false
     ) {
         viewModelScope.launch {
             if (working) return@launch
@@ -1350,6 +1360,7 @@ class QuestViewModel(
             val beforeXp = if (trackLevelUp) playerXp() else -1L
             try {
                 state = block()
+                offline = false
                 if (success.isNotBlank()) toast = success
                 if (trackLevelUp) maybeLevelUp(beforeXp, "study")
             } catch (e: Exception) {
@@ -1358,6 +1369,10 @@ class QuestViewModel(
                 // or the shell would keep rendering the previous player as signed in.
                 if (e is ApiError && e.status == 401) invalidateSession()
                 error = e.message ?: "Request failed"
+                // An ApiError means the server answered and refused; anything else on a
+                // bootstrap read is the network, and only a snapshot already on screen can
+                // be labelled as the last synced state.
+                if (offlineAware && e !is ApiError && state.length() > 0) offline = true
             } finally {
                 working = false
             }
