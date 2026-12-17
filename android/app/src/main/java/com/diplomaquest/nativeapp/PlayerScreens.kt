@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -827,8 +828,13 @@ private fun openHttps(
                     }
                 }
                 OutlinedTextField(grade, { grade = it }, label = { Text("Grade, if available") })
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(completed, { completed = it })
+                // One On/Off control for TalkBack: the label is part of the checkbox instead of
+                // a bare box beside text it does not describe (DIP-247).
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.toggleable(value = completed, role = Role.Checkbox, onValueChange = { completed = it })
+                ) {
+                    Checkbox(checked = completed, onCheckedChange = null)
                     Text("Course completed")
                 }
                 Button(enabled = selectedCourse.isNotEmpty() && !vm.working, onClick = { launcher.launch(arrayOf("image/png", "image/jpeg", "application/pdf")) }) { Text("Attach proof for review") }

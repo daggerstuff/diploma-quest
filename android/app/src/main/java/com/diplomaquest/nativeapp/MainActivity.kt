@@ -264,7 +264,9 @@ class MainActivity : ComponentActivity() {
                                 NavigationRailItem(
                                     selected = tab == item,
                                     onClick = { tab = item },
-                                    icon = { Icon(tabIcon(item), contentDescription = item) },
+                                    // The label already says the tab; a description on the icon
+                                    // made TalkBack announce it twice (DIP-247).
+                                    icon = { Icon(tabIcon(item), contentDescription = null) },
                                     label = { Text(item, maxLines = 1) }
                                 )
                             }
@@ -295,7 +297,7 @@ class MainActivity : ComponentActivity() {
                                 NavigationBarItem(
                                     selected = tab == item,
                                     onClick = { tab = item },
-                                    icon = { Icon(tabIcon(item), contentDescription = item) },
+                                    icon = { Icon(tabIcon(item), contentDescription = null) },
                                     label = { Text(item, maxLines = 1) }
                                 )
                             }
