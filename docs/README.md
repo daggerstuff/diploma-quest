@@ -20,7 +20,7 @@ more than it organizes.
 - [`PRIVACY.md`](PRIVACY.md), [`TERMS.md`](TERMS.md), [`STUDENT_RECORDS.md`](STUDENT_RECORDS.md) — the served notices and the student-record boundary.
 - [`DATA_PROCESSING.md`](DATA_PROCESSING.md) — what reaches each processor, which agreement is missing, and the request packet to close it.
 - [`SECURITY_ASSESSMENT.md`](SECURITY_ASSESSMENT.md) — pre-pentest self-assessment and the commissioning brief (not a substitute for one).
-- [`ORGANIZATIONS.md`](ORGANIZATIONS.md) — cohorts, roles, the tenancy schema delta and licensing shapes.
+- [`ORGANIZATIONS.md`](ORGANIZATIONS.md) — cohorts, roles, the permission matrix, the tenancy ADR and licensing shapes.
 - [`LEARNING_SCIENCE.md`](LEARNING_SCIENCE.md), [`AI_TUTOR.md`](AI_TUTOR.md) — study design and the Ellie model boundary.
 - [`NATIVE_ACCESSIBILITY_SWEEP.md`](NATIVE_ACCESSIBILITY_SWEEP.md) — the TalkBack/VoiceOver script for DIP-201's manual half.
 
