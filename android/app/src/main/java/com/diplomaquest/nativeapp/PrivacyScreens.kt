@@ -7,7 +7,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedButton
@@ -16,13 +18,16 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -107,6 +112,7 @@ internal fun PrivacySettingsScreen(
         }
         items(rows.size) { index -> ConsentRow(vm, rows[index]) }
         item { PolicyCard(vm) }
+        item { TwoStepCard(vm) }
         item {
             TextButton(onClick = {
                 vm.execute("logout", message = "Signed out")
@@ -115,6 +121,7 @@ internal fun PrivacySettingsScreen(
         }
         item { TextButton(onClick = onClose) { Text("Back to the quest") } }
     }
+    if (vm.mfaRecoveryCodes.isNotEmpty()) RecoveryCodesDialog(vm)
     if (confirmingDelete) {
         DeleteAccountDialog(
             vm = vm,
@@ -145,6 +152,127 @@ private fun ConsentRow(
             )
         }
     }
+}
+
+// Two-step sign-in (DIP-175). The secret is shown once to type into an authenticator app,
+// the recovery codes are shown once after confirmation, and turning it off needs the
+// password and a live code; the server signs the other devices out when it is disabled.
+@Composable
+private fun TwoStepCard(vm: QuestViewModel) {
+    val mfa = vm.state.optJSONObject("user")?.optJSONObject("mfa")
+    val enabled = mfa?.optBoolean("enabled") == true
+    val remaining = mfa?.optInt("recoveryRemaining") ?: 0
+    var password by remember { mutableStateOf("") }
+    var code by remember { mutableStateOf("") }
+    val secret = vm.mfaEnrollSecret
+    // The just-typed password and code must not carry into the next state, where the same
+    // code would turn the factor straight back off.
+    LaunchedEffect(enabled, secret) {
+        password = ""
+        code = ""
+    }
+    QuestCard {
+        Text("TWO-STEP SIGN-IN", color = QuestColors.Gold, fontWeight = FontWeight.Black)
+        when {
+            secret != null -> {
+                Text(
+                    "Type this key into your authenticator app, then enter the six-digit code it shows. " +
+                        "Nothing changes until the code is confirmed.",
+                    color = QuestColors.Muted
+                )
+                SelectionContainer { Text(secret, color = QuestColors.CreamTitle, fontWeight = FontWeight.Bold) }
+                OutlinedTextField(
+                    code,
+                    { code = it },
+                    label = { Text("Code from the app") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Button(
+                        enabled = !vm.working && code.isNotBlank(),
+                        onClick = { vm.mfaConfirm(code.trim()) }
+                    ) { Text("Turn on") }
+                    TextButton(enabled = !vm.working, onClick = { vm.cancelMfaEnrollment() }) { Text("Cancel") }
+                }
+            }
+
+            enabled -> {
+                Text(
+                    "On. Signing in needs your password and a code from your authenticator app. " +
+                        "$remaining recovery code${if (remaining == 1) "" else "s"} left; each one works once.",
+                    color = QuestColors.Muted
+                )
+                OutlinedTextField(
+                    password,
+                    { password = it },
+                    label = { Text("Password") },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    code,
+                    { code = it },
+                    label = { Text("Current code") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedButton(
+                    enabled = !vm.working && password.isNotEmpty() && code.isNotBlank(),
+                    onClick = { vm.execute("mfa/disable", JSONObject().put("password", password).put("code", code.trim()), "Two-step sign-in is off") }
+                ) { Text("Turn off two-step sign-in") }
+            }
+
+            else -> {
+                Text(
+                    "Off. A code from an authenticator app, on top of your password, keeps your record safe " +
+                        "if the password is ever leaked. You will get ten recovery codes to save.",
+                    color = QuestColors.Muted
+                )
+                OutlinedTextField(
+                    password,
+                    { password = it },
+                    label = { Text("Your password") },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Button(
+                    enabled = !vm.working && password.isNotEmpty(),
+                    onClick = { vm.mfaEnroll(password) }
+                ) { Text("Set up two-step sign-in") }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RecoveryCodesDialog(vm: QuestViewModel) {
+    val clipboard = LocalClipboardManager.current
+    val codes = vm.mfaRecoveryCodes
+    AlertDialog(
+        onDismissRequest = { vm.dismissMfaRecoveryCodes() },
+        title = { Text("Save your recovery codes") },
+        text = {
+            Column {
+                Text(
+                    "Each code signs you in once if you lose your phone. They are shown only now.",
+                    color = QuestColors.Muted
+                )
+                SelectionContainer { Text(codes.joinToString("\n"), color = QuestColors.CreamTitle) }
+            }
+        },
+        confirmButton = {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(onClick = {
+                    clipboard.setText(AnnotatedString(codes.joinToString("\n")))
+                    vm.setNotice("Recovery codes copied")
+                }) { Text("Copy") }
+                TextButton(onClick = { vm.dismissMfaRecoveryCodes() }) { Text("Done") }
+            }
+        }
+    )
 }
 
 @Composable

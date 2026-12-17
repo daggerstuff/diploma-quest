@@ -219,7 +219,44 @@ final class QuestAPI: ObservableObject {
         await refresh()
     }
 
-    func login(username: String, password: String) async throws { try await submit("login", ["username": username, "password": password]) }
+    // Two-step sign-in (DIP-175): a correct password with the factor on answers a challenge
+    // token instead of a session, and the caller shows the code field until it is finished.
+    @discardableResult
+    func login(username: String, password: String) async throws -> String? {
+        busy = true
+        defer { busy = false }
+        let answer: LoginAnswer = try await request("login", method: "POST", payload: ["username": username, "password": password])
+        if answer.mfaRequired == true, let challenge = answer.challenge, !challenge.isEmpty { return challenge }
+        await refresh()
+        return nil
+    }
+
+    func submitMfa(challenge: String, code: String) async throws {
+        busy = true
+        defer { busy = false }
+        let _: [String: AnyCodable] = try await request("login/mfa", method: "POST", payload: ["challenge": challenge, "code": code])
+        await refresh()
+    }
+
+    func mfaEnroll(password: String) async throws -> MfaEnrollment {
+        busy = true
+        defer { busy = false }
+        return try await request("mfa/enroll", method: "POST", payload: ["password": password])
+    }
+
+    // The recovery codes are one-time and unreadable afterwards, so they come back to the
+    // caller before any refresh: a refresh that fails or an app that dies must not cost them.
+    func mfaConfirm(code: String) async throws -> [String] {
+        busy = true
+        defer { busy = false }
+        let answer: MfaConfirmation = try await request("mfa/confirm", method: "POST", payload: ["code": code])
+        Task { await self.refresh() }
+        return answer.recoveryCodes
+    }
+
+    func mfaDisable(password: String, code: String) async throws {
+        try await submit("mfa/disable", ["password": password, "code": code])
+    }
     func setup(username: String, password: String) async throws { try await submit("setup", ["username": username, "password": password]) }
     func register(username: String, password: String, name: String, invite: String, acceptPolicy: Bool) async throws {
         try await submit("register", ["username": username, "password": password, "name": name, "invite": invite, "acceptPolicy": acceptPolicy])
@@ -364,6 +401,22 @@ final class QuestAPI: ObservableObject {
         guard let response = response as? HTTPURLResponse, response.statusCode == 200 else { throw APIError(message: "Evidence unavailable") }
         return data
     }
+}
+
+// The sign-in and two-step answers (DIP-175): the login response either starts a session or
+// carries a challenge, and confirming returns the recovery codes exactly once.
+struct LoginAnswer: Decodable {
+    let mfaRequired: Bool?
+    let challenge: String?
+}
+
+struct MfaEnrollment: Decodable {
+    let secret: String
+    let otpauth: String
+}
+
+struct MfaConfirmation: Decodable {
+    let recoveryCodes: [String]
 }
 
 // Responses containing only success flags, IDs, or arbitrary server metadata.

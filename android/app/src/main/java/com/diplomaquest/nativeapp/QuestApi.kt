@@ -90,7 +90,9 @@ class QuestApi(
                 }
                 val status = connection.responseCode
                 connection.getHeaderField("Set-Cookie")?.let(::rememberSession)
-                if (status == 401 && path != "login") sessions.clear()
+                // A wrong second factor is a 401 that must not discard the cookie another
+                // session on this device already holds, so login/mfa is exempt like login.
+                if (status == 401 && path != "login" && path != "login/mfa") sessions.clear()
                 val body =
                     (if (status in 200..299) connection.inputStream else connection.errorStream)
                         ?.bufferedReader()
@@ -109,6 +111,18 @@ class QuestApi(
         path: String,
         json: JSONObject = JSONObject()
     ): JSONObject = call(path, "POST", json)
+
+    // Two-step sign-in (DIP-175). The password answers a challenge token and only the code
+    // starts the session, so signing in is two calls; enrollment returns the secret and its
+    // otpauth URI once, and confirmation returns the recovery codes once.
+    suspend fun loginMfa(
+        challenge: String,
+        code: String
+    ): JSONObject = action("login/mfa", JSONObject().put("challenge", challenge).put("code", code))
+
+    suspend fun mfaEnroll(password: String): JSONObject = action("mfa/enroll", JSONObject().put("password", password))
+
+    suspend fun mfaConfirm(code: String): JSONObject = action("mfa/confirm", JSONObject().put("code", code))
 
     // Quest notes travel as one payload on every surface. The server owns the copy and the
     // read/dismiss/clear state, so these four calls are all this client needs to stay in
