@@ -34,7 +34,7 @@ Two flows deserve their own sentence because they are easy to miss:
 
 ## What is missing, and what accepting it looks like
 
-Neither processor agreement is signed today, and that is the DIP-174 gap.
+That is the DIP-174 gap: the Cloudflare DPA has not been generated for the account, and the Google one has not been confirmed and recorded even though the terms it rides on are accepted.
 
 | Processor | Agreement to accept | Where | What to keep as evidence |
 |---|---|---|---|
@@ -42,9 +42,9 @@ Neither processor agreement is signed today, and that is the DIP-174 gap.
 | Cloudflare | Self-serve Data Processing Addendum (Cloudflare offers a click-through DPA for the account) | Cloudflare dashboard → **Manage Account → Billing/Account settings** for the DPA flow | the confirmation page or the generated DPA PDF |
 | Backup VM (`daphne`, rsync over SSH) | **Already covered**: it is a Google Cloud VM in the same project (`one-moon-505501-u3`) as the app host, so the Cloud DPA accepted for the project covers it too | — | an internal note in the backup runbook: what is stored (the archive), the retention (14 per target) and the deletion duty (delete the target's copy on request, not just the live row) |
 
-After accepting, record the date, the account/project id and where the receipt
-lives in the pilot notes, not in this repository (receipts carry account
-identifiers).
+The identifiers this page needs to name a processor (project and billing account) are
+here; the receipt itself - a screenshot or the generated PDF - stays in the private
+pilot notes with the date it was filed, because it carries account details.
 
 ## Questions to put to each provider before an institutional pilot
 
