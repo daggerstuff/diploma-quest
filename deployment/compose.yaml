@@ -105,7 +105,9 @@ services:
     security_opt:
       - no-new-privileges:true
     # Only the API joins `clamnet`; Caddy and anything else on the default bridge cannot reach
-    # the scanner, and no port is published on the host.
+    # the scanner, and no port is published on the host. Inbound is API-only, but freshclam
+    # keeps outbound internet for signature updates, so a compromised scanner could still
+    # exfiltrate the bytes it scans - an accepted residual, recorded in docs/PILOT_READINESS.md.
     networks: [clamnet]
     expose: ["3310"]
     mem_limit: 2g

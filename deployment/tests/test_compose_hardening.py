@@ -52,13 +52,12 @@ def test_every_service_image_is_pinned_by_digest(compose):
 
 def test_the_scanner_filesystem_is_read_only_with_writable_runtime_paths(scanner):
     assert scanner.get("read_only") is True
-    assert {"/tmp", "/run", "/var/log/clamav"} <= _tmpfs_targets(scanner)
+    assert _tmpfs_targets(scanner) == {"/tmp", "/run", "/var/log/clamav"}
 
 
 def test_the_scanner_drops_every_capability_it_does_not_need(scanner):
-    assert "ALL" in scanner["cap_drop"]
-    extra = set(scanner.get("cap_add", [])) - ALLOWED_SCANNER_CAPS
-    assert extra == set(), "the scanner must not add capabilities beyond its entrypoint's four"
+    assert scanner["cap_drop"] == ["ALL"]
+    assert set(scanner.get("cap_add", [])) == ALLOWED_SCANNER_CAPS
 
 
 def test_the_scanner_cannot_gain_privileges(scanner):
@@ -91,6 +90,11 @@ def test_only_the_api_can_reach_the_scanner(compose):
     assert services["clamav"]["expose"] == ["3310"]
 
 
-def test_the_api_scans_through_the_service_name_it_joins(scanner):
-    environment = scanner.get("environment", {})
-    assert environment.get("CLAMAV_NO_MILTERD") == "true"
+def test_the_api_scans_through_the_service_name_it_joins(compose):
+    configured = compose["services"]["api"]["environment"]["DQ_CLAMD_HOST"]
+    default = re.search(r":-([^}]+)\}$", configured)
+    assert default, f"DQ_CLAMD_HOST carries a default: {configured}"
+    name = default.group(1)
+    assert name in compose["services"], "the default scanner host names a compose service"
+    assert "clamnet" in set(compose["services"][name]["networks"]), "the scanner is reachable on the API's network"
+    assert compose["services"]["clamav"]["environment"]["CLAMAV_NO_MILTERD"] == "true"

@@ -460,10 +460,13 @@ be approved by the person who started it.
    and runs it with a read-only root filesystem (tmpfs only where the daemons write), every
    capability dropped except the four its own entrypoint needs, `no-new-privileges`, and a
    `clamnet` network that only the API joins; `deployment/tests/test_compose_hardening.py`
-   enforces each of those, and the pinned image was run with exactly that config to confirm it
-   still answers clean and EICAR. The first start of the sidecar needs a few minutes to
-   download signatures, and uploads answer 503 until it is ready - by design, so a broken
-   scanner cannot become a silent unscanned upload.
+   enforces each of those. An operator ran the pinned image under exactly that config on
+   2026-12-17 and confirmed it starts and answers clean and EICAR through `server/clamav.mjs`;
+   that check is manual, not a CI artifact. Residual: inbound is API-only, but freshclam keeps
+   outbound internet for signature updates, so a compromised scanner could exfiltrate the bytes
+   it scans. The first start of the sidecar needs a few minutes to download signatures, and
+   uploads answer 503 until it is ready - by design, so a broken scanner cannot become a silent
+   unscanned upload.
 4. **Edge rules (resolved 2026-12-07).** `quest.pixelthis.app` is behind Cloudflare: orange
    record, TLS Full (strict), Caddy trusting only Cloudflare's published ranges for the client
    address, and the deploy gate matching the origin's `X-DQ-Instance` through the edge. On top
