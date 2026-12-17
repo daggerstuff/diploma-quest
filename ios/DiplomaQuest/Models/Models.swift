@@ -142,6 +142,8 @@ struct AppState: Codable {
     var moduleSummary: ModuleSummary?
     var reviewQueue: [ReviewItem]?
     var notifications: QuestInbox?
+    var policy: PolicyState?
+    var consent: [ConsentCategory]?
 }
 
 // The server owns the copy and the read/dismiss/clear state, so a note cleared on the
@@ -261,6 +263,29 @@ struct DailyQuest: Codable {
 }
 struct FocusSessionReceipt: Codable { let sessionId: String; let preset: String; let minutes: Int; let startedAt: String; let endsAt: String }
 struct FocusCancelAck: Decodable { let cancelled: Bool }
+
+// Bootstrap carries both for a player (DIP-239). They live here rather than beside the privacy
+// screen because the widget target compiles this file, so AppState has to resolve them there too.
+struct PolicyState: Codable, Equatable {
+    let version: Int
+    let acceptedVersion: Int?
+    let accepted: Bool
+    let acceptedAt: String?
+    let privacyPath: String
+    let termsPath: String
+}
+
+struct ConsentCategory: Codable, Identifiable, Equatable {
+    let key: String
+    let label: String
+    let detail: String
+    let enforced: Bool
+    var granted: Bool
+    let updated: String?
+
+    var id: String { key }
+}
+
 struct CasinoState: Codable {
     let spins: Int
     let spinsCap: Int

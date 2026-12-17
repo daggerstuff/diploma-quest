@@ -233,6 +233,40 @@ final class QuestAPI: ObservableObject {
         }
     }
 
+    // The export is a zip, not JSON, so it bypasses the decoder and keeps the bytes intact.
+    func exportArchive() async throws -> Data {
+        var request = URLRequest(url: try endpoint("export"))
+        request.httpMethod = "GET"
+        request.timeoutInterval = 120
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+        let (data, response) = try await session.data(for: request)
+        guard let response = response as? HTTPURLResponse else { throw APIError(message: "No HTTP response") }
+        guard (200..<300).contains(response.statusCode) else {
+            throw APIError.from(status: response.statusCode, body: data)
+        }
+        return data
+    }
+
+    // Deletion revokes the session server-side. The account state goes immediately, then the
+    // unauthenticated bootstrap is read back: it still reports that the server is initialized,
+    // and losing that would make the sign-in screen offer a first-time setup the server refuses.
+    func deleteAccount(password: String) async throws {
+        let _: AccountDeleted = try await request("account", method: "DELETE", payload: PrivacyActions.deletePayload(password: password))
+        state = AppState()
+        inbox = nil
+        rememberAuthenticated(false)
+        launchPhase = .ready
+        await refresh()
+    }
+
+    func acceptPolicy() async throws {
+        let _: PolicyState = try await request("policy/accept", method: "POST", payload: [:]); await refresh()
+    }
+
+    func setConsent(key: String, granted: Bool) async throws {
+        try await submit("consent", ["category": key, "granted": granted])
+    }
+
     func focus() async throws -> ProgressResponse {
         let result: ProgressResponse = try await request("focus", method: "POST", payload: [:]); await refresh(); return result
     }
