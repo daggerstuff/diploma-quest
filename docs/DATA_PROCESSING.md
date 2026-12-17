@@ -14,7 +14,7 @@ provider's own agreement text governs.
 | Evidence files (PDF/screenshot) | same volume, outside the web root | Google Cloud |
 | Nightly archive of the whole volume | the operator's backup server, copied with `rsync` over SSH (key-only; current target `34.170.63.175`, set in `deployment/gcp/dq-backup.sh`) **and** Cloudflare R2 bucket `diploma-quest-backups` (14 retained) | the backup server's owner; Cloudflare |
 | Every HTTP request in transit | Cloudflare edge → Caddy → API | Cloudflare sees request metadata, headers and bodies up to the 8 MB Caddy cap |
-| Study questions and chat turns, course/module names, numeric grades; for the companion view also the player's free-form display name, level and XP, verified credits, streak, focus count, quest progress, coins, and the Game Master's pending review and funding figures | Cloudflare Workers AI (`@cf/deepseek-ai/deepseek-v4.1-flash-1017`) | Cloudflare, per inference |
+| Study questions and chat turns, course/module names, numeric grades; and, for the companion from either role, the learner's free-form display name, level and XP, verified courses, streak, focus sessions today, module progress, today's quest and coins (the Game Master's call adds the pending review and funding figures) | Cloudflare Workers AI (`@cf/deepseek-ai/deepseek-v4.1-flash-1017`) | Cloudflare, per inference |
 | Server error traces | `<data>/logs/app.log` → the nightly archive | Google Cloud, the SSH backup server, Cloudflare R2 |
 | App builds | GitHub Actions and Codemagic | no learner data is in a build |
 
@@ -23,9 +23,10 @@ Two flows deserve their own sentence because they are easy to miss:
 - **Evidence never reaches the model.** `study.mjs` sends course and module names,
   the learner's question and the last eight chat turns; the companion briefing
   sends course ids, a *numeric* grade only (`briefGrade` refuses free text), the
-  player's free-form display name, level and XP, verified credits, streak, focus
-  count, quest progress, coins, and the Game Master's own pending review and
-  funding figures. Evidence files and raw grade strings stay on the VM.
+  learner's free-form display name, level and XP, verified courses, streak, focus
+  sessions today, module progress, today's quest and coins - the companion runs for
+  either role - and the Game Master's call adds the pending review and funding
+  figures. Evidence files and raw grade strings stay on the VM.
 - **The nightly archive is the widest copy.** It holds the database, the evidence
   files and the error log in one file on two providers. Deleting an account
   removes it from the live database and the volume, but an archive taken before
