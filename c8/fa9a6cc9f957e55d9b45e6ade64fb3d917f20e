@@ -1,0 +1,14 @@
+ios/DiplomaQuest/Views/MoreViews.swift
+  h_07d84030f79d30 242-244,247-250,273-279,345-348,363-366
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "c8fa9a6cc9f957e55d9b45e6ade64fb3d917f20e",
+  "prompts": {},
+  "humans": {
+    "h_07d84030f79d30": {
+      "author": "Dagger <dagger@pixelated.love>"
+    }
+  }
+}
