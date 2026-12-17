@@ -132,7 +132,7 @@ async function refresh(keepDraft=false){
     // Drafts and the course workspace are learner data. A different account (or a
     // logout) must not inherit the previous session's cached copy.
     const userId=model.user?.id||null;
-    if(userId!==lastUserId){coursework={drafts:[],checkpoints:[],loaded:false,error:''};draftEdit=null;draftReturnCourse=null;workspace={courseId:null,data:null,loading:false,error:'',checkedAt:null};lastUserId=userId}
+    if(userId!==lastUserId){coursework={drafts:[],checkpoints:[],loaded:false,error:''};draftEdit=null;draftReturnCourse=null;workspace={courseId:null,data:null,loading:false,error:'',checkedAt:null};mfaChallenge=null;mfaEnroll=null;mfaRecovery=[];lastUserId=userId}
     saveOfflineUser(model.authenticated?model.user:null);
     notifications.setUser(model.user?.id||null);
     if(firstBootstrap)resetPickerFromProfile();
