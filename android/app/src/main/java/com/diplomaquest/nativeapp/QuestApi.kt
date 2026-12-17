@@ -280,13 +280,14 @@ class QuestApi(
                 } ?: throw IOException("Unable to read selected file")
             }
         val base64 = Base64.getEncoder().encodeToString(data)
+        val source = EvidenceSource.forMimeType(context.contentResolver.getType(uri))
         return action(
             "evidence",
             JSONObject()
                 .put("course_id", course)
                 .put("status", status)
                 .put("grade", grade)
-                .put("source", "portal_screenshot")
+                .put("source", source)
                 .put("file", base64)
         )
     }
