@@ -2,7 +2,7 @@
 
 Release notes for the 0.4.2 release deployed from `master`. The Android app carries the
 same version (`0.4.2`, version code 16) through its signed-release pipeline; the iOS client
-ships `0.4.0` (build 4) as an unsigned sideload IPA.
+ships `0.4.2` (build 5) as an unsigned sideload IPA.
 
 ## 0.4.2 — Lock theme across the clients
 
@@ -23,7 +23,7 @@ ships `0.4.0` (build 4) as an unsigned sideload IPA.
 - **iOS is in the tree.** The SwiftUI client carries the same palette, bundled fonts, ambient
   room, glass panels and countdown card; it ships when the next sideload IPA is cut.
 - The web and API release marker moves to `0.4.2` (version code 16) so the in-app update notice
-  and the version chip agree. The iOS sideload build remains `0.4.0` (build 4).
+  and the version chip agree. The iOS sideload build moves to `0.4.2` (build 5) with the same theme.
 
 ## 0.4.1 — Android Profile & Settings
 
