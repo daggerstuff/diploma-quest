@@ -116,6 +116,9 @@ struct SettingsView: View {
                 }
             }
             Section("Privacy") {
+                if api.state.user?.role == "player" {
+                    NavigationLink("Privacy & data") { PrivacyDataView() }
+                }
                 Text("Sign-in is maintained using a server session cookie. No school portal password is requested or stored by this app. USCI records are pending until reviewed.")
                     .font(.footnote)
             }
@@ -133,7 +136,16 @@ struct QuestsView: View {
     @State private var showResult: String?
     @State private var error: String?
     @State private var session: FocusSessionReceipt?
+    @State private var sessionOrigin: String?
     @State private var starting = false
+    @State private var confirmCancel = false
+
+    // The receipt belongs to the server that issued it, so every write names the origin captured
+    // before the request. Reading `api.serverURL` after an await would file a block started on
+    // server A under server B if the address changed while the request was in flight.
+    private func receiptStore(for origin: String) -> FocusReceiptStore {
+        FocusReceiptStore(defaults: .standard, origin: origin)
+    }
     var body: some View {
         NavigationStack {
             ScrollView {
@@ -230,28 +242,44 @@ struct QuestsView: View {
                                 }
                                 ActionButton(title: "Finish timed session", symbol: "checkmark.circle.fill") {
                                     // Only clear the receipt this request completed; a duplicate
-                                    // response must not wipe a newer timer.
+                                    // response must not wipe a newer timer. The token is only
+                                    // valid on the server that issued it, so a block left
+                                    // behind by a server switch is never sent to the new one.
                                     let completedId = session.sessionId
+                                    let origin = sessionOrigin ?? api.serverURL
+                                    guard stillSelected(origin) else {
+                                        error = "That block belongs to the previous server. Switch back to finish or cancel it."
+                                        return
+                                    }
                                     Task {
                                         do {
                                             let result = try await api.focusComplete(sessionId: completedId)
-                                            if self.session?.sessionId == completedId { self.session = nil }
+                                            clearReceipt(matching: completedId, origin: origin)
                                             showResult = "+\(result.xp) XP · +\(result.coins) study coins"
                                         } catch let failure {
-                                            if failure.localizedDescription.localizedCaseInsensitiveContains("not active"),
-                                               self.session?.sessionId == completedId {
-                                                self.session = nil
+                                            if failure.localizedDescription.localizedCaseInsensitiveContains("not active") {
+                                                clearReceipt(matching: completedId, origin: origin)
                                             }
                                             error = failure.localizedDescription
                                         }
                                     }
                                 }
+                                Button("Cancel", role: .destructive) { confirmCancel = true }
                             } else {
                                 ActionButton(title: "Start 25-minute timer", symbol: "play.fill", disabled: starting) {
+                                    let origin = api.serverURL
                                     Task {
                                         starting = true
                                         do {
-                                            session = try await api.focusStart(preset: "classic", courseId: nil)
+                                            let started = try await api.focusStart(preset: "classic", courseId: nil)
+                                            receiptStore(for: origin).save(started)
+                                            // A response that lands after the address changed is
+                                            // stored for its own origin but not shown here, or
+                                            // the old server's timer would sit over the new one.
+                                            if stillSelected(origin) {
+                                                session = started
+                                                sessionOrigin = origin
+                                            }
                                         } catch let failure {
                                             error = failure.localizedDescription
                                         }
@@ -295,11 +323,63 @@ struct QuestsView: View {
                         Task { do { let result = try await api.focus(); showResult = "+\(result.xp) XP · +\(result.coins) coins" } catch let failure { error = failure.localizedDescription } }
                     }
                 }
+                .confirmationDialog("Cancel this focus block?", isPresented: $confirmCancel, titleVisibility: .visible) {
+                    Button("Cancel the block", role: .destructive) {
+                        guard let running = session else { return }
+                        Task { await cancelSession(running) }
+                    }
+                    Button("Keep it running", role: .cancel) {}
+                } message: {
+                    Text("The server frees the block immediately, but it earns no XP and no study coins.")
+                }
+                .onAppear { if session == nil { restoreReceipt() } }
+                .onChange(of: api.serverURL) { _, _ in restoreReceipt() }
                 .alert("Quest complete", isPresented: Binding(get: { showResult != nil }, set: { if !$0 { showResult = nil } })) {
                     Button("Continue") { showResult = nil }
                 } message: { Text(showResult ?? "") }
                 .alert("Quest unavailable", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) { Button("OK") { error = nil } } message: { Text(error ?? "") }
         }
+    }
+
+    // The receipt is the only handle on a server-owned block, so a cancel that the server
+    // refused to find still clears it locally; leaving it would keep a dead timer on screen.
+    private func cancelSession(_ running: FocusSessionReceipt) async {
+        let origin = sessionOrigin ?? api.serverURL
+        guard stillSelected(origin) else {
+            error = "That block belongs to the previous server. Switch back to cancel it."
+            return
+        }
+        do {
+            try await api.focusCancel(sessionId: running.sessionId)
+            clearReceipt(matching: running.sessionId, origin: origin)
+            showResult = "Block cancelled — no XP, and a new block can start now."
+        } catch let failure {
+            if failure.localizedDescription.localizedCaseInsensitiveContains("not active") {
+                clearReceipt(matching: running.sessionId, origin: origin)
+                showResult = "That block had already ended. Start a new one when you are ready."
+            } else {
+                error = failure.localizedDescription
+            }
+        }
+    }
+
+    private func stillSelected(_ origin: String) -> Bool {
+        ServerOrigin.canonicalKey(origin) == ServerOrigin.canonicalKey(api.serverURL)
+    }
+
+    private func clearReceipt(matching id: String, origin: String) {
+        guard session?.sessionId == id else { return }
+        session = nil
+        sessionOrigin = nil
+        receiptStore(for: origin).save(nil)
+    }
+
+    // Switching servers replaces the timer on screen with the one that server holds, so a
+    // block issued by the previous origin is neither shown nor cleared against the new one.
+    private func restoreReceipt() {
+        let origin = api.serverURL
+        session = receiptStore(for: origin).load()
+        sessionOrigin = session == nil ? nil : origin
     }
 }
 

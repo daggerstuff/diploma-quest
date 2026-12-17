@@ -27,10 +27,19 @@ echo "syntax OK: all Swift files parse"
 # Foundation-only so it type-checks here and in the tests.
 swiftc -typecheck "$root/DiplomaQuest/Models/Models.swift" \
   "$root/DiplomaQuest/Models/Countdown.swift" \
+  "$root/DiplomaQuest/Models/FocusReceipt.swift" \
   "$root/DiplomaQuest/Models/Accessibility.swift" \
   "$root/DiplomaQuest/Models/DraftAutosave.swift" \
+  "$root/DiplomaQuest/Models/PrivacyData.swift" \
   "$root/DiplomaQuest/Models/LaunchState.swift" \
   "$root/DiplomaQuest/Services/ServerOrigin.swift" \
   && echo "typecheck OK: model layer"
+# The widget target compiles Models.swift too, with only Countdown.swift and ServerOrigin.swift
+# beside it. A type AppState names from an app-only file breaks that target and nothing above
+# catches it, so the shared layer is type-checked on its own here.
+swiftc -typecheck "$root/DiplomaQuest/Models/Models.swift" \
+  "$root/DiplomaQuest/Models/Countdown.swift" \
+  "$root/DiplomaQuest/Services/ServerOrigin.swift" \
+  && echo "typecheck OK: widget shared layer"
 swiftc -parse "$root/DiplomaQuestTests/CountdownPayloadTests.swift" \
   && echo "parse OK: countdown payload tests"
