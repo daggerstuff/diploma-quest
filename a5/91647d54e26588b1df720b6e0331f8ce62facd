@@ -1,0 +1,20 @@
+deployment/STAGING.md
+  h_07d84030f79d30 4-8,10-12,15-16,21-24,26-37,40-43,46-50,53-55,62-69,71,73-74,76-77,79-80,89-90
+docs/DATA_PROCESSING.md
+  h_07d84030f79d30 37,41,43,45-47
+docs/ORGANIZATIONS.md
+  h_07d84030f79d30 82,84-87,91,93-95,97-100,120-124
+docs/PILOT_READINESS.md
+  h_07d84030f79d30 534-539
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "a591647d54e26588b1df720b6e0331f8ce62facd",
+  "prompts": {},
+  "humans": {
+    "h_07d84030f79d30": {
+      "author": "Dagger <dagger@pixelated.love>"
+    }
+  }
+}
