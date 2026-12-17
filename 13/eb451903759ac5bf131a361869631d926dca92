@@ -1,0 +1,70 @@
+AGENTS.md
+  h_07d84030f79d30 120
+android/app/src/main/java/com/diplomaquest/nativeapp/AuthAndConfigScreens.kt
+  h_07d84030f79d30 56-61,130,145-179
+android/app/src/main/java/com/diplomaquest/nativeapp/PrivacyScreens.kt
+  h_07d84030f79d30 10,12,21,28,30,115,124,157-277
+android/app/src/main/java/com/diplomaquest/nativeapp/QuestApi.kt
+  h_07d84030f79d30 93-95,115-126
+android/app/src/main/java/com/diplomaquest/nativeapp/QuestViewModel.kt
+  h_07d84030f79d30 1262-1265,1343-1417,1453-1454,1470
+deployment/AGENTS.md
+  h_07d84030f79d30 17,34
+deployment/compose.yaml
+  h_07d84030f79d30 51-55,76-79,85-111,143-145
+deployment/gcp/dq-ops.py
+  h_07d84030f79d30 96,115-117,1624-1628,1662-1749,1979-1983
+deployment/tests/test_compose_hardening.py
+  h_07d84030f79d30 1-100
+docs/PILOT_READINESS.md
+  h_07d84030f79d30 62,205-207,456-472,511-519
+ios/DiplomaQuest.xcodeproj/project.pbxproj
+  h_07d84030f79d30 97-106,157-166,500,512
+ios/DiplomaQuest/Models/Models.swift
+  h_07d84030f79d30 17-24,28,156,277-324
+ios/DiplomaQuest/Models/NotificationKinds.swift
+  h_07d84030f79d30 1-20
+ios/DiplomaQuest/Services/QuestAPI.swift
+  h_07d84030f79d30 222-259,307-320,406-421
+ios/DiplomaQuest/Views/HighRollerView.swift
+  h_07d84030f79d30 1-164
+ios/DiplomaQuest/Views/MoreViews.swift
+  h_07d84030f79d30 2,20-65,74-77,90-125,166-175,191-311
+ios/DiplomaQuest/Views/SlotsView.swift
+  h_07d84030f79d30 30-32
+ios/qa/swift_check.sh
+  h_07d84030f79d30 34
+server/AGENTS.md
+  h_07d84030f79d30 4,11,22,41
+server/mfa.mjs
+  h_07d84030f79d30 1-127
+server/public/app.js
+  h_07d84030f79d30 16-19,135-141,295,307-310,396,439,495-518,1073,1081,1098-1100,1109-1115
+server/public/style.css
+  h_07d84030f79d30 1985-1991
+server/schema.mjs
+  h_07d84030f79d30 105-125
+server/server.mjs
+  h_07d84030f79d30 15,198,212-223,272,393-395,409-411,414,438,462-465,472-485
+server/tests/AGENTS.md
+  h_07d84030f79d30 4
+server/tests/account-data.test.mjs
+  h_07d84030f79d30 141-143,199,202-204,230-231,244-248
+server/tests/deletion.test.mjs
+  h_07d84030f79d30 69-71,128-130,142
+server/tests/mfa.test.mjs
+  h_07d84030f79d30 1-248
+server/tests/pwa-offline.test.mjs
+  h_07d84030f79d30 32
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "13eb451903759ac5bf131a361869631d926dca92",
+  "prompts": {},
+  "humans": {
+    "h_07d84030f79d30": {
+      "author": "Dagger <dagger@pixelated.love>"
+    }
+  }
+}
