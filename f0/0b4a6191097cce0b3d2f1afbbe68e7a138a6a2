@@ -1,0 +1,14 @@
+docs/AGENTS.md
+  h_07d84030f79d30 12
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "f00b4a6191097cce0b3d2f1afbbe68e7a138a6a2",
+  "prompts": {},
+  "humans": {
+    "h_07d84030f79d30": {
+      "author": "Dagger <dagger@pixelated.love>"
+    }
+  }
+}
