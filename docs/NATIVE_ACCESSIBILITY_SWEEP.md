@@ -14,7 +14,7 @@ is **hear** the result. This is the script for that hour.
 |---|---|---|
 | Contrast ratios | yes | `scripts/check_native_contrast.py`, `native-text-contrast.yml` |
 | Widget/notification copy and tones | partly | `server/tests/notifications-a11y.browser.mjs` (web) |
-| Toggle roles, decorative-icon labels, target sizes in the Kotlin source | partly | `android/qa/check_android_sources.py` asserts the five shipped constructs as exact snippets (consent row toggleable, course-completed row toggleable, both nav icons decorative, 48dp lever, 48dp settings button). A refactor that changes a snippet fails the rule loudly and the rule is updated with it; the checker does not resolve a modifier chain structurally - that is the kind of rule that produced eleven review rounds on #90 |
+| Toggle roles, decorative-icon labels, target sizes in the Kotlin source | partly | `android/qa/check_android_sources.py` matches the five shipped constructs as parsed call expressions (consent row `toggleable` with `Role.Checkbox` plus a display-only `Checkbox`, course-completed row, both nav icons, the `ArcadeLever` function's own `.width(48.dp)`, the settings button's 48dp named `semantics`). A commented-out or renamed control fails the rule loudly and the rule is updated with it; scope across functions is not resolved - that is the kind of rule that produced eleven review rounds on #90 |
 | What TalkBack/VoiceOver actually announce, focus order, gestures | **no** | this sweep |
 
 ## Before starting

@@ -40,6 +40,40 @@ def renders_widget(source: str) -> bool:
     return False
 
 
+def _call_texts(source: str, callee_suffix: str,
+                 within: tuple[int, int] | None = None) -> list[str]:
+    """Raw text of every call expression whose callee ends with `callee_suffix`.
+
+    Nodes, not lines: a call inside a comment or a string is not a call expression, so a
+    commented-out control cannot satisfy a rule. Scope is not resolved - that needs type
+    information a parser does not have - so a rule matches the call by its callee and its
+    own arguments, and `within` restricts the search to a byte range such as one function.
+    """
+    if not source:
+        return []
+    data = source.encode()
+    out = []
+    for node in _kotlin_nodes(source):
+        if within and not (within[0] <= node.start_byte and node.end_byte <= within[1]):
+            continue
+        if node.type == 'call_expression' and node.children:
+            callee = ''.join(data[node.children[0].start_byte:node.children[0].end_byte].decode().split())
+            if callee.endswith(callee_suffix):
+                out.append(data[node.start_byte:node.end_byte].decode())
+    return out
+
+
+def _function_span(source: str, name: str) -> tuple[int, int] | None:
+    """Byte range of the function declaration named `name`, or None when absent."""
+    data = source.encode()
+    for node in _kotlin_nodes(source):
+        if node.type == 'function_declaration':
+            for child in node.children:
+                if child.type == 'identifier' and data[child.start_byte:child.end_byte].decode() == name:
+                    return node.start_byte, node.end_byte
+    return None
+
+
 def main() -> None:
     root = Path(__file__).resolve().parents[1]
     java = root / 'app/src/main/java/com/diplomaquest/nativeapp'
@@ -89,11 +123,29 @@ def main() -> None:
         'Countdown widget is available on the lock screen': 'keyguard' in widget_provider and 'initialKeyguardLayout' in widget_provider,
         'Countdown widget reads the server-owned target': 'api/countdown' in widget and 'Instant.parse' in widget,
         'Countdown widget is rendered by the instrumented suite': renders_widget(widget_test_source),
-        'Consent row is one toggleable checkbox for TalkBack': '.toggleable(value = acceptPolicy, role = Role.Checkbox' in auth and 'Checkbox(checked = acceptPolicy, onCheckedChange = null)' in auth,
-        'Course completion is a toggleable row': '.toggleable(value = completed, role = Role.Checkbox' in player,
-        'Bottom nav icons are decorative': main_activity.count('Icon(tabIcon(item), contentDescription = null)') == 2,
-        'Arcade lever keeps a 48dp touch target': 'private fun ArcadeLever(' in slots and '.width(48.dp)' in slots,
-        'Arcade settings button keeps a 48dp target and a name': 'Modifier.size(48.dp).semantics { contentDescription = "Arcade settings" }' in slots,
+        'Consent row is one toggleable checkbox for TalkBack': bool(_call_texts(auth, '.toggleable')) and any(
+            re.search(r'value\s*=\s*acceptPolicy', t) and re.search(r'role\s*=\s*Role\.Checkbox', t)
+            for t in _call_texts(auth, '.toggleable')
+        ) and any(
+            re.search(r'checked\s*=\s*acceptPolicy', t) and re.search(r'onCheckedChange\s*=\s*null', t)
+            for t in _call_texts(auth, 'Checkbox')
+        ),
+        'Course completion is a toggleable row': any(
+            re.search(r'value\s*=\s*completed', t) and re.search(r'role\s*=\s*Role\.Checkbox', t)
+            for t in _call_texts(player, '.toggleable')
+        ),
+        'Bottom nav icons are decorative': sum(
+            1 for t in _call_texts(main_activity, 'Icon')
+            if 'tabIcon(item)' in t and re.search(r'contentDescription\s*=\s*null', t)
+        ) == 2,
+        'Arcade lever keeps a 48dp touch target': any(
+            re.search(r'\(\s*48\.dp\s*\)', t)
+            for t in _call_texts(slots, '.width', _function_span(slots, 'ArcadeLever'))
+        ),
+        'Arcade settings button keeps a 48dp target and a name': any(
+            re.search(r'size\s*\(\s*48\.dp\s*\)', t) and re.search(r'contentDescription\s*=\s*"Arcade settings"', t)
+            for t in _call_texts(slots, '.semantics')
+        ),
         'Study helper asks the server, never a client SDK': 'study/chat' in vm and 'study/quiz' in vm and 'study/notes' in vm and 'firebase' not in gradle.lower() and 'generativelanguage' not in (ui + vm).lower(),
     }
     for name, ok in checks.items():
