@@ -144,7 +144,7 @@ def main() -> None:
         ),
         'Arcade settings button keeps a 48dp target and a name': any(
             re.search(r'size\s*\(\s*48\.dp\s*\)', t) and re.search(r'contentDescription\s*=\s*"Arcade settings"', t)
-            for t in _call_texts(slots, '.semantics')
+            for t in _call_texts(slots, 'IconButton')
         ),
         'Study helper asks the server, never a client SDK': 'study/chat' in vm and 'study/quiz' in vm and 'study/notes' in vm and 'firebase' not in gradle.lower() and 'generativelanguage' not in (ui + vm).lower(),
     }
