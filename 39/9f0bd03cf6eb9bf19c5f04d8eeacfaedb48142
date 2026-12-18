@@ -1,0 +1,16 @@
+android/qa/check_android_sources.py
+  h_07d84030f79d30 43-76,126-148
+docs/NATIVE_ACCESSIBILITY_SWEEP.md
+  h_07d84030f79d30 17
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "399f0bd03cf6eb9bf19c5f04d8eeacfaedb48142",
+  "prompts": {},
+  "humans": {
+    "h_07d84030f79d30": {
+      "author": "Dagger <dagger@pixelated.love>"
+    }
+  }
+}
