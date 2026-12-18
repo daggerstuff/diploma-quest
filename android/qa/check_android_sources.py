@@ -54,6 +54,10 @@ def main() -> None:
     widget_provider = (root / 'app/src/main/res/xml/quest_countdown_widget_info.xml').read_text()
     widget_test = root / 'app/src/androidTest/java/com/diplomaquest/nativeapp/CountdownWidgetTest.kt'
     widget_test_source = widget_test.read_text() if widget_test.is_file() else ''
+    auth = (java / 'AuthAndConfigScreens.kt').read_text()
+    player = (java / 'PlayerScreens.kt').read_text()
+    main_activity = (java / 'MainActivity.kt').read_text()
+    slots = (java / 'SlotsScreen.kt').read_text()
 
     # A widget only exists on a launcher, so the instrumented suite is the only place it is ever laid
     # out. The connected test gate proves the suite runs and passes on a device; this rule only has
@@ -85,6 +89,11 @@ def main() -> None:
         'Countdown widget is available on the lock screen': 'keyguard' in widget_provider and 'initialKeyguardLayout' in widget_provider,
         'Countdown widget reads the server-owned target': 'api/countdown' in widget and 'Instant.parse' in widget,
         'Countdown widget is rendered by the instrumented suite': renders_widget(widget_test_source),
+        'Consent row is one toggleable checkbox for TalkBack': '.toggleable(value = acceptPolicy, role = Role.Checkbox' in auth and 'Checkbox(checked = acceptPolicy, onCheckedChange = null)' in auth,
+        'Course completion is a toggleable row': '.toggleable(value = completed, role = Role.Checkbox' in player,
+        'Bottom nav icons are decorative': main_activity.count('Icon(tabIcon(item), contentDescription = null)') == 2,
+        'Arcade lever keeps a 48dp touch target': 'private fun ArcadeLever(' in slots and '.width(48.dp)' in slots,
+        'Arcade settings button keeps a 48dp target and a name': 'Modifier.size(48.dp).semantics { contentDescription = "Arcade settings" }' in slots,
         'Study helper asks the server, never a client SDK': 'study/chat' in vm and 'study/quiz' in vm and 'study/notes' in vm and 'firebase' not in gradle.lower() and 'generativelanguage' not in (ui + vm).lower(),
     }
     for name, ok in checks.items():
