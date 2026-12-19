@@ -620,6 +620,18 @@ private extension ArcadeView {
         busy = false
     }
 
+    private func spinFeedback(_ receipt: SpinReceipt) {
+        let result = receipt.result
+        if receipt.jackpot {
+            ArcadeHaptics.jackpot()
+        } else if result.coins > 0 || result.spinsDelta > 0 || result.shieldDelta > 0
+            || result.attack != nil || result.counter?.blocked == true {
+            ArcadeHaptics.win()
+        } else if result.counter != nil {
+            ArcadeHaptics.lose()
+        }
+    }
+
     private func dig(_ hole: Int) async {
         guard !busy, diggingHole == nil else { return }
         busy = true
