@@ -29,15 +29,32 @@ const OFFLINE_USER_KEY='dq_offline_user';
 function loadOfflineUser(){try{return JSON.parse(localStorage.getItem(OFFLINE_USER_KEY)||'null')}catch{return null}}
 function saveOfflineUser(user){try{if(user?.id)localStorage.setItem(OFFLINE_USER_KEY,JSON.stringify({id:user.id,role:user.role,username:user.username}));else localStorage.removeItem(OFFLINE_USER_KEY)}catch{}}
 function focusKey(uid){return uid?`dq_focus:${uid}`:'dq_focus'}
-function loadFocusSession(uid){
+function readFocusRaw(storageKey){
+  try{return localStorage.getItem(storageKey)||sessionStorage.getItem(storageKey)}catch{return null}
+}
+function parseFocusRaw(raw){
   try{
-    const key=focusKey(uid);
-    const raw=localStorage.getItem(key)||(uid?sessionStorage.getItem(key):sessionStorage.getItem('dq_focus'));
     const parsed=raw?JSON.parse(raw):null;
-    if(!parsed?.sessionId)return null;
-    if(Date.parse(parsed.startedAt)<Date.now()-86400000)return null;
+    if(!parsed?.sessionId||Date.parse(parsed.startedAt)<Date.now()-86400000)return null;
     return parsed;
   }catch{return null}
+}
+function loadFocusSession(uid){
+  const key=focusKey(uid);
+  const direct=parseFocusRaw(readFocusRaw(key));
+  if(direct)return direct;
+  if(!uid)return null;
+  const legacy=parseFocusRaw(readFocusRaw('dq_focus'));
+  const offlineId=loadOfflineUser()?.id;
+  if(!legacy||(offlineId&&offlineId!==uid))return null;
+  try{
+    const serialized=JSON.stringify(legacy);
+    localStorage.setItem(key,serialized);
+    sessionStorage.setItem(key,serialized);
+    localStorage.removeItem('dq_focus');
+    sessionStorage.removeItem('dq_focus');
+  }catch{}
+  return legacy;
 }
 const COUNTDOWN_KEY='dq_countdown_cache';
 function calendarDays(target,now){const zone=countdown?.timeZone||'America/New_York';const day=instant=>new Intl.DateTimeFormat('en-CA',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(instant));return Math.max(0,Math.round((Date.parse(day(target))-Date.parse(day(now)))/86400000))}
@@ -1181,7 +1198,7 @@ if(b.dataset.avatarConfirm!==undefined){try{await api('profile',{name:model.play
 if(b.dataset.opsRefresh!==undefined){try{const [metrics,funnel]=await Promise.all([api('ops/metrics'),api('ops/funnel')]);opsCache={...metrics,funnel};render()}catch(ex){notify(ex.message)}return}
 if(b.dataset.refreshUsers!==undefined){usersCache=null;loadUsers();return}if(b.dataset.accountStatus!==undefined){try{const result=await api('admin/status');const container=document.querySelector('#account-status');container.textContent=result.playerRegistered?'Registered: '+result.player.name+' ('+result.player.username+'). Intro: '+(result.player.onboardingComplete?'completed':'not completed')+'. Study activities: '+result.player.activityCount+'.':'No player account has been registered yet.'}catch(ex){notify(ex.message)}return}if(b.dataset.nav)return nav(b.dataset.nav);if(arcadeUI.handleClick(b))return;if(b.dataset.focusStart!==undefined)return startFocus();if(b.dataset.focusFinish!==undefined)return completeFocus();if(b.dataset.focusCancel!==undefined)return cancelFocus();if(b.dataset.dailyClaim!==undefined)return action('daily/claim',{},r=>popup('Daily quest complete!',`<p>+${r.xp} XP</p>`,'star'));if(b.dataset.focusPreset!==undefined){focusPreset=b.dataset.focusPreset;render();return}if(b.dataset.world!==undefined){worldIndex=Number(b.dataset.world);selectedCourse=null;location.hash=worldIndex===-1?'':'world'+worldIndex;return render()}if(b.dataset.course)return openCourse(b.dataset.course);if(b.dataset.module){const [course_id,index]=b.dataset.module.split(':');if(!confirm('Record independent practice for this module? Reviews unlock seven days after the last practice.'))return;return action('practice',{course_id,index:Number(index)},r=>popup(r.review?'Review complete!':'Module practiced!',`<p>+${r.xp} XP · +${r.coins} coins</p>`,r.review?'star':'scroll'))}
 if(b.dataset.reward){if(confirm('Redeem this reward? The Game Master will mark it delivered later.'))return action('redeem',{id:b.dataset.reward})}if(b.dataset.milestone){if(confirm('Award this verified milestone from the funded reserve?'))return action('milestone',{id:b.dataset.milestone})}if(b.dataset.fulfill)return action('fulfill',{id:b.dataset.fulfill});if(b.dataset.review){const [id,decision]=b.dataset.review.split(':');if(!confirm(decision==='accept'?'Confirm you personally inspected the original USCI portal evidence and it shows completed?':'Reject this record?'))return;return action('evidence/review',{id,decision})}if(b.dataset.reviewSchedule){const [id,decision]=b.dataset.reviewSchedule.split(':');if(!confirm(decision==='verify'?'Confirm verifying this USCI course schedule snapshot?':'Flag this USCI schedule snapshot?'))return;return action('import/schedule/review',{id,decision})}
-if(b.dataset.action==='focus'){const preset=FOCUS_PRESETS[focusPreset]||FOCUS_PRESETS.classic;if(confirm(`Confirm a completed ${preset.minutes}-minute study session?`))return action('focus',{preset:focusPreset},r=>popup('Quest complete!',`<p>+${r.xp} XP · +${r.coins} coins earned.</p>`,'quests'))}if(b.dataset.action==='weekly')return action('weekly',{},r=>popup('Mystery vault opened!',`<p>${esc(r.prize)} · +${r.xp} XP</p>`,'star'));if(b.dataset.action==='fund'){if(confirm('Record this week’s $25 budget allocation?'))return action('fund',{})}if(b.dataset.action==='invite'){try{const r=await api('invite',{});document.querySelector('#invite-result').innerHTML=`<div class="notice"><div class="tiny">Share this single-use code privately (expires in 72 hours):</div><p class="code">${esc(r.invite)}</p><button class="btn small" data-copy="${esc(r.invite)}">Copy invitation</button></div>`}catch(e){notify(e.message)}}if(b.dataset.copy){navigator.clipboard?.writeText(b.dataset.copy).then(()=>notify('Copied')).catch(()=>notify('Copy manually'))}if(b.dataset.action==='logout'){authMode='login';mfaEnroll=null;mfaChallenge=null;saveFocusSession(null);await action('logout',{});screen='dashboard';model=await api('bootstrap');render()}});
+if(b.dataset.action==='focus'){const preset=FOCUS_PRESETS[focusPreset]||FOCUS_PRESETS.classic;if(confirm(`Confirm a completed ${preset.minutes}-minute study session?`))return action('focus',{preset:focusPreset},r=>popup('Quest complete!',`<p>+${r.xp} XP · +${r.coins} coins earned.</p>`,'quests'))}if(b.dataset.action==='weekly')return action('weekly',{},r=>popup('Mystery vault opened!',`<p>${esc(r.prize)} · +${r.xp} XP</p>`,'star'));if(b.dataset.action==='fund'){if(confirm('Record this week’s $25 budget allocation?'))return action('fund',{})}if(b.dataset.action==='invite'){try{const r=await api('invite',{});document.querySelector('#invite-result').innerHTML=`<div class="notice"><div class="tiny">Share this single-use code privately (expires in 72 hours):</div><p class="code">${esc(r.invite)}</p><button class="btn small" data-copy="${esc(r.invite)}">Copy invitation</button></div>`}catch(e){notify(e.message)}}if(b.dataset.copy){navigator.clipboard?.writeText(b.dataset.copy).then(()=>notify('Copied')).catch(()=>notify('Copy manually'))}if(b.dataset.action==='logout'){authMode='login';mfaEnroll=null;mfaChallenge=null;focusSession=null;lastUserId=null;await action('logout',{});screen='dashboard';model=await api('bootstrap');render()}});
 let treasureHold;
 function birthdayWishPanel(){
   const gift=model.claims?.find(c=>c.reward_id==='birthday-wish-2026');if(!gift)return '';

@@ -350,12 +350,6 @@ extension View {
     }
 
     func questCanvas<Background: View>(@ViewBuilder background: () -> Background) -> some View {
-        self.background(
-            ZStack {
-                AmbientRoom()
-                background()
-            }
-        )
-        .preferredColorScheme(.dark)
+        self.background(background()).preferredColorScheme(.dark)
     }
 }

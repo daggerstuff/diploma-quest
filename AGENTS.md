@@ -76,7 +76,7 @@ Refs = files containing the symbol (no LSP configured for this repo).
 - Do not install dependencies in `server`; it has none (`playwright-core` is installed ad hoc in CI).
 
 ## UNIQUE STYLES
-- Lockscreen nocturnal glass + pixel-RPG craft (`design/DESIGN.md`): `#080612` OLED ground, violet/teal/gold ambient lighting, frosted-glass cards with `1px` hairlines and pill chrome, paired with Ellie, hand-drawn inline SVG crests (`icons.js`), and `Press Start 2P` micro-eyebrows (the base pixel-RPG layer in `server/public/style.css` retains `0px` frame tokens, while the active Lockscreen theme and cartridge skins add radii, glass blur, and gradients).
+- Lockscreen nocturnal glass + pixel-RPG craft (`design/DESIGN.md`): `#080612` OLED ground, violet/teal/gold ambient lighting, frosted-glass cards with `1px` hairlines and pill chrome, paired with Ellie, hand-drawn inline SVG crests (`icons.js`), and `Press Start 2P` micro-eyebrows (the base pixel-RPG layer in `server/public/style.css` keeps its 2–4px pixel borders, while the active Lockscreen theme and cartridge skins add radii, glass blur, and gradients).
 - Emoji are replaced by hand-drawn inline SVG; Ellie (pixel elephant, gold bow) is the mascot and narrator.
 - Personal voice ("Tay") is intentional; never genericize copy. Affiliation disclaimer "Not affiliated with USCI" is required.
 
