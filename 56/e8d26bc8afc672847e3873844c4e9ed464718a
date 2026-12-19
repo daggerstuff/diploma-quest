@@ -1,0 +1,20 @@
+android/app/src/main/java/com/diplomaquest/nativeapp/HighRollerScreen.kt
+  h_07d84030f79d30 89,93,98-105,107-120
+ios/DiplomaQuest/Views/HighRollerView.swift
+  h_07d84030f79d30 30,52,174-178,297,299-300,302-306
+ios/DiplomaQuest/Views/SlotsView.swift
+  h_07d84030f79d30 6-7
+server/public/arcade.js
+  h_07d84030f79d30 11,302-304,415
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "56e8d26bc8afc672847e3873844c4e9ed464718a",
+  "prompts": {},
+  "humans": {
+    "h_07d84030f79d30": {
+      "author": "Dagger <dagger@pixelated.love>"
+    }
+  }
+}
