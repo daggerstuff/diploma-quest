@@ -43,7 +43,7 @@
         android:letterSpacing="0.12"
         android:maxLines="1"
         android:text="DAYS TO GO"
-        android:textColor="#99FFFFFF"
+        android:textColor="#FFF3D8"
         android:textSize="7sp" />
 
     <TextView

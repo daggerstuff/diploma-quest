@@ -14,7 +14,7 @@
   --border-soft: rgba(255, 255, 255, 0.08);
 
   --accent: #ffd46c;
-  --accent-deep: #f59e0b;
+  --gold-gradient-end: #f59e0b;
   --accent-gradient: linear-gradient(135deg, #ffd46c 0%, #f59e0b 100%);
   --accent-on: #120e28;
   --accent-hover: #ffe08f;
@@ -76,30 +76,31 @@
   --container-gutter-phone: 16px;
 
   /* Lockscreen room, glass, and glow tokens */
-  --lock-bg: #080612;
+  --lock-bg: var(--bg);
   --lock-bg-2: #0b0918;
   --lock-room-crown: rgba(59, 35, 99, 0.85);
   --lock-room-violet: rgba(42, 26, 77, 0.65);
   --lock-room-blue: rgba(24, 48, 80, 0.55);
-  --lock-surface: rgba(35, 30, 62, 0.55);
-  --lock-surface-2: rgba(16, 13, 34, 0.82);
+  --lock-surface: var(--surface);
+  --lock-surface-gradient: linear-gradient(180deg, rgba(42, 35, 74, 0.62), rgba(16, 13, 34, 0.84));
+  --lock-surface-2: var(--surface-deep);
   --lock-inner: rgba(255, 255, 255, 0.045);
   --lock-well: rgba(0, 0, 0, 0.42);
-  --lock-line: rgba(255, 255, 255, 0.14);
-  --lock-line-gold: rgba(255, 212, 108, 0.30);
-  --lock-fg: #ffffff;
-  --lock-fg-dim: #f3efff;
-  --lock-muted: #a69ebd;
+  --lock-line: var(--border);
+  --lock-line-gold: var(--border-gold);
+  --lock-fg: var(--fg);
+  --lock-fg-dim: var(--fg-2);
+  --lock-muted: var(--muted);
   --lock-glow-gold: rgba(255, 212, 108, 0.35);
   --lock-glow-teal: rgba(95, 224, 219, 0.30);
   --lock-glow-mint: rgba(101, 215, 175, 0.55);
-  --lock-shadow: 0 24px 60px -30px #000000e6;
+  --lock-shadow: var(--elev-raised);
   --lock-sheen: inset 0 1px 0 rgba(255, 255, 255, 0.12);
   --lock-blur: blur(20px) saturate(1.3);
-  --lock-radius-hero: 24px;
-  --lock-radius-card: 20px;
-  --lock-radius-control: 12px;
-  --lock-radius-pill: 999px;
+  --lock-radius-hero: var(--radius-hero);
+  --lock-radius-card: var(--radius-lg);
+  --lock-radius-control: var(--radius-md);
+  --lock-radius-pill: var(--radius-pill);
 
   /* Shared palette and pixel-heritage tokens */
   --u: 4px;

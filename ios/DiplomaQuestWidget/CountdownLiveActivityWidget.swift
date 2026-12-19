@@ -38,6 +38,7 @@ struct CountdownLiveActivityCard: View {
             Spacer(minLength: 0)
             countdownTimer(attributes.target)
                 .font(.system(size: 16, weight: .semibold, design: .rounded))
+                .monospacedDigit()
                 .foregroundStyle(WidgetPalette.cream.opacity(0.9))
         }
         .padding(.horizontal, 16)

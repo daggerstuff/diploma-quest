@@ -28,7 +28,8 @@ struct HighRollerView: View {
     private var totalBet: Int { betPerLine * lines }
     private var feverMode: Bool { freeSpins > 0 || (round?.payout ?? 0) > 0 }
     private var winCells: Set<String> {
-        Set((round?.wins ?? []).flatMap { $0.cells ?? [] }.map { "\($0[0])-\($0[1])" })
+        let cells = (round?.wins ?? []).flatMap { $0.cells ?? [] }.filter { $0.count >= 2 }
+        return Set(cells.map { "\($0[0])-\($0[1])" })
     }
 
     var body: some View {
@@ -60,8 +61,7 @@ struct HighRollerView: View {
                 Text(message).font(.footnote).foregroundStyle(.secondary)
             }.padding(16)
         }
-        .background(PigUpRoomBackground(fever: feverMode))
-        .preferredColorScheme(.dark)
+        .questCanvas { PigUpRoomBackground(fever: feverMode) }
         .navigationTitle("High Roller")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
@@ -73,19 +73,26 @@ struct HighRollerView: View {
         } message: { Text(error ?? "") }
     }
 
+    private func topFiveValue(for symbol: String) -> String {
+        if let mult = machine?.paytable?[symbol]?["5"], mult > 0 {
+            return "\(totalBet * mult)"
+        }
+        return "5x"
+    }
+
     private var pigUpCrown: some View {
         VStack(spacing: 8) {
             HStack(spacing: 8) {
                 PigUpTierPlaque(
                     tier: "GRAND",
-                    value: "\(totalBet * 1000)",
+                    value: topFiveValue(for: "diamond"),
                     subtitle: "5x Diamond",
                     top: PigUpPalette.grandTop,
                     bottom: PigUpPalette.grandBottom
                 )
                 PigUpTierPlaque(
                     tier: "MAJOR",
-                    value: "\(totalBet * 500)",
+                    value: topFiveValue(for: "seven"),
                     subtitle: "5x Seven",
                     top: PigUpPalette.majorTop,
                     bottom: PigUpPalette.majorBottom
@@ -94,7 +101,7 @@ struct HighRollerView: View {
             HStack(spacing: 8) {
                 PigUpTierPlaque(
                     tier: "MINOR",
-                    value: "\(totalBet * 250)",
+                    value: topFiveValue(for: "bell"),
                     subtitle: "5x Bell",
                     top: PigUpPalette.minorTop,
                     bottom: PigUpPalette.minorBottom
@@ -232,8 +239,9 @@ struct HighRollerView: View {
                 Text("\(freeSpins) free spins left · every line pays 2×")
                     .font(.caption.bold()).foregroundStyle(QuestTheme.gold)
             }
-            PigUpSpinButton(
+            ActionButton(
                 title: spinning ? "SPINNING…" : (freeSpins > 0 ? "Spin free (\(freeSpins) left)" : "Spin"),
+                symbol: "arrow.triangle.2.circlepath",
                 disabled: busy || spinning || (freeSpins == 0 && totalBet > arcadeCoins)
             ) {
                 Task { await spin() }

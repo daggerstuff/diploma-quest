@@ -127,10 +127,15 @@ fun HighRollerScreen(
                 TextButton(onClick = onClose) { Text("Close", fontFamily = PixelFontFamily, fontSize = 9.sp, color = ArcadePalette.goldBright) }
             }
             if (!compact) {
+                val paytable = hr.optJSONObject("paytable")
+                val topFive = { sym: String ->
+                    val mult = paytable?.optJSONObject(sym)?.optInt("5", 0) ?: 0
+                    if (mult > 0) "${totalBet * mult}" else "5×"
+                }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    HrTierPlaque("GRAND", "${totalBet * 1000}", ArcadePalette.grandTop, ArcadePalette.grandBottom, Modifier.weight(1f))
-                    HrTierPlaque("MAJOR", "${totalBet * 500}", ArcadePalette.majorTop, ArcadePalette.majorBottom, Modifier.weight(1f))
-                    HrTierPlaque("MINOR", "${totalBet * 250}", ArcadePalette.minorTop, ArcadePalette.minorBottom, Modifier.weight(1f))
+                    HrTierPlaque("GRAND", topFive("diamond"), ArcadePalette.grandTop, ArcadePalette.grandBottom, Modifier.weight(1f))
+                    HrTierPlaque("MAJOR", topFive("seven"), ArcadePalette.majorTop, ArcadePalette.majorBottom, Modifier.weight(1f))
+                    HrTierPlaque("MINOR", topFive("bell"), ArcadePalette.minorTop, ArcadePalette.minorBottom, Modifier.weight(1f))
                     HrTierPlaque("MINI", if (freeSpins > 0) "$freeSpins×2" else "10 ★", ArcadePalette.miniTop, ArcadePalette.miniBottom, Modifier.weight(1f))
                 }
             }
@@ -253,6 +258,7 @@ internal fun SlotBanner(
     Box(
         modifier
             .fillMaxWidth()
+            .clip(hrShape)
             .border(3.dp, if (win) ArcadePalette.gold else ArcadePalette.brass, hrShape)
             .background(ArcadePalette.panel)
             .padding(8.dp)
@@ -274,6 +280,7 @@ private fun Stat(
 ) {
     Column(
         modifier
+            .clip(hrShape)
             .border(3.dp, ArcadePalette.brass, hrShape)
             .background(hrInk)
             .padding(8.dp)

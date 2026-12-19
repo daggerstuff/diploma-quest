@@ -307,6 +307,7 @@ struct HighRollerState: Codable, Equatable {
     let lines: Int
     let betOptions: [Int]
     let maxLines: Int
+    let paytable: [String: [String: Int]]?
     let lastRound: HighRollerRound?
     let wallet: HighRollerWallet?
 }

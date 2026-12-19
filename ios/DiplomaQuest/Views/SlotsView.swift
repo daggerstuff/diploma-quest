@@ -92,41 +92,6 @@ struct PigUpTierPlaque: View {
     }
 }
 
-struct PigUpSpinButton: View {
-    let title: String
-    let disabled: Bool
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 8) {
-                Image(systemName: "arrow.triangle.2.circlepath")
-                    .font(.headline.bold())
-                Text(title)
-                    .font(QuestFont.display(16, weight: .bold))
-            }
-            .foregroundStyle(disabled ? Color.white.opacity(0.55) : PigUpPalette.goldInk)
-            .frame(maxWidth: .infinity, minHeight: 54)
-            .background(
-                Capsule()
-                    .fill(
-                        disabled
-                            ? AnyShapeStyle(Color.white.opacity(0.08))
-                            : AnyShapeStyle(QuestTheme.goldGradient)
-                    )
-            )
-            .overlay(
-                Capsule()
-                    .stroke(
-                        disabled ? Color.white.opacity(0.18) : PigUpPalette.goldBright,
-                        lineWidth: disabled ? 1 : 2
-                    )
-            )
-        }
-        .disabled(disabled)
-    }
-}
-
 struct ArcadeView: View {
     @EnvironmentObject private var api: QuestAPI
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -172,8 +137,7 @@ struct ArcadeView: View {
                 }
                 .padding(16)
             }
-            .background(PigUpRoomBackground(fever: feverMode))
-            .preferredColorScheme(.dark)
+            .questCanvas { PigUpRoomBackground(fever: feverMode) }
             .navigationTitle("Ellie's Arcade")
             .navigationBarTitleDisplayMode(.inline)
             .alert("Arcade", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
@@ -181,7 +145,9 @@ struct ArcadeView: View {
             } message: { Text(error ?? "") }
         }
     }
+}
 
+private extension ArcadeView {
     private var pigUpCrown: some View {
         VStack(spacing: 8) {
             HStack(spacing: 8) {
@@ -344,8 +310,9 @@ struct ArcadeView: View {
                     }
             )
             messageBanner
-            PigUpSpinButton(
+            ActionButton(
                 title: raidActive ? "Finish your raid first" : (spinning ? "SPINNING…" : "SPIN"),
+                symbol: "arrow.triangle.2.circlepath",
                 disabled: busy || spinning || raidActive || (casino?.spins ?? 0) < 1
             ) { Task { await spin() } }
             if !recentTurns.isEmpty {
@@ -412,7 +379,7 @@ struct ArcadeView: View {
     private func slotReel(_ index: Int) -> some View {
         let stopped = !spinning || stoppedReels > index
         let symbol = (lastSpin?.reels.count ?? 0) > index && stopped ? lastSpin?.reels[index] : nil
-        let won = lastSpin?.jackpot == true || (lastSpin?.result.coins ?? 0) > 0
+        let won = stopped && (lastSpin?.jackpot == true || (lastSpin?.result.coins ?? 0) > 0)
         return VStack(spacing: 6) {
             ZStack {
                 if spinning && !stopped && !reduceMotion {
@@ -469,6 +436,10 @@ struct ArcadeView: View {
             QuestProgress(value: Double(min(3, raid.digs)), total: 3, height: 8)
             Text(raidHint(raid))
                 .font(.caption).foregroundStyle(.secondary)
+            if raid.digs < 3 {
+                Text("Digging the trapped spot costs 3 arcade coins, or a spin when your arcade wallet is empty, and ends the raid.")
+                    .font(.caption2).foregroundStyle(.secondary)
+            }
             LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
                 ForEach(Array(raid.holes.enumerated()), id: \.offset) { index, hole in
                     digTile(index: index, hole: hole, raid: raid)
@@ -515,7 +486,7 @@ struct ArcadeView: View {
             )
         }
         .disabled(hole.dug || pending || busy || raid.digs >= 3)
-        .accessibilityLabel("Dig spot \(index + 1)")
+        .accessibilityLabel("Dig spot \(index + 1), \(tileLabel(index: index, hole: hole, pending: pending, safe: safe))")
     }
 
     private func tileLabel(index: Int, hole: CasinoHole, pending: Bool, safe: Bool) -> String {

@@ -7,11 +7,11 @@
 
 This file is the brand contract for any design or prototype work on this
 repository. It is derived from `lock.pixelthis.app` and the shipped clients:
-the web client ([style.css](file:///home/chad/diploma-quest/server/public/style.css)),
-the `/lock/` countdown PWA ([lock/style.css](file:///home/chad/diploma-quest/server/public/lock/style.css)),
-the primary Android client ([Theme.kt](file:///home/chad/diploma-quest/android/app/src/main/java/com/diplomaquest/nativeapp/ui/theme/Theme.kt)),
-the iOS client ([Theme.swift](file:///home/chad/diploma-quest/ios/DiplomaQuest/Views/Theme.swift)),
-and the product truths in [PRODUCT.md](file:///home/chad/diploma-quest/PRODUCT.md).
+the web client ([style.css](../server/public/style.css)),
+the `/lock/` countdown PWA ([lock/style.css](../server/public/lock/style.css)),
+the primary Android client ([Theme.kt](../android/app/src/main/java/com/diplomaquest/nativeapp/ui/theme/Theme.kt)),
+the iOS client ([Theme.swift](../ios/DiplomaQuest/Views/Theme.swift)),
+and the product truths in [PRODUCT.md](../PRODUCT.md).
 When a token here disagrees with the shipped code, reconcile both toward the
 Lockscreen motif.
 
@@ -76,7 +76,7 @@ without shouting.
 | Token | Hex | Role |
 |---|---|---|
 | `--gold` | `#ffd46c` | Primary CTAs, earned coins/XP, milestone peak, active focus ring |
-| `--gold-deep` | `#f59e0b` / `#a66b28` | Primary gradient tail (`#f59e0b`) and pixel frame trim (`#a66b28`) |
+| `--gold-deep` / `--gold-gradient-end` | `#a66b28` / `#f59e0b` | Pixel frame trim (`--gold-deep`: `#a66b28`) and primary gradient tail (`--gold-gradient-end`: `#f59e0b`) |
 | `--mint` / `--grass` | `#65d7af` / `#65d9b1` | Live status dot, completion, streaks, progress start |
 | `--sky` | `#5fe0db` | Informational eyebrows, links, active-gate pill (`rgba(95,224,219,.08)`) |
 | `--rose` / `--error-rose` | `#ff9cc2` / `#ff9999` | Errors, rejected evidence, danger actions |
@@ -109,8 +109,8 @@ Decorative art never carries essential text or the sole copy of a value.
 | Tabular numbers | Outfit / Plus Jakarta Sans | 13–78px | Always tabular/monospaced digits so ticking counters never jitter |
 
 All fonts are self-hosted WOFF2 (`outfit-latin`, `plus-jakarta-sans-latin`,
-`press-start-2p-latin`, `pixelify-sans-latin`) on web and bundled in `res/font/`
-on Android and `Resources/` on iOS. Never load fonts from a third-party CDN in
+`press-start-2p-latin`) on web and bundled in Android `res/font/` and iOS
+`Resources/`; `pixelify-sans-latin` is bundled on web and Android only. Never load fonts from a third-party CDN in
 `diploma-quest`, and never place characters outside the font's `unicode-range`
 into `Press Start 2P` strings where they could render as missing-glyph boxes.
 
@@ -248,12 +248,12 @@ onboarding or user-facing labels.
 
 | Concern | Source of truth |
 |---|---|
-| Reference motif (`lock.pixelthis.app`) | [quest-to-the-cap/index.html](file:///home/chad/diploma-quest/quest-to-the-cap/index.html) |
-| Web tokens, Lockscreen theme, components | [server/public/style.css](file:///home/chad/diploma-quest/server/public/style.css) |
-| Standalone `/lock/` PWA | [server/public/lock/style.css](file:///home/chad/diploma-quest/server/public/lock/style.css) |
-| Web pixel SVG icons & crests | [server/public/icons.js](file:///home/chad/diploma-quest/server/public/icons.js) |
-| Android tokens, `lockAmbientRoom()`, shared UI | [Theme.kt](file:///home/chad/diploma-quest/android/app/src/main/java/com/diplomaquest/nativeapp/ui/theme/Theme.kt) |
-| Arcade diorama spec | [android/DESIGN.md](file:///home/chad/diploma-quest/android/DESIGN.md) |
-| iOS `AmbientRoom`, `QuestTheme`, `LockCountdownCard` | [Theme.swift](file:///home/chad/diploma-quest/ios/DiplomaQuest/Views/Theme.swift) |
-| Product truths & copy rules | [PRODUCT.md](file:///home/chad/diploma-quest/PRODUCT.md) |
-| Compiled token bindings | [design/tokens.css](file:///home/chad/diploma-quest/design/tokens.css) |
+| Reference motif (`lock.pixelthis.app`) | [quest-to-the-cap/index.html](../quest-to-the-cap/index.html) |
+| Web tokens, Lockscreen theme, components | [server/public/style.css](../server/public/style.css) |
+| Standalone `/lock/` PWA | [server/public/lock/style.css](../server/public/lock/style.css) |
+| Web pixel SVG icons & crests | [server/public/icons.js](../server/public/icons.js) |
+| Android tokens, `lockAmbientRoom()`, shared UI | [Theme.kt](../android/app/src/main/java/com/diplomaquest/nativeapp/ui/theme/Theme.kt) |
+| Arcade diorama spec | [android/DESIGN.md](../android/DESIGN.md) |
+| iOS `AmbientRoom`, `QuestTheme`, `LockCountdownCard` | [Theme.swift](../ios/DiplomaQuest/Views/Theme.swift) |
+| Product truths & copy rules | [PRODUCT.md](../PRODUCT.md) |
+| Compiled token bindings | [design/tokens.css](tokens.css) |

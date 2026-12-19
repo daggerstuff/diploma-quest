@@ -20,9 +20,9 @@ internal class ArcadePresentation(
         private set
     var turn by mutableStateOf(ArcadeTurn.from(vm.lastSpin))
         private set
-    var digReceipt by mutableStateOf(vm.lastDig)
+    var digReceipt by mutableStateOf(vm.lastDig?.takeIf { it.has("hole") && it.has("loot") })
         private set
-    var gambleResult by mutableStateOf<JSONObject?>(null)
+    var gambleResult by mutableStateOf(vm.lastDig?.takeIf { it.has("payout") && it.has("casino") })
         private set
     var pendingSpin by mutableStateOf(false)
         private set
@@ -89,7 +89,7 @@ internal class ArcadePresentation(
         digReceipt = null
         gambleResult = null
         phase = ArcadePhase.READY
-        feedback.play(if (risk) ArcadeCue.DIG else ArcadeCue.COINS)
+        if (risk) feedback.play(ArcadeCue.DIG)
         vm.gambleRaid(risk)
     }
 
@@ -243,7 +243,7 @@ internal class ArcadePresentation(
                     if (foreground) {
                         feedback.play(
                             when {
-                                receipt.optBoolean("risk") && receipt.optBoolean("won") -> ArcadeCue.JACKPOT
+                                receipt.optBoolean("risk") && receipt.optBoolean("won") && receipt.optInt("payout") > 0 -> ArcadeCue.JACKPOT
                                 receipt.optBoolean("risk") -> ArcadeCue.COUNTER
                                 receipt.optInt("payout") > 0 -> ArcadeCue.COINS
                                 else -> ArcadeCue.EMPTY_DIG

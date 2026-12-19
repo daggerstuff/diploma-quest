@@ -31,7 +31,8 @@ function saveOfflineUser(user){try{if(user?.id)localStorage.setItem(OFFLINE_USER
 function focusKey(uid){return uid?`dq_focus:${uid}`:'dq_focus'}
 function loadFocusSession(uid){
   try{
-    const raw=localStorage.getItem(focusKey(uid))||sessionStorage.getItem('dq_focus');
+    const key=focusKey(uid);
+    const raw=localStorage.getItem(key)||(uid?sessionStorage.getItem(key):sessionStorage.getItem('dq_focus'));
     const parsed=raw?JSON.parse(raw):null;
     if(!parsed?.sessionId)return null;
     if(Date.parse(parsed.startedAt)<Date.now()-86400000)return null;
@@ -78,10 +79,11 @@ function saveFocusSession(session){
     if(session){
       const raw=JSON.stringify(session);
       localStorage.setItem(focusKey(uid),raw);
-      sessionStorage.setItem('dq_focus',raw);
+      sessionStorage.setItem(focusKey(uid),raw);
     }else{
       localStorage.removeItem(focusKey(uid));
       localStorage.removeItem('dq_focus');
+      sessionStorage.removeItem(focusKey(uid));
       sessionStorage.removeItem('dq_focus');
     }
   }catch{}

@@ -110,13 +110,13 @@ function adoptCasino(receipt){
 }
 async function arcadeSpin(){
   if(arcadeBusy||hrBusy)return;arcadeBusy=true;
-  const reduce=reducedMotion(),started=performance.now();
+  const reduce=reducedMotion(),started=performance.now(),prevLabel=arcadeLastLabel;
   arcadeLastLabel='The reels are turning…';arcadeLastWin=false;
   if(!reduce){arcadeSpinning=true;render()}
   const reels=[...document.querySelectorAll('[data-reel]')];
   arcadeCue('lever');
   let result;
-  try{result=await api('casino/spin',{})}catch(e){arcadeSpinning=false;render();arcadeBusy=false;notify(e.message);return}
+  try{result=await api('casino/spin',{})}catch(e){arcadeSpinning=false;arcadeBusy=false;arcadeLastLabel=prevLabel;render();notify(e.message);return}
   if(!reduce&&reels.length)await settleReels(reels,result.reels,started);
   arcadeSpinning=false;arcadeLastReels=result.reels.slice();arcadeLastWin=result.jackpot||(result.result.coins||0)>0;adoptCasino(result);arcadeLastLabel=result.result.label;
   arcadeHistory=[{reels:result.reels.slice(),coins:result.result.coins||0,label:result.result.label,jackpot:result.jackpot===true},...arcadeHistory].slice(0,5);
@@ -212,12 +212,13 @@ function highRollerMarkup(p){
   }).join('');
   const overlay=hrBusy?'':(last?.wins||[]).map(win=>`<polyline points="${win.cells.map(([reel,row])=>`${(reel+.5)*20},${(row+.5)*33.333}`).join(' ')}"/>`).join('');
   const recent=hrHistory.slice(0,4).map(h=>`<span class="dq-hr-history-chip ${h.payout>0?'is-win':''}"><b>${h.payout>0?'WIN '+h.payout:'NO WIN'}</b><small>${esc(h.detail)}</small></span>`).join('');
+  const topFive=sym=>Number.isInteger(hr.paytable?.[sym]?.[5])?totalBet*hr.paytable[sym][5]:'5×';
   const stage=pigupStageMarkup({
     title:'HIGH ROLLER',
     badge:free?`MULTI UP · ${hr.freeSpins} FREE (2×)`:'HIT THE BONUS 5×3',
-    grand:{value:totalBet*1000,label:'5× Diamond'},
-    major:{value:totalBet*500,label:'5× Seven'},
-    minor:{value:totalBet*250,label:'5× Bell'},
+    grand:{value:topFive('diamond'),label:'5× Diamond'},
+    major:{value:topFive('seven'),label:'5× Seven'},
+    minor:{value:topFive('bell'),label:'5× Bell'},
     mini:{value:free?`${hr.freeSpins}×2`:'10',label:free?'Free 2×':'3+ ★ Bonus'},
     elliePose:free||last?.payout>0?'celebrate':'master'
   });
