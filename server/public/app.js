@@ -34,8 +34,16 @@ function readFocusRaw(storageKey){
   try{return sessionStorage.getItem(storageKey)}catch{return null}
 }
 function writeFocusStores(storageKey,raw){
-  try{localStorage.setItem(storageKey,raw)}catch{}
-  try{sessionStorage.setItem(storageKey,raw)}catch{}
+  try{
+    localStorage.setItem(storageKey,raw);
+    try{sessionStorage.removeItem(storageKey)}catch{}
+    return true;
+  }catch{}
+  try{
+    sessionStorage.setItem(storageKey,raw);
+    return true;
+  }catch{}
+  return false;
 }
 function removeFocusStores(storageKey){
   try{localStorage.removeItem(storageKey)}catch{}
@@ -56,8 +64,7 @@ function loadFocusSession(uid){
   const legacy=parseFocusRaw(readFocusRaw('dq_focus'));
   const offlineId=loadOfflineUser()?.id;
   if(!legacy||(offlineId&&offlineId!==uid))return null;
-  writeFocusStores(key,JSON.stringify(legacy));
-  removeFocusStores('dq_focus');
+  if(writeFocusStores(key,JSON.stringify(legacy)))removeFocusStores('dq_focus');
   return legacy;
 }
 const COUNTDOWN_KEY='dq_countdown_cache';
