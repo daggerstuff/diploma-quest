@@ -8,7 +8,7 @@ export function createArcade(ctx){
   let arcadeLastReels=['bag','bag','bag'],arcadeLastWin=false,arcadeLastPop='',arcadeSpinning=false,arcadeDigging=-1;
   let arcadeDigReveal=null,arcadeGambleReveal=null,arcadeHistory=[];
   let arcadeMode='slots',hrBet=null,hrLines=null,hrBusy=false,hrSpinning=false,hrPreview=null,hrPending=null,hrReveal=5,hrLastLabel='Match 3+ from the left on any of 20 lines.',hrHistory=[];
-  let spinWaitSec=0,spinWaitAt=0,spinWaitNotified=false;
+  let spinWaitSec=0,spinWaitAt=0,spinWaitNotified=false,spinWaitNotBefore=0;
   function loadArcadeSound(){try{return localStorage.getItem('dq_arcade_sound')!=='off'}catch{return true}}
   function loadArcadeTurbo(){try{return localStorage.getItem('dq_arcade_turbo')==='on'}catch{return false}}
 const ARCADE_SYMBOLS={bag:{icon:'shop',label:'Pouch'},stack:{icon:'coin',label:'Coins'},attack:{icon:'hammer',label:'Hammer'},raid:{icon:'scroll2',label:'Raid'},shield:{icon:'shield',label:'Shield'},energy:{icon:'sparkle',label:'Energy'}};
@@ -299,7 +299,9 @@ function gambleState(){
 function arcade(){
   const p=ctx.model.player;if(!p)return '<div class="notice">Create a player first.</div>';
   const c=ctx.model.casino||{spins:0,spinsCap:50,shields:0,room:0,roomCap:60,riverName:'The valley',rivalName:'The valley',rivalHp:0,rivalMaxHp:1,rivalTier:0,rivalVault:0,raid:null,collection:{cycles:0,cleared:0,perTier:[]}};
-  spinWaitSec=c.nextSpinInSec||0;spinWaitAt=Date.now();spinWaitNotified=false;
+  // Anchor the countdown only when the server-reported wait changes; presentation-only
+  // re-renders (sound/turbo toggles, mode switches) must not push the deadline out.
+  if((c.nextSpinInSec||0)!==spinWaitSec){spinWaitSec=c.nextSpinInSec||0;spinWaitAt=Date.now();spinWaitNotified=false}
   const raid=c.raid;
   const badges=(c.collection?.perTier||[]).map(t=>`<span class="dq-camp-badge ${t.cleared>=t.total?'is-cleared':''}" title="Tier ${t.tier}: ${t.cleared} of ${t.total} camps cleared">${icon('trophy')}<small>${t.cleared}/${t.total}</small></span>`).join('');
   const emptySpots='<div class="dq-dig-spots" aria-hidden="true">'+[0,1,2,3].map(()=>'<span class="dq-dig-spot is-empty">?</span>').join('')+'</div>';
@@ -410,7 +412,7 @@ let draftEdit=null,draftNew=false,draftTimer=null,draftConflictRevision=null,dra
       const el=document.querySelector('[data-arcade] [data-spin-wait]');if(!el)return;
       const left=Math.max(0,spinWaitSec-Math.floor((Date.now()-spinWaitAt)/1000));
       el.textContent=left?`spins · next in ${Math.floor(left/60)}:${String(left%60).padStart(2,'0')}`:'spins';
-      if(left===0&&spinWaitSec>0&&!spinWaitNotified){spinWaitNotified=true;Promise.resolve(refresh()).catch(()=>{})}
+      if(left===0&&spinWaitSec>0&&!spinWaitNotified&&!arcadeBusy&&!hrBusy&&Date.now()>=spinWaitNotBefore){spinWaitNotified=true;Promise.resolve(refresh()).catch(()=>{spinWaitNotified=false;spinWaitNotBefore=Date.now()+30000})}
     },1000);
   }
   return {render:arcade,handleClick,bind};

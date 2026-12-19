@@ -86,28 +86,38 @@ internal fun HighRollerScreen(
         )
     var reveal by remember { mutableIntStateOf(5) }
     var wasWorking by remember { mutableStateOf(false) }
+    var spinBaseline by remember { mutableStateOf<JSONObject?>(null) }
     LaunchedEffect(vm.working) {
         if (vm.working) {
             wasWorking = true
+            spinBaseline = vm.lastHighRoller
             reveal = 0
             feedback.play(ArcadeCue.SPIN)
         } else if (wasWorking) {
             wasWorking = false
-            for (index in 1..5) {
-                reveal = index
-                feedback.play(ArcadeCue.REEL_STOP)
-                delay(90)
-            }
-            val round = vm.highRoller.optJSONObject("lastRound")
-            val payout = round?.optInt("payout") ?: 0
-            val awarded = round?.optInt("freeSpinsAwarded") ?: 0
-            feedback.play(
-                when {
-                    awarded > 0 -> ArcadeCue.JACKPOT
-                    payout > 0 -> ArcadeCue.COINS
-                    else -> ArcadeCue.EMPTY_DIG
+            // lastHighRoller only changes on a successful high-roller/spin receipt, so an
+            // unchanged reference means this working cycle was a failure or another action.
+            val receipt = vm.lastHighRoller
+            if (receipt != null && receipt !== spinBaseline) {
+                for (index in 1..5) {
+                    reveal = index
+                    feedback.play(ArcadeCue.REEL_STOP)
+                    delay(90)
                 }
-            )
+                val round = vm.highRoller.optJSONObject("lastRound")
+                val payout = round?.optInt("payout") ?: 0
+                val awarded = round?.optInt("freeSpinsAwarded") ?: 0
+                feedback.play(
+                    when {
+                        awarded > 0 -> ArcadeCue.JACKPOT
+                        payout > 0 -> ArcadeCue.COINS
+                        else -> ArcadeCue.EMPTY_DIG
+                    }
+                )
+            } else {
+                reveal = 5
+            }
+            spinBaseline = null
         }
     }
     val result =

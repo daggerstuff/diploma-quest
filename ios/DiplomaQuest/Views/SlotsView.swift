@@ -3,8 +3,8 @@ import UIKit
 
 private let arcadeSymbols = ["bag", "stack", "attack", "raid", "shield", "energy"]
 
-// Casino feel parity with the web cue synth and the Android ArcadeFeedback pool: light
-// haptics only, so they never fight VoiceOver or silent mode.
+// Casino feel parity with the web cue synth and the Android ArcadeFeedback pool: haptic
+// cues only, no audio, so they never fight VoiceOver or silent mode.
 enum ArcadeHaptics {
     private static let impact = UIImpactFeedbackGenerator(style: .medium)
     private static let tap = UIImpactFeedbackGenerator(style: .light)
