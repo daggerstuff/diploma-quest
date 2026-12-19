@@ -1,0 +1,27 @@
+android/app/src/main/java/com/diplomaquest/nativeapp/HighRollerScreen.kt
+  s_6deac2bf62a179::t_09b82c0d449269 62,64,93,98,101-110,240-244
+android/app/src/main/java/com/diplomaquest/nativeapp/SlotsScreen.kt
+  s_6deac2bf62a179::t_290eb430f1edf9 430
+ios/DiplomaQuest/Views/HighRollerView.swift
+  s_6deac2bf62a179::t_f49c3ca3bb03ff 22,31,33,129-134,140,177,180,267,269-270,283-297
+ios/DiplomaQuest/Views/SlotsView.swift
+  s_6deac2bf62a179::t_ce9f9d68a1d5c3 2,6-31,410-411,419,429-432,592-593,606,612,628,634-635,637-642,659-663
+server/public/arcade.js
+  s_6deac2bf62a179::t_31f6580a15e236 11,302,337,407-414
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "e21cb7251c3727f280f18f84695f5c5d9c63a54d",
+  "prompts": {},
+  "sessions": {
+    "s_6deac2bf62a179": {
+      "agent_id": {
+        "tool": "devin",
+        "id": "s_6deac2bf62a179",
+        "model": "unknown"
+      },
+      "human_author": "Dagger <dagger@pixelated.love>"
+    }
+  }
+}
