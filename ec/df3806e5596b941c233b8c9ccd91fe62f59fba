@@ -1,0 +1,14 @@
+ios/DiplomaQuest/Views/SlotsView.swift
+  h_07d84030f79d30 623-634
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "ecdf3806e5596b941c233b8c9ccd91fe62f59fba",
+  "prompts": {},
+  "humans": {
+    "h_07d84030f79d30": {
+      "author": "Dagger <dagger@pixelated.love>"
+    }
+  }
+}
