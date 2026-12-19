@@ -348,4 +348,8 @@ extension View {
     func questCanvas() -> some View {
         self.background(AmbientRoom()).preferredColorScheme(.dark)
     }
+
+    func questCanvas<Background: View>(@ViewBuilder background: () -> Background) -> some View {
+        self.background(background()).preferredColorScheme(.dark)
+    }
 }

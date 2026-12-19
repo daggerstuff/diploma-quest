@@ -42,10 +42,14 @@ practices curriculum modules, and earns XP/coins redeemable for real treats.
   detail), reward shop, USCI evidence lab, Game Master, Registered Users,
   modals/toasts. Public via Cloudflare Tunnel at quest.pixelthis.app.
 
-## Visual direction (user-mandated 2026-11-08)
-REPLACEMENT WORLD: **retro pixel RPG** — pixel-art crests and chrome, chunky
-borders, 8-bit flavor. All emoji replaced by hand-drawn inline SVG. No gradients,
-no glassmorphism, no rounded-everything, no Inter. Full-app scope.
+## Visual direction
+**Lockscreen motif + pixel-RPG craft**: rooted in `lock.pixelthis.app`, pairing an
+OLED night ground (`#080612`) with radial violet/teal/gold ambient lighting,
+frosted-glass cards with `1px` hairlines, pill chrome, mint-to-gold progress
+bars, `Outfit` display/countdown type, and `Plus Jakarta Sans` UI copy. The
+pixel-RPG heritage stays visible inside that room through Ellie, hand-drawn
+inline SVG crests (`icons.js`), and `Press Start 2P` micro-eyebrows (never raw
+emoji in web chrome). Full specification: `design/DESIGN.md`.
 
 ## Mascot (user-mandated 2026-11-08)
 **Ellie** — a pixel elephant with a gold bow on her head — is the leading

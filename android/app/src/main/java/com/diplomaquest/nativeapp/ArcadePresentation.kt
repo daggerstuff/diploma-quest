@@ -20,7 +20,9 @@ internal class ArcadePresentation(
         private set
     var turn by mutableStateOf(ArcadeTurn.from(vm.lastSpin))
         private set
-    var digReceipt by mutableStateOf(vm.lastDig)
+    var digReceipt by mutableStateOf(vm.lastDig?.takeIf { it.has("hole") && it.has("loot") })
+        private set
+    var gambleResult by mutableStateOf(vm.lastDig?.takeIf { it.has("payout") && it.has("casino") })
         private set
     var pendingSpin by mutableStateOf(false)
         private set
@@ -62,6 +64,7 @@ internal class ArcadePresentation(
             raid = null
             digReceipt = null
         }
+        gambleResult = null
         started = SystemClock.elapsedRealtime()
         stopped = 0
         pendingSpin = true
@@ -84,8 +87,9 @@ internal class ArcadePresentation(
         if (busy || vm.working) return
         raid = null
         digReceipt = null
+        gambleResult = null
         phase = ArcadePhase.READY
-        feedback.play(if (risk) ArcadeCue.DIG else ArcadeCue.COINS)
+        if (risk) feedback.play(ArcadeCue.DIG)
         vm.gambleRaid(risk)
     }
 
@@ -98,6 +102,7 @@ internal class ArcadePresentation(
         }
         deferredDig = null
         previousDig = vm.lastDig
+        gambleResult = null
         started = SystemClock.elapsedRealtime()
         pendingDig = index
         phase = ArcadePhase.DIGGING
@@ -232,7 +237,22 @@ internal class ArcadePresentation(
         }
         if (!receipt.has("hole") || !receipt.has("loot")) {
             previousDig = receipt
-            if (pendingDig == null) return
+            if (pendingDig == null) {
+                if (receipt.has("payout") && receipt.has("casino")) {
+                    gambleResult = receipt
+                    if (foreground) {
+                        feedback.play(
+                            when {
+                                receipt.optBoolean("risk") && receipt.optBoolean("won") && receipt.optInt("payout") > 0 -> ArcadeCue.JACKPOT
+                                receipt.optBoolean("risk") -> ArcadeCue.COUNTER
+                                receipt.optInt("payout") > 0 -> ArcadeCue.COINS
+                                else -> ArcadeCue.EMPTY_DIG
+                            }
+                        )
+                    }
+                }
+                return
+            }
             readError = "Can't read this dig. Sync arcade before playing again."
             pendingDig = null
             phase = ArcadePhase.READY

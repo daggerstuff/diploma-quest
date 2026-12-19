@@ -41,6 +41,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.contentDescription
@@ -68,9 +69,9 @@ internal fun QuestNotesBell(
 ) {
     Box {
         Surface(
-            color = if (expanded) QuestColors.HeroPanel else QuestColors.Panel,
-            shape = RoundedCornerShape(4.dp),
-            border = BorderStroke(2.dp, if (expanded) QuestColors.Gold else QuestColors.GoldBorder),
+            color = if (expanded) QuestColors.Glass else QuestColors.GlassDeep,
+            shape = RoundedCornerShape(12.dp),
+            border = BorderStroke(1.dp, if (expanded) QuestColors.GlassLineGold else QuestColors.GlassLine),
             modifier =
                 Modifier
                     .size(40.dp)
@@ -96,9 +97,9 @@ internal fun QuestNotesBell(
                 Modifier
                     .align(Alignment.TopEnd)
                     .offset(x = 6.dp, y = (-6).dp)
-                    .background(QuestColors.Gold, RoundedCornerShape(4.dp))
-                    .border(1.dp, QuestColors.InkDeep, RoundedCornerShape(4.dp))
-                    .padding(horizontal = 3.dp, vertical = 1.dp)
+                    .background(QuestColors.Gold, RoundedCornerShape(999.dp))
+                    .border(1.dp, QuestColors.InkBg, RoundedCornerShape(999.dp))
+                    .padding(horizontal = 4.dp, vertical = 1.dp)
             ) {
                 Text(
                     notificationBadgeLabel(unread),
@@ -136,8 +137,10 @@ internal fun QuestNotesPanel(vm: QuestViewModel) {
                     // Bounded so header and footer are measured first and the list only
                     // takes what is left, however short the window.
                     .heightIn(max = 560.dp)
-                    .background(QuestColors.Panel, RoundedCornerShape(4.dp))
-                    .border(3.dp, QuestColors.GoldBorder, RoundedCornerShape(4.dp))
+                    .background(
+                        Brush.verticalGradient(listOf(QuestColors.Glass, QuestColors.GlassDeep)),
+                        RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
+                    ).border(1.dp, QuestColors.GlassLineGold, RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
                     // Swallow taps so closing the panel stays a deliberate outside tap.
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
@@ -147,8 +150,8 @@ internal fun QuestNotesPanel(vm: QuestViewModel) {
                 Row(
                     Modifier
                         .fillMaxWidth()
-                        .background(QuestColors.HeroPanel)
-                        .padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                        .background(Color.White.copy(alpha = 0.05f), RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
+                        .padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(

@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import {spinRound,HR_BET_OPTIONS,HR_LINES} from './high-roller.mjs';
+import {spinRound,HR_BET_OPTIONS,HR_LINES,HR_PAYTABLE} from './high-roller.mjs';
 
 // The wallet, streak, daily-quest and arcade domain. It owns no HTTP and no evidence code; the
 // server passes the database helpers, clock helpers and the curriculum map in once, so the
@@ -260,7 +260,7 @@ function highRollerRow(pid){return one('SELECT * FROM high_roller WHERE player_i
 function highRollerView(pid,wallet=account(pid)){
   const row=highRollerRow(pid);
   let last=null;try{last=row?.last_round?JSON.parse(row.last_round):null}catch{}
-  return {freeSpins:row?.free_spins??0,betPerLine:row?.bet_per_line??1,lines:row?.lines??HR_LINES,betOptions:HR_BET_OPTIONS,maxLines:HR_LINES,lastRound:last,wallet};
+  return {freeSpins:row?.free_spins??0,betPerLine:row?.bet_per_line??1,lines:row?.lines??HR_LINES,betOptions:HR_BET_OPTIONS,maxLines:HR_LINES,paytable:HR_PAYTABLE,lastRound:last,wallet};
 }
 function highRollerSpin(p,b){
   return tx(()=>{

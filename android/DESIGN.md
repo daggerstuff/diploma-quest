@@ -15,22 +15,24 @@ particles, reels, accessible controls and authoritative result captions.
 
 ## 2. Colour and material
 
-Preserve the app's dark pixel RPG identity. Ink `#17122C`, panel `#272043`, gold
-`#FFD46C`, parchment `#E4D6BC`, mint `#65D7AF`, warning `#FFB199`, plum `#8363AB`.
-Art adds related lavender, timber and moss shades. Crisp pixel edges and 4 dp
-corners are deliberate project conventions. No glass, interface gradients or
-stacked generic cards. Decorative artwork never carries essential text.
-Shared colors, including the arcade variants, are declared in `QuestColors`
-in `ui/theme/Theme.kt`; the scene palette references those tokens.
+The arcade sits inside the app's Lockscreen room (`#080612` / `#17122C` ink,
+glass surfaces `QuestColors.Glass` / `QuestColors.GlassDeep`, gold `#FFD46C`,
+mint `#65D7AF`, sky `#5FE0DB`, warning `#FFB199`, plum `#8363AB`). The outer
+cabinet and HUD follow the shared Lockscreen tokens (`QuestColors` in
+`ui/theme/Theme.kt`, `1dp` `GlassLine` / `GlassLineGold` hairlines, rounded
+containers), while the moonlit valley diorama (`arcade_valley.png`,
+`arcade_camp_atlas.png`, `arcade_chest_atlas.png`) and slot reels preserve their
+tactile pixel-art sprites. Decorative artwork never carries essential text.
+Shared colors, including the arcade variants, are declared in `QuestColors` in
+`ui/theme/Theme.kt`; the scene palette references those tokens.
 
 ## 3. Type and space
 
-Display 24 sp bold; title 20 sp bold; body 16 sp; caption 12 sp. Data uses tabular
-or monospaced numerals. Base spacing 4 dp, ordinary groups 8/12/16 dp. Controls
-have at least 48 dp touch targets; the spin dock at least 56 dp. Font scaling is
-respected, with one scrollable body when content cannot fit.
-The merged shared theme supplies bundled Pixelify Sans body text and Press
-Start 2P display styles, so this game uses the same font system as the app.
+Display 24 sp bold (`DisplayFontFamily` / Outfit); title 20 sp bold; body 16 sp
+(`BodyFontFamily` / Plus Jakarta Sans); micro-labels 8–10 sp (`PixelFontFamily` /
+Press Start 2P). Data uses tabular numerals. Base spacing 4 dp, ordinary groups
+8/12/16 dp. Controls have at least 48 dp touch targets; the spin dock at least
+56 dp. Font scaling is respected, with one scrollable body when content cannot fit.
 
 ## 4. Layout
 

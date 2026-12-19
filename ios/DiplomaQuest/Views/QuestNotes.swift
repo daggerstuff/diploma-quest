@@ -71,7 +71,7 @@ struct QuestNotesBell: View {
                         .foregroundStyle(QuestTheme.background)
                         .padding(.horizontal, 3)
                         .padding(.vertical, 1)
-                        .background(QuestTheme.gold, in: RoundedRectangle(cornerRadius: 4))
+                        .background(QuestTheme.gold, in: Capsule())
                         .offset(x: 6, y: -4)
                 }
             }

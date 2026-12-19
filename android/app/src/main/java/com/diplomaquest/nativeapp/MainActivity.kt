@@ -330,17 +330,18 @@ class MainActivity : ComponentActivity() {
             )
         AlertDialog(
             onDismissRequest = {},
-            shape = RoundedCornerShape(4.dp),
-            containerColor = panel,
+            shape = RoundedCornerShape(22.dp),
+            containerColor = QuestColors.RoomMid,
             title = {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
                     EllieMascot(mood = listOf("welcome", "guide", "thinking", "encourage")[tourStep], modifier = Modifier.size(116.dp), contentDescription = "Ellie the elephant, your adventure guide")
                     Spacer(Modifier.height(8.dp))
                     Text(
                         tourTitles[tourStep],
+                        fontFamily = DisplayFontFamily,
                         color = gold,
-                        fontWeight = FontWeight.Black,
-                        fontSize = 18.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 20.sp,
                         textAlign = TextAlign.Center
                     )
                 }
@@ -460,8 +461,8 @@ internal fun EllieCompanionDialog(
     var userPrompt by rememberSaveable { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = onDismiss,
-        shape = RoundedCornerShape(4.dp),
-        containerColor = QuestColors.Panel,
+        shape = RoundedCornerShape(22.dp),
+        containerColor = QuestColors.RoomMid,
         title = {
             Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
                 EllieMascot(
@@ -474,7 +475,7 @@ internal fun EllieCompanionDialog(
                     "ELLIE COMPANION",
                     color = QuestColors.Gold,
                     fontFamily = PixelFontFamily,
-                    fontSize = 14.sp,
+                    fontSize = 11.sp,
                     textAlign = TextAlign.Center
                 )
             }

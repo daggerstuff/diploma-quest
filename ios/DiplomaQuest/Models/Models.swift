@@ -287,6 +287,7 @@ struct HighRollerWin: Codable, Equatable {
     let symbol: String
     let count: Int
     let payout: Int
+    let cells: [[Int]]?
 }
 
 struct HighRollerRound: Codable, Equatable {
@@ -306,6 +307,7 @@ struct HighRollerState: Codable, Equatable {
     let lines: Int
     let betOptions: [Int]
     let maxLines: Int
+    let paytable: [String: [String: Int]]?
     let lastRound: HighRollerRound?
     let wallet: HighRollerWallet?
 }
