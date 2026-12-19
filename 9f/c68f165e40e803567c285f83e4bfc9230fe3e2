@@ -1,0 +1,14 @@
+server/public/app.js
+  h_07d84030f79d30 37-46,67
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "9fc68f165e40e803567c285f83e4bfc9230fe3e2",
+  "prompts": {},
+  "humans": {
+    "h_07d84030f79d30": {
+      "author": "Dagger <dagger@pixelated.love>"
+    }
+  }
+}
