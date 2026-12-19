@@ -1,0 +1,57 @@
+ios/DiplomaQuest/Models/Models.swift
+  s_a3ff4d8556c92e::t_060cdbab522ec4 290
+server/public/landing.html
+  s_a3ff4d8556c92e::t_11a0adfd5ca4d8 4
+server/public/ios.html
+  s_a3ff4d8556c92e::t_11a0adfd5ca4d8 4
+  s_a3ff4d8556c92e::t_dfca5716dbe0d0 52-54
+server/public/lock/style.css
+  s_a3ff4d8556c92e::t_060cdbab522ec4 61,166,179-181
+  s_a3ff4d8556c92e::t_11a0adfd5ca4d8 55-57
+android/app/src/main/res/layout/widget_countdown.xml
+  s_a3ff4d8556c92e::t_69f13abc47baf6 7,9,16,18,22,28-29,35,43,46-47,53,55,59-60
+android/app/src/main/java/com/diplomaquest/nativeapp/QuestNotes.kt
+  s_a3ff4d8556c92e::t_4094cc2c4769d3 44
+  s_a3ff4d8556c92e::t_be04cc982014b6 72-74,100-102,140-143,153-154
+server/public/terms.html
+  s_a3ff4d8556c92e::t_11a0adfd5ca4d8 6,11-13,15-16
+ios/DiplomaQuest/Views/QuestNotes.swift
+  s_a3ff4d8556c92e::t_7b92008b8c764a 74
+ios/DiplomaQuest/Views/EventViews.swift
+  s_a3ff4d8556c92e::t_7b92008b8c764a 14-20,71-76
+android/app/src/main/java/com/diplomaquest/nativeapp/EllieStudy.kt
+  s_a3ff4d8556c92e::t_69f13abc47baf6 30-31,40,58-66,75-76
+  s_a3ff4d8556c92e::t_0569926eef23ab 3
+ios/DiplomaQuest/Views/MoreViews.swift
+  s_a3ff4d8556c92e::t_7b92008b8c764a 71-73
+android/app/src/main/java/com/diplomaquest/nativeapp/BirthdayScreen.kt
+  s_a3ff4d8556c92e::t_7b92008b8c764a 21,23-24,36,43-44,50-56,58,65,68-76,84-85
+android/app/src/main/java/com/diplomaquest/nativeapp/GiftLanding.kt
+  s_a3ff4d8556c92e::t_69f13abc47baf6 24,26-28,31-32,54,61-65,76-79,91,93-94,99,101-102,107-108,120-122,126-127,133,228-233,236,246-249
+android/app/src/main/res/drawable/widget_countdown_bg.xml
+  s_a3ff4d8556c92e::t_69f13abc47baf6 4-8,10-11
+server/public/app.js
+  s_a3ff4d8556c92e::t_f1017cf7f8ba44 31-40,74-88,92,109,161,222-225,227-228,233,246,248-249,309,383,422,453,559,567-571,584-585,700,704,709,718,736-738,745,762-763,898-910,950,965,968,970,974-979,1034-1048,1055-1056,1069,1161,1170,1180,1182
+server/public/privacy.html
+  s_a3ff4d8556c92e::t_11a0adfd5ca4d8 6,11-13,15-18
+ios/DiplomaQuestWidget/CountdownLiveActivityWidget.swift
+  s_a3ff4d8556c92e::t_0c862b65acf4fb 24-25,29-30,34,40-41
+ios/DiplomaQuestWidget/CountdownWidget.swift
+  s_a3ff4d8556c92e::t_41640915b85aa6 5-8,10-13,157-158,163-164,170-171,178-179,182
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "34d6fad497d867f12281e774a847a5e2f0a13887",
+  "prompts": {},
+  "sessions": {
+    "s_a3ff4d8556c92e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8a7b4ddb-21ae-41db-9fc2-dee6bb9a620b",
+        "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214"
+      },
+      "human_author": "Dagger <dagger@pixelated.love>"
+    }
+  }
+}
