@@ -20,7 +20,10 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -40,11 +43,12 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.diplomaquest.nativeapp.ui.theme.EllieMascot
+import com.diplomaquest.nativeapp.ui.theme.QuestColors
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 
-private val pixelShape = RoundedCornerShape(4.dp)
+private val pixelShape = RoundedCornerShape(14.dp)
 
 // The compact art keeps a read-at-a-glance floor while the HUD, caption and outcome scroll with
 // the rest of the machine, so nothing is measured inside a second viewport.
@@ -135,19 +139,30 @@ private val compactArtHeight = 96.dp
                 Icon(Icons.Default.Settings, contentDescription = null, tint = ArcadePalette.gold)
             }
         }
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            PigUpMiniPlaque("GRAND", "${casino.optInt("room")}/${casino.optInt("roomCap", 60)}", ArcadePalette.grandTop, ArcadePalette.grandBottom, Modifier.weight(1f))
+            PigUpMiniPlaque("MAJOR", "${game.camp.hp}/${game.camp.maxHp} HP", ArcadePalette.majorTop, ArcadePalette.majorBottom, Modifier.weight(1f))
+            PigUpMiniPlaque("MINOR", "$arcadeCoins", ArcadePalette.minorTop, ArcadePalette.minorBottom, Modifier.weight(1f))
+            PigUpMiniPlaque("MINI", "${casino.optInt("spins")} · ${casino.optInt("shields")}S", ArcadePalette.miniTop, ArcadePalette.miniBottom, Modifier.weight(1f))
+        }
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(
                 "${game.coins} COINS  ·  ${casino.optInt("shields")}/3 SHIELDS",
-                color = ArcadePalette.mint,
+                color = ArcadePalette.goldBright,
                 fontWeight = FontWeight.Bold,
-                fontSize = 13.sp,
+                fontSize = 12.sp,
                 maxLines = 1,
                 modifier = Modifier.weight(1f)
             )
             Text("$arcadeCoins ARCADE · ${casino.optInt("trophies")} CAMPS", color = ArcadePalette.mint, fontSize = 11.sp, maxLines = 1)
         }
     }
-    Surface(color = ArcadePalette.ink, contentColor = ArcadePalette.parchment) {
+    val fever = game.raid != null || game.turn?.jackpot == true || (game.turn?.awards?.coins ?: 0) > 0
+    Surface(color = Color.Transparent, contentColor = ArcadePalette.parchment, modifier = Modifier.pigUpRoom(fever)) {
         Column(Modifier.fillMaxSize()) {
             if (!compactChrome) arcadeChrome()
             BoxWithConstraints(
@@ -417,6 +432,26 @@ private val compactArtHeight = 96.dp
     }
 }
 
+@Composable private fun PigUpMiniPlaque(
+    tier: String,
+    value: String,
+    top: Color,
+    bottom: Color,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier
+            .clip(RoundedCornerShape(8.dp))
+            .background(Brush.verticalGradient(listOf(top, bottom)))
+            .border(1.5.dp, ArcadePalette.goldBezel, RoundedCornerShape(8.dp))
+            .padding(horizontal = 4.dp, vertical = 3.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(tier, color = ArcadePalette.goldBright, fontSize = 8.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+        Text(value, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Black, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
 @Composable private fun ArcadeSpinButton(
     game: ArcadePresentation,
     working: Boolean,
@@ -425,12 +460,33 @@ private val compactArtHeight = 96.dp
     spin: () -> Unit,
     modifier: Modifier
 ) {
+    val active = !game.busy && !working && !game.activeRaid && spins > 0 && error.isEmpty()
+    val shape = RoundedCornerShape(999.dp)
     Button(
         onClick = spin,
-        enabled = !game.busy && !working && !game.activeRaid && spins > 0 && error.isEmpty(),
-        shape = pixelShape,
-        colors = ButtonDefaults.buttonColors(containerColor = ArcadePalette.gold, contentColor = ArcadePalette.ink),
-        modifier = modifier.heightIn(min = 56.dp)
+        enabled = active,
+        shape = shape,
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+        colors =
+            ButtonDefaults.buttonColors(
+                containerColor = Color.Transparent,
+                contentColor = ArcadePalette.roomDeep,
+                disabledContainerColor = Color(0x14FFFFFF),
+                disabledContentColor = ArcadePalette.parchment.copy(alpha = 0.65f)
+            ),
+        modifier =
+            modifier
+                .heightIn(min = 56.dp)
+                .clip(shape)
+                .then(
+                    if (active) {
+                        Modifier
+                            .background(Brush.linearGradient(listOf(ArcadePalette.gold, Color(0xFFF59E0B))), shape)
+                            .border(2.dp, ArcadePalette.goldBright, shape)
+                    } else {
+                        Modifier.border(1.5.dp, ArcadePalette.goldBezel.copy(alpha = 0.35f), shape)
+                    }
+                )
     ) {
         Text(
             when {
@@ -441,8 +497,10 @@ private val compactArtHeight = 96.dp
                 spins <= 0 -> "REFILLING"
                 else -> "SPIN!"
             },
-            fontSize = 22.sp,
-            fontWeight = FontWeight.Black
+            fontSize = 20.sp,
+            fontWeight = FontWeight.Black,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }
@@ -609,6 +667,23 @@ private fun SceneTrailing(
             modifier = Modifier.padding(horizontal = 8.dp).semantics { liveRegion = LiveRegionMode.Polite }
         )
     }
+    game.gambleResult?.let { receipt ->
+        val payout = receipt.optInt("payout")
+        val bank = receipt.optInt("bank")
+        val label =
+            if (receipt.optBoolean("risk")) {
+                if (receipt.optBoolean("won")) "DOUBLE OR NOTHING · +$payout coins" else "DOUBLE OR NOTHING · lost $bank coins"
+            } else {
+                "RAID BANKED · +$payout coins"
+            }
+        Text(
+            label,
+            color = if (payout > 0) ArcadePalette.gold else ArcadePalette.warning,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(horizontal = 8.dp).semantics { liveRegion = LiveRegionMode.Polite }
+        )
+    }
 }
 
 @Composable
@@ -756,7 +831,15 @@ private fun ArcadeLever(
                 repeat(2) { column ->
                     val index = row * 2 + column
                     if (index < board.spots.size) {
-                        ArcadeDigTile(index, board.spots[index], enabled && !game.busy && !board.complete, calm, Modifier.weight(1f)) { game.dig(index) }
+                        ArcadeDigTile(
+                            index,
+                            board.spots[index],
+                            enabled && !game.busy && !board.complete,
+                            calm,
+                            Modifier.weight(1f),
+                            safe = index == board.scoutedHole && !board.spots[index].dug,
+                            pending = game.pendingDig == index
+                        ) { game.dig(index) }
                     } else {
                         Spacer(Modifier.weight(1f))
                     }
@@ -825,11 +908,16 @@ private fun FortuneDeck(
     modifier: Modifier = Modifier,
     compact: Boolean = false
 ) {
+    val fever = game.raid != null || game.turn?.jackpot == true || (game.turn?.awards?.coins ?: 0) > 0
     BoxWithConstraints(
         modifier
-            .background(ArcadePalette.panel, pixelShape)
-            .border(3.dp, ArcadePalette.gold, pixelShape)
-            .padding(10.dp)
+            .background(
+                Brush.linearGradient(listOf(ArcadePalette.goldBright, ArcadePalette.goldBezel, ArcadePalette.brass)),
+                pixelShape
+            ).padding(4.dp)
+            .background(if (fever) ArcadePalette.feverPanel else ArcadePalette.panel, RoundedCornerShape(10.dp))
+            .border(1.5.dp, ArcadePalette.brass, RoundedCornerShape(10.dp))
+            .padding(8.dp)
     ) {
         // The reels take every pixel the cabinet can spare, so the symbols stay large on a phone.
         val reelHeight = (maxHeight - if (compact) 0.dp else 24.dp).coerceAtLeast(52.dp)
@@ -844,7 +932,19 @@ private fun FortuneDeck(
             // the lever and the page could not be dragged past it. The compact deck is reels and
             // lever only, sized to the box, so nothing inside it scrolls.
             if (!compact) {
-                Text("THE FORTUNE MACHINE", color = ArcadePalette.gold, fontWeight = FontWeight.Black, fontSize = 13.sp, maxLines = 1)
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("THE FORTUNE MACHINE", color = ArcadePalette.goldBright, fontWeight = FontWeight.Black, fontSize = 13.sp, maxLines = 1)
+                    Text(
+                        if (fever) "BONUS UP" else "COIN UP",
+                        color = ArcadePalette.roomDeep,
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Black,
+                        modifier =
+                            Modifier
+                                .background(ArcadePalette.goldBezel, RoundedCornerShape(6.dp))
+                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                    )
+                }
             }
             Row(
                 Modifier
@@ -871,13 +971,15 @@ private fun FortuneDeck(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                val near = game.turn?.reels?.let { it.size >= 2 && it[0] == it[1] } == true
                 repeat(3) { index ->
                     ArcadeReel(
                         game.turn?.reels?.get(index) ?: arcadeSymbols[index],
                         game.pendingSpin && game.stopped <= index,
                         calm,
                         index,
-                        Modifier.weight(1f).fillMaxHeight()
+                        Modifier.weight(1f).fillMaxHeight(),
+                        anticipating = index == 2 && game.pendingSpin && game.stopped == 2 && near
                     )
                 }
                 ArcadeLever(game, Modifier.fillMaxHeight())
@@ -915,10 +1017,12 @@ private fun ArcadeControlBar(
             game.activeRaid -> "Pick your three spots. I'll keep watch."
             else -> "Your move, Tay. Let's make a little magic."
         }
+    val fever = game.raid != null || game.turn?.jackpot == true || (game.turn?.awards?.coins ?: 0) > 0
     Column(
         modifier
             .heightIn(min = minHeight)
-            .background(ArcadePalette.panel)
+            .background(if (fever) ArcadePalette.feverPanel else ArcadePalette.panel)
+            .border(1.dp, ArcadePalette.goldBezel.copy(alpha = 0.45f))
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 8.dp, vertical = 4.dp)
     ) {

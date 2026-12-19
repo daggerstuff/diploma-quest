@@ -21,13 +21,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.diplomaquest.nativeapp.ui.theme.DisplayFontFamily
 import com.diplomaquest.nativeapp.ui.theme.EllieMascot
+import com.diplomaquest.nativeapp.ui.theme.PixelFontFamily
+import com.diplomaquest.nativeapp.ui.theme.QuestColors
+import com.diplomaquest.nativeapp.ui.theme.lockAmbientRoom
 import org.json.JSONArray
 
-private val night = Color(0xFF11162C)
-private val purple = Color(0xFF744A9F)
-private val amber = Color(0xFFFFD46C)
-private val soft = Color(0xFFE4D6BC)
+private val amber = QuestColors.Gold
+private val soft = QuestColors.LockMuted
 private val worldGlyphs = listOf("01", "02", "03", "04", "05", "06", "07")
 
 @Composable
@@ -47,20 +49,20 @@ fun GiftLanding(onConnect: () -> Unit) {
     var exploring by remember { mutableStateOf(false) }
     var selectedWorld by remember { mutableIntStateOf(4) }
     var openCourse by remember { mutableStateOf("") }
-    val gradient = Brush.verticalGradient(listOf(night, night))
 
     LazyColumn(
-        modifier = Modifier.fillMaxSize().background(gradient),
+        modifier = Modifier.fillMaxSize().background(QuestColors.InkBg).lockAmbientRoom(),
         contentPadding = PaddingValues(horizontal = 20.dp, vertical = 22.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    "✦ DIPLOMA QUEST",
-                    color = amber,
-                    fontSize = 19.sp,
-                    fontWeight = FontWeight.Black,
+                    "DIPLOMA QUEST",
+                    fontFamily = PixelFontFamily,
+                    color = QuestColors.Sky,
+                    fontSize = 10.sp,
+                    letterSpacing = 1.2.sp,
                     modifier = Modifier.weight(1f)
                 )
                 if (exploring) TextButton(onClick = { exploring = false }) { Text("← Home") }
@@ -71,8 +73,10 @@ fun GiftLanding(onConnect: () -> Unit) {
                 Column(
                     Modifier
                         .fillMaxWidth()
-                        .background(Color(0xFF272043), RoundedCornerShape(4.dp))
-                        .border(3.dp, amber, RoundedCornerShape(4.dp))
+                        .background(
+                            Brush.verticalGradient(listOf(QuestColors.Glass, QuestColors.GlassDeep)),
+                            RoundedCornerShape(24.dp)
+                        ).border(1.dp, QuestColors.GlassLineGold, RoundedCornerShape(24.dp))
                         .padding(24.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(14.dp)
@@ -84,22 +88,24 @@ fun GiftLanding(onConnect: () -> Unit) {
                     )
                     Text(
                         "DIPLOMA QUEST",
+                        fontFamily = PixelFontFamily,
                         color = amber,
-                        fontSize = 23.sp,
-                        fontWeight = FontWeight.Black,
+                        fontSize = 10.sp,
+                        letterSpacing = 1.4.sp,
                         textAlign = TextAlign.Center
                     )
                     Text(
                         "Your next chapter starts here",
+                        fontFamily = DisplayFontFamily,
                         color = Color.White,
-                        fontSize = 21.sp,
-                        fontWeight = FontWeight.Bold,
+                        fontSize = 24.sp,
+                        fontWeight = FontWeight.ExtraBold,
                         textAlign = TextAlign.Center
                     )
                     Text(
                         "I'm Ellie. I have a little adventure for you.",
-                        color = soft,
-                        fontSize = 17.sp,
+                        color = QuestColors.LockFg,
+                        fontSize = 16.sp,
                         textAlign = TextAlign.Center
                     )
                     Text(
@@ -111,20 +117,20 @@ fun GiftLanding(onConnect: () -> Unit) {
                     Spacer(Modifier.height(6.dp))
                     Button(
                         onClick = onConnect,
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = ButtonDefaults.buttonColors(containerColor = amber, contentColor = night),
-                        shape = RoundedCornerShape(4.dp)
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = amber, contentColor = QuestColors.InkBg),
+                        shape = RoundedCornerShape(999.dp)
                     ) { Text("Begin your adventure", fontWeight = FontWeight.Bold) }
                     OutlinedButton(
                         onClick = { exploring = true },
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(4.dp)
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                        shape = RoundedCornerShape(999.dp)
                     ) { Text("Preview the seven worlds") }
                 }
             }
         } else {
             item {
-                Text("THE WORLD MAP", fontSize = 28.sp, fontWeight = FontWeight.Black, color = Color.White)
+                Text("THE WORLD MAP", fontFamily = DisplayFontFamily, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, color = Color.White)
                 Text(
                     "Explore the actual diploma curriculum. Your school progress has not been imported yet.",
                     color = soft
@@ -219,10 +225,15 @@ private fun PreviewStat(
     modifier: Modifier = Modifier
 ) {
     Column(
-        modifier.background(Color(0xFF1B2441), RoundedCornerShape(4.dp)).padding(14.dp),
+        modifier
+            .background(
+                Brush.verticalGradient(listOf(QuestColors.Glass, QuestColors.GlassDeep)),
+                RoundedCornerShape(16.dp)
+            ).border(1.dp, QuestColors.GlassLine, RoundedCornerShape(16.dp))
+            .padding(14.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Text(value, color = amber, fontSize = 25.sp, fontWeight = FontWeight.Black)
+        Text(value, fontFamily = DisplayFontFamily, color = amber, fontSize = 25.sp, fontWeight = FontWeight.ExtraBold)
         Text(title, color = soft, fontSize = 12.sp)
     }
 }
@@ -232,8 +243,10 @@ private fun PreviewPanel(content: @Composable ColumnScope.() -> Unit) {
     Column(
         Modifier
             .fillMaxWidth()
-            .background(Color(0xFF18213C), RoundedCornerShape(4.dp))
-            .border(1.dp, Color.White.copy(alpha = .1f), RoundedCornerShape(18.dp))
+            .background(
+                Brush.verticalGradient(listOf(QuestColors.Glass, QuestColors.GlassDeep)),
+                RoundedCornerShape(20.dp)
+            ).border(1.dp, QuestColors.GlassLine, RoundedCornerShape(20.dp))
             .padding(17.dp),
         verticalArrangement = Arrangement.spacedBy(9.dp),
         content = content

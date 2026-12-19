@@ -28,7 +28,16 @@ let countdown=null,lockTimer=null,countdownSync=null;
 const OFFLINE_USER_KEY='dq_offline_user';
 function loadOfflineUser(){try{return JSON.parse(localStorage.getItem(OFFLINE_USER_KEY)||'null')}catch{return null}}
 function saveOfflineUser(user){try{if(user?.id)localStorage.setItem(OFFLINE_USER_KEY,JSON.stringify({id:user.id,role:user.role,username:user.username}));else localStorage.removeItem(OFFLINE_USER_KEY)}catch{}}
-function loadFocusSession(){try{const raw=sessionStorage.getItem('dq_focus');return raw?JSON.parse(raw):null}catch{return null}}
+function focusKey(uid){return uid?`dq_focus:${uid}`:'dq_focus'}
+function loadFocusSession(uid){
+  try{
+    const raw=localStorage.getItem(focusKey(uid))||sessionStorage.getItem('dq_focus');
+    const parsed=raw?JSON.parse(raw):null;
+    if(!parsed?.sessionId)return null;
+    if(Date.parse(parsed.startedAt)<Date.now()-86400000)return null;
+    return parsed;
+  }catch{return null}
+}
 const COUNTDOWN_KEY='dq_countdown_cache';
 function calendarDays(target,now){const zone=countdown?.timeZone||'America/New_York';const day=instant=>new Intl.DateTimeFormat('en-CA',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(instant));return Math.max(0,Math.round((Date.parse(day(target))-Date.parse(day(now)))/86400000))}
 function clockText(remainingMs){const total=Math.max(0,Math.floor(remainingMs/1000));return [Math.floor(total/3600)%24,Math.floor(total/60)%60,total%60].map(v=>String(v).padStart(2,'0')).join(':')}
@@ -62,11 +71,25 @@ function startCountdown(){
   if(!countdownSync)countdownSync=setInterval(fetchCountdown,15*60000);
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)fetchCountdown()});
 }
-function saveFocusSession(session){focusSession=session;try{if(session)sessionStorage.setItem('dq_focus',JSON.stringify(session));else sessionStorage.removeItem('dq_focus')}catch{}}
+function saveFocusSession(session){
+  focusSession=session;
+  const uid=model?.user?.id;
+  try{
+    if(session){
+      const raw=JSON.stringify(session);
+      localStorage.setItem(focusKey(uid),raw);
+      sessionStorage.setItem('dq_focus',raw);
+    }else{
+      localStorage.removeItem(focusKey(uid));
+      localStorage.removeItem('dq_focus');
+      sessionStorage.removeItem('dq_focus');
+    }
+  }catch{}
+}
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const arcadeUI=createArcade({get model(){return model},api,action,render,refresh,notify,popup,esc,icon,has});
 const groups=[{name:'The Wordsmith Citadel',subtitle:'English',tint:'#3d2969',codes:['EL001','EL002','EL003','EL004']},{name:'The Number Forge',subtitle:'Mathematics',tint:'#574125',codes:['MT001','MT002','MT003','MT004']},{name:'The Discovery Wilds',subtitle:'Science',tint:'#17584e',codes:['SN001','SN002','SN003','SN006']},{name:'The History Archives',subtitle:'Social Science',tint:'#584029',codes:['SS005','SS004','SS006','SS001','SS003']},{name:'The Skill Trials',subtitle:'Required electives',tint:'#593744',codes:['HS002','CT001','FTXXX','FTXXX-19','FTXXX-20']},{name:'The Horizon Isles',subtitle:'General Education',tint:'#244764',codes:['EL008','HU001','AH001','PS001','SP001','CO001']},{name:'The Wildcard Realm',subtitle:'Additional electives',tint:'#4b345e',codes:['ELEC']}];
-const icons={dashboard:'dashboard',quests:'quests',arcade:'sparkle',map:'map',shop:'shop',import:'import',profile:'users',master:'master',users:'users'};
+const icons={dashboard:'dashboard',quests:'quests',arcade:'sparkle',map:'map',shop:'shop',import:'import',profile:'settings',master:'master',users:'users'};
 function notify(message){document.querySelector('.toast')?.remove();const n=document.createElement('div');n.className='toast';n.setAttribute('role','status');n.setAttribute('aria-live','polite');n.textContent=message;document.body.append(n);setTimeout(()=>n.remove(),4000)}
 let popupFocus=null;
 // Profile folds remember whether they were open across a re-render, so toggling a consent or
@@ -83,7 +106,7 @@ function popup(title,content,em='trophy'){
   popupFocus=document.activeElement===document.body?null:document.activeElement;
   const isMilestone=/(quest|mastered|reward|achievement|congrat|milestone|vault|unlocked|earned|level)/i.test(title);
   overlay.innerHTML=`<div class="overlay" data-close="1"><section class="modal ${isMilestone?'dq-celebration-modal':''}" data-quest-dialog role="dialog" aria-modal="true" aria-labelledby="dq-celebration-title" tabindex="-1">
-    ${isMilestone?'<div class="dq-celebration-ellie" data-ellie-state="celebrate"><div class="dq-ellie-character" role="img" aria-label="Ellie celebrates your achievement"></div><div class="dq-ellie-effects" aria-hidden="true"><span class="dq-ellie-star">✦</span><span class="dq-ellie-star">✧</span><span class="dq-ellie-star">✦</span></div></div>':''}
+    ${isMilestone?'<div class="dq-celebration-ellie" data-ellie-state="celebrate"><div class="dq-ellie-character" role="img" aria-label="Ellie celebrates your achievement"></div><div class="dq-ellie-effects" aria-hidden="true"><span class="dq-ellie-star"></span><span class="dq-ellie-star"></span><span class="dq-ellie-star"></span></div></div>':''}
     <div class="huge">${/^[a-z0-9]+$/i.test(em)?icon(em):esc(em)}</div><h2 id="dq-celebration-title">${esc(title)}</h2>${content}
     <div class="row" style="justify-content:center;margin-top:20px"><button class="btn primary" data-close="1">Continue adventure</button></div></section></div>`;
   app.inert=true;
@@ -135,6 +158,7 @@ async function refresh(keepDraft=false){
     if(userId!==lastUserId){
       coursework={drafts:[],checkpoints:[],loaded:false,error:''};draftEdit=null;draftReturnCourse=null;workspace={courseId:null,data:null,loading:false,error:'',checkedAt:null};
       mfaChallenge=null;mfaEnroll=null;mfaRecovery=[];
+      focusSession=loadFocusSession(userId);
       // A different account must not keep looking at the previous one's dialog or form,
       // so this render happens even when the caller asked to preserve a dirty draft.
       closePopup();keepDraft=false;lastUserId=userId;
@@ -195,15 +219,18 @@ const PAGE_SCENES={
  profile:{title:'Profile & Settings',eyebrow:'YOUR CHARACTER',hint:'Your adventure, your character. I can show you around again whenever you like.',visual:'library'}
 };
 function top(){
- const p=model.player;
+ const p=model.player,isMaster=model.user?.role==='master';
+ const name=isMaster?'Game Master':(p?p.name:'Awaiting an adventurer');
+ const sub=isMaster?(p?`Guide · ${p.name} (Lv ${p.level})`:'Administrator'):(p?`Lv ${p.level} · ${p.rank}`:'');
+ const pill=isMaster?(p?`Game Master · ${p.name}`:'Game Master'):(p?`Level ${p.level} · ${p.rank}`:'The Next Chapter');
  return `<div class="dq-topbar">
-    <div class="dq-player">${p?`<span class="dq-avatar" role="img" aria-label="Your hero portrait">${avatarSvg(p.avatar)}</span><span class="dq-player-text"><span class="dq-player-name">${esc(p.name)}</span><span class="dq-player-sub">Lv ${p.level} · ${esc(p.rank)}</span></span>`:'<span class="dq-player-text"><span class="dq-player-name">Awaiting an adventurer</span></span>'}</div>
-    <span class="dq-level">✦ ${p?`Level ${p.level} · ${esc(p.rank)}`:'The Next Chapter'} ✦</span>
+    <div class="dq-player">${p?`<span class="dq-avatar" role="img" aria-label="Your hero portrait">${avatarSvg(p.avatar)}</span>`:''}<span class="dq-player-text"><span class="dq-player-name">${esc(name)}</span>${sub?`<span class="dq-player-sub">${esc(sub)}</span>`:''}</span></div>
+    <span class="dq-level">${icon(isMaster?'master':'sparkle')} ${esc(pill)}</span>
     <div class="dq-hud-actions">
       <span class="tag" role="img" title="Study coins redeem in the Reward Vault" aria-label="${p?.studyCoins??0} study coins">${icon('coin')}<span class="tag-value">${p?.studyCoins??0}<span class="tag-word"> study</span></span></span>
       <span class="tag" role="img" title="Arcade coins are play money" aria-label="${p?.arcadeCoins??0} arcade coins">${icon('sparkle')}<span class="tag-value">${p?.arcadeCoins??0}<span class="tag-word"> arcade</span></span></span>
       <button class="dq-hud-bell" type="button" data-notifications-toggle aria-label="Quest notes" aria-expanded="false" title="Quest notes">${icon('bell')}<span class="dq-note-badge" data-note-badge hidden></span></button>
-      <button class="dq-hud-settings" type="button" data-nav="profile" aria-label="Profile and settings" title="Profile and settings"${screen==='profile'?' aria-current="page"':''}>${icon('master')}</button>
+      <button class="dq-hud-settings" type="button" data-nav="profile" aria-label="Profile and settings" title="Profile and settings"${screen==='profile'?' aria-current="page"':''}>${icon('settings')}</button>
     </div>
   </div>`;
 }
@@ -216,10 +243,10 @@ function ellieGuide(message, {title='Ellie',variant='',mood='welcome',showHint=f
   return `<div class="dq-ellie-guide ${variant}" data-ellie-state="${state}">
     <div class="dq-ellie-portrait">
       <div class="dq-ellie-character" role="img" aria-label="Ellie, the original grey elephant guide with gold bow, teal cape, purple spellbook and star wand"></div>
-      <div class="dq-ellie-effects" aria-hidden="true"><span class="dq-ellie-star">✦</span><span class="dq-ellie-star">✧</span><span class="dq-ellie-star">✦</span></div>
+      <div class="dq-ellie-effects" aria-hidden="true"><span class="dq-ellie-star"></span><span class="dq-ellie-star"></span><span class="dq-ellie-star"></span></div>
     </div>
-    <div class="dq-ellie-dialogue"><span class="dq-ellie-name">${esc(title)} ♡</span><p>${esc(message)}</p><span class="dq-dialogue-flourish" aria-hidden="true">✧</span>
-    ${showHint?'<button type="button" class="dq-ellie-hint" data-ellie-tip>A tip from Ellie ✦</button>':''}
+    <div class="dq-ellie-dialogue"><span class="dq-ellie-name">${esc(title)}</span><p>${esc(message)}</p>
+    ${showHint?`<button type="button" class="dq-ellie-hint" data-ellie-tip>${icon('sparkle')} A tip from Ellie</button>`:''}
     </div>
   </div>`;
 }
@@ -279,7 +306,7 @@ function shell(content){
        <button type="button" class="nav nav-more-toggle" data-nav-more aria-expanded="false" aria-controls="nav-more" title="More destinations">${icon('sparkle')}<span class="nav-label"><span class="nav-wide">More</span><span class="nav-compact">More</span></span></button>
      </div>
      <div class="nav-more" id="nav-more" hidden>${overflow.filter(([id])=>id!=='profile').map(([id,label])=>`<button type="button" class="nav-more-item" data-nav="${id}" ${screen===id?'aria-current="page"':''}>${icon(icons[id])}<span>${label}</span></button>`).join('')}</div>
-     <div class="dq-side-banner" aria-hidden="true"><img src="/art/ellie-welcome.webp" alt="" width="84" height="84"><span>✦</span></div>
+     <div class="dq-side-banner" aria-hidden="true"><img src="/art/ellie-welcome.webp" alt="" width="64" height="64"><span class="dq-side-banner-label">${icon('sparkle')} Ellie's study nook</span></div>
      <div class="spacer"></div>
      <div class="sidefoot"><button class="btn small" data-intro-replay>Ellie's walkthrough</button>
        <p>Private progress. School credits require evidence review.</p>
@@ -353,7 +380,7 @@ function dashboard(){
  <div class="dq-progress-measure"><strong>${step} / 300 XP</strong><small>Next level</small></div>
  <div class="dq-progress-total">${icon('quests')} <strong>${xp.toLocaleString('en-US')}</strong> total XP</div>`;
  const recentContent=recent.length?recent.map(a=>`<div class="dq-activity-entry"><div class="dq-activity-mark">${icon(a.kind==='focus'?'quests':a.kind==='module'?'scroll':a.kind==='weekly'?'shop':'star')}</div><div><strong>${esc(a.kind==='focus'?'Study session':a.kind==='module'?'Companion module':a.kind==='weekly'?'Mystery vault':'Study progress')}</strong><span>${esc(activityDetail(a))}</span></div><span class="dq-activity-check" aria-label="Recorded">✓</span></div>`).join(''):'<p class="dq-empty-history">Your completed study sessions and chapters will appear here.</p>';
- const rewardContent=`<div class="dq-treasure-summary"><div class="dq-coin-total">${icon('coin')}<strong>${p.studyCoins}</strong> <span>study coins</span></div><div class="dq-coin-total">${icon('sparkle')}<strong>${p.arcadeCoins}</strong> <span>arcade coins</span></div><div class="dq-treasure-picture" aria-hidden="true"></div></div>
+ const rewardContent=`<div class="dq-treasure-summary"><div class="dq-coin-list"><div class="dq-coin-total">${icon('coin')}<strong>${p.studyCoins}</strong> <span>study coins</span></div><div class="dq-coin-total">${icon('sparkle')}<strong>${p.arcadeCoins}</strong> <span>arcade coins</span></div></div><div class="dq-treasure-picture" aria-hidden="true"></div></div>
  <div class="dq-fund-status">Current week: <span class="dq-status ${p.regularFunded?'is-funded':'is-unfunded'}">${p.regularFunded?'Funded':'Not funded'}</span></div>`;
  return `<div class="dq-command-panels">
   ${lockCard(p)}
@@ -392,7 +419,7 @@ function profileScreen(){
  // The wallpaper generator is a public external page, so it stays reachable before the
  // adventurer registers - the Game Master sets a lock screen up from the web app too.
  if(!p)return `<div class="dq-profile-settings"><section class="panel"><h2>Character not ready</h2><p>The adventurer has not joined yet.</p></section><section class="panel dq-lockscreen-panel"><h2>Lock Screen Wallpaper</h2><p>Take your streak to your phone: the wallpaper keeps today's countdown and Ellie's encouragement in sight.</p>
-   <a href="${esc(lockWallpaperUrl())}" target="_blank" rel="noopener" class="dq-lockscreen-link" title="Generate your personalized 1080×1920 mobile countdown lock screen">✦ Lock Screen Wallpaper ↗</a></section>
+   <a href="${esc(lockWallpaperUrl())}" target="_blank" rel="noopener" class="dq-lockscreen-link" title="Generate your personalized 1080×1920 mobile countdown lock screen">${icon('sparkle')} Lock Screen Wallpaper ↗</a></section>
   ${securityPanel()}${sessionPanel()}</div>`;
  const avatars=[['🦊','Fox'],['🐉','Dragon'],['🐈','Cat'],['🦄','Unicorn'],['🦉','Owl'],['🐼','Panda'],['🐺','Wolf'],['🦋','Butterfly'],['🐘','Ellie']];
  return `<div class="dq-profile-settings">
@@ -423,7 +450,7 @@ function profileScreen(){
    <section class="panel dq-tour-again"><h2>Ellie's Field Guide</h2><p>Want to revisit the controls and your first steps? Ellie will walk you through the adventure again.</p>
    <button type="button" class="btn gold" data-intro-replay>Replay walkthrough</button></section>
    <section class="panel dq-lockscreen-panel"><h2>Lock Screen Wallpaper</h2><p>Take your streak to your phone: the wallpaper keeps today's countdown and Ellie's encouragement in sight.</p>
-   <a href="${esc(lockWallpaperUrl())}" target="_blank" rel="noopener" class="dq-lockscreen-link" title="Generate your personalized 1080×1920 mobile countdown lock screen">✦ Lock Screen Wallpaper ↗</a></section>
+   <a href="${esc(lockWallpaperUrl())}" target="_blank" rel="noopener" class="dq-lockscreen-link" title="Generate your personalized 1080×1920 mobile countdown lock screen">${icon('sparkle')} Lock Screen Wallpaper ↗</a></section>
    <details class="dq-fold" data-fold="privacy" ${openFolds.has('privacy')?'open':''}>
      <summary>Privacy &amp; data</summary>
      ${consentPanel()}
@@ -529,7 +556,7 @@ function quests(){
   const streak=model.streak||{};
   const preset=FOCUS_PRESETS[focusPreset]||FOCUS_PRESETS.classic;
   return `<div class="quest-quiet">
-    <div class="quest-welcome"><div><span class="eyebrow">YOUR NEXT STEP</span><h2>A little progress today is enough.</h2><p>Choose a real lesson from your school portal. When you've finished studying, record your session here.</p></div><div class="quest-sigil">${icon('elliehero')}</div></div>
+    <div class="quest-welcome"><div><span class="eyebrow">YOUR NEXT STEP</span><h2>A little progress today is enough.</h2><p>Choose a real lesson from your school portal. When you've finished studying, record your session here.</p></div></div>
     ${!p.regularFunded?'<div class="notice warnNotice"><b>This week is not funded yet.</b> XP still counts, but coins will be zero until the Game Master funds the week.</div>':''}
     ${dailyQuestCard()}
     ${model.user.role==='player'?`<section class="panel dq-coursework-entry"><div class="row between"><div><span class="eyebrow">YOUR OWN WORK</span><h3>Coursework drafts</h3><p class="muted small">Write an answer here and finish it on any device. Nothing is submitted for you.</p></div><button class="btn small" data-nav="coursework">Open drafts</button></div></section>`:''}
@@ -537,8 +564,11 @@ function quests(){
       <span class="eyebrow">TODAY'S QUEST</span>
       <h2>One focused study session</h2>
       <p>Recall what you know, learn something new, practice, then correct what you missed.</p>
-      <div class="row" style="justify-content:center">${Object.entries(FOCUS_PRESETS).map(([key,p])=>`<button class="btn small ${focusPreset===key?'primary':''}" data-focus-preset="${key}">${p.label}</button>`).join('')}</div>
-      <div class="quest-main-foot">${focusSession?`<span class="pill" data-focus-countdown>${focusRemainingLabel()}</span><button class="btn primary" data-focus-finish ${focusRemaining()>0?'disabled':''}>Finish ${esc(FOCUS_PRESETS[focusSession.preset]?.label||'timed')} session</button>`:`<button class="btn primary" data-focus-start ${studied>=2?'disabled':''}>Start ${preset.minutes}-minute timer</button>`}<button class="btn small" data-action="focus" ${studied>=2?'disabled':''}>Record an offline session</button><span class="pill">${studied}/2 rewarded sessions today</span><span class="pill${streak.streakAtRisk?' warn':''}">${streak.current||0}-day streak${streak.best?` · best ${streak.best}`:''}${streak.streakAtRisk?' · at risk':''}</span></div>
+      <div class="row quest-presets">${Object.entries(FOCUS_PRESETS).map(([key,p])=>`<button class="btn small ${focusPreset===key?'primary':''}" data-focus-preset="${key}">${p.label}</button>`).join('')}</div>
+      <div class="quest-main-foot">
+        <div class="quest-action-row">${focusSession?`<span class="pill" data-focus-countdown>${focusRemainingLabel()}</span><button class="btn primary" data-focus-finish ${focusRemaining()>0?'disabled':''}>Finish ${esc(FOCUS_PRESETS[focusSession.preset]?.label||'timed')} session</button><button class="btn small" type="button" data-focus-cancel>Cancel timer</button>`:`<button class="btn primary" data-focus-start ${studied>=2?'disabled':''}>Start ${preset.minutes}-minute timer</button>`}<button class="btn small" data-action="focus" ${studied>=2?'disabled':''}>Record an offline session</button></div>
+        <div class="quest-meta-row"><span class="pill">${studied}/2 rewarded sessions today</span><span class="pill${streak.streakAtRisk?' warn':''}">${streak.current||0}-day streak${streak.best?` · best ${streak.best}`:''}${streak.streakAtRisk?' · at risk':''}</span></div>
+      </div>
       <p class="quest-assurance">The timer is checked against the server clock. Record an offline session only when you studied away from this device.</p>
     </section>
     ${(model.reviewQueue||[]).length?`<section class="panel quest-review"><span class="eyebrow">SPACED REVIEW</span><h3>${model.reviewQueue.length} module${model.reviewQueue.length===1?'':'s'} due</h3><p class="muted small">A short review after seven days keeps it in memory. Reviews pay +15 XP.</p>${model.reviewQueue.slice(0,3).map(q=>`<div class="row between"><span>${esc(q.course_id)} · ${esc(q.name)} <span class="muted small">${q.days_since}d</span></span><button class="btn small" data-module="${q.course_id}:${q.index}">Review</button></div>`).join('')}</section>`:''}
@@ -551,7 +581,8 @@ function quests(){
 function dailyQuestCard(){
   const q=model.dailyQuest;if(!q)return '';
   const pct=Math.round(Math.min(1,q.progress/q.target)*100);
-  return `<section class="panel quest-daily" aria-labelledby="dq-daily-title"><div class="row between"><div><span class="eyebrow">DAILY QUEST</span><h3 id="dq-daily-title">${esc(q.label)}</h3><p class="muted small">A fresh objective every day. 20 XP and no coins, so it never touches the weekly budget.</p></div><span class="pill ${q.claimed?'good':''}">${q.claimed?'✓ Claimed':'+20 XP'}</span></div><div class="progress goal" role="progressbar" aria-label="Daily quest progress" aria-valuemin="0" aria-valuemax="${q.target}" aria-valuenow="${q.progress}"><i style="width:${pct}%"></i></div><div class="row between"><span class="pill">${q.progress}/${q.target}</span>${q.claimed?'<span class="muted small">Come back tomorrow for a new one.</span>':`<button class="btn primary small" data-daily-claim ${q.progress<q.target?'disabled':''}>Claim +20 XP</button>`}</div></section>`;
+  const hint=(q.id==='quiz'||q.id==='ask')&&q.progress<q.target?' Complete this objective with Ellie in the Android or iOS app.':'';
+  return `<section class="panel quest-daily" aria-labelledby="dq-daily-title"><div class="row between"><div><span class="eyebrow">DAILY QUEST</span><h3 id="dq-daily-title">${esc(q.label)}</h3><p class="muted small">A fresh objective every day. 20 XP and no coins, so it never touches the weekly budget.${hint}</p></div><span class="pill ${q.claimed?'good':''}">${q.claimed?'✓ Claimed':'+20 XP'}</span></div><div class="progress goal" role="progressbar" aria-label="Daily quest progress" aria-valuemin="0" aria-valuemax="${q.target}" aria-valuenow="${q.progress}"><i style="width:${pct}%"></i></div><div class="row between"><span class="pill">${q.progress}/${q.target}</span>${q.claimed?'<span class="muted small">Come back tomorrow for a new one.</span>':`<button class="btn primary small" data-daily-claim ${q.progress<q.target?'disabled':''}>Claim +20 XP</button>`}</div></section>`;
 }
 function focusRemaining(){return focusSession?Math.max(0,Math.ceil((Date.parse(focusSession.endsAt)-Date.now())/1000)):0}
 function focusRemainingLabel(){const left=focusRemaining();if(!left)return 'Ready to finish';const m=Math.floor(left/60),s=left%60;return `${m}:${String(s).padStart(2,'0')} left`}
@@ -666,16 +697,16 @@ function courseWorkspace(){
   // DIP-55 reconciliation items, computed server-side from the snapshot
   // history. Player-only: the Game Master sees the raw verification queue.
   const attentionItems=playerView&&!workspace.loading&&!workspace.error?(view?.reconciliation?.items||[]):[];
-  const external=`<span class="dq-external-link"><a class="btn small" href="${esc(info.portal)}" target="_blank" rel="noopener" data-usci-open>Open USCI portal ↗</a><span class="pill dq-external-note">Opens USCI</span></span>`;
+  const external=`<a class="btn small" href="${esc(info.portal)}" target="_blank" rel="noopener" data-usci-open>Opens USCI portal ↗</a>`;
   return `<div class="dq-workspace">
     <div class="row between dq-workspace-bar"><button class="btn small" data-world="${worldIndex}">← Return to World</button><span class="muted small">${checked?`Checked ${esc(checked)}`:''}</span></div>
     <section class="panel hero dq-workspace-hero">
-      <div class="eyebrow">${esc(course.code)} / ${course.credits} CREDITS</div>
+      <div class="eyebrow">${esc(course.code)} / ${course.credits} ${Number(course.credits)===1?'CREDIT':'CREDITS'}</div>
       <h2>${esc(course.name)}</h2>
       <p class="muted">${model.player.verified.includes(course.id)?'✓ Course completion evidence manually reviewed':'Official completion not yet reviewed'}</p>
       <div class="row"><span class="pill">${course.modules.filter((_,i)=>moduleState(course.id,i)).length} / ${course.modules.length} practice modules</span>${playerView&&verified?'<span class="pill good">✓ School copy verified</span>':playerView&&claimed?'<span class="pill warn">School copy claimed</span>':''}</div>
     </section>
-    <section class="panel dq-school-record" aria-labelledby="dq-school-title">
+    ${playerView&&workspace.loading?'<section class="panel dq-workspace-loading" aria-busy="true"><span class="eyebrow">FROM USCI · MANUAL COPY</span><h3>School record</h3><p class="muted">Loading your school copy…</p></section>':`<section class="panel dq-school-record" aria-labelledby="dq-school-title">
       <div class="row between"><div><span class="eyebrow">FROM USCI · MANUAL COPY</span><h3 id="dq-school-title">School record</h3></div>${playerView?(verified?'<span class="pill good">Verified by your Game Master</span>':claimed?'<span class="pill warn">Claimed copy</span>':'<span class="pill">Not copied yet</span>'):''}</div>
       ${school}
       ${playerView&&data?.sync?`<p class="muted small" data-sync-status>${esc(syncText(data.sync))}</p>`:''}
@@ -684,7 +715,7 @@ function courseWorkspace(){
         ${playerView?'<button class="btn small" data-nav="import">Update schedule copy</button><button class="btn small" data-nav="quests">Start a focus session</button>':''}
       </div>
       <p class="muted small">${esc(info.notice)}</p>
-    </section>
+    </section>`}
     ${attentionItems.length?`<section class="panel dq-attention" aria-labelledby="dq-attention-title">
       <div class="row between"><div><span class="eyebrow">NEEDS ATTENTION</span><h3 id="dq-attention-title">School copy vs. verified copy</h3></div><span class="pill warn">${attentionItems.length} item${attentionItems.length>1?'s':''}</span></div>
       ${attentionItems.map(it=>`<div class="dq-attention-item ${it.severity}"><p>${esc(it.text)}</p>${it.action==='update_copy'?`<div class="row"><button class="btn small" data-nav="import">Update schedule copy</button></div>`:'<p class="muted small">The verified copy stays on record until your Game Master re-reviews it.</p>'}</div>`).join('')}
@@ -702,16 +733,16 @@ function courseWorkspace(){
       <p><b>Mastery goal:</b> ${esc(m.mastery)}</p>
       <div class="row dq-module-actions">
         ${playerView?`<button class="btn small ${ui.disabled?'':'mint'}" data-module="${course.id}:${m.index}" ${ui.disabled?'disabled':''}>${ui.button}</button>`:''}
-        ${playerView?`<button class="btn small" data-resume="${m.index}">${m.checkpoint?'Resume lesson':'Open lesson'}</button>`:''}
-        <a class="btn small" href="${esc(info.portal)}" target="_blank" rel="noopener" data-usci-module="${m.index}">Opens USCI ↗</a>
-        ${playerView?`<button class="btn small" data-lesson-draft="${m.index}">${m.draft?`Draft r${m.draft.revision}`:'Lesson draft'}</button>`:''}
+        ${playerView?`<button class="btn small" data-resume="${m.index}">${m.checkpoint?'Resume':'Open lesson'}</button>`:''}
+        ${playerView?`<button class="btn small dq-btn-quiet" data-lesson-draft="${m.index}">${m.draft?`Draft r${m.draft.revision}`:'Draft'}</button>`:''}
+        <a class="btn small dq-btn-quiet" href="${esc(info.portal)}" target="_blank" rel="noopener" data-usci-module="${m.index}">Opens USCI ↗</a>
       </div>
     </section>`}).join(''):'<div class="notice">Placeholder elective allocation. Actual selected elective course(s) will be mapped from portal records.</div>'}
     <p class="muted small dq-workspace-foot">In-app lessons are Diploma Quest practice. Anything marked "Opens USCI" happens in the official portal; USCI remains the authority for submissions, grades and completion.</p>
   </div>`;
 }
 function chapterMap(){if(!model.player)return '<div class="notice">A player must register first.</div>';if(selectedCourse)return courseWorkspace();
-if(worldIndex>=0&&screen==='map'&&window.location.hash.startsWith('#world')){const g=groups[worldIndex];const courseList=model.curriculum.filter(c=>g.codes.includes(c.id)||g.codes.includes(c.code));return `<button class="btn small" data-world="-1">← All seven worlds</button><section class="panel hero" style="margin:17px 0"><div class="eyebrow">WORLD ${worldIndex+1} OF 7</div><h2 ${worldIndex===6&&model.user.role==='player'?'data-treasure tabindex="0"':''} style="font-size:29px">${icon(WORLDCREST[worldIndex]||'map')} ${esc(g.name)}</h2><p class="muted">${esc(g.subtitle)} · ${courseList.length} course entries</p></section><div class="worlds">${courseList.map((c,i)=>`<section class="world" style="--tint:${g.tint}"><div class="number">${i+1}</div><div class="crest">${icon(model.player.verified.includes(c.id)?'trophy':(CRESTS[c.id]||CRESTS[c.code]||'star'))}</div><h3>${esc(c.name)}</h3><p>${c.credits} credits · ${c.modules.length} companion modules</p><span class="pill ${model.player.verified.includes(c.id)?'good':'warn'}">${model.player.verified.includes(c.id)?'Evidence reviewed':'Not academically verified'}</span><div style="margin-top:12px"><button class="btn primary small" data-course="${c.id}">Enter chapter →</button></div></section>`).join('')}</div>`}
+if(worldIndex>=0&&screen==='map'&&window.location.hash.startsWith('#world')){const g=groups[worldIndex];const courseList=model.curriculum.filter(c=>g.codes.includes(c.id)||g.codes.includes(c.code));return `<button class="btn small" data-world="-1">← All seven worlds</button><section class="panel hero" style="margin:17px 0"><div class="eyebrow">WORLD ${worldIndex+1} OF 7</div><h2 ${worldIndex===6&&model.user.role==='player'?'data-treasure tabindex="0"':''} style="font-size:29px">${icon(WORLDCREST[worldIndex]||'map')} ${esc(g.name)}</h2><p class="muted">${esc(g.subtitle)} · ${courseList.length} course entries</p></section><div class="worlds">${courseList.map((c,i)=>`<section class="world" style="--tint:${g.tint}"><div class="number">${i+1}</div><div class="crest">${icon(model.player.verified.includes(c.id)?'trophy':(CRESTS[c.id]||CRESTS[c.code]||'star'))}</div><h3>${esc(c.name)}</h3><p>${c.credits} ${Number(c.credits)===1?'credit':'credits'} · ${c.modules.length} companion ${c.modules.length===1?'module':'modules'}</p><span class="pill ${model.player.verified.includes(c.id)?'good':'warn'}">${model.player.verified.includes(c.id)?'Evidence reviewed':'Not academically verified'}</span><div style="margin-top:12px"><button class="btn primary small" data-course="${c.id}">Enter chapter →</button></div></section>`).join('')}</div>`}
 return `<div class="dq-overworld" aria-label="Choose one of seven adventure worlds">
    <div class="dq-overworld-landscape" aria-hidden="true"></div>
    <div class="dq-map-heading"><h2>Your Seven Worlds</h2><p>Explore companion courses by subject. These are game regions, not live school grades.</p></div>
@@ -728,7 +759,8 @@ return `<div class="dq-overworld" aria-label="Choose one of seven adventure worl
  </div>
  <div class="notice dq-world-note">Some elective allocations remain placeholders until actual USCI school records are available. Reviewed entries here are manually inspected evidence, not independently authenticated grades.</div>`}
 
-function shop(){const p=model.player;if(!p)return '<div class="notice">Create a player first.</div>';return `<div class="panel hero dq-vault-hero"><div class="dq-vault-illustration" role="img" aria-label="An ornate purple-and-gold treasure chest"></div><div class="row between"><div><div class="eyebrow">REWARD TREASURY</div><h2>${icon('coin')} ${p.studyCoins} study coins</h2><p>4 study coins = $1. Study coins come from funded weekly allocations and carry forward. <b>${p.arcadeCoins} arcade coins</b> are play money from Ellie's Arcade and never redeem here.</p></div><div><p class="muted small">Milestone reserve</p><h3>${fmt(p.milestoneReserveCents)}</h3></div></div></div>${birthdayWishPanel()}<div class="section">Reward Shop</div><div class="loot">${model.rewards.map(r=>`<section class="panel dq-loot-card"><div class="dq-loot-icon">${icon({treat:'coin',shopping:'shop',food:'shop',special:'star',saving:'coin'}[r.id]||'coin')}</div><h3>${r.name}</h3><p class="muted">Worth ${fmt(r.coins*25)} in treats, shopping or experiences.</p><div class="row between"><span class="coin">${r.coins} coins</span><button class="btn primary small" data-reward="${r.id}" ${p.studyCoins<r.coins?'disabled':''}>Redeem</button></div></section>`).join('')}</div><div class="section">Milestone Celebrations</div><div class="panel">${model.milestones.map(m=>{const eligible=m.credits?p.credits>=m.credits:p.verified.length>=m.courses;return `<div class="record row between"><div><b>${icon('trophy')} ${esc(m.name)}</b><br><span class="muted small">${fmt(m.cents)} · ${eligible?'Unlocked':'Locked'} · pool ${fmt(p.milestoneReserveCents)}</span></div>${model.user.role==='master'?`<button class="btn small" data-milestone="${m.id}" ${!eligible||p.milestoneReserveCents<m.cents?'disabled':''}>Award</button>`:''}</div>`}).join('')}</div><div class="section">Recent Redemptions</div><div class="panel">${model.claims?.length?model.claims.map(c=>`<div class="record row between"><span>${esc(c.reward_id==='birthday-wish-2026'?'Birthday wish voucher':c.reward_id)} · ${c.reward_id==='birthday-wish-2026'?'Your choice':fmt(c.amount_cents)}<br><span class="muted small">${esc(c.created.slice(0,10))}</span></span><span class="pill ${c.fulfilled?'good':'warn'}">${c.fulfilled?'Delivered':'Owed'}</span>${model.user.role==='master'&&!c.fulfilled?`<button class="btn small" data-fulfill="${c.id}">Mark delivered</button>`:''}</div>`).join(''):'<p class="muted">No reward redemptions yet.</p>'}</div>`}
+function claimLabel(id){if(id==='birthday-wish-2026')return 'Birthday wish voucher';if(String(id).startsWith('milestone:'))return model.milestones?.find(m=>'milestone:'+m.id===id)?.name||id;return model.rewards?.find(r=>r.id===id)?.name||id}
+function shop(){const p=model.player;if(!p)return '<div class="notice">Create a player first.</div>';return `<div class="panel hero dq-vault-hero"><div class="dq-vault-illustration" role="img" aria-label="An ornate purple-and-gold treasure chest"></div><div class="row between"><div><div class="eyebrow">REWARD TREASURY</div><h2>${icon('coin')} ${p.studyCoins} study coins</h2><p>4 study coins = $1. Study coins come from funded weekly allocations and carry forward. <b>${p.arcadeCoins} arcade coins</b> are play money from Ellie's Arcade and never redeem here.</p></div><div><p class="muted small">Milestone reserve</p><h3>${fmt(p.milestoneReserveCents)}</h3></div></div></div>${birthdayWishPanel()}<div class="section">Reward Shop</div><div class="loot">${model.rewards.map(r=>`<section class="panel dq-loot-card"><div class="dq-loot-icon">${icon({treat:'coin',shopping:'shop',food:'shop',special:'star',saving:'coin'}[r.id]||'coin')}</div><h3>${r.name}</h3><p class="muted">Worth ${fmt(r.coins*25)} in treats, shopping or experiences.</p><div class="row between"><span class="coin">${r.coins} coins</span><button class="btn primary small" data-reward="${r.id}" ${p.studyCoins<r.coins?'disabled':''}>Redeem</button></div></section>`).join('')}</div><div class="section row between"><span>Milestone Celebrations</span><span class="muted small">Reserve pool: ${fmt(p.milestoneReserveCents)}</span></div><div class="panel dq-milestone-list">${model.milestones.map(m=>{const eligible=m.credits?p.credits>=m.credits:p.verified.length>=m.courses;return `<div class="record row between"><div><b>${icon('trophy')} ${esc(m.name)}</b><br><span class="muted small">${fmt(m.cents)} · ${eligible?'Ready to award':'Locked'}</span></div>${model.user.role==='master'?`<button class="btn small" data-milestone="${m.id}" ${!eligible||p.milestoneReserveCents<m.cents?'disabled':''}>Award</button>`:''}</div>`}).join('')}</div><div class="section">Recent Redemptions</div><div class="panel">${model.claims?.length?model.claims.map(c=>`<div class="record row between"><span>${esc(claimLabel(c.reward_id))} · ${c.reward_id==='birthday-wish-2026'?'Your choice':fmt(c.amount_cents)}<br><span class="muted small">${esc(c.created.slice(0,10))}</span></span><span class="pill ${c.fulfilled?'good':'warn'}">${c.fulfilled?'Delivered':'Owed'}</span>${model.user.role==='master'&&!c.fulfilled?`<button class="btn small" data-fulfill="${c.id}">Mark delivered</button>`:''}</div>`).join(''):'<p class="muted">No reward redemptions yet.</p>'}</div>`}
 function scheduleTable(courses) {
   return '<table><thead><tr><th>Course</th><th>Submitted</th><th>Progress</th><th>Grade</th><th>Deadline</th></tr></thead><tbody>' + courses.map(c => {
     const progress = c.canceled !== '-' ? 'Canceled' : c.completed !== '-' ? 'Completed' : c.started === '-' ? 'Upcoming' : c.percent === null ? 'In progress' : c.percent + '%';
@@ -863,8 +895,19 @@ async function previewSchedule(form) {
     if (fileInput) fileInput.onchange = () => { schedulePreviewRev++; result.replaceChildren(); };
   } catch (ex) { if (rev === schedulePreviewRev) notify(ex.message); }
 }
-function imports(){const p=model.player;if(!p)return '<div class="notice">Create a player first.</div>';return `<div class="notice warnNotice"><b>No live USCI connection yet.</b> Portal exports are staged as claims until school evidence is attached and inspected by the Game Master. Even accepted records mean manual review, not independent school authentication. Do not enter USCI passwords here.</div><div class="grid">${schoolSchedule()}<section class="panel span6"><h2>Import from CSV</h2><p class="muted small">Expected columns: <code>course_code,status,grade</code>. Unknown courses remain unmatched. No CSV record alone unlocks credits.</p><form data-form="csv"><label class="field">Paste a USCI-format CSV<textarea name="csv" placeholder="course_code,status,grade&#10;HS002,completed,91%"></textarea></label><button class="btn primary" type="submit">Preview and stage metadata</button></form><div id="csv-result"></div></section><section class="panel span6"><h2>Attach school evidence</h2><form data-form="evidence"><label class="field">Course<select name="course_id">${model.curriculum.map(c=>`<option value="${c.id}">${esc(c.code)} · ${esc(c.name)}</option>`).join('')}</select></label><div class="formgrid"><label class="field">Status<select name="status"><option value="completed">Completed</option><option value="in_progress">In progress</option></select></label><label class="field">Grade (optional)<input name="grade" maxlength="60"></label></div><label class="field">Original portal screenshot/export (PNG, JPG, PDF, max 5MB)<input type="file" name="file" accept=".png,.jpg,.jpeg,.pdf"></label><button class="btn primary" type="submit">Submit for review</button></form></section><section class="panel span12"><h2>Verification inbox</h2>${model.evidence.length?model.evidence.map(e=>`<div class="record row between" id="evidence-${esc(e.id)}"><div><b>${esc(e.course_id)}</b> <span class="pill ${e.state==='accepted'?'good':e.state==='rejected'?'bad':'warn'}">${esc(e.state)}</span><br><span class="muted small">${esc(e.status)} · ${esc(e.grade||'grade not provided')} · ${esc(e.source)} ${e.filename?'· Original file attached':'· Metadata only'}</span></div>${model.user.role==='master'&&e.state==='pending'?`<div class="row">${e.filename?`<a class="btn small" href="/api/evidence/${e.id}/file">Inspect proof</a>`:''}<button class="btn mint small" data-review="${e.id}:accept" ${e.status!=='completed'||!e.filename?'disabled':''}>Accept after inspection</button><button class="btn danger small" data-review="${e.id}:reject">Reject</button></div>`:''}</div>`).join(''):'<p class="muted">No imported progress yet. Her first portal evidence can go here.</p>'}</section></div>`}
-function master(){if(model.user.role!=='master')return '<div class="notice">Game Master only.</div>';const p=model.player;return `<div class="grid">${p&&!p.regularFunded?'<div class="notice warnNotice span12"><b>This week is not funded yet.</b> The player earns XP but no coins until you record the weekly funding.</div>':''}<section class="panel span6"><h2>Player account status</h2><button class="btn small" data-event-preview>Preview birthday event</button><p class="muted">Check whether the invitation was used and whether the first-time introduction is complete. Only Game Masters can read this.</p><button class="btn" data-account-status>Check player status</button><div id="account-status" role="status" aria-live="polite"></div></section><section class="panel span6"><h2>Invite the player</h2><p class="muted">Create a 72-hour single-use registration code. Only someone you share it with can register the player account.</p><button class="btn primary" data-action="invite">Generate invitation</button><div id="invite-result"></div></section><section class="panel span6"><h2>Weekly funding</h2><p>$25 / week: $15 regular, $7.50 milestones, $2.50 surprises.</p><p class="muted">Funding is bookkeeping. No payment is processed.</p><button class="btn mint" data-action="fund" ${!p||p.regularFunded?'disabled':''}>${p?.regularFunded?'✓ Current week funded':'Record $25 funding'}</button></section><section class="panel span6"><h2>Character profile</h2>${p?`<form data-form="profile"><label class="field">Display name<input name="name" maxlength="30" value="${esc(p.name)}"></label><label class="field">Avatar<select name="avatar">${['🦊','🐉','🐈','🦄','🦉','🐼','🐺','🦋','🐘'].map(a=>`<option value="${a}" ${p.avatar===a?'selected':''}>${esc(AVATARS[EMOJI_TO_KEY[a]])} ${a}</option>`).join('')}</select></label><button class="btn" type="submit">Save avatar</button></form>`:'<p class="muted">Invite the player first.</p>'}</section><section class="panel span6"><h2>Verification boundaries</h2><p>Only Game Master can accept school evidence, award milestones, and mark rewards delivered.</p><p class="muted small">Academic records are stored locally on this server with password-based login and private file access. Before inviting outside learners: a second learner needs the multi-learner schema, data-processing terms with the model and hosting providers are unsigned, production deploys lack a required second approver, and the public Android APK needs a republish so new accounts can register. The current list is <code>docs/PILOT_READINESS.md</code>.</p></section><section class="panel span12"><h2>Auditable ledger</h2><div class="tablewrap"><table><thead><tr><th>Date</th><th>Kind</th><th>Coins</th><th>Amount</th><th>Detail</th></tr></thead><tbody>${model.ledger?.length?model.ledger.map(e=>`<tr><td>${esc(e.created.slice(0,10))}</td><td>${esc(e.kind)}</td><td>${e.coins}</td><td>${fmt(e.amount_cents)}</td><td>${esc(e.detail)}</td></tr>`).join(''):'<tr><td colspan="5">No ledger entries yet</td></tr>'}</tbody></table></div></section>${operationsPanel()}</div>`}
+const EVIDENCE_LABELS={completed:'Completed',in_progress:'In progress',portal_export:'Portal export',portal_screenshot:'Portal file',csv:'CSV import',manual:'Manual'};
+function humanEvidence(value){return EVIDENCE_LABELS[value]||String(value||'').replace(/_/g,' ')}
+function ledgerDetail(e){
+  const text=String(e?.detail||'');
+  let m=/^focus:\s*(\d{4}-\d{2}-\d{2})#\d+:([^:]+)(?::(.+))?$/.exec(text);
+  if(m){const c=m[3]?activityCourse(m[3]):null;return ['Timed study',activityDay(m[1]),m[2],c?.code].filter(Boolean).join(' · ')}
+  m=/^module:\s*([^#]+)::(\d+)(?:#review:(\d{4}-\d{2}-\d{2}))?/.exec(text);
+  if(m){const c=activityCourse(m[1]),mod=c?.modules[Number(m[2])];const label=c&&mod?`${c.code} · ${mod.name}`:`Module ${Number(m[2])+1}`;return m[3]?`Review · ${activityDay(m[3])} · ${label}`:`Practiced · ${label}`}
+  return text;
+}
+function imports(){const p=model.player;if(!p)return '<div class="notice">Create a player first.</div>';return `<div class="notice warnNotice"><b>No live USCI connection yet.</b> Portal exports are staged as claims until school evidence is attached and inspected by the Game Master. Even accepted records mean manual review, not independent school authentication. Do not enter USCI passwords here.</div><div class="grid">${schoolSchedule()}<section class="panel span6"><h2>Import from CSV</h2><p class="muted small">Expected columns: <code>course_code,status,grade</code>. Unknown courses remain unmatched. No CSV record alone unlocks credits.</p><form data-form="csv"><label class="field">Paste a USCI-format CSV<textarea name="csv" placeholder="course_code,status,grade&#10;HS002,completed,91%"></textarea></label><button class="btn primary" type="submit">Preview and stage metadata</button></form><div id="csv-result"></div></section><section class="panel span6"><h2>Attach school evidence</h2><form data-form="evidence"><label class="field">Course<select name="course_id">${model.curriculum.map(c=>`<option value="${c.id}">${esc(c.code)} · ${esc(c.name)}</option>`).join('')}</select></label><div class="formgrid"><label class="field">Status<select name="status"><option value="completed">Completed</option><option value="in_progress">In progress</option></select></label><label class="field">Grade (optional)<input name="grade" maxlength="60"></label></div><label class="field">Original portal screenshot/export (PNG, JPG, PDF, max 5MB)<input type="file" name="file" accept=".png,.jpg,.jpeg,.pdf"></label><button class="btn primary" type="submit">Submit for review</button></form></section><section class="panel span12"><h2>Verification inbox</h2>${model.evidence.length?model.evidence.map(e=>`<div class="record row between" id="evidence-${esc(e.id)}"><div><b>${esc(e.course_id)}</b> <span class="pill ${e.state==='accepted'?'good':e.state==='rejected'?'bad':'warn'}">${esc(e.state)}</span><br><span class="muted small">${esc(humanEvidence(e.status))} · ${esc(e.grade||'grade not provided')} · ${esc(humanEvidence(e.source))} ${e.filename?'· Original file attached':'· Metadata only'}</span></div>${model.user.role==='master'&&e.state==='pending'?`<div class="row">${e.filename?`<a class="btn small" href="/api/evidence/${e.id}/file">Inspect proof</a>`:''}<button class="btn mint small" data-review="${e.id}:accept" ${e.status!=='completed'||!e.filename?'disabled':''}>Accept after inspection</button><button class="btn danger small" data-review="${e.id}:reject">Reject</button></div>`:''}</div>`).join(''):'<p class="muted">No imported progress yet. Her first portal evidence can go here.</p>'}</section></div>`}
+const AVATAR_LABELS={'🦊':'Fox','🐉':'Dragon','🐈':'Cat','🦄':'Unicorn','🦉':'Owl','🐼':'Panda','🐺':'Wolf','🦋':'Butterfly','🐘':'Ellie'};
+function master(){if(model.user.role!=='master')return '<div class="notice">Game Master only.</div>';const p=model.player;return `<div class="grid">${p&&!p.regularFunded?'<div class="notice warnNotice span12"><b>This week is not funded yet.</b> The player earns XP but no coins until you record the weekly funding.</div>':''}<section class="panel span6"><h2>Player account status</h2><button class="btn small" data-event-preview>Preview birthday event</button><p class="muted">Check whether the invitation was used and whether the first-time introduction is complete. Only Game Masters can read this.</p><button class="btn" data-account-status>Check player status</button><div id="account-status" role="status" aria-live="polite"></div></section><section class="panel span6"><h2>Invite the player</h2><p class="muted">Create a 72-hour single-use registration code. Only someone you share it with can register the player account.</p><button class="btn primary" data-action="invite">Generate invitation</button><div id="invite-result"></div></section><section class="panel span6"><h2>Weekly funding</h2><p>$25 / week: $15 regular, $7.50 milestones, $2.50 surprises.</p><p class="muted">Funding is bookkeeping. No payment is processed.</p><button class="btn mint" data-action="fund" ${!p||p.regularFunded?'disabled':''}>${p?.regularFunded?'✓ Current week funded':'Record $25 funding'}</button></section><section class="panel span6"><h2>Character profile</h2>${p?`<form data-form="profile"><label class="field">Display name<input name="name" maxlength="30" value="${esc(p.name)}"></label><label class="field">Avatar<select name="avatar">${['🦊','🐉','🐈','🦄','🦉','🐼','🐺','🦋','🐘'].map(a=>`<option value="${a}" ${p.avatar===a?'selected':''}>${esc(AVATAR_LABELS[a]||a)}</option>`).join('')}</select></label><button class="btn" type="submit">Save avatar</button></form>`:'<p class="muted">Invite the player first.</p>'}</section><section class="panel span6"><h2>Verification boundaries</h2><p>Only the Game Master can accept school evidence, award milestones, and mark rewards delivered.</p><p class="muted small">Academic records stay local to this server behind password sign-in and private file storage. Before inviting outside learners, confirm multi-learner account separation, provider data-processing terms, deployment approvals, and an updated mobile release.</p></section><section class="panel span12"><h2>Auditable ledger</h2><div class="tablewrap"><table class="dq-responsive-table dq-ledger-table"><thead><tr><th>Date</th><th>Kind</th><th>Coins</th><th>Amount</th><th>Detail</th></tr></thead><tbody>${model.ledger?.length?model.ledger.map(e=>`<tr><td data-label="Date">${esc(e.created.slice(0,10))}</td><td data-label="Kind">${esc(e.kind)}</td><td data-label="Coins">${e.coins}</td><td data-label="Amount">${fmt(e.amount_cents)}</td><td data-label="Detail">${esc(ledgerDetail(e))}</td></tr>`).join(''):'<tr><td colspan="5">No ledger entries yet</td></tr>'}</tbody></table></div></section>${operationsPanel()}</div>`}
 // DIP-195: request latency, the host gauges and the last error traces, read on demand from
 // the master-only ops routes. The bars are inline SVG so the CSP needs nothing new.
 let opsCache=null;
@@ -904,7 +947,7 @@ function operationsPanel(){
 }
 let usersCache=null;
 async function loadUsers(){try{usersCache=await api('admin/users')}catch(e){usersCache={error:e.message}};render()}
-function usersScreen(){if(model.user?.role!=='master')return '<div class="notice">Game Master only.</div>';if(!usersCache){loadUsers();return '<div class="boot">Loading users...</div>'}if(usersCache.error)return `<div class="notice">${esc(usersCache.error)}</div><button class="btn" data-refresh-users>Retry</button>`;const u=usersCache.users||[];return `<div class="grid"><section class="panel span12"><div class="row between"><h2>Registered users</h2><span class="pill good">${usersCache.count} account${usersCache.count===1?'':'s'} · ${usersCache.activeSessions} active session${usersCache.activeSessions===1?'':'s'}</span></div><p class="muted small">Master-only view. Password hashes and session tokens are never shown.</p><div class="tablewrap"><table><thead><tr><th>Username</th><th>Role</th><th>Player</th><th>Registered</th></tr></thead><tbody>${u.map(x=>`<tr><td><b>${esc(x.username)}</b></td><td><span class="pill ${x.role==='master'?'good':''}">${x.role==='master'?'Game Master':'Player'}</span></td><td>${x.role==='player'?esc(x.playerName||'—')+' '+avatarSvg(x.avatar):'—'}</td><td>${esc(String(x.registeredAt).slice(0,10))}</td></tr>`).join('')||'<tr><td colspan="4">No registered users yet</td></tr>'}</tbody></table></div><button class="btn small" data-refresh-users>Refresh</button></section></div>`}
+function usersScreen(){if(model.user?.role!=='master')return '<div class="notice">Game Master only.</div>';if(!usersCache){loadUsers();return '<div class="boot">Loading users...</div>'}if(usersCache.error)return `<div class="notice">${esc(usersCache.error)}</div><button class="btn" data-refresh-users>Retry</button>`;const u=usersCache.users||[];return `<div class="grid"><section class="panel span12"><div class="row between"><h2>Registered users</h2><span class="pill good">${usersCache.count} account${usersCache.count===1?'':'s'} · ${usersCache.activeSessions} active session${usersCache.activeSessions===1?'':'s'}</span></div><p class="muted small">Master-only view. Password hashes and session tokens are never shown.</p><div class="tablewrap"><table class="dq-responsive-table dq-users-table"><thead><tr><th>Username</th><th>Role</th><th>Player</th><th>Registered</th></tr></thead><tbody>${u.map(x=>`<tr><td data-label="Username"><b>${esc(x.username)}</b></td><td data-label="Role"><span class="pill ${x.role==='master'?'good':''}">${x.role==='master'?'Game Master':'Player'}</span></td><td data-label="Player">${x.role==='player'?esc(x.playerName||'—')+' '+avatarSvg(x.avatar):'—'}</td><td data-label="Registered">${esc(String(x.registeredAt).slice(0,10))}</td></tr>`).join('')||'<tr><td colspan="4">No registered users yet</td></tr>'}</tbody></table></div><button class="btn small" data-refresh-users>Refresh</button></section></div>`}
 
 const AVATAR_CHOICES=['🦊','🐉','🐈','🦄','🦉','🐼','🐺','🦋','🐘'];
 function resetPickerFromProfile(){
@@ -919,16 +962,21 @@ function renderAvatarPicker(){
       <div class="onboard-top"><span class="eyebrow">CREATE YOUR ADVENTURE</span><span class="muted small">FIRST STEP</span></div>
       <div class="avatar-stage-intro"><div class="avatar-stage-ellie" role="img" aria-label="Ellie the elephant, your quest guide"></div><div><h1>Choose your hero</h1><p>Hey, Tay! Choose the character you want to explore with. Ellie can be your avatar too.</p></div></div>
       <div class="picker-row" role="group" aria-label="Choose your avatar">${AVATAR_CHOICES.map(a=>`<button type="button" class="avatar-choice ${pickedAvatar===a?'selected':''}" aria-label="${names[a]} avatar" aria-pressed="${pickedAvatar===a}" data-pick-avatar="${a}">${avatarSvg(a)}<span>${names[a]}</span></button>`).join('')}</div>
-      <p class="muted small">You can change your character later with the Game Master.</p>
+      <p class="muted small">You can change your character anytime in Profile &amp; Settings.</p>
       <div class="onboard-actions"><button type="button" class="btn" data-action="logout">Sign out</button><button class="btn primary" data-avatar-confirm>Continue with ${names[pickedAvatar]} →</button></div>
     </section>
+    ${versionChip()}
   </main>`;
-
- app.insertAdjacentHTML('beforeend',versionChip());}
+}
 
 async function startFocus(){
   try{const r=await api('focus/start',{preset:focusPreset});saveFocusSession(r);render();notify(`Timer started — ${r.minutes} minutes on the server clock.`)}
-  catch(e){notify(e.message)}
+  catch(e){notify(e.status===409?'A timer is already running on another tab or device. Finish it there or use Record an offline session if you finished studying.':e.message)}
+}
+async function cancelFocus(){
+  if(!focusSession)return;
+  try{await api('focus/cancel',{sessionId:focusSession.sessionId});saveFocusSession(null);render();notify('Timer cancelled.')}
+  catch(e){if(e.status===409){saveFocusSession(null);render()}notify(e.message)}
 }
 async function completeFocus(){
   if(!focusSession)return;
@@ -983,14 +1031,29 @@ function draftEditor(){
     </section>
   </div>`;
 }
+function humanAssignmentRef(ref){
+  const text=String(ref||'');
+  const mod=/^usci:([^/]+)\/module-(\d+)$/i.exec(text);
+  if(mod){const c=activityCourse(mod[1]);return c?`${c.code} · Lesson ${mod[2]}`:`${mod[1]} · Lesson ${mod[2]}`}
+  const path=/^usci:([^/]+)\/(.+)$/i.exec(text);
+  if(path){const c=activityCourse(path[1]);return c?`${c.code} · ${path[2].replace(/\//g,' / ')}`:`${path[1]} · ${path[2]}`}
+  return text;
+}
+function humanCheckpoint(c){
+  const ref=String(c?.ref||'');
+  const m=/^([^#]+)#(\d+)$/.exec(ref);
+  const label=m?(()=>{const course=activityCourse(m[1]);const mod=course?.modules[Number(m[2])];return course?(mod?`${course.code} · Lesson ${Number(m[2])+1}: ${mod.name}`:`${course.code} · Lesson ${Number(m[2])+1}`):`${m[1]} · Lesson ${Number(m[2])+1}`})():humanAssignmentRef(ref);
+  const pos=c?.position==='opened'?'Opened':String(c?.position||'Saved');
+  return `${label} · ${pos}`;
+}
 function courseworkScreen(){
   // An editor opened from a lesson is usable before the list has been fetched.
   if(draftEdit)return draftEditor();
   if(!coursework.loaded)return '<div class="notice">Loading your drafts…</div>';
   const list=coursework.drafts.length
     ?coursework.drafts.map(d=>`<article class="panel dq-draft-row">
-        <div class="row between"><strong>${esc(d.title||d.assignment_ref)}</strong><span class="pill">r${d.revision}</span></div>
-        <p class="muted small">${esc(d.assignment_ref)} · ${esc(draftAge(d.updated))}</p>
+        <div class="row between"><strong>${esc(d.title||humanAssignmentRef(d.assignment_ref))}</strong><span class="pill">r${d.revision}</span></div>
+        <p class="muted small">${esc(humanAssignmentRef(d.assignment_ref))} · ${esc(draftAge(d.updated))}</p>
         <p class="dq-draft-excerpt">${esc(d.excerpt||'Empty draft')}</p>
         <div class="row"><button class="btn small primary" data-draft-open="${esc(d.id)}">Open</button><a class="btn small" href="/api/drafts/${esc(d.id)}/export" download="draft-${esc(d.assignment_ref.replace(/[^a-z0-9]+/gi,'-'))}.json">Export</a></div>
       </article>`).join('')
@@ -1003,7 +1066,7 @@ function courseworkScreen(){
     </section>
     ${coursework.error?`<div class="notice warnNotice">Could not load drafts: ${esc(coursework.error)}</div>`:''}
     ${list}
-    ${coursework.checkpoints.length?`<section class="panel"><h3>Reading positions</h3>${coursework.checkpoints.slice(0,8).map(c=>`<p class="muted small">${esc(c.scope)} · ${esc(c.ref)} · ${esc(c.position)} <span class="tiny">${esc(draftAge(c.updated))}</span></p>`).join('')}</section>`:''}
+    ${coursework.checkpoints.length?`<section class="panel"><h3>Reading positions</h3>${coursework.checkpoints.slice(0,8).map(c=>`<p class="muted small">${esc(humanCheckpoint(c))} <span class="tiny">${esc(draftAge(c.updated))}</span></p>`).join('')}</section>`:''}
   </div>`;
 }
 async function openDraft(id){
@@ -1095,7 +1158,7 @@ if(b.dataset.consent){const key=b.dataset.consent;const on=b.getAttribute('aria-
 if(b.dataset.notePref){const kind=b.dataset.notePref;const on=b.getAttribute('aria-pressed')!=='true';try{model.notifications=await api('notifications/prefs',{kind,enabled:on});b.setAttribute('aria-pressed',String(on));b.textContent=on?'On':'Off';b.classList.toggle('primary',on);notify(on?'Note turned on':'Note turned off')}catch(ex){notify(ex.message)}return}
 if(b.dataset.ellieEncourage!==undefined){
   const guide=b.closest('.dq-ellie-guide');
-  if(guide){guide.dataset.ellieState='encourage';const message=guide.querySelector('.dq-ellie-dialogue p');if(message)message.textContent='You can do this! One lesson at a time. I’ll celebrate every real step with you.';b.textContent='Back to the adventure ✦';b.removeAttribute('aria-label');b.disabled=true;}
+  if(guide){guide.dataset.ellieState='encourage';const message=guide.querySelector('.dq-ellie-dialogue p');if(message)message.textContent='You can do this! One lesson at a time. I’ll celebrate every real step with you.';b.innerHTML=`${icon('sparkle')} Back to the adventure`;b.removeAttribute('aria-label');b.disabled=true;}
   return;
 }
 if(b.dataset.ellieTip!==undefined){
@@ -1104,7 +1167,7 @@ if(b.dataset.ellieTip!==undefined){
     const hints=availableEllieHints();
     if(hints.length){ellieHintIndex=(ellieHintIndex+1)%hints.length;if(message)message.textContent=hints[ellieHintIndex];guide.dataset.ellieState='thinking';return;}
     if(message)message.textContent='Pick one lesson. Study for 25 minutes. Then record your session here. Small steps add up!';
-    guide.dataset.ellieState='thinking';b.textContent='Encourage me ✦';b.setAttribute('aria-label','Encourage me');b.removeAttribute('data-ellie-tip');b.setAttribute('data-ellie-encourage','');
+    guide.dataset.ellieState='thinking';b.innerHTML=`${icon('sparkle')} Encourage me`;b.setAttribute('aria-label','Encourage me');b.removeAttribute('data-ellie-tip');b.setAttribute('data-ellie-encourage','');
   }return;
 }
 if(b.dataset.mfaCancel!==undefined){mfaChallenge=null;mfaEnroll=null;render();return}
@@ -1114,9 +1177,9 @@ if(b.dataset.introReplay!==undefined){introReplay=true;introPage=0;render();retu
 if(b.dataset.pickAvatar!==undefined){pickedAvatar=b.dataset.pickAvatar;render();return}
 if(b.dataset.avatarConfirm!==undefined){try{await api('profile',{name:model.player?.name||'Player',avatar:pickedAvatar});pickAvatar=false;model=await api('bootstrap');introPage=0;render()}catch(ex){notify(ex.message)}return}
 if(b.dataset.opsRefresh!==undefined){try{const [metrics,funnel]=await Promise.all([api('ops/metrics'),api('ops/funnel')]);opsCache={...metrics,funnel};render()}catch(ex){notify(ex.message)}return}
-if(b.dataset.refreshUsers!==undefined){usersCache=null;loadUsers();return}if(b.dataset.accountStatus!==undefined){try{const result=await api('admin/status');const container=document.querySelector('#account-status');container.textContent=result.playerRegistered?'Registered: '+result.player.name+' ('+result.player.username+'). Intro: '+(result.player.onboardingComplete?'completed':'not completed')+'. Study activities: '+result.player.activityCount+'.':'No player account has been registered yet.'}catch(ex){notify(ex.message)}return}if(b.dataset.nav)return nav(b.dataset.nav);if(arcadeUI.handleClick(b))return;if(b.dataset.focusStart!==undefined)return startFocus();if(b.dataset.focusFinish!==undefined)return completeFocus();if(b.dataset.dailyClaim!==undefined)return action('daily/claim',{},r=>popup('Daily quest complete!',`<p>+${r.xp} XP</p>`,'star'));if(b.dataset.focusPreset!==undefined){focusPreset=b.dataset.focusPreset;render();return}if(b.dataset.world!==undefined){worldIndex=Number(b.dataset.world);selectedCourse=null;location.hash=worldIndex===-1?'':'world'+worldIndex;return render()}if(b.dataset.course)return openCourse(b.dataset.course);if(b.dataset.module){const [course_id,index]=b.dataset.module.split(':');if(!confirm('Record independent practice for this module? Reviews unlock seven days after the last practice.'))return;return action('practice',{course_id,index:Number(index)},r=>popup(r.review?'Review complete!':'Module practiced!',`<p>+${r.xp} XP · +${r.coins} coins</p>`,r.review?'star':'scroll'))}
+if(b.dataset.refreshUsers!==undefined){usersCache=null;loadUsers();return}if(b.dataset.accountStatus!==undefined){try{const result=await api('admin/status');const container=document.querySelector('#account-status');container.textContent=result.playerRegistered?'Registered: '+result.player.name+' ('+result.player.username+'). Intro: '+(result.player.onboardingComplete?'completed':'not completed')+'. Study activities: '+result.player.activityCount+'.':'No player account has been registered yet.'}catch(ex){notify(ex.message)}return}if(b.dataset.nav)return nav(b.dataset.nav);if(arcadeUI.handleClick(b))return;if(b.dataset.focusStart!==undefined)return startFocus();if(b.dataset.focusFinish!==undefined)return completeFocus();if(b.dataset.focusCancel!==undefined)return cancelFocus();if(b.dataset.dailyClaim!==undefined)return action('daily/claim',{},r=>popup('Daily quest complete!',`<p>+${r.xp} XP</p>`,'star'));if(b.dataset.focusPreset!==undefined){focusPreset=b.dataset.focusPreset;render();return}if(b.dataset.world!==undefined){worldIndex=Number(b.dataset.world);selectedCourse=null;location.hash=worldIndex===-1?'':'world'+worldIndex;return render()}if(b.dataset.course)return openCourse(b.dataset.course);if(b.dataset.module){const [course_id,index]=b.dataset.module.split(':');if(!confirm('Record independent practice for this module? Reviews unlock seven days after the last practice.'))return;return action('practice',{course_id,index:Number(index)},r=>popup(r.review?'Review complete!':'Module practiced!',`<p>+${r.xp} XP · +${r.coins} coins</p>`,r.review?'star':'scroll'))}
 if(b.dataset.reward){if(confirm('Redeem this reward? The Game Master will mark it delivered later.'))return action('redeem',{id:b.dataset.reward})}if(b.dataset.milestone){if(confirm('Award this verified milestone from the funded reserve?'))return action('milestone',{id:b.dataset.milestone})}if(b.dataset.fulfill)return action('fulfill',{id:b.dataset.fulfill});if(b.dataset.review){const [id,decision]=b.dataset.review.split(':');if(!confirm(decision==='accept'?'Confirm you personally inspected the original USCI portal evidence and it shows completed?':'Reject this record?'))return;return action('evidence/review',{id,decision})}if(b.dataset.reviewSchedule){const [id,decision]=b.dataset.reviewSchedule.split(':');if(!confirm(decision==='verify'?'Confirm verifying this USCI course schedule snapshot?':'Flag this USCI schedule snapshot?'))return;return action('import/schedule/review',{id,decision})}
-if(b.dataset.action==='focus'){const preset=FOCUS_PRESETS[focusPreset]||FOCUS_PRESETS.classic;if(confirm(`Confirm a completed ${preset.minutes}-minute study session?`))return action('focus',{preset:focusPreset},r=>popup('Quest complete!',`<p>+${r.xp} XP · +${r.coins} coins earned.</p>`,'quests'))}if(b.dataset.action==='weekly')return action('weekly',{},r=>popup('Mystery vault opened!',`<p>${esc(r.prize)} · +${r.xp} XP</p>`,'star'));if(b.dataset.action==='fund'){if(confirm('Record this week’s $25 budget allocation?'))return action('fund',{})}if(b.dataset.action==='invite'){try{const r=await api('invite',{});document.querySelector('#invite-result').innerHTML=`<div class="notice"><div class="tiny">Share this single-use code privately (expires in 72 hours):</div><p class="code">${esc(r.invite)}</p><button class="btn small" data-copy="${esc(r.invite)}">Copy invitation</button></div>`}catch(e){notify(e.message)}}if(b.dataset.copy){navigator.clipboard?.writeText(b.dataset.copy).then(()=>notify('Copied')).catch(()=>notify('Copy manually'))}if(b.dataset.action==='logout'){authMode='login';mfaEnroll=null;mfaChallenge=null;await action('logout',{});screen='dashboard';model=await api('bootstrap');render()}});
+if(b.dataset.action==='focus'){const preset=FOCUS_PRESETS[focusPreset]||FOCUS_PRESETS.classic;if(confirm(`Confirm a completed ${preset.minutes}-minute study session?`))return action('focus',{preset:focusPreset},r=>popup('Quest complete!',`<p>+${r.xp} XP · +${r.coins} coins earned.</p>`,'quests'))}if(b.dataset.action==='weekly')return action('weekly',{},r=>popup('Mystery vault opened!',`<p>${esc(r.prize)} · +${r.xp} XP</p>`,'star'));if(b.dataset.action==='fund'){if(confirm('Record this week’s $25 budget allocation?'))return action('fund',{})}if(b.dataset.action==='invite'){try{const r=await api('invite',{});document.querySelector('#invite-result').innerHTML=`<div class="notice"><div class="tiny">Share this single-use code privately (expires in 72 hours):</div><p class="code">${esc(r.invite)}</p><button class="btn small" data-copy="${esc(r.invite)}">Copy invitation</button></div>`}catch(e){notify(e.message)}}if(b.dataset.copy){navigator.clipboard?.writeText(b.dataset.copy).then(()=>notify('Copied')).catch(()=>notify('Copy manually'))}if(b.dataset.action==='logout'){authMode='login';mfaEnroll=null;mfaChallenge=null;saveFocusSession(null);await action('logout',{});screen='dashboard';model=await api('bootstrap');render()}});
 let treasureHold;
 function birthdayWishPanel(){
   const gift=model.claims?.find(c=>c.reward_id==='birthday-wish-2026');if(!gift)return '';

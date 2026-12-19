@@ -12,7 +12,7 @@ export function renderIntro(app, esc, introPage) {
   const guide = document.createElement('div');
   guide.className = 'ellie-tour-backdrop';
   guide.innerHTML = `<section class="ellie-tour" role="dialog" aria-modal="true" aria-labelledby="ellie-tour-title" aria-describedby="ellie-tour-desc">
-    <div class="tour-scene" data-ellie-state="${['welcome','guide','thinking','encourage'][introPage]||'guide'}" aria-hidden="true"><div class="tour-ellie-portrait"><div class="dq-ellie-character"></div><div class="dq-ellie-effects"><span class="dq-ellie-star">✦</span><span class="dq-ellie-star">✧</span><span class="dq-ellie-star">✦</span></div></div></div>
+    <div class="tour-scene" data-ellie-state="${['welcome','guide','thinking','encourage'][introPage]||'guide'}" aria-hidden="true"><div class="tour-ellie-portrait"><div class="dq-ellie-character"></div><div class="dq-ellie-effects"><span class="dq-ellie-star"></span><span class="dq-ellie-star"></span><span class="dq-ellie-star"></span></div></div></div>
     <div class="tour-content">
       <div class="eyebrow">ELLIE'S FIELD GUIDE · ${introPage+1} / ${introSlides.length}</div>
       <h2 id="ellie-tour-title">${esc(slide[0])}</h2>
@@ -24,8 +24,10 @@ export function renderIntro(app, esc, introPage) {
         ${introPage?'<button class="btn" data-intro-back>Back</button>':'<span></span>'}
         <button class="btn primary" data-intro-next>${last?'Finish walkthrough':'Next step'}</button>
       </div>
-      <button class="intro-link" data-intro-skip>${last?'Explore the Quest Board':'Skip walkthrough'}</button>
-      <button type="button" class="intro-link" data-action="logout">Sign out</button>
+      <div class="intro-meta-actions">
+        <button class="intro-link" data-intro-skip>${last?'Explore the Quest Board':'Skip walkthrough'}</button>
+        <button type="button" class="intro-link" data-action="logout">Sign out</button>
+      </div>
     </div>
   </section>`;
   app.append(guide);

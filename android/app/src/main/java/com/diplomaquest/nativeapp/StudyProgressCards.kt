@@ -43,8 +43,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
@@ -53,6 +55,8 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.diplomaquest.nativeapp.ui.theme.BodyFontFamily
+import com.diplomaquest.nativeapp.ui.theme.DisplayFontFamily
 import com.diplomaquest.nativeapp.ui.theme.EllieMascot
 import com.diplomaquest.nativeapp.ui.theme.PixelFontFamily
 import com.diplomaquest.nativeapp.ui.theme.QuestCard
@@ -106,20 +110,20 @@ fun StudyStreakCard(
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Box(
-                    Modifier.size(42.dp).background(QuestColors.InkDeep, RoundedCornerShape(4.dp)).border(2.dp, accent, RoundedCornerShape(4.dp)),
+                    Modifier.size(42.dp).background(QuestColors.InkBg, RoundedCornerShape(12.dp)).border(1.dp, accent.copy(alpha = 0.65f), RoundedCornerShape(12.dp)),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(Icons.Default.LocalFireDepartment, contentDescription = null, tint = accent, modifier = Modifier.size(24.dp))
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text("$current DAY STREAK", fontFamily = PixelFontFamily, fontSize = 12.sp, color = if (current > 0) QuestColors.Gold else QuestColors.Cream)
-                    Text("Best: $best day${if (best == 1L) "" else "s"}", color = QuestColors.Muted, fontSize = 12.sp)
+                    Text("$current Day Streak", fontFamily = DisplayFontFamily, fontWeight = FontWeight.Bold, fontSize = 18.sp, color = if (current > 0) QuestColors.Gold else QuestColors.LockFg)
+                    Text("Best: $best day${if (best == 1L) "" else "s"}", color = QuestColors.LockMuted, fontSize = 12.sp)
                 }
             }
             Box(
-                Modifier.background(QuestColors.InkDeep, RoundedCornerShape(3.dp)).border(1.5.dp, accent, RoundedCornerShape(3.dp)).padding(horizontal = 8.dp, vertical = 4.dp)
+                Modifier.background(QuestColors.InkBg.copy(alpha = 0.7f), RoundedCornerShape(999.dp)).border(1.dp, accent.copy(alpha = 0.6f), RoundedCornerShape(999.dp)).padding(horizontal = 10.dp, vertical = 4.dp)
             ) {
-                Text(status, fontFamily = PixelFontFamily, fontSize = 8.sp, color = accent)
+                Text(status, fontFamily = PixelFontFamily, fontSize = 7.sp, color = accent)
             }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -129,11 +133,11 @@ fun StudyStreakCard(
                     Modifier
                         .weight(1f)
                         .height(18.dp)
-                        .background(if (filled) accent else QuestColors.InkDeep, RoundedCornerShape(2.dp))
-                        .border(1.5.dp, if (filled) QuestColors.Cream else QuestColors.GoldDeep, RoundedCornerShape(2.dp)),
+                        .background(if (filled) accent else QuestColors.InkBg.copy(alpha = 0.6f), RoundedCornerShape(999.dp))
+                        .border(1.dp, if (filled) accent else QuestColors.GlassLine, RoundedCornerShape(999.dp)),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(if (day == 7) "★" else "$day", fontFamily = PixelFontFamily, fontSize = 8.sp, color = if (filled) QuestColors.InkDeep else QuestColors.Muted)
+                    Text(if (day == 7) "★" else "$day", fontFamily = PixelFontFamily, fontSize = 8.sp, color = if (filled) QuestColors.InkBg else QuestColors.LockMuted)
                 }
             }
         }
@@ -178,21 +182,21 @@ fun CharacterXpBar(
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Box(
-                    Modifier.background(QuestColors.Gold, RoundedCornerShape(3.dp)).border(2.dp, QuestColors.GoldDeep, RoundedCornerShape(3.dp)).padding(horizontal = 8.dp, vertical = 4.dp)
+                    Modifier.background(QuestColors.Gold, RoundedCornerShape(999.dp)).padding(horizontal = 10.dp, vertical = 4.dp)
                 ) {
-                    Text("LV ${characterState.level}", fontFamily = PixelFontFamily, fontSize = 10.sp, color = QuestColors.InkDeep)
+                    Text("LV ${characterState.level}", fontFamily = PixelFontFamily, fontSize = 8.sp, color = QuestColors.InkBg)
                 }
                 Text(characterState.rankTitle.uppercase(), fontFamily = PixelFontFamily, fontSize = 9.sp, color = QuestColors.CreamTitle)
             }
             if (latestSessionXp > 0L) {
                 Box(
-                    Modifier.background(QuestColors.InkDeep, RoundedCornerShape(3.dp)).border(1.5.dp, QuestColors.Mint, RoundedCornerShape(3.dp)).padding(horizontal = 8.dp, vertical = 4.dp)
+                    Modifier.background(QuestColors.InkBg.copy(alpha = 0.7f), RoundedCornerShape(999.dp)).border(1.dp, QuestColors.Mint.copy(alpha = 0.6f), RoundedCornerShape(999.dp)).padding(horizontal = 9.dp, vertical = 4.dp)
                 ) {
-                    Text("+$latestSessionXp XP", fontFamily = PixelFontFamily, fontSize = 9.sp, color = QuestColors.Mint)
+                    Text("+$latestSessionXp XP", fontFamily = PixelFontFamily, fontSize = 8.sp, color = QuestColors.Mint)
                 }
             } else if (pendingSessionXp != null) {
                 Box(
-                    Modifier.background(QuestColors.InkDeep, RoundedCornerShape(3.dp)).border(1.5.dp, QuestColors.BrightPurple, RoundedCornerShape(3.dp)).padding(horizontal = 8.dp, vertical = 4.dp)
+                    Modifier.background(QuestColors.InkBg.copy(alpha = 0.7f), RoundedCornerShape(999.dp)).border(1.dp, QuestColors.BrightPurple.copy(alpha = 0.6f), RoundedCornerShape(999.dp)).padding(horizontal = 9.dp, vertical = 4.dp)
                 ) {
                     Text("+$pendingSessionXp XP NEXT", fontFamily = PixelFontFamily, fontSize = 8.sp, color = QuestColors.BrightPurple)
                 }
@@ -202,7 +206,9 @@ fun CharacterXpBar(
             Modifier
                 .fillMaxWidth()
                 .height(22.dp)
-                .border(2.dp, QuestColors.GoldBorder, RoundedCornerShape(3.dp))
+                .clip(RoundedCornerShape(999.dp))
+                .background(QuestColors.InkBg.copy(alpha = 0.65f))
+                .border(1.dp, QuestColors.GlassLine, RoundedCornerShape(999.dp))
                 .semantics { stateDescription = accessibility },
             contentAlignment = Alignment.Center
         ) {
@@ -281,30 +287,30 @@ fun LevelUpDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = QuestColors.HeroPanel,
-        shape = RoundedCornerShape(4.dp),
+        containerColor = QuestColors.RoomMid,
+        shape = RoundedCornerShape(22.dp),
         title = {
             Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
                 EllieMascot("celebrate", Modifier.size(96.dp), "Ellie celebrating your new level")
                 Spacer(Modifier.height(8.dp))
-                Text(if (outcome.didRankUp) "RANK & LEVEL MILESTONE" else "LEVEL UP MILESTONE", fontFamily = PixelFontFamily, fontSize = 10.sp, color = QuestColors.Mint)
+                Text(if (outcome.didRankUp) "RANK & LEVEL MILESTONE" else "LEVEL UP MILESTONE", fontFamily = PixelFontFamily, fontSize = 9.sp, color = QuestColors.Mint)
             }
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Box(Modifier.background(QuestColors.InkDeep, RoundedCornerShape(4.dp)).border(2.dp, QuestColors.GoldDeep, RoundedCornerShape(4.dp)).padding(horizontal = 10.dp, vertical = 6.dp)) {
-                        Text("LV ${outcome.previousState.level}", fontFamily = PixelFontFamily, fontSize = 11.sp, color = QuestColors.Muted)
+                    Box(Modifier.background(QuestColors.InkBg, RoundedCornerShape(999.dp)).border(1.dp, QuestColors.GlassLine, RoundedCornerShape(999.dp)).padding(horizontal = 12.dp, vertical = 6.dp)) {
+                        Text("LV ${outcome.previousState.level}", fontFamily = PixelFontFamily, fontSize = 10.sp, color = QuestColors.LockMuted)
                     }
-                    Text("→", fontFamily = PixelFontFamily, fontSize = 12.sp, color = QuestColors.Gold)
-                    Box(Modifier.background(QuestColors.Gold, RoundedCornerShape(4.dp)).border(2.dp, QuestColors.Cream, RoundedCornerShape(4.dp)).padding(horizontal = 14.dp, vertical = 7.dp)) {
-                        Text("LV ${outcome.updatedState.level}", fontFamily = PixelFontFamily, fontSize = 14.sp, color = QuestColors.InkDeep)
+                    Text("→", fontFamily = DisplayFontFamily, fontSize = 16.sp, color = QuestColors.Gold)
+                    Box(Modifier.background(QuestColors.Gold, RoundedCornerShape(999.dp)).padding(horizontal = 14.dp, vertical = 7.dp)) {
+                        Text("LV ${outcome.updatedState.level}", fontFamily = PixelFontFamily, fontSize = 12.sp, color = QuestColors.InkBg)
                     }
                 }
-                Text(outcome.updatedState.rankTitle, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = QuestColors.CreamTitle)
+                Text(outcome.updatedState.rankTitle, fontFamily = DisplayFontFamily, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = QuestColors.CreamTitle)
                 if (outcome.didRankUp) {
-                    Box(Modifier.background(QuestColors.InkDeep, RoundedCornerShape(4.dp)).border(1.5.dp, QuestColors.Mint, RoundedCornerShape(4.dp)).padding(horizontal = 10.dp, vertical = 5.dp)) {
-                        Text("NEW RANK UNLOCKED", fontFamily = PixelFontFamily, fontSize = 9.sp, color = QuestColors.Mint)
+                    Box(Modifier.background(QuestColors.InkBg, RoundedCornerShape(999.dp)).border(1.dp, QuestColors.Mint.copy(alpha = 0.65f), RoundedCornerShape(999.dp)).padding(horizontal = 10.dp, vertical = 5.dp)) {
+                        Text("NEW RANK UNLOCKED", fontFamily = PixelFontFamily, fontSize = 8.sp, color = QuestColors.Mint)
                     }
                 }
                 Text("+${outcome.xpGained} XP earned · ${outcome.updatedState.totalXp} total XP", color = QuestColors.Mint, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
@@ -366,8 +372,8 @@ fun FocusTimerCard(
                 Icon(if (state.isBreakActive) Icons.Default.Coffee else Icons.Default.Timer, contentDescription = null, tint = QuestColors.Gold, modifier = Modifier.size(18.dp))
                 Text("FOCUS TIMER", fontFamily = PixelFontFamily, color = QuestColors.Gold, fontSize = 10.sp)
             }
-            Box(Modifier.background(QuestColors.InkDeep, RoundedCornerShape(3.dp)).border(1.5.dp, dialColor, RoundedCornerShape(3.dp)).padding(horizontal = 8.dp, vertical = 4.dp)) {
-                Text(phaseBadge, fontFamily = PixelFontFamily, fontSize = 8.sp, color = dialColor)
+            Box(Modifier.background(QuestColors.InkBg.copy(alpha = 0.7f), RoundedCornerShape(999.dp)).border(1.dp, dialColor.copy(alpha = 0.65f), RoundedCornerShape(999.dp)).padding(horizontal = 10.dp, vertical = 4.dp)) {
+                Text(phaseBadge, fontFamily = PixelFontFamily, fontSize = 7.sp, color = dialColor)
             }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -434,14 +440,14 @@ fun FocusTimerCard(
                     }
                 }
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(state.formattedRemaining, fontFamily = PixelFontFamily, fontSize = 24.sp, color = QuestColors.CreamTitle, modifier = Modifier.testTag("focus_countdown_text"))
+                    Text(state.formattedRemaining, fontFamily = DisplayFontFamily, fontWeight = FontWeight.ExtraBold, fontSize = 28.sp, color = QuestColors.LockFg, modifier = Modifier.testTag("focus_countdown_text"))
                     Text(
                         if (state.isBreakActive) "5m recharge break" else "+${state.preset.xpReward} XP · up to ${state.preset.coinReward} coins",
                         color = dialColor,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold
                     )
-                    if (state.isFocusActive) Text("Studied ${state.formattedElapsedStudy}", color = QuestColors.Muted, fontSize = 11.sp)
+                    if (state.isFocusActive) Text("Studied ${state.formattedElapsedStudy}", color = QuestColors.LockMuted, fontSize = 11.sp)
                 }
             }
         }
@@ -450,12 +456,13 @@ fun FocusTimerCard(
                 Button(
                     enabled = !working,
                     onClick = onStartFocus,
-                    colors = ButtonDefaults.buttonColors(containerColor = QuestColors.Gold, contentColor = QuestColors.InkDeep),
+                    shape = RoundedCornerShape(999.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = QuestColors.Gold, contentColor = QuestColors.InkBg),
                     modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("start_focus_button")
                 ) {
                     Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Start ${state.preset.minutes}m focus", fontFamily = PixelFontFamily, fontSize = 10.sp)
+                    Text("Start ${state.preset.minutes}m focus", fontFamily = BodyFontFamily, fontWeight = FontWeight.Bold, fontSize = 14.sp)
                 }
             }
 

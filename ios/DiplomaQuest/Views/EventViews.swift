@@ -11,9 +11,13 @@ struct BirthdayView: View {
     var body: some View {
         VStack(spacing: 22) {
             Spacer()
-            Text("✦ · ✧ · ✦").font(.title2).foregroundStyle(QuestTheme.gold)
-            Text("🎉").font(.system(size: 72))
-            Text("Happy Birthday, Tailer").font(.largeTitle.bold()).multilineTextAlignment(.center)
+            Image(systemName: "sparkles")
+                .font(.system(size: 54, weight: .semibold))
+                .foregroundStyle(QuestTheme.gold)
+            Text("Happy Birthday, Tailer")
+                .font(QuestFont.display(30, weight: .bold))
+                .foregroundStyle(QuestTheme.gold)
+                .multilineTextAlignment(.center)
             Text(event?.firstReveal == true
                  ? "A little adventure, made just for you. Ellie and your seven worlds are here whenever you want to explore."
                  : "Another year, another chapter. Ellie is here to celebrate you and every step you take.")
@@ -64,8 +68,12 @@ struct TreasureView: View {
     var body: some View {
         VStack(spacing: 20) {
             Spacer()
-            Text("💜").font(.system(size: 72))
-            Text("A treasure just for you").font(.title.bold()).multilineTextAlignment(.center)
+            Image(systemName: "heart.fill")
+                .font(.system(size: 56, weight: .semibold))
+                .foregroundStyle(QuestTheme.gold)
+            Text("A treasure just for you")
+                .font(QuestFont.display(26, weight: .bold))
+                .multilineTextAlignment(.center)
             Text("I love you, Tailer. Some treasures are simply yours. ♡")
                 .multilineTextAlignment(.center).foregroundStyle(.secondary)
             if let gift {

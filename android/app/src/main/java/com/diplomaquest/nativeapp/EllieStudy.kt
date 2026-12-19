@@ -1,5 +1,6 @@
 package com.diplomaquest.nativeapp
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -26,6 +27,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -34,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.diplomaquest.nativeapp.ui.theme.DisplayFontFamily
 import com.diplomaquest.nativeapp.ui.theme.EllieMascot
 import com.diplomaquest.nativeapp.ui.theme.PixelFontFamily
 import com.diplomaquest.nativeapp.ui.theme.QuestColors
@@ -51,9 +55,15 @@ internal fun EllieStudyDialog(vm: QuestViewModel) {
     val answers = remember(quizId) { mutableStateListOf<Int?>().apply { repeat(questions.size) { add(null) } } }
     Dialog(onDismissRequest = vm::closeStudy, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(
-            color = QuestColors.Panel,
-            shape = RoundedCornerShape(4.dp),
-            modifier = Modifier.fillMaxWidth(0.94f).border(3.dp, QuestColors.GoldBorder, RoundedCornerShape(4.dp))
+            color = Color.Transparent,
+            shape = RoundedCornerShape(20.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth(0.94f)
+                    .background(
+                        Brush.verticalGradient(listOf(QuestColors.Glass, QuestColors.GlassDeep)),
+                        RoundedCornerShape(20.dp)
+                    ).border(1.dp, QuestColors.GlassLineGold, RoundedCornerShape(20.dp))
         ) {
             Column(
                 Modifier.verticalScroll(rememberScrollState()).padding(18.dp),
@@ -62,8 +72,8 @@ internal fun EllieStudyDialog(vm: QuestViewModel) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     EllieMascot("thinking", Modifier.size(58.dp), "Ellie is ready to help with this lesson")
                     Column(Modifier.weight(1f)) {
-                        Text("ELLIE STUDY", fontFamily = PixelFontFamily, fontSize = 10.sp, color = QuestColors.Gold)
-                        Text(module.optString("module"), color = QuestColors.Cream, fontWeight = FontWeight.Bold)
+                        Text("ELLIE STUDY", fontFamily = PixelFontFamily, fontSize = 9.sp, color = QuestColors.Gold)
+                        Text(module.optString("module"), fontFamily = DisplayFontFamily, color = QuestColors.LockFg, fontWeight = FontWeight.Bold, fontSize = 17.sp)
                     }
                 }
                 Text(
