@@ -1,6 +1,33 @@
 import SwiftUI
+import UIKit
 
 private let arcadeSymbols = ["bag", "stack", "attack", "raid", "shield", "energy"]
+
+// Casino feel parity with the web cue synth and the Android ArcadeFeedback pool: light
+// haptics only, so they never fight VoiceOver or silent mode.
+enum ArcadeHaptics {
+    private static let impact = UIImpactFeedbackGenerator(style: .medium)
+    private static let tap = UIImpactFeedbackGenerator(style: .light)
+    private static let selection = UISelectionFeedbackGenerator()
+    private static let notify = UINotificationFeedbackGenerator()
+
+    static func prepare() {
+        impact.prepare()
+        tap.prepare()
+        selection.prepare()
+        notify.prepare()
+    }
+
+    static func spin() { impact.impactOccurred(intensity: 0.9) }
+    static func stop() { selection.selectionChanged() }
+    static func dig() { tap.impactOccurred() }
+    static func win() { notify.notificationOccurred(.success) }
+    static func lose() { notify.notificationOccurred(.warning) }
+    static func jackpot() {
+        notify.notificationOccurred(.success)
+        impact.impactOccurred(intensity: 1)
+    }
+}
 
 private struct RecentTurn: Identifiable {
     let id = UUID()
@@ -380,6 +407,8 @@ private extension ArcadeView {
         let stopped = !spinning || stoppedReels > index
         let symbol = (lastSpin?.reels.count ?? 0) > index && stopped ? lastSpin?.reels[index] : nil
         let won = stopped && (lastSpin?.jackpot == true || (lastSpin?.result.coins ?? 0) > 0)
+        let near = (lastSpin?.reels.count ?? 0) >= 2 && lastSpin?.reels[0] == lastSpin?.reels[1]
+        let anticipating = index == 2 && spinning && stoppedReels == 2 && near
         return VStack(spacing: 6) {
             ZStack {
                 if spinning && !stopped && !reduceMotion {
@@ -387,7 +416,7 @@ private extension ArcadeView {
                         let tick = Int(context.date.timeIntervalSinceReferenceDate * 12) % arcadeSymbols.count
                         Image(systemName: symbolIcon(arcadeSymbols[tick]))
                             .font(.system(size: 30))
-                            .foregroundStyle(QuestTheme.gold)
+                            .foregroundStyle(anticipating ? PigUpPalette.feverGlow : QuestTheme.gold)
                     }
                 } else {
                     Image(systemName: symbolIcon(symbol))
@@ -397,7 +426,10 @@ private extension ArcadeView {
             }
             .frame(maxWidth: .infinity, minHeight: 58)
             .background(QuestTheme.background.opacity(0.8), in: RoundedRectangle(cornerRadius: 14))
-            .overlay(RoundedRectangle(cornerRadius: 14).stroke(won ? QuestTheme.gold : QuestTheme.gold.opacity(0.35), lineWidth: won ? 2 : 1))
+            .overlay(
+                RoundedRectangle(cornerRadius: 14)
+                    .stroke(anticipating ? PigUpPalette.feverGlow : (won ? QuestTheme.gold : QuestTheme.gold.opacity(0.35)), lineWidth: anticipating || won ? 2 : 1)
+            )
             Text(symbol ?? (spinning ? "…" : "?"))
                 .font(.caption2.bold())
                 .foregroundStyle(.secondary)
@@ -557,6 +589,8 @@ private extension ArcadeView {
         lastGamble = nil
         spinning = true
         stoppedReels = 0
+        ArcadeHaptics.prepare()
+        ArcadeHaptics.spin()
         do {
             let receipt = try await api.casinoSpin()
             if reduceMotion {
@@ -569,11 +603,13 @@ private extension ArcadeView {
                 lastSpin = receipt
                 for index in 0..<3 {
                     stoppedReels = index + 1
+                    ArcadeHaptics.stop()
                     try? await Task.sleep(for: .milliseconds(index == 2 ? 520 : 300))
                 }
                 message = receipt.result.label
                 spinning = false
             }
+            spinFeedback(receipt)
             recentTurns.append(RecentTurn(spin: receipt))
             if recentTurns.count > 4 { recentTurns.removeFirst(recentTurns.count - 4) }
         } catch let failure {
@@ -589,16 +625,21 @@ private extension ArcadeView {
         busy = true
         error = nil
         diggingHole = hole
+        ArcadeHaptics.dig()
         do {
             let receipt = try await api.casinoDig(hole: hole)
             lastDig = receipt
             diggingHole = nil
             if receipt.trap == true {
-                message = "A trap sprung — the raid is over."
-            } else if receipt.done {
-                message = "Final dig +\(receipt.loot). Bank it or risk it."
+                message = "A trap sprang — the raid is over."
+                ArcadeHaptics.lose()
             } else {
-                message = "Dug up \(receipt.loot) arcade coins."
+                if receipt.loot > 0 { ArcadeHaptics.win() }
+                if receipt.done {
+                    message = "Final dig +\(receipt.loot). Bank it or risk it."
+                } else {
+                    message = "Dug up \(receipt.loot) arcade coins."
+                }
             }
         } catch let failure {
             diggingHole = nil
@@ -615,6 +656,11 @@ private extension ArcadeView {
             let receipt = try await api.casinoGamble(risk: risk)
             lastGamble = receipt
             lastDig = nil
+            if receipt.payout > 0 {
+                ArcadeHaptics.win()
+            } else if risk {
+                ArcadeHaptics.lose()
+            }
             if risk {
                 message = receipt.won == true ? "Doubled it! +\(receipt.payout) arcade coins." : "The rival took the whole pile."
             } else {

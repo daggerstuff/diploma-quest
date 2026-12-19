@@ -59,8 +59,9 @@ private val hrSymbolIndex =
     listOf("diamond", "seven", "bell", "cherry", "lemon", "orange", "a", "k", "q", "j", "ten", "wild", "star")
 
 @Composable
-fun HighRollerScreen(
+internal fun HighRollerScreen(
     vm: QuestViewModel,
+    feedback: ArcadeFeedback,
     onClose: () -> Unit
 ) {
     val hr = vm.highRoller
@@ -89,12 +90,24 @@ fun HighRollerScreen(
         if (vm.working) {
             wasWorking = true
             reveal = 0
+            feedback.play(ArcadeCue.SPIN)
         } else if (wasWorking) {
             wasWorking = false
             for (index in 1..5) {
                 reveal = index
+                feedback.play(ArcadeCue.REEL_STOP)
                 delay(90)
             }
+            val round = vm.highRoller.optJSONObject("lastRound")
+            val payout = round?.optInt("payout") ?: 0
+            val awarded = round?.optInt("freeSpinsAwarded") ?: 0
+            feedback.play(
+                when {
+                    awarded > 0 -> ArcadeCue.JACKPOT
+                    payout > 0 -> ArcadeCue.COINS
+                    else -> ArcadeCue.EMPTY_DIG
+                }
+            )
         }
     }
     val result =
@@ -224,7 +237,11 @@ fun HighRollerScreen(
                                     )
                         ) {
                             Text(
-                                if (freeSpins > 0) "FREE SPIN" else "SPIN",
+                                when {
+                                    vm.working -> "SPINNING…"
+                                    freeSpins > 0 -> "FREE SPIN"
+                                    else -> "SPIN"
+                                },
                                 fontFamily = PixelFontFamily,
                                 fontSize = 12.sp
                             )

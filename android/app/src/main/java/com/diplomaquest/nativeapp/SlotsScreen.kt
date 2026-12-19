@@ -427,7 +427,7 @@ private val compactArtHeight = 96.dp
             onDismissRequest = { highRollerOpen = false },
             properties = DialogProperties(usePlatformDefaultWidth = false)
         ) {
-            HighRollerScreen(vm, onClose = { highRollerOpen = false })
+            HighRollerScreen(vm, feedback, onClose = { highRollerOpen = false })
         }
     }
 }

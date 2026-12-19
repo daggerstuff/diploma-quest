@@ -8,6 +8,7 @@ export function createArcade(ctx){
   let arcadeLastReels=['bag','bag','bag'],arcadeLastWin=false,arcadeLastPop='',arcadeSpinning=false,arcadeDigging=-1;
   let arcadeDigReveal=null,arcadeGambleReveal=null,arcadeHistory=[];
   let arcadeMode='slots',hrBet=null,hrLines=null,hrBusy=false,hrSpinning=false,hrPreview=null,hrPending=null,hrReveal=5,hrLastLabel='Match 3+ from the left on any of 20 lines.',hrHistory=[];
+  let spinWaitSec=0,spinWaitAt=0,spinWaitNotified=false;
   function loadArcadeSound(){try{return localStorage.getItem('dq_arcade_sound')!=='off'}catch{return true}}
   function loadArcadeTurbo(){try{return localStorage.getItem('dq_arcade_turbo')==='on'}catch{return false}}
 const ARCADE_SYMBOLS={bag:{icon:'shop',label:'Pouch'},stack:{icon:'coin',label:'Coins'},attack:{icon:'hammer',label:'Hammer'},raid:{icon:'scroll2',label:'Raid'},shield:{icon:'shield',label:'Shield'},energy:{icon:'sparkle',label:'Energy'}};
@@ -298,6 +299,7 @@ function gambleState(){
 function arcade(){
   const p=ctx.model.player;if(!p)return '<div class="notice">Create a player first.</div>';
   const c=ctx.model.casino||{spins:0,spinsCap:50,shields:0,room:0,roomCap:60,riverName:'The valley',rivalName:'The valley',rivalHp:0,rivalMaxHp:1,rivalTier:0,rivalVault:0,raid:null,collection:{cycles:0,cleared:0,perTier:[]}};
+  spinWaitSec=c.nextSpinInSec||0;spinWaitAt=Date.now();spinWaitNotified=false;
   const raid=c.raid;
   const badges=(c.collection?.perTier||[]).map(t=>`<span class="dq-camp-badge ${t.cleared>=t.total?'is-cleared':''}" title="Tier ${t.tier}: ${t.cleared} of ${t.total} camps cleared">${icon('trophy')}<small>${t.cleared}/${t.total}</small></span>`).join('');
   const emptySpots='<div class="dq-dig-spots" aria-hidden="true">'+[0,1,2,3].map(()=>'<span class="dq-dig-spot is-empty">?</span>').join('')+'</div>';
@@ -332,7 +334,7 @@ function arcade(){
   });
   return `<div class="dq-arcade ${rootState}" data-arcade>${world}${tabs}
     <div class="dq-arcade-hud" role="group" aria-label="Arcade status">
-      <div class="dq-arcade-stat">${icon('quests')}<strong>${c.spins}</strong><span>spins${c.nextSpinInSec?` · next in ${Math.floor(c.nextSpinInSec/60)}:${String(c.nextSpinInSec%60).padStart(2,'0')}`:''}</span></div>
+      <div class="dq-arcade-stat">${icon('quests')}<strong>${c.spins}</strong><span data-spin-wait>spins${c.nextSpinInSec?` · next in ${Math.floor(c.nextSpinInSec/60)}:${String(c.nextSpinInSec%60).padStart(2,'0')}`:''}</span></div>
       <div class="dq-arcade-stat">${icon('shield')}<strong>${c.shields}</strong><span>shields</span></div>
       <div class="dq-arcade-stat">${icon('coin')}<strong>${c.room}</strong><span title="Resets Monday at midnight New York time">of ${c.roomCap} weekly allowance</span></div>
       <div class="dq-arcade-stat dq-arcade-rival">${icon('hammer')}<strong>${esc(c.rivalName)}</strong><span>${c.rivalHp}/${c.rivalMaxHp} HP · tier ${c.rivalTier+1} · vault ${c.rivalVault}</span></div>
@@ -402,6 +404,14 @@ let draftEdit=null,draftNew=false,draftTimer=null,draftConflictRevision=null,dra
     root.addEventListener('pointermove',e=>{if(!arcadeDrag)return;arcadeDrag.moved=e.clientY-arcadeDrag.startY;if(arcadeDrag.type==='lever'){const lever=document.querySelector('[data-lever]');if(lever)lever.style.setProperty('--pull',`${Math.max(0,Math.min(56,arcadeDrag.moved))}px`)}});
     for(const name of ['pointerup','pointercancel'])root.addEventListener(name,()=>{if(!arcadeDrag)return;const d=arcadeDrag;arcadeDrag=null;const lever=document.querySelector('[data-lever]');if(lever){lever.classList.remove('is-pulled');lever.style.removeProperty('--pull')}const pulled=d.type==='lever'?d.moved>24:d.moved<-28;if(pulled)arcadeSpin()});
     document.addEventListener('visibilitychange',()=>{document.querySelectorAll('[data-arcade]').forEach(el=>el.toggleAttribute('data-paused',document.hidden));if(document.hidden&&arcadeAudio?.suspend)arcadeAudio.suspend().catch(()=>{});else if(!document.hidden&&arcadeAudio?.resume)arcadeAudio.resume().catch(()=>{})});
+    // The refill countdown is server-owned but ticks locally between renders, like the native
+    // clients; when it reaches zero we re-sync once so a due spin unlocks without a reload.
+    setInterval(()=>{
+      const el=document.querySelector('[data-arcade] [data-spin-wait]');if(!el)return;
+      const left=Math.max(0,spinWaitSec-Math.floor((Date.now()-spinWaitAt)/1000));
+      el.textContent=left?`spins · next in ${Math.floor(left/60)}:${String(left%60).padStart(2,'0')}`:'spins';
+      if(left===0&&spinWaitSec>0&&!spinWaitNotified){spinWaitNotified=true;Promise.resolve(refresh()).catch(()=>{})}
+    },1000);
   }
   return {render:arcade,handleClick,bind};
 }
