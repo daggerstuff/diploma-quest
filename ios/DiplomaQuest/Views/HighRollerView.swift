@@ -300,10 +300,12 @@ struct HighRollerView: View {
                 ArcadeHaptics.win()
             }
             let chipWon = result.payout > 0 || result.freeSpinsAwarded > 0
-            recent.append(HRChip(
-                text: result.payout > 0 ? "WIN \(result.payout)" : result.freeSpinsAwarded > 0 ? "+\(result.freeSpinsAwarded) SPINS" : "NO WIN",
-                won: chipWon
-            ))
+            let chipText =
+                result.payout > 0 && result.freeSpinsAwarded > 0 ? "WIN \(result.payout) +\(result.freeSpinsAwarded) SPINS"
+                : result.payout > 0 ? "WIN \(result.payout)"
+                : result.freeSpinsAwarded > 0 ? "+\(result.freeSpinsAwarded) SPINS"
+                : "NO WIN"
+            recent.append(HRChip(text: chipText, won: chipWon))
             if recent.count > 4 { recent.removeFirst(recent.count - 4) }
             message =
                 result.payout > 0
