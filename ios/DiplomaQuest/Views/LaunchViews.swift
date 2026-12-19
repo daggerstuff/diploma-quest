@@ -3,7 +3,9 @@ import SwiftUI
 struct LaunchSplashView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
-            Text("✦").font(.system(size: 64)).foregroundStyle(QuestTheme.violet)
+            Image(systemName: "sparkles")
+                .font(.system(size: 46, weight: .semibold))
+                .foregroundStyle(QuestTheme.gold)
             PageHeader(eyebrow: "Opening the ledger", title: "DIPLOMA QUEST")
             Text("Ellie is checking your quest…").foregroundStyle(.secondary)
             ProgressView().tint(QuestTheme.gold)
@@ -21,7 +23,9 @@ struct OfflineLaunchView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
-            Text("✉").font(.system(size: 56)).foregroundStyle(QuestTheme.gold)
+            Image(systemName: "envelope.badge")
+                .font(.system(size: 44, weight: .semibold))
+                .foregroundStyle(QuestTheme.gold)
             PageHeader(eyebrow: "Offline", title: "THE LEDGER IS OUT OF REACH")
             QuestPanel {
                 Text("Your quest is safe. Ellie could not reach the server, so nothing here was changed.")
@@ -72,6 +76,9 @@ struct OfflineBanner: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
-        .background(QuestTheme.card)
+        .background(QuestTheme.glass)
+        .overlay(alignment: .bottom) {
+            Rectangle().fill(QuestTheme.line).frame(height: 1)
+        }
     }
 }

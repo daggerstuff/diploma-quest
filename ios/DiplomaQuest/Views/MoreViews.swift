@@ -68,7 +68,9 @@ struct SignInView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
                     Spacer(minLength: 45)
-                    Text("✦").font(.system(size: 64)).foregroundStyle(QuestTheme.violet)
+                    Image(systemName: "sparkles")
+                        .font(.system(size: 46, weight: .semibold))
+                        .foregroundStyle(QuestTheme.gold)
                     PageHeader(eyebrow: "Level up your diploma", title: "DIPLOMA QUEST")
                     Text("Your next chapter starts here.").foregroundStyle(.secondary)
                     if let challenge = mfaChallenge {

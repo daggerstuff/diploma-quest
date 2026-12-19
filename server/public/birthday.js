@@ -28,7 +28,7 @@ export function createBirthdayController({api, app, overlay, onStatus = () => {}
     previousFocus = document.activeElement; preview = event.preview === true;
     host.innerHTML = `<div class="dq-birthday-backdrop"><section class="dq-birthday" role="dialog" aria-modal="true" aria-labelledby="dq-birthday-title" aria-describedby="dq-birthday-copy">
       <p class="eyebrow" data-event-label></p>
-      <div class="dq-birthday-stars" aria-hidden="true">✦ · ✧ · ✦</div>
+      <div class="dq-birthday-stars" aria-hidden="true"><span></span><span></span><span></span></div>
       <div class="dq-birthday-ellie" data-ellie-state="celebrate"><div class="dq-ellie-character" role="img" aria-label="Ellie celebrates with you"></div></div>
       <h1 id="dq-birthday-title">Happy Birthday, Tailer</h1>
       <p id="dq-birthday-copy"></p>

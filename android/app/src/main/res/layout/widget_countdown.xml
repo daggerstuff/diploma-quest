@@ -4,33 +4,35 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@drawable/widget_countdown_bg"
-    android:gravity="center_horizontal"
+    android:gravity="center"
     android:orientation="vertical"
-    android:padding="10dp">
+    android:padding="12dp">
 
     <TextView
         android:id="@+id/widget_title"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:ellipsize="end"
-        android:fontFamily="@font/pixelify_sans"
+        android:fontFamily="@font/press_start_2p"
         android:gravity="center"
+        android:letterSpacing="0.08"
         android:maxLines="1"
         android:text="GRADUATION DAY"
         android:textColor="#5FE0DB"
-        android:textSize="11sp" />
+        android:textSize="8sp" />
 
     <TextView
         android:id="@+id/widget_days"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:fontFamily="@font/press_start_2p"
+        android:layout_marginTop="4dp"
+        android:fontFamily="@font/outfit_extrabold"
         android:gravity="center"
         android:includeFontPadding="false"
         android:maxLines="1"
         android:text="---"
         android:textColor="#FFD46C"
-        android:textSize="38sp" />
+        android:textSize="44sp" />
 
     <TextView
         android:id="@+id/widget_label"
@@ -38,21 +40,22 @@
         android:layout_height="wrap_content"
         android:fontFamily="@font/press_start_2p"
         android:gravity="center"
+        android:letterSpacing="0.12"
         android:maxLines="1"
         android:text="DAYS TO GO"
-        android:textColor="#FFF3D8"
-        android:textSize="8sp" />
+        android:textColor="#99FFFFFF"
+        android:textSize="7sp" />
 
     <TextView
         android:id="@+id/widget_date"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="4dp"
+        android:layout_marginTop="5dp"
         android:ellipsize="end"
-        android:fontFamily="@font/pixelify_sans"
+        android:fontFamily="@font/jakarta_semibold"
         android:gravity="center"
         android:maxLines="1"
         android:text="MAY 15, 2027"
-        android:textColor="#BAAFD0"
-        android:textSize="10sp" />
+        android:textColor="#A69EBD"
+        android:textSize="11sp" />
 </LinearLayout>

@@ -2,13 +2,15 @@ import SwiftUI
 import WidgetKit
 
 enum WidgetPalette {
-    static let ink = Color(red: 0.067, green: 0.086, blue: 0.173)
-    static let panel = Color(red: 0.153, green: 0.125, blue: 0.263)
-    static let border = Color(red: 0.651, green: 0.42, blue: 0.157)
+    static let ink = Color(red: 8 / 255, green: 6 / 255, blue: 18 / 255)
+    static let panel = Color(red: 35 / 255, green: 30 / 255, blue: 62 / 255).opacity(0.86)
+    static let border = Color.white.opacity(0.14)
+    static let lineGold = Color(red: 1, green: 0.831, blue: 0.424).opacity(0.30)
     static let gold = Color(red: 1, green: 0.831, blue: 0.424)
-    static let cream = Color(red: 1, green: 0.953, blue: 0.847)
-    static let sky = Color(red: 0.373, green: 0.878, blue: 0.859)
-    static let slate = Color(red: 0.729, green: 0.686, blue: 0.816)
+    static let cream = Color.white
+    static let mint = Color(red: 101 / 255, green: 215 / 255, blue: 175 / 255)
+    static let sky = Color(red: 95 / 255, green: 224 / 255, blue: 219 / 255)
+    static let slate = Color(red: 166 / 255, green: 158 / 255, blue: 189 / 255)
 }
 
 struct CountdownEntry: TimelineEntry {
@@ -152,29 +154,32 @@ struct CountdownWidgetView: View {
         default:
             VStack(spacing: 4) {
                 Text(entry.title)
-                    .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                    .font(.system(size: 9, weight: .bold, design: .monospaced))
+                    .tracking(0.8)
                     .foregroundStyle(WidgetPalette.sky)
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
                 Text(entry.daysPadded)
-                    .font(.system(size: 40, weight: .heavy, design: .monospaced))
+                    .font(.system(size: 42, weight: .heavy, design: .rounded))
+                    .monospacedDigit()
                     .foregroundStyle(WidgetPalette.gold)
                     .lineLimit(1)
                     .minimumScaleFactor(0.5)
                 Text(entry.unavailable ? "NO DATA" : entry.reached ? "THE DAY IS HERE" : "DAYS TO GO")
                     .font(.system(size: 8, weight: .semibold, design: .monospaced))
-                    .foregroundStyle(WidgetPalette.cream)
+                    .tracking(1.2)
+                    .foregroundStyle(WidgetPalette.cream.opacity(0.65))
                 if entry.reached {
                     Text(entry.dateLabel)
                         .font(.system(size: 9))
                         .foregroundStyle(WidgetPalette.slate)
                 } else if let timer = entry.timerTarget {
                     countdownTimer(timer)
-                        .font(.system(size: 10, weight: .semibold, design: .monospaced))
-                        .foregroundStyle(WidgetPalette.cream)
+                        .font(.system(size: 11, weight: .semibold, design: .rounded))
+                        .foregroundStyle(WidgetPalette.cream.opacity(0.88))
                 }
                 Text(entry.dateLabel)
-                    .font(.system(size: 8))
+                    .font(.system(size: 8.5, weight: .medium))
                     .foregroundStyle(WidgetPalette.slate)
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
