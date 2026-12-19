@@ -19,6 +19,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
@@ -27,17 +29,19 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.diplomaquest.nativeapp.ui.theme.DisplayFontFamily
 import com.diplomaquest.nativeapp.ui.theme.PixelFontFamily
 import kotlinx.coroutines.delay
 import org.json.JSONArray
 import org.json.JSONObject
 
-private val hrShape = RoundedCornerShape(4.dp)
-private val hrCellShape = RoundedCornerShape(4.dp)
+private val hrShape = RoundedCornerShape(14.dp)
+private val hrCellShape = RoundedCornerShape(10.dp)
 private val hrGold = ArcadePalette.gold
 private val hrPlum = ArcadePalette.plum
 private val hrInk = ArcadePalette.ink
@@ -103,7 +107,8 @@ fun HighRollerScreen(
         }
     // Decoded once for the whole screen: the symbol cells used to decode the atlas each.
     val atlas = ImageBitmap.imageResource(R.drawable.high_roller_symbols)
-    BoxWithConstraints(Modifier.fillMaxSize().background(hrInk)) {
+    val fever = freeSpins > 0 || payout > 0
+    BoxWithConstraints(Modifier.fillMaxSize().pigUpRoom(fever)) {
         val compact = maxHeight < hrCompactHeight
         Column(
             (if (compact) Modifier.fillMaxWidth().verticalScroll(rememberScrollState()) else Modifier.fillMaxSize())
@@ -113,12 +118,21 @@ fun HighRollerScreen(
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     "HIGH ROLLER",
-                    color = hrGold,
-                    fontFamily = PixelFontFamily,
-                    fontSize = 12.sp,
+                    color = ArcadePalette.goldBright,
+                    fontFamily = DisplayFontFamily,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = 18.sp,
                     modifier = Modifier.weight(1f)
                 )
-                TextButton(onClick = onClose) { Text("Close", fontFamily = PixelFontFamily, fontSize = 9.sp) }
+                TextButton(onClick = onClose) { Text("Close", fontFamily = PixelFontFamily, fontSize = 9.sp, color = ArcadePalette.goldBright) }
+            }
+            if (!compact) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    HrTierPlaque("GRAND", "${totalBet * 1000}", ArcadePalette.grandTop, ArcadePalette.grandBottom, Modifier.weight(1f))
+                    HrTierPlaque("MAJOR", "${totalBet * 500}", ArcadePalette.majorTop, ArcadePalette.majorBottom, Modifier.weight(1f))
+                    HrTierPlaque("MINOR", "${totalBet * 250}", ArcadePalette.minorTop, ArcadePalette.minorBottom, Modifier.weight(1f))
+                    HrTierPlaque("MINI", if (freeSpins > 0) "$freeSpins×2" else "10 ★", ArcadePalette.miniTop, ArcadePalette.miniBottom, Modifier.weight(1f))
+                }
             }
             Text(
                 "5 REELS · 3 ROWS · 20 LINES · 2X FREE SPINS",
@@ -134,7 +148,7 @@ fun HighRollerScreen(
             if (freeSpins > 0) {
                 Text(
                     "$freeSpins FREE SPINS LEFT · EVERY LINE PAYS 2X",
-                    color = hrGold,
+                    color = ArcadePalette.goldBright,
                     fontFamily = PixelFontFamily,
                     fontSize = 9.sp
                 )
@@ -146,6 +160,7 @@ fun HighRollerScreen(
                 reveal = reveal,
                 roll = { roll },
                 atlas = atlas,
+                fever = fever,
                 modifier =
                     if (compact) {
                         Modifier.fillMaxWidth().height(hrCompactBoardHeight)
@@ -154,9 +169,9 @@ fun HighRollerScreen(
                     }
             )
             Surface(
-                color = hrPanel,
+                color = if (fever) ArcadePalette.feverPanel else hrPanel,
                 shape = hrShape,
-                modifier = Modifier.fillMaxWidth().border(3.dp, ArcadePalette.brass, hrShape)
+                modifier = Modifier.fillMaxWidth().border(2.dp, ArcadePalette.goldBezel, hrShape)
             ) {
                 Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -175,12 +190,33 @@ fun HighRollerScreen(
                         // A non-empty error is a bet the server recorded but the client has not
                         // re-synced: spinning again would place the same wager twice, so the
                         // button stays off until the refresh below lands the server's snapshot.
+                        val spinActive = !vm.working && vm.error.isEmpty() && (freeSpins > 0 || arcadeCoins >= totalBet)
+                        val spinShape = RoundedCornerShape(999.dp)
                         Button(
                             onClick = { vm.spinHighRoller(lockedBet, lockedLines) },
-                            enabled = !vm.working && vm.error.isEmpty() && (freeSpins > 0 || arcadeCoins >= totalBet),
-                            shape = hrShape,
-                            colors = ButtonDefaults.buttonColors(containerColor = hrPlum, contentColor = hrParchment),
-                            modifier = Modifier.weight(1f).heightIn(min = 52.dp).border(3.dp, hrGold, hrShape)
+                            enabled = spinActive,
+                            shape = spinShape,
+                            colors =
+                                ButtonDefaults.buttonColors(
+                                    containerColor = Color.Transparent,
+                                    contentColor = ArcadePalette.roomDeep,
+                                    disabledContainerColor = Color(0x14FFFFFF),
+                                    disabledContentColor = hrParchment.copy(alpha = 0.6f)
+                                ),
+                            modifier =
+                                Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 52.dp)
+                                    .clip(spinShape)
+                                    .then(
+                                        if (spinActive) {
+                                            Modifier
+                                                .background(Brush.linearGradient(listOf(ArcadePalette.gold, Color(0xFFF59E0B))), spinShape)
+                                                .border(2.dp, ArcadePalette.goldBright, spinShape)
+                                        } else {
+                                            Modifier.border(1.5.dp, ArcadePalette.goldBezel.copy(alpha = 0.35f), spinShape)
+                                        }
+                                    )
                         ) {
                             Text(
                                 if (freeSpins > 0) "FREE SPIN" else "SPIN",
@@ -335,6 +371,27 @@ private fun HighRollerSymbol(
 }
 
 @Composable
+private fun HrTierPlaque(
+    tier: String,
+    value: String,
+    top: Color,
+    bottom: Color,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier
+            .clip(RoundedCornerShape(8.dp))
+            .background(Brush.verticalGradient(listOf(top, bottom)))
+            .border(1.5.dp, ArcadePalette.goldBezel, RoundedCornerShape(8.dp))
+            .padding(horizontal = 4.dp, vertical = 3.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(tier, color = ArcadePalette.goldBright, fontSize = 8.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+        Text(value, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Black, maxLines = 1)
+    }
+}
+
+@Composable
 private fun HighRollerBoard(
     reels: JSONArray,
     wins: JSONArray,
@@ -344,6 +401,7 @@ private fun HighRollerBoard(
     // its symbol lists every frame just because the roll transition is still ticking.
     roll: () -> Float,
     atlas: ImageBitmap,
+    fever: Boolean,
     modifier: Modifier
 ) {
     BoxWithConstraints(modifier) {
@@ -360,9 +418,13 @@ private fun HighRollerBoard(
         Box(
             Modifier
                 .fillMaxSize()
-                .border(4.dp, ArcadePalette.brass, hrShape)
-                .background(hrPanel)
-                .padding(8.dp),
+                .background(
+                    Brush.linearGradient(listOf(ArcadePalette.goldBright, ArcadePalette.goldBezel, ArcadePalette.brass)),
+                    hrShape
+                ).padding(4.dp)
+                .background(if (fever) ArcadePalette.feverPanel else hrPanel, RoundedCornerShape(10.dp))
+                .border(1.5.dp, ArcadePalette.brass, RoundedCornerShape(10.dp))
+                .padding(6.dp),
             contentAlignment = Alignment.Center
         ) {
             Box(Modifier.width(cell * 5 + gap * 4).height(cell * 3 + gap * 2)) {
@@ -399,9 +461,16 @@ private fun HighRollerBoard(
                                         Modifier
                                             .fillMaxWidth()
                                             .aspectRatio(1f)
-                                            .border(3.dp, if (win) hrGold else hrPlum, hrCellShape)
-                                            .background(hrInk)
-                                            .clearAndSetSemantics { contentDescription = "$symbol, reel ${reel + 1}, row ${row + 1}" },
+                                            .border(if (win) 3.dp else 1.5.dp, if (win) ArcadePalette.goldBright else ArcadePalette.goldBezel.copy(alpha = 0.38f), hrCellShape)
+                                            .background(
+                                                if (win) {
+                                                    ArcadePalette.majorTop
+                                                } else if (fever) {
+                                                    ArcadePalette.violetCrown
+                                                } else {
+                                                    hrInk
+                                                }
+                                            ).clearAndSetSemantics { contentDescription = "$symbol, reel ${reel + 1}, row ${row + 1}" },
                                         contentAlignment = Alignment.Center
                                     ) {
                                         HighRollerSymbol(symbol, atlas)

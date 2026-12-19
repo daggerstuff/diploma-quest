@@ -12,8 +12,10 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
@@ -39,11 +41,49 @@ internal object ArcadePalette {
     val gold = QuestColors.Gold
     val parchment = QuestColors.Muted
     val mint = QuestColors.Mint
+    val sky = QuestColors.Sky
     val warning = QuestColors.ArcadeWarning
     val plum = QuestColors.ArcadePlum
     val brass = QuestColors.GoldDeep
     val soil = QuestColors.ArcadeSoil
+    val roomDeep = QuestColors.InkBg
+    val violetCrown = QuestColors.HeroPanel
+    val feverPlum = Color(0xFFCF6AA6)
+    val feverPanel = Color(0xEB2A1A4D)
+    val goldBright = QuestColors.CreamTitle
+    val goldBezel = QuestColors.Gold
+    val grandTop = Color(0xFF5C3A1C)
+    val grandBottom = Color(0xFF2A1A12)
+    val majorTop = Color(0xFF6E2E62)
+    val majorBottom = Color(0xFF2C1438)
+    val minorTop = Color(0xFF183A5C)
+    val minorBottom = Color(0xFF0F1C36)
+    val miniTop = Color(0xFF1C4A40)
+    val miniBottom = Color(0xFF0E2624)
 }
+
+internal fun Modifier.pigUpRoom(fever: Boolean): Modifier =
+    drawWithCache {
+        val base = ArcadePalette.roomDeep
+        val crownColor = if (fever) ArcadePalette.feverPlum else QuestColors.BrightPurple
+        val spot =
+            Brush.radialGradient(
+                listOf(crownColor.copy(alpha = if (fever) 0.36f else 0.26f), Color.Transparent),
+                center = Offset(size.width * 0.5f, size.height * 0.14f),
+                radius = maxOf(size.width, size.height) * 0.72f
+            )
+        val goldHalo =
+            Brush.radialGradient(
+                listOf(ArcadePalette.goldBezel.copy(alpha = if (fever) 0.22f else 0.12f), Color.Transparent),
+                center = Offset(size.width * 0.5f, size.height * 0.12f),
+                radius = size.width * 0.55f
+            )
+        onDrawBehind {
+            drawRect(base)
+            drawRect(spot)
+            drawRect(goldHalo)
+        }
+    }
 
 internal data class ArcadeSceneFrame(
     val camp: ArcadeCamp,
@@ -103,12 +143,30 @@ internal data class ArcadeSceneFrame(
             dstSize = IntSize(landscapeWidth.toInt(), landscapeHeight.toInt()),
             filterQuality = FilterQuality.Medium
         )
-        val accent = listOf(ArcadePalette.gold, ArcadePalette.mint, Color(0xFFB9A4ED), Color(0xFFEDB1A3))[Math.floorMod(frame.camp.index, 4)]
+        val fever = frame.raid || frame.jackpot || frame.celebration < 1f
+        if (fever) {
+            drawRect(
+                Brush.radialGradient(
+                    listOf(
+                        ArcadePalette.feverPlum.copy(alpha = 0.28f),
+                        ArcadePalette.roomDeep.copy(alpha = 0.42f)
+                    ),
+                    center = Offset(size.width * 0.5f, size.height * 0.35f),
+                    radius = maxOf(size.width, size.height) * 0.78f
+                )
+            )
+        }
+        drawCircle(
+            ArcadePalette.goldBezel.copy(alpha = if (fever) 0.22f else 0.10f),
+            radius = minOf(size.width, size.height) * 0.40f,
+            center = Offset(size.width * 0.5f, size.height * 0.48f)
+        )
+        val accent = listOf(ArcadePalette.gold, ArcadePalette.mint, ArcadePalette.sky, ArcadePalette.feverPlum)[Math.floorMod(frame.camp.index, 4)]
         repeat(22) { i ->
             val angle = (drift * 2 * PI + i * 2.39996).toFloat()
             val x = size.width * ((i * .047f + .06f) % 1f) + sin(angle) * 7.dp.toPx()
             val y = size.height * (.14f + (i % 6) * .12f) + cos(angle) * 4.dp.toPx()
-            drawRect(accent.copy(alpha = .22f + .38f * (sin(angle) + 1) / 2), Offset(x, y), Size(3.dp.toPx(), 3.dp.toPx()))
+            drawCircle(accent.copy(alpha = .24f + .44f * (sin(angle) + 1) / 2), 2.5.dp.toPx(), Offset(x, y))
         }
         if (!frame.raid) {
             val shake = if (frame.phase == ArcadePhase.IMPACT) sin(frame.progress * 47) * (1 - frame.progress) * 9.dp.toPx() else 0f
@@ -258,7 +316,8 @@ private fun DrawScope.drawCelebration(
     rolling: Boolean,
     calm: Boolean,
     index: Int,
-    modifier: Modifier
+    modifier: Modifier,
+    anticipating: Boolean = false
 ) {
     val atlas = ImageBitmap.imageResource(R.drawable.arcade_symbol_atlas)
     val target = arcadeSymbols.indexOf(symbol).coerceAtLeast(0)
@@ -270,14 +329,28 @@ private fun DrawScope.drawCelebration(
             while (true) position.animateTo(position.value + 1, tween(85 + index * 13, easing = LinearEasing))
         } else if (position.value != target.toFloat()) {
             val cycle = floor(position.value / arcadeSymbols.size).toInt() + 1
-            position.animateTo((cycle * arcadeSymbols.size + target).toFloat(), tween(480, easing = FastOutSlowInEasing))
+            position.animateTo(
+                (cycle * arcadeSymbols.size + target).toFloat(),
+                spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow)
+            )
         }
     }
+    val borderColor =
+        when {
+            anticipating -> ArcadePalette.feverPlum
+            rolling -> ArcadePalette.sky
+            else -> ArcadePalette.goldBezel
+        }
     Canvas(
         modifier
-            .background(ArcadePalette.ink)
-            .border(3.dp, if (rolling) ArcadePalette.mint else ArcadePalette.gold)
-            .clipToBounds()
+            .background(
+                Brush.verticalGradient(listOf(ArcadePalette.roomDeep, ArcadePalette.ink, ArcadePalette.roomDeep)),
+                RoundedCornerShape(10.dp)
+            ).border(
+                if (anticipating) 3.5.dp else 3.dp,
+                borderColor,
+                RoundedCornerShape(10.dp)
+            ).clipToBounds()
             .semantics { contentDescription = if (rolling && !calm) "Reel ${index + 1} rolling" else "Reel ${index + 1}: ${arcadeSymbolNames[target]}" }
     ) {
         val base = floor(position.value).toInt()
@@ -287,9 +360,15 @@ private fun DrawScope.drawCelebration(
         val cols = 3
         val cellW = atlas.width / cols
         val cellH = atlas.height / 2
-        val side = minOf(size.width * .96f, size.height * .9f)
+        val side = minOf(size.width * .90f, size.height * .84f)
         for (step in -1..1) {
             val cell = Math.floorMod(base + step, arcadeSymbols.size)
+            val cy = size.height / 2 + size.height * (step - fraction)
+            drawCircle(
+                (if (anticipating) ArcadePalette.feverPlum else ArcadePalette.goldBezel).copy(alpha = if (anticipating) 0.30f else 0.16f),
+                radius = side * 0.50f,
+                center = Offset(size.width / 2, cy)
+            )
             translate((size.width - side) / 2, (size.height - side) / 2 + size.height * (step - fraction)) {
                 drawImage(
                     atlas,
@@ -301,7 +380,7 @@ private fun DrawScope.drawCelebration(
                 )
             }
         }
-        drawRect(ArcadePalette.parchment.copy(alpha = .10f), Offset(0f, 0f), Size(size.width, 4.dp.toPx()))
+        drawRect(ArcadePalette.goldBright.copy(alpha = .14f), Offset(0f, 0f), Size(size.width, 4.dp.toPx()))
     }
 }
 
@@ -311,6 +390,8 @@ private fun DrawScope.drawCelebration(
     enabled: Boolean,
     calm: Boolean,
     modifier: Modifier,
+    safe: Boolean = false,
+    pending: Boolean = false,
     dig: () -> Unit
 ) {
     val reveal = remember { Animatable(if (spot.dug) 1f else 0f) }
@@ -325,12 +406,34 @@ private fun DrawScope.drawCelebration(
         modifier
             .heightIn(min = 72.dp)
             .background(ArcadePalette.soil, RoundedCornerShape(4.dp))
-            .border(2.dp, if (spot.dug) ArcadePalette.mint else ArcadePalette.brass, RoundedCornerShape(4.dp))
-            .clickable(enabled = enabled && !spot.dug, role = Role.Button, onClickLabel = "Dig spot ${index + 1}") { dig() }
-            .semantics { contentDescription = if (spot.dug) "Dug spot ${index + 1}" else "Dig spot ${index + 1}" },
+            .border(
+                2.dp,
+                when {
+                    spot.dug -> ArcadePalette.mint
+                    pending -> ArcadePalette.warning
+                    safe -> ArcadePalette.parchment
+                    else -> ArcadePalette.brass
+                },
+                RoundedCornerShape(4.dp)
+            ).clickable(enabled = enabled && !spot.dug && !pending, role = Role.Button, onClickLabel = "Dig spot ${index + 1}") { dig() }
+            .semantics {
+                contentDescription = if (spot.dug) "Dug spot ${index + 1}" else "Dig spot ${index + 1}"
+                if (safe && !spot.dug) stateDescription = "Ellie says no trap"
+            },
         contentAlignment = Alignment.Center
     ) {
-        Text(if (!spot.dug) "DIG ${index + 1}" else spot.awarded?.let { "+$it" } ?: "DUG", color = ArcadePalette.gold, fontWeight = FontWeight.Black, fontSize = 18.sp, modifier = Modifier.padding(10.dp))
+        Text(
+            when {
+                spot.dug -> spot.awarded?.let { "+$it" } ?: "DUG"
+                pending -> "DIGGING…"
+                safe -> "SAFE"
+                else -> "DIG ${index + 1}"
+            },
+            color = ArcadePalette.gold,
+            fontWeight = FontWeight.Black,
+            fontSize = 18.sp,
+            modifier = Modifier.padding(10.dp)
+        )
         if (spot.dug && reveal.value < 1) {
             Canvas(Modifier.matchParentSize()) {
                 val shift = size.width * reveal.value

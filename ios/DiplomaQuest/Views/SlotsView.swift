@@ -2,40 +2,178 @@ import SwiftUI
 
 private let arcadeSymbols = ["bag", "stack", "attack", "raid", "shield", "energy"]
 
+private struct RecentTurn: Identifiable {
+    let id = UUID()
+    let spin: SpinReceipt
+}
+
+enum PigUpPalette {
+    static let roomTop = QuestTheme.roomMid
+    static let roomDeep = QuestTheme.room
+    static let roomGlow = QuestTheme.roomCrown
+    static let feverTop = Color(red: 0.200, green: 0.133, blue: 0.302)
+    static let feverDeep = Color(red: 0.063, green: 0.043, blue: 0.125)
+    static let feverGlow = Color(red: 0.812, green: 0.416, blue: 0.651)
+    static let goldBright = Color(red: 1.000, green: 0.953, blue: 0.847)
+    static let goldBezel = QuestTheme.gold
+    static let goldDeep = Color(red: 0.651, green: 0.420, blue: 0.157)
+    static let goldInk = Color(red: 0.071, green: 0.055, blue: 0.157)
+    static let grandTop = Color(red: 0.361, green: 0.227, blue: 0.110)
+    static let grandBottom = Color(red: 0.165, green: 0.102, blue: 0.071)
+    static let majorTop = Color(red: 0.431, green: 0.180, blue: 0.384)
+    static let majorBottom = Color(red: 0.173, green: 0.078, blue: 0.220)
+    static let minorTop = Color(red: 0.094, green: 0.227, blue: 0.361)
+    static let minorBottom = Color(red: 0.059, green: 0.110, blue: 0.212)
+    static let miniTop = Color(red: 0.110, green: 0.290, blue: 0.251)
+    static let miniBottom = Color(red: 0.055, green: 0.149, blue: 0.141)
+}
+
+struct PigUpRoomBackground: View {
+    let fever: Bool
+
+    var body: some View {
+        ZStack {
+            LinearGradient(
+                colors: fever
+                    ? [PigUpPalette.feverTop, PigUpPalette.feverDeep]
+                    : [PigUpPalette.roomTop, PigUpPalette.roomDeep],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            RadialGradient(
+                colors: [
+                    (fever ? PigUpPalette.feverGlow : PigUpPalette.roomGlow).opacity(fever ? 0.38 : 0.55),
+                    .clear
+                ],
+                center: UnitPoint(x: 0.5, y: 0.14),
+                startRadius: 10,
+                endRadius: 420
+            )
+        }
+        .ignoresSafeArea()
+    }
+}
+
+struct PigUpTierPlaque: View {
+    let tier: String
+    let value: String
+    let subtitle: String
+    let top: Color
+    let bottom: Color
+
+    var body: some View {
+        VStack(spacing: 1) {
+            Text(tier)
+                .font(QuestFont.display(9, weight: .bold))
+                .tracking(1)
+                .foregroundStyle(PigUpPalette.goldBright)
+            Text(value)
+                .font(QuestFont.display(15, weight: .bold))
+                .monospacedDigit()
+                .foregroundStyle(.white)
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+            Text(subtitle)
+                .font(.caption2.bold())
+                .foregroundStyle(.white.opacity(0.88))
+                .lineLimit(1)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 6)
+        .padding(.horizontal, 6)
+        .background(
+            LinearGradient(colors: [top, bottom], startPoint: .top, endPoint: .bottom),
+            in: RoundedRectangle(cornerRadius: 10, style: .continuous)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .stroke(PigUpPalette.goldBezel, lineWidth: 1.5)
+        )
+    }
+}
+
+struct PigUpSpinButton: View {
+    let title: String
+    let disabled: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 8) {
+                Image(systemName: "arrow.triangle.2.circlepath")
+                    .font(.headline.bold())
+                Text(title)
+                    .font(QuestFont.display(16, weight: .bold))
+            }
+            .foregroundStyle(disabled ? Color.white.opacity(0.55) : PigUpPalette.goldInk)
+            .frame(maxWidth: .infinity, minHeight: 54)
+            .background(
+                Capsule()
+                    .fill(
+                        disabled
+                            ? AnyShapeStyle(Color.white.opacity(0.08))
+                            : AnyShapeStyle(QuestTheme.goldGradient)
+                    )
+            )
+            .overlay(
+                Capsule()
+                    .stroke(
+                        disabled ? Color.white.opacity(0.18) : PigUpPalette.goldBright,
+                        lineWidth: disabled ? 1 : 2
+                    )
+            )
+        }
+        .disabled(disabled)
+    }
+}
+
 struct ArcadeView: View {
     @EnvironmentObject private var api: QuestAPI
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var lastSpin: SpinReceipt?
     @State private var lastDig: DigReceipt?
     @State private var lastGamble: GambleReceipt?
+    @State private var recentTurns: [RecentTurn] = []
     @State private var message = "Pull the lever when you are ready."
     @State private var busy = false
     @State private var spinning = false
     @State private var stoppedReels = 0
     @State private var leverPull: CGFloat = 0
+    @State private var diggingHole: Int?
     @State private var error: String?
 
     private var casino: CasinoState? { api.state.casino }
     private var raidActive: Bool { casino?.raid != nil }
     private var arcadeCoins: Int { api.state.player?.arcadeCoins ?? 0 }
     private var studyCoins: Int { api.state.player?.studyCoins ?? 0 }
+    private var feverMode: Bool {
+        raidActive || lastSpin?.jackpot == true || (lastSpin?.result.coins ?? 0) > 0
+    }
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 14) {
+                    pigUpCrown
                     stage
                     hud
                     machine
                     NavigationLink("High Roller · 20 paylines", destination: HighRollerView())
                         .font(.subheadline.bold())
-                        .foregroundStyle(QuestTheme.gold)
-                    if let raid = casino?.raid { raidBoard(raid) }
+                        .foregroundStyle(PigUpPalette.goldBright)
+                    if let raid = casino?.raid {
+                        raidBoard(raid)
+                    } else if let gamble = lastGamble {
+                        gambleBanner(gamble)
+                    } else if let dig = lastDig {
+                        digBanner(dig)
+                    }
                     collection
                 }
                 .padding(16)
             }
-            .questCanvas()
+            .background(PigUpRoomBackground(fever: feverMode))
+            .preferredColorScheme(.dark)
             .navigationTitle("Ellie's Arcade")
             .navigationBarTitleDisplayMode(.inline)
             .alert("Arcade", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
@@ -44,37 +182,100 @@ struct ArcadeView: View {
         }
     }
 
+    private var pigUpCrown: some View {
+        VStack(spacing: 8) {
+            HStack(spacing: 8) {
+                PigUpTierPlaque(
+                    tier: "GRAND",
+                    value: "\(casino?.room ?? 0)/\(casino?.roomCap ?? 60)",
+                    subtitle: "Weekly Vault",
+                    top: PigUpPalette.grandTop,
+                    bottom: PigUpPalette.grandBottom
+                )
+                PigUpTierPlaque(
+                    tier: "MAJOR",
+                    value: "\(max(0, casino?.rivalHp ?? 0))/\(casino?.rivalMaxHp ?? 1)",
+                    subtitle: "Tier \((casino?.rivalTier ?? 0) + 1) Camp",
+                    top: PigUpPalette.majorTop,
+                    bottom: PigUpPalette.majorBottom
+                )
+            }
+            HStack(spacing: 8) {
+                PigUpTierPlaque(
+                    tier: "MINOR",
+                    value: "\(arcadeCoins)",
+                    subtitle: "Arcade Coins",
+                    top: PigUpPalette.minorTop,
+                    bottom: PigUpPalette.minorBottom
+                )
+                PigUpTierPlaque(
+                    tier: "MINI",
+                    value: "\(casino?.spins ?? 0)",
+                    subtitle: "\(casino?.shields ?? 0) Shields",
+                    top: PigUpPalette.miniTop,
+                    bottom: PigUpPalette.miniBottom
+                )
+            }
+        }
+    }
+
     private var stage: some View {
         ZStack(alignment: .bottomLeading) {
             if reduceMotion {
-                Color.clear
+                stageScene
             } else {
                 TimelineView(.animation(minimumInterval: 1 / 24)) { context in
-                    Canvas { ctx, size in
-                        let t = context.date.timeIntervalSinceReferenceDate
-                        for i in 0..<14 {
-                            let x = (CGFloat(i) / 14) * size.width + CGFloat(sin(t * 0.6 + Double(i))) * 14
-                            let y = size.height * (0.3 + 0.55 * CGFloat(0.5 + 0.5 * sin(t * 0.9 + Double(i) * 1.7)))
-                            let rect = CGRect(x: x, y: y, width: 3, height: 3)
-                            ctx.fill(Path(ellipseIn: rect), with: .color(QuestTheme.gold.opacity(0.7)))
+                    stageScene
+                        .overlay {
+                            Canvas { ctx, size in
+                                let t = context.date.timeIntervalSinceReferenceDate
+                                for mote in 0..<18 {
+                                    let px = (CGFloat(mote) / 18) * size.width + CGFloat(sin(t * 0.6 + Double(mote))) * 16
+                                    let py = size.height * (0.28 + 0.5 * CGFloat(0.5 + 0.5 * sin(t * 0.9 + Double(mote) * 1.7)))
+                                    let rect = CGRect(x: px, y: py, width: 3, height: 3)
+                                    ctx.fill(Path(ellipseIn: rect), with: .color(QuestTheme.gold.opacity(0.75)))
+                                }
+                            }
                         }
-                    }
                 }
             }
             VStack(alignment: .leading, spacing: 4) {
-                Text("THE LIT VALLEY").font(.caption2.bold()).tracking(2).foregroundStyle(QuestTheme.gold)
-                Text(casino?.rivalName ?? "A quiet camp").font(.headline)
+                Text("THE LIT VALLEY").font(QuestFont.pixel(8)).tracking(2).foregroundStyle(QuestTheme.sky)
+                Text(casino?.rivalName ?? "A quiet camp").font(QuestFont.display(24, weight: .bold))
                 Text("\(max(0, casino?.rivalHp ?? 0)) / \(casino?.rivalMaxHp ?? 1) HP · tier \((casino?.rivalTier ?? 0) + 1) · vault \(casino?.rivalVault ?? 0)")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.caption).foregroundStyle(QuestTheme.fgDim)
             }
-            .padding(12)
+            .padding(14)
         }
-        .frame(height: 150)
+        .frame(height: 168)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(QuestTheme.card, in: RoundedRectangle(cornerRadius: 20))
-        .overlay(RoundedRectangle(cornerRadius: 20).stroke(QuestTheme.gold.opacity(0.5)))
+        .overlay(RoundedRectangle(cornerRadius: 20).stroke(QuestTheme.gold.opacity(0.5), lineWidth: 1))
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Rival camp \(casino?.rivalName ?? "none")")
+    }
+
+    private var stageScene: some View {
+        ZStack {
+            LinearGradient(colors: [QuestTheme.roomCrown.opacity(0.45), QuestTheme.card, QuestTheme.room], startPoint: .top, endPoint: .bottom)
+            Canvas { ctx, size in
+                let ground = size.height * 0.72
+                var path = Path()
+                path.move(to: CGPoint(x: 0, y: ground))
+                path.addLine(to: CGPoint(x: size.width * 0.22, y: size.height * 0.42))
+                path.addLine(to: CGPoint(x: size.width * 0.42, y: ground))
+                path.closeSubpath()
+                ctx.fill(path, with: .color(QuestTheme.roomMid))
+                var tent = Path()
+                tent.move(to: CGPoint(x: size.width * 0.52, y: ground))
+                tent.addLine(to: CGPoint(x: size.width * 0.64, y: size.height * 0.50))
+                tent.addLine(to: CGPoint(x: size.width * 0.76, y: ground))
+                tent.closeSubpath()
+                ctx.fill(tent, with: .color(QuestTheme.violet))
+                ctx.fill(Path(CGRect(x: size.width * 0.61, y: ground - 8, width: 18, height: 8)), with: .color(QuestTheme.gold))
+            }
+        }
+        .clipped()
     }
 
     private var hud: some View {
@@ -100,66 +301,154 @@ struct ArcadeView: View {
     }
 
     private var machine: some View {
-        QuestPanel {
-            Text("ELLIE'S SLOTS").font(.caption.bold()).tracking(2).foregroundStyle(QuestTheme.gold)
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("ELLIE'S SLOTS")
+                    .font(QuestFont.display(14, weight: .bold))
+                    .foregroundStyle(PigUpPalette.goldBright)
+                Spacer()
+                Text(raidActive ? "BONUS RAID" : "COIN UP · \(casino?.room ?? 0)/\(casino?.roomCap ?? 60)")
+                    .font(QuestFont.pixel(8))
+                    .foregroundStyle(PigUpPalette.goldInk)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(PigUpPalette.goldBezel, in: Capsule())
+            }
+            QuestProgress(value: Double(casino?.room ?? 0), total: Double(max(1, casino?.roomCap ?? 60)), height: 8)
             HStack(spacing: 10) {
                 ForEach(0..<3, id: \.self) { index in
-                    reel(index)
+                    slotReel(index)
                 }
                 lever
             }
+            .padding(10)
+            .background(
+                (feverMode ? PigUpPalette.feverDeep : PigUpPalette.roomDeep).opacity(0.92),
+                in: RoundedRectangle(cornerRadius: 14, style: .continuous)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .stroke(
+                        LinearGradient(
+                            colors: [PigUpPalette.goldBright, PigUpPalette.goldBezel, PigUpPalette.goldDeep],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        ),
+                        lineWidth: 3
+                    )
+            )
             .gesture(
                 DragGesture()
                     .onEnded { value in
                         if value.translation.height < -40 { Task { await spin() } }
                     }
             )
-            Text(message).font(.subheadline).foregroundStyle(QuestTheme.gold)
-            ActionButton(
+            messageBanner
+            PigUpSpinButton(
                 title: raidActive ? "Finish your raid first" : (spinning ? "SPINNING…" : "SPIN"),
-                symbol: "die.face.5.fill",
                 disabled: busy || spinning || raidActive || (casino?.spins ?? 0) < 1
             ) { Task { await spin() } }
-            Text("Swipe the reels up or pull the lever. The server decides every stop.").font(.caption).foregroundStyle(.secondary)
+            if !recentTurns.isEmpty {
+                recentStrip
+            }
+            DisclosureGroup("How the machine pays") {
+                VStack(alignment: .leading, spacing: 6) {
+                    payLine("3 alike", "jackpot payout and bonus effects")
+                    payLine("Pouches and coin stacks", "arcade coins from the weekly allowance")
+                    payLine("Hammers", "damage the rival camp; three hits level it")
+                    payLine("Raid flags", "open a four-spot treasure dig")
+                    payLine("Shields", "block a rival counter-raid")
+                    payLine("Energy", "extra spins")
+                }
+                .font(.caption).foregroundStyle(.secondary)
+                .padding(.top, 6)
+            }
+            .font(.caption.bold()).foregroundStyle(PigUpPalette.goldBright)
+        }
+        .padding(14)
+        .background(
+            (feverMode ? PigUpPalette.feverTop : QuestTheme.card).opacity(0.86),
+            in: RoundedRectangle(cornerRadius: 18, style: .continuous)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .stroke(PigUpPalette.goldBezel.opacity(0.55), lineWidth: 1.5)
+        )
+    }
+
+    private func payLine(_ title: String, _ detail: String) -> some View {
+        Text("\(title) — \(detail)")
+    }
+
+    private var messageBanner: some View {
+        Text(message)
+            .font(.subheadline).foregroundStyle(QuestTheme.gold)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(10)
+            .background(QuestTheme.ink.opacity(0.55), in: RoundedRectangle(cornerRadius: 12))
+            .overlay(RoundedRectangle(cornerRadius: 12).stroke(QuestTheme.lineGold, lineWidth: 1))
+    }
+
+    private var recentStrip: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(recentTurns.suffix(4).reversed()) { turn in
+                    VStack(spacing: 3) {
+                        HStack(spacing: 2) {
+                            ForEach(0..<min(3, turn.spin.reels.count), id: \.self) { index in
+                                Image(systemName: symbolIcon(turn.spin.reels[index])).font(.system(size: 11))
+                            }
+                        }
+                        Text(turn.spin.result.coins > 0 ? "+\(turn.spin.result.coins)" : (turn.spin.jackpot ? "JACKPOT" : "MISS"))
+                            .font(QuestFont.pixel(7))
+                    }
+                    .padding(7)
+                    .background(turn.spin.result.coins > 0 || turn.spin.jackpot ? QuestTheme.gold.opacity(0.18) : QuestTheme.ink.opacity(0.5), in: RoundedRectangle(cornerRadius: 10))
+                }
+            }
         }
     }
 
-    private func reel(_ index: Int) -> some View {
+    private func slotReel(_ index: Int) -> some View {
         let stopped = !spinning || stoppedReels > index
         let symbol = (lastSpin?.reels.count ?? 0) > index && stopped ? lastSpin?.reels[index] : nil
-        return VStack(spacing: 4) {
-            if spinning && !stopped && !reduceMotion {
-                TimelineView(.animation(minimumInterval: 0.08)) { context in
-                    let tick = Int(context.date.timeIntervalSinceReferenceDate * 12) % arcadeSymbols.count
-                    Image(systemName: symbolIcon(arcadeSymbols[tick]))
-                        .font(.system(size: 30))
-                        .foregroundStyle(QuestTheme.gold)
+        let won = lastSpin?.jackpot == true || (lastSpin?.result.coins ?? 0) > 0
+        return VStack(spacing: 6) {
+            ZStack {
+                if spinning && !stopped && !reduceMotion {
+                    TimelineView(.animation(minimumInterval: 0.08)) { context in
+                        let tick = Int(context.date.timeIntervalSinceReferenceDate * 12) % arcadeSymbols.count
+                        Image(systemName: symbolIcon(arcadeSymbols[tick]))
+                            .font(.system(size: 30))
+                            .foregroundStyle(QuestTheme.gold)
+                    }
+                } else {
+                    Image(systemName: symbolIcon(symbol))
+                        .font(.system(size: 34))
+                        .foregroundStyle(symbol == nil ? .secondary : QuestTheme.gold)
                 }
-            } else {
-                Image(systemName: symbolIcon(symbol))
-                    .font(.system(size: 30))
-                    .foregroundStyle(symbol == nil ? .secondary : QuestTheme.gold)
             }
+            .frame(maxWidth: .infinity, minHeight: 58)
+            .background(QuestTheme.background.opacity(0.8), in: RoundedRectangle(cornerRadius: 14))
+            .overlay(RoundedRectangle(cornerRadius: 14).stroke(won ? QuestTheme.gold : QuestTheme.gold.opacity(0.35), lineWidth: won ? 2 : 1))
             Text(symbol ?? (spinning ? "…" : "?"))
                 .font(.caption2.bold())
                 .foregroundStyle(.secondary)
         }
-        .frame(maxWidth: .infinity, minHeight: 92)
-        .background(QuestTheme.background, in: RoundedRectangle(cornerRadius: 14))
-        .overlay(RoundedRectangle(cornerRadius: 14).stroke(QuestTheme.gold.opacity(0.35)))
+        .frame(maxWidth: .infinity)
         .accessibilityLabel("Reel \(index + 1)")
     }
 
     private var lever: some View {
         VStack(spacing: 2) {
-            Text("PULL").font(.system(size: 8, weight: .black)).foregroundStyle(QuestTheme.gold)
-            Capsule().fill(QuestTheme.gold).frame(width: 5, height: 52 + leverPull)
-            Circle().fill(QuestTheme.violet).frame(width: 16, height: 16)
+            Text("PULL").font(QuestFont.pixel(7)).foregroundStyle(QuestTheme.gold)
+            Capsule().fill(QuestTheme.gold).frame(width: 6, height: 54 + leverPull)
+            Circle().fill(QuestTheme.violet).frame(width: 18, height: 18)
         }
-        .frame(width: 34)
+        .frame(width: 38)
         .gesture(
             DragGesture()
-                .onChanged { value in leverPull = min(40, max(0, value.translation.height * 0.6)) }
+                .onChanged { value in leverPull = min(44, max(0, value.translation.height * 0.6)) }
                 .onEnded { value in
                     leverPull = 0
                     if value.translation.height > 26 { Task { await spin() } }
@@ -170,26 +459,19 @@ struct ArcadeView: View {
 
     private func raidBoard(_ raid: CasinoRaid) -> some View {
         QuestPanel {
-            Text(raid.digs >= 3 ? "RAID CLEARED" : "TREASURE RAID")
-                .font(.caption.bold()).tracking(2).foregroundStyle(QuestTheme.gold)
-            Text("Three digs. One spot is trapped: digging it costs 3 arcade coins, or a spin when your arcade wallet is empty, and ends the raid.")
+            HStack {
+                Text(raid.digs >= 3 ? "RAID CLEARED" : "TREASURE RAID")
+                    .font(QuestFont.pixel(10)).tracking(1.5).foregroundStyle(QuestTheme.gold)
+                Spacer()
+                Text("\(min(3, raid.digs))/3 digs")
+                    .font(QuestFont.pixel(8)).foregroundStyle(QuestTheme.mint)
+            }
+            QuestProgress(value: Double(min(3, raid.digs)), total: 3, height: 8)
+            Text(raidHint(raid))
                 .font(.caption).foregroundStyle(.secondary)
             LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
                 ForEach(Array(raid.holes.enumerated()), id: \.offset) { index, hole in
-                    Button {
-                        Task { await dig(index) }
-                    } label: {
-                        VStack(spacing: 4) {
-                            Image(systemName: hole.dug ? "checkmark.circle.fill" : "shovel.fill")
-                                .font(.title3)
-                                .foregroundStyle(hole.dug ? QuestTheme.mint : QuestTheme.gold)
-                            Text(hole.dug ? "\(hole.loot ?? 0)" : raid.scoutedHole == index ? "Spot \(index + 1) · Safe" : "Spot \(index + 1)")
-                                .font(.caption.bold())
-                        }
-                        .frame(maxWidth: .infinity, minHeight: 62)
-                        .background(QuestTheme.background, in: RoundedRectangle(cornerRadius: 12))
-                    }
-                    .disabled(hole.dug || busy || raid.digs >= 3)
+                    digTile(index: index, hole: hole, raid: raid)
                 }
             }
             if raid.digs >= 3 {
@@ -200,15 +482,73 @@ struct ArcadeView: View {
                 .font(.subheadline.bold())
                 .disabled(busy)
             }
-            if let dig = lastDig, dig.trap == true {
-                Text("A trap sprung — the raid is over.").font(.caption).foregroundStyle(QuestTheme.gold)
+            if let dig = lastDig {
+                digBanner(dig)
             }
         }
     }
 
+    private func raidHint(_ raid: CasinoRaid) -> String {
+        if raid.digs >= 3 { return "All three digs are yours. Bank it or risk it for double." }
+        if let safe = raid.scoutedHole { return "Ellie checked spot \(safe + 1): no trap. Treasure is not guaranteed." }
+        return "Three digs. One spot is trapped."
+    }
+
+    private func digTile(index: Int, hole: CasinoHole, raid: CasinoRaid) -> some View {
+        let pending = diggingHole == index
+        let safe = !hole.dug && raid.scoutedHole == index
+        return Button {
+            Task { await dig(index) }
+        } label: {
+            VStack(spacing: 4) {
+                Image(systemName: hole.dug ? "checkmark.circle.fill" : (pending ? "ellipsis.circle.fill" : "shovel.fill"))
+                    .font(.title3)
+                    .foregroundStyle(hole.dug ? QuestTheme.mint : (pending ? QuestTheme.gold : QuestTheme.sky))
+                Text(tileLabel(index: index, hole: hole, pending: pending, safe: safe))
+                    .font(.caption.bold())
+            }
+            .frame(maxWidth: .infinity, minHeight: 62)
+            .background(QuestTheme.background, in: RoundedRectangle(cornerRadius: 12))
+            .overlay(
+                RoundedRectangle(cornerRadius: 12)
+                    .stroke(hole.dug ? QuestTheme.mint : (pending ? QuestTheme.gold : (safe ? QuestTheme.sky : QuestTheme.line)), lineWidth: hole.dug || pending || safe ? 2 : 1)
+            )
+        }
+        .disabled(hole.dug || pending || busy || raid.digs >= 3)
+        .accessibilityLabel("Dig spot \(index + 1)")
+    }
+
+    private func tileLabel(index: Int, hole: CasinoHole, pending: Bool, safe: Bool) -> String {
+        if hole.dug { return "\(hole.loot ?? 0)" }
+        if pending { return "DIGGING…" }
+        if safe { return "Spot \(index + 1) · Safe" }
+        return "Spot \(index + 1)"
+    }
+
+    private func digBanner(_ dig: DigReceipt) -> some View {
+        Text(dig.trap == true ? "A trap sprang — the raid is over." : (dig.done ? "Final dig +\(dig.loot). Bank it or risk it." : "Dug up \(dig.loot) arcade coins."))
+            .font(.caption).foregroundStyle(QuestTheme.gold)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(10)
+            .background(QuestTheme.ink.opacity(0.55), in: RoundedRectangle(cornerRadius: 12))
+    }
+
+    private func gambleBanner(_ gamble: GambleReceipt) -> some View {
+        let label = gamble.risk
+            ? (gamble.won == true ? "DOUBLE OR NOTHING · +\(gamble.payout) coins" : "DOUBLE OR NOTHING · lost \(gamble.bank) coins")
+            : "RAID BANKED · +\(gamble.payout) coins"
+        return Text(label)
+            .font(.subheadline.bold())
+            .foregroundStyle(gamble.payout > 0 ? QuestTheme.gold : QuestTheme.mint)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(12)
+            .background(gamble.payout > 0 ? QuestTheme.gold.opacity(0.16) : QuestTheme.ink.opacity(0.55), in: RoundedRectangle(cornerRadius: 14))
+            .overlay(RoundedRectangle(cornerRadius: 14).stroke(gamble.payout > 0 ? QuestTheme.gold : QuestTheme.line, lineWidth: 1))
+    }
+
     private var collection: some View {
         QuestPanel {
-            Text("CAMP COLLECTION").font(.caption.bold()).tracking(2).foregroundStyle(QuestTheme.gold)
+            Text("CAMP COLLECTION").font(QuestFont.pixel(10)).tracking(1.5).foregroundStyle(QuestTheme.gold)
             let tiers = casino?.collection?.perTier ?? []
             HStack(spacing: 6) {
                 ForEach(tiers, id: \.tier) { tier in
@@ -263,6 +603,8 @@ struct ArcadeView: View {
                 message = receipt.result.label
                 spinning = false
             }
+            recentTurns.append(RecentTurn(spin: receipt))
+            if recentTurns.count > 4 { recentTurns.removeFirst(recentTurns.count - 4) }
         } catch let failure {
             error = failure.localizedDescription
             spinning = false
@@ -272,12 +614,14 @@ struct ArcadeView: View {
     }
 
     private func dig(_ hole: Int) async {
-        guard !busy else { return }
+        guard !busy, diggingHole == nil else { return }
         busy = true
         error = nil
+        diggingHole = hole
         do {
             let receipt = try await api.casinoDig(hole: hole)
             lastDig = receipt
+            diggingHole = nil
             if receipt.trap == true {
                 message = "A trap sprung — the raid is over."
             } else if receipt.done {
@@ -286,6 +630,7 @@ struct ArcadeView: View {
                 message = "Dug up \(receipt.loot) arcade coins."
             }
         } catch let failure {
+            diggingHole = nil
             error = failure.localizedDescription
         }
         busy = false
@@ -298,6 +643,7 @@ struct ArcadeView: View {
         do {
             let receipt = try await api.casinoGamble(risk: risk)
             lastGamble = receipt
+            lastDig = nil
             if risk {
                 message = receipt.won == true ? "Doubled it! +\(receipt.payout) arcade coins." : "The rival took the whole pile."
             } else {
