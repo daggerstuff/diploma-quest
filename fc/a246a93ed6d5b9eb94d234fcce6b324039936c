@@ -1,0 +1,46 @@
+AGENTS.md
+  h_07d84030f79d30 79
+android/app/src/main/java/com/diplomaquest/nativeapp/ArcadePresentation.kt
+  h_07d84030f79d30 23,25,92,246
+android/app/src/main/java/com/diplomaquest/nativeapp/HighRollerScreen.kt
+  h_07d84030f79d30 130-134,136-138,261,283
+android/app/src/main/res/layout/widget_countdown.xml
+  h_07d84030f79d30 46
+design/DESIGN.md
+  h_07d84030f79d30 10-14,79,112-113,251-259
+design/tokens.css
+  h_07d84030f79d30 17,79,84-86,89-93,97,100-103
+ios/DiplomaQuest/Models/Models.swift
+  h_07d84030f79d30 310
+ios/DiplomaQuest/Views/HighRollerView.swift
+  h_07d84030f79d30 31-32,64,76-82,88,95,104,242,244
+ios/DiplomaQuest/Views/SlotsView.swift
+  h_07d84030f79d30 140,148,150,313,315,382,439-442,489
+ios/DiplomaQuest/Views/Theme.swift
+  h_07d84030f79d30 351-360
+ios/DiplomaQuestWidget/CountdownLiveActivityWidget.swift
+  h_07d84030f79d30 41
+server/economy.mjs
+  h_07d84030f79d30 2,263
+server/public/app.js
+  h_07d84030f79d30 34-35,82,86
+server/public/arcade.js
+  h_07d84030f79d30 113,119,215,219-221
+server/public/icons.js
+  h_07d84030f79d30 21
+server/public/privacy.html
+  h_07d84030f79d30 15
+server/public/terms.html
+  h_07d84030f79d30 15
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "fca246a93ed6d5b9eb94d234fcce6b324039936c",
+  "prompts": {},
+  "humans": {
+    "h_07d84030f79d30": {
+      "author": "Dagger <dagger@pixelated.love>"
+    }
+  }
+}
