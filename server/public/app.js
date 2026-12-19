@@ -30,7 +30,16 @@ function loadOfflineUser(){try{return JSON.parse(localStorage.getItem(OFFLINE_US
 function saveOfflineUser(user){try{if(user?.id)localStorage.setItem(OFFLINE_USER_KEY,JSON.stringify({id:user.id,role:user.role,username:user.username}));else localStorage.removeItem(OFFLINE_USER_KEY)}catch{}}
 function focusKey(uid){return uid?`dq_focus:${uid}`:'dq_focus'}
 function readFocusRaw(storageKey){
-  try{return localStorage.getItem(storageKey)||sessionStorage.getItem(storageKey)}catch{return null}
+  try{const v=localStorage.getItem(storageKey);if(v)return v}catch{}
+  try{return sessionStorage.getItem(storageKey)}catch{return null}
+}
+function writeFocusStores(storageKey,raw){
+  try{localStorage.setItem(storageKey,raw)}catch{}
+  try{sessionStorage.setItem(storageKey,raw)}catch{}
+}
+function removeFocusStores(storageKey){
+  try{localStorage.removeItem(storageKey)}catch{}
+  try{sessionStorage.removeItem(storageKey)}catch{}
 }
 function parseFocusRaw(raw){
   try{
@@ -47,13 +56,8 @@ function loadFocusSession(uid){
   const legacy=parseFocusRaw(readFocusRaw('dq_focus'));
   const offlineId=loadOfflineUser()?.id;
   if(!legacy||(offlineId&&offlineId!==uid))return null;
-  try{
-    const serialized=JSON.stringify(legacy);
-    localStorage.setItem(key,serialized);
-    sessionStorage.setItem(key,serialized);
-    localStorage.removeItem('dq_focus');
-    sessionStorage.removeItem('dq_focus');
-  }catch{}
+  writeFocusStores(key,JSON.stringify(legacy));
+  removeFocusStores('dq_focus');
   return legacy;
 }
 const COUNTDOWN_KEY='dq_countdown_cache';
@@ -92,18 +96,12 @@ function startCountdown(){
 function saveFocusSession(session){
   focusSession=session;
   const uid=model?.user?.id;
-  try{
-    if(session){
-      const raw=JSON.stringify(session);
-      localStorage.setItem(focusKey(uid),raw);
-      sessionStorage.setItem(focusKey(uid),raw);
-    }else{
-      localStorage.removeItem(focusKey(uid));
-      localStorage.removeItem('dq_focus');
-      sessionStorage.removeItem(focusKey(uid));
-      sessionStorage.removeItem('dq_focus');
-    }
-  }catch{}
+  if(session){
+    writeFocusStores(focusKey(uid),JSON.stringify(session));
+  }else{
+    removeFocusStores(focusKey(uid));
+    removeFocusStores('dq_focus');
+  }
 }
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const arcadeUI=createArcade({get model(){return model},api,action,render,refresh,notify,popup,esc,icon,has});
