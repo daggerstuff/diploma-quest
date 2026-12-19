@@ -1,0 +1,20 @@
+AGENTS.md
+  h_07d84030f79d30 79
+design/tokens.css
+  h_07d84030f79d30 86
+ios/DiplomaQuest/Views/Theme.swift
+  h_07d84030f79d30 353
+server/public/app.js
+  h_07d84030f79d30 32-35,38,42-58,1201
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "4e022193ea5fdabe3b0c25c42f86226a7c5a9236",
+  "prompts": {},
+  "humans": {
+    "h_07d84030f79d30": {
+      "author": "Dagger <dagger@pixelated.love>"
+    }
+  }
+}
