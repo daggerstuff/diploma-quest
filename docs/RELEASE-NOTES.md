@@ -1,8 +1,8 @@
 # Release notes
 
-Release notes for the 0.4.3 release prepared on `master`. Once published, the Android app carries
-the same version (`0.4.3`, version code 17) through its signed-release pipeline and the iOS client
-ships `0.4.3` (build 6) as an unsigned sideload IPA (`README.md` stays at `0.4.2` until live publication).
+Release notes for the 0.4.3 release deployed from `master`. The Android app carries the
+same version (`0.4.3`, version code 17) through its signed-release pipeline; the iOS client
+ships `0.4.3` (build 6) as an unsigned sideload IPA.
 
 ## 0.4.3 — Lockscreen & casino parity across all surfaces
 
