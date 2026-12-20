@@ -330,7 +330,9 @@ private fun openPdf(
     context: android.content.Context,
     id: String,
     bytes: ByteArray
-): String = openProofFile(context, "$id.pdf", "application/pdf", bytes)
+): String = openProofFile(context, "$id.pdf", "application/pdf", bytes).note
+
+internal data class ProofOpenResult(val opened: Boolean, val note: String)
 
 // The schedule proof uses the same cache-backed hand-off, with the real content type and a
 // snapshot-scoped name so two inspections cannot collide.
@@ -339,7 +341,7 @@ internal fun openProofFile(
     fileName: String,
     mime: String,
     bytes: ByteArray
-): String {
+): ProofOpenResult {
     val dir = File(context.cacheDir, "evidence").apply { mkdirs() }
     val file = File(dir, fileName)
     file.writeBytes(bytes)
@@ -351,7 +353,10 @@ internal fun openProofFile(
             .setDataAndType(uri, mime)
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     return runCatching { context.startActivity(intent) }
-        .fold({ "Opened in your device's viewer." }, { "No viewer answered. Try the web row instead." })
+        .fold(
+            { ProofOpenResult(opened = true, note = "Opened in your device's viewer.") },
+            { ProofOpenResult(opened = false, note = "No viewer answered. Try the web row instead.") }
+        )
 }
 
 // The Game Master's read of a pasted schedule's proof attachment. Images draw here; a PDF is
@@ -378,7 +383,6 @@ internal fun ScheduleProofDialog(
                 .onSuccess { (type, data) ->
                     mime = type
                     bytes = data
-                    onLoaded()
                 }.onFailure { failure = it.message ?: "Could not open that file" }
         }
     }
@@ -386,6 +390,8 @@ internal fun ScheduleProofDialog(
         val data = bytes ?: return@LaunchedEffect
         if (!mime.startsWith("image/")) return@LaunchedEffect
         preview = withContext(Dispatchers.Default) { decodeBounded(data) }
+        // Inspection counts only once the image actually decoded and is on screen.
+        if (preview != null) onLoaded()
     }
     AlertDialog(
         onDismissRequest = onClose,
@@ -427,7 +433,10 @@ internal fun ScheduleProofDialog(
                                     mime == "image/png" -> "png"
                                     else -> "jpg"
                                 }
-                            note = openProofFile(context, "schedule-proof-$snapshotId.$ext", mime, bytes!!)
+                            val result = openProofFile(context, "schedule-proof-$snapshotId.$ext", mime, bytes!!)
+                            note = result.note
+                            // A PDF counts as inspected only once a viewer actually accepted it.
+                            if (result.opened) onLoaded()
                         }) { Text("Open proof") }
                         if (note.isNotEmpty()) Text(note, color = QuestColors.Muted, fontSize = 12.sp)
                     }
