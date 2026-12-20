@@ -19,6 +19,7 @@ struct HighRollerView: View {
     @State private var message = "Set the bet, then spin."
     @State private var busy = false
     @State private var spinning = false
+    @State private var settledReels = 0
     @State private var error: String?
 
     private var machine: HighRollerState? { api.state.highRoller }
@@ -26,8 +27,10 @@ struct HighRollerView: View {
     private var reels: [[String?]] { round?.reels ?? machine?.lastRound?.reels ?? [] }
     private var freeSpins: Int { machine?.freeSpins ?? 0 }
     private var totalBet: Int { betPerLine * lines }
-    private var feverMode: Bool { freeSpins > 0 || (round?.payout ?? 0) > 0 }
+    private var feverMode: Bool { freeSpins > 0 || (revealDone && (round?.payout ?? 0) > 0) }
+    private var revealDone: Bool { !spinning || settledReels >= 5 }
     private var winCells: Set<String> {
+        guard revealDone else { return [] }
         let cells = (round?.wins ?? []).flatMap { $0.cells ?? [] }.filter { $0.count >= 2 }
         return Set(cells.map { "\($0[0])-\($0[1])" })
     }
@@ -46,7 +49,7 @@ struct HighRollerView: View {
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 grid
-                if let round, !round.wins.isEmpty { wins(round) }
+                if revealDone, let round, !round.wins.isEmpty { wins(round) }
                 controls
                 if !recent.isEmpty { recentStrip }
                 DisclosureGroup("Paytable & rules") {
@@ -123,13 +126,18 @@ struct HighRollerView: View {
                 ForEach(0..<5, id: \.self) { reel in
                     VStack(spacing: 6) {
                         ForEach(0..<3, id: \.self) { row in
-                            cell(reels.indices.contains(reel) && reels[reel].indices.contains(row) ? reels[reel][row] : nil, reel: reel, row: row)
+                            cell(
+                                reels.indices.contains(reel) && reels[reel].indices.contains(row) ? reels[reel][row] : nil,
+                                reel: reel,
+                                row: row,
+                                settled: !spinning || reel < settledReels
+                            )
                         }
                     }
                 }
             }
             Canvas { context, size in
-                for win in round?.wins ?? [] {
+                for win in revealDone ? (round?.wins ?? []) : [] {
                     guard let cells = win.cells, cells.count >= 3 else { continue }
                     var path = Path()
                     for (index, cell) in cells.enumerated() where cell.count == 2 {
@@ -163,13 +171,17 @@ struct HighRollerView: View {
                 )
         )
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Five reels, three rows. \(reels.flatMap { $0 }.compactMap { $0 }.joined(separator: ", ")).")
+        .accessibilityLabel(
+            revealDone
+                ? "Five reels, three rows. \(reels.flatMap { $0 }.compactMap { $0 }.joined(separator: ", "))."
+                : "Five reels, three rows, spinning."
+        )
     }
 
-    private func cell(_ symbol: String?, reel: Int, row: Int) -> some View {
+    private func cell(_ symbol: String?, reel: Int, row: Int, settled: Bool) -> some View {
         let highlighted = winCells.contains("\(reel)-\(row)")
         return Group {
-            if spinning && !reduceMotion {
+            if spinning && !settled && !reduceMotion {
                 TimelineView(.animation(minimumInterval: 0.09)) { context in
                     let symbols = ["diamond", "seven", "bell", "cherry", "lemon", "orange", "wild", "star"]
                     let tick = Int(context.date.timeIntervalSinceReferenceDate * 11 + Double(reel * 3 + row)) % symbols.count
@@ -256,10 +268,12 @@ struct HighRollerView: View {
     private func spin() async {
         busy = true
         spinning = true
+        settledReels = 0
         defer { busy = false; spinning = false }
+        ArcadeHaptics.prepare()
+        ArcadeHaptics.spin()
         do {
             let result = try await api.highRollerSpin(betPerLine: betPerLine, lines: lines)
-            try? await Task.sleep(for: .milliseconds(reduceMotion ? 0 : 900))
             round = HighRollerRound(
                 reels: result.reels,
                 wins: result.wins,
@@ -270,7 +284,28 @@ struct HighRollerView: View {
             )
             betPerLine = result.highRoller.betPerLine
             lines = result.highRoller.lines
-            recent.append(HRChip(text: result.payout > 0 ? "WIN \(result.payout)" : "NO WIN", won: result.payout > 0))
+            if reduceMotion {
+                settledReels = 5
+            } else {
+                // Swap one reel column at a time, like the web cabinet and the Android board.
+                for reel in 0..<5 {
+                    settledReels = reel + 1
+                    ArcadeHaptics.stop()
+                    try? await Task.sleep(for: .milliseconds(reel == 4 ? 260 : 130))
+                }
+            }
+            if result.freeSpinsAwarded > 0 {
+                ArcadeHaptics.jackpot()
+            } else if result.payout > 0 {
+                ArcadeHaptics.win()
+            }
+            let chipWon = result.payout > 0 || result.freeSpinsAwarded > 0
+            let chipText =
+                result.payout > 0 && result.freeSpinsAwarded > 0 ? "WIN \(result.payout) +\(result.freeSpinsAwarded) SPINS"
+                : result.payout > 0 ? "WIN \(result.payout)"
+                : result.freeSpinsAwarded > 0 ? "+\(result.freeSpinsAwarded) SPINS"
+                : "NO WIN"
+            recent.append(HRChip(text: chipText, won: chipWon))
             if recent.count > 4 { recent.removeFirst(recent.count - 4) }
             message =
                 result.payout > 0
