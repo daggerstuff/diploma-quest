@@ -12,7 +12,7 @@ Native Android client for the shared Diploma Quest v3 server. **This is not a We
 
 ## Build
 1. Open `android` in recent Android Studio with Android SDK Platform 37.1, build-tools 37.0.0 and JDK 25 installed.
-2. Install dependencies through Gradle sync. Use compatible Gradle 9.9.3; `gradle/wrapper/gradle-wrapper.properties` documents the expected version but this source package **does not include a wrapper JAR or scripts**. Android Studio can use its configured Gradle installation or generate a wrapper.
+2. Install dependencies through Gradle sync. Use compatible Gradle 9.9.4; `gradle/wrapper/gradle-wrapper.properties` documents the expected version but this source package **does not include a wrapper JAR or scripts**. Android Studio can use its configured Gradle installation or generate a wrapper.
 3. Build and run on Android 8.0+ (API 26+). In Settings/Connect, set a valid `https://` API origin.
 4. Run `server` behind the supplied Caddy HTTPS deployment template before testing on a physical device.
 5. Configure the Game Master account, fund a week, and create a player invitation in the web or native app. Sign in on Android as the player.
@@ -22,7 +22,7 @@ Native Android client for the shared Diploma Quest v3 server. **This is not a We
 - Android **does not permit cleartext HTTP**. HTTPS is mandatory even in emulator builds.
 - All progress is on the shared Node backend. Neither native client directly authenticates USCI. Claims are reviewed records, not independently verified school data.
 - No production security audit, cloud deployment, Play Store publishing, or Play signing was performed. Production deployment needs encrypted backups, secret/configuration management, monitoring and privacy review.
-- Verified build environment: Temurin JDK 25.0.5, Gradle 9.9.3, AGP 9.5.3 with built-in Kotlin, Kotlin 2.5.0, Compose BOM 2026.12.00, compile SDK 37.1 / target SDK 37, build-tools 37.0.0, instrumentation on an API 37 `google_apis` x86_64 emulator with KVM.
+- Verified build environment: Temurin JDK 25.0.5, Gradle 9.9.4, AGP 9.5.3 with built-in Kotlin, Kotlin 2.5.0, Compose BOM 2026.12.00, compile SDK 37.1 / target SDK 37, build-tools 37.0.0, instrumentation on an API 37 `google_apis` x86_64 emulator with KVM.
 
 ## Server contract
 Use `/api/bootstrap`, `/api/login`, `/api/register`, `/api/focus`, `/api/practice`, `/api/weekly`, `/api/redeem`, `/api/import/preview`, `/api/import/stage`, `/api/evidence`, `/api/invite`, `/api/fund`, `/api/milestone`, `/api/fulfill` and `/api/evidence/review`.
@@ -38,4 +38,4 @@ All coin/XP accounting and credit verification remain server-authoritative. Miss
 - Adds `qa/check_android_sources.py` for static source checks and documents scope honestly.
 
 ### Producing the APK
-Import the `android` directory in Android Studio; install Android SDK Platform 37.1 and Gradle 9.9.3 as needed, then choose **Build > Build Bundle(s) / APK(s) > Build APK(s)**. Alternatively put this project at the root of a private GitHub repo, push to `main`, and run the *Android debug build* workflow. Download its `diploma-quest-android-debug` artifact after the workflow succeeds. There is no bundled Gradle wrapper JAR, so a local `./gradlew` command will not work until you generate one or install Gradle. Continuous integration builds with Gradle 9.9.3 on JDK 25 and runs the instrumentation suite on an API 37 emulator hosted by the `diploma-quest-android` self-hosted runner; that exact-commit suite is the gate for signed publication. Debug APKs are for testing, not Play Store release. Android signing, a real deployed HTTPS backend, physical device tests, and sensitive-record review are still outstanding.
+Import the `android` directory in Android Studio; install Android SDK Platform 37.1 and Gradle 9.9.4 as needed, then choose **Build > Build Bundle(s) / APK(s) > Build APK(s)**. Alternatively put this project at the root of a private GitHub repo, push to `main`, and run the *Android debug build* workflow. Download its `diploma-quest-android-debug` artifact after the workflow succeeds. There is no bundled Gradle wrapper JAR, so a local `./gradlew` command will not work until you generate one or install Gradle. Continuous integration builds with Gradle 9.9.4 on JDK 25 and runs the instrumentation suite on an API 37 emulator hosted by the `diploma-quest-android` self-hosted runner; that exact-commit suite is the gate for signed publication. Debug APKs are for testing, not Play Store release. Android signing, a real deployed HTTPS backend, physical device tests, and sensitive-record review are still outstanding.

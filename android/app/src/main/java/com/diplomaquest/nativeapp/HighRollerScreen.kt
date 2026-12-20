@@ -100,11 +100,6 @@ internal fun HighRollerScreen(
             // unchanged reference means this working cycle was a failure or another action.
             val receipt = vm.lastHighRoller
             if (receipt != null && receipt !== spinBaseline) {
-                for (index in 1..5) {
-                    reveal = index
-                    feedback.play(ArcadeCue.REEL_STOP)
-                    delay(90)
-                }
                 val round = vm.highRoller.optJSONObject("lastRound")
                 val payout = round?.optInt("payout") ?: 0
                 val awarded = round?.optInt("freeSpinsAwarded") ?: 0
@@ -117,6 +112,11 @@ internal fun HighRollerScreen(
                     }
                 recent.add(0, label to (payout > 0 || awarded > 0))
                 if (recent.size > 4) recent.removeAt(recent.lastIndex)
+                for (index in 1..5) {
+                    reveal = index
+                    feedback.play(ArcadeCue.REEL_STOP)
+                    delay(90)
+                }
                 feedback.play(
                     when {
                         awarded > 0 -> ArcadeCue.JACKPOT

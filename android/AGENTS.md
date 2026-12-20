@@ -62,7 +62,7 @@ uv run --no-project --python 3.11 --with tree-sitter==0.27.0 --with tree-sitter-
 python3 qa/build_icons.py [--preview DIR]    # regenerate launcher and web icons
 gradle --no-daemon :app:testDebugUnitTest :app:assembleDebug
 gradle :app:connectedDebugAndroidTest      # emulator/device
-# no wrapper JAR/scripts committed; use Android Studio Gradle or CI setup-gradle 9.9.3
+# no wrapper JAR/scripts committed; use Android Studio Gradle or CI setup-gradle 9.9.4
 ```
 
 ## NOTES

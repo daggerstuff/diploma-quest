@@ -1,7 +1,7 @@
-// Bump the release name when the shell list changes, and keep it stable otherwise: the install
-// refreshes the cache this worker serves from in place, so a worker-only update never empties
-// the shell the running release still answers from. Only a shell-list change moves the next
-// visit to a new name, and the previous release keeps its own cache until this one activates.
+// Bump the release name when the shell list changes or when shipping a named release, and keep it
+// stable otherwise: the install refreshes the cache this worker serves from in place, so a
+// worker-only update never empties the shell the running release still answers from. The previous
+// release keeps its own cache until this one activates.
 const CACHE='dq-shell-v7';
 const APP_SHELL='/?web=1';
 const SHELL=[

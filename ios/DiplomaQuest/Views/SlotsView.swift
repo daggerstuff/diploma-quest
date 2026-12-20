@@ -168,6 +168,7 @@ struct ArcadeView: View {
             .questCanvas { PigUpRoomBackground(fever: feverMode) }
             .navigationTitle("Ellie's Arcade")
             .navigationBarTitleDisplayMode(.inline)
+            .task { await api.refresh() }
             .task(id: refillKey) { await runRefillCountdown() }
             .alert("Arcade", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
                 Button("OK") { error = nil }
@@ -734,7 +735,7 @@ private extension ArcadeView {
             try? await Task.sleep(for: .milliseconds(250))
         }
         if !Task.isCancelled {
-            try? await api.refresh()
+            await api.refresh()
         }
     }
 }
