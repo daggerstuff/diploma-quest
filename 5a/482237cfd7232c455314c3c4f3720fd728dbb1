@@ -1,0 +1,42 @@
+.github/workflows/android-debug.yml
+  h_07d84030f79d30 39,41
+.github/workflows/android-emulator-selfhosted.yml
+  h_07d84030f79d30 44,46
+.github/workflows/android-emulator.yml
+  h_07d84030f79d30 32,34
+.github/workflows/current-platform-acceptance.yml
+  h_07d84030f79d30 40,42
+.github/workflows/signed-release.yml
+  h_07d84030f79d30 61,63
+AGENTS.md
+  h_07d84030f79d30 92,114
+android/AGENTS.md
+  h_07d84030f79d30 65
+android/README.md
+  h_07d84030f79d30 15,25,41
+android/app/src/main/java/com/diplomaquest/nativeapp/HighRollerScreen.kt
+  h_07d84030f79d30 115-119
+android/gradle/wrapper/gradle-wrapper.properties
+  h_07d84030f79d30 1
+deployment/gcp/README.md
+  h_07d84030f79d30 75
+deployment/gcp/provision-host.sh
+  h_07d84030f79d30 7,18
+docs/RELEASE-NOTES.md
+  h_07d84030f79d30 3-5
+ios/DiplomaQuest/Views/SlotsView.swift
+  h_07d84030f79d30 171,738
+server/public/sw.js
+  h_07d84030f79d30 1-4
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "5a482237cfd7232c455314c3c4f3720fd728dbb1",
+  "prompts": {},
+  "humans": {
+    "h_07d84030f79d30": {
+      "author": "Dagger <dagger@pixelated.love>"
+    }
+  }
+}
