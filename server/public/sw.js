@@ -2,7 +2,7 @@
 // refreshes the cache this worker serves from in place, so a worker-only update never empties
 // the shell the running release still answers from. Only a shell-list change moves the next
 // visit to a new name, and the previous release keeps its own cache until this one activates.
-const CACHE='dq-shell-v6';
+const CACHE='dq-shell-v7';
 const APP_SHELL='/?web=1';
 const SHELL=[
   APP_SHELL,

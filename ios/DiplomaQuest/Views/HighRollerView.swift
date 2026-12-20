@@ -298,6 +298,8 @@ struct HighRollerView: View {
                 ArcadeHaptics.jackpot()
             } else if result.payout > 0 {
                 ArcadeHaptics.win()
+            } else {
+                ArcadeHaptics.lose()
             }
             let chipWon = result.payout > 0 || result.freeSpinsAwarded > 0
             let chipText =
