@@ -54,8 +54,10 @@ function parseFocusRaw(raw){
     const parsed=raw?JSON.parse(raw):null;
     if(!parsed?.sessionId)return null;
     // A paused receipt outlives the 24h active-session TTL: the player may resume days later and
-    // the server block is still finishable, so expiry is measured from pausedAt instead.
-    if(parsed.pausedLeft==null){if(Date.parse(parsed.startedAt)<Date.now()-86400000)return null}
+    // the server block is still finishable, so expiry is measured from pausedAt instead. A
+    // resumed receipt starts a fresh 24h window from resumedAt, or the original startedAt would
+    // discard it on the next reload after a multi-day pause.
+    if(parsed.pausedLeft==null){if(Date.parse(parsed.resumedAt||parsed.startedAt)<Date.now()-86400000)return null}
     else if(Date.parse(parsed.pausedAt)<Date.now()-7*86400000)return null;
     return parsed;
   }catch{return null}
@@ -622,7 +624,7 @@ function focusRemaining(){if(!focusSession)return 0;if(focusPaused())return Math
 // would stay disabled for the whole frozen remainder even though the block already elapsed.
 function focusServerRemaining(){if(!focusSession)return 0;return Math.max(0,Math.ceil((Date.parse(focusSession.serverEndsAt||focusSession.endsAt)-Date.now())/1000))}
 function pauseFocus(){if(!focusSession||focusPaused())return;focusSession.pausedLeft=focusRemaining();focusSession.pausedAt=new Date().toISOString();saveFocusSession(focusSession);render()}
-function resumeFocus(){if(!focusPaused())return;const left=focusSession.pausedLeft;focusSession.serverEndsAt=focusSession.endsAt;focusSession.endsAt=new Date(Date.now()+left*1000).toISOString();focusSession.pausedLeft=null;focusSession.pausedAt=null;saveFocusSession(focusSession);render()}
+function resumeFocus(){if(!focusPaused())return;const left=focusSession.pausedLeft;focusSession.serverEndsAt=focusSession.endsAt;focusSession.endsAt=new Date(Date.now()+left*1000).toISOString();focusSession.resumedAt=new Date().toISOString();focusSession.pausedLeft=null;focusSession.pausedAt=null;saveFocusSession(focusSession);render()}
 function focusRemainingLabel(){const left=focusRemaining();if(!left)return focusPaused()?'Paused':'Ready to finish';const m=Math.floor(left/60),s=left%60;return `${m}:${String(s).padStart(2,'0')} left${focusPaused()?' · paused':''}`}
 function moduleState(courseId,index){return model.modules?.[`${courseId}::${index}`]||null}
 function moduleUi(courseId,index){const state=moduleState(courseId,index);if(!state)return {badge:'Available',badgeClass:'',button:'Mark practiced · +40 XP',disabled:false};if(state.state==='mastered')return {badge:'★ Mastered',badgeClass:'good',button:'Mastered',disabled:true};const due=(state.daysSince??0)>=7;return {badge:due?'Review due':state.state==='reviewed'?'✓ Reviewed':'✓ Practiced',badgeClass:due?'warn':'good',button:due?'Review · +15 XP':`Practiced ${state.daysSince??0}d ago`,disabled:!due}}
