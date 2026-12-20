@@ -38,7 +38,7 @@ jobs:
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-37.1' 'build-tools;37.0.0'
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6
         with:
-          gradle-version: '9.9.3'
+          gradle-version: '9.9.4'
           # The runner keeps GRADLE_USER_HOME on disk between jobs, and these keys
           # change with the build files, so saved entries were never reused: 92 of
           # them reached 8.6 GB of the repository's 10 GB cache allowance. Restore only.
