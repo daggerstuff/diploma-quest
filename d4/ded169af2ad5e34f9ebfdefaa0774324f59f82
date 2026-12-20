@@ -1,0 +1,19 @@
+AGENTS.md
+  s_764c3398c3067d::t_7ed254de8fd1ee 36
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "d4ded169af2ad5e34f9ebfdefaa0774324f59f82",
+  "prompts": {},
+  "sessions": {
+    "s_764c3398c3067d": {
+      "agent_id": {
+        "tool": "devin",
+        "id": "s_764c3398c3067d",
+        "model": "unknown"
+      },
+      "human_author": "Dagger <dagger@pixelated.love>"
+    }
+  }
+}
