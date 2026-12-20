@@ -195,11 +195,20 @@ class QuestApi(
     // The Game Master's inspection copy of one evidence file (DIP-183). The route is master-only,
     // answers the stored bytes with their own content type, and verifies a PDF before serving it;
     // a refusal keeps the server's message so the queue can show why.
-    suspend fun evidenceFile(id: String): Pair<String, ByteArray> =
+    suspend fun evidenceFile(id: String): Pair<String, ByteArray> = downloadFile("evidence/$id/file", id)
+
+    // The same inspection path for a pasted schedule's proof attachment: master-only, bytes
+    // verified against the snapshot hash before they are served.
+    suspend fun scheduleFile(id: String): Pair<String, ByteArray> = downloadFile("import/schedule/$id/file", id)
+
+    private suspend fun downloadFile(
+        route: String,
+        id: String
+    ): Pair<String, ByteArray> =
         withContext(Dispatchers.IO) {
             if (baseUrl.isEmpty()) throw IOException("Configure your HTTPS server first")
-            require(id.matches(Regex("[\\w-]+"))) { "Invalid evidence id" }
-            val connection = (URL("$baseUrl/api/evidence/$id/file").openConnection() as HttpURLConnection)
+            require(id.matches(Regex("[\\w-]+"))) { "Invalid file id" }
+            val connection = (URL("$baseUrl/api/$route").openConnection() as HttpURLConnection)
             try {
                 connection.connectTimeout = 15000
                 connection.readTimeout = 60000

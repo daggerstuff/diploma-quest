@@ -794,6 +794,7 @@ private fun openHttps(
     var scheduleNote by remember { mutableStateOf("") }
     var scheduleProof by remember { mutableStateOf<String?>(null) }
     var scheduleProofName by remember { mutableStateOf("") }
+    var proofSnapshotId by remember { mutableStateOf<String?>(null) }
     val snapshot = vm.state.optJSONObject("schoolSnapshot")
     val verifiedSnapshot = vm.state.optJSONObject("verifiedSchoolSnapshot")
     val proofLauncher =
@@ -898,6 +899,9 @@ private fun openHttps(
                     }
                     if (vm.master) {
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            if (snapshot.optString("evidence_ref").isNotEmpty()) {
+                                OutlinedButton(onClick = { proofSnapshotId = snapshot.optString("id") }) { Text("Inspect proof") }
+                            }
                             OutlinedButton(onClick = {
                                 vm.execute("import/schedule/review", payload("id" to snapshot.optString("id"), "decision" to "verify"), "Schedule snapshot verified")
                             }) { Text("Verify snapshot") }
@@ -973,4 +977,5 @@ private fun openHttps(
             }
         }
     }
+    proofSnapshotId?.let { ScheduleProofDialog(vm, it) { proofSnapshotId = null } }
 }

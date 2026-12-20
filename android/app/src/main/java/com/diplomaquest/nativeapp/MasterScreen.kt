@@ -264,7 +264,7 @@ private fun EvidenceReviewDialog(
     }
 }
 
-private fun decodeBounded(
+internal fun decodeBounded(
     bytes: ByteArray,
     maxPx: Int = 1080
 ): android.graphics.Bitmap? {
@@ -282,17 +282,108 @@ private fun openPdf(
     context: android.content.Context,
     id: String,
     bytes: ByteArray
+): String = openProofFile(context, "$id.pdf", "application/pdf", bytes)
+
+// The schedule proof uses the same cache-backed hand-off, with the real content type and a
+// snapshot-scoped name so two inspections cannot collide.
+internal fun openProofFile(
+    context: android.content.Context,
+    fileName: String,
+    mime: String,
+    bytes: ByteArray
 ): String {
     val dir = File(context.cacheDir, "evidence").apply { mkdirs() }
-    val file = File(dir, "$id.pdf")
+    val file = File(dir, fileName)
     file.writeBytes(bytes)
     val uri =
         androidx.core.content.FileProvider
             .getUriForFile(context, "${context.packageName}.evidence", file)
     val intent =
         Intent(Intent.ACTION_VIEW)
-            .setDataAndType(uri, "application/pdf")
+            .setDataAndType(uri, mime)
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     return runCatching { context.startActivity(intent) }
-        .fold({ "Opened in your PDF viewer." }, { "No PDF viewer answered. Use the web row instead." })
+        .fold({ "Opened in your device's viewer." }, { "No viewer answered. Try the web row instead." })
+}
+
+// The Game Master's read of a pasted schedule's proof attachment. Images draw here; a PDF is
+// handed to the device viewer. The verify/flag decision stays on the Records card.
+@Composable
+internal fun ScheduleProofDialog(
+    vm: QuestViewModel,
+    snapshotId: String,
+    onClose: () -> Unit
+) {
+    val context = LocalContext.current
+    var mime by remember { mutableStateOf("") }
+    var bytes by remember { mutableStateOf<ByteArray?>(null) }
+    var failure by remember { mutableStateOf("") }
+    var note by remember { mutableStateOf("") }
+    var preview by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
+    DisposableEffect(Unit) {
+        onDispose { File(context.cacheDir, "evidence").deleteRecursively() }
+    }
+    LaunchedEffect(snapshotId) {
+        vm.loadScheduleFile(snapshotId) { result ->
+            result
+                .onSuccess { (type, data) ->
+                    mime = type
+                    bytes = data
+                }.onFailure { failure = it.message ?: "Could not open that file" }
+        }
+    }
+    LaunchedEffect(bytes) {
+        val data = bytes ?: return@LaunchedEffect
+        if (!mime.startsWith("image/")) return@LaunchedEffect
+        preview = withContext(Dispatchers.Default) { decodeBounded(data) }
+    }
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text("Schedule proof") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                when {
+                    failure.isNotEmpty() -> {
+                        Text(failure, color = QuestColors.ErrorRose)
+                    }
+
+                    bytes == null -> {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                            Spacer(Modifier.width(10.dp))
+                            Text("Fetching the proof file…", color = QuestColors.Muted)
+                        }
+                    }
+
+                    mime.startsWith("image/") -> {
+                        if (preview != null) {
+                            Image(
+                                preview!!.asImageBitmap(),
+                                contentDescription = "Schedule proof",
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier.fillMaxWidth().heightIn(max = 320.dp)
+                            )
+                        } else {
+                            Text("The image could not be decoded.", color = QuestColors.ErrorRose)
+                        }
+                    }
+
+                    else -> {
+                        Text("This proof opens in your device's viewer. Read it, then verify or flag the snapshot.", color = QuestColors.Muted)
+                        Button(onClick = {
+                            val ext =
+                                when {
+                                    mime == "application/pdf" -> "pdf"
+                                    mime == "image/png" -> "png"
+                                    else -> "jpg"
+                                }
+                            note = openProofFile(context, "schedule-proof-$snapshotId.$ext", mime, bytes!!)
+                        }) { Text("Open proof") }
+                        if (note.isNotEmpty()) Text(note, color = QuestColors.Muted, fontSize = 12.sp)
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onClose) { Text("Done") } }
+    )
 }

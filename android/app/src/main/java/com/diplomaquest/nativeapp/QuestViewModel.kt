@@ -1119,6 +1119,15 @@ class QuestViewModel(
         viewModelScope.launch { onResult(runCatching { api.evidenceFile(id) }) }
     }
 
+    // The Game Master's inspection copy of a schedule snapshot's proof file. Same rules as the
+    // evidence path: fetched for the open dialog only, never stored.
+    fun loadScheduleFile(
+        id: String,
+        onResult: (Result<Pair<String, ByteArray>>) -> Unit
+    ) {
+        viewModelScope.launch { onResult(runCatching { api.scheduleFile(id) }) }
+    }
+
     fun openDraft(id: String) {
         viewModelScope.launch {
             runCatching { api.draft(id) }

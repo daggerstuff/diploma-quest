@@ -228,6 +228,11 @@ struct RecordsView: View {
             }
             if api.state.user?.role == "master" {
                 HStack {
+                    if snapshot.evidence_ref != nil {
+                        ActionButton(title: "Inspect proof", symbol: "doc.viewfinder", disabled: api.busy) {
+                            Task { await inspectProof(snapshot) }
+                        }
+                    }
                     ActionButton(title: "Verify snapshot", symbol: "checkmark.seal", disabled: api.busy) {
                         Task { await reviewSnapshot(snapshot, decision: "verify") }
                     }
@@ -243,6 +248,16 @@ struct RecordsView: View {
         do {
             try await api.submit("import/schedule/review", ["id": snapshot.id, "decision": decision])
             notice = decision == "verify" ? "Schedule snapshot verified" : "Schedule snapshot flagged"
+        } catch let failure { error = failure.localizedDescription }
+    }
+
+    private func inspectProof(_ snapshot: SchoolSnapshot) async {
+        do {
+            let data = try await api.scheduleProofData(snapshot.id)
+            let ext = (snapshot.evidence_ref as NSString?)?.pathExtension ?? "bin"
+            let url = FileManager.default.temporaryDirectory.appendingPathComponent("dq-schedule-\(snapshot.id).\(ext)")
+            try data.write(to: url, options: .atomic)
+            previewURL = url
         } catch let failure { error = failure.localizedDescription }
     }
 
@@ -268,7 +283,7 @@ private func purgeStaleEvidenceCopies() {
     let dir = FileManager.default.temporaryDirectory
     guard let items = try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: [.contentModificationDateKey]) else { return }
     let cutoff = Date().addingTimeInterval(-3600)
-    for url in items where url.lastPathComponent.hasPrefix("dq-evidence-") || url.lastPathComponent.hasPrefix("dq-review-") {
+    for url in items where url.lastPathComponent.hasPrefix("dq-evidence-") || url.lastPathComponent.hasPrefix("dq-review-") || url.lastPathComponent.hasPrefix("dq-schedule-") {
         let modified = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantPast
         if modified < cutoff { try? FileManager.default.removeItem(at: url) }
     }

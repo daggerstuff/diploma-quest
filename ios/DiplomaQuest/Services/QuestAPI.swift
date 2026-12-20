@@ -467,9 +467,19 @@ final class QuestAPI: ObservableObject {
         await refresh(); return result
     }
     func evidenceData(_ id: String) async throws -> Data {
-        let url = try endpoint("evidence/\(id)/file")
+        try await fileData("evidence/\(id)/file")
+    }
+
+    // The Game Master's inspection copy of a schedule snapshot's proof attachment; the route is
+    // master-only and verifies the stored bytes against the snapshot hash before serving them.
+    func scheduleProofData(_ id: String) async throws -> Data {
+        try await fileData("import/schedule/\(id)/file")
+    }
+
+    private func fileData(_ path: String) async throws -> Data {
+        let url = try endpoint(path)
         let (data, response) = try await session.data(from: url)
-        guard let response = response as? HTTPURLResponse, response.statusCode == 200 else { throw APIError(message: "Evidence unavailable") }
+        guard let response = response as? HTTPURLResponse, response.statusCode == 200 else { throw APIError(message: "File unavailable") }
         return data
     }
 }
