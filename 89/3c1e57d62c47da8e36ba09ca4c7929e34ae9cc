@@ -1,0 +1,46 @@
+android/app/src/main/java/com/diplomaquest/nativeapp/ArcadeModels.kt
+  h_07d84030f79d30 111,130
+android/app/src/main/java/com/diplomaquest/nativeapp/ArcadePresentation.kt
+  h_07d84030f79d30 392-395
+android/app/src/main/java/com/diplomaquest/nativeapp/MasterScreen.kt
+  h_07d84030f79d30 363,381
+android/app/src/main/java/com/diplomaquest/nativeapp/PlayerScreens.kt
+  h_07d84030f79d30 798-799,823-832,835-867,906-909,912,914-918,988-1009
+android/app/src/main/java/com/diplomaquest/nativeapp/PrivacyScreens.kt
+  h_07d84030f79d30 51,56,115-116,187,189-195
+android/app/src/main/java/com/diplomaquest/nativeapp/QuestViewModel.kt
+  h_07d84030f79d30 188-190
+android/app/src/main/java/com/diplomaquest/nativeapp/SlotsScreen.kt
+  h_07d84030f79d30 1031-1033
+android/app/src/test/java/com/diplomaquest/nativeapp/PrivacyActionsTest.kt
+  h_07d84030f79d30 35-44
+ios/AGENTS.md
+  h_07d84030f79d30 12,32
+ios/DiplomaQuest/Models/PrivacyData.swift
+  h_07d84030f79d30 18,20
+ios/DiplomaQuest/Views/MainViews.swift
+  h_07d84030f79d30 299,391-394,402,508-523,527-529,570,618-620,713,731,747,760
+ios/DiplomaQuest/Views/PrivacyView.swift
+  h_07d84030f79d30 21-22
+ios/DiplomaQuest/Views/RecordsAndMaster.swift
+  h_07d84030f79d30 17-19,203-216,253-258,261-262,282
+ios/DiplomaQuest/Views/SlotsView.swift
+  h_07d84030f79d30 589-591
+ios/DiplomaQuestTests/PrivacyDataTests.swift
+  h_07d84030f79d30 38-46
+server/public/app.js
+  h_07d84030f79d30 55-59,597,620-622,1029
+server/tests/usci-schedule-api.test.mjs
+  h_07d84030f79d30 123-125
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "893c1e57d62c47da8e36ba09ca4c7929e34ae9cc",
+  "prompts": {},
+  "humans": {
+    "h_07d84030f79d30": {
+      "author": "Dagger <dagger@pixelated.love>"
+    }
+  }
+}
