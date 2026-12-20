@@ -360,6 +360,7 @@ internal fun openProofFile(
 internal fun ScheduleProofDialog(
     vm: QuestViewModel,
     snapshotId: String,
+    onLoaded: () -> Unit = {},
     onClose: () -> Unit
 ) {
     val context = LocalContext.current
@@ -377,6 +378,7 @@ internal fun ScheduleProofDialog(
                 .onSuccess { (type, data) ->
                     mime = type
                     bytes = data
+                    onLoaded()
                 }.onFailure { failure = it.message ?: "Could not open that file" }
         }
     }

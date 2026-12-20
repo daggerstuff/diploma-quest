@@ -18,7 +18,8 @@ struct PrivacyDataView: View {
             VStack(alignment: .leading, spacing: 16) {
                 PageHeader(eyebrow: "Your data, your call", title: "Privacy & Data")
                 dataPanel
-                PasswordChangePanel()
+                // /api/password is player-only; a Game Master session can never succeed here.
+                if api.state.user?.role == "player" { PasswordChangePanel() }
                 if let policy = api.state.policy { policyPanel(policy) }
                 consentPanel
             }.padding(18)

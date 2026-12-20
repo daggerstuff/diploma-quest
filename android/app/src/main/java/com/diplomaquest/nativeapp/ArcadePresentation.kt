@@ -389,7 +389,10 @@ private fun playerKey(state: JSONObject): String = state.optJSONObject("player")
     foreground: Boolean
 ): ArcadePresentation {
     val game = remember(vm, feedback) { ArcadePresentation(vm, feedback) }
-    LaunchedEffect(vm.lastSpin, game.pendingSpin, calm, turbo, foreground) { game.revealSpin(vm.lastSpin, calm, turbo, foreground) }
+    // Turbo stays out of the keys: flipping it mid-reveal must not cancel the coroutine, or the
+    // in-flight receipt would never reach finishSpin and the spin would hang pending. The next
+    // spin picks the new value up when lastSpin changes.
+    LaunchedEffect(vm.lastSpin, game.pendingSpin, calm, foreground) { game.revealSpin(vm.lastSpin, calm, turbo, foreground) }
     LaunchedEffect(vm.lastDig, game.pendingDig, calm, foreground) { game.revealDig(vm.lastDig, calm, foreground) }
     LaunchedEffect(vm.error, vm.working) { game.failPending() }
     LaunchedEffect(vm.state, vm.working, game.busy, game.phase) { game.syncSettledState() }

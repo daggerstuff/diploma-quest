@@ -14,6 +14,9 @@ struct RecordsView: View {
     @State private var scheduleProof: Data?
     @State private var scheduleProofName = ""
     @State private var openScheduleProof = false
+    @State private var inspectedSnapshotIDs: Set<String> = []
+    @State private var pendingSnapshotReview: SchoolSnapshot?
+    @State private var pendingSnapshotDecision = ""
     @State private var openEvidence = false
     @State private var openCSV = false
     @State private var previewURL: URL?
@@ -197,6 +200,20 @@ struct RecordsView: View {
                         } catch let failure { error = failure.localizedDescription }
                     }
                 }
+                .confirmationDialog(
+                    pendingSnapshotDecision == "verify" ? "Verify this schedule snapshot?" : "Flag this schedule snapshot?",
+                    isPresented: Binding(get: { pendingSnapshotReview != nil }, set: { if !$0 { pendingSnapshotReview = nil } })
+                ) {
+                    Button(pendingSnapshotDecision == "verify" ? "Verify snapshot" : "Flag snapshot") {
+                        guard let snapshot = pendingSnapshotReview else { return }
+                        let decision = pendingSnapshotDecision
+                        pendingSnapshotReview = nil
+                        Task { await reviewSnapshot(snapshot, decision: decision) }
+                    }
+                    Button("Cancel", role: .cancel) { pendingSnapshotReview = nil }
+                } message: {
+                    Text("This updates the player's verified record and notifies them.")
+                }
                 .alert(
                     "Record update",
                     isPresented: Binding(get: { notice != nil }, set: { if !$0 { notice = nil } })
@@ -233,11 +250,16 @@ struct RecordsView: View {
                             Task { await inspectProof(snapshot) }
                         }
                     }
-                    ActionButton(title: "Verify snapshot", symbol: "checkmark.seal", disabled: api.busy) {
-                        Task { await reviewSnapshot(snapshot, decision: "verify") }
+                    // A snapshot with attached proof must be inspected before it can be verified,
+                    // the same gate evidence approval uses; the server cannot prove inspection.
+                    let proofInspected = snapshot.evidence_ref == nil || inspectedSnapshotIDs.contains(snapshot.id)
+                    ActionButton(title: "Verify snapshot", symbol: "checkmark.seal", disabled: api.busy || !proofInspected) {
+                        pendingSnapshotReview = snapshot
+                        pendingSnapshotDecision = "verify"
                     }
                     ActionButton(title: "Flag snapshot", symbol: "exclamationmark.triangle", disabled: api.busy) {
-                        Task { await reviewSnapshot(snapshot, decision: "flag") }
+                        pendingSnapshotReview = snapshot
+                        pendingSnapshotDecision = "flag"
                     }
                 }
             }
@@ -257,6 +279,7 @@ struct RecordsView: View {
             let ext = (snapshot.evidence_ref as NSString?)?.pathExtension ?? "bin"
             let url = FileManager.default.temporaryDirectory.appendingPathComponent("dq-schedule-\(snapshot.id).\(ext)")
             try data.write(to: url, options: .atomic)
+            inspectedSnapshotIDs.insert(snapshot.id)
             previewURL = url
         } catch let failure { error = failure.localizedDescription }
     }

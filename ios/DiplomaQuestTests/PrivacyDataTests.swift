@@ -35,6 +35,15 @@ final class PrivacyDataTests: XCTestCase {
         XCTAssertTrue(PrivacyActions.passwordReady(current: "old-password", next: "twelve-chars-1", confirm: "twelve-chars-1"))
     }
 
+    func testPasswordChangeEnforcesTheServerByteCap() {
+        // Over the server's 256 UTF-8 byte maximum even though it has enough characters.
+        let oversized = String(repeating: "a", count: 12) + String(repeating: "é", count: 200)
+        XCTAssertFalse(PrivacyActions.passwordReady(current: "old-password", next: oversized, confirm: oversized))
+        // Emoji count as UTF-16 units for the minimum, like the server's length check.
+        let unicode = String(repeating: "🔑", count: 12)
+        XCTAssertTrue(PrivacyActions.passwordReady(current: "old-password", next: unicode, confirm: unicode))
+    }
+
     func testPasswordPayloadMatchesTheServerContract() {
         let payload = PrivacyActions.passwordPayload(current: "old-password", next: "twelve-chars-1")
 

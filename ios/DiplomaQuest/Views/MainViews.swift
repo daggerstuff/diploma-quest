@@ -296,6 +296,7 @@ struct WorldDetailView: View {
 
 struct CourseDetailView: View {
     @EnvironmentObject private var api: QuestAPI
+    @Environment(\.openURL) private var openURL
     @State private var selectedModule: Int?
     @State private var studyModule: StudyLesson?
     @State private var resultText: String?
@@ -387,8 +388,10 @@ struct CourseDetailView: View {
                                         .overlay(Capsule().stroke(QuestTheme.line))
                                 }
                                 .buttonStyle(.plain)
-                                if let portal = workspace?.provider.portal, let url = URL(string: portal), url.scheme == "https" {
-                                    Link(destination: url) {
+                                if workspace?.provider.portal != nil {
+                                    Button {
+                                        Task { await openPortalLesson(index) }
+                                    } label: {
                                         Text("Opens USCI ↗")
                                             .font(.footnote.bold())
                                             .padding(.horizontal, 10)
@@ -396,6 +399,7 @@ struct CourseDetailView: View {
                                             .background(QuestTheme.card, in: Capsule())
                                             .overlay(Capsule().stroke(QuestTheme.line))
                                     }
+                                    .buttonStyle(.plain)
                                 }
                             }
                         }
@@ -502,7 +506,26 @@ struct CourseDetailView: View {
             checkpointNote = "Lesson checkpoint saved."
             await loadWorkspace()
         } catch let failure {
+            // A revision conflict means another device moved the checkpoint; reload so the
+            // screen shows the server's position before the player retries.
+            await loadWorkspace()
             errorText = failure.localizedDescription
+        }
+    }
+
+    // The portal link is the lesson handoff: mark the module opened first, matching the web
+    // flow, then leave for USCI. A failed checkpoint never blocks the handoff itself.
+    private func openPortalLesson(_ index: Int) async {
+        let ref = "\(course.id)#\(index)"
+        let revision = workspaceModule(index)?.checkpoint?.revision
+        do {
+            _ = try await api.saveCheckpoint(scope: "module", ref: ref, position: "opened", baseRevision: revision)
+            await loadWorkspace()
+        } catch let failure {
+            errorText = failure.localizedDescription
+        }
+        if let portal = workspace?.provider.portal, let url = URL(string: portal), url.scheme == "https" {
+            openURL(url)
         }
     }
 
@@ -544,6 +567,7 @@ struct StudySheet: View {
     @State private var mode = "chat"
     @State private var question = ""
     @State private var answer = ""
+    @State private var answerPrompt: String?
     @State private var remaining: Int?
     @State private var history: [StudyChatTurn] = []
     @State private var quiz: StudyQuiz?
@@ -591,7 +615,9 @@ struct StudySheet: View {
                     if busy { ProgressView().tint(QuestTheme.violet) }
                     if let remaining { Text("\(remaining) questions left today").font(.caption).foregroundStyle(.secondary) }
                     if mode != "quiz", !answer.isEmpty {
-                        answerPanel(prompt: mode == "chat" ? (question.isEmpty ? "Chat with Ellie" : question) : "Explain \(lesson.module)", response: answer)
+                        // The prompt saved with the note is the one that produced this answer,
+                        // not whatever the field holds now.
+                        answerPanel(prompt: answerPrompt ?? (mode == "chat" ? "Chat with Ellie" : "Explain \(lesson.module)"), response: answer)
                     }
                     if mode == "quiz", let quizResult { quizResultPanel(quizResult) }
                     if let error { Text(error).font(.caption).foregroundStyle(.red) }
@@ -684,6 +710,7 @@ struct StudySheet: View {
 
     private func clearOutput() {
         answer = ""
+        answerPrompt = nil
         error = nil
         noteStatus = nil
         quiz = nil
@@ -701,6 +728,7 @@ struct StudySheet: View {
                                                 course: lesson.course, module: lesson.module,
                                                 learn: lesson.learn, mastery: lesson.mastery, history: history)
             answer = reply.answer
+            answerPrompt = asked
             remaining = reply.remaining
             history = Array((history + [
                 StudyChatTurn(role: "user", content: asked),
@@ -716,6 +744,7 @@ struct StudySheet: View {
         do {
             let reply = try await api.studyExplain(courseId: lesson.courseId, index: lesson.index)
             answer = reply.answer
+            answerPrompt = "Explain \(lesson.module)"
             remaining = reply.remaining
         } catch let failure { error = failure.localizedDescription }
     }
@@ -728,6 +757,7 @@ struct StudySheet: View {
             let generated = try await api.studyQuiz(courseId: lesson.courseId, index: lesson.index)
             quiz = generated
             answers = Array(repeating: nil, count: generated.questions.count)
+            remaining = generated.remaining ?? remaining
         } catch let failure { error = failure.localizedDescription }
     }
 

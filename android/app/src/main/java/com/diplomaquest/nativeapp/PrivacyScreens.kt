@@ -48,11 +48,12 @@ internal object PrivacyActions {
 
     fun deletePayload(password: String): JSONObject = JSONObject().put("confirm", CONFIRM_WORD).put("password", password)
 
+    // Mirrors the server's validPass: 12 UTF-16 units minimum, 256 UTF-8 bytes maximum.
     fun passwordReady(
         current: String,
         next: String,
         confirm: String
-    ): Boolean = current.isNotEmpty() && next.length >= 12 && next == confirm
+    ): Boolean = current.isNotEmpty() && next.length >= 12 && next.toByteArray(Charsets.UTF_8).size <= 256 && next == confirm
 
     fun passwordPayload(
         current: String,
@@ -111,7 +112,8 @@ internal fun PrivacySettingsScreen(
                 }
             }
         }
-        item { PasswordChangeCard(vm) }
+        // /api/password is player-only; a Game Master session can never succeed here.
+        if (!vm.master) item { PasswordChangeCard(vm) }
         item {
             QuestCard {
                 Text("CONSENT", color = QuestColors.Gold, fontWeight = FontWeight.Black)
@@ -182,12 +184,15 @@ private fun PasswordChangeCard(vm: QuestViewModel) {
             modifier = Modifier.fillMaxWidth()
         )
         Button(
-            enabled = !vm.privacyBusy && PrivacyActions.passwordReady(current, next, confirm),
+            enabled = !vm.privacyBusy && !vm.working && PrivacyActions.passwordReady(current, next, confirm),
             onClick = {
-                vm.execute("password", PrivacyActions.passwordPayload(current, next), "Password changed. Your other devices were signed out.")
-                current = ""
-                next = ""
-                confirm = ""
+                // Clear only after the server accepts; a refused change keeps the typed values.
+                vm.request("password", PrivacyActions.passwordPayload(current, next)) {
+                    current = ""
+                    next = ""
+                    confirm = ""
+                    vm.setNotice("Password changed. Your other devices were signed out.")
+                }
             }
         ) { Text("Change password") }
     }

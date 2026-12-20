@@ -1028,6 +1028,9 @@ private fun RecentTurnsStrip(
                     turn.awards.coins > 0 -> "+${turn.awards.coins}"
                     turn.awards.spins > 0 -> "+${turn.awards.spins} SPINS"
                     turn.awards.shields > 0 -> "+${turn.awards.shields} SHD"
+                    turn.attack != null -> if (turn.attack.destroyed) "DESTROYED" else "ATTACK"
+                    turn.counter != null -> if (turn.counter.blocked) "BLOCKED" else "COUNTER"
+                    turn.kind == "raid" -> "RAID"
                     else -> "MISS"
                 }
             Row(

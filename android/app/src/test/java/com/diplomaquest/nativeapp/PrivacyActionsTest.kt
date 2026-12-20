@@ -32,4 +32,14 @@ class PrivacyActionsTest {
         assertFalse(PrivacyActions.passwordReady("old-password", "twelve-chars-1", "twelve-chars-2"))
         assertTrue(PrivacyActions.passwordReady("old-password", "twelve-chars-1", "twelve-chars-1"))
     }
+
+    @Test
+    fun passwordChangeEnforcesTheServerByteCap() {
+        // 12 characters but over the server's 256 UTF-8 byte maximum.
+        val oversized = "a".repeat(12) + "é".repeat(200)
+        assertFalse(PrivacyActions.passwordReady("old-password", oversized, oversized))
+        // Multi-byte characters count once per UTF-16 unit for the minimum, like the server.
+        val unicode = "🔑".repeat(12)
+        assertTrue(PrivacyActions.passwordReady("old-password", unicode, unicode))
+    }
 }

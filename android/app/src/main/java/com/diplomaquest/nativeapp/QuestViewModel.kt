@@ -185,6 +185,9 @@ class QuestViewModel(
         uri: Uri,
         onLoaded: (String) -> Unit
     ) {
+        // A local read shares the `working` guard with server calls; starting one while another
+        // operation runs would clear the flag early in `finally` and let requests overlap.
+        if (working) return
         viewModelScope.launch {
             working = true
             error = ""

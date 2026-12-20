@@ -586,6 +586,9 @@ private extension ArcadeView {
         if spin.result.coins > 0 { return "+\(spin.result.coins)" }
         if spin.result.spinsDelta > 0 { return "+\(spin.result.spinsDelta) SPINS" }
         if spin.result.shieldDelta > 0 { return "+\(spin.result.shieldDelta) SHD" }
+        if let attack = spin.result.attack { return attack.destroyed ? "DESTROYED" : "ATTACK" }
+        if let counter = spin.result.counter { return counter.blocked ? "BLOCKED" : "COUNTER" }
+        if spin.result.kind == "raid" { return "RAID" }
         return "MISS"
     }
 

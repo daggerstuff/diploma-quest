@@ -52,7 +52,11 @@ function removeFocusStores(storageKey){
 function parseFocusRaw(raw){
   try{
     const parsed=raw?JSON.parse(raw):null;
-    if(!parsed?.sessionId||Date.parse(parsed.startedAt)<Date.now()-86400000)return null;
+    if(!parsed?.sessionId)return null;
+    // A paused receipt outlives the 24h active-session TTL: the player may resume days later and
+    // the server block is still finishable, so expiry is measured from pausedAt instead.
+    if(parsed.pausedLeft==null){if(Date.parse(parsed.startedAt)<Date.now()-86400000)return null}
+    else if(Date.parse(parsed.pausedAt)<Date.now()-7*86400000)return null;
     return parsed;
   }catch{return null}
 }
@@ -590,7 +594,7 @@ function quests(){
       <p>Recall what you know, learn something new, practice, then correct what you missed.</p>
       <div class="row quest-presets">${Object.entries(FOCUS_PRESETS).map(([key,p])=>`<button class="btn small ${focusPreset===key?'primary':''}" data-focus-preset="${key}">${p.label}</button>`).join('')}</div>
       <div class="quest-main-foot">
-        <div class="quest-action-row">${focusSession?`<span class="pill" data-focus-countdown>${focusRemainingLabel()}</span><button class="btn primary" data-focus-finish ${focusRemaining()>0?'disabled':''}>Finish ${esc(FOCUS_PRESETS[focusSession.preset]?.label||'timed')} session</button><button class="btn small" type="button" data-focus-pause>${focusPaused()?'Resume timer':'Pause timer'}</button><button class="btn small" type="button" data-focus-cancel>Cancel timer</button>`:`<button class="btn primary" data-focus-start ${studied>=2?'disabled':''}>Start ${preset.minutes}-minute timer</button>`}<button class="btn small" data-action="focus" ${studied>=2?'disabled':''}>Record an offline session</button></div>
+        <div class="quest-action-row">${focusSession?`<span class="pill" data-focus-countdown>${focusRemainingLabel()}</span><button class="btn primary" data-focus-finish ${focusServerRemaining()>0?'disabled':''}>Finish ${esc(FOCUS_PRESETS[focusSession.preset]?.label||'timed')} session</button><button class="btn small" type="button" data-focus-pause>${focusPaused()?'Resume timer':'Pause timer'}</button><button class="btn small" type="button" data-focus-cancel>Cancel timer</button>`:`<button class="btn primary" data-focus-start ${studied>=2?'disabled':''}>Start ${preset.minutes}-minute timer</button>`}<button class="btn small" data-action="focus" ${studied>=2?'disabled':''}>Record an offline session</button></div>
         <div class="quest-meta-row"><span class="pill">${studied}/2 rewarded sessions today</span><span class="pill${streak.streakAtRisk?' warn':''}">${streak.current||0}-day streak${streak.best?` · best ${streak.best}`:''}${streak.streakAtRisk?' · at risk':''}</span></div>
       </div>
       <p class="quest-assurance">The timer is checked against the server clock. Record an offline session only when you studied away from this device.</p>
@@ -613,6 +617,9 @@ function dailyQuestCard(){
 // the Android timer's pause/resume.
 function focusPaused(){return !!(focusSession&&focusSession.pausedLeft!=null)}
 function focusRemaining(){if(!focusSession)return 0;if(focusPaused())return Math.max(0,focusSession.pausedLeft);return Math.max(0,Math.ceil((Date.parse(focusSession.endsAt)-Date.now())/1000))}
+// Finish readiness follows the server's wall clock, not the frozen display: a paused timer whose
+// server block already elapsed must still be finishable.
+function focusServerRemaining(){return focusSession?Math.max(0,Math.ceil((Date.parse(focusSession.endsAt)-Date.now())/1000)):0}
 function pauseFocus(){if(!focusSession||focusPaused())return;focusSession.pausedLeft=focusRemaining();focusSession.pausedAt=new Date().toISOString();saveFocusSession(focusSession);render()}
 function resumeFocus(){if(!focusPaused())return;const left=focusSession.pausedLeft;focusSession.endsAt=new Date(Date.now()+left*1000).toISOString();focusSession.pausedLeft=null;focusSession.pausedAt=null;saveFocusSession(focusSession);render()}
 function focusRemainingLabel(){const left=focusRemaining();if(!left)return focusPaused()?'Paused':'Ready to finish';const m=Math.floor(left/60),s=left%60;return `${m}:${String(s).padStart(2,'0')} left${focusPaused()?' · paused':''}`}
@@ -1019,7 +1026,7 @@ function startFocusTicker(){
   focusTicker=setInterval(()=>{
     const el=document.querySelector('[data-focus-countdown]');if(!el)return;
     el.textContent=focusRemainingLabel();
-    const finish=document.querySelector('[data-focus-finish]');if(finish)finish.disabled=focusRemaining()>0;
+    const finish=document.querySelector('[data-focus-finish]');if(finish)finish.disabled=focusServerRemaining()>0;
   },1000);
 }
 // A draft is local work-in-progress: it never implies a submission, a grade or USCI
