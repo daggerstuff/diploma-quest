@@ -18,6 +18,8 @@ struct PrivacyDataView: View {
             VStack(alignment: .leading, spacing: 16) {
                 PageHeader(eyebrow: "Your data, your call", title: "Privacy & Data")
                 dataPanel
+                // /api/password is player-only; a Game Master session can never succeed here.
+                if api.state.user?.role == "player" { PasswordChangePanel() }
                 if let policy = api.state.policy { policyPanel(policy) }
                 consentPanel
             }.padding(18)
@@ -134,6 +136,53 @@ struct PrivacyDataView: View {
         defer { working = false }
         do { try await api.setConsent(key: key, granted: granted) }
         catch let failure { error = failure.localizedDescription }
+    }
+}
+
+private struct PasswordChangePanel: View {
+    @EnvironmentObject private var api: QuestAPI
+    @State private var current = ""
+    @State private var next = ""
+    @State private var confirm = ""
+    @State private var working = false
+    @State private var notice: String?
+    @State private var error: String?
+
+    var body: some View {
+        QuestPanel {
+            Text("CHANGE PASSWORD").font(.caption.bold()).tracking(1.5).foregroundStyle(QuestTheme.gold)
+            Text("If your password is ever at risk, change it here. Every other signed-in device is signed out; this one stays signed in.")
+                .font(.subheadline).foregroundStyle(.secondary)
+            SecureField("Current password", text: $current)
+                .textContentType(.password)
+            SecureField("New password", text: $next)
+                .textContentType(.newPassword)
+            SecureField("Confirm new password", text: $confirm)
+                .textContentType(.newPassword)
+            Button("Change password") { Task { await change() } }
+                .buttonStyle(.borderedProminent).tint(QuestTheme.violet)
+                .disabled(!PrivacyActions.passwordReady(current: current, next: next, confirm: confirm) || working)
+        }
+        .alert("Password", isPresented: Binding(get: { notice != nil }, set: { if !$0 { notice = nil } })) {
+            Button("OK") { notice = nil }
+        } message: { Text(notice ?? "") }
+        .alert("Could not change password", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
+            Button("OK") { error = nil }
+        } message: { Text(error ?? "") }
+    }
+
+    private func change() async {
+        working = true
+        defer { working = false }
+        do {
+            try await api.changePassword(current: current, next: next)
+            current = ""
+            next = ""
+            confirm = ""
+            notice = "Password changed. Your other devices were signed out."
+        } catch let failure {
+            error = failure.localizedDescription
+        }
     }
 }
 

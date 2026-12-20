@@ -7,6 +7,7 @@ import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
@@ -65,6 +66,7 @@ private val compactArtHeight = 96.dp
     var calm by remember { mutableStateOf(prefs.getBoolean("calm", false)) }
     var sound by remember { mutableStateOf(prefs.getBoolean("sound", true)) }
     var haptics by remember { mutableStateOf(prefs.getBoolean("haptics", true)) }
+    var turbo by remember { mutableStateOf(prefs.getBoolean("turbo", false)) }
     var settings by remember { mutableStateOf(false) }
     var help by remember { mutableStateOf(!vm.slotsHowToSeen) }
     var highRollerOpen by remember { mutableStateOf(false) }
@@ -78,7 +80,7 @@ private val compactArtHeight = 96.dp
     val animatorScaleOff = remember(foreground) { Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }
     val reduceMotion = calm || animatorScaleOff
     val feedback = rememberArcadeFeedback(sound, haptics, foreground)
-    val game = rememberArcadePresentation(vm, feedback, reduceMotion, foreground && !settings && !help)
+    val game = rememberArcadePresentation(vm, feedback, reduceMotion, turbo, foreground && !settings && !help)
     val scroll = rememberScrollState()
     // Opening a raid returns the scene to its first frame; the cabinet itself never scrolls, so
     // this is the only scroll that ever happens on the play surface.
@@ -175,7 +177,7 @@ private val compactArtHeight = 96.dp
                 // One cabinet, sized from the window: scene, reels and spin bar are fixed siblings,
                 // so no part of the machine can drift, overlap or hide behind a scroll.
                 val gap = 6.dp
-                val barHeight = 68.dp
+                val barHeight = if (game.history.isEmpty()) 68.dp else 92.dp
                 val maxW = maxWidth
                 val maxH = maxHeight
                 val sideBySide = maxW >= 600.dp
@@ -212,7 +214,7 @@ private val compactArtHeight = 96.dp
                             )
                             Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(gap)) {
                                 if (!raiding) {
-                                    FortuneDeck(game, reduceMotion || !foreground, Modifier.weight(1f).fillMaxWidth())
+                                    FortuneDeck(game, reduceMotion || !foreground, turbo, Modifier.weight(1f).fillMaxWidth())
                                 } else {
                                     Spacer(Modifier.weight(1f))
                                 }
@@ -324,10 +326,10 @@ private val compactArtHeight = 96.dp
                                 outcomeBounds = { bounds -> if (bounds != outcomeBounds) outcomeBounds = bounds }
                             )
                             if (crowded) {
-                                FortuneDeck(game, reduceMotion || !foreground, Modifier.fillMaxWidth().height(compactArtHeight), compact = true)
+                                FortuneDeck(game, reduceMotion || !foreground, turbo, Modifier.fillMaxWidth().height(compactArtHeight), compact = true)
                             } else if (deckHeight > 0.dp) {
                                 Spacer(Modifier.height(gap))
-                                FortuneDeck(game, reduceMotion || !foreground, Modifier.fillMaxWidth().height(deckHeight))
+                                FortuneDeck(game, reduceMotion || !foreground, turbo, Modifier.fillMaxWidth().height(deckHeight))
                                 Spacer(Modifier.height(gap))
                             }
                         }
@@ -376,6 +378,7 @@ private val compactArtHeight = 96.dp
             sound,
             haptics,
             calm,
+            turbo,
             howTo = {
                 settings = false
                 help = true
@@ -391,6 +394,10 @@ private val compactArtHeight = 96.dp
             changeCalm = {
                 calm = it
                 prefs.edit { putBoolean("calm", it) }
+            },
+            changeTurbo = {
+                turbo = it
+                prefs.edit { putBoolean("turbo", it) }
             },
             preview = { feedback.play(ArcadeCue.JACKPOT) },
             close = { settings = false }
@@ -413,7 +420,7 @@ private val compactArtHeight = 96.dp
                     EllieMascot("guide", Modifier.size(90.dp), motionEnabled = !reduceMotion)
                     Text("Tay, I saved the best seat for you. Match three reels for a jackpot. Hammers break down rival camps, flags open a three-dig treasure raid, and shields protect your play wallet.")
                     Text("One raid hides a trap: digging it costs 3 arcade coins, or a spin when your arcade wallet is empty, and ends the raid. After the third dig you can bank the loot or risk it for double.")
-                    Text("One spin refills every 2 minutes. Clearing a full camp cycle raises your spin cap by one, up to ten. Study coins never play here: buy spins or shields with arcade coins, or earn them by studying. Sound, haptics and calm motion are yours to choose in Settings.")
+                    Text("One spin refills every 2 minutes. Clearing a full camp cycle raises your spin cap by one, up to ten. Study coins never play here: buy spins or shields with arcade coins, or earn them by studying. Sound, haptics, calm motion and turbo are yours to choose in Settings.")
                 }
             },
             confirmButton = {
@@ -429,7 +436,16 @@ private val compactArtHeight = 96.dp
             onDismissRequest = { highRollerOpen = false },
             properties = DialogProperties(usePlatformDefaultWidth = false)
         ) {
-            HighRollerScreen(vm, feedback, onClose = { highRollerOpen = false })
+            HighRollerScreen(
+                vm,
+                feedback,
+                turbo = turbo,
+                onToggleTurbo = {
+                    turbo = !turbo
+                    prefs.edit { putBoolean("turbo", turbo) }
+                },
+                onClose = { highRollerOpen = false }
+            )
         }
     }
 }
@@ -907,6 +923,7 @@ private fun stageCaption(game: ArcadePresentation): String =
 private fun FortuneDeck(
     game: ArcadePresentation,
     calm: Boolean,
+    turbo: Boolean,
     modifier: Modifier = Modifier,
     compact: Boolean = false
 ) {
@@ -981,10 +998,54 @@ private fun FortuneDeck(
                         calm,
                         index,
                         Modifier.weight(1f).fillMaxHeight(),
-                        anticipating = index == 2 && game.pendingSpin && game.stopped == 2 && near
+                        anticipating = index == 2 && game.pendingSpin && game.stopped == 2 && near,
+                        turbo = turbo
                     )
                 }
                 ArcadeLever(game, Modifier.fillMaxHeight())
+            }
+        }
+    }
+}
+
+@Composable
+private fun RecentTurnsStrip(
+    turns: List<ArcadeTurn>,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+            .semantics { contentDescription = "Recent slot turns" },
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        turns.take(5).forEach { turn ->
+            val won = turn.jackpot || turn.awards.coins > 0 || turn.awards.spins > 0 || turn.awards.shields > 0
+            val result =
+                when {
+                    turn.jackpot -> "JACKPOT"
+                    turn.awards.coins > 0 -> "+${turn.awards.coins}"
+                    turn.awards.spins > 0 -> "+${turn.awards.spins} SPINS"
+                    turn.awards.shields > 0 -> "+${turn.awards.shields} SHD"
+                    turn.attack != null -> if (turn.attack.destroyed) "DESTROYED" else "ATTACK"
+                    turn.counter != null -> if (turn.counter.blocked) "BLOCKED" else "COUNTER"
+                    turn.kind == "raid" -> "RAID"
+                    else -> "MISS"
+                }
+            Row(
+                Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(if (won) ArcadePalette.gold.copy(alpha = 0.20f) else ArcadePalette.ink)
+                    .border(1.dp, if (won) ArcadePalette.gold else ArcadePalette.brass, RoundedCornerShape(8.dp))
+                    .padding(horizontal = 6.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(1.dp)) {
+                    turn.reels.take(3).forEach { symbol -> ArcadeSymbolIcon(symbol, Modifier.size(14.dp)) }
+                }
+                Text(result, color = if (won) ArcadePalette.goldBright else ArcadePalette.parchment, fontSize = 9.sp, fontWeight = FontWeight.Bold, maxLines = 1)
             }
         }
     }
@@ -1040,6 +1101,9 @@ private fun ArcadeControlBar(
                 }
             }
             ArcadeSpinButton(game, working, spins, error, onSpin, Modifier.weight(.85f).widthIn(min = 104.dp))
+        }
+        if (game.history.isNotEmpty()) {
+            RecentTurnsStrip(game.history, Modifier.fillMaxWidth().padding(top = 4.dp))
         }
     }
 }
@@ -1138,10 +1202,12 @@ private fun ArcadeShop(
     sound: Boolean,
     haptics: Boolean,
     calm: Boolean,
+    turbo: Boolean,
     howTo: () -> Unit,
     changeSound: (Boolean) -> Unit,
     changeHaptics: (Boolean) -> Unit,
     changeCalm: (Boolean) -> Unit,
+    changeTurbo: (Boolean) -> Unit,
     preview: () -> Unit,
     close: () -> Unit
 ) {
@@ -1155,7 +1221,8 @@ private fun ArcadeShop(
                 ArcadeSwitch("Sound effects", sound, changeSound)
                 ArcadeSwitch("Haptic feedback", haptics, changeHaptics)
                 ArcadeSwitch("Calm motion", calm, changeCalm)
-                Text("Short game sounds respect silent mode, volume and Do Not Disturb. Haptics also follow your phone's touch-feedback setting.")
+                ArcadeSwitch("Turbo", turbo, changeTurbo)
+                Text("Short game sounds respect silent mode, volume and Do Not Disturb. Haptics also follow your phone's touch-feedback setting. Turbo spins the reels faster.")
                 OutlinedButton(onClick = preview, enabled = sound || haptics, shape = pixelShape) { Text("Try feedback") }
                 OutlinedButton(onClick = howTo, shape = pixelShape) { Text("How to play") }
             }

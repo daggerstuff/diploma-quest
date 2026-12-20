@@ -49,7 +49,7 @@ struct Player: Codable {
     let nextRankLevel: Int?
 }
 
-struct ModuleMasteryState: Codable {
+struct ModuleMasteryState: Codable, Equatable {
     let state: String
     let lastPracticed: String?
     let daysSince: Int?
@@ -154,6 +154,9 @@ struct AppState: Codable {
     var policy: PolicyState?
     var consent: [ConsentCategory]?
     var highRoller: HighRollerState?
+    var studyNotes: [StudyNote]?
+    var schoolSnapshot: SchoolSnapshot?
+    var verifiedSchoolSnapshot: SchoolSnapshot?
 }
 
 // The server owns the copy and the read/dismiss/clear state, so a note cleared on the
@@ -232,6 +235,94 @@ struct DraftSaveResponse: Codable, Equatable {
     let draft: DraftSummary
 }
 
+// The workspace joins the pasted school copy with local checkpoints and drafts. It is
+// presentation state only: the school rows are claims, never a live USCI read.
+struct WorkspaceProvider: Codable, Equatable {
+    let name: String
+    let portal: String
+    let connected: Bool
+    let notice: String
+}
+
+struct WorkspaceSchoolRow: Codable, Equatable {
+    let code: String
+    let title: String
+    let grade: Double?
+    let submitted: Int
+    let total: Int
+    let percent: Double?
+    let started: String
+    let canceled: String
+    let deadline: String
+    let completed: String
+}
+
+struct WorkspaceSchool: Codable, Equatable {
+    let claimed: WorkspaceSchoolRow?
+    let verified: WorkspaceSchoolRow?
+    let saved: String?
+    let verified_at: String?
+}
+
+struct WorkspaceAttentionItem: Codable, Equatable, Identifiable {
+    let id: String
+    let kind: String
+    let severity: String
+    let source: String
+    let text: String
+    let action: String?
+}
+
+struct WorkspaceReconciliation: Codable, Equatable {
+    let status: String
+    let items: [WorkspaceAttentionItem]
+}
+
+struct WorkspaceCheckpoint: Codable, Equatable {
+    let position: String
+    let updated: String
+    let revision: Int?
+}
+
+struct WorkspaceDraftRef: Codable, Equatable {
+    let id: String
+    let revision: Int
+    let updated: String
+}
+
+struct WorkspaceModule: Codable, Equatable {
+    let index: Int
+    let name: String
+    let learn: String
+    let mastery: String
+    let practice: ModuleMasteryState?
+    let checkpoint: WorkspaceCheckpoint?
+    let draft: WorkspaceDraftRef?
+}
+
+struct WorkspaceLastVisited: Codable, Equatable {
+    let index: Int
+    let updated: String
+}
+
+struct WorkspaceCourse: Codable, Equatable, Identifiable {
+    let id: String
+    let code: String
+    let name: String
+    let credits: Double
+    let school: WorkspaceSchool
+    let reconciliation: WorkspaceReconciliation
+    let modules: [WorkspaceModule]
+    let lastVisited: WorkspaceLastVisited?
+}
+
+struct WorkspaceResponse: Codable, Equatable {
+    let provider: WorkspaceProvider
+    let checkedAt: String?
+    let courses: [WorkspaceCourse]
+    let attention: Int?
+}
+
 struct Streak: Codable {
     var current: Int?
     var best: Int?
@@ -271,7 +362,18 @@ struct DailyQuest: Codable {
     let claimed: Bool
     let day: String
 }
-struct FocusSessionReceipt: Codable { let sessionId: String; let preset: String; let minutes: Int; let startedAt: String; let endsAt: String }
+// pausedLeft/pausedAt are client-side display state, written only by the pause/resume controls;
+// the server block keeps its own wall clock either way. Optional so older receipts and the
+// server's focus/start response still decode.
+struct FocusSessionReceipt: Codable {
+    let sessionId: String
+    let preset: String
+    let minutes: Int
+    let startedAt: String
+    var endsAt: String
+    var pausedLeft: Int? = nil
+    var pausedAt: String? = nil
+}
 struct FocusCancelAck: Decodable { let cancelled: Bool }
 
 // High Roller (DIP-186). The server owns the wallet, the free spins and every reel result;
@@ -395,6 +497,49 @@ struct DigReceipt: Codable {
 struct GambleReceipt: Codable { let risk: Bool; let won: Bool?; let bank: Int; let payout: Int; let casino: CasinoState }
 struct BuyReceipt: Codable { let item: String; let cost: Int; let casino: CasinoState }
 struct StudyReply: Codable { let answer: String; let remaining: Int }
+
+struct StudyChatTurn: Codable, Equatable {
+    let role: String
+    let content: String
+}
+
+struct StudyQuizQuestion: Codable, Identifiable, Equatable {
+    let question: String
+    let options: [String]
+    var id: String { question }
+}
+
+struct StudyQuiz: Codable {
+    let quiz_id: String
+    let total: Int
+    let questions: [StudyQuizQuestion]
+    let remaining: Int?
+}
+
+struct StudyQuizResultItem: Codable, Equatable {
+    let correct: Bool
+    let explanation: String
+}
+
+struct StudyQuizResult: Codable {
+    let score: Int
+    let total: Int
+    let xp: Int
+    let coins: Int
+    let results: [StudyQuizResultItem]
+    let quiz_id: String?
+    let mastered: Bool?
+}
+
+struct StudyNote: Codable, Identifiable, Equatable {
+    let id: String
+    let course_id: String
+    let module_name: String
+    let prompt: String
+    let response: String
+    let mode: String
+    let created: String
+}
 struct IOSRelease: Codable {
     let available: Bool
     let version: String?
@@ -438,6 +583,106 @@ struct CSVPreview: Decodable {
     struct Match: Decodable { let course_id: String; let status: String; let grade: String }
     let matched: [Match]
     let unknown: [String]
+}
+struct SchedulePreview: Decodable {
+    struct Summary: Decodable {
+        let earnedCredits: Double?
+        let totalCredits: Double?
+        let percentComplete: Double?
+        let cumulativeGrade: Double?
+        let gpa: Double?
+    }
+    struct Checks: Decodable {
+        let passed: [String]?
+        let warnings: [String]?
+        let failures: [String]?
+    }
+    let count: Int
+    let verification_status: String?
+    let proof_score: Int?
+    let integrity_checks: Checks?
+    let summary: Summary?
+}
+// The latest pasted schedule copy and its verified counterpart, exactly as
+// /api/bootstrap formats them. Rows are claims until the Game Master reviews.
+struct SchoolSnapshot: Codable, Equatable {
+    struct Course: Codable, Equatable {
+        let code: String?
+        let title: String?
+        let grade: Double?
+        let submitted: Int?
+        let total: Int?
+        let percent: Double?
+        let started: String?
+        let canceled: String?
+        let deadline: String?
+        let completed: String?
+    }
+    struct Summary: Codable, Equatable {
+        let totalCourses: Int?
+        let completedCourses: Int?
+        let activeCourses: Int?
+        let upcomingCourses: Int?
+        let canceledCourses: Int?
+        let earnedCredits: Double?
+        let totalCredits: Double?
+        let percentComplete: Double?
+        let cumulativeGrade: Double?
+        let gpa: Double?
+    }
+    struct Checks: Codable, Equatable {
+        let passed: [String]?
+        let warnings: [String]?
+        let failures: [String]?
+    }
+    let id: String
+    let courses: [Course]?
+    let saved: String?
+    let verification_status: String?
+    let proof_score: Int?
+    let integrity_checks: Checks?
+    let evidence_ref: String?
+    let verified_by: String?
+    let verified_at: String?
+    let review_notes: String?
+    let summary: Summary?
+}
+// Read-only operations views behind the Game Master's /api/ops/* routes: request counters,
+// latency percentiles, the recent error ring and the activation funnel. Counts only - the
+// server never ships learner content here.
+struct OpsErrorEntry: Decodable, Equatable, Identifiable {
+    let id: String
+    let at: String
+    let method: String
+    let path: String
+    let status: Int
+    let message: String
+}
+struct OpsMetrics: Decodable {
+    struct Requests: Decodable {
+        let lifetimeTotal: Int?
+        let lastMinute: Int?
+        let errorsLastMinute: Int?
+    }
+    struct Latency: Decodable {
+        let p50: Double?
+        let p95: Double?
+        let p99: Double?
+    }
+    let uptimeSec: Int?
+    let requests: Requests?
+    let latency: Latency?
+    let recentErrors: [OpsErrorEntry]?
+}
+struct OpsErrors: Decodable { let errors: [OpsErrorEntry] }
+struct OpsFunnel: Decodable {
+    struct Step: Decodable {
+        let key: String
+        let label: String
+        let count: Int
+    }
+    let steps: [Step]?
+    let weeklyActive: Int?
 }
 struct EvidenceReceipt: Decodable { let id: String; let course: String; let state: String; let attached: Bool }
 

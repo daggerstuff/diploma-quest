@@ -181,6 +181,40 @@ class QuestViewModel(
         }
     }
 
+    fun readProofBase64(
+        uri: Uri,
+        onLoaded: (String) -> Unit
+    ) {
+        // A local read shares the `working` guard with server calls; starting one while another
+        // operation runs would clear the flag early in `finally` and let requests overlap.
+        if (working) return
+        viewModelScope.launch {
+            working = true
+            error = ""
+            try {
+                val encoded =
+                    withContext(Dispatchers.IO) {
+                        getApplication<Application>().contentResolver.openInputStream(uri)?.use { input ->
+                            val output = java.io.ByteArrayOutputStream()
+                            val chunk = ByteArray(8192)
+                            while (true) {
+                                val count = input.read(chunk)
+                                if (count == -1) break
+                                output.write(chunk, 0, count)
+                                if (output.size() > 5 * 1024 * 1024) throw IllegalArgumentException("Proof exceeds 5 MB")
+                            }
+                            android.util.Base64.encodeToString(output.toByteArray(), android.util.Base64.NO_WRAP)
+                        } ?: throw IllegalArgumentException("Unable to read proof")
+                    }
+                onLoaded(encoded)
+            } catch (e: Exception) {
+                error = e.message ?: "Could not read proof"
+            } finally {
+                working = false
+            }
+        }
+    }
+
     val configured get() = api.baseUrl.isNotEmpty()
     val authenticated get() = state.optBoolean("authenticated")
     val initialized get() = state.optBoolean("initialized")
@@ -1088,6 +1122,15 @@ class QuestViewModel(
         viewModelScope.launch { onResult(runCatching { api.evidenceFile(id) }) }
     }
 
+    // The Game Master's inspection copy of a schedule snapshot's proof file. Same rules as the
+    // evidence path: fetched for the open dialog only, never stored.
+    fun loadScheduleFile(
+        id: String,
+        onResult: (Result<Pair<String, ByteArray>>) -> Unit
+    ) {
+        viewModelScope.launch { onResult(runCatching { api.scheduleFile(id) }) }
+    }
+
     fun openDraft(id: String) {
         viewModelScope.launch {
             runCatching { api.draft(id) }
@@ -1430,6 +1473,7 @@ class QuestViewModel(
     fun request(
         path: String,
         payload: JSONObject = JSONObject(),
+        method: String = "POST",
         onResult: (JSONObject) -> Unit
     ) {
         viewModelScope.launch {
@@ -1437,9 +1481,11 @@ class QuestViewModel(
             working = true
             error = ""
             try {
-                onResult(api.action(path, payload))
+                onResult(api.call(path, method, if (method == "GET") null else payload))
             } catch (e: Exception) {
-                error = e.message ?: "Request failed"
+                // Same contract as runOperation: a 401 means the session is gone, so the stale
+                // snapshot must not keep rendering as signed in.
+                if (e is ApiError && e.status == 401) invalidateSession() else error = e.message ?: "Request failed"
             } finally {
                 working = false
             }

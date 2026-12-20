@@ -28,6 +28,29 @@ final class PrivacyDataTests: XCTestCase {
         XCTAssertEqual(PrivacyActions.exportFileName, "diploma-quest-export.zip")
     }
 
+    func testPasswordChangeNeedsCurrentMatchingNewPasswords() {
+        XCTAssertFalse(PrivacyActions.passwordReady(current: "", next: "twelve-chars-1", confirm: "twelve-chars-1"))
+        XCTAssertFalse(PrivacyActions.passwordReady(current: "old-password", next: "short", confirm: "short"))
+        XCTAssertFalse(PrivacyActions.passwordReady(current: "old-password", next: "twelve-chars-1", confirm: "twelve-chars-2"))
+        XCTAssertTrue(PrivacyActions.passwordReady(current: "old-password", next: "twelve-chars-1", confirm: "twelve-chars-1"))
+    }
+
+    func testPasswordChangeEnforcesTheServerByteCap() {
+        // Over the server's 256 UTF-8 byte maximum even though it has enough characters.
+        let oversized = String(repeating: "a", count: 12) + String(repeating: "é", count: 200)
+        XCTAssertFalse(PrivacyActions.passwordReady(current: "old-password", next: oversized, confirm: oversized))
+        // Emoji count as UTF-16 units for the minimum, like the server's length check.
+        let unicode = String(repeating: "🔑", count: 12)
+        XCTAssertTrue(PrivacyActions.passwordReady(current: "old-password", next: unicode, confirm: unicode))
+    }
+
+    func testPasswordPayloadMatchesTheServerContract() {
+        let payload = PrivacyActions.passwordPayload(current: "old-password", next: "twelve-chars-1")
+
+        XCTAssertEqual(payload["current"] as? String, "old-password")
+        XCTAssertEqual(payload["new"] as? String, "twelve-chars-1")
+    }
+
     func testBootstrapCarriesPolicyAndConsent() throws {
         let json = """
         {

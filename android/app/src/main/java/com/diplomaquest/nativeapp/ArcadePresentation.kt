@@ -24,6 +24,7 @@ internal class ArcadePresentation(
         private set
     var gambleResult by mutableStateOf(vm.lastDig?.takeIf { it.has("payout") && it.has("casino") })
         private set
+    val history = mutableStateListOf<ArcadeTurn>()
     var pendingSpin by mutableStateOf(false)
         private set
     var pendingDig by mutableStateOf<Int?>(null)
@@ -43,6 +44,7 @@ internal class ArcadePresentation(
     private var previousDig = vm.lastDig
     private var started = 0L
     private var beforeCamp = camp
+    private var ownerKey = playerKey(vm.state)
     val busy get() = pendingSpin || pendingDig != null
 
     // The dock offers FINISH YOUR RAID until the raid is settled (banked or lost); the
@@ -113,6 +115,7 @@ internal class ArcadePresentation(
     suspend fun revealSpin(
         receipt: JSONObject?,
         calm: Boolean,
+        turbo: Boolean,
         foreground: Boolean
     ) {
         if (receipt === previousSpin) return
@@ -145,38 +148,38 @@ internal class ArcadePresentation(
             finishSpin(outcome)
             return
         }
-        delay((1600 - (SystemClock.elapsedRealtime() - started)).coerceAtLeast(0))
+        delay(((if (turbo) 520 else 1600) - (SystemClock.elapsedRealtime() - started)).coerceAtLeast(0))
         turn = outcome
         repeat(3) { index ->
             stopped = index + 1
             feedback.play(ArcadeCue.REEL_STOP)
-            delay(260)
+            delay(if (turbo) 90 else 260)
         }
-        delay(480)
+        delay(if (turbo) 160 else 480)
         outcome.attack?.let { attack ->
             phase = ArcadePhase.IMPACT
             impact.snapTo(0f)
-            impact.animateTo(.35f, tween(220))
+            impact.animateTo(.35f, tween(if (turbo) 120 else 220))
             feedback.play(ArcadeCue.HIT)
             camp = if (attack.destroyed) beforeCamp.copy(hp = 0) else outcome.camp
-            impact.animateTo(1f, tween(500))
+            impact.animateTo(1f, tween(if (turbo) 280 else 500))
             if (attack.destroyed) {
                 phase = ArcadePhase.COLLAPSE
                 feedback.play(ArcadeCue.DESTROY)
                 impact.snapTo(0f)
-                impact.animateTo(1f, tween(800))
-                delay(200)
+                impact.animateTo(1f, tween(if (turbo) 360 else 800))
+                delay(if (turbo) 80 else 200)
                 phase = ArcadePhase.NEXT_CAMP
                 camp = outcome.camp
                 impact.snapTo(0f)
-                impact.animateTo(1f, tween(650))
+                impact.animateTo(1f, tween(if (turbo) 320 else 650))
             }
         }
         outcome.counter?.let { counter ->
             phase = ArcadePhase.COUNTER
             feedback.play(if (counter.blocked) ArcadeCue.SHIELD else ArcadeCue.COUNTER)
             impact.snapTo(0f)
-            impact.animateTo(1f, tween(520))
+            impact.animateTo(1f, tween(if (turbo) 260 else 520))
         }
         raid = outcome.raid
         if (outcome.jackpot || outcome.awards.coins > 0 || outcome.awards.spins > 0 || outcome.awards.shields > 0) {
@@ -191,7 +194,13 @@ internal class ArcadePresentation(
                 }
             )
             celebration.snapTo(0f)
-            celebration.animateTo(1f, tween(if (outcome.jackpot) 1100 else 700))
+            val celebrationMs =
+                when {
+                    turbo -> 520
+                    outcome.jackpot -> 1100
+                    else -> 700
+                }
+            celebration.animateTo(1f, tween(celebrationMs))
         }
         finishSpin(outcome)
     }
@@ -199,6 +208,8 @@ internal class ArcadePresentation(
     private suspend fun finishSpin(outcome: ArcadeTurn) {
         camp = outcome.camp
         raid = outcome.raid
+        history.add(0, outcome)
+        if (history.size > 5) history.removeAt(history.lastIndex)
         impact.snapTo(1f)
         celebration.snapTo(1f)
         stopped = 3
@@ -287,6 +298,21 @@ internal class ArcadePresentation(
     }
 
     fun syncSettledState() {
+        val owner = playerKey(vm.state)
+        if (owner != ownerKey) {
+            ownerKey = owner
+            history.clear()
+            turn = null
+            raid = null
+            digReceipt = null
+            gambleResult = null
+            deferredSpin = false
+            deferredDig = null
+            pendingSpin = false
+            pendingDig = null
+            stopped = 3
+            phase = ArcadePhase.READY
+        }
         // A reveal in flight has not recorded its award yet, so merging here would hand back a
         // dug hole with no loot and the tile would read DUG instead of its prize.
         if (busy || vm.working || phase == ArcadePhase.REVEAL) return
@@ -353,14 +379,20 @@ internal class ArcadePresentation(
         }
 }
 
+private fun playerKey(state: JSONObject): String = state.optJSONObject("player")?.optString("id").orEmpty()
+
 @Composable internal fun rememberArcadePresentation(
     vm: QuestViewModel,
     feedback: ArcadeFeedback,
     calm: Boolean,
+    turbo: Boolean,
     foreground: Boolean
 ): ArcadePresentation {
     val game = remember(vm, feedback) { ArcadePresentation(vm, feedback) }
-    LaunchedEffect(vm.lastSpin, game.pendingSpin, calm, foreground) { game.revealSpin(vm.lastSpin, calm, foreground) }
+    // Turbo stays out of the keys: flipping it mid-reveal must not cancel the coroutine, or the
+    // in-flight receipt would never reach finishSpin and the spin would hang pending. The next
+    // spin picks the new value up when lastSpin changes.
+    LaunchedEffect(vm.lastSpin, game.pendingSpin, calm, foreground) { game.revealSpin(vm.lastSpin, calm, turbo, foreground) }
     LaunchedEffect(vm.lastDig, game.pendingDig, calm, foreground) { game.revealDig(vm.lastDig, calm, foreground) }
     LaunchedEffect(vm.error, vm.working) { game.failPending() }
     LaunchedEffect(vm.state, vm.working, game.busy, game.phase) { game.syncSettledState() }

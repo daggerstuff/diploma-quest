@@ -115,6 +115,16 @@ test('USCI schedule API verification: proof metrics, RBAC, admin review, and ide
   assert.equal(previewRes.body.integrity_checks.failures.length, 0);
   assert.equal(previewRes.body.summary.earnedCredits, 2.5);
 
+  // Native clients paste the portal table itself; the server parses it through the same
+  // validator before integrity checks run.
+  const rawPreview = await req('POST', 'import/schedule/preview', {schedule: scheduleText}, 'player');
+  assert.equal(rawPreview.status, 200);
+  assert.equal(rawPreview.body.count, 36);
+  assert.equal(rawPreview.body.verification_status, 'unverified_paste');
+  assert.ok(rawPreview.body.proof_score >= 75);
+  assert.equal(rawPreview.body.integrity_checks.failures.length, 0);
+  assert.equal(rawPreview.body.summary.earnedCredits, 2.5);
+
   // 2. Save unverified_paste snapshot
   const initialPlayerState = (await req('GET', 'state', undefined, 'player')).body;
   const initialCoins = initialPlayerState.player.coins;

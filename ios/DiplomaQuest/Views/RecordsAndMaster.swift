@@ -9,6 +9,14 @@ struct RecordsView: View {
     @State private var grade = ""
     @State private var csv = ""
     @State private var preview: CSVPreview?
+    @State private var schedule = ""
+    @State private var schedulePreview: SchedulePreview?
+    @State private var scheduleProof: Data?
+    @State private var scheduleProofName = ""
+    @State private var openScheduleProof = false
+    @State private var inspectedSnapshotIDs: Set<String> = []
+    @State private var pendingSnapshotReview: SchoolSnapshot?
+    @State private var pendingSnapshotDecision = ""
     @State private var openEvidence = false
     @State private var openCSV = false
     @State private var previewURL: URL?
@@ -30,6 +38,53 @@ struct RecordsView: View {
                             .font(.footnote).foregroundStyle(.secondary)
                     }
                     if api.state.player != nil {
+                        QuestPanel {
+                            Text("COURSE SCHEDULE COPY").font(.caption.bold()).foregroundStyle(QuestTheme.gold)
+                            Text("Copy the Course Schedule table in USCI, including the column headings, and paste it here. This is a manual copy, not a live connection.")
+                                .font(.footnote).foregroundStyle(.secondary)
+                            TextEditor(text: $schedule)
+                                .frame(minHeight: 120)
+                                .padding(8)
+                                .background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 10))
+                                .onChange(of: schedule) { _, _ in schedulePreview = nil }
+                            HStack {
+                                Button(scheduleProof == nil ? "Attach optional proof" : "Proof: \(scheduleProofName)") { openScheduleProof = true }
+                                    .font(.footnote)
+                                Spacer()
+                            }
+                            HStack {
+                                ActionButton(title: "Preview schedule", symbol: "doc.text.magnifyingglass", disabled: api.busy || schedule.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) {
+                                    Task {
+                                        do { schedulePreview = try await api.previewSchedule(schedule, proof: scheduleProof) }
+                                        catch let failure { error = failure.localizedDescription }
+                                    }
+                                }
+                                ActionButton(title: "Save schedule", symbol: "tray.and.arrow.down", disabled: api.busy || schedule.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) {
+                                    Task {
+                                        do {
+                                            try await api.saveSchedule(schedule, proof: scheduleProof)
+                                            notice = "Schedule copy saved for review"
+                                            schedulePreview = nil
+                                        } catch let failure { error = failure.localizedDescription }
+                                    }
+                                }
+                            }
+                            if let schedulePreview {
+                                Text("\(schedulePreview.count) course rows · \(schedulePreview.verification_status?.replacingOccurrences(of: "_", with: " ") ?? "unverified") · proof \(schedulePreview.proof_score ?? 0)/100")
+                                    .font(.subheadline.bold()).foregroundStyle(QuestTheme.gold)
+                                if let summary = schedulePreview.summary {
+                                    Text("\(summary.earnedCredits ?? 0) of \(summary.totalCredits ?? 0) credits · \(summary.percentComplete ?? 0)% complete")
+                                        .font(.footnote).foregroundStyle(.secondary)
+                                }
+                                ForEach(schedulePreview.integrity_checks?.failures ?? [], id: \.self) { item in
+                                    Text(item).font(.footnote).foregroundStyle(QuestTheme.gold)
+                                }
+                                ForEach(schedulePreview.integrity_checks?.warnings ?? [], id: \.self) { item in
+                                    Text(item).font(.footnote).foregroundStyle(.secondary)
+                                }
+                            }
+                        }
+                        if let snapshot = api.state.schoolSnapshot { snapshotStatusPanel(snapshot) }
                         QuestPanel {
                             Text("IMPORT SCHOOL EVIDENCE").font(.caption.bold()).foregroundStyle(QuestTheme.mint)
                             Picker("Course", selection: $selectedCourse) {
@@ -57,6 +112,30 @@ struct RecordsView: View {
                                     }
                                 }
                             }
+                        }
+                        Text("STUDY NOTES").font(.caption.bold()).tracking(1.5).foregroundStyle(QuestTheme.mint)
+                        if let notes = api.state.studyNotes, !notes.isEmpty {
+                            ForEach(notes) { note in
+                                QuestPanel {
+                                    HStack(alignment: .top) {
+                                        VStack(alignment: .leading, spacing: 5) {
+                                            Text("\(note.course_id) • \(note.module_name)").font(.headline)
+                                            Text("\(note.mode.uppercased()) • \(note.prompt)").font(.caption).foregroundStyle(.secondary)
+                                            Text(note.response).font(.footnote).foregroundStyle(.secondary).lineLimit(4)
+                                        }
+                                        Spacer()
+                                        Button("Delete", role: .destructive) {
+                                            Task {
+                                                do { try await api.deleteStudyNote(id: note.id) }
+                                                catch let failure { error = failure.localizedDescription }
+                                            }
+                                        }
+                                        .font(.caption.bold())
+                                    }
+                                }
+                            }
+                        } else {
+                            Text("Saved Ellie notes will appear here.").font(.footnote).foregroundStyle(.secondary)
                         }
                         Text("EVIDENCE INBOX").font(.caption.bold()).tracking(1.5).foregroundStyle(QuestTheme.mint)
                         ForEach(api.state.evidence ?? []) { item in
@@ -95,6 +174,20 @@ struct RecordsView: View {
                         } catch let failure { error = failure.localizedDescription }
                     }
                 }
+                .fileImporter(isPresented: $openScheduleProof, allowedContentTypes: [.pdf, .png, .jpeg]) { result in
+                    Task {
+                        do {
+                            let url = try result.get()
+                            guard url.startAccessingSecurityScopedResource() else { throw APIError(message: "Cannot read the selected proof") }
+                            defer { url.stopAccessingSecurityScopedResource() }
+                            let data = try Data(contentsOf: url)
+                            guard data.count <= 5 * 1024 * 1024 else { throw APIError(message: "Proof must not exceed 5 MB") }
+                            scheduleProof = data
+                            scheduleProofName = url.lastPathComponent
+                            schedulePreview = nil
+                        } catch let failure { error = failure.localizedDescription }
+                    }
+                }
                 .fileImporter(isPresented: $openCSV, allowedContentTypes: [.commaSeparatedText, .plainText]) { result in
                     Task {
                         do {
@@ -107,6 +200,20 @@ struct RecordsView: View {
                         } catch let failure { error = failure.localizedDescription }
                     }
                 }
+                .confirmationDialog(
+                    pendingSnapshotDecision == "verify" ? "Verify this schedule snapshot?" : "Flag this schedule snapshot?",
+                    isPresented: Binding(get: { pendingSnapshotReview != nil }, set: { if !$0 { pendingSnapshotReview = nil } })
+                ) {
+                    Button(pendingSnapshotDecision == "verify" ? "Verify snapshot" : "Flag snapshot") {
+                        guard let snapshot = pendingSnapshotReview else { return }
+                        let decision = pendingSnapshotDecision
+                        pendingSnapshotReview = nil
+                        Task { await reviewSnapshot(snapshot, decision: decision) }
+                    }
+                    Button("Cancel", role: .cancel) { pendingSnapshotReview = nil }
+                } message: {
+                    Text("This updates the player's verified record and notifies them.")
+                }
                 .alert(
                     "Record update",
                     isPresented: Binding(get: { notice != nil }, set: { if !$0 { notice = nil } })
@@ -117,6 +224,66 @@ struct RecordsView: View {
                 ) { Button("OK") { error = nil } } message: { Text(error ?? "") }
         }
     }
+    @ViewBuilder private func snapshotStatusPanel(_ snapshot: SchoolSnapshot) -> some View {
+        QuestPanel {
+            Text("SAVED SCHEDULE COPY").font(.caption.bold()).foregroundStyle(QuestTheme.gold)
+            let status = snapshot.verification_status ?? "unverified_paste"
+            Text("\(status.replacingOccurrences(of: "_", with: " ").capitalized) · proof \(snapshot.proof_score ?? 0)/100\(snapshot.saved.map { " · saved \($0.prefix(10))" } ?? "")")
+                .font(.subheadline.bold())
+            if let claimed = snapshot.summary {
+                Text("Claimed: \(claimed.earnedCredits ?? 0) of \(claimed.totalCredits ?? 0) credits · \(claimed.completedCourses ?? 0) courses complete · GPA \(claimed.gpa.map { String($0) } ?? "—")")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+            if let verified = api.state.verifiedSchoolSnapshot?.summary {
+                Text("Verified: \(verified.earnedCredits ?? 0) credits · \(verified.completedCourses ?? 0) courses complete")
+                    .font(.footnote).foregroundStyle(QuestTheme.mint)
+            } else {
+                Text("No verified copy yet.").font(.footnote).foregroundStyle(.secondary)
+            }
+            if let notes = snapshot.review_notes, !notes.isEmpty {
+                Text("Review notes: \(notes)").font(.footnote).foregroundStyle(.secondary)
+            }
+            if api.state.user?.role == "master" {
+                HStack {
+                    if snapshot.evidence_ref != nil {
+                        ActionButton(title: "Inspect proof", symbol: "doc.viewfinder", disabled: api.busy) {
+                            Task { await inspectProof(snapshot) }
+                        }
+                    }
+                    // A snapshot with attached proof must be inspected before it can be verified,
+                    // the same gate evidence approval uses; the server cannot prove inspection.
+                    let proofInspected = snapshot.evidence_ref == nil || inspectedSnapshotIDs.contains(snapshot.id)
+                    ActionButton(title: "Verify snapshot", symbol: "checkmark.seal", disabled: api.busy || !proofInspected) {
+                        pendingSnapshotReview = snapshot
+                        pendingSnapshotDecision = "verify"
+                    }
+                    ActionButton(title: "Flag snapshot", symbol: "exclamationmark.triangle", disabled: api.busy) {
+                        pendingSnapshotReview = snapshot
+                        pendingSnapshotDecision = "flag"
+                    }
+                }
+            }
+        }
+    }
+
+    private func reviewSnapshot(_ snapshot: SchoolSnapshot, decision: String) async {
+        do {
+            try await api.submit("import/schedule/review", ["id": snapshot.id, "decision": decision])
+            notice = decision == "verify" ? "Schedule snapshot verified" : "Schedule snapshot flagged"
+        } catch let failure { error = failure.localizedDescription }
+    }
+
+    private func inspectProof(_ snapshot: SchoolSnapshot) async {
+        do {
+            let data = try await api.scheduleProofData(snapshot.id)
+            let ext = (snapshot.evidence_ref as NSString?)?.pathExtension ?? "bin"
+            let url = FileManager.default.temporaryDirectory.appendingPathComponent("dq-schedule-\(snapshot.id).\(ext)")
+            try data.write(to: url, options: .atomic)
+            inspectedSnapshotIDs.insert(snapshot.id)
+            previewURL = url
+        } catch let failure { error = failure.localizedDescription }
+    }
+
     private func inspect(_ item: Evidence) async {
         do {
             let data = try await api.evidenceData(item.id)
@@ -139,7 +306,7 @@ private func purgeStaleEvidenceCopies() {
     let dir = FileManager.default.temporaryDirectory
     guard let items = try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: [.contentModificationDateKey]) else { return }
     let cutoff = Date().addingTimeInterval(-3600)
-    for url in items where url.lastPathComponent.hasPrefix("dq-evidence-") || url.lastPathComponent.hasPrefix("dq-review-") {
+    for url in items where url.lastPathComponent.hasPrefix("dq-evidence-") || url.lastPathComponent.hasPrefix("dq-review-") || url.lastPathComponent.hasPrefix("dq-schedule-") {
         let modified = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantPast
         if modified < cutoff { try? FileManager.default.removeItem(at: url) }
     }
@@ -248,6 +415,7 @@ struct MasterView: View {
                 }
                 PlayerStatusPanel()
                 RegisteredUsersPanel()
+                OpsPanel()
                 QuestPanel {
                     Text("BIRTHDAY EVENT").font(.caption.bold()).foregroundStyle(QuestTheme.gold)
                     Text("Preview what the player sees on her birthday, without changing her record.").font(.footnote).foregroundStyle(.secondary)
@@ -380,6 +548,70 @@ struct RegisteredUsersPanel: View {
             Button(loaded ? "Refresh users" : "Load users") {
                 Task {
                     users = try? await api.adminUsers()
+                    loaded = true
+                }
+            }.font(.footnote)
+        }
+    }
+}
+
+// The same read-only operations view the web command center shows: request counters, latency
+// percentiles, the recent error ring and the activation funnel. Counts only, master-only routes.
+struct OpsPanel: View {
+    @EnvironmentObject private var api: QuestAPI
+    @State private var metrics: OpsMetrics?
+    @State private var errors: [OpsErrorEntry]?
+    @State private var funnel: OpsFunnel?
+    @State private var loaded = false
+    @State private var failed = false
+
+    var body: some View {
+        QuestPanel {
+            Text("SYSTEM OPS").font(.caption.bold()).foregroundStyle(QuestTheme.gold)
+            if let metrics {
+                if let requests = metrics.requests {
+                    Text("\(requests.lifetimeTotal ?? 0) requests lifetime · \(requests.lastMinute ?? 0) last minute · \(requests.errorsLastMinute ?? 0) errors")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+                if let latency = metrics.latency {
+                    Text("Latency p50 \(latency.p50 ?? 0)ms · p95 \(latency.p95 ?? 0)ms · p99 \(latency.p99 ?? 0)ms")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+                if let uptime = metrics.uptimeSec {
+                    Text("Uptime \(uptime / 3600)h \((uptime % 3600) / 60)m").font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            if let funnel {
+                ForEach(funnel.steps ?? [], id: \.key) { step in
+                    HStack {
+                        Text(step.label).font(.footnote)
+                        Spacer()
+                        Text("\(step.count)").font(.footnote.bold()).foregroundStyle(QuestTheme.gold)
+                    }
+                }
+                if let active = funnel.weeklyActive {
+                    Text("\(active) accounts active this week").font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            if let errors, !errors.isEmpty {
+                Text("RECENT ERRORS").font(.caption.bold()).foregroundStyle(QuestTheme.gold)
+                ForEach(errors.prefix(5)) { entry in
+                    Text("\(entry.status) \(entry.method) \(entry.path) — \(entry.message)")
+                        .font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                }
+            }
+            if failed { Text("Could not load ops data.").font(.footnote).foregroundStyle(QuestTheme.gold) }
+            Button(loaded ? "Refresh ops" : "Load ops") {
+                Task {
+                    do {
+                        async let m = api.opsMetrics()
+                        async let e = api.opsErrors()
+                        async let f = api.opsFunnel()
+                        metrics = try await m
+                        errors = try await e.errors
+                        funnel = try await f
+                        failed = false
+                    } catch { failed = true }
                     loaded = true
                 }
             }.font(.footnote)

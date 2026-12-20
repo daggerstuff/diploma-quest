@@ -789,6 +789,27 @@ private fun openHttps(
     var grade by remember { mutableStateOf("") }
     var completed by remember { mutableStateOf(true) }
     var csv by remember { mutableStateOf("") }
+    var schedule by remember { mutableStateOf("") }
+    var schedulePreview by remember { mutableStateOf<JSONObject?>(null) }
+    var scheduleNote by remember { mutableStateOf("") }
+    var scheduleProof by remember { mutableStateOf<String?>(null) }
+    var scheduleProofName by remember { mutableStateOf("") }
+    var proofSnapshotId by remember { mutableStateOf<String?>(null) }
+    var inspectedSnapshots by remember { mutableStateOf(setOf<String>()) }
+    var pendingSnapshotDecision by remember { mutableStateOf<String?>(null) }
+    val snapshot = vm.state.optJSONObject("schoolSnapshot")
+    val verifiedSnapshot = vm.state.optJSONObject("verifiedSchoolSnapshot")
+    val proofLauncher =
+        rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            if (uri != null) {
+                val name = uri.lastPathSegment ?: "proof"
+                vm.readProofBase64(uri) { encoded ->
+                    scheduleProof = encoded
+                    scheduleProofName = name
+                    schedulePreview = null
+                }
+            }
+        }
     val launcher =
         rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
             if (uri != null && selectedCourse.isNotEmpty()) vm.upload(uri, selectedCourse, if (completed) "completed" else "in_progress", grade)
@@ -799,6 +820,111 @@ private fun openHttps(
         }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { Header("USCI SYNC LAB", "Academic records remain unverified until reviewed.") }
+        // The schedule endpoints are player-only; a Game Master sees the review card below instead.
+        if (!vm.master) {
+            item {
+                QuestCard {
+                    Text("COURSE SCHEDULE COPY", color = QuestColors.Gold, fontWeight = FontWeight.Black)
+                    Text("Copy the Course Schedule table in USCI, including the column headings, and paste it here. This is a manual copy, not a live connection.", color = QuestColors.Muted)
+                    OutlinedTextField(
+                        schedule,
+                        {
+                            schedule = it.take(120000)
+                            schedulePreview = null
+                            scheduleNote = ""
+                        },
+                        label = { Text("Paste the portal schedule table") },
+                        minLines = 5,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedButton(onClick = { proofLauncher.launch(arrayOf("application/pdf", "image/png", "image/jpeg")) }) {
+                        Text(scheduleProofName.ifEmpty { "Attach optional proof" })
+                    }
+                    val schedulePayload = payload("schedule" to schedule).apply { scheduleProof?.let { put("file", it) } }
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        OutlinedButton(
+                            enabled = !vm.working && schedule.isNotBlank(),
+                            onClick = {
+                                vm.request("import/schedule/preview", schedulePayload) { result ->
+                                    schedulePreview = result
+                                    scheduleNote = "Preview: ${result.optInt("count")} course rows · proof ${result.optInt("proof_score")}/100"
+                                }
+                            }
+                        ) { Text("Preview schedule") }
+                        Button(
+                            enabled = !vm.working && schedule.isNotBlank(),
+                            onClick = {
+                                vm.execute("import/schedule", schedulePayload, "Schedule copy saved")
+                                schedulePreview = null
+                                scheduleNote = ""
+                            }
+                        ) { Text("Save schedule") }
+                    }
+                    if (scheduleNote.isNotEmpty()) Text(scheduleNote, color = QuestColors.Muted)
+                    schedulePreview?.let { preview ->
+                        Text("${preview.optString("verification_status").replace('_', ' ')} · proof ${preview.optInt("proof_score")}/100", color = QuestColors.Gold, fontWeight = FontWeight.Bold)
+                        preview.optJSONObject("summary")?.let { summary ->
+                            Text("${summary.optString("earnedCredits")} of ${summary.optString("totalCredits")} credits · ${summary.optString("percentComplete")}% complete", color = QuestColors.Muted, fontSize = 12.sp)
+                        }
+                    }
+                }
+            }
+        }
+        if (snapshot != null) {
+            item {
+                QuestCard {
+                    Text("SAVED SCHEDULE COPY", color = QuestColors.Gold, fontWeight = FontWeight.Black)
+                    val status = snapshot.optString("verification_status", "unverified_paste").replace('_', ' ')
+                    Text(
+                        "$status · proof ${snapshot.optInt("proof_score")}/100" +
+                            snapshot.optString("saved").take(10).let { if (it.isEmpty()) "" else " · saved $it" },
+                        color = QuestColors.Gold,
+                        fontWeight = FontWeight.Bold
+                    )
+                    vm.state.optJSONObject("claimedProgress")?.let { claimed ->
+                        Text(
+                            "Claimed: ${claimed.optString("earnedCredits")} of ${claimed.optString("totalCredits")} credits · ${claimed.optInt("completedCourses")} courses complete · GPA ${claimed.optString("gpa", "—")}",
+                            color = QuestColors.Muted,
+                            fontSize = 12.sp
+                        )
+                    }
+                    if (verifiedSnapshot != null) {
+                        vm.state.optJSONObject("verifiedProgress")?.let { verified ->
+                            Text(
+                                "Verified: ${verified.optString("earnedCredits")} credits · ${verified.optInt("completedCourses")} courses complete",
+                                color = QuestColors.Mint,
+                                fontSize = 12.sp
+                            )
+                        }
+                    } else {
+                        Text("No verified copy yet.", color = QuestColors.Muted, fontSize = 12.sp)
+                    }
+                    if (!snapshot.isNull("review_notes")) {
+                        snapshot.optString("review_notes").takeIf { it.isNotEmpty() }?.let {
+                            Text("Review notes: $it", color = QuestColors.Muted, fontSize = 12.sp)
+                        }
+                    }
+                    if (vm.master) {
+                        // A snapshot with attached proof must be inspected before it can be
+                        // verified, the same gate iOS and the evidence queue use. optString on a
+                        // JSON null returns "null", so the attachment check uses isNull first.
+                        val snapshotId = snapshot.optString("id")
+                        val hasProof = !snapshot.isNull("evidence_ref") && snapshot.optString("evidence_ref").isNotEmpty()
+                        val proofInspected = !hasProof || inspectedSnapshots.contains(snapshotId)
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            if (hasProof) {
+                                OutlinedButton(onClick = { proofSnapshotId = snapshotId }) { Text("Inspect proof") }
+                            }
+                            OutlinedButton(
+                                enabled = proofInspected,
+                                onClick = { pendingSnapshotDecision = "verify" }
+                            ) { Text("Verify snapshot") }
+                            OutlinedButton(onClick = { pendingSnapshotDecision = "flag" }) { Text("Flag snapshot") }
+                        }
+                    }
+                }
+            }
+        }
         item {
             QuestCard {
                 Text("IMPORT RECORD", color = QuestColors.Gold, fontWeight = FontWeight.Black)
@@ -862,5 +988,27 @@ private fun openHttps(
                 }
             }
         }
+    }
+    proofSnapshotId?.let { id ->
+        ScheduleProofDialog(vm, id, onLoaded = { inspectedSnapshots = inspectedSnapshots + id }) { proofSnapshotId = null }
+    }
+    pendingSnapshotDecision?.let { decision ->
+        val snapshotId = snapshot?.optString("id").orEmpty()
+        AlertDialog(
+            onDismissRequest = { pendingSnapshotDecision = null },
+            title = { Text(if (decision == "verify") "Verify this schedule snapshot?" else "Flag this schedule snapshot?") },
+            text = { Text("This updates the player's verified record and notifies them.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    pendingSnapshotDecision = null
+                    vm.execute(
+                        "import/schedule/review",
+                        payload("id" to snapshotId, "decision" to decision),
+                        if (decision == "verify") "Schedule snapshot verified" else "Schedule snapshot flagged"
+                    )
+                }) { Text(if (decision == "verify") "Verify snapshot" else "Flag snapshot") }
+            },
+            dismissButton = { TextButton(onClick = { pendingSnapshotDecision = null }) { Text("Cancel") } }
+        )
     }
 }

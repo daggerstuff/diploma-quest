@@ -4,7 +4,7 @@ import Foundation
 // window ends, so the receipt has to outlive the view that started it. It is kept per origin
 // under the same canonical key the countdown cache uses, so a receipt from another server is
 // never replayed here, and it carries no account state: only the id the server handed out,
-// its preset, and when it ends.
+// its preset, when it ends, and the client-side pause display state (pausedLeft/pausedAt).
 struct FocusReceiptStore {
     let defaults: UserDefaults
     let origin: String

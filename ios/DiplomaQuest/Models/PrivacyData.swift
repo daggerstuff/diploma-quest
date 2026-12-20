@@ -14,6 +14,15 @@ enum PrivacyActions {
     static func deletePayload(password: String) -> [String: Any] {
         ["confirm": confirmWord, "password": password]
     }
+
+    // Mirrors the server's validPass: 12 UTF-16 units minimum, 256 UTF-8 bytes maximum.
+    static func passwordReady(current: String, next: String, confirm: String) -> Bool {
+        !current.isEmpty && next.utf16.count >= 12 && next.utf8.count <= 256 && next == confirm
+    }
+
+    static func passwordPayload(current: String, next: String) -> [String: Any] {
+        ["current": current, "new": next]
+    }
 }
 
 struct AccountDeleted: Decodable {

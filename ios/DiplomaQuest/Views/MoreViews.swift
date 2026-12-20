@@ -433,13 +433,19 @@ struct QuestsView: View {
                         HStack { Text("+\(focusReward.xp) XP"); Spacer(); Text("Up to \(focusReward.coins) study coins").foregroundStyle(QuestTheme.gold) }.font(.subheadline.bold())
                         if api.state.user?.role == "player" {
                             if let session {
-                                TimelineView(.periodic(from: .now, by: 1)) { context in
-                                    let end = dqISOFractional.date(from: session.endsAt) ?? Date()
-                                    let left = max(0, Int(end.timeIntervalSince(context.date)))
-                                    Text(left > 0 ? "\(left / 60):\(String(format: "%02d", left % 60)) left" : "Ready to finish")
+                                if let frozen = session.pausedLeft {
+                                    Text(frozen > 0 ? "\(frozen / 60):\(String(format: "%02d", frozen % 60)) left · paused" : "Paused")
                                         .font(.title3.bold()).monospacedDigit()
+                                } else {
+                                    TimelineView(.periodic(from: .now, by: 1)) { context in
+                                        let end = dqISOFractional.date(from: session.endsAt) ?? Date()
+                                        let left = max(0, Int(end.timeIntervalSince(context.date)))
+                                        Text(left > 0 ? "\(left / 60):\(String(format: "%02d", left % 60)) left" : "Ready to finish")
+                                            .font(.title3.bold()).monospacedDigit()
+                                    }
                                 }
-                                ActionButton(title: "Finish timed session", symbol: "checkmark.circle.fill") {
+                                HStack(spacing: 16) {
+                                    ActionButton(title: "Finish timed session", symbol: "checkmark.circle.fill") {
                                     // Only clear the receipt this request completed; a duplicate
                                     // response must not wipe a newer timer. The token is only
                                     // valid on the server that issued it, so a block left
@@ -462,8 +468,13 @@ struct QuestsView: View {
                                             error = failure.localizedDescription
                                         }
                                     }
+                                    }
+                                    Button(session.pausedLeft == nil ? "Pause" : "Resume") {
+                                        if session.pausedLeft == nil { pauseSession() } else { resumeSession() }
+                                    }
+                                    .font(.subheadline.bold())
+                                    Button("Cancel", role: .destructive) { confirmCancel = true }
                                 }
-                                Button("Cancel", role: .destructive) { confirmCancel = true }
                             } else {
                                 HStack(spacing: 8) {
                                     ForEach(focusPresets, id: \.key) { option in
@@ -577,6 +588,28 @@ struct QuestsView: View {
                 error = failure.localizedDescription
             }
         }
+    }
+
+    // Pause freezes only this device's countdown: the server block keeps its wall clock, so a
+    // finish after a pause still pays. Resume re-anchors endsAt to the frozen remainder, matching
+    // the web timer and the Android pause/break controls. Both write through to the receipt so a
+    // task kill does not silently unpause the block.
+    private func pauseSession() {
+        guard var running = session, running.pausedLeft == nil,
+              let end = dqISOFractional.date(from: running.endsAt) else { return }
+        running.pausedLeft = max(0, Int(end.timeIntervalSinceNow))
+        running.pausedAt = dqISOFractional.string(from: Date())
+        session = running
+        if let origin = sessionOrigin { receiptStore(for: origin).save(running) }
+    }
+
+    private func resumeSession() {
+        guard var running = session, let left = running.pausedLeft else { return }
+        running.endsAt = dqISOFractional.string(from: Date().addingTimeInterval(TimeInterval(left)))
+        running.pausedLeft = nil
+        running.pausedAt = nil
+        session = running
+        if let origin = sessionOrigin { receiptStore(for: origin).save(running) }
     }
 
     private func stillSelected(_ origin: String) -> Bool {

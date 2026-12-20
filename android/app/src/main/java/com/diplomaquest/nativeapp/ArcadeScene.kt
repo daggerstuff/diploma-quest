@@ -317,21 +317,26 @@ private fun DrawScope.drawCelebration(
     calm: Boolean,
     index: Int,
     modifier: Modifier,
-    anticipating: Boolean = false
+    anticipating: Boolean = false,
+    turbo: Boolean = false
 ) {
     val atlas = ImageBitmap.imageResource(R.drawable.arcade_symbol_atlas)
     val target = arcadeSymbols.indexOf(symbol).coerceAtLeast(0)
     val position = remember { Animatable(target.toFloat()) }
-    LaunchedEffect(rolling, target, calm) {
+    LaunchedEffect(rolling, target, calm, turbo) {
         if (calm) {
             position.snapTo(target.toFloat())
         } else if (rolling) {
-            while (true) position.animateTo(position.value + 1, tween(85 + index * 13, easing = LinearEasing))
+            val step = (if (turbo) 42 else 85) + index * (if (turbo) 7 else 13)
+            while (true) position.animateTo(position.value + 1, tween(step, easing = LinearEasing))
         } else if (position.value != target.toFloat()) {
             val cycle = floor(position.value / arcadeSymbols.size).toInt() + 1
             position.animateTo(
                 (cycle * arcadeSymbols.size + target).toFloat(),
-                spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow)
+                spring(
+                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                    stiffness = if (turbo) Spring.StiffnessMedium else Spring.StiffnessLow
+                )
             )
         }
     }
@@ -381,6 +386,27 @@ private fun DrawScope.drawCelebration(
             }
         }
         drawRect(ArcadePalette.goldBright.copy(alpha = .14f), Offset(0f, 0f), Size(size.width, 4.dp.toPx()))
+    }
+}
+
+@Composable internal fun ArcadeSymbolIcon(
+    symbol: String,
+    modifier: Modifier = Modifier
+) {
+    val atlas = ImageBitmap.imageResource(R.drawable.arcade_symbol_atlas)
+    val index = arcadeSymbols.indexOf(symbol).coerceAtLeast(0)
+    Canvas(modifier) {
+        val cellW = atlas.width / 3
+        val cellH = atlas.height / 2
+        val side = minOf(size.width, size.height)
+        drawImage(
+            atlas,
+            srcOffset = IntOffset((index % 3) * cellW, (index / 3) * cellH),
+            srcSize = IntSize(cellW, cellH),
+            dstOffset = IntOffset(((size.width - side) / 2).toInt(), ((size.height - side) / 2).toInt()),
+            dstSize = IntSize(side.toInt(), side.toInt()),
+            filterQuality = FilterQuality.Medium
+        )
     }
 }
 

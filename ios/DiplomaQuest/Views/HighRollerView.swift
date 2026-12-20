@@ -21,6 +21,7 @@ struct HighRollerView: View {
     @State private var spinning = false
     @State private var settledReels = 0
     @State private var error: String?
+    @AppStorage("dq.arcade.turbo") private var turbo = false
 
     private var machine: HighRollerState? { api.state.highRoller }
     private var arcadeCoins: Int { api.state.player?.arcadeCoins ?? 0 }
@@ -182,9 +183,9 @@ struct HighRollerView: View {
         let highlighted = winCells.contains("\(reel)-\(row)")
         return Group {
             if spinning && !settled && !reduceMotion {
-                TimelineView(.animation(minimumInterval: 0.09)) { context in
+                TimelineView(.animation(minimumInterval: turbo ? 0.05 : 0.09)) { context in
                     let symbols = ["diamond", "seven", "bell", "cherry", "lemon", "orange", "wild", "star"]
-                    let tick = Int(context.date.timeIntervalSinceReferenceDate * 11 + Double(reel * 3 + row)) % symbols.count
+                    let tick = Int(context.date.timeIntervalSinceReferenceDate * (turbo ? 16 : 11) + Double(reel * 3 + row)) % symbols.count
                     symbolArt(symbols[tick])
                 }
             } else {
@@ -251,6 +252,10 @@ struct HighRollerView: View {
                 Text("\(freeSpins) free spins left · every line pays 2×")
                     .font(.caption.bold()).foregroundStyle(QuestTheme.gold)
             }
+            Toggle("Turbo reels", isOn: $turbo)
+                .font(.caption.bold())
+                .foregroundStyle(PigUpPalette.goldBright)
+                .tint(QuestTheme.gold)
             ActionButton(
                 title: spinning ? "SPINNING…" : (freeSpins > 0 ? "Spin free (\(freeSpins) left)" : "Spin"),
                 symbol: "arrow.triangle.2.circlepath",
@@ -291,7 +296,7 @@ struct HighRollerView: View {
                 for reel in 0..<5 {
                     settledReels = reel + 1
                     ArcadeHaptics.stop()
-                    try? await Task.sleep(for: .milliseconds(reel == 4 ? 260 : 130))
+                    try? await Task.sleep(for: .milliseconds(turbo ? (reel == 4 ? 120 : 60) : (reel == 4 ? 260 : 130)))
                 }
             }
             if result.freeSpinsAwarded > 0 {

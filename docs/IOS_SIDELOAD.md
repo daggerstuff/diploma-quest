@@ -39,7 +39,7 @@ size and SHA-256; a mismatch makes the source list no app rather than a broken d
 
 ## Build
 
-Either start the `ios-unsigned-ipa` workflow in Codemagic (app `6afa873f1839e00ddbaeba8b`, mac_mini_m2, started from the UI on purpose — the owner owns that account, so nothing triggers it automatically), or on any Mac with Xcode:
+Either start the `ios-unsigned-ipa` workflow in Codemagic (app `6b229e80ba2ba6a5dd5529e0`, mac_mini_m2, started from the UI on purpose — the owner owns that account, so nothing triggers it automatically), or on any Mac with Xcode:
 
 ```bash
 ios/release/unsigned-ipa.sh

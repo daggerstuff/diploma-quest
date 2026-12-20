@@ -1,4 +1,4 @@
-import {validateSchedule} from './public/usci-schedule.js';
+import {parseSchedule,validateSchedule} from './public/usci-schedule.js';
 import {checkScheduleIntegrity,computeProgressSummary,normalizePortalSummary} from './public/usci-verify.js';
 import http from 'node:http';
 import {birthdayStatus} from './birthday.mjs';
@@ -606,11 +606,21 @@ if(req.method==='POST'&&pathname==='/api/casino/gamble'){if(u.role!=='player')th
 if(req.method==='POST'&&pathname==='/api/casino/buy'){if(u.role!=='player')throw err(403,'Player only');const p=requirePlayer(u),b=await body(req,2048);return json(res,201,casinoBuy(p,b))}
 if(req.method==='POST'&&pathname==='/api/high-roller/spin'){if(u.role!=='player')throw err(403,'Player only');const p=requirePlayer(u),b=await body(req,2048);return json(res,201,highRollerSpin(p,b))}
 if(req.method==='POST'&&pathname==='/api/redeem'){if(u.role!=='player')throw err(403,'Player only');const p=requirePlayer(u),b=await body(req),r=rewards.find(r=>r.id===b.id);if(!r)throw err(400,'Unknown reward');return tx(()=>{if(account(p.id).studyCoins<r.coins)throw err(409,'Insufficient study coins — arcade coins are play money');run('INSERT INTO claims VALUES(?,?,?,?,?,?,?)',uid(),p.id,r.id,r.coins,r.coins*25,0,now());ledger(p.id,'redeem',-r.coins,0,r.name);notifyMaster('reward-redeemed',{name:r.name,coins:r.coins,playerName:p.name});json(res,201,{ok:true})})}
+// Native clients paste the portal table as text; the web client still sends the parsed rows.
+// Both paths land here so the same validator and integrity checks own every snapshot.
+function scheduleInput(input){
+  if(typeof input.schedule==='string'){
+    const courses=parseSchedule(input.schedule);
+    return {courses,summary:input.summary||courses.summary||null};
+  }
+  return {courses:validateSchedule(input.courses),summary:input.summary||null};
+}
 if(req.method==='POST'&&pathname==='/api/import/schedule'){
   if(u.role!=='player')throw err(403,'Sign in as the player to save a schedule.');
   const p=requirePlayer(u), input=await body(req,8000000);
-  let courses;
-  try { courses=validateSchedule(input.courses) } catch { throw err(400,'Invalid school schedule.') }
+  let parsed;
+  try { parsed=scheduleInput(input) } catch (e) { throw err(400,e?.message||'Invalid school schedule.') }
+  const courses=parsed.courses, summary=parsed.summary;
   let evidence_hash=null, bytes=null, ext=null;
   if(input.file){
     if(typeof input.file!=='string'||input.file.length>7000000)throw err(413,'Evidence too large');
@@ -637,13 +647,13 @@ if(req.method==='POST'&&pathname==='/api/import/schedule'){
   const check=checkScheduleIntegrity({
     currentCourses:courses,
     previousCourses:prevCourses,
-    summary:input.summary||courses.summary||null,
+    summary,
     evidenceHash:evidence_hash,
     priorSnapshots
   });
   const prevChecks=prevRow?JSON.parse(prevRow.integrity_checks||'{}'):null;
   const prevSummary=prevChecks?.portal_summary||null;
-  const currentSummary=normalizePortalSummary(input.summary||courses.summary||null);
+  const currentSummary=normalizePortalSummary(summary);
   const summaryMatches=JSON.stringify(prevSummary)===JSON.stringify(currentSummary);
   if(prevRow&&prevRow.courses===JSON.stringify(courses)&&(prevRow.evidence_hash||null)===(evidence_hash||null)&&summaryMatches){
     if(bytes&&prevRow.evidence_ref){
@@ -688,8 +698,9 @@ if(req.method==='POST'&&pathname==='/api/import/schedule'){
 if(req.method==='POST'&&pathname==='/api/import/schedule/preview'){
   if(u.role!=='player')throw err(403,'Sign in as the player to preview a schedule.');
   const p=requirePlayer(u), input=await body(req,8000000);
-  let courses;
-  try { courses=validateSchedule(input.courses) } catch { throw err(400,'Invalid school schedule.') }
+  let parsed;
+  try { parsed=scheduleInput(input) } catch (e) { throw err(400,e?.message||'Invalid school schedule.') }
+  const courses=parsed.courses, summary=parsed.summary;
   let evidence_hash=null;
   if(input.file){
     if(typeof input.file!=='string'||input.file.length>7000000)throw err(413,'Evidence too large');
@@ -709,7 +720,7 @@ if(req.method==='POST'&&pathname==='/api/import/schedule/preview'){
     const prevRow=one('SELECT * FROM school_snapshots WHERE player_id=? ORDER BY saved DESC, id DESC LIMIT 1',p.id);
     const prevChecks=prevRow?JSON.parse(prevRow.integrity_checks||'{}'):null;
     const prevSummary=prevChecks?.portal_summary||null;
-    const currentSummary=normalizePortalSummary(input.summary||courses.summary||null);
+    const currentSummary=normalizePortalSummary(summary);
     const summaryMatches=JSON.stringify(prevSummary)===JSON.stringify(currentSummary);
     const isIdempotent=prevRow&&prevRow.courses===JSON.stringify(courses)&&(prevRow.evidence_hash||null)===(evidence_hash||null)&&summaryMatches;
     if(!isIdempotent){
@@ -723,7 +734,7 @@ if(req.method==='POST'&&pathname==='/api/import/schedule/preview'){
   const check=checkScheduleIntegrity({
     currentCourses:courses,
     previousCourses:prevCourses,
-    summary:input.summary||courses.summary||null,
+    summary,
     evidenceHash:evidence_hash,
     priorSnapshots
   });

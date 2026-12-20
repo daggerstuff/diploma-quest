@@ -58,6 +58,12 @@ import java.io.File
             .optJSONArray("claims")
             .objects()
             .filter { it.int("fulfilled") == 0 }
+    var adminStatus by remember { mutableStateOf<JSONObject?>(null) }
+    var adminUsers by remember { mutableStateOf<JSONObject?>(null) }
+    var adminLoaded by remember { mutableStateOf(false) }
+    var opsMetrics by remember { mutableStateOf<JSONObject?>(null) }
+    var opsErrors by remember { mutableStateOf<JSONObject?>(null) }
+    var opsFunnel by remember { mutableStateOf<JSONObject?>(null) }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { TextButton(onClick = vm::previewBirthday) { Text("Preview birthday event") } }
         item { Header("GAME MASTER", "Fund rewards and review real academic evidence.") }
@@ -76,6 +82,85 @@ import java.io.File
                 Text("PLAYER INVITATION", color = QuestColors.Gold, fontWeight = FontWeight.Black)
                 Button(onClick = { vm.request("invite") { invite = it.string("invite") } }) { Text("Generate invitation") }
                 if (invite.isNotEmpty()) Text(invite, fontWeight = FontWeight.Bold, color = QuestColors.Muted)
+            }
+        }
+        item {
+            QuestCard {
+                Text("ACCOUNT CONTROLS", color = QuestColors.Gold, fontWeight = FontWeight.Black)
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedButton(onClick = {
+                        vm.request("admin/status", method = "GET") { result ->
+                            adminStatus = result
+                            adminLoaded = true
+                        }
+                    }) { Text("Player status") }
+                    OutlinedButton(onClick = {
+                        vm.request("admin/users", method = "GET") { result -> adminUsers = result }
+                    }) { Text("Accounts") }
+                }
+                if (adminLoaded) {
+                    val player = adminStatus?.optJSONObject("player")
+                    if (player != null) {
+                        Text("${player.optString("name")} (@${player.optString("username")})", fontWeight = FontWeight.Bold)
+                        Text(
+                            "Registered ${player.optString("registeredAt").take(10)} · " +
+                                "intro ${if (player.optBoolean("onboardingComplete")) "completed" else "not completed"} · " +
+                                "${player.optInt("activityCount")} activities · ${player.optInt("evidenceCount")} records",
+                            color = QuestColors.Muted,
+                            fontSize = 12.sp
+                        )
+                    } else {
+                        Text("No player account has been registered yet.", color = QuestColors.Muted)
+                    }
+                }
+                adminUsers?.optJSONArray("users")?.objects()?.forEach { user ->
+                    Text("${user.optString("playerName").ifBlank { user.optString("username") }} · ${user.optString("role")}", color = QuestColors.Muted, fontSize = 12.sp)
+                }
+            }
+        }
+        item {
+            QuestCard {
+                Text("SYSTEM OPS", color = QuestColors.Gold, fontWeight = FontWeight.Black)
+                Text("Read-only operations view: request counters, latency and the activation funnel. Counts only.", color = QuestColors.Muted)
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedButton(onClick = { vm.request("ops/metrics", method = "GET") { opsMetrics = it } }) { Text("Metrics") }
+                    OutlinedButton(onClick = { vm.request("ops/errors", method = "GET") { opsErrors = it } }) { Text("Errors") }
+                    OutlinedButton(onClick = { vm.request("ops/funnel", method = "GET") { opsFunnel = it } }) { Text("Funnel") }
+                }
+                opsMetrics?.optJSONObject("requests")?.let { requests ->
+                    Text(
+                        "${requests.optInt("lifetimeTotal")} requests lifetime · ${requests.optInt("lastMinute")} last minute · ${requests.optInt("errorsLastMinute")} errors",
+                        color = QuestColors.Muted,
+                        fontSize = 12.sp
+                    )
+                }
+                opsMetrics?.optJSONObject("latency")?.let { latency ->
+                    Text(
+                        "Latency p50 ${latency.optDouble("p50", 0.0)}ms · p95 ${latency.optDouble("p95", 0.0)}ms · p99 ${latency.optDouble("p99", 0.0)}ms",
+                        color = QuestColors.Muted,
+                        fontSize = 12.sp
+                    )
+                }
+                opsMetrics?.optInt("uptimeSec")?.takeIf { it > 0 }?.let { uptime ->
+                    Text("Uptime ${uptime / 3600}h ${(uptime % 3600) / 60}m", color = QuestColors.Muted, fontSize = 12.sp)
+                }
+                opsFunnel?.optJSONArray("steps")?.objects()?.forEach { step ->
+                    Text("${step.optString("label")} · ${step.optInt("count")}", color = QuestColors.Muted, fontSize = 12.sp)
+                }
+                opsFunnel?.optInt("weeklyActive")?.let { active ->
+                    Text("$active accounts active this week", color = QuestColors.Muted, fontSize = 12.sp)
+                }
+                opsErrors?.let { errors ->
+                    Text("RECENT ERRORS", color = QuestColors.Gold, fontWeight = FontWeight.Bold)
+                    errors.optJSONArray("errors")?.objects()?.take(5)?.forEach { entry ->
+                        Text(
+                            "${entry.optInt("status")} ${entry.optString("method")} ${entry.optString("path")} — ${entry.optString("message")}",
+                            color = QuestColors.Muted,
+                            fontSize = 11.sp,
+                            maxLines = 2
+                        )
+                    }
+                }
             }
         }
         item { Text("EVIDENCE QUEUE (REQUIRES MANUAL INSPECTION)", color = QuestColors.Gold, fontWeight = FontWeight.Black) }
@@ -227,7 +312,7 @@ private fun EvidenceReviewDialog(
     }
 }
 
-private fun decodeBounded(
+internal fun decodeBounded(
     bytes: ByteArray,
     maxPx: Int = 1080
 ): android.graphics.Bitmap? {
@@ -245,17 +330,122 @@ private fun openPdf(
     context: android.content.Context,
     id: String,
     bytes: ByteArray
-): String {
+): String = openProofFile(context, "$id.pdf", "application/pdf", bytes).note
+
+internal data class ProofOpenResult(
+    val opened: Boolean,
+    val note: String
+)
+
+// The schedule proof uses the same cache-backed hand-off, with the real content type and a
+// snapshot-scoped name so two inspections cannot collide.
+internal fun openProofFile(
+    context: android.content.Context,
+    fileName: String,
+    mime: String,
+    bytes: ByteArray
+): ProofOpenResult {
     val dir = File(context.cacheDir, "evidence").apply { mkdirs() }
-    val file = File(dir, "$id.pdf")
+    val file = File(dir, fileName)
     file.writeBytes(bytes)
     val uri =
         androidx.core.content.FileProvider
             .getUriForFile(context, "${context.packageName}.evidence", file)
     val intent =
         Intent(Intent.ACTION_VIEW)
-            .setDataAndType(uri, "application/pdf")
+            .setDataAndType(uri, mime)
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     return runCatching { context.startActivity(intent) }
-        .fold({ "Opened in your PDF viewer." }, { "No PDF viewer answered. Use the web row instead." })
+        .fold(
+            { ProofOpenResult(opened = true, note = "Opened in your device's viewer.") },
+            { ProofOpenResult(opened = false, note = "No viewer answered. Try the web row instead.") }
+        )
+}
+
+// The Game Master's read of a pasted schedule's proof attachment. Images draw here; a PDF is
+// handed to the device viewer. The verify/flag decision stays on the Records card.
+@Composable
+internal fun ScheduleProofDialog(
+    vm: QuestViewModel,
+    snapshotId: String,
+    onLoaded: () -> Unit = {},
+    onClose: () -> Unit
+) {
+    val context = LocalContext.current
+    var mime by remember { mutableStateOf("") }
+    var bytes by remember { mutableStateOf<ByteArray?>(null) }
+    var failure by remember { mutableStateOf("") }
+    var note by remember { mutableStateOf("") }
+    var preview by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
+    DisposableEffect(Unit) {
+        onDispose { File(context.cacheDir, "evidence").deleteRecursively() }
+    }
+    LaunchedEffect(snapshotId) {
+        vm.loadScheduleFile(snapshotId) { result ->
+            result
+                .onSuccess { (type, data) ->
+                    mime = type
+                    bytes = data
+                }.onFailure { failure = it.message ?: "Could not open that file" }
+        }
+    }
+    LaunchedEffect(bytes) {
+        val data = bytes ?: return@LaunchedEffect
+        if (!mime.startsWith("image/")) return@LaunchedEffect
+        preview = withContext(Dispatchers.Default) { decodeBounded(data) }
+        // Inspection counts only once the image actually decoded and is on screen.
+        if (preview != null) onLoaded()
+    }
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text("Schedule proof") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                when {
+                    failure.isNotEmpty() -> {
+                        Text(failure, color = QuestColors.ErrorRose)
+                    }
+
+                    bytes == null -> {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                            Spacer(Modifier.width(10.dp))
+                            Text("Fetching the proof file…", color = QuestColors.Muted)
+                        }
+                    }
+
+                    mime.startsWith("image/") -> {
+                        if (preview != null) {
+                            Image(
+                                preview!!.asImageBitmap(),
+                                contentDescription = "Schedule proof",
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier.fillMaxWidth().heightIn(max = 320.dp)
+                            )
+                        } else {
+                            Text("The image could not be decoded.", color = QuestColors.ErrorRose)
+                        }
+                    }
+
+                    else -> {
+                        Text("This proof opens in your device's viewer. Read it, then verify or flag the snapshot.", color = QuestColors.Muted)
+                        Button(onClick = {
+                            val ext =
+                                when {
+                                    mime == "application/pdf" -> "pdf"
+                                    mime == "image/png" -> "png"
+                                    else -> "jpg"
+                                }
+                            val result = openProofFile(context, "schedule-proof-$snapshotId.$ext", mime, bytes!!)
+                            note = result.note
+                            // A PDF counts as inspected only once a viewer actually accepted it.
+                            if (result.opened) onLoaded()
+                        }) { Text("Open proof") }
+                        if (note.isNotEmpty()) Text(note, color = QuestColors.Muted, fontSize = 12.sp)
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onClose) { Text("Done") } }
+    )
 }
