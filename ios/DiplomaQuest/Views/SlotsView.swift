@@ -409,7 +409,12 @@ private extension ArcadeView {
                         Text(recentResult(turn.spin)).font(QuestFont.pixel(7))
                     }
                     .padding(7)
-                    .background(turn.spin.result.coins > 0 || turn.spin.jackpot || turn.spin.result.spinsDelta > 0 || turn.spin.result.shieldDelta > 0 ? QuestTheme.gold.opacity(0.18) : QuestTheme.ink.opacity(0.5), in: RoundedRectangle(cornerRadius: 10))
+                    .background(
+                        turn.spin.result.coins > 0 || turn.spin.jackpot
+                            || turn.spin.result.spinsDelta > 0 || turn.spin.result.shieldDelta > 0
+                            ? QuestTheme.gold.opacity(0.18) : QuestTheme.ink.opacity(0.5),
+                        in: RoundedRectangle(cornerRadius: 10)
+                    )
                 }
             }
         }

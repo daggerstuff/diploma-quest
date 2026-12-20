@@ -26,6 +26,15 @@ identifier_name:
     - reward_id
     - amount_cents
     - birthday_wish
+    - quiz_id
+    - module_name
+    - verification_status
+    - proof_score
+    - integrity_checks
+    - evidence_ref
+    - verified_by
+    - verified_at
+    - review_notes
     - xp
 
 # Keep warnings visible but non-fatal for these gradual items.

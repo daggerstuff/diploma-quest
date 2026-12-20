@@ -397,6 +397,11 @@ final class QuestAPI: ObservableObject {
         let result: BuyReceipt = try await request("casino/buy", method: "POST", payload: ["item": item])
         await refresh(); return result
     }
+}
+
+// Study, records and ops endpoints live in an extension so the client class stays under the
+// SwiftLint type_body_length budget; same-file private members remain reachable.
+extension QuestAPI {
     func studyAsk(question: String, course: String, module: String, learn: String, mastery: String) async throws -> StudyReply {
         try await request("study/ask", method: "POST", payload: ["question": question, "course": course, "module": module, "learn": learn, "mastery": mastery])
     }
