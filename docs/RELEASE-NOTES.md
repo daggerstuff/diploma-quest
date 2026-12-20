@@ -1,8 +1,16 @@
 # Release notes
 
-Release notes for the 0.4.2 release deployed from `master`. The Android app carries the
-same version (`0.4.2`, version code 16) through its signed-release pipeline; the iOS client
-ships `0.4.2` (build 5) as an unsigned sideload IPA.
+Release notes for the 0.4.3 release prepared on `master`. Once published, the Android app carries
+the same version (`0.4.3`, version code 17) through its signed-release pipeline and the iOS client
+ships `0.4.3` (build 6) as an unsigned sideload IPA (`README.md` stays at `0.4.2` until live publication).
+
+## 0.4.3 — Lockscreen & casino parity across all surfaces
+
+**Web, PWAs, Android, iOS, and the lock page now share the same Lockscreen nocturnal-glass craft and tactile casino feel.**
+
+- **Lockscreen & PWA polish.** All web views (`/privacy`, `/terms`, `/ios`, onboarding, rewards, and dashboard), Android Compose cards/widgets, iOS SwiftUI views/Live Activity, and `lock.pixelthis.app` (`quest-to-the-cap`, self-hosted fonts & favicon) share the OLED `#080612` ground, frosted glass surfaces, gold gradient actions, and mint-to-gold progress bars. The app shell service worker bumps to `dq-shell-v7`.
+- **Ellie's Arcade & High Roller parity.** Every client features Pig UP-inspired `GRAND`/`MAJOR`/`MINOR`/`MINI` prize plaques powered by the server `paytable`, fever lighting, staggered reel anticipation & stops, swipe/lever spin, live `nextSpinInSec` spin-refill countdown with auto-refresh across web, Android and iOS, tactile audio/haptic cues, and recent-turn results strips.
+- **Version parity.** Web/API (`0.4.3`, code `17`), Android (`0.4.3`, versionCode `17`), and iOS (`0.4.3`, build `6`) move together so every surface's update banner and release metadata stay aligned.
 
 ## 0.4.2 — Lock theme across the clients
 

@@ -87,6 +87,7 @@ internal fun HighRollerScreen(
     var reveal by remember { mutableIntStateOf(5) }
     var wasWorking by remember { mutableStateOf(false) }
     var spinBaseline by remember { mutableStateOf<JSONObject?>(null) }
+    val recent = remember { mutableStateListOf<Pair<String, Boolean>>() }
     LaunchedEffect(vm.working) {
         if (vm.working) {
             wasWorking = true
@@ -99,14 +100,23 @@ internal fun HighRollerScreen(
             // unchanged reference means this working cycle was a failure or another action.
             val receipt = vm.lastHighRoller
             if (receipt != null && receipt !== spinBaseline) {
+                val round = vm.highRoller.optJSONObject("lastRound")
+                val payout = round?.optInt("payout") ?: 0
+                val awarded = round?.optInt("freeSpinsAwarded") ?: 0
+                val label =
+                    when {
+                        payout > 0 && awarded > 0 -> "WIN $payout +$awarded★"
+                        payout > 0 -> "WIN $payout"
+                        awarded > 0 -> "+$awarded★ SPINS"
+                        else -> "NO WIN"
+                    }
+                recent.add(0, label to (payout > 0 || awarded > 0))
+                if (recent.size > 4) recent.removeAt(recent.lastIndex)
                 for (index in 1..5) {
                     reveal = index
                     feedback.play(ArcadeCue.REEL_STOP)
                     delay(90)
                 }
-                val round = vm.highRoller.optJSONObject("lastRound")
-                val payout = round?.optInt("payout") ?: 0
-                val awarded = round?.optInt("freeSpinsAwarded") ?: 0
                 feedback.play(
                     when {
                         awarded > 0 -> ArcadeCue.JACKPOT
@@ -257,6 +267,27 @@ internal fun HighRollerScreen(
                             )
                         }
                         SlotBanner(result, payout > 0, Modifier.weight(1f))
+                    }
+                    if (!compact && recent.isNotEmpty()) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            recent.forEach { (chipText, chipWon) ->
+                                Box(
+                                    Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(if (chipWon) ArcadePalette.gold.copy(alpha = 0.22f) else ArcadePalette.ink)
+                                        .border(1.dp, if (chipWon) ArcadePalette.gold else ArcadePalette.brass, RoundedCornerShape(8.dp))
+                                        .padding(horizontal = 6.dp, vertical = 3.dp)
+                                ) {
+                                    Text(
+                                        chipText,
+                                        color = if (chipWon) ArcadePalette.goldBright else hrParchment,
+                                        fontFamily = PixelFontFamily,
+                                        fontSize = 7.sp,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
                     }
                     if (vm.error.isNotEmpty()) {
                         Text(vm.error, color = ArcadePalette.warning, fontFamily = PixelFontFamily, fontSize = 8.sp)

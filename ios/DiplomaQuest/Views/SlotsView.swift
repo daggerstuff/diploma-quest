@@ -132,6 +132,7 @@ struct ArcadeView: View {
     @State private var stoppedReels = 0
     @State private var leverPull: CGFloat = 0
     @State private var diggingHole: Int?
+    @State private var spinRefillLeft = 0
     @State private var error: String?
 
     private var casino: CasinoState? { api.state.casino }
@@ -167,6 +168,8 @@ struct ArcadeView: View {
             .questCanvas { PigUpRoomBackground(fever: feverMode) }
             .navigationTitle("Ellie's Arcade")
             .navigationBarTitleDisplayMode(.inline)
+            .task { await api.refresh() }
+            .task(id: refillKey) { await runRefillCountdown() }
             .alert("Arcade", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
                 Button("OK") { error = nil }
             } message: { Text(error ?? "") }
@@ -204,7 +207,7 @@ private extension ArcadeView {
                 PigUpTierPlaque(
                     tier: "MINI",
                     value: "\(casino?.spins ?? 0)",
-                    subtitle: "\(casino?.shields ?? 0) Shields",
+                    subtitle: spinRefillLeft > 0 ? "+1 in \(refillClock)" : "\(casino?.shields ?? 0) Shields",
                     top: PigUpPalette.miniTop,
                     bottom: PigUpPalette.miniBottom
                 )
@@ -276,6 +279,11 @@ private extension ArcadeView {
             HStack(spacing: 10) {
                 MetricView(caption: "Spins", number: "\(casino?.spins ?? 0)/\(casino?.spinsCap ?? 50)", icon: "die.face.5.fill")
                 MetricView(caption: "Shields", number: "\(casino?.shields ?? 0)", icon: "shield.fill")
+            }
+            if spinRefillLeft > 0 {
+                Text("Next free spin in \(refillClock)")
+                    .font(.caption.bold().monospacedDigit())
+                    .foregroundStyle(QuestTheme.mint)
             }
             HStack(spacing: 10) {
                 MetricView(caption: "Arcade coins", number: "\(arcadeCoins)", icon: "circle.hexagongrid.fill")
@@ -695,5 +703,39 @@ private extension ArcadeView {
             error = failure.localizedDescription
         }
         busy = false
+    }
+
+    private var refillKey: String {
+        "\(casino?.spins ?? 0):\(casino?.spinsCap ?? 50):\(casino?.nextSpinInSec ?? 0)"
+    }
+
+    private var refillClock: String {
+        let mins = spinRefillLeft / 60
+        let secs = spinRefillLeft % 60
+        return String(format: "%d:%02d", mins, secs)
+    }
+
+    private func runRefillCountdown() async {
+        let cap = casino?.spinsCap ?? 50
+        let currentSpins = casino?.spins ?? 0
+        let seconds = casino?.nextSpinInSec ?? 0
+        guard seconds > 0, currentSpins < cap else {
+            spinRefillLeft = 0
+            return
+        }
+        let deadline = Date().addingTimeInterval(TimeInterval(seconds))
+        while !Task.isCancelled {
+            let remaining = max(0, Int(ceil(deadline.timeIntervalSinceNow)))
+            spinRefillLeft = remaining
+            if remaining == 0 { break }
+            try? await Task.sleep(for: .seconds(1))
+        }
+        guard !Task.isCancelled else { return }
+        while busy && !Task.isCancelled {
+            try? await Task.sleep(for: .milliseconds(250))
+        }
+        if !Task.isCancelled {
+            await api.refresh()
+        }
     }
 }
