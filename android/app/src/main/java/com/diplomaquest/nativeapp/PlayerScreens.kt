@@ -899,16 +899,20 @@ private fun openHttps(
                     } else {
                         Text("No verified copy yet.", color = QuestColors.Muted, fontSize = 12.sp)
                     }
-                    snapshot.optString("review_notes").takeIf { it.isNotEmpty() }?.let {
-                        Text("Review notes: $it", color = QuestColors.Muted, fontSize = 12.sp)
+                    if (!snapshot.isNull("review_notes")) {
+                        snapshot.optString("review_notes").takeIf { it.isNotEmpty() }?.let {
+                            Text("Review notes: $it", color = QuestColors.Muted, fontSize = 12.sp)
+                        }
                     }
                     if (vm.master) {
                         // A snapshot with attached proof must be inspected before it can be
-                        // verified, the same gate iOS and the evidence queue use.
+                        // verified, the same gate iOS and the evidence queue use. optString on a
+                        // JSON null returns "null", so the attachment check uses isNull first.
                         val snapshotId = snapshot.optString("id")
-                        val proofInspected = snapshot.optString("evidence_ref").isEmpty() || inspectedSnapshots.contains(snapshotId)
+                        val hasProof = !snapshot.isNull("evidence_ref") && snapshot.optString("evidence_ref").isNotEmpty()
+                        val proofInspected = !hasProof || inspectedSnapshots.contains(snapshotId)
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            if (snapshot.optString("evidence_ref").isNotEmpty()) {
+                            if (hasProof) {
                                 OutlinedButton(onClick = { proofSnapshotId = snapshotId }) { Text("Inspect proof") }
                             }
                             OutlinedButton(

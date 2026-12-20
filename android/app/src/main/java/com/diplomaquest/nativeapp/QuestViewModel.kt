@@ -1483,7 +1483,9 @@ class QuestViewModel(
             try {
                 onResult(api.call(path, method, if (method == "GET") null else payload))
             } catch (e: Exception) {
-                error = e.message ?: "Request failed"
+                // Same contract as runOperation: a 401 means the session is gone, so the stale
+                // snapshot must not keep rendering as signed in.
+                if (e is ApiError && e.status == 401) invalidateSession() else error = e.message ?: "Request failed"
             } finally {
                 working = false
             }
