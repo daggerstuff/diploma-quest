@@ -1083,7 +1083,10 @@ private fun ArcadeControlBar(
     val fever = game.raid != null || game.turn?.jackpot == true || (game.turn?.awards?.coins ?: 0) > 0
     Column(
         modifier
-            .heightIn(min = minHeight)
+            // The cabinet reserves exactly minHeight for this bar: letting it grow (the recent
+            // turns strip does) pushed the deck and the outcome banner below the play viewport
+            // in cramped windows. Overflow scrolls inside the bar instead.
+            .height(minHeight)
             .background(if (fever) ArcadePalette.feverPanel else ArcadePalette.panel)
             .border(1.dp, ArcadePalette.goldBezel.copy(alpha = 0.45f))
             .verticalScroll(rememberScrollState())
