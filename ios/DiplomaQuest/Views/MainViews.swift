@@ -300,8 +300,17 @@ struct CourseDetailView: View {
     @State private var studyModule: StudyLesson?
     @State private var resultText: String?
     @State private var errorText: String?
+    @State private var workspace: WorkspaceResponse?
+    @State private var workspaceLoading = false
+    @State private var workspaceError: String?
+    @State private var draftToEdit: String?
+    @State private var checkpointNote: String?
     let course: Course
     private var isPlayer: Bool { api.state.user?.role == "player" }
+    private var workspaceCourse: WorkspaceCourse? { workspace?.courses.first(where: { $0.id == course.id }) ?? workspace?.courses.first }
+    private func workspaceModule(_ index: Int) -> WorkspaceModule? {
+        workspaceCourse?.modules.first(where: { $0.index == index })
+    }
     private func completed(_ index: Int) -> Bool {
         api.state.activities?.contains(where: { $0.kind == "module" && $0.ref == "\(course.id)::\(index)" }) ?? false
     }
@@ -327,6 +336,7 @@ struct CourseDetailView: View {
             VStack(alignment: .leading, spacing: 14) {
                 PageHeader(eyebrow: course.code, title: course.name)
                 Text("Companion study modules, not official USCI lesson records.").font(.subheadline).foregroundStyle(.secondary)
+                if isPlayer { schoolRecordPanel }
                 ForEach(Array(course.modules.enumerated()), id: \.offset) { index, module in
                     QuestPanel {
                         HStack {
@@ -344,7 +354,7 @@ struct CourseDetailView: View {
                                     selectedModule = index
                                 }
                                 Button {
-                                    studyModule = StudyLesson(course: course.name, module: module.name, learn: module.learn, mastery: module.mastery)
+                                    studyModule = StudyLesson(courseId: course.id, index: index, course: course.name, module: module.name, learn: module.learn, mastery: module.mastery)
                                 } label: {
                                     Label("Ask Ellie", systemImage: "bubble.left.and.text.bubble.right.fill")
                                         .font(.subheadline.bold())
@@ -352,6 +362,40 @@ struct CourseDetailView: View {
                                         .padding(.horizontal, 14)
                                         .background(QuestTheme.card, in: RoundedRectangle(cornerRadius: 13))
                                         .overlay(RoundedRectangle(cornerRadius: 13).stroke(QuestTheme.violet.opacity(0.5)))
+                                }
+                            }
+                            HStack(spacing: 10) {
+                                Button {
+                                    Task { await recordCheckpoint(index) }
+                                } label: {
+                                    Text(workspaceModule(index)?.checkpoint == nil ? "Open lesson" : "Resume lesson")
+                                        .font(.footnote.bold())
+                                        .padding(.horizontal, 10)
+                                        .padding(.vertical, 8)
+                                        .background(QuestTheme.card, in: Capsule())
+                                        .overlay(Capsule().stroke(QuestTheme.line))
+                                }
+                                .buttonStyle(.plain)
+                                Button {
+                                    Task { await openLessonDraft(index, module: module) }
+                                } label: {
+                                    Text(workspaceModule(index)?.draft.map { "Draft r\($0.revision)" } ?? "Lesson draft")
+                                        .font(.footnote.bold())
+                                        .padding(.horizontal, 10)
+                                        .padding(.vertical, 8)
+                                        .background(QuestTheme.card, in: Capsule())
+                                        .overlay(Capsule().stroke(QuestTheme.line))
+                                }
+                                .buttonStyle(.plain)
+                                if let portal = workspace?.provider.portal, let url = URL(string: portal), url.scheme == "https" {
+                                    Link(destination: url) {
+                                        Text("Opens USCI ↗")
+                                            .font(.footnote.bold())
+                                            .padding(.horizontal, 10)
+                                            .padding(.vertical, 8)
+                                            .background(QuestTheme.card, in: Capsule())
+                                            .overlay(Capsule().stroke(QuestTheme.line))
+                                    }
                                 }
                             }
                         }
@@ -375,26 +419,139 @@ struct CourseDetailView: View {
             .sheet(item: $studyModule) { lesson in
                 StudySheet(lesson: lesson)
             }
+            .task { await loadWorkspace() }
+            .sheet(isPresented: Binding(get: { draftToEdit != nil }, set: { if !$0 { draftToEdit = nil } }), onDismiss: {
+                Task { await loadWorkspace() }
+            }) {
+                if let draftToEdit {
+                    DraftEditorView(draftId: draftToEdit, onChanged: {})
+                }
+            }
+            .alert("Lesson checkpoint", isPresented: Binding(get: { checkpointNote != nil }, set: { if !$0 { checkpointNote = nil } })) {
+                Button("OK") { checkpointNote = nil }
+            } message: { Text(checkpointNote ?? "") }
+    }
+
+    @ViewBuilder private var schoolRecordPanel: some View {
+        QuestPanel {
+            Text("SCHOOL RECORD · FROM USCI").font(.caption.bold()).tracking(1.5).foregroundStyle(QuestTheme.gold)
+            if workspaceLoading {
+                Text("Loading your school copy…").font(.footnote).foregroundStyle(.secondary)
+            } else if let workspaceError {
+                Text("Could not load the workspace: \(workspaceError)").font(.footnote).foregroundStyle(QuestTheme.gold)
+            } else if let view = workspaceCourse {
+                if let claimed = view.school.claimed {
+                    schoolFigures(claimed)
+                    Text("\(claimed.code) · \(claimed.title) · a copy you pasted, not a live connection.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                } else {
+                    Text("No schedule copy includes this course yet.").font(.footnote).foregroundStyle(.secondary)
+                }
+                if view.school.verified != nil {
+                    Text("✓ Verified by your Game Master").font(.footnote).foregroundStyle(QuestTheme.mint)
+                }
+                if !view.reconciliation.items.isEmpty {
+                    Text("NEEDS ATTENTION").font(.caption.bold()).foregroundStyle(QuestTheme.gold)
+                    ForEach(view.reconciliation.items) { item in
+                        Text(item.text).font(.footnote)
+                    }
+                }
+                if let portal = workspace?.provider.portal, let url = URL(string: portal), url.scheme == "https" {
+                    Link("Open USCI portal ↗", destination: url).font(.footnote.bold())
+                }
+                Text(workspace?.provider.notice ?? "Diploma Quest has no USCI connection.")
+                    .font(.caption).foregroundStyle(.secondary)
+            } else {
+                Text("Loading your school copy…").font(.footnote).foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private func schoolFigures(_ row: WorkspaceSchoolRow) -> some View {
+        HStack(spacing: 10) {
+            schoolFigure("Grade", row.grade.map { "\(Int($0))%" } ?? "—")
+            schoolFigure("Submitted", "\(row.submitted) / \(row.total)")
+            schoolFigure("Complete", row.percent.map { "\(Int($0))%" } ?? "—")
+        }
+    }
+
+    private func schoolFigure(_ label: String, _ value: String) -> some View {
+        VStack(spacing: 3) {
+            Text(value).font(.subheadline.bold()).foregroundStyle(QuestTheme.gold)
+            Text(label).font(.caption2).foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(8)
+        .background(.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 10))
+    }
+
+    private func loadWorkspace() async {
+        guard isPlayer else { return }
+        workspaceLoading = true
+        workspaceError = nil
+        defer { workspaceLoading = false }
+        do { workspace = try await api.workspace(courseId: course.id) }
+        catch let failure { workspaceError = failure.localizedDescription }
+    }
+
+    private func recordCheckpoint(_ index: Int) async {
+        let ref = "\(course.id)#\(index)"
+        let revision = workspaceModule(index)?.checkpoint?.revision
+        do {
+            _ = try await api.saveCheckpoint(scope: "module", ref: ref, position: "opened", baseRevision: revision)
+            checkpointNote = "Lesson checkpoint saved."
+            await loadWorkspace()
+        } catch let failure {
+            errorText = failure.localizedDescription
+        }
+    }
+
+    private func openLessonDraft(_ index: Int, module: CourseModule) async {
+        let ref = "usci:\(course.id)/module-\(index + 1)"
+        if let existing = workspaceModule(index)?.draft {
+            draftToEdit = existing.id
+            return
+        }
+        do {
+            let response = try await api.saveDraft(id: nil, revision: nil, assignmentRef: ref,
+                                                   title: "\(course.name) · \(module.name)", body: "")
+            draftToEdit = response.draft.id
+            await loadWorkspace()
+        } catch let failure {
+            if failure.localizedDescription.localizedCaseInsensitiveContains("consent") {
+                errorText = "Allow coursework drafts in Settings first."
+            } else {
+                errorText = failure.localizedDescription
+            }
+        }
     }
 }
 
 struct StudyLesson: Identifiable {
+    let courseId: String
+    let index: Int
     let course: String
     let module: String
     let learn: String
     let mastery: String
-    var id: String { "\(course)::\(module)" }
+    var id: String { "\(courseId)::\(index)" }
 }
 
 struct StudySheet: View {
     @EnvironmentObject private var api: QuestAPI
     @Environment(\.dismiss) private var dismiss
     let lesson: StudyLesson
+    @State private var mode = "chat"
     @State private var question = ""
     @State private var answer = ""
     @State private var remaining: Int?
+    @State private var history: [StudyChatTurn] = []
+    @State private var quiz: StudyQuiz?
+    @State private var answers: [Int?] = []
+    @State private var quizResult: StudyQuizResult?
     @State private var busy = false
     @State private var error: String?
+    @State private var noteStatus: String?
 
     var body: some View {
         NavigationStack {
@@ -404,41 +561,192 @@ struct StudySheet: View {
                     Text(lesson.learn).font(.subheadline).foregroundStyle(.secondary)
                     Text("MASTERY TARGET").font(.caption.bold()).foregroundStyle(QuestTheme.gold)
                     Text(lesson.mastery).font(.subheadline)
-                    QuestPanel {
-                        Text("ASK ELLIE").font(.caption.bold()).tracking(1.5).foregroundStyle(QuestTheme.mint)
-                        TextField("What part should we untangle?", text: $question, axis: .vertical)
-                            .lineLimit(3...6)
-                            .padding(12)
-                            .background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 10))
-                        ActionButton(title: busy ? "Ellie is thinking…" : "Ask Ellie", symbol: "bubble.left.fill",
-                                     disabled: busy || question.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) {
-                            Task { await ask() }
-                        }
-                        if let remaining { Text("\(remaining) questions left today").font(.caption).foregroundStyle(.secondary) }
+                    Picker("Study mode", selection: $mode) {
+                        Text("Chat").tag("chat")
+                        Text("Explain").tag("explain")
+                        Text("Quiz").tag("quiz")
                     }
-                    if !answer.isEmpty {
+                    .pickerStyle(.segmented)
+                    .onChange(of: mode) { _, _ in clearOutput() }
+                    switch mode {
+                    case "explain":
+                        ActionButton(title: busy ? "Ellie is thinking…" : "Get walkthrough", symbol: "text.book.closed", disabled: busy) {
+                            Task { await explain() }
+                        }
+                    case "quiz":
+                        quizPanel
+                    default:
                         QuestPanel {
-                            Text("ELLIE SAYS").font(.caption.bold()).tracking(1.5).foregroundStyle(QuestTheme.gold)
-                            Text(answer).font(.subheadline)
+                            Text("ASK ELLIE").font(.caption.bold()).tracking(1.5).foregroundStyle(QuestTheme.mint)
+                            TextField("What part should we untangle?", text: $question, axis: .vertical)
+                                .lineLimit(3...6)
+                                .padding(12)
+                                .background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 10))
+                            ActionButton(title: busy ? "Ellie is thinking…" : "Ask Ellie", symbol: "bubble.left.fill",
+                                         disabled: busy || question.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) {
+                                Task { await ask() }
+                            }
                         }
                     }
+                    if busy { ProgressView().tint(QuestTheme.violet) }
+                    if let remaining { Text("\(remaining) questions left today").font(.caption).foregroundStyle(.secondary) }
+                    if mode != "quiz", !answer.isEmpty {
+                        answerPanel(prompt: mode == "chat" ? (question.isEmpty ? "Chat with Ellie" : question) : "Explain \(lesson.module)", response: answer)
+                    }
+                    if mode == "quiz", let quizResult { quizResultPanel(quizResult) }
                     if let error { Text(error).font(.caption).foregroundStyle(.red) }
+                    if let noteStatus { Text(noteStatus).font(.caption).foregroundStyle(QuestTheme.mint) }
                 }.padding(18)
             }.questCanvas().navigationBarTitleDisplayMode(.inline)
                 .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Done") { dismiss() } } }
         }
     }
 
+    @ViewBuilder private var quizPanel: some View {
+        if let quiz {
+            ForEach(Array(quiz.questions.enumerated()), id: \.offset) { index, item in
+                QuestPanel {
+                    Text("\(index + 1). \(item.question)").font(.subheadline.bold())
+                    ForEach(Array(item.options.enumerated()), id: \.offset) { optionIndex, option in
+                        Button {
+                            if quizResult == nil { answers[index] = optionIndex }
+                        } label: {
+                            HStack {
+                                Text(option).font(.subheadline)
+                                Spacer()
+                                if answers.indices.contains(index), answers[index] == optionIndex {
+                                    Image(systemName: "checkmark.circle.fill").foregroundStyle(QuestTheme.mint)
+                                }
+                            }
+                            .padding(10)
+                            .background(.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 10))
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(quizResult != nil || busy)
+                    }
+                }
+            }
+            ActionButton(title: quizResult == nil ? "Submit quiz" : "Quiz scored", symbol: "checkmark.seal",
+                         disabled: quizResult != nil || busy || !answersReady) {
+                Task { await scoreQuiz() }
+            }
+            if quizResult == nil {
+                Button("New quiz") { Task { await generateQuiz() } }.font(.footnote)
+            }
+        } else {
+            ActionButton(title: busy ? "Ellie is thinking…" : "Generate quiz", symbol: "questionmark.circle", disabled: busy) {
+                Task { await generateQuiz() }
+            }
+        }
+    }
+
+    private var answersReady: Bool {
+        guard let quiz else { return false }
+        return answers.count == quiz.questions.count && answers.allSatisfy { $0 != nil }
+    }
+
+    private func answerPanel(prompt: String, response: String) -> some View {
+        QuestPanel {
+            Text("ELLIE SAYS").font(.caption.bold()).tracking(1.5).foregroundStyle(QuestTheme.gold)
+            Text(response).font(.subheadline)
+            Text("Practice here reinforces your course. Official credit still needs reviewed school evidence.")
+                .font(.footnote).foregroundStyle(.secondary)
+            Button("Save note") {
+                Task { await saveNote(mode: mode, prompt: prompt, response: response) }
+            }
+            .font(.footnote.bold())
+            .disabled(busy)
+        }
+    }
+
+    private func quizResultPanel(_ result: StudyQuizResult) -> some View {
+        QuestPanel {
+            Text("QUIZ RESULT").font(.caption.bold()).tracking(1.5).foregroundStyle(QuestTheme.mint)
+            Text("\(result.score)/\(result.total) • +\(result.xp) XP • +\(result.coins) coins")
+                .font(.headline).foregroundStyle(QuestTheme.gold)
+            ForEach(Array(result.results.enumerated()), id: \.offset) { index, item in
+                Text("\(index + 1). \(item.correct ? "Correct" : "Missed") — \(item.explanation)")
+                    .font(.footnote)
+            }
+            Text("Practice here reinforces your course. Official credit still needs reviewed school evidence.")
+                .font(.footnote).foregroundStyle(.secondary)
+            Button("Save note") {
+                let lines = result.results.enumerated().map { index, item in
+                    "\(index + 1). \(item.correct ? "Correct" : "Missed") — \(item.explanation)"
+                }.joined(separator: "\n")
+                let response = "\(result.score)/\(result.total) • +\(result.xp) XP • +\(result.coins) coins\n\(lines)"
+                Task { await saveNote(mode: "quiz", prompt: "Quiz \(result.score)/\(result.total)", response: response) }
+            }
+            .font(.footnote.bold())
+            .disabled(busy)
+        }
+    }
+
+    private func clearOutput() {
+        answer = ""
+        error = nil
+        noteStatus = nil
+        quiz = nil
+        answers = []
+        quizResult = nil
+    }
+
     private func ask() async {
         guard !busy else { return }
-        busy = true; error = nil; answer = ""
+        busy = true; error = nil; noteStatus = nil
+        let asked = question.trimmingCharacters(in: .whitespacesAndNewlines)
         defer { busy = false }
         do {
-            let reply = try await api.studyAsk(question: question.trimmingCharacters(in: .whitespacesAndNewlines),
-                                               course: lesson.course, module: lesson.module,
-                                               learn: lesson.learn, mastery: lesson.mastery)
+            let reply = try await api.studyChat(question: asked, courseId: lesson.courseId, index: lesson.index,
+                                                course: lesson.course, module: lesson.module,
+                                                learn: lesson.learn, mastery: lesson.mastery, history: history)
             answer = reply.answer
             remaining = reply.remaining
+            history = Array((history + [
+                StudyChatTurn(role: "user", content: asked),
+                StudyChatTurn(role: "assistant", content: reply.answer),
+            ]).suffix(8))
+        } catch let failure { error = failure.localizedDescription }
+    }
+
+    private func explain() async {
+        guard !busy else { return }
+        busy = true; error = nil; noteStatus = nil; answer = ""
+        defer { busy = false }
+        do {
+            let reply = try await api.studyExplain(courseId: lesson.courseId, index: lesson.index)
+            answer = reply.answer
+            remaining = reply.remaining
+        } catch let failure { error = failure.localizedDescription }
+    }
+
+    private func generateQuiz() async {
+        guard !busy else { return }
+        busy = true; error = nil; noteStatus = nil; answer = ""; quizResult = nil
+        defer { busy = false }
+        do {
+            let generated = try await api.studyQuiz(courseId: lesson.courseId, index: lesson.index)
+            quiz = generated
+            answers = Array(repeating: nil, count: generated.questions.count)
+        } catch let failure { error = failure.localizedDescription }
+    }
+
+    private func scoreQuiz() async {
+        guard !busy, let quiz, answersReady else { return }
+        busy = true; error = nil; noteStatus = nil
+        defer { busy = false }
+        do {
+            quizResult = try await api.studyQuizScore(quizId: quiz.quiz_id, answers: answers.map { $0 ?? -1 })
+        } catch let failure { error = failure.localizedDescription }
+    }
+
+    private func saveNote(mode: String, prompt: String, response: String) async {
+        busy = true; error = nil; noteStatus = nil
+        defer { busy = false }
+        do {
+            try await api.saveStudyNote(mode: mode, courseId: lesson.courseId, moduleName: lesson.module,
+                                        prompt: prompt, response: response)
+            noteStatus = "Study note saved."
         } catch let failure { error = failure.localizedDescription }
     }
 }

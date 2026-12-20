@@ -152,6 +152,18 @@ final class QuestAPI: ObservableObject {
         let _: AnyCodable = try await request("drafts/\(id)?revision=\(revision)", method: "DELETE")
     }
 
+    func workspace(courseId: String? = nil) async throws -> WorkspaceResponse {
+        let path = courseId.map { "workspace/\($0)" } ?? "workspace"
+        return try await request(path)
+    }
+
+    @discardableResult
+    func saveCheckpoint(scope: String, ref: String, position: String, baseRevision: Int? = nil) async throws -> [String: AnyCodable] {
+        var payload: [String: Any] = ["source": "usci", "scope": scope, "ref": ref, "position": position]
+        if let baseRevision { payload["base_revision"] = baseRevision }
+        return try await request("checkpoints", method: "PUT", payload: payload)
+    }
+
     // The countdown is public and server-owned; the lock screen Live Activity and the widget
     // extension mirror it, so the app keeps both in step whenever it hears from the server - and
     // when it cannot hear from the server, from the last answer that origin gave.
@@ -296,6 +308,10 @@ final class QuestAPI: ObservableObject {
         await refresh()
     }
 
+    func changePassword(current: String, next: String) async throws {
+        try await submit("password", PrivacyActions.passwordPayload(current: current, next: next))
+    }
+
     func acceptPolicy() async throws {
         let _: PolicyState = try await request("policy/accept", method: "POST", payload: [:]); await refresh()
     }
@@ -384,12 +400,67 @@ final class QuestAPI: ObservableObject {
     func studyAsk(question: String, course: String, module: String, learn: String, mastery: String) async throws -> StudyReply {
         try await request("study/ask", method: "POST", payload: ["question": question, "course": course, "module": module, "learn": learn, "mastery": mastery])
     }
+
+    func studyChat(question: String, courseId: String, index: Int, course: String, module: String, learn: String, mastery: String, history: [StudyChatTurn]) async throws -> StudyReply {
+        let payload: [String: Any] = [
+            "question": question,
+            "course_id": courseId,
+            "index": index,
+            "course": course,
+            "module": module,
+            "learn": learn,
+            "mastery": mastery,
+            "history": history.map { ["role": $0.role, "content": $0.content] },
+        ]
+        return try await request("study/chat", method: "POST", payload: payload)
+    }
+
+    func studyExplain(courseId: String, index: Int) async throws -> StudyReply {
+        try await request("study/explain", method: "POST", payload: ["course_id": courseId, "index": index])
+    }
+
+    func studyQuiz(courseId: String, index: Int) async throws -> StudyQuiz {
+        try await request("study/quiz", method: "POST", payload: ["course_id": courseId, "index": index])
+    }
+
+    func studyQuizScore(quizId: String, answers: [Int]) async throws -> StudyQuizResult {
+        let result: StudyQuizResult = try await request("study/quiz/score", method: "POST", payload: ["quiz_id": quizId, "answers": answers])
+        await refresh()
+        return result
+    }
+
+    func saveStudyNote(mode: String, courseId: String, moduleName: String, prompt: String, response: String) async throws {
+        try await submit("study/notes", [
+            "mode": mode,
+            "course_id": courseId,
+            "module_name": moduleName,
+            "prompt": prompt,
+            "response": response,
+        ])
+    }
+
+    func deleteStudyNote(id: String) async throws {
+        try await submit("study/notes/delete", ["id": id])
+    }
+
     func iosRelease() async throws -> IOSRelease { try await request("ios-release") }
     func adminStatus() async throws -> AdminStatus { try await request("admin/status") }
     func adminUsers() async throws -> AdminUsers { try await request("admin/users") }
 
     func previewCSV(_ csv: String) async throws -> CSVPreview { try await request("import/preview", method: "POST", payload: ["csv": csv]) }
     func stageCSV(_ csv: String) async throws { try await submit("import/stage", ["csv": csv]) }
+
+    func previewSchedule(_ schedule: String, proof: Data?) async throws -> SchedulePreview {
+        var payload: [String: Any] = ["schedule": schedule]
+        if let proof { payload["file"] = proof.base64EncodedString() }
+        return try await request("import/schedule/preview", method: "POST", payload: payload)
+    }
+
+    func saveSchedule(_ schedule: String, proof: Data?) async throws {
+        var payload: [String: Any] = ["schedule": schedule]
+        if let proof { payload["file"] = proof.base64EncodedString() }
+        try await submit("import/schedule", payload)
+    }
     func uploadEvidence(course: String, status: String, grade: String, bytes: Data) async throws -> EvidenceReceipt {
         guard bytes.count <= 5 * 1024 * 1024 else { throw APIError(message: "Evidence must not exceed 5 MB") }
         let result: EvidenceReceipt = try await request("evidence", method: "POST", payload: ["course_id": course, "status": status, "grade": grade, "source": "portal_screenshot", "file": bytes.base64EncodedString()])

@@ -47,6 +47,17 @@ internal object PrivacyActions {
     ): Boolean = password.isNotEmpty() && typed.trim() == CONFIRM_WORD
 
     fun deletePayload(password: String): JSONObject = JSONObject().put("confirm", CONFIRM_WORD).put("password", password)
+
+    fun passwordReady(
+        current: String,
+        next: String,
+        confirm: String
+    ): Boolean = current.isNotEmpty() && next.length >= 12 && next == confirm
+
+    fun passwordPayload(
+        current: String,
+        next: String
+    ): JSONObject = JSONObject().put("current", current).put("new", next)
 }
 
 @Composable
@@ -100,6 +111,7 @@ internal fun PrivacySettingsScreen(
                 }
             }
         }
+        item { PasswordChangeCard(vm) }
         item {
             QuestCard {
                 Text("CONSENT", color = QuestColors.Gold, fontWeight = FontWeight.Black)
@@ -131,6 +143,53 @@ internal fun PrivacySettingsScreen(
                 onClose()
             }
         )
+    }
+}
+
+@Composable
+private fun PasswordChangeCard(vm: QuestViewModel) {
+    var current by remember { mutableStateOf("") }
+    var next by remember { mutableStateOf("") }
+    var confirm by remember { mutableStateOf("") }
+    QuestCard {
+        Text("CHANGE PASSWORD", color = QuestColors.Gold, fontWeight = FontWeight.Black)
+        Text(
+            "If your password is ever at risk, change it here. Every other signed-in device is signed out; this one stays signed in.",
+            color = QuestColors.Muted
+        )
+        OutlinedTextField(
+            current,
+            { current = it },
+            label = { Text("Current password") },
+            singleLine = true,
+            visualTransformation = PasswordVisualTransformation(),
+            modifier = Modifier.fillMaxWidth()
+        )
+        OutlinedTextField(
+            next,
+            { next = it },
+            label = { Text("New password") },
+            singleLine = true,
+            visualTransformation = PasswordVisualTransformation(),
+            modifier = Modifier.fillMaxWidth()
+        )
+        OutlinedTextField(
+            confirm,
+            { confirm = it },
+            label = { Text("Confirm new password") },
+            singleLine = true,
+            visualTransformation = PasswordVisualTransformation(),
+            modifier = Modifier.fillMaxWidth()
+        )
+        Button(
+            enabled = !vm.privacyBusy && PrivacyActions.passwordReady(current, next, confirm),
+            onClick = {
+                vm.execute("password", PrivacyActions.passwordPayload(current, next), "Password changed. Your other devices were signed out.")
+                current = ""
+                next = ""
+                confirm = ""
+            }
+        ) { Text("Change password") }
     }
 }
 

@@ -62,6 +62,8 @@ private val hrSymbolIndex =
 internal fun HighRollerScreen(
     vm: QuestViewModel,
     feedback: ArcadeFeedback,
+    turbo: Boolean,
+    onToggleTurbo: () -> Unit,
     onClose: () -> Unit
 ) {
     val hr = vm.highRoller
@@ -81,7 +83,7 @@ internal fun HighRollerScreen(
         .animateFloat(
             initialValue = 0f,
             targetValue = 1f,
-            animationSpec = infiniteRepeatable(tween(420, easing = LinearEasing), RepeatMode.Restart),
+            animationSpec = infiniteRepeatable(tween(if (turbo) 240 else 420, easing = LinearEasing), RepeatMode.Restart),
             label = "hr-roll"
         )
     var reveal by remember { mutableIntStateOf(5) }
@@ -115,7 +117,7 @@ internal fun HighRollerScreen(
                 for (index in 1..5) {
                     reveal = index
                     feedback.play(ArcadeCue.REEL_STOP)
-                    delay(90)
+                    delay(if (turbo) 45 else 90)
                 }
                 feedback.play(
                     when {
@@ -157,7 +159,10 @@ internal fun HighRollerScreen(
                     fontSize = 18.sp,
                     modifier = Modifier.weight(1f)
                 )
-                TextButton(onClick = onClose) { Text("Close", fontFamily = PixelFontFamily, fontSize = 9.sp, color = ArcadePalette.goldBright) }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = onToggleTurbo) { Text(if (turbo) "Turbo: On" else "Turbo: Off", fontFamily = PixelFontFamily, fontSize = 9.sp, color = ArcadePalette.goldBright) }
+                    TextButton(onClick = onClose) { Text("Close", fontFamily = PixelFontFamily, fontSize = 9.sp, color = ArcadePalette.goldBright) }
+                }
             }
             if (!compact) {
                 val paytable = hr.optJSONObject("paytable")

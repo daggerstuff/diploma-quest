@@ -24,4 +24,12 @@ class PrivacyActionsTest {
     fun exportFileNameMatchesTheServerAttachment() {
         assertEquals("diploma-quest-export.zip", PrivacyActions.EXPORT_FILE)
     }
+
+    @Test
+    fun passwordChangeNeedsCurrentMatchingNewPasswords() {
+        assertFalse(PrivacyActions.passwordReady("", "twelve-chars-1", "twelve-chars-1"))
+        assertFalse(PrivacyActions.passwordReady("old-password", "short", "short"))
+        assertFalse(PrivacyActions.passwordReady("old-password", "twelve-chars-1", "twelve-chars-2"))
+        assertTrue(PrivacyActions.passwordReady("old-password", "twelve-chars-1", "twelve-chars-1"))
+    }
 }

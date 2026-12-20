@@ -28,6 +28,20 @@ final class PrivacyDataTests: XCTestCase {
         XCTAssertEqual(PrivacyActions.exportFileName, "diploma-quest-export.zip")
     }
 
+    func testPasswordChangeNeedsCurrentMatchingNewPasswords() {
+        XCTAssertFalse(PrivacyActions.passwordReady(current: "", next: "twelve-chars-1", confirm: "twelve-chars-1"))
+        XCTAssertFalse(PrivacyActions.passwordReady(current: "old-password", next: "short", confirm: "short"))
+        XCTAssertFalse(PrivacyActions.passwordReady(current: "old-password", next: "twelve-chars-1", confirm: "twelve-chars-2"))
+        XCTAssertTrue(PrivacyActions.passwordReady(current: "old-password", next: "twelve-chars-1", confirm: "twelve-chars-1"))
+    }
+
+    func testPasswordPayloadMatchesTheServerContract() {
+        let payload = PrivacyActions.passwordPayload(current: "old-password", next: "twelve-chars-1")
+
+        XCTAssertEqual(payload["current"] as? String, "old-password")
+        XCTAssertEqual(payload["new"] as? String, "twelve-chars-1")
+    }
+
     func testBootstrapCarriesPolicyAndConsent() throws {
         let json = """
         {

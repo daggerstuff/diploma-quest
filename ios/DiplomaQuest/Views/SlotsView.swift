@@ -134,6 +134,7 @@ struct ArcadeView: View {
     @State private var diggingHole: Int?
     @State private var spinRefillLeft = 0
     @State private var error: String?
+    @AppStorage("dq.arcade.turbo") private var turbo = false
 
     private var casino: CasinoState? { api.state.casino }
     private var raidActive: Bool { casino?.raid != nil }
@@ -350,6 +351,10 @@ private extension ArcadeView {
                 symbol: "arrow.triangle.2.circlepath",
                 disabled: busy || spinning || raidActive || (casino?.spins ?? 0) < 1
             ) { Task { await spin() } }
+            Toggle("Turbo reels", isOn: $turbo)
+                .font(.caption.bold())
+                .foregroundStyle(PigUpPalette.goldBright)
+                .tint(QuestTheme.gold)
             if !recentTurns.isEmpty {
                 recentStrip
             }
@@ -394,18 +399,17 @@ private extension ArcadeView {
     private var recentStrip: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
-                ForEach(recentTurns.suffix(4).reversed()) { turn in
+                ForEach(recentTurns.suffix(5).reversed()) { turn in
                     VStack(spacing: 3) {
                         HStack(spacing: 2) {
                             ForEach(0..<min(3, turn.spin.reels.count), id: \.self) { index in
                                 Image(systemName: symbolIcon(turn.spin.reels[index])).font(.system(size: 11))
                             }
                         }
-                        Text(turn.spin.result.coins > 0 ? "+\(turn.spin.result.coins)" : (turn.spin.jackpot ? "JACKPOT" : "MISS"))
-                            .font(QuestFont.pixel(7))
+                        Text(recentResult(turn.spin)).font(QuestFont.pixel(7))
                     }
                     .padding(7)
-                    .background(turn.spin.result.coins > 0 || turn.spin.jackpot ? QuestTheme.gold.opacity(0.18) : QuestTheme.ink.opacity(0.5), in: RoundedRectangle(cornerRadius: 10))
+                    .background(turn.spin.result.coins > 0 || turn.spin.jackpot || turn.spin.result.spinsDelta > 0 || turn.spin.result.shieldDelta > 0 ? QuestTheme.gold.opacity(0.18) : QuestTheme.ink.opacity(0.5), in: RoundedRectangle(cornerRadius: 10))
                 }
             }
         }
@@ -420,8 +424,8 @@ private extension ArcadeView {
         return VStack(spacing: 6) {
             ZStack {
                 if spinning && !stopped && !reduceMotion {
-                    TimelineView(.animation(minimumInterval: 0.08)) { context in
-                        let tick = Int(context.date.timeIntervalSinceReferenceDate * 12) % arcadeSymbols.count
+                    TimelineView(.animation(minimumInterval: turbo ? 0.04 : 0.08)) { context in
+                        let tick = Int(context.date.timeIntervalSinceReferenceDate * (turbo ? 18 : 12)) % arcadeSymbols.count
                         Image(systemName: symbolIcon(arcadeSymbols[tick]))
                             .font(.system(size: 30))
                             .foregroundStyle(anticipating ? PigUpPalette.feverGlow : QuestTheme.gold)
@@ -577,6 +581,14 @@ private extension ArcadeView {
         }
     }
 
+    private func recentResult(_ spin: SpinReceipt) -> String {
+        if spin.jackpot { return "JACKPOT" }
+        if spin.result.coins > 0 { return "+\(spin.result.coins)" }
+        if spin.result.spinsDelta > 0 { return "+\(spin.result.spinsDelta) SPINS" }
+        if spin.result.shieldDelta > 0 { return "+\(spin.result.shieldDelta) SHD" }
+        return "MISS"
+    }
+
     private func symbolIcon(_ symbol: String?) -> String {
         switch symbol {
         case "bag": return "bag.fill"
@@ -607,19 +619,19 @@ private extension ArcadeView {
                 stoppedReels = 3
                 spinning = false
             } else {
-                try? await Task.sleep(for: .milliseconds(1600))
+                try? await Task.sleep(for: .milliseconds(turbo ? 520 : 1600))
                 lastSpin = receipt
                 for index in 0..<3 {
                     stoppedReels = index + 1
                     ArcadeHaptics.stop()
-                    try? await Task.sleep(for: .milliseconds(index == 2 ? 520 : 300))
+                    try? await Task.sleep(for: .milliseconds(turbo ? (index == 2 ? 160 : 90) : (index == 2 ? 520 : 300)))
                 }
                 message = receipt.result.label
                 spinning = false
             }
             spinFeedback(receipt)
             recentTurns.append(RecentTurn(spin: receipt))
-            if recentTurns.count > 4 { recentTurns.removeFirst(recentTurns.count - 4) }
+            if recentTurns.count > 5 { recentTurns.removeFirst(recentTurns.count - 5) }
         } catch let failure {
             error = failure.localizedDescription
             spinning = false

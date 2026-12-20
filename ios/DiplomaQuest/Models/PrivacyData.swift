@@ -14,6 +14,14 @@ enum PrivacyActions {
     static func deletePayload(password: String) -> [String: Any] {
         ["confirm": confirmWord, "password": password]
     }
+
+    static func passwordReady(current: String, next: String, confirm: String) -> Bool {
+        !current.isEmpty && next.count >= 12 && next == confirm
+    }
+
+    static func passwordPayload(current: String, next: String) -> [String: Any] {
+        ["current": current, "new": next]
+    }
 }
 
 struct AccountDeleted: Decodable {

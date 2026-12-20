@@ -58,6 +58,9 @@ import java.io.File
             .optJSONArray("claims")
             .objects()
             .filter { it.int("fulfilled") == 0 }
+    var adminStatus by remember { mutableStateOf<JSONObject?>(null) }
+    var adminUsers by remember { mutableStateOf<JSONObject?>(null) }
+    var adminLoaded by remember { mutableStateOf(false) }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { TextButton(onClick = vm::previewBirthday) { Text("Preview birthday event") } }
         item { Header("GAME MASTER", "Fund rewards and review real academic evidence.") }
@@ -76,6 +79,40 @@ import java.io.File
                 Text("PLAYER INVITATION", color = QuestColors.Gold, fontWeight = FontWeight.Black)
                 Button(onClick = { vm.request("invite") { invite = it.string("invite") } }) { Text("Generate invitation") }
                 if (invite.isNotEmpty()) Text(invite, fontWeight = FontWeight.Bold, color = QuestColors.Muted)
+            }
+        }
+        item {
+            QuestCard {
+                Text("ACCOUNT CONTROLS", color = QuestColors.Gold, fontWeight = FontWeight.Black)
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedButton(onClick = {
+                        vm.request("admin/status", method = "GET") { result ->
+                            adminStatus = result
+                            adminLoaded = true
+                        }
+                    }) { Text("Player status") }
+                    OutlinedButton(onClick = {
+                        vm.request("admin/users", method = "GET") { result -> adminUsers = result }
+                    }) { Text("Accounts") }
+                }
+                if (adminLoaded) {
+                    val player = adminStatus?.optJSONObject("player")
+                    if (player != null) {
+                        Text("${player.optString("name")} (@${player.optString("username")})", fontWeight = FontWeight.Bold)
+                        Text(
+                            "Registered ${player.optString("registeredAt").take(10)} · " +
+                                "intro ${if (player.optBoolean("onboardingComplete")) "completed" else "not completed"} · " +
+                                "${player.optInt("activityCount")} activities · ${player.optInt("evidenceCount")} records",
+                            color = QuestColors.Muted,
+                            fontSize = 12.sp
+                        )
+                    } else {
+                        Text("No player account has been registered yet.", color = QuestColors.Muted)
+                    }
+                }
+                adminUsers?.optJSONArray("users")?.objects()?.forEach { user ->
+                    Text("${user.optString("playerName").ifBlank { user.optString("username") }} · ${user.optString("role")}", color = QuestColors.Muted, fontSize = 12.sp)
+                }
             }
         }
         item { Text("EVIDENCE QUEUE (REQUIRES MANUAL INSPECTION)", color = QuestColors.Gold, fontWeight = FontWeight.Black) }
