@@ -1,0 +1,19 @@
+android/app/src/main/java/com/diplomaquest/nativeapp/MasterScreen.kt
+  s_d967cf76e4637d::t_9bf3adac2e8c1d 335-338
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "7a9509896b0b536926c6c53788c2965571d21e31",
+  "prompts": {},
+  "sessions": {
+    "s_d967cf76e4637d": {
+      "agent_id": {
+        "tool": "pi",
+        "id": "01a2927e-1f66-7864-b0b8-509b74ba735c",
+        "model": "deepseek-v4.1-flash-1214"
+      },
+      "human_author": "Dagger <dagger@pixelated.love>"
+    }
+  }
+}
