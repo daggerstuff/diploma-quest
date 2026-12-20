@@ -33,7 +33,7 @@ diploma-quest/
 | iOS screens | `ios/DiplomaQuest/Views/` | TabView + Theme |
 | Deploy / release / health triggers | `deployment/*-request.txt` | editing the file IS the trigger |
 | Pilot-readiness review (DIP-24) | `docs/PILOT_READINESS.md` | security, privacy, deployment and operations verdict, with the blockers for outside learners |
-| Adventure Packs commercial prototype (DIP-19) | `experiments/adventure-packs/` | isolated pnpm package with its own SQLite and ledger (`docs/STATUS.md`); content pack in `src/expedition-pack.ts`, player in `src/backend/ui/`; landed to master by PR from `commercial/adventure-packs` (that branch predates the repo restructure, so cherry-pick single commits rather than PR the whole branch) |
+| Adventure Packs commercial prototype (DIP-19) | `experiments/adventure-packs/` | isolated pnpm package with its own SQLite and ledger (`docs/STATUS.md`); content pack in `src/expedition-pack.ts`, player in `src/backend/ui/`; landed to master by PRs from the now-deleted `commercial/adventure-packs` branch |
 | Production topology | `deployment/README.md` | quest.pixelthis.app, VPS, Caddy |
 | Design-agent workspace (OpenDesign) | `docs/OPEN_DESIGN.md` | local daemon on 127.0.0.1:7456, `opendesign` CLI, MCP wiring |
 | Brand contract for design/prototype work | `design/DESIGN.md` + `design/tokens.css` | derived from the shipped clients; imported into OpenDesign as `user:diploma-quest` |
