@@ -1,0 +1,40 @@
+AGENTS.md
+  h_07d84030f79d30 114,116
+android/AGENTS.md
+  h_07d84030f79d30 25
+android/app/build.gradle.kts
+  h_07d84030f79d30 14-15
+android/app/src/main/java/com/diplomaquest/nativeapp/HighRollerScreen.kt
+  h_07d84030f79d30 90,111-119,271-291
+docs/RELEASE-NOTES.md
+  h_07d84030f79d30 3-13
+ios/AGENTS.md
+  h_07d84030f79d30 67
+ios/DiplomaQuest/Resources/Info.plist
+  h_07d84030f79d30 28-29
+ios/DiplomaQuest/Views/HighRollerView.swift
+  h_07d84030f79d30 301-302
+ios/DiplomaQuest/Views/SlotsView.swift
+  h_07d84030f79d30 135,171,209,282-286,706-739
+ios/DiplomaQuestWidget/Info.plist
+  h_07d84030f79d30 10-11
+quest-to-the-cap
+  h_07d84030f79d30 1
+server/public/sw.js
+  h_07d84030f79d30 5
+server/server.mjs
+  h_07d84030f79d30 448
+server/tests/integration.test.mjs
+  h_07d84030f79d30 15-16
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "7b8cf7316de3433644c80ee2d86bf185281f718b",
+  "prompts": {},
+  "humans": {
+    "h_07d84030f79d30": {
+      "author": "Dagger <dagger@pixelated.love>"
+    }
+  }
+}
