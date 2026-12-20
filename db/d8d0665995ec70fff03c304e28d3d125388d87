@@ -1,0 +1,18 @@
+android/app/src/main/java/com/diplomaquest/nativeapp/PlayerScreens.kt
+  h_07d84030f79d30 902-905,909-910,912-913,915
+android/app/src/main/java/com/diplomaquest/nativeapp/QuestViewModel.kt
+  h_07d84030f79d30 1486-1488
+server/public/app.js
+  h_07d84030f79d30 620-623,625
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "dbd8d0665995ec70fff03c304e28d3d125388d87",
+  "prompts": {},
+  "humans": {
+    "h_07d84030f79d30": {
+      "author": "Dagger <dagger@pixelated.love>"
+    }
+  }
+}
