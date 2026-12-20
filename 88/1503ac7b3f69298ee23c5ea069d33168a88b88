@@ -1,0 +1,18 @@
+README.md
+  h_07d84030f79d30 48
+deployment/release-request.txt
+  h_07d84030f79d30 72-73
+docs/RELEASE-NOTES.md
+  h_07d84030f79d30 3-5
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "881503ac7b3f69298ee23c5ea069d33168a88b88",
+  "prompts": {},
+  "humans": {
+    "h_07d84030f79d30": {
+      "author": "Dagger <dagger@pixelated.love>"
+    }
+  }
+}
