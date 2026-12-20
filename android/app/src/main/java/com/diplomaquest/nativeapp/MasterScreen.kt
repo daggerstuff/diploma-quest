@@ -61,6 +61,9 @@ import java.io.File
     var adminStatus by remember { mutableStateOf<JSONObject?>(null) }
     var adminUsers by remember { mutableStateOf<JSONObject?>(null) }
     var adminLoaded by remember { mutableStateOf(false) }
+    var opsMetrics by remember { mutableStateOf<JSONObject?>(null) }
+    var opsErrors by remember { mutableStateOf<JSONObject?>(null) }
+    var opsFunnel by remember { mutableStateOf<JSONObject?>(null) }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { TextButton(onClick = vm::previewBirthday) { Text("Preview birthday event") } }
         item { Header("GAME MASTER", "Fund rewards and review real academic evidence.") }
@@ -112,6 +115,51 @@ import java.io.File
                 }
                 adminUsers?.optJSONArray("users")?.objects()?.forEach { user ->
                     Text("${user.optString("playerName").ifBlank { user.optString("username") }} · ${user.optString("role")}", color = QuestColors.Muted, fontSize = 12.sp)
+                }
+            }
+        }
+        item {
+            QuestCard {
+                Text("SYSTEM OPS", color = QuestColors.Gold, fontWeight = FontWeight.Black)
+                Text("Read-only operations view: request counters, latency and the activation funnel. Counts only.", color = QuestColors.Muted)
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedButton(onClick = { vm.request("ops/metrics", method = "GET") { opsMetrics = it } }) { Text("Metrics") }
+                    OutlinedButton(onClick = { vm.request("ops/errors", method = "GET") { opsErrors = it } }) { Text("Errors") }
+                    OutlinedButton(onClick = { vm.request("ops/funnel", method = "GET") { opsFunnel = it } }) { Text("Funnel") }
+                }
+                opsMetrics?.optJSONObject("requests")?.let { requests ->
+                    Text(
+                        "${requests.optInt("lifetimeTotal")} requests lifetime · ${requests.optInt("lastMinute")} last minute · ${requests.optInt("errorsLastMinute")} errors",
+                        color = QuestColors.Muted,
+                        fontSize = 12.sp
+                    )
+                }
+                opsMetrics?.optJSONObject("latency")?.let { latency ->
+                    Text(
+                        "Latency p50 ${latency.optDouble("p50", 0.0)}ms · p95 ${latency.optDouble("p95", 0.0)}ms · p99 ${latency.optDouble("p99", 0.0)}ms",
+                        color = QuestColors.Muted,
+                        fontSize = 12.sp
+                    )
+                }
+                opsMetrics?.optInt("uptimeSec")?.takeIf { it > 0 }?.let { uptime ->
+                    Text("Uptime ${uptime / 3600}h ${(uptime % 3600) / 60}m", color = QuestColors.Muted, fontSize = 12.sp)
+                }
+                opsFunnel?.optJSONArray("steps")?.objects()?.forEach { step ->
+                    Text("${step.optString("label")} · ${step.optInt("count")}", color = QuestColors.Muted, fontSize = 12.sp)
+                }
+                opsFunnel?.optInt("weeklyActive")?.let { active ->
+                    Text("$active accounts active this week", color = QuestColors.Muted, fontSize = 12.sp)
+                }
+                opsErrors?.let { errors ->
+                    Text("RECENT ERRORS", color = QuestColors.Gold, fontWeight = FontWeight.Bold)
+                    errors.optJSONArray("errors")?.objects()?.take(5)?.forEach { entry ->
+                        Text(
+                            "${entry.optInt("status")} ${entry.optString("method")} ${entry.optString("path")} — ${entry.optString("message")}",
+                            color = QuestColors.Muted,
+                            fontSize = 11.sp,
+                            maxLines = 2
+                        )
+                    }
                 }
             }
         }

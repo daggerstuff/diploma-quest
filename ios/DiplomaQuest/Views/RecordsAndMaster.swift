@@ -392,6 +392,7 @@ struct MasterView: View {
                 }
                 PlayerStatusPanel()
                 RegisteredUsersPanel()
+                OpsPanel()
                 QuestPanel {
                     Text("BIRTHDAY EVENT").font(.caption.bold()).foregroundStyle(QuestTheme.gold)
                     Text("Preview what the player sees on her birthday, without changing her record.").font(.footnote).foregroundStyle(.secondary)
@@ -524,6 +525,70 @@ struct RegisteredUsersPanel: View {
             Button(loaded ? "Refresh users" : "Load users") {
                 Task {
                     users = try? await api.adminUsers()
+                    loaded = true
+                }
+            }.font(.footnote)
+        }
+    }
+}
+
+// The same read-only operations view the web command center shows: request counters, latency
+// percentiles, the recent error ring and the activation funnel. Counts only, master-only routes.
+struct OpsPanel: View {
+    @EnvironmentObject private var api: QuestAPI
+    @State private var metrics: OpsMetrics?
+    @State private var errors: [OpsErrorEntry]?
+    @State private var funnel: OpsFunnel?
+    @State private var loaded = false
+    @State private var failed = false
+
+    var body: some View {
+        QuestPanel {
+            Text("SYSTEM OPS").font(.caption.bold()).foregroundStyle(QuestTheme.gold)
+            if let metrics {
+                if let requests = metrics.requests {
+                    Text("\(requests.lifetimeTotal ?? 0) requests lifetime · \(requests.lastMinute ?? 0) last minute · \(requests.errorsLastMinute ?? 0) errors")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+                if let latency = metrics.latency {
+                    Text("Latency p50 \(latency.p50 ?? 0)ms · p95 \(latency.p95 ?? 0)ms · p99 \(latency.p99 ?? 0)ms")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+                if let uptime = metrics.uptimeSec {
+                    Text("Uptime \(uptime / 3600)h \((uptime % 3600) / 60)m").font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            if let funnel {
+                ForEach(funnel.steps ?? [], id: \.key) { step in
+                    HStack {
+                        Text(step.label).font(.footnote)
+                        Spacer()
+                        Text("\(step.count)").font(.footnote.bold()).foregroundStyle(QuestTheme.gold)
+                    }
+                }
+                if let active = funnel.weeklyActive {
+                    Text("\(active) accounts active this week").font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            if let errors, !errors.isEmpty {
+                Text("RECENT ERRORS").font(.caption.bold()).foregroundStyle(QuestTheme.gold)
+                ForEach(errors.prefix(5)) { entry in
+                    Text("\(entry.status) \(entry.method) \(entry.path) — \(entry.message)")
+                        .font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                }
+            }
+            if failed { Text("Could not load ops data.").font(.footnote).foregroundStyle(QuestTheme.gold) }
+            Button(loaded ? "Refresh ops" : "Load ops") {
+                Task {
+                    do {
+                        async let m = api.opsMetrics()
+                        async let e = api.opsErrors()
+                        async let f = api.opsFunnel()
+                        metrics = try await m
+                        errors = try await e.errors
+                        funnel = try await f
+                        failed = false
+                    } catch { failed = true }
                     loaded = true
                 }
             }.font(.footnote)

@@ -60,6 +60,27 @@ final class FocusReceiptTests: XCTestCase {
         XCTAssertEqual(sameServer?.sessionId, receipt.sessionId)
     }
 
+    func testPausedStateSurvivesARelaunch() {
+        var paused = receipt
+        paused.pausedLeft = 754
+        paused.pausedAt = "2026-12-17T12:10:00.000Z"
+        FocusReceiptStore(defaults: defaults, origin: "https://quest.pixelthis.app").save(paused)
+
+        let relaunched = FocusReceiptStore(defaults: defaults, origin: "https://quest.pixelthis.app").load()
+
+        XCTAssertEqual(relaunched?.pausedLeft, 754)
+        XCTAssertEqual(relaunched?.pausedAt, "2026-12-17T12:10:00.000Z")
+    }
+
+    func testReceiptWithoutPauseStateStillDecodes() throws {
+        let json = Data(#"{"sessionId":"s","preset":"classic","minutes":25,"startedAt":"a","endsAt":"b"}"#.utf8)
+
+        let decoded = try JSONDecoder().decode(FocusSessionReceipt.self, from: json)
+
+        XCTAssertNil(decoded.pausedLeft)
+        XCTAssertNil(decoded.pausedAt)
+    }
+
     func testAnUnreadableValueReadsAsNoReceipt() {
         let store = FocusReceiptStore(defaults: defaults, origin: "https://quest.pixelthis.app")
         defaults.set(Data("not a receipt".utf8), forKey: "dq.focusReceipt.\(ServerOrigin.canonicalKey("https://quest.pixelthis.app"))")

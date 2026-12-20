@@ -446,6 +446,9 @@ final class QuestAPI: ObservableObject {
     func iosRelease() async throws -> IOSRelease { try await request("ios-release") }
     func adminStatus() async throws -> AdminStatus { try await request("admin/status") }
     func adminUsers() async throws -> AdminUsers { try await request("admin/users") }
+    func opsMetrics() async throws -> OpsMetrics { try await request("ops/metrics") }
+    func opsErrors() async throws -> OpsErrors { try await request("ops/errors") }
+    func opsFunnel() async throws -> OpsFunnel { try await request("ops/funnel") }
 
     func previewCSV(_ csv: String) async throws -> CSVPreview { try await request("import/preview", method: "POST", payload: ["csv": csv]) }
     func stageCSV(_ csv: String) async throws { try await submit("import/stage", ["csv": csv]) }

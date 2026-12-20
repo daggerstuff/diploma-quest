@@ -8,7 +8,7 @@ Primary native client: single-activity Jetpack Compose, no WebView, speaking to 
 |------|----------|-------|
 | App entry + shell | `app/src/main/java/com/diplomaquest/nativeapp/MainActivity.kt` | activity, tab routing (bottom bar or rail), onboarding, birthday and easter-egg dialogs |
 | Player screens | `app/src/main/java/com/diplomaquest/nativeapp/PlayerScreens.kt` | Home, Worlds, Quests, Rewards, Records (schedule paste + optional proof, CSV stage, evidence upload, study notes) and their cards |
-| Game Master screen | `app/src/main/java/com/diplomaquest/nativeapp/MasterScreen.kt` | funding, invitations, account status/users, evidence queue, schedule snapshot verify/flag, milestones, claims |
+| Game Master screen | `app/src/main/java/com/diplomaquest/nativeapp/MasterScreen.kt` | funding, invitations, account status/users, read-only ops metrics/errors/funnel, evidence queue, schedule snapshot verify/flag, milestones, claims |
 | Configure/login | `app/src/main/java/com/diplomaquest/nativeapp/AuthAndConfigScreens.kt` | server origin and sign-in |
 | Theme, fonts, shared UI | `app/src/main/java/com/diplomaquest/nativeapp/ui/theme/Theme.kt` | `QuestColors` tokens, Press Start 2P / Pixelify Sans, `EllieMascot`, `Header`, `QuestCard`, `StatCard`, `EllieClues` |
 | Arcade | `app/src/main/java/com/diplomaquest/nativeapp/SlotsScreen.kt` + `ArcadeScene.kt`/`ArcadePresentation.kt` | dedicated `Arcade` tab: one animated stage, lever pull/swipe, reels, trap digs, bank-or-risk, camp badges; server owns all outcomes |

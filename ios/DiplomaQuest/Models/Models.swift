@@ -367,7 +367,18 @@ struct DailyQuest: Codable {
     let claimed: Bool
     let day: String
 }
-struct FocusSessionReceipt: Codable { let sessionId: String; let preset: String; let minutes: Int; let startedAt: String; let endsAt: String }
+// pausedLeft/pausedAt are client-side display state, written only by the pause/resume controls;
+// the server block keeps its own wall clock either way. Optional so older receipts and the
+// server's focus/start response still decode.
+struct FocusSessionReceipt: Codable {
+    let sessionId: String
+    let preset: String
+    let minutes: Int
+    let startedAt: String
+    var endsAt: String
+    var pausedLeft: Int? = nil
+    var pausedAt: String? = nil
+}
 struct FocusCancelAck: Decodable { let cancelled: Bool }
 
 // High Roller (DIP-186). The server owns the wallet, the free spins and every reel result;
@@ -640,6 +651,43 @@ struct SchoolSnapshot: Codable, Equatable {
     let verified_at: String?
     let review_notes: String?
     let summary: Summary?
+}
+// Read-only operations views behind the Game Master's /api/ops/* routes: request counters,
+// latency percentiles, the recent error ring and the activation funnel. Counts only - the
+// server never ships learner content here.
+struct OpsErrorEntry: Decodable, Equatable, Identifiable {
+    let id: String
+    let at: String
+    let method: String
+    let path: String
+    let status: Int
+    let message: String
+}
+struct OpsMetrics: Decodable {
+    struct Requests: Decodable {
+        let lifetimeTotal: Int?
+        let lastMinute: Int?
+        let errorsLastMinute: Int?
+    }
+    struct Latency: Decodable {
+        let p50: Double?
+        let p95: Double?
+        let p99: Double?
+    }
+    let uptimeSec: Int?
+    let requests: Requests?
+    let latency: Latency?
+    let recentErrors: [OpsErrorEntry]?
+}
+struct OpsErrors: Decodable { let errors: [OpsErrorEntry] }
+struct OpsFunnel: Decodable {
+    struct Step: Decodable {
+        let key: String
+        let label: String
+        let count: Int
+    }
+    let steps: [Step]?
+    let weeklyActive: Int?
 }
 struct EvidenceReceipt: Decodable { let id: String; let course: String; let state: String; let attached: Bool }
 
