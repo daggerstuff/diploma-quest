@@ -1,0 +1,65 @@
+android/AGENTS.md
+  s_67c6f759503848::t_4189e4018aea77 10-11
+android/app/src/main/java/com/diplomaquest/nativeapp/ArcadePresentation.kt
+  s_67c6f759503848::t_8f96af3ba7115c 27,47,118,151,156,158,162,165,170-171,175,182,197-203,211-212,301-315,382-383,388,392
+android/app/src/main/java/com/diplomaquest/nativeapp/ArcadeScene.kt
+  s_67c6f759503848::t_862a34c4617bf2 320-321,326,330-331,336-339,392-412
+android/app/src/main/java/com/diplomaquest/nativeapp/HighRollerScreen.kt
+  s_67c6f759503848::t_3975b48ff4382d 65-66,86,120,162-165
+android/app/src/main/java/com/diplomaquest/nativeapp/MasterScreen.kt
+  s_67c6f759503848::t_c0d7e590d37552 61-63,84-117
+android/app/src/main/java/com/diplomaquest/nativeapp/PlayerScreens.kt
+  s_67c6f759503848::t_107f43f88775bf 792-809,820-911
+android/app/src/main/java/com/diplomaquest/nativeapp/PrivacyScreens.kt
+  s_67c6f759503848::t_aab45af22eb556 50-60,114,149-195
+android/app/src/main/java/com/diplomaquest/nativeapp/QuestViewModel.kt
+  s_67c6f759503848::t_92d1e4437c620d 184-214,1464,1472
+android/app/src/main/java/com/diplomaquest/nativeapp/SlotsScreen.kt
+  s_67c6f759503848::t_f0baefd2e0539f 10,69,83,180,217,329,332,381,398-401,423,439-448,926,1001-1002,1011-1050,1102-1104,1202,1207,1221-1222
+android/app/src/test/java/com/diplomaquest/nativeapp/PrivacyActionsTest.kt
+  s_67c6f759503848::t_7d984a76c56534 27-34
+docs/IOS_SIDELOAD.md
+  s_67c6f759503848::t_62966a6f436c85 42
+ios/AGENTS.md
+  s_67c6f759503848::t_4db242c15343ca 12,14,16,32
+ios/DiplomaQuest/Models/Models.swift
+  s_67c6f759503848::t_6b31e11eef04ca 52,157-159,238-330,494-536,581-643
+ios/DiplomaQuest/Models/PrivacyData.swift
+  s_67c6f759503848::t_1a24d43879af63 17-24
+ios/DiplomaQuest/Services/QuestAPI.swift
+  s_67c6f759503848::t_ebc393efcb2c0f 155-166,311-314,403-445,452-463
+ios/DiplomaQuest/Views/HighRollerView.swift
+  s_67c6f759503848::t_4adf4d7f0151ce 24,186,188,255-258,299
+ios/DiplomaQuest/Views/MainViews.swift
+  s_67c6f759503848::t_832e51a9e7a1f8 303-307,310-313,339,357,367-400,422-526,531-532,537,544,548-551,554,564-567,569-578,580-588,591-596,598,605-693,696-697,700-702,705-749
+ios/DiplomaQuest/Views/PrivacyView.swift
+  s_67c6f759503848::t_c678c5396d53b3 21,141-187
+ios/DiplomaQuest/Views/RecordsAndMaster.swift
+  s_67c6f759503848::t_f057dab569956f 12-16,38-84,113-136,174-187,210-248
+ios/DiplomaQuest/Views/SlotsView.swift
+  s_67c6f759503848::t_331728a07f0c87 137,354-357,402,409,412,427-428,584-591,622,627,634
+ios/DiplomaQuestTests/PrivacyDataTests.swift
+  s_67c6f759503848::t_8c639bec8d5048 31-44
+server/public/AGENTS.md
+  s_67c6f759503848::t_6a8600b39bda18 13
+server/server.mjs
+  s_67c6f759503848::t_bcf161dadb102e 1,609-617,621-623,650,656,701-703,723,737
+server/tests/usci-schedule-api.test.mjs
+  s_67c6f759503848::t_437935b72c1974 118-124
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "c0df8fa29b011537e672a00cae3298f08b904b6c",
+  "prompts": {},
+  "sessions": {
+    "s_67c6f759503848": {
+      "agent_id": {
+        "tool": "devin",
+        "id": "s_67c6f759503848",
+        "model": "unknown"
+      },
+      "human_author": "Dagger <dagger@pixelated.love>"
+    }
+  }
+}
