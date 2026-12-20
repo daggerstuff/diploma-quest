@@ -1,0 +1,44 @@
+ios/AGENTS.md
+  s_67c6f759503848::t_4db242c15343ca 32
+ios/DiplomaQuest/Views/RecordsAndMaster.swift
+  h_07d84030f79d30 395,534-597
+ios/DiplomaQuestTests/FocusReceiptTests.swift
+  h_07d84030f79d30 63-83
+ios/DiplomaQuest/Views/MoreViews.swift
+  h_07d84030f79d30 436-437,439-445,447-448,471-476,593-614
+server/public/app.js
+  h_07d84030f79d30 593,611-618,1210
+android/AGENTS.md
+  s_67c6f759503848::t_4189e4018aea77 11
+ios/DiplomaQuest/Models/Models.swift
+  h_07d84030f79d30 370-381,655-691
+ios/DiplomaQuest/Services/QuestAPI.swift
+  h_07d84030f79d30 449-451
+android/app/src/main/java/com/diplomaquest/nativeapp/MasterScreen.kt
+  h_07d84030f79d30 64-66,121-165
+ios/DiplomaQuest/Models/FocusReceipt.swift
+  h_07d84030f79d30 7
+server/public/AGENTS.md
+  h_07d84030f79d30 9
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "7f21e5b7307f97ed8b7518122bf40f9fbcd06d30",
+  "prompts": {},
+  "humans": {
+    "h_07d84030f79d30": {
+      "author": "Dagger <dagger@pixelated.love>"
+    }
+  },
+  "sessions": {
+    "s_67c6f759503848": {
+      "agent_id": {
+        "tool": "devin",
+        "id": "s_67c6f759503848",
+        "model": "unknown"
+      },
+      "human_author": "Dagger <dagger@pixelated.love>"
+    }
+  }
+}
