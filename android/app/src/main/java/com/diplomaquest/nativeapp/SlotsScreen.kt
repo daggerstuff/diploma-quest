@@ -139,15 +139,17 @@ private val compactArtHeight = 96.dp
                 Icon(Icons.Default.Settings, contentDescription = null, tint = ArcadePalette.gold)
             }
         }
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            PigUpMiniPlaque("GRAND", "${casino.optInt("room")}/${casino.optInt("roomCap", 60)}", ArcadePalette.grandTop, ArcadePalette.grandBottom, Modifier.weight(1f))
-            PigUpMiniPlaque("MAJOR", "${game.camp.hp}/${game.camp.maxHp} HP", ArcadePalette.majorTop, ArcadePalette.majorBottom, Modifier.weight(1f))
-            PigUpMiniPlaque("MINOR", "$arcadeCoins", ArcadePalette.minorTop, ArcadePalette.minorBottom, Modifier.weight(1f))
-            PigUpMiniPlaque("MINI", "${casino.optInt("spins")} · ${casino.optInt("shields")}S", ArcadePalette.miniTop, ArcadePalette.miniBottom, Modifier.weight(1f))
+        if (LocalConfiguration.current.fontScale <= 1.25f) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                PigUpMiniPlaque("GRAND", "${casino.optInt("room")}/${casino.optInt("roomCap", 60)}", ArcadePalette.grandTop, ArcadePalette.grandBottom, Modifier.weight(1f))
+                PigUpMiniPlaque("MAJOR", "${game.camp.hp}/${game.camp.maxHp} HP", ArcadePalette.majorTop, ArcadePalette.majorBottom, Modifier.weight(1f))
+                PigUpMiniPlaque("MINOR", "$arcadeCoins", ArcadePalette.minorTop, ArcadePalette.minorBottom, Modifier.weight(1f))
+                PigUpMiniPlaque("MINI", "${casino.optInt("spins")} · ${casino.optInt("shields")}S", ArcadePalette.miniTop, ArcadePalette.miniBottom, Modifier.weight(1f))
+            }
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(
