@@ -332,7 +332,10 @@ private fun openPdf(
     bytes: ByteArray
 ): String = openProofFile(context, "$id.pdf", "application/pdf", bytes).note
 
-internal data class ProofOpenResult(val opened: Boolean, val note: String)
+internal data class ProofOpenResult(
+    val opened: Boolean,
+    val note: String
+)
 
 // The schedule proof uses the same cache-backed hand-off, with the real content type and a
 // snapshot-scoped name so two inspections cannot collide.
