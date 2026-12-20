@@ -261,12 +261,7 @@ struct WorkspaceSchool: Codable, Equatable {
     let claimed: WorkspaceSchoolRow?
     let verified: WorkspaceSchoolRow?
     let saved: String?
-    let verifiedAt: String?
-
-    private enum CodingKeys: String, CodingKey {
-        case claimed, verified, saved
-        case verifiedAt = "verified_at"
-    }
+    let verified_at: String?
 }
 
 struct WorkspaceAttentionItem: Codable, Equatable, Identifiable {
