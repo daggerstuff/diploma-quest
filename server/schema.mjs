@@ -72,7 +72,7 @@ CREATE TABLE IF NOT EXISTS review_sets(id TEXT PRIMARY KEY,player_id TEXT NOT NU
 -- Collection & powers: gear rows are Game Master grants on top of the catalog's
 -- milestone rules; the loadout is the single equipped title/frame pair. Powers are
 -- timed perks the Game Master grants; expiry is enforced by expires_at, no cron.
-CREATE TABLE IF NOT EXISTS player_gear(id TEXT PRIMARY KEY,player_id TEXT NOT NULL REFERENCES players(id),item TEXT NOT NULL,source TEXT NOT NULL,created TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS player_gear(id TEXT PRIMARY KEY,player_id TEXT NOT NULL REFERENCES players(id),item TEXT NOT NULL,source TEXT NOT NULL,created TEXT NOT NULL,UNIQUE(player_id,item));
 CREATE TABLE IF NOT EXISTS player_loadout(player_id TEXT PRIMARY KEY REFERENCES players(id),title TEXT NOT NULL DEFAULT '',frame TEXT NOT NULL DEFAULT '');
 CREATE TABLE IF NOT EXISTS player_powers(id TEXT PRIMARY KEY,player_id TEXT NOT NULL REFERENCES players(id),kind TEXT NOT NULL,expires_at TEXT NOT NULL,note TEXT NOT NULL DEFAULT '',created TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS study_quizzes(id TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id),course_id TEXT NOT NULL,module_index INTEGER NOT NULL,payload TEXT NOT NULL,claimed INTEGER NOT NULL DEFAULT 0,created TEXT NOT NULL,score INTEGER,scored TEXT);

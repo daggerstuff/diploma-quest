@@ -131,6 +131,14 @@ db.exec(`
   CREATE INDEX IF NOT EXISTS idx_school_snapshots_evidence_hash ON school_snapshots(evidence_hash);
   CREATE INDEX IF NOT EXISTS idx_school_snapshots_player ON school_snapshots(player_id, saved DESC);
 `);
+// player_gear databases created before the uniqueness fix can hold duplicate grants;
+// keep the earliest row per (player_id,item) and enforce uniqueness with an index,
+// which constrains INSERT OR IGNORE exactly like the table-level UNIQUE does.
+const gearTableSql=db.prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name='player_gear'").get();
+if(gearTableSql&&!/UNIQUE\s*\(\s*player_id\s*,\s*item\s*\)/i.test(gearTableSql.sql||'')){
+  db.exec(`DELETE FROM player_gear WHERE rowid NOT IN (SELECT MIN(rowid) FROM player_gear GROUP BY player_id,item)`);
+  db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_player_gear_item ON player_gear(player_id,item)');
+}
 // Every bootstrap and wallet check aggregates one learner's activity, ledger and evidence,
 // then reads the newest rows of each list. These cover those player-scoped filters so the
 // queries stay index lookups as the history grows instead of full-table scans.

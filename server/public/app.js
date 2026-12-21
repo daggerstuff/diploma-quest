@@ -483,7 +483,7 @@ function profileScreen(){
    </section>`:''}
    ${model.powers?`<section class="panel">
      <h2>Active powers</h2>
-     ${(model.powers.active||[]).length?model.powers.active.map(pw=>`<div class="record row between"><div><b>${esc(pw.label)}</b><br><span class="muted small">${esc(pw.detail)}${pw.note?' · '+esc(pw.note):''}</span></div><span class="pill good">until ${esc(String(pw.expiresAt).slice(0,16).replace('T',' '))}</span></div>`).join(''):'<p class="muted">No powers active right now.</p>'}
+     ${(model.powers.active||[]).length?model.powers.active.map(pw=>`<div class="record row between"><div><b>${esc(pw.label)}</b><br><span class="muted small">${esc(pw.detail)}${pw.note?' · '+esc(pw.note):''}</span></div><span class="pill good">until ${esc(new Date(pw.expiresAt).toLocaleString([],{year:'numeric',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}))}</span></div>`).join(''):'<p class="muted">No powers active right now.</p>'}
    </section>`:''}
    <section class="panel dq-ellie-gallery-panel"><h2>Meet Ellie</h2><p>She has a different expression for each part of your adventure. Say hello!</p>
      <div class="dq-ellie-gallery" data-ellie-state="welcome">
