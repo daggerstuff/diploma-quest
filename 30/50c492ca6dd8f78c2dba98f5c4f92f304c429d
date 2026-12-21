@@ -1,0 +1,18 @@
+server/economy.mjs
+  h_07d84030f79d30 137
+server/notifications-service.mjs
+  h_07d84030f79d30 54-55
+server/tests/streak-goal.test.mjs
+  h_07d84030f79d30 50,55-57
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "3050c492ca6dd8f78c2dba98f5c4f92f304c429d",
+  "prompts": {},
+  "humans": {
+    "h_07d84030f79d30": {
+      "author": "Dagger <dagger@pixelated.love>"
+    }
+  }
+}
