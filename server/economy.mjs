@@ -144,15 +144,15 @@ function weeklyGoalClaim(p){
 // modules already due in the spaced-repetition queue, so review effort compounds
 // instead of competing with it. Sets are authored once (GM or Ellie) and replayed;
 // a battle never calls the model, so it cannot burn the daily Ellie allowance.
-function reviewSetsView(pid){
-  const due=new Set(reviewQueue(pid).map(q=>`${q.course_id}::${q.index}`));
+function reviewSetsView(pid,states){
+  const due=new Set(reviewQueue(pid,states).map(q=>`${q.course_id}::${q.index}`));
   const today=localDate();
   return all('SELECT id,course_id,module_index,title,questions,source,created FROM review_sets WHERE player_id=? ORDER BY created DESC',pid).map(r=>({
     id:r.id,course_id:r.course_id,index:r.module_index,title:r.title,source:r.source,created:r.created,
     questionCount:(JSON.parse(r.questions).questions||[]).length,
     due:due.has(`${r.course_id}::${r.module_index}`),
     battledToday:!!one("SELECT 1 FROM activity WHERE player_id=? AND kind='battle' AND ref=?",pid,`battle:${today}:${r.id}`)
-  }));
+  })).sort((a,b)=>Number(b.due)-Number(a.due));
 }
 function reviewSetSave(p,b){
   return tx(()=>{
@@ -173,23 +173,43 @@ function battleCandidates(pid){
     battledToday:!!one("SELECT 1 FROM activity WHERE player_id=? AND kind='battle' AND ref=?",pid,`battle:${today}:${s.id}`)
   }));
 }
+// A battle is scored against the exact question payload the player saw: the start
+// route hands out a version hash and the answer route refuses a stale one, so a
+// Game Master edit mid-battle can never silently re-key the answers.
+function battleVersion(raw){return crypto.createHash('sha256').update(String(raw)).digest('hex').slice(0,16)}
+function battlesToday(pid){const today=localDate();return one("SELECT COUNT(*) n FROM activity WHERE player_id=? AND kind='battle' AND ref LIKE ?",pid,`battle:${today}:%`).n}
+// Battle coins are arcade-wallet coins inside the same weekly arcade allowance as
+// Ellie Slots — review play can never drain the funded study wallet.
+function arcadeEarn(pid,wanted){
+  const w=weekId(),row=one('SELECT week,week_coins FROM casino WHERE player_id=?',pid);
+  const used=row&&row.week===w?row.week_coins:0;
+  const grant=Math.min(Math.max(0,wanted),Math.max(0,CASINO_WEEKLY_BONUS-used));
+  if(grant<=0)return 0;
+  if(row)run('UPDATE casino SET week=?,week_coins=? WHERE player_id=?',w,used+grant,pid);
+  else run('INSERT INTO casino(player_id,spins,synced_at,week,week_coins) VALUES(?,?,?,?,?)',pid,CASINO_START,new Date().toISOString(),w,grant);
+  ledger(pid,'casino',grant,0,'Review Battle coins');
+  return grant;
+}
 function battleStart(p,setId){
   const sets=battleCandidates(p.id);
   if(!sets.length)throw err(409,'No review sets yet — the Game Master can author one or generate it with Ellie');
+  if(battlesToday(p.id)>=REVIEW_DAILY_CAP)throw err(409,'Daily battle limit reached — three reviews a day keeps it spaced');
   let pick;
   if(setId){pick=sets.find(s=>s.id===String(setId));if(!pick)throw err(404,'Review set not found')}
   else{const due=sets.filter(s=>s.due&&!s.battledToday);const pool=due.length?due:sets.filter(s=>!s.battledToday);if(!pool.length)throw err(409,'Every review set is battled for today');pick=pool[crypto.randomInt(pool.length)]}
   if(pick.battledToday)throw err(409,'This review set is already battled today');
   const questions=(JSON.parse(pick.questions).questions||[]).map(q=>({question:q.question,options:q.options}));
   const course=courseMap.get(pick.course_id),module=course?.modules[pick.module_index];
-  return {setId:pick.id,courseId:pick.course_id,index:pick.module_index,title:pick.title,module:module?.name||'',courseName:course?.name||'',due:pick.due,questions};
+  return {setId:pick.id,version:battleVersion(pick.questions),courseId:pick.course_id,index:pick.module_index,title:pick.title,module:module?.name||'',courseName:course?.name||'',due:pick.due,questions};
 }
 function battleAnswer(p,b){
   return tx(()=>{
     const set=one('SELECT * FROM review_sets WHERE id=? AND player_id=?',String(b.set_id||''),p.id);
     if(!set)throw err(404,'Review set not found');
+    if(String(b.version||'')!==battleVersion(set.questions))throw err(409,'This review set changed since the battle started — start it again');
     const day=localDate(),ref=`battle:${day}:${set.id}`;
     if(one("SELECT 1 FROM activity WHERE player_id=? AND kind='battle' AND ref=?",p.id,ref))throw err(409,'This review set is already battled today');
+    if(battlesToday(p.id)>=REVIEW_DAILY_CAP)throw err(409,'Daily battle limit reached — three reviews a day keeps it spaced');
     const questions=JSON.parse(set.questions).questions||[];
     const answers=Array.isArray(b.answers)?b.answers:[];
     if(answers.length!==questions.length)throw err(400,'Answer every question');
@@ -197,10 +217,14 @@ function battleAnswer(p,b){
     const score=results.filter(r=>r.correct).length,total=questions.length;
     const streak=touchStreak(p.id);
     const xp=15+score*5+streak.bonusXp;
-    const coins=regularEarn(p.id,(score===total?3:score>0?2:1)+streak.bonusCoins,weekId());
-    const r=activity(p.id,'battle',ref,xp,coins,weekId());
+    const coins=arcadeEarn(p.id,score===total?3:score>0?2:1);
+    run('INSERT INTO activity(id,player_id,kind,ref,xp,coins,week,created) VALUES(?,?,?,?,?,?,?,?)',uid(),p.id,'battle',ref,xp,0,weekId(),now());
+    // A battle refreshes a practiced module's spaced review; on a module never
+    // practiced it must not fabricate one, or first practice would be gated for 7 days.
+    if(one("SELECT 1 FROM activity WHERE player_id=? AND kind='module' AND ref=?",p.id,`${set.course_id}::${set.module_index}`))
+      run('INSERT OR IGNORE INTO activity(id,player_id,kind,ref,xp,coins,week,created) VALUES(?,?,?,?,0,0,?,?)',uid(),p.id,'module',`${set.course_id}::${set.module_index}#review:${day}:battle`,weekId(),now());
     const course=courseMap.get(set.course_id),module=course?.modules[set.module_index];
-    return {...r,score,total,results,setId:set.id,module:module?.name||'',courseId:set.course_id,index:set.module_index,streak:streakView(p.id)};
+    return {xp,coins,score,total,results,setId:set.id,module:module?.name||'',courseId:set.course_id,index:set.module_index,streak:streakView(p.id)};
   });
 }
 function activity(pid,kind,ref,xp,coins,week){const id=uid();run('INSERT INTO activity VALUES(?,?,?,?,?,?,?,?)',id,pid,kind,ref,xp,coins,week,now());if(coins)ledger(pid,'earn',coins,0,kind+': '+ref);return {xp,coins}}
@@ -210,7 +234,7 @@ function rankForLevel(level){let title=RANKS[0].title;for(const rank of RANKS)if
 function nextRankFor(level){return RANKS.find(rank=>rank.level>level)||null}
 // A study day is any rewarded study action, not just a focus session. Module rows carry no
 // date in their ref, so their local day comes from created.
-function studyDays(pid,week){const rows=all("SELECT kind,ref,created FROM activity WHERE player_id=? AND week=? AND kind IN ('focus','module','quiz')",pid,week);const days=new Set();for(const row of rows){if(row.kind==='focus')days.add(row.ref.split('#')[0]);else if(row.kind==='quiz'){const day=row.ref.split(':')[1];if(day)days.add(day)}else days.add(localDate(new Date(row.created)))}return days}
+function studyDays(pid,week){const rows=all("SELECT kind,ref,created FROM activity WHERE player_id=? AND week=? AND kind IN ('focus','module','quiz','battle')",pid,week);const days=new Set();for(const row of rows){if(row.kind==='focus')days.add(row.ref.split('#')[0]);else if(row.kind==='quiz'){const day=row.ref.split(':')[1];if(day)days.add(day)}else days.add(localDate(new Date(row.created)))}return days}
 // Module mastery is derived, never stored twice: the first practice row, any review row and a
 // scored quiz are the only facts. A review unlocks seven days after the last practice and pays
 // less than the first pass.

@@ -43,31 +43,43 @@ test('review battle: GM-authored sets, due-first picks, server-scored answers on
   assert.equal(setB.due,true,'the practiced module is due for review');
   assert.equal(setA.due,false);
 
-  const battle=(await req('POST','battle/start',{set_id:setB.id},'player')).body;
-  assert.equal(battle.setId,setB.id);
+  // No set_id: the server picks the due set itself.
+  const battle=(await req('POST','battle/start',{},'player')).body;
+  assert.equal(battle.setId,setB.id,'the auto-pick prefers the due module');
   assert.equal(battle.questions.length,3);
+  assert.ok(battle.version,'the battle carries the question-set version');
   assert.equal(battle.questions.every(q=>q.correctIndex===undefined&&q.explanation===undefined),true,'answers never leave the server');
-  const coinsBefore=(await state()).player.studyCoins;
-  const answer=(await req('POST','battle/answer',{set_id:setB.id,answers:[1,1,1]},'player'));
+  const coinsBefore=(await state()).player.arcadeCoins;
+  assert.equal((await req('POST','battle/answer',{set_id:setB.id,version:'stale',answers:[1,1,1]},'player')).status,409,'a mismatched version is refused');
+  const answer=(await req('POST','battle/answer',{set_id:setB.id,version:battle.version,answers:[1,1,1]},'player'));
   assert.equal(answer.status,201);
   assert.equal(answer.body.score,3,'all correct answers score full marks');
   assert.equal(answer.body.xp,30,'15 base + 5 per correct answer, streak bonus zero on day one');
   assert.equal(answer.body.coins,3,'a perfect battle pays the top coin tier');
-  assert.equal((await state()).player.studyCoins,coinsBefore+3);
-  assert.equal((await req('POST','battle/answer',{set_id:setB.id,answers:[1,1,1]},'player')).status,409,'a set battles once per day');
+  assert.equal((await state()).player.arcadeCoins,coinsBefore+3,'battle coins land in the arcade wallet');
+  assert.equal((await state()).reviewSets.find(s=>s.id===setB.id).due,false,'a battled module leaves the review queue');
+  assert.equal((await req('POST','battle/answer',{set_id:setB.id,version:battle.version,answers:[1,1,1]},'player')).status,409,'a set battles once per day');
   assert.equal((await req('POST','battle/start',{set_id:setB.id},'player')).status,409,'a battled set cannot restart');
 
   // With the due set spent, the random pick falls back to the remaining unbattled set.
-  const second=(await req('POST','battle/start',{},'player')).body;
-  assert.equal(second.setId,setA.id,'only the unbattled set remains');
-  const miss=(await req('POST','battle/answer',{set_id:setA.id,answers:[3,3,3]},'player'));
+  const second=(await req('POST','battle/start',{set_id:setA.id},'player')).body;
+  assert.equal(second.setId,setA.id);
+  const miss=(await req('POST','battle/answer',{set_id:setA.id,version:second.version,answers:[3,3,3]},'player'));
   assert.equal(miss.status,201);
   assert.equal(miss.body.score,0);
   assert.equal(miss.body.xp,15,'zero correct still pays the base XP');
   assert.equal(miss.body.coins,1,'a missed battle pays the bottom coin tier');
   assert.equal((await req('POST','battle/start',{},'player')).status,409,'every set battled for today');
-  assert.equal((await req('POST','battle/answer',{set_id:setA.id,answers:[0,0,0]},'player')).status,409);
+  assert.equal((await req('POST','battle/answer',{set_id:setA.id,version:second.version,answers:[0,0,0]},'player')).status,409);
   assert.equal((await req('POST','battle/start',{},'master')).status,403,'battles are player-only');
   assert.equal((await req('GET','review-sets',undefined,'player')).status,200,'the set list is readable');
   assert.equal((await state()).reviewSets.every(s=>s.battledToday),true,'bootstrap marks both sets done');
+
+  // The daily cap is three battles regardless of how many sets exist.
+  const today=(await state()).today;
+  dbEdit(d=>{for(let i=0;i<3;i++)d.prepare('INSERT INTO activity VALUES(?,?,?,?,?,?,?,?)').run(crypto.randomUUID(),playerId,'battle',`battle:${today}:filler-${i}`,0,0,'2026-W01',new Date().toISOString())});
+  assert.equal((await req('POST','review-sets',{course_id:'HS002',index:2,title:'Set C',questions:questions(2)},'master')).status,201);
+  const capped=(await req('POST','battle/start',{set_id:(await state()).reviewSets.find(s=>s.index===2).id},'player'));
+  assert.equal(capped.status,409,'the third-battle cap stops a fourth start');
+  assert.match(JSON.stringify(capped.body),/battle limit/,'the cap names itself');
 });
