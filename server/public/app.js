@@ -119,10 +119,10 @@ function saveFocusSession(session){
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const arcadeUI=createArcade({get model(){return model},api,action,render,refresh,notify,popup,esc,icon,has});
 const groups=[{name:'The Wordsmith Citadel',subtitle:'English',tint:'#3d2969',codes:['EL001','EL002','EL003','EL004']},{name:'The Number Forge',subtitle:'Mathematics',tint:'#574125',codes:['MT001','MT002','MT003','MT004']},{name:'The Discovery Wilds',subtitle:'Science',tint:'#17584e',codes:['SN001','SN002','SN003','SN006']},{name:'The History Archives',subtitle:'Social Science',tint:'#584029',codes:['SS005','SS004','SS006','SS001','SS003']},{name:'The Skill Trials',subtitle:'Required electives',tint:'#593744',codes:['HS002','CT001','FTXXX','FTXXX-19','FTXXX-20']},{name:'The Horizon Isles',subtitle:'General Education',tint:'#244764',codes:['EL008','HU001','AH001','PS001','SP001','CO001']},{name:'The Wildcard Realm',subtitle:'Additional electives',tint:'#4b345e',codes:['ELEC']}];
-// Regions unseal as verified credits accumulate; world i asks for i*3 verified credits.
+// Regions unseal as verified credits accumulate; world i asks for i*3 verified credits. The last world stays open: it carries the concealed birthday easter egg.
 const WORLD_CREDIT_GATE=[0,3,6,9,12,15,18];
 const worldGate=i=>WORLD_CREDIT_GATE[i]||0;
-const worldLocked=i=>i>0&&((model?.player?.credits)||0)<worldGate(i);
+const worldLocked=i=>i>0&&i<6&&((model?.player?.credits)||0)<worldGate(i);
 const gearItem=id=>(model?.gear?.items||[]).find(g=>g.id===id);
 const gearLabel=id=>gearItem(id)?.label||'';
 const icons={dashboard:'dashboard',quests:'quests',arcade:'sparkle',map:'map',shop:'shop',import:'import',profile:'settings',master:'master',users:'users'};
