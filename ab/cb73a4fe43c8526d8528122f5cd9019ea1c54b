@@ -1,0 +1,41 @@
+AGENTS.md
+  s_981ebda1893768::t_b295c46cf5912f 120
+docs/PILOT_READINESS.md
+  s_981ebda1893768::t_1f27aa75e442de 109,190
+server/AGENTS.md
+  s_981ebda1893768::t_c8615238286ddd 4,11,22
+server/economy.mjs
+  s_981ebda1893768::t_e9fe131ef4960b 10,130-192,435
+server/public/app.js
+  s_981ebda1893768::t_c56d670e7d74ca 15,593,624-635,969,1239,1280
+server/schema.mjs
+  s_981ebda1893768::t_3fc321a18ebe59 68-71
+server/server.mjs
+  s_981ebda1893768::t_b59d928f18a8b0 337,404,466-467,604-608
+server/study.mjs
+  s_981ebda1893768::t_339cc81ccb390c 78-84,361
+server/tests/AGENTS.md
+  s_981ebda1893768::t_6bf49f113bf8f5 4
+server/tests/account-data.test.mjs
+  s_981ebda1893768::t_e58c553a468913 184,225
+server/tests/battle.test.mjs
+  s_981ebda1893768::t_e728a48cc404e6 1-73
+server/tests/deletion.test.mjs
+  s_981ebda1893768::t_f227f7285d288d 54,119,148
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "abcb73a4fe43c8526d8528122f5cd9019ea1c54b",
+  "prompts": {},
+  "sessions": {
+    "s_981ebda1893768": {
+      "agent_id": {
+        "tool": "devin",
+        "id": "s_981ebda1893768",
+        "model": "unknown"
+      },
+      "human_author": "Dagger <dagger@pixelated.love>"
+    }
+  }
+}
