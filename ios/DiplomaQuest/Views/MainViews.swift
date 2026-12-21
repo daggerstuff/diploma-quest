@@ -138,9 +138,14 @@ struct DashboardView: View {
                         QuestPanel {
                             HStack(spacing: 18) {
                                 Text(player.avatar).font(.system(size: 60))
+                                    .padding(6)
+                                    .overlay(RoundedRectangle(cornerRadius: 14).stroke(gearFrameColor(player.frame), lineWidth: 2))
                                     .accessibilityLabel("Player avatar")
                                 VStack(alignment: .leading, spacing: 8) {
                                     Text(player.name).font(.title2.bold())
+                                    if let title = api.state.gear?.items?.first(where: { $0.id == player.title })?.label, !title.isEmpty {
+                                        Text(title).font(.caption.bold()).foregroundStyle(QuestTheme.gold)
+                                    }
                                     Text("LEVEL \(player.level ?? (player.xp / 300 + 1)) · \(player.rank ?? "APPRENTICE SCHOLAR")").font(.caption.bold()).foregroundStyle(QuestTheme.mint)
                                     QuestProgress(value: Double(player.xp % 300), total: 300)
                                     Text("\(player.xp % 300) / 300 XP to next level").font(.caption).foregroundStyle(.secondary)

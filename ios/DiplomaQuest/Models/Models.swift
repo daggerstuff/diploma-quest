@@ -47,6 +47,8 @@ struct Player: Codable {
     let rank: String?
     let nextRank: String?
     let nextRankLevel: Int?
+    let title: String?
+    let frame: String?
 }
 
 struct ModuleMasteryState: Codable, Equatable {
@@ -155,6 +157,8 @@ struct AppState: Codable {
     var consent: [ConsentCategory]?
     var highRoller: HighRollerState?
     var studyNotes: [StudyNote]?
+    var gear: GearState?
+    var powers: PowersState?
     var schoolSnapshot: SchoolSnapshot?
     var verifiedSchoolSnapshot: SchoolSnapshot?
 }
@@ -321,6 +325,46 @@ struct WorkspaceResponse: Codable, Equatable {
     let checkedAt: String?
     let courses: [WorkspaceCourse]
     let attention: Int?
+}
+
+struct GearItem: Codable, Identifiable {
+    let id: String
+    let kind: String
+    let label: String
+    let desc: String
+    let unlocked: Bool
+}
+
+struct GearLoadout: Codable {
+    var title: String?
+    var frame: String?
+}
+
+struct GearState: Codable {
+    var items: [GearItem]?
+    var loadout: GearLoadout?
+}
+
+struct ActivePower: Codable, Identifiable {
+    let id: String
+    let kind: String
+    let label: String
+    let detail: String
+    let note: String?
+    let expiresAt: String
+    let created: String?
+}
+
+struct PowerCatalogEntry: Codable {
+    let kind: String
+    let label: String
+    let detail: String
+    let maxHours: Int
+}
+
+struct PowersState: Codable {
+    var active: [ActivePower]?
+    var catalog: [PowerCatalogEntry]?
 }
 
 struct Streak: Codable {

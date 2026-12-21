@@ -353,3 +353,21 @@ extension View {
         self.background(background()).preferredColorScheme(.dark)
     }
 }
+
+/// Gear frame ids map to the same accent colors the web and Android clients use.
+func gearFrameColor(_ frame: String?) -> Color {
+    switch frame {
+    case "frame-gilded": return QuestTheme.gold
+    case "frame-ember": return Color(red: 1, green: 0.541, blue: 0.235)
+    case "frame-hoard": return Color(red: 0.78, green: 0.49, blue: 1)
+    default: return QuestTheme.line
+    }
+}
+
+/// Power expiries arrive as ISO instants; render them in the device's locale.
+func powerExpiryLabel(_ expiresAt: String) -> String {
+    let formatter = ISO8601DateFormatter()
+    formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+    guard let date = formatter.date(from: expiresAt) ?? ISO8601DateFormatter().date(from: expiresAt) else { return expiresAt }
+    return date.formatted(date: .abbreviated, time: .shortened)
+}

@@ -77,12 +77,35 @@ import kotlin.math.roundToInt
                     .optJSONArray("activities")
                     .objects()
                     .firstOrNull()
+            val gearItems =
+                remember(vm.state) {
+                    vm.state
+                        .optJSONObject("gear")
+                        ?.optJSONArray("items")
+                        ?.objects() ?: emptyList()
+                }
+            val titleLabel = gearItems.firstOrNull { it.string("id") == player?.string("title") }?.string("label") ?: ""
+            val frameColor =
+                when (player?.string("frame")) {
+                    "frame-gilded" -> QuestColors.Gold
+                    "frame-ember" -> Color(0xFFFF8A3C)
+                    "frame-hoard" -> Color(0xFFC77DFF)
+                    else -> QuestColors.GlassLine
+                }
             QuestCard {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(player.string("avatar", "🦊"), fontSize = 62.sp)
+                    Text(
+                        player.string("avatar", "🦊"),
+                        fontSize = 62.sp,
+                        modifier =
+                            Modifier
+                                .border(2.dp, frameColor, RoundedCornerShape(14.dp))
+                                .padding(horizontal = 10.dp, vertical = 4.dp)
+                    )
                     Spacer(Modifier.width(14.dp))
                     Column {
                         Text(player.string("name", "Quest Adventurer"), fontWeight = FontWeight.Bold, fontSize = 23.sp)
+                        if (titleLabel.isNotEmpty()) Text(titleLabel, color = QuestColors.Gold, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                         Text("${characterState.totalXp} total XP", color = QuestColors.Muted, fontSize = 12.sp)
                     }
                 }
@@ -599,6 +622,13 @@ private fun openHttps(
             ?.takeIf { it.isNotBlank() }
     val characterState = CharacterProgression.computeState(playerXp, playerRank)
     val reviewQueue = remember(vm.state) { vm.state.optJSONArray("reviewQueue").objects() }
+    val activePowers =
+        remember(vm.state) {
+            vm.state
+                .optJSONObject("powers")
+                ?.optJSONArray("active")
+                ?.objects() ?: emptyList()
+        }
     val focusSessionsLogged = activities.count { it.string("kind") == "focus" }
     LazyColumn(
         Modifier.fillMaxSize(),
@@ -652,6 +682,22 @@ private fun openHttps(
             }
         }
         item { StudyStreakCard(vm.state.optJSONObject("streak") ?: JSONObject()) }
+        if (!vm.master && activePowers.isNotEmpty()) {
+            item {
+                QuestCard {
+                    Text("ACTIVE POWERS", color = QuestColors.Gold, fontSize = 13.sp, fontWeight = FontWeight.Black)
+                    activePowers.forEach { power ->
+                        Text("${power.string("label")} — ${power.string("detail")}", fontWeight = FontWeight.SemiBold)
+                        Text(
+                            "until ${powerExpiryLabel(power.string("expiresAt"))}" +
+                                if (power.string("note").isNotEmpty()) " · ${power.string("note")}" else "",
+                            color = QuestColors.Muted,
+                            fontSize = 12.sp
+                        )
+                    }
+                }
+            }
+        }
         item {
             FocusTimerCard(
                 state = vm.focusState,

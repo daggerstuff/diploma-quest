@@ -20,6 +20,7 @@ struct PrivacyDataView: View {
                 dataPanel
                 // /api/password is player-only; a Game Master session can never succeed here.
                 if api.state.user?.role == "player" { PasswordChangePanel() }
+                if api.state.user?.role == "player" { LoadoutPanel() }
                 if let policy = api.state.policy { policyPanel(policy) }
                 consentPanel
             }.padding(18)
@@ -136,6 +137,49 @@ struct PrivacyDataView: View {
         defer { working = false }
         do { try await api.setConsent(key: key, granted: granted) }
         catch let failure { error = failure.localizedDescription }
+    }
+}
+
+private struct LoadoutPanel: View {
+    @EnvironmentObject private var api: QuestAPI
+    @State private var error: String?
+
+    var body: some View {
+        QuestPanel {
+            Text("LOADOUT").font(.caption.bold()).tracking(1.5).foregroundStyle(QuestTheme.gold)
+            Text("Titles and portrait frames earned from milestones or granted by your Game Master.")
+                .font(.subheadline).foregroundStyle(.secondary)
+            let items = api.state.gear?.items ?? []
+            let loadout = api.state.gear?.loadout
+            ForEach(["title", "frame"], id: \.self) { kind in
+                Text(kind == "title" ? "TITLES" : "FRAMES").font(.caption.bold()).foregroundStyle(.secondary)
+                ForEach(items.filter { $0.kind == kind }) { item in
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(item.label).font(.subheadline.bold())
+                            Text(item.desc).font(.caption).foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        let equipped = kind == "title" ? loadout?.title == item.id : loadout?.frame == item.id
+                        if equipped {
+                            Text("Equipped").font(.caption.bold()).foregroundStyle(QuestTheme.mint)
+                        } else {
+                            Button("Equip") {
+                                Task {
+                                    do { try await api.gearEquip(kind: kind, item: item.id) }
+                                    catch let failure { error = failure.localizedDescription }
+                                }
+                            }
+                            .font(.footnote.bold())
+                            .disabled(api.busy || !item.unlocked)
+                        }
+                    }
+                }
+            }
+        }
+        .alert("Loadout", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
+            Button("OK") { error = nil }
+        } message: { Text(error ?? "") }
     }
 }
 

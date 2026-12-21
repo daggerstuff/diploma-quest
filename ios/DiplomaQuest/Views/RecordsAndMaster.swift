@@ -322,6 +322,10 @@ struct MasterView: View {
     @State private var pendingClaim: RewardClaim?
     @State private var error: String?
     @State private var success: String?
+    @State private var powerKind = "focus-xp"
+    @State private var powerHours = "24"
+    @State private var powerNote = ""
+    @State private var grantItem = ""
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
@@ -346,6 +350,69 @@ struct MasterView: View {
                         disabled: api.state.player == nil || funded
                     ) {
                         Task { do { try await api.submit("fund"); success = "Funding recorded" } catch let failure { error = failure.localizedDescription } }
+                    }
+                }
+                QuestPanel {
+                    Text("POWERS").font(.caption.bold()).foregroundStyle(QuestTheme.gold)
+                    Text("Timed perks for the player. Every effect is enforced by the server until the power expires.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                    Picker("Power", selection: $powerKind) {
+                        Text("Spin surge").tag("spin-cap")
+                        Text("Deep focus").tag("focus-xp")
+                        Text("Quest bonus").tag("quest-xp")
+                    }.font(.footnote)
+                    HStack {
+                        TextField("Hours", text: $powerHours)
+                            .keyboardType(.numberPad)
+                            .textFieldStyle(.roundedBorder)
+                            .frame(width: 90)
+                        TextField("Note (optional)", text: $powerNote)
+                            .textFieldStyle(.roundedBorder)
+                    }
+                    ActionButton(title: "Grant power", symbol: "bolt.fill", disabled: api.busy) {
+                        Task {
+                            do {
+                                try await api.powerGrant(kind: powerKind, hours: Int(powerHours) ?? 0, note: powerNote)
+                                powerNote = ""
+                            } catch let failure { error = failure.localizedDescription }
+                        }
+                    }
+                    ForEach(api.state.powers?.active ?? []) { power in
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("\(power.label) — until \(powerExpiryLabel(power.expiresAt))").font(.footnote.bold())
+                                if let note = power.note, !note.isEmpty {
+                                    Text(note).font(.caption2).foregroundStyle(.secondary)
+                                }
+                            }
+                            Spacer()
+                            Button("Revoke") {
+                                Task {
+                                    do { try await api.powerRevoke(id: power.id) }
+                                    catch let failure { error = failure.localizedDescription }
+                                }
+                            }
+                            .font(.footnote.bold())
+                            .disabled(api.busy)
+                        }
+                    }
+                }
+                QuestPanel {
+                    Text("GEAR GRANTS").font(.caption.bold()).foregroundStyle(QuestTheme.gold)
+                    Text("Unlock a title or portrait frame for the player outside the milestone rules.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                    let gearItems = api.state.gear?.items ?? []
+                    Picker("Gear", selection: $grantItem) {
+                        Text("Choose gear").tag("")
+                        ForEach(gearItems) { item in
+                            Text("\(item.label) (\(item.kind))").tag(item.id)
+                        }
+                    }.font(.footnote)
+                    ActionButton(title: "Grant gear", symbol: "sparkles", disabled: api.busy || grantItem.isEmpty) {
+                        Task {
+                            do { try await api.gearGrant(item: grantItem) }
+                            catch let failure { error = failure.localizedDescription }
+                        }
                     }
                 }
                 Text("REVIEW EVIDENCE").font(.caption.bold()).foregroundStyle(QuestTheme.mint)

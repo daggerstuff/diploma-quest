@@ -362,6 +362,10 @@ final class QuestAPI: ObservableObject {
     func invite() async throws -> InviteResponse { try await request("invite", method: "POST", payload: [:]) }
     func completeOnboarding() async throws { try await submit("onboarding/complete") }
     func saveProfile(name: String, avatar: String) async throws { try await submit("profile", ["name": name, "avatar": avatar]) }
+    func gearEquip(kind: String, item: String) async throws { try await submit("gear/equip", ["kind": kind, "item": item]) }
+    func gearGrant(item: String) async throws { try await submit("gear/grant", ["item": item]) }
+    func powerGrant(kind: String, hours: Int, note: String) async throws { try await submit("powers", ["kind": kind, "hours": hours, "note": note]) }
+    func powerRevoke(id: String) async throws { try await submit("powers/revoke", ["id": id]) }
 
     func birthday() async throws -> BirthdayEvent { try await request("birthday") }
     @discardableResult

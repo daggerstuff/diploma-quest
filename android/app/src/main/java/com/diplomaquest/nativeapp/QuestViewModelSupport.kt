@@ -37,6 +37,15 @@ internal fun notificationBadgeLabel(unread: Int): String = if (unread > 9) "9+" 
 
 internal fun notificationBellLabel(unread: Int): String = if (unread > 0) "Quest notes, $unread unread" else "Quest notes"
 
+/** Power expiries arrive as ISO instants; render them in the device's own zone and locale. */
+fun powerExpiryLabel(expiresAt: String): String =
+    runCatching {
+        Instant
+            .parse(expiresAt)
+            .atZone(ZoneId.systemDefault())
+            .format(DateTimeFormatter.ofPattern("MMM d, h:mm a", Locale.getDefault()))
+    }.getOrDefault(expiresAt)
+
 /** A bootstrap snapshot lands only while its own session is current and nothing newer has. */
 internal fun bootstrapApplies(
     request: Long,
