@@ -1,0 +1,26 @@
+docs/NOTIFICATIONS.md
+  h_07d84030f79d30 63,101
+server/economy.mjs
+  h_07d84030f79d30 10,35,42-45,51-55,58,63,76-84,134-136,138-139
+server/notifications.mjs
+  h_07d84030f79d30 18,62-65
+server/public/app.js
+  h_07d84030f79d30 601,619,956
+server/public/notifications.js
+  h_07d84030f79d30 18
+server/server.mjs
+  h_07d84030f79d30 445-451,605
+server/tests/streak-goal.test.mjs
+  h_07d84030f79d30 41,49-55,87,92-96
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "113f7b2678e45d4c34d6f307ed957c22d91a9afe",
+  "prompts": {},
+  "humans": {
+    "h_07d84030f79d30": {
+      "author": "Dagger <dagger@pixelated.love>"
+    }
+  }
+}
