@@ -1,0 +1,20 @@
+android/app/src/main/java/com/diplomaquest/nativeapp/MasterScreen.kt
+  h_07d84030f79d30 72-84,144-146,166,168
+android/app/src/main/java/com/diplomaquest/nativeapp/PrivacyScreens.kt
+  h_07d84030f79d30 176-177,180
+android/app/src/main/java/com/diplomaquest/nativeapp/QuestViewModelSupport.kt
+  h_07d84030f79d30 8,47
+ios/DiplomaQuest/Views/RecordsAndMaster.swift
+  h_07d84030f79d30 359-361,363-365,368,371,375,378,416-419
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "43a41caa7b8a69686345a906dc2b655f2042ade7",
+  "prompts": {},
+  "humans": {
+    "h_07d84030f79d30": {
+      "author": "Dagger <dagger@pixelated.love>"
+    }
+  }
+}
