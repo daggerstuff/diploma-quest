@@ -1,0 +1,119 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import path from 'node:path';
+import {DatabaseSync} from 'node:sqlite';
+import {startServer} from './testkit.mjs';
+test('gear unlocks by rule or GM grant, powers are timed server-side perks',async t=>{
+  let stderr='';
+  const srv=await startServer(t,{prefix:'dq-powers-',env:{DQ_CASINO_TEST:'1',DQ_TEST:'0',DQ_QUIET_START:'0',DQ_QUIET_END:'0'},onOutput:(s,which)=>{if(which==='stderr')stderr+=s}});
+  const {tmp,base}=srv;
+  const cookies={master:'',player:''};
+  async function req(method,reqPath,payload,who='master'){
+    const r=await fetch(base+'/api/'+reqPath,{method,headers:{...(payload===undefined?{}:{'Content-Type':'application/json'}),...(cookies[who]?{Cookie:cookies[who]}:{})},body:payload===undefined?undefined:JSON.stringify(payload)});
+    const set=r.headers.get('set-cookie');if(set)cookies[who]=set.split(';')[0];const j=await r.json();return {status:r.status,body:j};
+  }
+  function dbEdit(fn){const d=new DatabaseSync(path.join(tmp,'quest.sqlite'));d.exec('PRAGMA busy_timeout=5000');fn(d);d.close()}
+  function dbRowsSafe(sql,param){let rows=[];dbEdit(d=>{rows=d.prepare(sql).all(param)});return rows}
+  const state=async()=>(await req('GET','state',undefined,'player')).body;
+
+  assert.equal((await req('POST','setup',{username:'master',password:'strong-password-1234'})).status,201);
+  const invitation=(await req('POST','invite',{})).body.invite;
+  assert.equal((await req('POST','register',{acceptPolicy:true,invite:invitation,name:'Tailer',username:'tailer',password:'player-strong-password'},'player')).status,201);
+  await req('POST','fund',{},'master');
+
+  // A 7-day best streak is seeded directly: milestone rules must unlock gear with no grant.
+  let s=await state();
+  const playerId=s.player.id;
+  dbEdit(d=>d.prepare('INSERT INTO study_streaks(player_id,current,best,last_date) VALUES(?,?,?,?) ON CONFLICT(player_id) DO UPDATE SET best=excluded.best').run(playerId,0,7,'2000-01-01'));
+  s=await state();
+
+  // Bootstrap carries the gear catalog, an empty power list and the default loadout.
+  const recruit=s.gear.items.find(g=>g.id==='title-recruit'),week=s.gear.items.find(g=>g.id==='title-week'),month=s.gear.items.find(g=>g.id==='title-month');
+  assert.equal(recruit.unlocked,true,'the default title is always unlocked');
+  assert.equal(week.unlocked,true,'a 7-day best streak unlocks Week Warrior by rule');
+  assert.equal(month.unlocked,false,'a 30-day streak title stays locked at a 7-day best');
+  assert.equal(s.gear.loadout.title,'title-recruit');
+  assert.equal(s.player.title,'title-recruit','the equipped title rides the player view');
+  assert.deepEqual(s.powers.active,[]);
+  assert.equal(s.casino.spinsCap,50,'the spin cap starts at the casino default');
+
+  // Equipping is player-only; rule-unlocked gear equips without any GM grant.
+  assert.equal((await req('POST','gear/equip',{kind:'title',item:'title-week'},'master')).status,403,'the Game Master cannot wear the loadout');
+  assert.equal((await req('POST','gear/equip',{kind:'title',item:'title-month'},'player')).status,409,'a locked title cannot be equipped');
+  assert.equal((await req('POST','gear/equip',{kind:'frame',item:'title-week'},'player')).status,400,'kind and item must match');
+  assert.equal((await req('POST','gear/equip',{kind:'title',item:'title-week'},'player')).status,200,'the rule-unlocked title equips with no grant');
+  s=await state();
+  assert.equal(s.player.title,'title-week');
+
+  // A GM grant unlocks a locked item; the player then equips it and the topbar fields follow.
+  assert.equal((await req('POST','gear/grant',{item:'title-month'},'player')).status,403,'gear grants are master-only');
+  assert.equal((await req('POST','gear/grant',{item:'title-month'},'master')).status,201);
+  assert.equal((await req('POST','gear/equip',{kind:'title',item:'title-month'},'player')).status,200);
+  s=await state();
+  assert.equal(s.player.title,'title-month','the granted title is equipped');
+
+  // Repeated grants cannot duplicate ownership rows.
+  assert.equal((await req('POST','gear/grant',{item:'title-month'},'master')).status,201);
+  const grantRows=dbRowsSafe('SELECT COUNT(*) c FROM player_gear WHERE item=?','title-month');
+  assert.equal(grantRows[0].c,1,'a second grant is ignored by the uniqueness constraint');
+
+  // Powers are master-granted, timed, and their effects are computed server-side.
+  assert.equal((await req('POST','powers',{kind:'spin-cap',hours:24},'player')).status,403,'power grants are master-only');
+  assert.equal((await req('POST','powers',{kind:'spin-cap',hours:0},'master')).status,400,'duration is bounded');
+  assert.equal((await req('POST','powers',{kind:'spin-cap',hours:169},'master')).status,400,'duration is capped at a week');
+  assert.equal((await req('POST','powers',{kind:'bogus',hours:24},'master')).status,400,'unknown powers are refused');
+  const granted=await req('POST','powers',{kind:'spin-cap',hours:24,note:'weekend boost'},'master');
+  assert.equal(granted.status,201);
+  s=await state();
+  assert.equal(s.powers.active.length,1);
+  assert.equal(s.powers.active[0].kind,'spin-cap');
+  assert.equal(s.casino.spinsCap,60,'spin surge raises the cap while active');
+  const note=dbRowsSafe('SELECT kind,title FROM notifications WHERE kind=?','power-granted');
+  assert.equal(note.length,1,'the grant produced a Quest Note');
+
+  // The deep-focus power adds its XP bonus on the offline focus payout.
+  assert.equal((await req('POST','powers',{kind:'focus-xp',hours:1},'master')).status,201);
+  const focus=await req('POST','focus',{preset:'sprint'},'player');
+  assert.equal(focus.status,201);
+  assert.equal(focus.body.xp,30,'sprint 20 XP + 10 deep-focus bonus');
+
+  // The quest bonus pays on the daily claim while active and returns to baseline at expiry.
+  assert.equal((await req('POST','powers',{kind:'quest-xp',hours:1},'master')).status,201);
+  const quest=(await state()).dailyQuest;
+  if(quest.id==='sprint'){
+    await req('POST','focus',{preset:'sprint'},'player');
+  }else if(quest.id==='practice'){
+    await req('POST','practice',{course_id:'HS002',index:0},'player');
+    await req('POST','practice',{course_id:'HS002',index:1},'player');
+  }else if(quest.id==='quiz'){
+    dbEdit(d=>{const user=d.prepare('SELECT user_id FROM players WHERE id=?').get(playerId).user_id;d.prepare('INSERT INTO study_quizzes(id,user_id,course_id,module_index,payload,claimed,created,score) VALUES(?,?,?,?,?,1,?,3)').run(crypto.randomUUID(),user,'HS002',0,'{"questions":[]}',new Date().toISOString())});
+  }else if(quest.id==='ask'){
+    dbEdit(d=>{const user=d.prepare('SELECT user_id FROM players WHERE id=?').get(playerId).user_id;d.prepare('INSERT INTO study_questions(player_id,day,count) VALUES(?,?,1) ON CONFLICT(player_id,day) DO UPDATE SET count=count+1').run(user,quest.day)});
+  }else if(quest.id==='raid'){
+    await req('POST','casino/spin',{forceReels:['raid','shield','shield'],forceTrap:-1},'player');
+    for(const hole of [0,1,2])await req('POST','casino/dig',{hole},'player');
+    await req('POST','casino/gamble',{risk:false},'player');
+  }
+  const claim=await req('POST','daily/claim',{},'player');
+  assert.equal(claim.status,201,JSON.stringify(claim.body));
+  assert.equal(claim.body.xp,40,'the daily claim pays 20 XP + 20 quest bonus');
+  dbEdit(d=>{d.prepare("DELETE FROM activity WHERE player_id=? AND kind='daily'").run(playerId);d.prepare("UPDATE player_powers SET expires_at=? WHERE kind='quest-xp'").run(new Date(Date.now()-1000).toISOString())});
+  const reclaim=await req('POST','daily/claim',{},'player');
+  assert.equal(reclaim.status,201,JSON.stringify(reclaim.body));
+  assert.equal(reclaim.body.xp,20,'an expired quest bonus returns the claim to its 20 XP baseline');
+
+  // Expiry is enforced by the timestamp, not a sweeper: an elapsed power stops applying.
+  dbEdit(d=>d.prepare("UPDATE player_powers SET expires_at=? WHERE kind='spin-cap'").run(new Date(Date.now()-1000).toISOString()));
+  s=await state();
+  assert.equal(s.casino.spinsCap,50,'an expired power no longer applies');
+  assert.equal(s.powers.active.filter(p=>p.kind==='spin-cap').length,0,'expired powers leave the active list');
+
+  // Revoking removes an active power; revoking again is a 404.
+  const focusPower=s.powers.active.find(p=>p.kind==='focus-xp');
+  assert.equal((await req('POST','powers/revoke',{id:focusPower.id},'player')).status,403);
+  assert.equal((await req('POST','powers/revoke',{id:focusPower.id},'master')).status,200);
+  assert.equal((await req('POST','powers/revoke',{id:focusPower.id},'master')).status,404);
+  s=await state();
+  assert.equal(s.powers.active.length,0);
+  assert.equal(stderr.trim(),'','the server logged no errors');
+});

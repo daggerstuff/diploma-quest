@@ -182,6 +182,9 @@ test('the export covers every table account deletion removes, and keeps secrets 
   ins('INSERT INTO streak_shields(id,player_id,source,created) VALUES(?,?,?,?)','shield-comp',pid,'shield-sentinel',now);
   ins('INSERT INTO weekly_goals(player_id,week,target_xp,bonus_coins,claimed,created) VALUES(?,?,?,?,?,?)',pid,'goal-week-sentinel',300,15,0,now);
   ins('INSERT INTO review_sets(id,player_id,course_id,module_index,title,questions,source,created) VALUES(?,?,?,?,?,?,?,?)','set-comp',pid,'HS001',0,'review-set-sentinel','{"questions":[]}','gm',now);
+  ins('INSERT INTO player_gear(id,player_id,item,source,created) VALUES(?,?,?,?,?)','gear-comp',pid,'gear-sentinel','gm',now);
+  ins('INSERT INTO player_loadout(player_id,title,frame) VALUES(?,?,?)',pid,'title-sentinel','frame-sentinel');
+  ins('INSERT INTO player_powers(id,player_id,kind,expires_at,note,created) VALUES(?,?,?,?,?,?)','power-comp',pid,'power-sentinel',new Date(Date.now()+86400000).toISOString(),'power-sentinel-note',now);
   ins('INSERT INTO study_notes VALUES(?,?,?,?,?,?,?,?)','note-comp',pid,'HS001','module-sentinel','p','r','ask',now);
   ins('INSERT INTO focus_sessions VALUES(?,?,?,?,?,?)',pid,sha('focus token'),'preset-sentinel',now,now,'HS001');
   ins('INSERT INTO study_quizzes VALUES(?,?,?,?,?,?,?,?,?)','quiz-comp',uid,'HS001',0,'quiz-sentinel',1,now,null,null);
@@ -222,7 +225,7 @@ test('the export covers every table account deletion removes, and keeps secrets 
     claims:'claim-sentinel',milestone_claims:'milestone-sentinel',mystery_claims:'week-sentinel-mystery',
     course_xp:'course-sentinel-xp',activity:'activity-sentinel',ledger:'ledger-sentinel',
     weekly_funds:'week-sentinel',casino:'raid-sentinel',high_roller:'round-sentinel',
-    study_streaks:'date-sentinel',streak_shields:'shield-sentinel',weekly_goals:'goal-week-sentinel',review_sets:'review-set-sentinel',study_notes:'module-sentinel',focus_sessions:'preset-sentinel',
+    study_streaks:'date-sentinel',streak_shields:'shield-sentinel',weekly_goals:'goal-week-sentinel',review_sets:'review-set-sentinel',player_gear:'gear-sentinel',player_loadout:'title-sentinel',player_powers:'power-sentinel',study_notes:'module-sentinel',focus_sessions:'preset-sentinel',
     study_quizzes:'quiz-sentinel',study_questions:'day-sentinel-questions',study_checkins:'day-sentinel-checkins',
     onboarding:'onboarded-sentinel',birthday_events:'event-sentinel',notifications:'notification-sentinel',
     notification_clears:'cleared-sentinel',notification_prefs:'kind-sentinel',consents:'consent-updated-sentinel',

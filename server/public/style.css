@@ -1685,6 +1685,7 @@ img.guide-elephant{width:84px;height:100px}
   .dq-avatar svg{width:26px;height:26px}
   .dq-player-text{flex-direction:column;align-items:flex-start;gap:1px}
   .dq-player-name{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .dq-topbar .dq-title{display:none}
   .dq-player-sub{display:block;font:700 11px/1.1 var(--font-body);color:#e7c184;white-space:normal}
     .dq-topbar .dq-level{display:none}
   .dq-hud-actions{margin-left:auto;gap:5px;flex:none}
@@ -2978,3 +2979,13 @@ svg.pixel-icon{display:inline-block;width:1.5em;height:1.5em;vertical-align:-.25
   }
   .dq-orb-spin{border-color:Highlight}
 }
+
+/* Collection & powers: equipped title beside the name, portrait frames, sealed regions */
+.dq-title{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:#e7b45c;border:1px solid #e7b45c55;border-radius:999px;padding:1px 7px;margin-left:6px;vertical-align:middle}
+.dq-avatar.gear-frame-gilded{border-color:#ffd76a;box-shadow:0 0 0 2px #ffd76a66,0 0 10px #ffd76a55}
+.dq-avatar.gear-frame-ember{border-color:#ff8a3c;box-shadow:0 0 0 2px #ff8a3c66,0 0 10px #ff8a3c55}
+.dq-avatar.gear-frame-hoard{border-color:#c77dff;box-shadow:0 0 0 2px #c77dff66,0 0 10px #c77dff55}
+.dq-location.sealed{filter:saturate(.35) brightness(.75)}
+.dq-location.sealed .dq-location-art{filter:saturate(.3) brightness(.6)}
+.dq-location-seal{display:inline-flex;align-items:center;gap:5px;margin-top:9px;font-size:11px;letter-spacing:.08em;color:#9fd8d9;border:1px solid #3d5a66;border-radius:999px;padding:2px 8px}
+.dq-location-seal svg{width:12px;height:12px}

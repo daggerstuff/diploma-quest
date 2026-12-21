@@ -28,7 +28,8 @@ const n=one("SELECT COUNT(*) n FROM activity WHERE player_id=? AND kind='focus' 
 if(n>=2)throw err(409,'Maximum two rewarded focus sessions per day');
 const streak=touchStreak(p.id);
 const coins=regularEarn(p.id,preset.coins+streak.bonusCoins,w);
-const r=activity(p.id,'focus',`${day}#${n+1}:${preset.name}${courseId?':'+courseId:''}`,preset.xp+streak.bonusXp,coins,w);
+const xp=preset.xp+streak.bonusXp+(powerActive(p.id,'focus-xp')?POWER_KINDS['focus-xp'].bonusXp:0);
+const r=activity(p.id,'focus',`${day}#${n+1}:${preset.name}${courseId?':'+courseId:''}`,xp,coins,w);
 const spins=casinoGrantSpins(p.id,preset.spins);
 return {...r,spins,preset:preset.name,minutes:preset.minutes,streak:streakView(p.id)};}
 const STREAK_SHIELD_MAX=3,STREAK_SHIELD_EVERY=7,STREAK_REPAIR_COINS=20;
@@ -138,6 +139,81 @@ function weeklyGoalClaim(p){
     run('UPDATE weekly_goals SET claimed=1 WHERE player_id=? AND week=?',p.id,w);
     activity(p.id,'weekly-goal',`goal:${w}`,0,coins,w);
     return {ok:true,coins,xp:0,weeklyGoal:weeklyGoalView(p.id,w)};
+  });
+}
+// Collection & powers: gear is cosmetic only — titles and avatar frames unlocked by
+// milestone rules or granted by the Game Master. Powers are timed perks the Game
+// Master grants; every effect is checked server-side at payout time, never trusted
+// from the client.
+const GEAR_ITEMS=[
+  {id:'frame-none',kind:'frame',label:'None',desc:'A clean portrait.',rule:null},
+  {id:'title-recruit',kind:'title',label:'Recruit',desc:'Every adventurer starts here.',rule:null},
+  {id:'title-week',kind:'title',label:'Week Warrior',desc:'Hold a 7-day study streak.',rule:{streak:7}},
+  {id:'title-ember',kind:'title',label:'Ember',desc:'Hold a 14-day study streak.',rule:{streak:14}},
+  {id:'title-month',kind:'title',label:'Month Master',desc:'Hold a 30-day study streak.',rule:{streak:30}},
+  {id:'title-scholar',kind:'title',label:'Scholar',desc:'Have five courses evidence-verified.',rule:{verified:5}},
+  {id:'title-archivist',kind:'title',label:'Archivist',desc:'Have twelve courses evidence-verified.',rule:{verified:12}},
+  {id:'title-legend',kind:'title',label:'Living Legend',desc:'Reach 12 verified credits.',rule:{credits:12}},
+  {id:'frame-gilded',kind:'frame',label:'Gilded',desc:'Have ten courses evidence-verified.',rule:{verified:10}},
+  {id:'frame-ember',kind:'frame',label:'Ember border',desc:'Hold a 14-day study streak.',rule:{streak:14}},
+  {id:'frame-hoard',kind:'frame',label:"Dragon's Hoard",desc:'Reach 20 verified credits.',rule:{credits:20}},
+];
+function gearContext(pid){
+  const a=account(pid);
+  return {streak:one('SELECT best FROM study_streaks WHERE player_id=?',pid)?.best||0,verified:a.verified.length,credits:a.credits,mastered:moduleSummary(moduleStates(pid)).mastered};
+}
+function gearView(pid){
+  const ctx=gearContext(pid),granted=new Set(all('SELECT item FROM player_gear WHERE player_id=?',pid).map(r=>r.item));
+  const loadout=one('SELECT title,frame FROM player_loadout WHERE player_id=?',pid)||{title:'',frame:''};
+  return {items:GEAR_ITEMS.map(g=>({...g,unlocked:!g.rule||Object.entries(g.rule).every(([k,min])=>ctx[k]>=min)||granted.has(g.id)})),loadout:{title:loadout.title||'title-recruit',frame:loadout.frame||'frame-none'}};
+}
+function gearEquip(p,b){
+  return tx(()=>{
+    const kind=String(b.kind||''),item=String(b.item||'');
+    if(!['title','frame'].includes(kind))throw err(400,'Gear kind must be title or frame');
+    const g=GEAR_ITEMS.find(x=>x.id===item&&x.kind===kind);
+    if(!g)throw err(400,'Unknown gear item');
+    if(!gearView(p.id).items.find(x=>x.id===item).unlocked)throw err(409,'That item is not unlocked yet');
+    const cur=gearView(p.id).loadout;
+    run('INSERT INTO player_loadout(player_id,title,frame) VALUES(?,?,?) ON CONFLICT(player_id) DO UPDATE SET title=excluded.title,frame=excluded.frame',p.id,kind==='title'?item:cur.title,kind==='frame'?item:cur.frame);
+    return {ok:true,gear:gearView(p.id)};
+  });
+}
+function gearGrant(p,b){
+  return tx(()=>{
+    const item=String(b.item||'');
+    if(!GEAR_ITEMS.some(g=>g.id===item))throw err(400,'Unknown gear item');
+    run('INSERT OR IGNORE INTO player_gear(id,player_id,item,source,created) VALUES(?,?,?,\'gm\',?)',uid(),p.id,item,now());
+    return {ok:true,gear:gearView(p.id)};
+  });
+}
+const POWER_KINDS={
+  'spin-cap':{label:'Spin surge',detail:'+10 casino spin cap while it lasts',bonus:10,maxHours:168},
+  'focus-xp':{label:'Deep focus',detail:'+10 XP on every focus session',bonusXp:10,maxHours:168},
+  'quest-xp':{label:'Quest bonus',detail:'+20 XP on the daily quest claim',bonusXp:20,maxHours:168},
+};
+function powerActive(pid,kind){return !!one('SELECT 1 FROM player_powers WHERE player_id=? AND kind=? AND expires_at>?',pid,kind,now())}
+function powersView(pid,{catalog=false}={}){
+  const view={active:all('SELECT id,kind,note,expires_at,created FROM player_powers WHERE player_id=? AND expires_at>? ORDER BY expires_at',pid,now())
+    .map(r=>({id:r.id,kind:r.kind,label:POWER_KINDS[r.kind]?.label||r.kind,detail:POWER_KINDS[r.kind]?.detail||'',note:r.note,expiresAt:r.expires_at,created:r.created}))};
+  if(catalog)view.catalog=Object.entries(POWER_KINDS).map(([kind,v])=>({kind,label:v.label,detail:v.detail,maxHours:v.maxHours}));
+  return view;
+}
+function powerGrant(p,b){
+  return tx(()=>{
+    const kind=String(b.kind||''),spec=POWER_KINDS[kind];
+    if(!spec)throw err(400,'Unknown power');
+    const hours=Number(b.hours);
+    if(!Number.isFinite(hours)||hours<1||hours>spec.maxHours)throw err(400,`Power duration must be 1–${spec.maxHours} hours`);
+    const note=String(b.note||'').slice(0,120),id=uid(),expires=new Date(Date.now()+hours*3600e3).toISOString();
+    run('INSERT INTO player_powers(id,player_id,kind,expires_at,note,created) VALUES(?,?,?,?,?,?)',id,p.id,kind,expires,note,now());
+    return {ok:true,power:{id,kind,label:spec.label,detail:spec.detail,note,expiresAt:expires,created:now()},powers:powersView(p.id)};
+  });
+}
+function powerRevoke(p,b){
+  return tx(()=>{
+    if(!run('DELETE FROM player_powers WHERE id=? AND player_id=?',String(b.id||''),p.id).changes)throw err(404,'Power not found');
+    return {ok:true,powers:powersView(p.id)};
   });
 }
 // Review Battle: three-question sets keyed to a curriculum module. Battles prefer
@@ -308,12 +384,12 @@ const CASINO_SYMBOLS=['bag','stack','attack','raid','shield','energy'],CASINO_WE
 const CASINO_RIVALS=[{name:'Procrastination Station',world:'Wordsmith Citadel',hp:3,vault:6,bonus:25},{name:'Snooze Bunker',world:'Number Forge',hp:4,vault:8,bonus:30},{name:'Deadline Dungeon',world:'Discovery Wilds',hp:5,vault:10,bonus:40},{name:'Cram Café Cartel',world:'History Archives',hp:6,vault:12,bonus:50},{name:'All-Nighter Fortress',world:'Skill Trials',hp:7,vault:14,bonus:65},{name:'Midterm Mansion',world:'Horizon Isles',hp:8,vault:16,bonus:80},{name:'Final Exam Fortress',world:'Wildcard Realm',hp:10,vault:20,bonus:100},{name:'Diploma Dragon Den',world:'the whole map',hp:12,vault:24,bonus:125}];
 function casinoRival(index){const tier=Math.floor(index/CASINO_RIVALS.length),r=CASINO_RIVALS[index%CASINO_RIVALS.length];return {index,tier,name:r.name,world:r.world,hp:r.hp+tier*2,vault:r.vault+tier*2,bonus:r.bonus+tier*25}}
 function casinoRow(pid){return one('SELECT * FROM casino WHERE player_id=?',pid)}
-function casinoSpinCap(row){return CASINO_CAP+Math.min(CASINO_CAP_BONUS_MAX,row?.cycles??0)}
-function casinoEffectiveSpins(row){if(!row)return {spins:CASINO_START,nextIn:0,cap:CASINO_CAP};const cap=casinoSpinCap(row),elapsed=Math.max(0,Date.now()-Date.parse(row.synced_at));let spins=row.spins,nextIn=0;if(spins>=cap)nextIn=0;else{const gained=Math.floor(elapsed/CASINO_INTERVAL_MS);spins=Math.min(cap,spins+gained);nextIn=spins>=cap?0:Math.ceil((CASINO_INTERVAL_MS-elapsed%CASINO_INTERVAL_MS)/1000)}return {spins,nextIn,cap}}
+function casinoSpinCap(row,pid=row?.player_id){const cap=CASINO_CAP+Math.min(CASINO_CAP_BONUS_MAX,row?.cycles??0);return cap+(pid&&powerActive(pid,'spin-cap')?POWER_KINDS['spin-cap'].bonus:0)}
+function casinoEffectiveSpins(row,pid){if(!row)return {spins:CASINO_START,nextIn:0,cap:casinoSpinCap(null,pid)};const cap=casinoSpinCap(row,pid),elapsed=Math.max(0,Date.now()-Date.parse(row.synced_at));let spins=row.spins,nextIn=0;if(spins>=cap)nextIn=0;else{const gained=Math.floor(elapsed/CASINO_INTERVAL_MS);spins=Math.min(cap,spins+gained);nextIn=spins>=cap?0:Math.ceil((CASINO_INTERVAL_MS-elapsed%CASINO_INTERVAL_MS)/1000)}return {spins,nextIn,cap}}
 // Keep one scouted tile stable across digs, refreshes and app restarts.
 function raidScout(id,trap){const safe=[0,1,2,3].filter(i=>i!==trap);return safe[crypto.createHash('sha256').update(id).digest().readUInt32BE(0)%safe.length]}
 function casinoView(pid,wallet=account(pid)){const row=casinoRow(pid),w=weekId(),rival=casinoRival(row?.rival_index??0);
-const {spins:effective,nextIn,cap}=casinoEffectiveSpins(row);
+const {spins:effective,nextIn,cap}=casinoEffectiveSpins(row,pid);
 const digs=row?(row.raid_mask.toString(2).match(/1/g)||[]).length:0;
 const raid=row&&row.raid_loots!=='[]'?{scoutedHole:raidScout(row.raid_id,row.raid_trap),holes:JSON.parse(row.raid_loots).map((loot,i)=>({dug:!!(row.raid_mask>>i&1),loot:(row.raid_mask>>i&1)?loot:null})),digs,bank:row.raid_bank??0,gambleAvailable:digs>=3}:null;
 const weekCoins=row&&row.week===w?row.week_coins:0;
@@ -466,8 +542,8 @@ function highRollerSpin(p,b){
 function casinoGrantSpins(pid,n){
 let row=casinoRow(pid);if(!row){run('INSERT INTO casino(player_id,spins,synced_at) VALUES(?,?,?)',pid,CASINO_START,now());row=casinoRow(pid)}
 // Settle elapsed refill time first: the passive cap must not swallow a study award.
-const {spins,cap}=casinoEffectiveSpins(row),before=Date.parse(row.synced_at);
+const {spins,cap}=casinoEffectiveSpins(row,pid),before=Date.parse(row.synced_at);
 const synced=spins+n>=cap?Date.now():before+(spins-row.spins)*CASINO_INTERVAL_MS;
 run('UPDATE casino SET spins=?,synced_at=? WHERE player_id=?',spins+n,new Date(synced).toISOString(),pid);return n}
-  return {ledger,funding,regularEarn,focusPreset,payFocus,streakView,touchStreak,streakRepair,weeklyGoalView,weeklyGoalSet,weeklyGoalClaim,reviewSetsView,reviewSetSave,battleStart,battleAnswer,grantStreakShield,streakShieldCount,activity,studyDays,moduleStates,reviewQueue,moduleSummary,account,dailyQuestFor,dailyQuestProgress,dailyQuestView,casinoView,highRollerView,casinoSpin,casinoDig,casinoGamble,casinoBuy,highRollerSpin,casinoGrantSpins,DAILY_XP,REVIEW_AFTER_DAYS,REVIEW_DAILY_CAP,daysBetween};
+  return {ledger,funding,regularEarn,focusPreset,payFocus,streakView,touchStreak,streakRepair,weeklyGoalView,weeklyGoalSet,weeklyGoalClaim,reviewSetsView,reviewSetSave,battleStart,battleAnswer,grantStreakShield,streakShieldCount,gearView,gearEquip,gearGrant,powerActive,powersView,powerGrant,powerRevoke,POWER_KINDS,activity,studyDays,moduleStates,reviewQueue,moduleSummary,account,dailyQuestFor,dailyQuestProgress,dailyQuestView,casinoView,highRollerView,casinoSpin,casinoDig,casinoGamble,casinoBuy,highRollerSpin,casinoGrantSpins,DAILY_XP,REVIEW_AFTER_DAYS,REVIEW_DAILY_CAP,daysBetween};
 }
