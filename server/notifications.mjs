@@ -16,6 +16,7 @@ export const NOTIFICATION_KINDS=Object.freeze([
   'birthday-wish',
   'streak-at-risk',
   'weekly-goal',
+  'power-granted',
   'system'
 ]);
 
@@ -63,6 +64,9 @@ const COPY={
   'weekly-goal':v=>({tone:'celebrate',action:'quests',
     title:'Weekly contract complete',
     body:`${v.coins} bonus coins are yours. The Game Master's contract is fulfilled.`}),
+  'power-granted':v=>({tone:'good',action:'quests',
+    title:`Power granted: ${String(v.name||'').slice(0,40)}`,
+    body:`${String(v.detail||'').slice(0,120)}${v.hours?` — ${v.hours} hour${Number(v.hours)===1?'':'s'}`:''}. It is already active.`}),
   system:v=>({tone:TONES.has(v.tone)?v.tone:'info',action:v.action||null,
     title:String(v.title||'A note from the quest').slice(0,80),
     body:String(v.body||'').slice(0,240)})

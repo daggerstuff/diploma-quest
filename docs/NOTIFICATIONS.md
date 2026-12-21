@@ -60,7 +60,7 @@ and stamps `dismissed_at` on existing rows. Reads are always filtered by
 - `server/schema.mjs` + `server/notifications-service.mjs` + `server/server.mjs` — inbox schema, watermark, four routes, SSE hub, and the producers
   (`week-funded`, `evidence-accepted`, `evidence-rejected`, `schedule-verified`,
   `schedule-flagged`, `reward-redeemed`, `reward-fulfilled`, `milestone-reached`,
-  `birthday-claimed`, `birthday-wish`, `streak-at-risk`, `weekly-goal`, plus a `system` escape hatch).
+  `birthday-claimed`, `birthday-wish`, `streak-at-risk`, `weekly-goal`, `power-granted`, plus a `system` escape hatch).
 - `server/public/notifications.js` — bell, badge, banner stack, panel, SSE client,
   per-user offline cache and read-only "Not synced" state.
 - `server/public/sw.js` — app-shell cache so the installed PWA still opens without a
@@ -98,7 +98,7 @@ Copy is authored once on the server so four clients cannot drift into four voice
 
 - Kinds: `week-funded`, `evidence-accepted`, `evidence-rejected`, `schedule-verified`,
   `schedule-flagged`, `reward-redeemed`, `reward-fulfilled`, `milestone-reached`,
-  `birthday-claimed`, `birthday-wish`, `streak-at-risk`, `weekly-goal`, `system`.
+  `birthday-claimed`, `birthday-wish`, `streak-at-risk`, `weekly-goal`, `power-granted`, `system`.
 - Titles ≤ 80 chars, bodies ≤ 240 chars, no emoji, one sentence.
 - Tone is semantic (`info`, `good`, `warn`, `celebrate`), never a colour literal.
 - Producers fire once per state change and never for the actor's own action.
