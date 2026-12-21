@@ -7,7 +7,7 @@ import {spinRound,HR_BET_OPTIONS,HR_LINES,HR_PAYTABLE} from './high-roller.mjs';
 export function createEconomy({one,all,run,tx,uid,now,localDate,weekId,shiftDate,courseMap,CURRICULUM_MODULES,err}){
 function ledger(pid,kind,coins,amount_cents,detail){run('INSERT INTO ledger VALUES(?,?,?,?,?,?,?)',uid(),pid,kind,coins,amount_cents,detail,now())}
 const funding=(pid,week)=>!!one('SELECT 1 FROM weekly_funds WHERE player_id=? AND week=?',pid,week);
-function regularEarn(pid,wanted,week){if(!funding(pid,week))return 0;const used=one("SELECT COALESCE(SUM(coins),0) as c FROM activity WHERE player_id=? AND week=? AND kind IN ('focus','module','weekly','quiz')",pid,week).c;return Math.max(0,Math.min(wanted,60-used))}
+function regularEarn(pid,wanted,week){if(!funding(pid,week))return 0;const used=one("SELECT COALESCE(SUM(coins),0) as c FROM activity WHERE player_id=? AND week=? AND kind IN ('focus','module','weekly','quiz','weekly-goal')",pid,week).c;return Math.max(0,Math.min(wanted,60-used))}
 const FOCUS_PRESETS={
   sprint:{minutes:15,xp:20,coins:6,spins:6},
   classic:{minutes:25,xp:30,coins:10,spins:10},
@@ -32,32 +32,35 @@ const r=activity(p.id,'focus',`${day}#${n+1}:${preset.name}${courseId?':'+course
 const spins=casinoGrantSpins(p.id,preset.spins);
 return {...r,spins,preset:preset.name,minutes:preset.minutes,streak:streakView(p.id)};}
 const STREAK_SHIELD_MAX=3,STREAK_SHIELD_EVERY=7,STREAK_REPAIR_COINS=20;
-const WEEKLY_GOAL_MIN=50,WEEKLY_GOAL_MAX=2000,WEEKLY_GOAL_COINS_MAX=100;
+const WEEKLY_GOAL_MIN=50,WEEKLY_GOAL_MAX=2000,WEEKLY_GOAL_COINS_MAX=60;
 function streakShieldCount(pid){return one('SELECT COUNT(*) n FROM streak_shields WHERE player_id=?',pid).n}
 function grantStreakShield(pid,source){
   if(streakShieldCount(pid)>=STREAK_SHIELD_MAX)return false;
   run('INSERT INTO streak_shields(id,player_id,source,created) VALUES(?,?,?,?)',uid(),pid,source,now());
   return true;
 }
-function consumeStreakShield(pid){
-  const row=one('SELECT id FROM streak_shields WHERE player_id=? ORDER BY created ASC LIMIT 1',pid);
-  if(!row)return false;
-  run('DELETE FROM streak_shields WHERE id=?',row.id);
-  return true;
+function consumeStreakShield(pid,count=1){
+  const rows=all('SELECT id FROM streak_shields WHERE player_id=? ORDER BY created ASC LIMIT ?',pid,count);
+  for(const row of rows)run('DELETE FROM streak_shields WHERE id=?',row.id);
+  return rows.length;
 }
 function streakView(pid){
   const row=one('SELECT player_id,current,best,last_date FROM study_streaks WHERE player_id=?',pid)||{player_id:pid,current:0,best:0,last_date:''};
   const today=localDate(),yesterday=shiftDate(today,-1);
   const studiedToday=row.last_date===today,studiedYesterday=row.last_date===yesterday;
-  const current=studiedToday?Math.max(1,row.current):studiedYesterday?row.current:0;
+  // Shields are spent lazily on the next study action, so the view predicts the same
+  // outcome: missed days the bank covers leave the chain standing, a bigger gap does not.
+  const missed=!studiedToday&&!studiedYesterday&&row.last_date?Math.max(0,daysBetween(row.last_date,today)-1):0;
+  const shields=streakShieldCount(pid),held=missed>0&&missed<=shields;
+  const current=studiedToday?Math.max(1,row.current):studiedYesterday||held?row.current:0;
   const best=Math.max(row.best,current);
   let repair=null;
-  if(row.last_date&&row.last_date<yesterday){
+  if(row.last_date&&row.last_date<shiftDate(today,-1)&&!held){
     const used=one("SELECT COUNT(*) n FROM activity WHERE player_id=? AND kind='streak-repair'",pid).n;
     const allowed=Math.max(0,Math.floor(row.best/STREAK_SHIELD_EVERY));
     repair={cost:STREAK_REPAIR_COINS,available:used<allowed,used,allowed};
   }
-  return {current,best,lastStudyDate:row.last_date,studiedToday,streakAtRisk:current>0&&!studiedToday,shields:streakShieldCount(pid),repair};
+  return {current,best,lastStudyDate:row.last_date,studiedToday,streakAtRisk:current>0&&!studiedToday,shields,repair};
 }
 function touchStreak(pid){
   const today=localDate(),yesterday=shiftDate(today,-1);
@@ -70,9 +73,15 @@ function touchStreak(pid){
       bonusXp=Math.min(current,5)*10;
       bonusCoins=current%7===0?3:1;
       if(current%STREAK_SHIELD_EVERY===0)grantStreakShield(pid,'streak-'+current);
-    }else if(row.current>0&&consumeStreakShield(pid)){
-      // A shield froze the missed day: the chain survives untouched and pays no bonus.
-    }else current=1;
+    }else{
+      // Each shield covers exactly one missed day; today's session still extends the
+      // chain, but shielded days pay no streak bonus.
+      const missed=daysBetween(last,today)-1;
+      if(row.current>0&&missed>0&&missed<=streakShieldCount(pid)){
+        consumeStreakShield(pid,missed);
+        current=row.current+1;
+      }else current=1;
+    }
     best=Math.max(best,current);
     run('INSERT INTO study_streaks(player_id,current,best,last_date) VALUES(?,?,?,?) ON CONFLICT(player_id) DO UPDATE SET current=excluded.current,best=excluded.best,last_date=excluded.last_date',pid,current,best,today);
   }
@@ -122,9 +131,12 @@ function weeklyGoalClaim(p){
     if(!g.set)throw err(409,'The Game Master has not set a weekly goal yet');
     if(g.claimed)throw err(409,'This week\'s goal bonus is already claimed');
     if(!g.complete)throw err(409,'The weekly goal is not reached yet');
+    if(!funding(p.id,w))throw err(409,'This week is not funded yet - the Game Master must fund it first');
+    const coins=regularEarn(p.id,g.bonusCoins,w);
+    if(coins<g.bonusCoins)throw err(409,'The weekly study-coin budget cannot cover this bonus');
     run('UPDATE weekly_goals SET claimed=1 WHERE player_id=? AND week=?',p.id,w);
-    activity(p.id,'weekly-goal',`goal:${w}`,0,g.bonusCoins,w);
-    return {ok:true,coins:g.bonusCoins,xp:0,weeklyGoal:weeklyGoalView(p.id,w)};
+    activity(p.id,'weekly-goal',`goal:${w}`,0,coins,w);
+    return {ok:true,coins,xp:0,weeklyGoal:weeklyGoalView(p.id,w)};
   });
 }
 function activity(pid,kind,ref,xp,coins,week){const id=uid();run('INSERT INTO activity VALUES(?,?,?,?,?,?,?,?)',id,pid,kind,ref,xp,coins,week,now());if(coins)ledger(pid,'earn',coins,0,kind+': '+ref);return {xp,coins}}

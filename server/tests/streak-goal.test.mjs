@@ -38,13 +38,20 @@ test('streak shields freeze a missed day, repairs cost study coins, and the week
   setStreak(7,7,twoAgo);
   assert.equal((await req('POST','practice',{course_id:'HS002',index:0},'player')).status,201);
   s=(await state()).streak;
-  assert.equal(s.current,7,'a shield absorbs the missed day and keeps the count');
+  assert.equal(s.current,8,'a shield absorbs the missed day and today still counts');
   assert.equal(s.shields,0,'the shield was consumed');
 
   setStreak(7,7,twoAgo);
   assert.equal((await req('POST','practice',{course_id:'HS002',index:1},'player')).status,201);
   s=(await state()).streak;
   assert.equal(s.current,1,'with no shield left the chain restarts');
+
+  // One shield covers one missed day: a wider gap restarts and leaves the bank alone.
+  setStreak(7,7,threeAgo);
+  assert.equal((await req('POST','practice',{course_id:'HS002',index:3},'player')).status,201);
+  s=(await state()).streak;
+  assert.equal(s.current,1,'two missed days need two shields');
+  assert.equal(s.shields,0,'the earlier milestones left no shield to spend');
 
   // Repair rewinds a broken chain once per seven best-streak days, for 20 study coins.
   setStreak(10,10,threeAgo);
@@ -77,10 +84,16 @@ test('streak shields freeze a missed day, repairs cost study coins, and the week
   const claim=(await req('POST','weekly-goal/claim',{},'player'));
   assert.equal(claim.status,201,'the contract pays once it is reached');
   assert.equal(claim.body.coins,10);
+  assert.equal(dbRows("SELECT kind FROM notifications WHERE kind='weekly-goal'").length,1,'claiming the contract raises a Quest Note');
   assert.equal((await req('POST','weekly-goal/claim',{},'player')).status,409,'the bonus cannot be claimed twice');
   assert.equal((await req('POST','weekly-goal/claim',{},'master')).status,403,'only the player claims');
 
   // At-risk note: fires once per New York day for a 7+ day streak with no session today.
+  // Earlier sections already raised and suppressed it, so reset the guard and inbox first.
+  dbEdit(d=>{
+    d.prepare("DELETE FROM notifications WHERE kind='streak-at-risk'").run();
+    d.prepare("UPDATE study_streaks SET risk_notified='' WHERE player_id=?").run(playerId);
+  });
   setStreak(8,14,yesterday);
   await req('GET','state',undefined,'player');
   await req('GET','state',undefined,'player');

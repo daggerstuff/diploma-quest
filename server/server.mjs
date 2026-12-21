@@ -442,11 +442,13 @@ function consentRows(playerId){
 }
 const consentGranted=(playerId,key)=>one('SELECT granted FROM consents WHERE player_id=? AND category=?',playerId,key)?.granted===1;
 function streakRiskNote(pid){
-  const s=streakView(pid);
-  if(s.current<7||!s.streakAtRisk)return;
-  if(one('SELECT risk_notified FROM study_streaks WHERE player_id=?',pid)?.risk_notified===localDate())return;
-  run('INSERT INTO study_streaks(player_id,risk_notified) VALUES(?,?) ON CONFLICT(player_id) DO UPDATE SET risk_notified=excluded.risk_notified',pid,localDate());
-  notifyPlayer(pid,'streak-at-risk',{streak:s.current});
+  tx(()=>{
+    const s=streakView(pid);
+    if(s.current<7||!s.streakAtRisk)return;
+    if(one('SELECT risk_notified FROM study_streaks WHERE player_id=?',pid)?.risk_notified===localDate())return;
+    run('INSERT INTO study_streaks(player_id,risk_notified) VALUES(?,?) ON CONFLICT(player_id) DO UPDATE SET risk_notified=excluded.risk_notified',pid,localDate());
+    notifyPlayer(pid,'streak-at-risk',{streak:s.current,shields:s.shields});
+  });
 }
 function summarize(user){
   // Consent rides bootstrap so a client can render the gate without a second round trip.
@@ -600,7 +602,7 @@ if(req.method==='POST'&&pathname==='/api/focus/cancel'){if(u.role!=='player')thr
 if(req.method==='POST'&&pathname==='/api/daily/claim'){if(u.role!=='player')throw err(403,'Player only');const p=requirePlayer(u),day=localDate(),quest=dailyQuestView(p.id,day);return tx(()=>{if(quest.claimed)throw err(409,'Today\'s quest is already claimed');if(quest.progress<quest.target)throw err(409,'Today\'s quest is not finished yet');activity(p.id,'daily',`daily:${day}:${quest.id}`,DAILY_XP,0,weekId());json(res,201,{ok:true,xp:DAILY_XP,coins:0,dailyQuest:dailyQuestView(p.id,day)})})}
 if(req.method==='POST'&&pathname==='/api/streak/repair'){if(u.role!=='player')throw err(403,'Player only');const p=requirePlayer(u);return json(res,201,streakRepair(p))}
 if(req.method==='POST'&&pathname==='/api/weekly-goal'){requireMaster(u);const p=requirePlayer(u),b=await body(req,2048);return json(res,201,weeklyGoalSet(p,b))}
-if(req.method==='POST'&&pathname==='/api/weekly-goal/claim'){if(u.role!=='player')throw err(403,'Player only');const p=requirePlayer(u);return json(res,201,weeklyGoalClaim(p))}
+if(req.method==='POST'&&pathname==='/api/weekly-goal/claim'){if(u.role!=='player')throw err(403,'Player only');const p=requirePlayer(u);const r=weeklyGoalClaim(p);notifyPlayer(p.id,'weekly-goal',{coins:r.coins});return json(res,201,r)}
 if(req.method==='POST'&&pathname==='/api/practice'){if(u.role!=='player')throw err(403,'Player only');const p=requirePlayer(u),b=await body(req),course=courseMap.get(b.course_id);if(!course||!Number.isInteger(b.index)||b.index<0||b.index>=course.modules.length)throw err(400,'Invalid module');const w=weekId(),key=`${course.id}::${b.index}`,today=localDate();return tx(()=>{
 const prior=one("SELECT ref,created FROM activity WHERE player_id=? AND kind='module' AND (ref=? OR ref LIKE ?) ORDER BY created DESC LIMIT 1",p.id,key,`${key}#review:%`);
 if(prior){
