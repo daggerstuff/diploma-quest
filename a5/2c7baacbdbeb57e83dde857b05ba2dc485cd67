@@ -1,0 +1,22 @@
+server/economy.mjs
+  h_07d84030f79d30 10,134-135,142,163-179,183,190,196,199,207-212,214,224
+server/public/app.js
+  h_07d84030f79d30 628,635,1239
+server/server.mjs
+  h_07d84030f79d30 466,606
+server/study.mjs
+  h_07d84030f79d30 78
+server/tests/battle.test.mjs
+  h_07d84030f79d30 46-48,50,52-54,59-61,65-67,73,77-84
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "a52c7baacbdbeb57e83dde857b05ba2dc485cd67",
+  "prompts": {},
+  "humans": {
+    "h_07d84030f79d30": {
+      "author": "Dagger <dagger@pixelated.love>"
+    }
+  }
+}
