@@ -1,0 +1,62 @@
+docs/PILOT_READINESS.md
+  s_410a1047f11814::t_6943fe79905226 188-189
+  s_981ebda1893768::t_1f27aa75e442de 109,190
+server/economy.mjs
+  s_410a1047f11814::t_1a080ce5d4486c 34,36-41,46,48,57,59-62,91-134,138,204-205
+  s_981ebda1893768::t_e9fe131ef4960b 143-205,448
+server/notifications.mjs
+  s_410a1047f11814::t_5c51761d000ec1 17,60-61
+server/public/app.js
+  s_410a1047f11814::t_7d80bd0ec5c498 592,619,621-623
+  s_981ebda1893768::t_c56d670e7d74ca 15,593,624-635,1239,1280
+server/schema.mjs
+  s_410a1047f11814::t_a29f22fef1be10 63-67
+  s_981ebda1893768::t_3fc321a18ebe59 68-71
+server/server.mjs
+  s_410a1047f11814::t_7987a3b6e87125 75-76,444,452,456,603-604,622
+  s_981ebda1893768::t_b59d928f18a8b0 337,404,468-469,606-610
+server/tests/account-data.test.mjs
+  s_410a1047f11814::t_6ba098def1b4d8 181-183
+  s_981ebda1893768::t_e58c553a468913 184,225
+server/tests/deletion.test.mjs
+  s_410a1047f11814::t_3b8156f987f42a 52-53,116-118
+  s_981ebda1893768::t_f227f7285d288d 54,119,148
+server/tests/streak-goal.test.mjs
+  s_410a1047f11814::t_01f763fca523fb 1-40,42-48,59-89,91-94,100-109
+server/tests/study-progress.test.mjs
+  s_410a1047f11814::t_c7af79add7d118 49-50
+AGENTS.md
+  s_981ebda1893768::t_b295c46cf5912f 120
+server/AGENTS.md
+  s_981ebda1893768::t_c8615238286ddd 4,11,22
+server/study.mjs
+  s_981ebda1893768::t_339cc81ccb390c 78-84,361
+server/tests/AGENTS.md
+  s_981ebda1893768::t_6bf49f113bf8f5 4
+server/tests/battle.test.mjs
+  s_981ebda1893768::t_e728a48cc404e6 1-73
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "47282460379c3a5b8e8575bd5e192da36b83794d",
+  "prompts": {},
+  "sessions": {
+    "s_410a1047f11814": {
+      "agent_id": {
+        "tool": "devin",
+        "id": "s_410a1047f11814",
+        "model": "unknown"
+      },
+      "human_author": "Dagger <dagger@pixelated.love>"
+    },
+    "s_981ebda1893768": {
+      "agent_id": {
+        "tool": "devin",
+        "id": "s_981ebda1893768",
+        "model": "unknown"
+      },
+      "human_author": "Dagger <dagger@pixelated.love>"
+    }
+  }
+}
