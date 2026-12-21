@@ -1,0 +1,47 @@
+server/schema.mjs
+  s_679fdebd0554f0::t_04818bf140325f 72-77
+server/public/app.js
+  s_679fdebd0554f0::t_6a030c7a13204b 122-127,260,263,265,479-487,821,829-830,832-833,987,1257,1298
+server/tests/deletion.test.mjs
+  s_679fdebd0554f0::t_65ebc0b3aa9750 55-57,123-125,154
+AGENTS.md
+  s_679fdebd0554f0::t_ad096f8729fbc7 120
+server/server.mjs
+  s_679fdebd0554f0::t_1885329d4d91d9 337,404,468,602,606-609
+server/public/notifications.js
+  s_679fdebd0554f0::t_eff2b841553ce5 18
+server/public/style.css
+  s_679fdebd0554f0::t_b08d9ce297bc56 2981-2990
+server/economy.mjs
+  s_679fdebd0554f0::t_9951fcdb73a2b8 31-32,144-218,387-388,392,545,548
+server/notifications.mjs
+  s_679fdebd0554f0::t_5f97a822c3d43c 19,67-69
+docs/NOTIFICATIONS.md
+  s_679fdebd0554f0::t_687b825a439290 63,101
+docs/PILOT_READINESS.md
+  s_679fdebd0554f0::t_df405db1ada9f2 109,191-193
+server/tests/account-data.test.mjs
+  s_679fdebd0554f0::t_e87a3873d38ca4 185-187,228
+server/tests/powers-gear.test.mjs
+  s_679fdebd0554f0::t_e14e67f3215181 1-81
+server/tests/AGENTS.md
+  s_679fdebd0554f0::t_1a29b10b706e10 4
+server/AGENTS.md
+  s_679fdebd0554f0::t_5427b5b5fc9b0b 4,11,22
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "5471c3453cb4619db037019b827cf0c76239aea6",
+  "prompts": {},
+  "sessions": {
+    "s_679fdebd0554f0": {
+      "agent_id": {
+        "tool": "devin",
+        "id": "s_679fdebd0554f0",
+        "model": "unknown"
+      },
+      "human_author": "Dagger <dagger@pixelated.love>"
+    }
+  }
+}
