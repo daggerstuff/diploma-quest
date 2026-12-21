@@ -5,6 +5,7 @@ import org.json.JSONObject
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 import java.util.Locale
 
 fun JSONObject?.string(
@@ -43,7 +44,7 @@ fun powerExpiryLabel(expiresAt: String): String =
         Instant
             .parse(expiresAt)
             .atZone(ZoneId.systemDefault())
-            .format(DateTimeFormatter.ofPattern("MMM d, h:mm a", Locale.getDefault()))
+            .format(DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM))
     }.getOrDefault(expiresAt)
 
 /** A bootstrap snapshot lands only while its own session is current and nothing newer has. */

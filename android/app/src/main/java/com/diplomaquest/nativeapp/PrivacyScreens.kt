@@ -173,9 +173,11 @@ private fun LoadoutCard(vm: QuestViewModel) {
                     Spacer(Modifier.width(10.dp))
                     if (equipped) {
                         Text("Equipped", color = QuestColors.Mint, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    } else if (!item.optBoolean("unlocked")) {
+                        Text("Locked", color = QuestColors.Muted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     } else {
                         OutlinedButton(
-                            enabled = !vm.working && item.optBoolean("unlocked"),
+                            enabled = !vm.working,
                             onClick = {
                                 vm.execute(
                                     "gear/equip",

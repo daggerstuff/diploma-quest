@@ -69,6 +69,19 @@ import java.io.File
     var powerNote by remember { mutableStateOf("") }
     var grantItem by remember { mutableStateOf("") }
     var grantOpen by remember { mutableStateOf(false) }
+    val powerCatalog =
+        remember(vm.state) {
+            vm.state
+                .optJSONObject("powers")
+                ?.optJSONArray("catalog")
+                ?.objects() ?: emptyList()
+        }
+    val powerMaxHours =
+        powerCatalog
+            .firstOrNull { it.string("kind") == powerKind }
+            ?.optInt("maxHours")
+            ?.takeIf { it > 0 } ?: 168
+    val powerHoursValue = powerHours.toIntOrNull()
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { TextButton(onClick = vm::previewBirthday) { Text("Preview birthday event") } }
         item { Header("GAME MASTER", "Fund rewards and review real academic evidence.") }
@@ -128,8 +141,9 @@ import java.io.File
                 Text("POWERS", color = QuestColors.Gold, fontWeight = FontWeight.Black)
                 Text("Timed perks for the player. Every effect is enforced by the server until the power expires.", color = QuestColors.Muted)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("spin-cap" to "Spin surge", "focus-xp" to "Deep focus", "quest-xp" to "Quest bonus").forEach { (kind, label) ->
-                        FilterChip(selected = powerKind == kind, onClick = { powerKind = kind }, label = { Text(label, fontSize = 11.sp) })
+                    powerCatalog.forEach { entry ->
+                        val kind = entry.string("kind")
+                        FilterChip(selected = powerKind == kind, onClick = { powerKind = kind }, label = { Text(entry.string("label"), fontSize = 11.sp) })
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -149,9 +163,9 @@ import java.io.File
                     )
                 }
                 Button(
-                    enabled = !vm.working,
+                    enabled = !vm.working && powerHoursValue != null && powerHoursValue in 1..powerMaxHours,
                     onClick = {
-                        vm.execute("powers", payload("kind" to powerKind, "hours" to (powerHours.toIntOrNull() ?: 0), "note" to powerNote), "Power granted")
+                        vm.execute("powers", payload("kind" to powerKind, "hours" to (powerHoursValue ?: 0), "note" to powerNote), "Power granted")
                     }
                 ) { Text("Grant power") }
                 vm.state.optJSONObject("powers")?.optJSONArray("active")?.objects()?.forEach { power ->

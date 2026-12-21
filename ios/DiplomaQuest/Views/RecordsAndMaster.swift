@@ -356,23 +356,26 @@ struct MasterView: View {
                     Text("POWERS").font(.caption.bold()).foregroundStyle(QuestTheme.gold)
                     Text("Timed perks for the player. Every effect is enforced by the server until the power expires.")
                         .font(.footnote).foregroundStyle(.secondary)
+                    let powerCatalog = api.state.powers?.catalog ?? []
+                    let powerMaxHours = powerCatalog.first(where: { $0.kind == powerKind })?.maxHours ?? 168
+                    let powerHoursValue = Int(powerHours) ?? 0
                     Picker("Power", selection: $powerKind) {
-                        Text("Spin surge").tag("spin-cap")
-                        Text("Deep focus").tag("focus-xp")
-                        Text("Quest bonus").tag("quest-xp")
+                        ForEach(powerCatalog, id: \.kind) { entry in
+                            Text(entry.label).tag(entry.kind)
+                        }
                     }.font(.footnote)
                     HStack {
-                        TextField("Hours", text: $powerHours)
+                        TextField("Hours (1-\(powerMaxHours))", text: $powerHours)
                             .keyboardType(.numberPad)
                             .textFieldStyle(.roundedBorder)
-                            .frame(width: 90)
+                            .frame(width: 110)
                         TextField("Note (optional)", text: $powerNote)
                             .textFieldStyle(.roundedBorder)
                     }
-                    ActionButton(title: "Grant power", symbol: "bolt.fill", disabled: api.busy) {
+                    ActionButton(title: "Grant power", symbol: "bolt.fill", disabled: api.busy || powerHoursValue < 1 || powerHoursValue > powerMaxHours) {
                         Task {
                             do {
-                                try await api.powerGrant(kind: powerKind, hours: Int(powerHours) ?? 0, note: powerNote)
+                                try await api.powerGrant(kind: powerKind, hours: powerHoursValue, note: powerNote)
                                 powerNote = ""
                             } catch let failure { error = failure.localizedDescription }
                         }
@@ -410,8 +413,10 @@ struct MasterView: View {
                     }.font(.footnote)
                     ActionButton(title: "Grant gear", symbol: "sparkles", disabled: api.busy || grantItem.isEmpty) {
                         Task {
-                            do { try await api.gearGrant(item: grantItem) }
-                            catch let failure { error = failure.localizedDescription }
+                            do {
+                                try await api.gearGrant(item: grantItem)
+                                success = "Item granted — the player can equip it now"
+                            } catch let failure { error = failure.localizedDescription }
                         }
                     }
                 }
