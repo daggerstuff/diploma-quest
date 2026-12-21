@@ -106,7 +106,7 @@ Actors and top risks:
 | `study_quizzes` | generated questions, score | behavioural | indefinite |
 | `study_questions` | daily model-question counter (`player_id` holds a **user** id) | behavioural | indefinite |
 | `study_notes` | learner-authored prompt and answer text | personal, learner-typed | indefinite |
-| `study_streaks`, `casino`, `high_roller`, `focus_sessions` | game state; focus sessions are transient | behavioural | streak/casino/high_roller indefinite, focus session replaced or deleted |
+| `study_streaks`, `streak_shields`, `weekly_goals`, `casino`, `high_roller`, `focus_sessions` | game state; focus sessions are transient | behavioural | streak/casino/high_roller/weekly_goals indefinite, focus session replaced or deleted |
 | `study_checkins` | daily Ellie check-in counter | behavioural | indefinite |
 | `notifications`, `notification_clears` | server-owned inbox and per-user clear watermark | behavioural | indefinite |
 | `ext_records`, `ext_links` | normalized external academic records and curriculum mappings (USCI bridge, DIP-50) | school record | indefinite |
@@ -185,6 +185,8 @@ DELETE FROM weekly_funds          WHERE player_id=:pid;
 DELETE FROM casino                WHERE player_id=:pid;
 DELETE FROM high_roller           WHERE player_id=:pid;
 DELETE FROM study_streaks         WHERE player_id=:pid;
+DELETE FROM streak_shields        WHERE player_id=:pid;
+DELETE FROM weekly_goals          WHERE player_id=:pid;
 DELETE FROM study_notes           WHERE player_id=:pid;
 DELETE FROM focus_sessions        WHERE player_id=:pid;
 DELETE FROM study_quizzes         WHERE user_id=:uid;

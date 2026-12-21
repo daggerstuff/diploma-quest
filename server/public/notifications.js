@@ -15,7 +15,7 @@ const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 // preference asks us not to do, so it waits for the reader instead of a timer.
 const reducedMotion=()=>window.matchMedia?.('(prefers-reduced-motion: reduce)').matches===true;
 
-const MARKS={'week-funded':'coin','evidence-accepted':'scroll','evidence-rejected':'scroll','schedule-verified':'shield','schedule-flagged':'scroll','reward-redeemed':'shop','reward-fulfilled':'trophy','milestone-reached':'trophy','birthday-claimed':'heart','birthday-wish':'heart'};
+const MARKS={'week-funded':'coin','evidence-accepted':'scroll','evidence-rejected':'scroll','schedule-verified':'shield','schedule-flagged':'scroll','reward-redeemed':'shop','reward-fulfilled':'trophy','milestone-reached':'trophy','birthday-claimed':'heart','birthday-wish':'heart','streak-at-risk':'shield','weekly-goal':'coin'};
 
 const ACTIONS={quests:'Open Quest Board',import:'Review evidence',claims:'Open reward claims',shop:'Open Reward Vault',master:'Open Game Master',dashboard:'Go to dashboard',map:'Open Chapter Map',profile:'Open profile'};
 

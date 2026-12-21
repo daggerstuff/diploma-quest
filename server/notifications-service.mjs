@@ -51,7 +51,8 @@ function notifyUser(userId,kind,vars={}){
   const copy=notificationCopy(kind,vars);
   if(!copy)return null;
   const id=uid();
-  const deliverAfter=quietDeliverAfter(new Date(at),QUIET_START,QUIET_END);
+  // streak-at-risk is exempt: quiet hours would hold it past the midnight it warns about.
+  const deliverAfter=kind==='streak-at-risk'?null:quietDeliverAfter(new Date(at),QUIET_START,QUIET_END);
   run('INSERT INTO notifications(id,user_id,kind,title,body,tone,action,created,deliver_after,event_count) VALUES(?,?,?,?,?,?,?,?,?,1)',id,userId,kind,copy.title,copy.body,copy.tone,copy.action,at,deliverAfter);
   const seen=bumpNote(noteCounters.produced,kind);
   // Publishing on the next turn lets an enclosing transaction commit (or roll back)

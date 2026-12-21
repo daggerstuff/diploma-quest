@@ -1,14 +1,14 @@
 # server
 
 ## OVERVIEW
-Node 24 server + SQLite ledger + dependency-free vanilla-JS/CSS web client; the single source of truth for both native clients. Earned a file: 26 server modules plus a 47-file public/ client, 55 test suites plus 8 browser scripts, high symbol density, and the API contract every other subproject consumes.
+Node 24 server + SQLite ledger + dependency-free vanilla-JS/CSS web client; the single source of truth for both native clients. Earned a file: 26 server modules plus a 47-file public/ client, 56 test suites plus 8 browser scripts, high symbol density, and the API contract every other subproject consumes.
 
 ## WHERE TO LOOK
 | Task | Location | Notes |
 |------|----------|-------|
 | HTTP routing, auth | `server.mjs` | `route()`; API chain, then static dispatch to `http-static.mjs` |
 | Evidence intake/review | `evidence.mjs` + `pdf-guard.mjs` + `clamav.mjs` | magic-byte checks, bounded PDF structure, ClamAV, quota, pre-screen audit, SHA-256 verification |
-| SQLite schema (42 tables) | `schema.mjs` plus `coursework.mjs`, `usci-bridge.mjs`, `usci-source.mjs` | `CREATE TABLE IF NOT EXISTS` everywhere; `node:sqlite` `DatabaseSync`, guarded column migrations in `server.mjs` |
+| SQLite schema (44 tables) | `schema.mjs` plus `coursework.mjs`, `usci-bridge.mjs`, `usci-source.mjs` | `CREATE TABLE IF NOT EXISTS` everywhere; `node:sqlite` `DatabaseSync`, guarded column migrations in `server.mjs` |
 | Birthday policy | `birthday.mjs` | pure `birthdayStatus()`; injected instant |
 | PDF verdict | `pdf-guard.mjs` | bounded xref/stream reader; rejects active content (including compressed object streams), damaged and too-complex files |
 | High Roller | `high-roller.mjs` + `economy.mjs` `highRollerSpin` + `/api/high-roller/spin` | 5x3, 20 paylines, wilds/scatters, 10 free spins at 2x; server owns the arcade wallet |
@@ -19,7 +19,7 @@ Node 24 server + SQLite ledger + dependency-free vanilla-JS/CSS web client; the 
 | Intro walkthrough | `public/intro.js` | slides + `renderIntro` |
 | Styles | `public/style.css` | hand-rolled, ~1956 lines, several layered skins; see `public/AGENTS.md` |
 | Quest Notes (DQ-1..DQ-10) | `notifications.mjs` + `notifications-service.mjs` + `public/notifications.js` + `/api/notifications*` | server-owned copy, clear watermark, quiet hours (`deliver_after`), one note per kind per hour with an `event_count`, per-kind opt-out in `notification_prefs`; counters-only log lines `quest_note_produced`/`_coalesced`/`quest_notes_read`/`_cleared` |
-| Tests | `tests/*.test.mjs` (55 suites) | spawn a real server on a free port; see `tests/AGENTS.md` |
+| Tests | `tests/*.test.mjs` (56 suites) | spawn a real server on a free port; see `tests/AGENTS.md` |
 | USCI bridge (DIP-50) | `usci-bridge.mjs` + `/api/bridge*` | normalized ext records, deterministic curriculum matching, master-only sync |
 | USCI read-only source layer (DIP-51) | `usci-source.mjs` + `POST/GET /api/bridge/sync` | replaceable export adapter (`SYNC_SOURCES`, no endpoint declared), classification (ok/edited/partial/empty/stale/unauthorized/expired/rate_limited), one audit row per attempt in `usci_syncs`; an older `sourceTime`, or an empty/shrunken batch, is refused unless `acceptEmpty`/`acceptPartial`; the status rides `/api/workspace` as `sync` and the workspace says unknown/stale/refused rather than implying a connection |
 | Coursework drafts (DIP-53) | `coursework.mjs` + `/api/drafts*`, `/api/checkpoints` | revision-checked autosave (DELETE requires `?revision=`), player-only, discard tombstones (content purged, lineage kept); byte budgets on all writes; `POST /api/drafts` requires `coursework` consent |
