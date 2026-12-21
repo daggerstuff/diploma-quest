@@ -1,0 +1,20 @@
+server/public/app.js
+  h_07d84030f79d30 486
+server/schema.mjs
+  h_07d84030f79d30 75
+server/server.mjs
+  h_07d84030f79d30 134-141
+server/tests/powers-gear.test.mjs
+  h_07d84030f79d30 7-8,16,24,26-31,33-34,40,42,44,46,48-51,53-58,80-104,118
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "3c3fcbd40a63e3fd7c574dc720df61a5e079e80d",
+  "prompts": {},
+  "humans": {
+    "h_07d84030f79d30": {
+      "author": "Dagger <dagger@pixelated.love>"
+    }
+  }
+}
