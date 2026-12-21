@@ -60,6 +60,11 @@ course_id TEXT NOT NULL DEFAULT '');
 CREATE TABLE IF NOT EXISTS study_questions(player_id TEXT NOT NULL REFERENCES users(id),day TEXT NOT NULL,count INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(player_id,day));
 CREATE TABLE IF NOT EXISTS study_checkins(player_id TEXT NOT NULL REFERENCES users(id),day TEXT NOT NULL,count INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(player_id,day));
 CREATE TABLE IF NOT EXISTS study_streaks(player_id TEXT PRIMARY KEY REFERENCES players(id),current INTEGER NOT NULL DEFAULT 0,best INTEGER NOT NULL DEFAULT 0,last_date TEXT NOT NULL DEFAULT '');
+-- Streak shields freeze a missed study day instead of breaking the chain; each row is
+-- one shield so consumption is a single oldest-first delete. Weekly goals are the
+-- Game Master's weekly XP contract: one row per player per New York week.
+CREATE TABLE IF NOT EXISTS streak_shields(id TEXT PRIMARY KEY,player_id TEXT NOT NULL REFERENCES players(id),source TEXT NOT NULL,created TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS weekly_goals(player_id TEXT NOT NULL REFERENCES players(id),week TEXT NOT NULL,target_xp INTEGER NOT NULL,bonus_coins INTEGER NOT NULL,claimed INTEGER NOT NULL DEFAULT 0,created TEXT NOT NULL,PRIMARY KEY(player_id,week));
 CREATE TABLE IF NOT EXISTS study_quizzes(id TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id),course_id TEXT NOT NULL,module_index INTEGER NOT NULL,payload TEXT NOT NULL,claimed INTEGER NOT NULL DEFAULT 0,created TEXT NOT NULL,score INTEGER,scored TEXT);
 CREATE TABLE IF NOT EXISTS study_notes(id TEXT PRIMARY KEY,player_id TEXT NOT NULL REFERENCES players(id),course_id TEXT NOT NULL,module_name TEXT NOT NULL,prompt TEXT NOT NULL,response TEXT NOT NULL,mode TEXT NOT NULL,created TEXT NOT NULL);
 -- One server-owned inbox per account, shared by every client. Clearing is a per-user

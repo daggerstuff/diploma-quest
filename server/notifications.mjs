@@ -14,6 +14,7 @@ export const NOTIFICATION_KINDS=Object.freeze([
   'milestone-reached',
   'birthday-claimed',
   'birthday-wish',
+  'streak-at-risk',
   'system'
 ]);
 
@@ -55,6 +56,9 @@ const COPY={
   'birthday-wish':v=>({tone:'info',action:'claims',
     title:`${name(v)} wrote her birthday wish`,
     body:'Open the Game Master panel to read it and bring it to life.'}),
+  'streak-at-risk':v=>({tone:'warn',action:'quests',
+    title:'Your streak is counting on tonight',
+    body:v.streak?`Your ${v.streak}-day streak ends at midnight without one study session.`:'Your streak ends at midnight without one study session.'}),
   system:v=>({tone:TONES.has(v.tone)?v.tone:'info',action:v.action||null,
     title:String(v.title||'A note from the quest').slice(0,80),
     body:String(v.body||'').slice(0,240)})

@@ -46,6 +46,8 @@ test('study progress: focus presets, course tags, and server-owned streaks', asy
     lastStudyDate: '',
     studiedToday: false,
     streakAtRisk: false,
+    shields: 0,
+    repair: null,
   });
   assert.equal(boot.today, localDate());
 

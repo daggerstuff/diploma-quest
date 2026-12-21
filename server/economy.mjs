@@ -31,13 +31,33 @@ const coins=regularEarn(p.id,preset.coins+streak.bonusCoins,w);
 const r=activity(p.id,'focus',`${day}#${n+1}:${preset.name}${courseId?':'+courseId:''}`,preset.xp+streak.bonusXp,coins,w);
 const spins=casinoGrantSpins(p.id,preset.spins);
 return {...r,spins,preset:preset.name,minutes:preset.minutes,streak:streakView(p.id)};}
+const STREAK_SHIELD_MAX=3,STREAK_SHIELD_EVERY=7,STREAK_REPAIR_COINS=20;
+const WEEKLY_GOAL_MIN=50,WEEKLY_GOAL_MAX=2000,WEEKLY_GOAL_COINS_MAX=100;
+function streakShieldCount(pid){return one('SELECT COUNT(*) n FROM streak_shields WHERE player_id=?',pid).n}
+function grantStreakShield(pid,source){
+  if(streakShieldCount(pid)>=STREAK_SHIELD_MAX)return false;
+  run('INSERT INTO streak_shields(id,player_id,source,created) VALUES(?,?,?,?)',uid(),pid,source,now());
+  return true;
+}
+function consumeStreakShield(pid){
+  const row=one('SELECT id FROM streak_shields WHERE player_id=? ORDER BY created ASC LIMIT 1',pid);
+  if(!row)return false;
+  run('DELETE FROM streak_shields WHERE id=?',row.id);
+  return true;
+}
 function streakView(pid){
-  const row=one('SELECT current,best,last_date FROM study_streaks WHERE player_id=?',pid)||{current:0,best:0,last_date:''};
+  const row=one('SELECT player_id,current,best,last_date FROM study_streaks WHERE player_id=?',pid)||{player_id:pid,current:0,best:0,last_date:''};
   const today=localDate(),yesterday=shiftDate(today,-1);
   const studiedToday=row.last_date===today,studiedYesterday=row.last_date===yesterday;
   const current=studiedToday?Math.max(1,row.current):studiedYesterday?row.current:0;
   const best=Math.max(row.best,current);
-  return {current,best,lastStudyDate:row.last_date,studiedToday,streakAtRisk:current>0&&!studiedToday};
+  let repair=null;
+  if(row.last_date&&row.last_date<yesterday){
+    const used=one("SELECT COUNT(*) n FROM activity WHERE player_id=? AND kind='streak-repair'",pid).n;
+    const allowed=Math.max(0,Math.floor(row.best/STREAK_SHIELD_EVERY));
+    repair={cost:STREAK_REPAIR_COINS,available:used<allowed,used,allowed};
+  }
+  return {current,best,lastStudyDate:row.last_date,studiedToday,streakAtRisk:current>0&&!studiedToday,shields:streakShieldCount(pid),repair};
 }
 function touchStreak(pid){
   const today=localDate(),yesterday=shiftDate(today,-1);
@@ -49,11 +69,63 @@ function touchStreak(pid){
       current+=1;
       bonusXp=Math.min(current,5)*10;
       bonusCoins=current%7===0?3:1;
+      if(current%STREAK_SHIELD_EVERY===0)grantStreakShield(pid,'streak-'+current);
+    }else if(row.current>0&&consumeStreakShield(pid)){
+      // A shield froze the missed day: the chain survives untouched and pays no bonus.
     }else current=1;
     best=Math.max(best,current);
     run('INSERT INTO study_streaks(player_id,current,best,last_date) VALUES(?,?,?,?) ON CONFLICT(player_id) DO UPDATE SET current=excluded.current,best=excluded.best,last_date=excluded.last_date',pid,current,best,today);
   }
   return {incremented,bonusXp,bonusCoins,current,best,lastDate:today};
+}
+// A repair is only possible while the chain is still broken: it rewinds last_date to
+// yesterday so the next study day continues the old count. Once the player studies,
+// touchStreak has already restarted the chain and there is nothing left to fix.
+function streakRepair(p){
+  return tx(()=>{
+    const row=one('SELECT current,best,last_date FROM study_streaks WHERE player_id=?',p.id);
+    const yesterday=shiftDate(localDate(),-1);
+    if(!row?.last_date||row.last_date>=yesterday)throw err(409,'There is no broken streak to repair');
+    const used=one("SELECT COUNT(*) n FROM activity WHERE player_id=? AND kind='streak-repair'",p.id).n;
+    const allowed=Math.max(0,Math.floor(row.best/STREAK_SHIELD_EVERY));
+    if(used>=allowed)throw err(409,'Streak repairs used up — build a longer best streak for more');
+    const ref=`repair:${row.last_date}`;
+    if(one("SELECT 1 FROM activity WHERE player_id=? AND kind='streak-repair' AND ref=?",p.id,ref))throw err(409,'This break was already repaired');
+    if(account(p.id).studyCoins<STREAK_REPAIR_COINS)throw err(409,'Not enough study coins for a streak repair');
+    ledger(p.id,'redeem',-STREAK_REPAIR_COINS,0,'Streak repair: restored a broken study streak');
+    run('INSERT INTO activity(id,player_id,kind,ref,xp,coins,week,created) VALUES(?,?,?,?,0,0,?,?)',uid(),p.id,'streak-repair',ref,weekId(),now());
+    run('UPDATE study_streaks SET last_date=? WHERE player_id=?',yesterday,p.id);
+    return {ok:true,cost:STREAK_REPAIR_COINS,streak:streakView(p.id)};
+  });
+}
+// The Game Master's weekly XP contract. Progress is the same activity XP the ledger
+// already sums for the week; the bonus is a flat study-coin grant claimed once.
+function weeklyGoalView(pid,week=weekId()){
+  const row=one('SELECT target_xp,bonus_coins,claimed FROM weekly_goals WHERE player_id=? AND week=?',pid,week);
+  const progress=one('SELECT COALESCE(SUM(xp),0) x FROM activity WHERE player_id=? AND week=?',pid,week).x;
+  if(!row)return {week,set:false,targetXp:0,progress,bonusCoins:0,claimed:false,complete:false};
+  return {week,set:true,targetXp:row.target_xp,progress,bonusCoins:row.bonus_coins,claimed:!!row.claimed,complete:progress>=row.target_xp};
+}
+function weeklyGoalSet(p,b){
+  return tx(()=>{
+    const targetXp=Number(b.targetXp),bonusCoins=Number(b.bonusCoins);
+    if(!Number.isInteger(targetXp)||targetXp<WEEKLY_GOAL_MIN||targetXp>WEEKLY_GOAL_MAX)throw err(400,`Weekly goal must be ${WEEKLY_GOAL_MIN}–${WEEKLY_GOAL_MAX} XP`);
+    if(!Number.isInteger(bonusCoins)||bonusCoins<1||bonusCoins>WEEKLY_GOAL_COINS_MAX)throw err(400,`Weekly bonus must be 1–${WEEKLY_GOAL_COINS_MAX} coins`);
+    const w=weekId();
+    run('INSERT INTO weekly_goals(player_id,week,target_xp,bonus_coins,claimed,created) VALUES(?,?,?,?,0,?) ON CONFLICT(player_id,week) DO UPDATE SET target_xp=excluded.target_xp,bonus_coins=excluded.bonus_coins',p.id,w,targetXp,bonusCoins,now());
+    return {ok:true,weeklyGoal:weeklyGoalView(p.id,w)};
+  });
+}
+function weeklyGoalClaim(p){
+  return tx(()=>{
+    const w=weekId(),g=weeklyGoalView(p.id,w);
+    if(!g.set)throw err(409,'The Game Master has not set a weekly goal yet');
+    if(g.claimed)throw err(409,'This week\'s goal bonus is already claimed');
+    if(!g.complete)throw err(409,'The weekly goal is not reached yet');
+    run('UPDATE weekly_goals SET claimed=1 WHERE player_id=? AND week=?',p.id,w);
+    activity(p.id,'weekly-goal',`goal:${w}`,0,g.bonusCoins,w);
+    return {ok:true,coins:g.bonusCoins,xp:0,weeklyGoal:weeklyGoalView(p.id,w)};
+  });
 }
 function activity(pid,kind,ref,xp,coins,week){const id=uid();run('INSERT INTO activity VALUES(?,?,?,?,?,?,?,?)',id,pid,kind,ref,xp,coins,week,now());if(coins)ledger(pid,'earn',coins,0,kind+': '+ref);return {xp,coins}}
 const XP_PER_LEVEL=300;
@@ -297,5 +369,5 @@ let row=casinoRow(pid);if(!row){run('INSERT INTO casino(player_id,spins,synced_a
 const {spins,cap}=casinoEffectiveSpins(row),before=Date.parse(row.synced_at);
 const synced=spins+n>=cap?Date.now():before+(spins-row.spins)*CASINO_INTERVAL_MS;
 run('UPDATE casino SET spins=?,synced_at=? WHERE player_id=?',spins+n,new Date(synced).toISOString(),pid);return n}
-  return {ledger,funding,regularEarn,focusPreset,payFocus,streakView,touchStreak,activity,studyDays,moduleStates,reviewQueue,moduleSummary,account,dailyQuestFor,dailyQuestProgress,dailyQuestView,casinoView,highRollerView,casinoSpin,casinoDig,casinoGamble,casinoBuy,highRollerSpin,casinoGrantSpins,DAILY_XP,REVIEW_AFTER_DAYS,REVIEW_DAILY_CAP,daysBetween};
+  return {ledger,funding,regularEarn,focusPreset,payFocus,streakView,touchStreak,streakRepair,weeklyGoalView,weeklyGoalSet,weeklyGoalClaim,grantStreakShield,streakShieldCount,activity,studyDays,moduleStates,reviewQueue,moduleSummary,account,dailyQuestFor,dailyQuestProgress,dailyQuestView,casinoView,highRollerView,casinoSpin,casinoDig,casinoGamble,casinoBuy,highRollerSpin,casinoGrantSpins,DAILY_XP,REVIEW_AFTER_DAYS,REVIEW_DAILY_CAP,daysBetween};
 }
