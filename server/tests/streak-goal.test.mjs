@@ -47,11 +47,14 @@ test('streak shields freeze a missed day, repairs cost study coins, and the week
   assert.equal(s.current,1,'with no shield left the chain restarts');
 
   // One shield covers one missed day: a wider gap restarts and leaves the bank alone.
+  dbEdit(d=>d.prepare('INSERT INTO streak_shields(id,player_id,source,created) VALUES(?,?,?,?)').run(crypto.randomUUID(),playerId,'test-seed',new Date().toISOString()));
   setStreak(7,7,threeAgo);
   assert.equal((await req('POST','practice',{course_id:'HS002',index:3},'player')).status,201);
   s=(await state()).streak;
   assert.equal(s.current,1,'two missed days need two shields');
-  assert.equal(s.shields,0,'the earlier milestones left no shield to spend');
+  assert.equal(s.shields,1,'an insufficient bank is not spent');
+  dbEdit(d=>d.prepare("DELETE FROM streak_shields WHERE player_id=? AND source='test-seed'").run(playerId));
+  assert.equal(shieldCount(),0,'the seeded shield is cleaned up for later assertions');
 
   // Repair rewinds a broken chain once per seven best-streak days, for 20 study coins.
   setStreak(10,10,threeAgo);

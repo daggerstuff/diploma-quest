@@ -134,7 +134,7 @@ function weeklyGoalClaim(p){
     if(!g.complete)throw err(409,'The weekly goal is not reached yet');
     if(!funding(p.id,w))throw err(409,'This week is not funded yet - the Game Master must fund it first');
     const coins=regularEarn(p.id,g.bonusCoins,w);
-    if(coins<g.bonusCoins)throw err(409,'The weekly study-coin budget cannot cover this bonus');
+    if(!coins)throw err(409,'The weekly study-coin budget is spent');
     run('UPDATE weekly_goals SET claimed=1 WHERE player_id=? AND week=?',p.id,w);
     activity(p.id,'weekly-goal',`goal:${w}`,0,coins,w);
     return {ok:true,coins,xp:0,weeklyGoal:weeklyGoalView(p.id,w)};
