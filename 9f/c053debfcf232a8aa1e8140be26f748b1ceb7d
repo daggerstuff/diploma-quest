@@ -1,0 +1,43 @@
+AGENTS.md
+  s_410a1047f11814::t_e15a31c2a59e4a 120
+docs/PILOT_READINESS.md
+  s_410a1047f11814::t_6943fe79905226 109,188-189
+server/AGENTS.md
+  s_410a1047f11814::t_7a05e7396f2363 4,11,22
+server/economy.mjs
+  s_410a1047f11814::t_1a080ce5d4486c 34-47,49,54-60,72-74,81-129,372
+server/notifications.mjs
+  s_410a1047f11814::t_5c51761d000ec1 17,59-61
+server/public/app.js
+  s_410a1047f11814::t_7d80bd0ec5c498 592,601,618-622,956,1226,1267
+server/schema.mjs
+  s_410a1047f11814::t_a29f22fef1be10 63-67
+server/server.mjs
+  s_410a1047f11814::t_7987a3b6e87125 75-76,337,404,444-450,454,466,601-603,615
+server/tests/AGENTS.md
+  s_410a1047f11814::t_e8fe2e5cd7adc5 4
+server/tests/account-data.test.mjs
+  s_410a1047f11814::t_6ba098def1b4d8 181-183,224
+server/tests/deletion.test.mjs
+  s_410a1047f11814::t_3b8156f987f42a 52-53,115-117,146
+server/tests/streak-goal.test.mjs
+  s_410a1047f11814::t_01f763fca523fb 1-93
+server/tests/study-progress.test.mjs
+  s_410a1047f11814::t_c7af79add7d118 49-50
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "9fc053debfcf232a8aa1e8140be26f748b1ceb7d",
+  "prompts": {},
+  "sessions": {
+    "s_410a1047f11814": {
+      "agent_id": {
+        "tool": "devin",
+        "id": "s_410a1047f11814",
+        "model": "unknown"
+      },
+      "human_author": "Dagger <dagger@pixelated.love>"
+    }
+  }
+}
