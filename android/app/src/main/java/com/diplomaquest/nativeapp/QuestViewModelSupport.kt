@@ -5,6 +5,7 @@ import org.json.JSONObject
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 import java.util.Locale
 
 fun JSONObject?.string(
@@ -36,6 +37,15 @@ internal fun notificationTab(action: String): String? =
 internal fun notificationBadgeLabel(unread: Int): String = if (unread > 9) "9+" else unread.toString()
 
 internal fun notificationBellLabel(unread: Int): String = if (unread > 0) "Quest notes, $unread unread" else "Quest notes"
+
+/** Power expiries arrive as ISO instants; render them in the device's own zone and locale. */
+fun powerExpiryLabel(expiresAt: String): String =
+    runCatching {
+        Instant
+            .parse(expiresAt)
+            .atZone(ZoneId.systemDefault())
+            .format(DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM))
+    }.getOrDefault(expiresAt)
 
 /** A bootstrap snapshot lands only while its own session is current and nothing newer has. */
 internal fun bootstrapApplies(

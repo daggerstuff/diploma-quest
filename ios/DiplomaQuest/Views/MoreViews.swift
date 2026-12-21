@@ -426,6 +426,18 @@ struct QuestsView: View {
                             }
                         }
                     }
+                    if api.state.user?.role == "player", let powers = api.state.powers?.active, !powers.isEmpty {
+                        QuestPanel {
+                            Text("ACTIVE POWERS").font(.caption.bold()).tracking(1.5).foregroundStyle(QuestTheme.gold)
+                            ForEach(powers) { power in
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("\(power.label) — \(power.detail)").font(.subheadline.bold())
+                                    Text("until \(powerExpiryLabel(power.expiresAt))" + (power.note?.isEmpty == false ? " · \(power.note!)" : ""))
+                                        .font(.caption).foregroundStyle(.secondary)
+                                }
+                            }
+                        }
+                    }
                     QuestPanel {
                         Label("Focus session", systemImage: "timer").font(.title3.bold())
                         Text("The server issues the timer and checks the elapsed time, so pausing cannot earn faster. Up to two rewarded sessions per day.")

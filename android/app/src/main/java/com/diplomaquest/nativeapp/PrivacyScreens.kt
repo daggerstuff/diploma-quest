@@ -6,8 +6,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.AlertDialog
@@ -114,6 +117,7 @@ internal fun PrivacySettingsScreen(
         }
         // /api/password is player-only; a Game Master session can never succeed here.
         if (!vm.master) item { PasswordChangeCard(vm) }
+        if (!vm.master) item { LoadoutCard(vm) }
         item {
             QuestCard {
                 Text("CONSENT", color = QuestColors.Gold, fontWeight = FontWeight.Black)
@@ -145,6 +149,47 @@ internal fun PrivacySettingsScreen(
                 onClose()
             }
         )
+    }
+}
+
+@Composable
+private fun LoadoutCard(vm: QuestViewModel) {
+    val gear = vm.state.optJSONObject("gear")
+    val items = gear?.optJSONArray("items")?.objects() ?: emptyList()
+    val loadout = gear?.optJSONObject("loadout")
+    QuestCard {
+        Text("LOADOUT", color = QuestColors.Gold, fontWeight = FontWeight.Black)
+        Text("Titles and portrait frames earned from milestones or granted by your Game Master.", color = QuestColors.Muted)
+        Spacer(Modifier.height(8.dp))
+        listOf("title" to "TITLES", "frame" to "FRAMES").forEach { (kind, heading) ->
+            Text(heading, color = QuestColors.Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            items.filter { it.string("kind") == kind }.forEach { item ->
+                val equipped = loadout?.string(kind) == item.string("id")
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(item.string("label"), fontWeight = FontWeight.SemiBold)
+                        Text(item.string("desc"), color = QuestColors.Muted, fontSize = 12.sp)
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    if (equipped) {
+                        Text("Equipped", color = QuestColors.Mint, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    } else if (!item.optBoolean("unlocked")) {
+                        Text("Locked", color = QuestColors.Muted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    } else {
+                        OutlinedButton(
+                            enabled = !vm.working,
+                            onClick = {
+                                vm.execute(
+                                    "gear/equip",
+                                    payload("kind" to kind, "item" to item.string("id")),
+                                    "Loadout updated"
+                                )
+                            }
+                        ) { Text("Equip") }
+                    }
+                }
+            }
+        }
     }
 }
 

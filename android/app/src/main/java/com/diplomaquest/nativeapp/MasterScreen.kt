@@ -64,6 +64,24 @@ import java.io.File
     var opsMetrics by remember { mutableStateOf<JSONObject?>(null) }
     var opsErrors by remember { mutableStateOf<JSONObject?>(null) }
     var opsFunnel by remember { mutableStateOf<JSONObject?>(null) }
+    var powerKind by remember { mutableStateOf("focus-xp") }
+    var powerHours by remember { mutableStateOf("24") }
+    var powerNote by remember { mutableStateOf("") }
+    var grantItem by remember { mutableStateOf("") }
+    var grantOpen by remember { mutableStateOf(false) }
+    val powerCatalog =
+        remember(vm.state) {
+            vm.state
+                .optJSONObject("powers")
+                ?.optJSONArray("catalog")
+                ?.objects() ?: emptyList()
+        }
+    val powerMaxHours =
+        powerCatalog
+            .firstOrNull { it.string("kind") == powerKind }
+            ?.optInt("maxHours")
+            ?.takeIf { it > 0 } ?: 168
+    val powerHoursValue = powerHours.toIntOrNull()
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { TextButton(onClick = vm::previewBirthday) { Text("Preview birthday event") } }
         item { Header("GAME MASTER", "Fund rewards and review real academic evidence.") }
@@ -116,6 +134,79 @@ import java.io.File
                 adminUsers?.optJSONArray("users")?.objects()?.forEach { user ->
                     Text("${user.optString("playerName").ifBlank { user.optString("username") }} · ${user.optString("role")}", color = QuestColors.Muted, fontSize = 12.sp)
                 }
+            }
+        }
+        item {
+            QuestCard {
+                Text("POWERS", color = QuestColors.Gold, fontWeight = FontWeight.Black)
+                Text("Timed perks for the player. Every effect is enforced by the server until the power expires.", color = QuestColors.Muted)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    powerCatalog.forEach { entry ->
+                        val kind = entry.string("kind")
+                        FilterChip(selected = powerKind == kind, onClick = { powerKind = kind }, label = { Text(entry.string("label"), fontSize = 11.sp) })
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedTextField(
+                        value = powerHours,
+                        onValueChange = { powerHours = it.filter(Char::isDigit).take(3) },
+                        label = { Text("Hours") },
+                        singleLine = true,
+                        modifier = Modifier.width(110.dp)
+                    )
+                    OutlinedTextField(
+                        value = powerNote,
+                        onValueChange = { powerNote = it.take(120) },
+                        label = { Text("Note (optional)") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                Button(
+                    enabled = !vm.working && powerHoursValue != null && powerHoursValue in 1..powerMaxHours,
+                    onClick = {
+                        vm.execute("powers", payload("kind" to powerKind, "hours" to (powerHoursValue ?: 0), "note" to powerNote), "Power granted")
+                    }
+                ) { Text("Grant power") }
+                vm.state.optJSONObject("powers")?.optJSONArray("active")?.objects()?.forEach { power ->
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("${power.string("label")} — until ${powerExpiryLabel(power.string("expiresAt"))}", fontSize = 12.sp)
+                            if (power.string("note").isNotEmpty()) Text(power.string("note"), color = QuestColors.Muted, fontSize = 11.sp)
+                        }
+                        TextButton(enabled = !vm.working, onClick = { vm.execute("powers/revoke", payload("id" to power.string("id")), "Power revoked") }) { Text("Revoke") }
+                    }
+                }
+            }
+        }
+        item {
+            QuestCard {
+                Text("GEAR GRANTS", color = QuestColors.Gold, fontWeight = FontWeight.Black)
+                Text("Unlock a title or portrait frame for the player outside the milestone rules.", color = QuestColors.Muted)
+                val gearItems =
+                    remember(vm.state) {
+                        vm.state
+                            .optJSONObject("gear")
+                            ?.optJSONArray("items")
+                            ?.objects() ?: emptyList()
+                    }
+                Box {
+                    OutlinedButton(onClick = { grantOpen = true }) {
+                        Text(gearItems.firstOrNull { it.string("id") == grantItem }?.string("label") ?: "Choose gear")
+                    }
+                    DropdownMenu(expanded = grantOpen, onDismissRequest = { grantOpen = false }) {
+                        gearItems.forEach { gear ->
+                            DropdownMenuItem(
+                                text = { Text("${gear.string("label")} (${gear.string("kind")})") },
+                                onClick = {
+                                    grantItem = gear.string("id")
+                                    grantOpen = false
+                                }
+                            )
+                        }
+                    }
+                }
+                Button(enabled = !vm.working && grantItem.isNotEmpty(), onClick = { vm.execute("gear/grant", payload("item" to grantItem), "Gear granted") }) { Text("Grant gear") }
             }
         }
         item {
