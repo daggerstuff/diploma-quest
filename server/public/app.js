@@ -258,7 +258,7 @@ function top(){
  const p=model.player,isMaster=model.user?.role==='master';
  const name=isMaster?'Game Master':(p?p.name:'Awaiting an adventurer');
  const title=!isMaster&&p?gearLabel(p.title):'';
- const sub=isMaster?(p?`Guide · ${p.name} (Lv ${p.level})`:'Administrator'):(p?`Lv ${p.level} · ${p.rank}`:'');
+ const sub=isMaster?(p?`Guide · ${p.name} (Lv ${p.level})`:'Administrator'):(p?`Lv ${p.level} · ${p.rank}${title?` · ${title}`:''}`:'');
  const pill=isMaster?(p?`Game Master · ${p.name}`:'Game Master'):(p?`Level ${p.level} · ${p.rank}`:'The Next Chapter');
  const frame=p&&!isMaster&&p.frame&&p.frame!=='frame-none'?` gear-${p.frame}`:'';
  return `<div class="dq-topbar">
