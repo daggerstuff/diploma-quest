@@ -72,7 +72,6 @@ function touchStreak(pid){
       current+=1;
       bonusXp=Math.min(current,5)*10;
       bonusCoins=current%7===0?3:1;
-      if(current%STREAK_SHIELD_EVERY===0)grantStreakShield(pid,'streak-'+current);
     }else{
       // Each shield covers exactly one missed day; today's session still extends the
       // chain, but shielded days pay no streak bonus.
@@ -82,6 +81,8 @@ function touchStreak(pid){
         current=row.current+1;
       }else current=1;
     }
+    // A 7-day milestone banks a shield whether the day was consecutive or shield-held.
+    if(current%STREAK_SHIELD_EVERY===0)grantStreakShield(pid,'streak-'+current);
     best=Math.max(best,current);
     run('INSERT INTO study_streaks(player_id,current,best,last_date) VALUES(?,?,?,?) ON CONFLICT(player_id) DO UPDATE SET current=excluded.current,best=excluded.best,last_date=excluded.last_date',pid,current,best,today);
   }
