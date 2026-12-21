@@ -1,0 +1,14 @@
+server/economy.mjs
+  h_07d84030f79d30 84-85
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "fcb47541c40af6a2ac7cd851befc8c7bfaa800bc",
+  "prompts": {},
+  "humans": {
+    "h_07d84030f79d30": {
+      "author": "Dagger <dagger@pixelated.love>"
+    }
+  }
+}
