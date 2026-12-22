@@ -408,11 +408,15 @@ final class QuestAPI: ObservableObject {
     }
     @discardableResult
     func battleStart(setId: String? = nil) async throws -> BattleStart {
+        busy = true
+        defer { busy = false }
         let payload: [String: Any] = setId.map { ["set_id": $0] } ?? [:]
         return try await request("battle/start", method: "POST", payload: payload)
     }
     @discardableResult
     func battleAnswer(setId: String, version: String, answers: [Int]) async throws -> BattleAnswerResult {
+        busy = true
+        defer { busy = false }
         let result: BattleAnswerResult = try await request("battle/answer", method: "POST", payload: ["set_id": setId, "version": version, "answers": answers])
         await refresh(); return result
     }

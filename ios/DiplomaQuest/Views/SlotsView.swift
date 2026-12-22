@@ -601,7 +601,7 @@ private extension ArcadeView {
                 ActionButton(
                     title: "Strike · 1 spin",
                     symbol: "bolt.fill",
-                    disabled: busy || spinning || (casino?.spins ?? 0) < 1
+                    disabled: busy || spinning || (casino?.spins ?? 0) < 1 || casino?.raid != nil
                 ) {
                     Task { await strikeBoss() }
                 }

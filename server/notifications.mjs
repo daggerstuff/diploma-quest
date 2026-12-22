@@ -74,7 +74,7 @@ const COPY={
     body:`The Game Master funded ${v.name||'the world boss'} — ${v.hp} HP, ${v.bounty}-coin bounty. Strike it down at the arcade.`}),
   'boss-slain':v=>({tone:'celebrate',action:'arcade',
     title:`${String(v.name||'The World Boss').slice(0,40)} defeated!`,
-    body:`The World Boss is slain. +${v.coins} arcade coins into the weekly vault.`}),
+    body:`The World Boss is slain. +${v.coins} arcade coins.`}),
   system:v=>({tone:TONES.has(v.tone)?v.tone:'info',action:v.action||null,
     title:String(v.title||'A note from the quest').slice(0,80),
     body:String(v.body||'').slice(0,240)})

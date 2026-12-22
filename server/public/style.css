@@ -1418,7 +1418,7 @@ img.guide-elephant{width:84px;height:100px}
 .dq-boss.is-slain{border-color:var(--mint)}
 .dq-boss .eyebrow{display:block;margin-bottom:8px;line-height:1.6}
 .dq-boss-name{display:flex;flex-direction:column;gap:2px}
-.dq-boss-name span{color:var(--muted);font-size:12px}
+.dq-boss-name span{color:var(--muted,#b9aecd);font-size:12px}
 .dq-raid .eyebrow,.dq-camp-collection .eyebrow{display:block;margin-bottom:8px;line-height:1.6;word-break:break-word}
 .dq-raid-meter{display:grid;gap:5px;margin:10px 0 8px;font-family:var(--font-pixel);font-size:8px;color:var(--gold)}
 .dq-raid-meter i{display:block;height:8px;background:#171233;border:2px solid #4a2f6b;position:relative;overflow:hidden}

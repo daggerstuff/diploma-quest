@@ -1506,8 +1506,9 @@ class QuestViewModel(
             if (working) return@launch
             working = true
             error = ""
+            var outcome: JSONObject? = null
             try {
-                onResult(api.call(path, method, if (method == "GET") null else payload))
+                outcome = api.call(path, method, if (method == "GET") null else payload)
             } catch (e: Exception) {
                 // Same contract as runOperation: a 401 means the session is gone, so the stale
                 // snapshot must not keep rendering as signed in.
@@ -1515,6 +1516,8 @@ class QuestViewModel(
             } finally {
                 working = false
             }
+            // onResult runs after working clears so a callback may refresh bootstrap.
+            outcome?.let(onResult)
         }
     }
 
