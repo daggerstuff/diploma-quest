@@ -1,0 +1,14 @@
+ios/DiplomaQuest/Views/RecordsAndMaster.swift
+  h_07d84030f79d30 451-452,753-859
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "c1ff4ea4ebfdc4ec1bbba2454344085a1b118a63",
+  "prompts": {},
+  "humans": {
+    "h_07d84030f79d30": {
+      "author": "Dagger <dagger@pixelated.love>"
+    }
+  }
+}
