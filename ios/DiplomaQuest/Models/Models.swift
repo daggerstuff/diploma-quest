@@ -164,6 +164,7 @@ struct AppState: Codable {
     var proof: ProofPortfolio?
     var dailyBattle: DailyBattle?
     var event: GameEvent?
+    var upcomingEvents: [GameEvent]?
     var dailyBattleBoard: [DailyBattleBoardRow]?
     var schoolSnapshot: SchoolSnapshot?
     var verifiedSchoolSnapshot: SchoolSnapshot?
@@ -634,6 +635,7 @@ struct DailyBattle: Codable {
 struct GameEvent: Codable, Identifiable {
     let id: String
     let name: String
+    let startsAt: String?
     let endsAt: String
     let casinoMult: Int?
     let questBonus: Int?

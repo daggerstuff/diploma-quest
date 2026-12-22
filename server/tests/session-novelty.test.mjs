@@ -147,6 +147,20 @@ test('ellie events: server-owned window drives casino odds, quest bonus and cosm
   assert.equal(claim.body.xp,20+15,'the event quest bonus stacks on the base reward');
   assert.equal((await state()).dailyQuest.eventBonus,15,'the bonus is visible before claiming');
 
+  // A future window is scheduled, not active — but the Game Master must still see
+  // it (with its id) so a mistaken schedule can be cancelled despite the overlap guard.
+  const future=(await req('POST','events',{name:'Next Week',starts_at:new Date(Date.now()+86400000).toISOString(),ends_at:new Date(Date.now()+86400000+3600000).toISOString()},'master'));
+  assert.equal(future.status,201);
+  assert.equal(future.body.event.name,'Next Week','the create response returns the scheduled event, not just the active one');
+  const masterState=async()=>(await req('GET','state',undefined,'master')).body;
+  const upcoming=(await masterState()).upcomingEvents;
+  assert.equal(upcoming.length,1,'the scheduled window rides master bootstrap');
+  assert.equal(upcoming[0].id,future.body.event.id);
+  assert.equal((await state()).upcomingEvents,null,'players never see the schedule');
+  // Cancelling it frees the window for a corrected schedule.
+  assert.equal((await req('POST','events/end',{id:future.body.event.id},'master')).status,200);
+  assert.equal((await masterState()).upcomingEvents.length,0,'a cancelled schedule leaves the upcoming list');
+
   // Equip the event cosmetic, then end the window: the lapsed unlock must drop it
   // from the effective loadout instead of rendering locked gear forever.
   assert.equal((await req('POST','gear/equip',{kind:'frame',item:'frame-gilded'},'player')).status,200,'the event cosmetic can be equipped while the window is open');

@@ -371,7 +371,11 @@ function dailyBattleBoard(days=7){
 // render it. Effects hook the existing payout paths — casino chip grants multiply,
 // the daily quest pays its bonus, and the named gear item unlocks for everyone.
 function activeEvent(){return one('SELECT * FROM game_events WHERE starts_at<=? AND ends_at>? ORDER BY starts_at DESC LIMIT 1',now(),now())}
-function eventView(){const e=activeEvent();return e?{id:e.id,name:e.name,endsAt:e.ends_at,casinoMult:e.casino_mult,questBonus:e.quest_bonus,cosmetic:e.cosmetic||''}:null}
+function eventRowView(e){return e?{id:e.id,name:e.name,startsAt:e.starts_at,endsAt:e.ends_at,casinoMult:e.casino_mult,questBonus:e.quest_bonus,cosmetic:e.cosmetic||''}:null}
+function eventView(){return eventRowView(activeEvent())}
+// Scheduled windows are invisible to players but the Game Master must see them to
+// cancel a mistaken schedule — the overlap guard would otherwise trap it.
+function upcomingEvents(){return all('SELECT * FROM game_events WHERE starts_at>? AND ends_at>? ORDER BY starts_at LIMIT 5',now(),now()).map(eventRowView)}
 function eventCreate(b){
   return tx(()=>{
     const name=String(b.name||'').trim().slice(0,60);
@@ -387,7 +391,7 @@ function eventCreate(b){
     if(cosmetic&&!GEAR_ITEMS.some(g=>g.id===cosmetic))throw err(400,'Unknown cosmetic item');
     const id=uid();
     run('INSERT INTO game_events(id,name,starts_at,ends_at,casino_mult,quest_bonus,cosmetic,created) VALUES(?,?,?,?,?,?,?,?)',id,name,new Date(starts).toISOString(),new Date(ends).toISOString(),casinoMult,questBonus,cosmetic,now());
-    return {ok:true,event:eventView()};
+    return {ok:true,event:eventRowView(one('SELECT * FROM game_events WHERE id=?',id))};
   });
 }
 function eventEnd(b){
@@ -696,5 +700,5 @@ let row=casinoRow(pid);if(!row){run('INSERT INTO casino(player_id,spins,synced_a
 const {spins,cap}=casinoEffectiveSpins(row,pid),before=Date.parse(row.synced_at);
 const synced=spins+n>=cap?Date.now():before+(spins-row.spins)*CASINO_INTERVAL_MS;
 run('UPDATE casino SET spins=?,synced_at=? WHERE player_id=?',spins+n,new Date(synced).toISOString(),pid);return n}
-  return {ledger,funding,regularEarn,focusPreset,payFocus,streakView,touchStreak,streakRepair,weeklyGoalView,weeklyGoalSet,weeklyGoalClaim,reviewSetsView,reviewSetSave,battleStart,battleAnswer,grantStreakShield,streakShieldCount,gearView,gearEquip,gearGrant,powerActive,powersView,powerGrant,powerRevoke,POWER_KINDS,activity,studyDays,moduleStates,reviewQueue,moduleSummary,account,dailyQuestFor,dailyQuestProgress,dailyQuestView,casinoView,highRollerView,casinoSpin,casinoDig,casinoGamble,casinoBuy,highRollerSpin,casinoGrantSpins,bossFund,bossStrike,bossView,focusPlot,focusPlotsView,proofPortfolio,dailyBattleView,dailyBattleAnswer,dailyBattleBoard,eventView,eventCreate,eventEnd,activeEvent,DAILY_XP,REVIEW_AFTER_DAYS,REVIEW_DAILY_CAP,daysBetween};
+  return {ledger,funding,regularEarn,focusPreset,payFocus,streakView,touchStreak,streakRepair,weeklyGoalView,weeklyGoalSet,weeklyGoalClaim,reviewSetsView,reviewSetSave,battleStart,battleAnswer,grantStreakShield,streakShieldCount,gearView,gearEquip,gearGrant,powerActive,powersView,powerGrant,powerRevoke,POWER_KINDS,activity,studyDays,moduleStates,reviewQueue,moduleSummary,account,dailyQuestFor,dailyQuestProgress,dailyQuestView,casinoView,highRollerView,casinoSpin,casinoDig,casinoGamble,casinoBuy,highRollerSpin,casinoGrantSpins,bossFund,bossStrike,bossView,focusPlot,focusPlotsView,proofPortfolio,dailyBattleView,dailyBattleAnswer,dailyBattleBoard,eventView,eventCreate,eventEnd,activeEvent,upcomingEvents,DAILY_XP,REVIEW_AFTER_DAYS,REVIEW_DAILY_CAP,daysBetween};
 }

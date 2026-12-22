@@ -782,6 +782,16 @@ private struct EllieEventsPanel: View {
             } else {
                 Text("No event is running.").font(.footnote).foregroundStyle(.secondary)
             }
+            ForEach(api.state.upcomingEvents ?? []) { scheduled in
+                Text("Scheduled: \(scheduled.name) — \(String((scheduled.startsAt ?? "").prefix(16)).replacingOccurrences(of: "T", with: " ")) → \(powerExpiryLabel(scheduled.endsAt))")
+                    .font(.caption).foregroundStyle(.secondary)
+                ActionButton(title: "Cancel scheduled event", symbol: "xmark.circle", disabled: api.busy) {
+                    Task {
+                        do { try await api.submit("events/end", ["id": scheduled.id]); success = "Scheduled event cancelled" }
+                        catch let failure { error = failure.localizedDescription }
+                    }
+                }
+            }
             TextField("Event name", text: $eventName)
                 .textFieldStyle(.roundedBorder)
             HStack {

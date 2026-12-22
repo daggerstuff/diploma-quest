@@ -260,6 +260,20 @@ import java.io.File
                     )
                     TextButton(enabled = !vm.working, onClick = { vm.execute("events/end", payload("id" to event.string("id")), "Event ended") }) { Text("End event now") }
                 } ?: Text("No event is running.", color = QuestColors.Muted)
+                val upcoming =
+                    remember(vm.state) {
+                        vm.state
+                            .optJSONArray("upcomingEvents")
+                            ?.objects() ?: emptyList()
+                    }
+                upcoming.forEach { scheduled ->
+                    Text(
+                        "Scheduled: ${scheduled.string("name")} — ${scheduled.string("startsAt").take(16).replace('T', ' ')} → ${scheduled.string("endsAt").take(16).replace('T', ' ')}",
+                        color = QuestColors.Muted,
+                        fontSize = 12.sp
+                    )
+                    TextButton(enabled = !vm.working, onClick = { vm.execute("events/end", payload("id" to scheduled.string("id")), "Scheduled event cancelled") }) { Text("Cancel scheduled event") }
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     OutlinedTextField(
                         value = eventName,
