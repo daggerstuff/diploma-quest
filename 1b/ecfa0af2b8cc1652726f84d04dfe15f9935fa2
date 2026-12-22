@@ -1,0 +1,16 @@
+server/economy.mjs
+  h_07d84030f79d30 518-520,522,524
+server/tests/world-boss.test.mjs
+  h_07d84030f79d30 43-45,47,50,53
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "1becfa0af2b8cc1652726f84d04dfe15f9935fa2",
+  "prompts": {},
+  "humans": {
+    "h_07d84030f79d30": {
+      "author": "Dagger <dagger@pixelated.love>"
+    }
+  }
+}
