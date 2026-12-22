@@ -164,8 +164,13 @@ function gearContext(pid){
 }
 function gearView(pid){
   const ctx=gearContext(pid),granted=new Set(all('SELECT item FROM player_gear WHERE player_id=?',pid).map(r=>r.item)),event=activeEvent();
+  const items=GEAR_ITEMS.map(g=>({...g,unlocked:!g.rule||Object.entries(g.rule).every(([k,min])=>ctx[k]>=min)||granted.has(g.id)||event?.cosmetic===g.id,event:event?.cosmetic===g.id?event.name:''}));
+  const unlocked=new Set(items.filter(g=>g.unlocked).map(g=>g.id));
   const loadout=one('SELECT title,frame FROM player_loadout WHERE player_id=?',pid)||{title:'',frame:''};
-  return {items:GEAR_ITEMS.map(g=>({...g,unlocked:!g.rule||Object.entries(g.rule).every(([k,min])=>ctx[k]>=min)||granted.has(g.id)||event?.cosmetic===g.id,event:event?.cosmetic===g.id?event.name:''})),loadout:{title:loadout.title||'title-recruit',frame:loadout.frame||'frame-none'}};
+  // An equipped item whose unlock lapsed (an ended event, a revoked grant's rule
+  // window) falls back to the defaults instead of rendering locked gear.
+  const pick=(kind,fallback)=>unlocked.has(loadout[kind])?loadout[kind]:fallback;
+  return {items,loadout:{title:pick('title','title-recruit'),frame:pick('frame','frame-none')}};
 }
 function gearEquip(p,b){
   return tx(()=>{
@@ -351,6 +356,9 @@ function dailyBattleAnswer(p,b){
     const xp=DAILY_BATTLE_XP+score*4+streak.bonusXp;
     const coins=arcadeEarn(p.id,score===total?3:score>0?2:1);
     run('INSERT INTO daily_battle_results(player_id,day,score,total,xp,coins,created) VALUES(?,?,?,?,?,?,?)',p.id,day,score,total,xp,coins,now());
+    // XP only reaches account() through activity rows; the daily-battle ref prefix
+    // keeps it out of the review-battle daily cap and set dedupe.
+    run('INSERT INTO activity(id,player_id,kind,ref,xp,coins,week,created) VALUES(?,?,?,?,?,?,?,?)',uid(),p.id,'battle',`daily-battle:${day}`,xp,0,weekId(),now());
     return {xp,coins,score,total,results,day,streak:streakView(p.id)};
   });
 }

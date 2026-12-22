@@ -43,6 +43,7 @@ test('daily seeded battle: one shared set per day, server-scored once, GM board'
   assert.deepEqual(frozen.questions.map(q=>q.question),first.questions.map(q=>q.question),'the materialized day survives pool growth');
 
   const coinsBefore=(await state()).player.arcadeCoins;
+  const xpBefore=(await state()).player.xp;
   assert.equal((await req('POST','daily-battle/answer',{version:'stale',answers:[0,0,0,0,0]},'player')).status,409,'a mismatched version is refused');
   assert.equal((await req('POST','daily-battle/answer',{version:first.version,answers:[0,0]},'player')).status,400,'every question needs an answer');
   // correctIndex is 0 for A questions and 2 for B questions; the seeded order mixes them,
@@ -56,6 +57,7 @@ test('daily seeded battle: one shared set per day, server-scored once, GM board'
   assert.equal(result.body.xp,40,'20 base + 4 per correct answer, streak bonus zero on day one');
   assert.equal(result.body.coins,3,'a perfect daily battle pays the top coin tier');
   assert.equal((await state()).player.arcadeCoins,coinsBefore+3,'battle coins land in the arcade wallet');
+  assert.equal((await state()).player.xp,xpBefore+40,'the reward reaches the ledger-backed XP total');
   const done=(await state('player')).dailyBattle;
   assert.equal(done.done,true,'the result rides bootstrap');
   assert.equal(done.result.score,5);
@@ -128,11 +130,14 @@ test('ellie events: server-owned window drives casino odds, quest bonus and cosm
   assert.equal(claim.body.xp,20+15,'the event quest bonus stacks on the base reward');
   assert.equal((await state()).dailyQuest.eventBonus,15,'the bonus is visible before claiming');
 
-  // Ending the window removes every effect on the next sync.
+  // Equip the event cosmetic, then end the window: the lapsed unlock must drop it
+  // from the effective loadout instead of rendering locked gear forever.
+  assert.equal((await req('POST','gear/equip',{kind:'frame',item:'frame-gilded'},'player')).status,200,'the event cosmetic can be equipped while the window is open');
   const evId=(await state()).event.id;
   assert.equal((await req('POST','events/end',{id:evId},'master')).status,200);
   const after=(await state());
   assert.equal(after.event,null,'the event is gone from bootstrap');
   assert.equal(after.gear.items.find(g=>g.id==='frame-gilded').unlocked,false,'the cosmetic relocks when the window closes');
+  assert.equal(after.gear.loadout.frame,'frame-none','a lapsed unlock falls back to the default frame');
   assert.equal(after.dailyQuest.eventBonus,0);
 });
