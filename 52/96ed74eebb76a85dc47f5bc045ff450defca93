@@ -1,0 +1,18 @@
+server/economy.mjs
+  h_07d84030f79d30 264,271,357,367-371,382
+server/server.mjs
+  h_07d84030f79d30 1130
+server/tests/session-novelty.test.mjs
+  h_07d84030f79d30 71,161-170
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "5296ed74eebb76a85dc47f5bc045ff450defca93",
+  "prompts": {},
+  "humans": {
+    "h_07d84030f79d30": {
+      "author": "Dagger <dagger@pixelated.love>"
+    }
+  }
+}
