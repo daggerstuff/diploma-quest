@@ -3003,3 +3003,4 @@ svg.pixel-icon{display:inline-block;width:1.5em;height:1.5em;vertical-align:-.25
 
 /* Session novelty (DIP-316): the Ellie event strip rides the notice chrome with a gold edge. */
 .event-banner{border-left:3px solid var(--gold)}
+.event-banner::before{background:var(--gold)}

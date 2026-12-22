@@ -294,7 +294,7 @@ function battleAnswer(p,b){
     const questions=JSON.parse(set.questions).questions||[];
     const answers=Array.isArray(b.answers)?b.answers:[];
     if(answers.length!==questions.length)throw err(400,'Answer every question');
-    const results=questions.map((q,i)=>{const chosen=Number(answers[i]);return {correct:Number.isInteger(chosen)&&chosen===q.correctIndex,explanation:q.explanation||''}});
+    const results=questions.map((q,i)=>{const chosen=answers[i];return {correct:Number.isInteger(chosen)&&chosen===q.correctIndex,explanation:q.explanation||''}});
     const score=results.filter(r=>r.correct).length,total=questions.length;
     const streak=touchStreak(p.id);
     const xp=15+score*5+streak.bonusXp;
@@ -325,7 +325,7 @@ function dailyBattleEnsure(day){
   let row=one('SELECT questions FROM daily_battles WHERE day=?',day);
   if(!row){
     const pool=dailyBattlePool();
-    if(pool.length<3)return null;
+    if(pool.length<DAILY_BATTLE_SIZE)return null;
     const digest=crypto.createHash('sha256').update('daily-battle:'+day).digest(),order=pool.map((_,i)=>i);
     let s=digest.readUInt32BE(0);
     const rand=()=>{s=(s+0x6D2B79F5)>>>0;let t=s;t=Math.imul(t^(t>>>15),t|1);t^=t+Math.imul(t^(t>>>7),t|61);return((t^(t>>>14))>>>0)/4294967296};
@@ -350,7 +350,7 @@ function dailyBattleAnswer(p,b){
     if(one('SELECT 1 FROM daily_battle_results WHERE player_id=? AND day=?',p.id,day))throw err(409,'Today\'s daily battle is already scored');
     const questions=ensured.questions,answers=Array.isArray(b.answers)?b.answers:[];
     if(answers.length!==questions.length)throw err(400,'Answer every question');
-    const results=questions.map((q,i)=>({correct:Number.isInteger(Number(answers[i]))&&Number(answers[i])===q.correctIndex,explanation:q.explanation||''}));
+    const results=questions.map((q,i)=>({correct:Number.isInteger(answers[i])&&answers[i]===q.correctIndex,explanation:q.explanation||''}));
     const score=results.filter(r=>r.correct).length,total=questions.length;
     const streak=touchStreak(p.id);
     const xp=DAILY_BATTLE_XP+score*4+streak.bonusXp;
@@ -372,12 +372,15 @@ function dailyBattleBoard(days=7){
 // the daily quest pays its bonus, and the named gear item unlocks for everyone.
 function activeEvent(){return one('SELECT * FROM game_events WHERE starts_at<=? AND ends_at>? ORDER BY starts_at DESC LIMIT 1',now(),now())}
 function eventView(){const e=activeEvent();return e?{id:e.id,name:e.name,endsAt:e.ends_at,casinoMult:e.casino_mult,questBonus:e.quest_bonus,cosmetic:e.cosmetic||''}:null}
-function eventCreate(p,b){
+function eventCreate(b){
   return tx(()=>{
     const name=String(b.name||'').trim().slice(0,60);
     if(!name)throw err(400,'An event needs a name');
     const starts=Date.parse(String(b.starts_at||'')),ends=Date.parse(String(b.ends_at||''));
     if(!Number.isFinite(starts)||!Number.isFinite(ends)||ends<=starts)throw err(400,'An event needs a valid start and end');
+    // Windows never overlap: activeEvent() resolves one event, so a second window
+    // would silently hide the first and resurrect it when ended early.
+    if(one('SELECT 1 FROM game_events WHERE starts_at<? AND ends_at>?',new Date(ends).toISOString(),new Date(starts).toISOString()))throw err(409,'That window overlaps an existing event — end it first');
     const casinoMult=Number.isInteger(b.casino_mult)?b.casino_mult:1,questBonus=Number.isInteger(b.quest_bonus)?b.quest_bonus:0,cosmetic=String(b.cosmetic||'');
     if(casinoMult<1||casinoMult>5)throw err(400,'Casino multiplier must be 1–5');
     if(questBonus<0||questBonus>100)throw err(400,'Quest bonus must be 0–100 XP');
@@ -387,7 +390,7 @@ function eventCreate(p,b){
     return {ok:true,event:eventView()};
   });
 }
-function eventEnd(p,b){
+function eventEnd(b){
   return tx(()=>{
     if(!run('UPDATE game_events SET ends_at=? WHERE id=?',now(),String(b.id||'')).changes)throw err(404,'Event not found');
     return {ok:true,event:eventView()};
@@ -551,7 +554,7 @@ if(wallet.arcadeCoins>=CASINO_TRAP_COST){ledger(p.id,'casino',-CASINO_TRAP_COST,
 else{const cap=casinoSpinCap(row);if(spins>=cap)synced=Date.now();else{const gained=Math.floor(Math.max(0,Date.now()-synced)/CASINO_INTERVAL_MS);if(gained>0){spins=Math.min(cap,spins+gained);synced+=gained*CASINO_INTERVAL_MS}}if(spins<1){paid='none';cost=0}else{spins-=1;paid='spin';cost=1}}
 run('UPDATE casino SET spins=?,synced_at=?,raid_loots=?,raid_mask=?,raid_trap=-1,raid_id=\'\',raid_bank=0 WHERE player_id=?',spins,new Date(synced).toISOString(),'[]',0,p.id);
 return {hole,trap:true,loot:0,raw:0,cost,paid,done:true,casino:casinoView(p.id)}}
-const room=Math.max(0,CASINO_WEEKLY_BONUS-weekCoins),raw=loots[hole],loot=Math.min(raw,room),mask=row.raid_mask|1<<hole,dug=digs+1,done=dug>=3;
+const room=Math.max(0,CASINO_WEEKLY_BONUS-weekCoins),raw=loots[hole],loot=Math.min(raw*(activeEvent()?.casino_mult||1),room),mask=row.raid_mask|1<<hole,dug=digs+1,done=dug>=3;
 if(done){
 // The final dig holds its loot until the player banks or risks it; a new week starts the
 // allowance clean so settlement never reads last week's winnings as this week's spending.
@@ -611,7 +614,7 @@ let weekCoins=row.week===w?row.week_coins:0,room=Math.max(0,CASINO_WEEKLY_BONUS-
 let bountyPaid=0;
 if(slain){bountyPaid=Math.min(boss.bounty,room);weekCoins+=bountyPaid;room-=bountyPaid;run('UPDATE world_bosses SET hp=0,slain=1 WHERE player_id=? AND week=?',p.id,w);activity(p.id,'boss',`boss:${w}:${uid()}`,0,0,w)}
 else run('UPDATE world_bosses SET hp=? WHERE player_id=? AND week=?',hp,p.id,w);
-const chip=Math.min(room,1+crypto.randomInt(3));weekCoins+=chip;
+const chip=Math.min(room,(1+crypto.randomInt(3))*(activeEvent()?.casino_mult||1));weekCoins+=chip;
 run('UPDATE casino SET spins=?,synced_at=?,week=?,week_coins=? WHERE player_id=?',spins,new Date(synced).toISOString(),w,weekCoins,p.id);
 const payout=chip+bountyPaid;
 if(payout>0)ledger(p.id,'casino',payout,0,'World Boss: '+(slain?'defeated '+boss.name:'struck '+boss.name)+' +'+payout+' coins');

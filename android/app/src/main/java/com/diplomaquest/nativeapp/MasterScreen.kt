@@ -270,10 +270,12 @@ import java.io.File
                     )
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedTextField(value = eventStartHours, onValueChange = { eventStartHours = it.filter(Char::isDigit).take(3) }, label = { Text("Starts in h") }, singleLine = true, modifier = Modifier.width(110.dp))
-                    OutlinedTextField(value = eventDurationHours, onValueChange = { eventDurationHours = it.filter(Char::isDigit).take(3) }, label = { Text("Duration h") }, singleLine = true, modifier = Modifier.width(110.dp))
-                    OutlinedTextField(value = eventMult, onValueChange = { eventMult = it.filter(Char::isDigit).take(1) }, label = { Text("Casino ×") }, singleLine = true, modifier = Modifier.width(90.dp))
-                    OutlinedTextField(value = eventBonus, onValueChange = { eventBonus = it.filter(Char::isDigit).take(3) }, label = { Text("Quest +XP") }, singleLine = true, modifier = Modifier.width(90.dp))
+                    OutlinedTextField(value = eventStartHours, onValueChange = { eventStartHours = it.filter(Char::isDigit).take(3) }, label = { Text("Starts in h") }, singleLine = true, modifier = Modifier.weight(1f))
+                    OutlinedTextField(value = eventDurationHours, onValueChange = { eventDurationHours = it.filter(Char::isDigit).take(3) }, label = { Text("Duration h") }, singleLine = true, modifier = Modifier.weight(1f))
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedTextField(value = eventMult, onValueChange = { eventMult = it.filter(Char::isDigit).take(1) }, label = { Text("Casino ×") }, singleLine = true, modifier = Modifier.weight(1f))
+                    OutlinedTextField(value = eventBonus, onValueChange = { eventBonus = it.filter(Char::isDigit).take(3) }, label = { Text("Quest +XP") }, singleLine = true, modifier = Modifier.weight(1f))
                 }
                 val gearItems =
                     remember(vm.state) {
@@ -336,7 +338,7 @@ import java.io.File
                 if (board.isEmpty()) {
                     Text("No daily battles scored yet this week.", color = QuestColors.Muted)
                 } else {
-                    board.take(14).forEach { row ->
+                    board.forEach { row ->
                         Text(
                             "${row.string("day")} · ${row.string("player")} — ${row.int("score")}/${row.int("total")} · +${row.int("xp")} XP",
                             fontSize = 12.sp,

@@ -68,6 +68,21 @@ test('daily seeded battle: one shared set per day, server-scored once, GM board'
   assert.equal(board.length,1,'one scored row on the board');
   assert.equal(board[0].player,'Tailer');
   assert.equal(board[0].score,5);
+
+  // Scoring is not vacuous: option index 3 is never correct in this fixture, so an
+  // all-3 vector must score zero. The one-attempt row and its activity ledger entry
+  // are cleared first so the server accepts a second submission for this check.
+  const playerId=(await state('player')).player.id;
+  const scoredDay=(await state('player')).dailyBattle.day;
+  dbEdit(d=>{
+    d.prepare('DELETE FROM daily_battle_results WHERE player_id=? AND day=?').run(playerId,scoredDay);
+    d.prepare("DELETE FROM activity WHERE player_id=? AND kind='battle' AND ref=?").run(playerId,`daily-battle:${scoredDay}`);
+  });
+  const wrong=(await req('POST','daily-battle/answer',{version:first.version,answers:[3,3,3,3,3]},'player'));
+  assert.equal(wrong.status,201);
+  assert.equal(wrong.body.score,0,'a deliberately wrong vector scores zero');
+  assert.equal(wrong.body.xp,20,'no per-answer XP without correct answers');
+  assert.equal(wrong.body.coins,1,'a zero score pays the lowest coin tier');
 });
 
 test('ellie events: server-owned window drives casino odds, quest bonus and cosmetic unlock',async t=>{
@@ -102,6 +117,8 @@ test('ellie events: server-owned window drives casino odds, quest bonus and cosm
   assert.equal(ev.name,'Harvest Festival','the active event rides bootstrap for every client');
   assert.equal(ev.casinoMult,2);
   assert.equal(ev.questBonus,15);
+  // Windows never overlap: a second event inside the live window is refused.
+  assert.equal((await req('POST','events',{name:'Overlap',starts_at:new Date(Date.now()+60000).toISOString(),ends_at:new Date(Date.now()+7200000).toISOString()},'master')).status,409,'overlapping windows are rejected');
 
   // The cosmetic unlock appears in gear without any grant row.
   const gilded=(await state()).gear.items.find(g=>g.id==='frame-gilded');

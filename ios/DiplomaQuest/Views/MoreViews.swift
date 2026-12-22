@@ -775,9 +775,10 @@ private struct ReviewBattlePanel: View {
 private struct DailyBattlePanel: View {
     @EnvironmentObject private var api: QuestAPI
     @State private var answers: [Int?] = []
-    @State private var loadedVersion = ""
+    @State private var loadedKey = ""
     @State private var result: String?
     @State private var failure: String?
+    @State private var finished = false
 
     var body: some View {
         QuestPanel {
@@ -786,9 +787,12 @@ private struct DailyBattlePanel: View {
                 if db.available != true {
                     Text("The pool is still growing — the Game Master can author review sets first.")
                         .font(.footnote).foregroundStyle(.secondary)
-                } else if db.done == true {
+                } else if db.done == true || finished {
                     if let r = db.result {
                         Text("Today's battle is scored: \(r.score)/\(r.total) · +\(r.xp) XP · +\(r.coins) coins. A fresh set arrives tomorrow.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    } else {
+                        Text("Today's battle is scored — a fresh set arrives tomorrow.")
                             .font(.footnote).foregroundStyle(.secondary)
                     }
                 } else {
@@ -826,7 +830,7 @@ private struct DailyBattlePanel: View {
             }
         }
         .onAppear(perform: resetAnswers)
-        .onChange(of: api.state.dailyBattle?.version ?? "") { _, _ in resetAnswers() }
+        .onChange(of: api.state.dailyBattle.map { "\($0.day ?? ""):\($0.version ?? "")" } ?? "") { _, _ in resetAnswers() }
         .alert("Daily battle complete", isPresented: Binding(get: { result != nil }, set: { if !$0 { result = nil } })) {
             Button("Continue") { result = nil }
         } message: { Text(result ?? "") }
@@ -836,15 +840,19 @@ private struct DailyBattlePanel: View {
     }
 
     private func resetAnswers() {
-        let version = api.state.dailyBattle?.version ?? ""
-        guard version != loadedVersion else { return }
-        loadedVersion = version
-        answers = Array(repeating: nil, count: api.state.dailyBattle?.questions?.count ?? 0)
+        let db = api.state.dailyBattle
+        let key = "\(db?.day ?? ""):\(db?.version ?? "")"
+        guard key != loadedKey else { return }
+        loadedKey = key
+        finished = false
+        answers = Array(repeating: nil, count: db?.questions?.count ?? 0)
     }
 
     private func submit(_ db: DailyBattle) async {
         do {
             let answer = try await api.dailyBattleAnswer(version: db.version ?? "", answers: answers.map { $0 ?? -1 })
+            // Mark finished locally so a failed refresh cannot re-arm the one daily attempt.
+            finished = true
             result = "Daily battle: \(answer.score)/\(answer.total) · +\(answer.xp) XP · +\(answer.coins) coins"
         } catch let failure {
             self.failure = failure.localizedDescription

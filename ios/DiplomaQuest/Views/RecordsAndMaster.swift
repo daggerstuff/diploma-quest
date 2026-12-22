@@ -849,7 +849,7 @@ private struct DailyBattleBoardPanel: View {
             if board.isEmpty {
                 Text("No daily battles scored yet this week.").font(.footnote).foregroundStyle(.secondary)
             } else {
-                ForEach(board.prefix(14)) { row in
+                ForEach(board) { row in
                     Text("\(row.day) · \(row.player) — \(row.score)/\(row.total) · +\(row.xp) XP")
                         .font(.caption).foregroundStyle(.secondary)
                 }

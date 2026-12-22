@@ -621,8 +621,8 @@ if(req.method==='POST'&&pathname==='/api/review-sets/generate'){requireMaster(u)
 if(req.method==='POST'&&pathname==='/api/battle/start'){if(u.role!=='player')throw err(403,'Player only');const p=requirePlayer(u),b=await body(req,2048);return json(res,200,battleStart(p,b.set_id))}
 if(req.method==='POST'&&pathname==='/api/battle/answer'){if(u.role!=='player')throw err(403,'Player only');const p=requirePlayer(u),b=await body(req,65536);return json(res,201,battleAnswer(p,b))}
 if(req.method==='POST'&&pathname==='/api/daily-battle/answer'){if(u.role!=='player')throw err(403,'Player only');const p=requirePlayer(u),b=await body(req,65536);return json(res,201,dailyBattleAnswer(p,b))}
-if(req.method==='POST'&&pathname==='/api/events'){requireMaster(u);const p=requirePlayer(u),b=await body(req,4096);return json(res,201,eventCreate(p,b))}
-if(req.method==='POST'&&pathname==='/api/events/end'){requireMaster(u);const p=requirePlayer(u),b=await body(req,2048);return json(res,200,eventEnd(p,b))}
+if(req.method==='POST'&&pathname==='/api/events'){requireMaster(u);const b=await body(req,4096);return json(res,201,eventCreate(b))}
+if(req.method==='POST'&&pathname==='/api/events/end'){requireMaster(u);const b=await body(req,2048);return json(res,200,eventEnd(b))}
 if(req.method==='POST'&&pathname==='/api/practice'){if(u.role!=='player')throw err(403,'Player only');const p=requirePlayer(u),b=await body(req),course=courseMap.get(b.course_id);if(!course||!Number.isInteger(b.index)||b.index<0||b.index>=course.modules.length)throw err(400,'Invalid module');const w=weekId(),key=`${course.id}::${b.index}`,today=localDate();return tx(()=>{
 const prior=one("SELECT ref,created FROM activity WHERE player_id=? AND kind='module' AND (ref=? OR ref LIKE ?) ORDER BY created DESC LIMIT 1",p.id,key,`${key}#review:%`);
 if(prior){

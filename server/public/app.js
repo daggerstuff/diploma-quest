@@ -12,7 +12,7 @@ const avatarSvg=em=>icon(AVATARS[EMOJI_TO_KEY[em]]||'fox');
 const lockWallpaperUrl=()=>model?.lockWallpaper||'https://lock.pixelthis.app/';
 const app=document.querySelector('#app'),overlay=document.querySelector('#overlay');
 if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol))navigator.serviceWorker.register('/sw.js').catch(()=>{});
-let model=null,lastUserId=null,screen='dashboard',worldIndex=0,selectedCourse=null,authMode='login',introPage=0,introReplay=false,pickAvatar=false,pickedAvatar='🦊',focusPreset='classic',battle=null,dailyAnswers=null;
+let model=null,lastUserId=null,screen='dashboard',worldIndex=0,selectedCourse=null,authMode='login',introPage=0,introReplay=false,pickAvatar=false,pickedAvatar='🦊',focusPreset='classic',battle=null,dailyAnswers=null,dailyScored=null;
 // Two-step sign-in (DIP-175) holds three pieces of client state: the challenge token between
 // the password and the code, the pending enrollment shown once, and the recovery codes the
 // confirm response returns once.
@@ -197,7 +197,7 @@ async function refresh(keepDraft=false){
       focusSession=loadFocusSession(userId);
       // A different account must not keep looking at the previous one's dialog or form,
       // so this render happens even when the caller asked to preserve a dirty draft.
-      closePopup();keepDraft=false;lastUserId=userId;
+      closePopup();keepDraft=false;dailyAnswers=null;dailyScored=null;lastUserId=userId;
     }
     saveOfflineUser(model.authenticated?model.user:null);
     notifications.setUser(model.user?.id||null);
@@ -659,12 +659,13 @@ function eventBanner(){
 }
 function dailyBattleCard(){
   const db=model.dailyBattle;if(!db)return '';
-  if(!db.available)return `<section class="panel quest-battle" aria-labelledby="dq-daily-title"><span class="eyebrow">DAILY BATTLE</span><h3 id="dq-daily-title">The pool is still growing</h3><p class="muted small">Today's seeded battle needs at least three review questions — the Game Master can author sets first.</p></section>`;
-  if(db.done)return `<section class="panel quest-battle" aria-labelledby="dq-daily-title"><span class="eyebrow">DAILY BATTLE</span><h3 id="dq-daily-title">Today's battle is scored</h3><p class="muted small">${db.result.score}/${db.result.total} correct · +${db.result.xp} XP · +${db.result.coins} arcade coins. A fresh seeded set arrives with the next New York day.</p></section>`;
-  if(!dailyAnswers||dailyAnswers.version!==db.version)dailyAnswers={version:db.version,answers:Array(db.questions.length).fill(null)};
-  return `<section class="panel quest-battle" aria-labelledby="dq-daily-title"><span class="eyebrow">DAILY BATTLE</span><h3 id="dq-daily-title">The same five questions for everyone today</h3><p class="muted small">Seeded daily from the shared review pool — one scored attempt per day, checked entirely on the server.</p>${db.questions.map((q,qi)=>`<div class="battle-q"><p><b>${qi+1}.</b> ${esc(q.question)}</p><div class="row">${q.options.map((o,oi)=>`<button class="btn small ${dailyAnswers.answers[qi]===oi?'primary':''}" data-daily-opt="${qi}:${oi}">${esc(o)}</button>`).join('')}</div></div>`).join('')}<div class="row"><button class="btn primary" data-daily-submit ${dailyAnswers.answers.some(a=>a==null)?'disabled':''}>Submit answers</button></div></section>`;
+  const scored=db.done?db.result:(dailyScored?.day===db.day?dailyScored.result:null);
+  if(!db.available)return `<section class="panel quest-battle" aria-labelledby="dq-daily-battle-title"><span class="eyebrow">DAILY BATTLE</span><h3 id="dq-daily-battle-title">The pool is still growing</h3><p class="muted small">Today's seeded battle needs at least five review questions — the Game Master can author sets first.</p></section>`;
+  if(scored)return `<section class="panel quest-battle" aria-labelledby="dq-daily-battle-title"><span class="eyebrow">DAILY BATTLE</span><h3 id="dq-daily-battle-title">Today's battle is scored</h3><p class="muted small">${scored.score}/${scored.total} correct · +${scored.xp} XP · +${scored.coins} arcade coins. A fresh seeded set arrives with the next New York day.</p></section>`;
+  if(!dailyAnswers||dailyAnswers.day!==db.day||dailyAnswers.version!==db.version)dailyAnswers={day:db.day,version:db.version,answers:Array(db.questions.length).fill(null)};
+  return `<section class="panel quest-battle" aria-labelledby="dq-daily-battle-title"><span class="eyebrow">DAILY BATTLE</span><h3 id="dq-daily-battle-title">The same five questions for everyone today</h3><p class="muted small">Seeded daily from the shared review pool — one scored attempt per day, checked entirely on the server.</p>${db.questions.map((q,qi)=>`<div class="battle-q"><p><b>${qi+1}.</b> ${esc(q.question)}</p><div class="row">${q.options.map((o,oi)=>`<button class="btn small ${dailyAnswers.answers[qi]===oi?'primary':''}" data-daily-opt="${qi}:${oi}">${esc(o)}</button>`).join('')}</div></div>`).join('')}<div class="row"><button class="btn primary" data-daily-submit ${dailyAnswers.answers.some(a=>a==null)?'disabled':''}>Submit answers</button></div></section>`;
 }
-async function submitDailyBattle(){try{const db=model.dailyBattle;const r=await api('daily-battle/answer',{version:db.version,answers:dailyAnswers.answers});dailyAnswers=null;await refresh();popup(r.score===r.total?'Flawless victory!':'Daily battle complete!',`<p>${r.score}/${r.total} correct · +${r.xp} XP · +${r.coins} arcade coins</p>`,'star')}catch(ex){notify(ex.message)}}
+async function submitDailyBattle(){try{const db=model.dailyBattle;const r=await api('daily-battle/answer',{version:db.version,answers:dailyAnswers.answers});dailyScored={day:db.day,result:r};dailyAnswers=null;await refresh();popup(r.score===r.total?'Flawless victory!':'Daily battle complete!',`<p>${r.score}/${r.total} correct · +${r.xp} XP · +${r.coins} arcade coins</p>`,'star')}catch(ex){notify(ex.message)}}
 // Pause holds the displayed countdown only: the server block keeps its own clock, so finishing
 // after a pause still pays. Resuming re-anchors the display to the frozen remainder, matching
 // the Android timer's pause/resume.

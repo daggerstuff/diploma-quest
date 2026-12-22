@@ -660,10 +660,11 @@ private fun openHttps(
     val reviewSets = remember(vm.state) { vm.state.optJSONArray("reviewSets").objects() }
     val dailyBattle = remember(vm.state) { vm.state.optJSONObject("dailyBattle") }
     val activeEvent = remember(vm.state) { vm.state.optJSONObject("event") }
-    val dailyVersion = dailyBattle?.string("version") ?: ""
-    var dailyAnswers by remember(dailyVersion) {
+    val dailyKey = "${dailyBattle?.string("day") ?: ""}:${dailyBattle?.string("version") ?: ""}"
+    var dailyAnswers by remember(dailyKey) {
         mutableStateOf<List<Int?>>(List(dailyBattle?.optJSONArray("questions")?.length() ?: 0) { null })
     }
+    var dailyScored by remember(dailyKey) { mutableStateOf<JSONObject?>(null) }
     var battle by remember { mutableStateOf<JSONObject?>(null) }
     var battleAnswers by remember { mutableStateOf<List<Int?>>(emptyList()) }
 
@@ -679,6 +680,9 @@ private fun openHttps(
         val answersJson = JSONArray()
         dailyAnswers.forEach { answersJson.put(it ?: -1) }
         vm.request("daily-battle/answer", payload("version" to db.string("version"), "answers" to answersJson)) { result ->
+            // Keep the scored result locally so a failed bootstrap refresh cannot
+            // re-arm the one daily attempt on a stale snapshot.
+            dailyScored = result
             vm.setNotice("Daily battle: ${result.int("score")}/${result.int("total")} · +${result.int("xp")} XP · +${result.int("coins")} coins")
             vm.refresh()
         }
@@ -850,8 +854,8 @@ private fun openHttps(
                     val db = dailyBattle
                     if (!db.optBoolean("available")) {
                         Text("The pool is still growing — the Game Master can author review sets first.", color = QuestColors.Muted, fontSize = 13.sp)
-                    } else if (db.optBoolean("done")) {
-                        val result = db.optJSONObject("result")
+                    } else if (db.optBoolean("done") || dailyScored != null) {
+                        val result = db.optJSONObject("result") ?: dailyScored
                         Text(
                             "Today's battle is scored: ${result?.int("score") ?: 0}/${result?.int("total") ?: 0} · " +
                                 "+${result?.int("xp") ?: 0} XP · +${result?.int("coins") ?: 0} coins. A fresh set arrives tomorrow.",
