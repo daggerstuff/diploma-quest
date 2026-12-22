@@ -515,10 +515,13 @@ spins-=1;
 const cycles=row.cycles??0,damage=3+crypto.randomInt(3)+Math.min(5,Math.floor(cycles/2));
 const hp=Math.max(0,boss.hp-damage),slain=hp<=0;
 let weekCoins=row.week===w?row.week_coins:0,room=Math.max(0,CASINO_WEEKLY_BONUS-weekCoins);
-const chip=Math.min(room,1+crypto.randomInt(3));weekCoins+=chip;room-=chip;
+// The bounty is the advertised reward: it is paid before this strike's chip so
+// incidental chip rolls can never clip it. Prior strikes' chips still count
+// against the shared weekly allowance.
 let bountyPaid=0;
-if(slain){bountyPaid=Math.min(boss.bounty,room);weekCoins+=bountyPaid;run('UPDATE world_bosses SET hp=0,slain=1 WHERE player_id=? AND week=?',p.id,w);activity(p.id,'boss',`boss:${w}`,0,0,w)}
+if(slain){bountyPaid=Math.min(boss.bounty,room);weekCoins+=bountyPaid;room-=bountyPaid;run('UPDATE world_bosses SET hp=0,slain=1 WHERE player_id=? AND week=?',p.id,w);activity(p.id,'boss',`boss:${w}`,0,0,w)}
 else run('UPDATE world_bosses SET hp=? WHERE player_id=? AND week=?',hp,p.id,w);
+const chip=Math.min(room,1+crypto.randomInt(3));weekCoins+=chip;
 run('UPDATE casino SET spins=?,synced_at=?,week=?,week_coins=? WHERE player_id=?',spins,new Date(synced).toISOString(),w,weekCoins,p.id);
 const payout=chip+bountyPaid;
 if(payout>0)ledger(p.id,'casino',payout,0,'World Boss: '+(slain?'defeated '+boss.name:'struck '+boss.name)+' +'+payout+' coins');

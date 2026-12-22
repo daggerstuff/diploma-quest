@@ -40,14 +40,17 @@ test('world boss: GM-funded weekly encounter, spin-cost strikes, cycle-scaled bo
   assert.equal((await state()).casino.spins,spinsBefore-1,'a strike spends exactly one spin');
 
   // Clear the remaining HP; the killing blow pays the bounty once and marks the boss slain.
-  let slain=false,killCoins=0;
+  // The bounty is paid before the strike's chip, so it equals min(bounty, room) where room
+  // is the weekly arcade allowance left before the killing blow — chip rolls cannot clip it.
+  let slain=false,killCoins=0,killRoom=0;
   for(let i=0;i<15&&!slain;i++){
+    const roomBefore=(await state()).casino.room;
     const r=await req('POST','boss/strike',{},'player');
     assert.equal(r.status,201);
-    slain=r.body.slain===true;if(slain)killCoins=r.body.bounty;
+    if(r.body.slain===true){slain=true;killCoins=r.body.bounty;killRoom=roomBefore;}
   }
   assert.equal(slain,true,'the boss falls within its HP pool');
-  assert.equal(killCoins,40,'the kill pays the funded bounty');
+  assert.equal(killCoins,Math.min(40,killRoom),'the kill pays the funded bounty');
   assert.equal((await state()).casino.boss.slain,true,'the slain state rides bootstrap');
   assert.equal((await req('POST','boss/strike',{},'player')).status,409,'a slain boss cannot be struck again');
   dbEdit(d=>assert.equal(d.prepare("SELECT COUNT(*) n FROM activity WHERE player_id=? AND kind='boss'").get(playerId).n,1,'one boss-kill activity row'));
