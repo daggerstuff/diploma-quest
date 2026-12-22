@@ -64,5 +64,5 @@ DEVELOPMENT_TEAM=... DQ_APP_BUNDLE_ID=... release/archive.sh
 - `DiplomaQuest/Resources/Info.plist` sets only `NSAllowsLocalNetworking`; there is no `NSAllowsArbitraryLoads`.
 - Concealed gift: long-press the Wildcard Realm world heading (player only) reveals the birthday treasure sheet, which claims the once-only wish voucher; the wish itself is chosen in Rewards. The old seven-tap avatar trigger is gone.
 - Committed project and generator both derive every target id from `DQ_APP_BUNDLE_ID` = `com.diplomaquest.app`, with `DQ_APP_GROUP` = `group.com.diplomaquest.app`; regeneration is byte-identical. Use team-owned values for device builds.
-- The current sideload build is `0.4.3` (build 6). The app reads `/api/ios-release` and compares `build` to `CFBundleVersion`; the banner links to `/ios`, never the Android APK.
+- The current sideload build is `0.5.0` (build 7). The app reads `/api/ios-release` and compares `build` to `CFBundleVersion`; the banner links to `/ios`, never the Android APK.
 - The icon is packaged from the existing approved Ellie master; owner approval of the icon composition remains required before TestFlight.
