@@ -1,0 +1,14 @@
+server/server.mjs
+  h_07d84030f79d30 1130
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "54b146995c6fe9d9a1ac875dd986984ab2cdcec2",
+  "prompts": {},
+  "humans": {
+    "h_07d84030f79d30": {
+      "author": "Dagger <dagger@pixelated.love>"
+    }
+  }
+}
