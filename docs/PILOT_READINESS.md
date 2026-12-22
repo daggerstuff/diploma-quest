@@ -106,7 +106,8 @@ Actors and top risks:
 | `study_quizzes` | generated questions, score | behavioural | indefinite |
 | `study_questions` | daily model-question counter (`player_id` holds a **user** id) | behavioural | indefinite |
 | `study_notes` | learner-authored prompt and answer text | personal, learner-typed | indefinite |
-| `study_streaks`, `streak_shields`, `weekly_goals`, `review_sets`, `player_gear`, `player_loadout`, `player_powers`, `casino`, `high_roller`, `world_bosses`, `focus_sessions`, `focus_plots` | game state; focus sessions are transient, focus plots are the permanent garden record | behavioural | streak/casino/high_roller/weekly_goals/review_sets/gear/loadout/powers/world_bosses/focus_plots indefinite, focus session replaced or deleted |
+| `study_streaks`, `streak_shields`, `weekly_goals`, `review_sets`, `daily_battle_results`, `player_gear`, `player_loadout`, `player_powers`, `casino`, `high_roller`, `world_bosses`, `focus_sessions`, `focus_plots` | game state; focus sessions are transient, focus plots are the permanent garden record | behavioural | streak/casino/high_roller/weekly_goals/review_sets/daily_battle_results/gear/loadout/powers/world_bosses/focus_plots indefinite, focus session replaced or deleted |
+| `daily_battles`, `game_events` | shared daily question sets and Game Master event windows — global, not learner-owned | behavioural | indefinite |
 | `study_checkins` | daily Ellie check-in counter | behavioural | indefinite |
 | `notifications`, `notification_clears` | server-owned inbox and per-user clear watermark | behavioural | indefinite |
 | `ext_records`, `ext_links` | normalized external academic records and curriculum mappings (USCI bridge, DIP-50) | school record | indefinite |
@@ -189,6 +190,7 @@ DELETE FROM study_streaks         WHERE player_id=:pid;
 DELETE FROM streak_shields        WHERE player_id=:pid;
 DELETE FROM weekly_goals          WHERE player_id=:pid;
 DELETE FROM review_sets           WHERE player_id=:pid;
+DELETE FROM daily_battle_results  WHERE player_id=:pid;
 DELETE FROM player_gear           WHERE player_id=:pid;
 DELETE FROM player_loadout        WHERE player_id=:pid;
 DELETE FROM player_powers         WHERE player_id=:pid;

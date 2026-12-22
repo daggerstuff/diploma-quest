@@ -162,6 +162,10 @@ struct AppState: Codable {
     var reviewSets: [ReviewSet]?
     var focusPlots: FocusPlots?
     var proof: ProofPortfolio?
+    var dailyBattle: DailyBattle?
+    var event: GameEvent?
+    var upcomingEvents: [GameEvent]?
+    var dailyBattleBoard: [DailyBattleBoardRow]?
     var schoolSnapshot: SchoolSnapshot?
     var verifiedSchoolSnapshot: SchoolSnapshot?
 }
@@ -610,6 +614,43 @@ struct BattleAnswerResult: Codable {
     let coins: Int
     let score: Int
     let total: Int
+}
+
+struct DailyBattleResult: Codable {
+    let score: Int
+    let total: Int
+    let xp: Int
+    let coins: Int
+}
+
+struct DailyBattle: Codable {
+    let day: String
+    let available: Bool
+    let questions: [BattleQuestion]?
+    let version: String?
+    let done: Bool?
+    let result: DailyBattleResult?
+}
+
+struct GameEvent: Codable, Identifiable {
+    let id: String
+    let name: String
+    let startsAt: String?
+    let endsAt: String
+    let casinoMult: Int?
+    let questBonus: Int?
+    let cosmetic: String?
+}
+
+struct DailyBattleBoardRow: Codable, Identifiable {
+    let day: String
+    let player: String
+    let score: Int
+    let total: Int
+    let xp: Int
+    let coins: Int
+    let created: String?
+    var id: String { "\(day)-\(player)-\(created ?? "")" }
 }
 
 struct SpinAttack: Codable { let damage: Int; let steal: Int; let destroyed: Bool }

@@ -82,6 +82,16 @@ CREATE TABLE IF NOT EXISTS player_powers(id TEXT PRIMARY KEY,player_id TEXT NOT 
 -- World Boss: one Game Master-funded super encounter per player per New York week.
 -- Strikes cost a casino spin; HP and bounty scale with cleared camp cycles, chips stay flat.
 CREATE TABLE IF NOT EXISTS world_bosses(player_id TEXT NOT NULL REFERENCES players(id),week TEXT NOT NULL,name TEXT NOT NULL,hp INTEGER NOT NULL,max_hp INTEGER NOT NULL,bounty INTEGER NOT NULL,slain INTEGER NOT NULL DEFAULT 0,created TEXT NOT NULL,PRIMARY KEY(player_id,week));
+-- Daily seeded battle: one shared question set per New York day, materialized once
+-- from the pool of every review set so all players answer the same questions. The
+-- day's row freezes on first view; results are one scored attempt per player per day.
+CREATE TABLE IF NOT EXISTS daily_battles(day TEXT PRIMARY KEY,questions TEXT NOT NULL,created TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS daily_battle_results(player_id TEXT NOT NULL REFERENCES players(id),day TEXT NOT NULL,score INTEGER NOT NULL,total INTEGER NOT NULL,xp INTEGER NOT NULL,coins INTEGER NOT NULL,created TEXT NOT NULL,PRIMARY KEY(player_id,day));
+CREATE INDEX IF NOT EXISTS idx_daily_battle_results_day ON daily_battle_results(day);
+-- Ellie seasonal events: server-owned windows the Game Master opens and closes.
+-- Clients render the active event; every effect (casino multiplier, quest bonus,
+-- cosmetic unlock) is applied server-side, never decided on the device.
+CREATE TABLE IF NOT EXISTS game_events(id TEXT PRIMARY KEY,name TEXT NOT NULL,starts_at TEXT NOT NULL,ends_at TEXT NOT NULL,casino_mult INTEGER NOT NULL DEFAULT 1,quest_bonus INTEGER NOT NULL DEFAULT 0,cosmetic TEXT NOT NULL DEFAULT '',created TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS study_quizzes(id TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id),course_id TEXT NOT NULL,module_index INTEGER NOT NULL,payload TEXT NOT NULL,claimed INTEGER NOT NULL DEFAULT 0,created TEXT NOT NULL,score INTEGER,scored TEXT);
 CREATE TABLE IF NOT EXISTS study_notes(id TEXT PRIMARY KEY,player_id TEXT NOT NULL REFERENCES players(id),course_id TEXT NOT NULL,module_name TEXT NOT NULL,prompt TEXT NOT NULL,response TEXT NOT NULL,mode TEXT NOT NULL,created TEXT NOT NULL);
 -- One server-owned inbox per account, shared by every client. Clearing is a per-user
