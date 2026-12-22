@@ -271,7 +271,7 @@ import java.io.File
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     OutlinedTextField(value = eventStartHours, onValueChange = { eventStartHours = it.filter(Char::isDigit).take(3) }, label = { Text("Starts in h") }, singleLine = true, modifier = Modifier.weight(1f))
-                    OutlinedTextField(value = eventDurationHours, onValueChange = { eventDurationHours = it.filter(Char::isDigit).take(3) }, label = { Text("Duration h") }, singleLine = true, modifier = Modifier.weight(1f))
+                    OutlinedTextField(value = eventDurationHours, onValueChange = { eventDurationHours = it.filter(Char::isDigit).take(4) }, label = { Text("Duration h") }, singleLine = true, modifier = Modifier.weight(1f))
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     OutlinedTextField(value = eventMult, onValueChange = { eventMult = it.filter(Char::isDigit).take(1) }, label = { Text("Casino ×") }, singleLine = true, modifier = Modifier.weight(1f))

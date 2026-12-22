@@ -150,6 +150,7 @@ db.exec(`
   CREATE INDEX IF NOT EXISTS idx_evidence_player_created ON evidence(player_id, created DESC);
   CREATE INDEX IF NOT EXISTS idx_claims_player_created ON claims(player_id, created DESC);
   CREATE INDEX IF NOT EXISTS idx_study_notes_player_created ON study_notes(player_id, created DESC);
+  CREATE INDEX IF NOT EXISTS idx_daily_battle_results_day ON daily_battle_results(day);
 `);
 db.exec(BRIDGE_SCHEMA);
 db.exec(COURSEWORK_SCHEMA);

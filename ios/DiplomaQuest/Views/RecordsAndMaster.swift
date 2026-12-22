@@ -788,19 +788,17 @@ private struct EllieEventsPanel: View {
                 TextField("Starts in h", text: $eventStartHours)
                     .keyboardType(.numberPad)
                     .textFieldStyle(.roundedBorder)
-                    .frame(width: 90)
                 TextField("Duration h", text: $eventDurationHours)
                     .keyboardType(.numberPad)
                     .textFieldStyle(.roundedBorder)
-                    .frame(width: 90)
+            }
+            HStack {
                 TextField("Casino ×", text: $eventMult)
                     .keyboardType(.numberPad)
                     .textFieldStyle(.roundedBorder)
-                    .frame(width: 80)
                 TextField("Quest +XP", text: $eventBonus)
                     .keyboardType(.numberPad)
                     .textFieldStyle(.roundedBorder)
-                    .frame(width: 90)
             }
             let gearItems = api.state.gear?.items ?? []
             Picker("Cosmetic", selection: $eventCosmetic) {

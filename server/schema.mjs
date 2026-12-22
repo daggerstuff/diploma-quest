@@ -87,6 +87,7 @@ CREATE TABLE IF NOT EXISTS world_bosses(player_id TEXT NOT NULL REFERENCES playe
 -- day's row freezes on first view; results are one scored attempt per player per day.
 CREATE TABLE IF NOT EXISTS daily_battles(day TEXT PRIMARY KEY,questions TEXT NOT NULL,created TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS daily_battle_results(player_id TEXT NOT NULL REFERENCES players(id),day TEXT NOT NULL,score INTEGER NOT NULL,total INTEGER NOT NULL,xp INTEGER NOT NULL,coins INTEGER NOT NULL,created TEXT NOT NULL,PRIMARY KEY(player_id,day));
+CREATE INDEX IF NOT EXISTS idx_daily_battle_results_day ON daily_battle_results(day);
 -- Ellie seasonal events: server-owned windows the Game Master opens and closes.
 -- Clients render the active event; every effect (casino multiplier, quest bonus,
 -- cosmetic unlock) is applied server-side, never decided on the device.
