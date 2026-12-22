@@ -783,7 +783,7 @@ private struct EllieEventsPanel: View {
                 Text("No event is running.").font(.footnote).foregroundStyle(.secondary)
             }
             ForEach(api.state.upcomingEvents ?? []) { scheduled in
-                Text("Scheduled: \(scheduled.name) — \(String((scheduled.startsAt ?? "").prefix(16)).replacingOccurrences(of: "T", with: " ")) → \(powerExpiryLabel(scheduled.endsAt))")
+                Text("Scheduled: \(scheduled.name) — \(powerExpiryLabel(scheduled.startsAt ?? scheduled.endsAt)) → \(powerExpiryLabel(scheduled.endsAt))")
                     .font(.caption).foregroundStyle(.secondary)
                 ActionButton(title: "Cancel scheduled event", symbol: "xmark.circle", disabled: api.busy) {
                     Task {

@@ -171,4 +171,12 @@ test('ellie events: server-owned window drives casino odds, quest bonus and cosm
   assert.equal(after.gear.items.find(g=>g.id==='frame-gilded').unlocked,false,'the cosmetic relocks when the window closes');
   assert.equal(after.gear.loadout.frame,'frame-none','a lapsed unlock falls back to the default frame');
   assert.equal(after.dailyQuest.eventBonus,0);
+
+  // A cancelled schedule leaves an inverted interval (future start, past end); it must
+  // not block a corrected window. Seed one directly so the check is isolated from the
+  // legitimately-ended Harvest Festival row, which any backdated window would overlap.
+  dbEdit(d=>d.prepare('INSERT INTO game_events VALUES(?,?,?,?,?,?,?,?)')
+    .run(crypto.randomUUID(),'Ghost',new Date(Date.now()+86400000).toISOString(),new Date(Date.now()+50000).toISOString(),1,0,'',nowIso()));
+  const corrected=(await req('POST','events',{name:'Corrected',starts_at:new Date(Date.now()+30000).toISOString(),ends_at:new Date(Date.now()+172800000).toISOString()},'master'));
+  assert.equal(corrected.status,201,'a cancelled schedule does not block a corrected window');
 });

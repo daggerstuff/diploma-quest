@@ -384,7 +384,9 @@ function eventCreate(b){
     if(!Number.isFinite(starts)||!Number.isFinite(ends)||ends<=starts)throw err(400,'An event needs a valid start and end');
     // Windows never overlap: activeEvent() resolves one event, so a second window
     // would silently hide the first and resurrect it when ended early.
-    if(one('SELECT 1 FROM game_events WHERE starts_at<? AND ends_at>?',new Date(ends).toISOString(),new Date(starts).toISOString()))throw err(409,'That window overlaps an existing event — end it first');
+    // Cancelled rows keep an inverted interval (ends_at moved to now, starts_at still
+    // future); ends_at>starts_at excludes them so a cancelled schedule never blocks.
+    if(one('SELECT 1 FROM game_events WHERE ends_at>starts_at AND starts_at<? AND ends_at>?',new Date(ends).toISOString(),new Date(starts).toISOString()))throw err(409,'That window overlaps an existing event — end it first');
     const casinoMult=Number.isInteger(b.casino_mult)?b.casino_mult:1,questBonus=Number.isInteger(b.quest_bonus)?b.quest_bonus:0,cosmetic=String(b.cosmetic||'');
     if(casinoMult<1||casinoMult>5)throw err(400,'Casino multiplier must be 1–5');
     if(questBonus<0||questBonus>100)throw err(400,'Quest bonus must be 0–100 XP');

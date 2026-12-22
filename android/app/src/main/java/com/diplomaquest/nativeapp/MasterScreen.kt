@@ -268,7 +268,7 @@ import java.io.File
                     }
                 upcoming.forEach { scheduled ->
                     Text(
-                        "Scheduled: ${scheduled.string("name")} — ${scheduled.string("startsAt").take(16).replace('T', ' ')} → ${scheduled.string("endsAt").take(16).replace('T', ' ')}",
+                        "Scheduled: ${scheduled.string("name")} — ${powerExpiryLabel(scheduled.string("startsAt"))} → ${powerExpiryLabel(scheduled.string("endsAt"))}",
                         color = QuestColors.Muted,
                         fontSize = 12.sp
                     )
