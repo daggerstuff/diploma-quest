@@ -408,6 +408,12 @@ struct QuestsView: View {
                     if api.state.user?.role == "player", !(api.state.reviewSets ?? []).isEmpty {
                         ReviewBattlePanel()
                     }
+                    if api.state.user?.role == "player", api.state.dailyBattle != nil {
+                        DailyBattlePanel()
+                    }
+                    if let event = api.state.event {
+                        EventBannerView(event: event)
+                    }
                     if let daily = api.state.dailyQuest {
                         QuestPanel {
                             Text("DAILY QUEST").font(.caption.bold()).tracking(1.5).foregroundStyle(QuestTheme.gold)
@@ -761,6 +767,101 @@ private struct ReviewBattlePanel: View {
         } catch let failure {
             self.failure = failure.localizedDescription
         }
+    }
+}
+
+// Session novelty (DIP-316): the daily seeded battle and the Ellie event strip are
+// self-contained panels so QuestsView stays under the SwiftLint body-length ceiling.
+private struct DailyBattlePanel: View {
+    @EnvironmentObject private var api: QuestAPI
+    @State private var answers: [Int?] = []
+    @State private var loadedVersion = ""
+    @State private var result: String?
+    @State private var failure: String?
+
+    var body: some View {
+        QuestPanel {
+            Text("DAILY BATTLE").font(.caption.bold()).tracking(1.5).foregroundStyle(QuestTheme.gold)
+            if let db = api.state.dailyBattle {
+                if db.available != true {
+                    Text("The pool is still growing — the Game Master can author review sets first.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                } else if db.done == true {
+                    if let r = db.result {
+                        Text("Today's battle is scored: \(r.score)/\(r.total) · +\(r.xp) XP · +\(r.coins) coins. A fresh set arrives tomorrow.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
+                } else {
+                    Text("The same five questions for everyone today — one scored attempt, checked on the server.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                    ForEach(Array((db.questions ?? []).enumerated()), id: \.offset) { qi, question in
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("\(qi + 1). \(question.question)").font(.subheadline.bold())
+                            ForEach(Array(question.options.enumerated()), id: \.offset) { oi, option in
+                                Button {
+                                    if qi < answers.count { answers[qi] = oi }
+                                } label: {
+                                    Text("\(qi < answers.count && answers[qi] == oi ? "✓ " : "")\(option)")
+                                        .font(.subheadline)
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                        .padding(.horizontal, 12)
+                                        .padding(.vertical, 8)
+                                        .background(
+                                            RoundedRectangle(cornerRadius: 10)
+                                                .fill(qi < answers.count && answers[qi] == oi ? QuestTheme.gold.opacity(0.25) : Color.white.opacity(0.06))
+                                        )
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                    }
+                    ActionButton(
+                        title: "Submit answers",
+                        symbol: "checkmark",
+                        disabled: api.busy || answers.contains(nil) || (db.version ?? "").isEmpty
+                    ) {
+                        Task { await submit(db) }
+                    }
+                }
+            }
+        }
+        .onAppear(perform: resetAnswers)
+        .onChange(of: api.state.dailyBattle?.version ?? "") { _, _ in resetAnswers() }
+        .alert("Daily battle complete", isPresented: Binding(get: { result != nil }, set: { if !$0 { result = nil } })) {
+            Button("Continue") { result = nil }
+        } message: { Text(result ?? "") }
+        .alert("Daily battle unavailable", isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })) {
+            Button("OK") { failure = nil }
+        } message: { Text(failure ?? "") }
+    }
+
+    private func resetAnswers() {
+        let version = api.state.dailyBattle?.version ?? ""
+        guard version != loadedVersion else { return }
+        loadedVersion = version
+        answers = Array(repeating: nil, count: api.state.dailyBattle?.questions?.count ?? 0)
+    }
+
+    private func submit(_ db: DailyBattle) async {
+        do {
+            let answer = try await api.dailyBattleAnswer(version: db.version ?? "", answers: answers.map { $0 ?? -1 })
+            result = "Daily battle: \(answer.score)/\(answer.total) · +\(answer.xp) XP · +\(answer.coins) coins"
+        } catch let failure {
+            self.failure = failure.localizedDescription
+        }
+    }
+}
+
+private struct EventBannerView: View {
+    let event: GameEvent
+    var body: some View {
+        QuestPanel {
+            Text("ELLIE EVENT").font(.caption.bold()).tracking(1.5).foregroundStyle(QuestTheme.gold)
+            Text("\(event.name) — ends \(powerExpiryLabel(event.endsAt))").font(.subheadline.bold())
+            Text("Casino ×\(event.casinoMult ?? 1) · daily quest +\(event.questBonus ?? 0) XP" + (event.cosmetic?.isEmpty == false ? " · limited cosmetic unlocked" : ""))
+                .font(.caption).foregroundStyle(.secondary)
+        }
+        .accessibilityElement(children: .combine)
     }
 }
 

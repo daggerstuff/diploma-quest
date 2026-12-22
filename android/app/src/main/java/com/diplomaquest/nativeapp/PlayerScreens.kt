@@ -658,6 +658,12 @@ private fun openHttps(
                 ?.objects() ?: emptyList()
         }
     val reviewSets = remember(vm.state) { vm.state.optJSONArray("reviewSets").objects() }
+    val dailyBattle = remember(vm.state) { vm.state.optJSONObject("dailyBattle") }
+    val activeEvent = remember(vm.state) { vm.state.optJSONObject("event") }
+    val dailyVersion = dailyBattle?.string("version") ?: ""
+    var dailyAnswers by remember(dailyVersion) {
+        mutableStateOf<List<Int?>>(List(dailyBattle?.optJSONArray("questions")?.length() ?: 0) { null })
+    }
     var battle by remember { mutableStateOf<JSONObject?>(null) }
     var battleAnswers by remember { mutableStateOf<List<Int?>>(emptyList()) }
 
@@ -665,6 +671,16 @@ private fun openHttps(
         vm.request("battle/start", if (setId == null) JSONObject() else payload("set_id" to setId)) { started ->
             battle = started
             battleAnswers = List(started.optJSONArray("questions")?.length() ?: 0) { null }
+        }
+    }
+
+    fun submitDailyBattle() {
+        val db = dailyBattle ?: return
+        val answersJson = JSONArray()
+        dailyAnswers.forEach { answersJson.put(it ?: -1) }
+        vm.request("daily-battle/answer", payload("version" to db.string("version"), "answers" to answersJson)) { result ->
+            vm.setNotice("Daily battle: ${result.int("score")}/${result.int("total")} · +${result.int("xp")} XP · +${result.int("coins")} coins")
+            vm.refresh()
         }
     }
 
@@ -703,6 +719,20 @@ private fun openHttps(
                 QuestCard {
                     Text("THIS WEEK IS NOT FUNDED YET", color = QuestColors.Gold, fontWeight = FontWeight.Black)
                     Text("XP still counts, but coins will be zero until the Game Master funds the week.", color = QuestColors.Muted)
+                }
+            }
+        }
+        activeEvent?.let { event ->
+            item {
+                QuestCard {
+                    Text("ELLIE EVENT", color = QuestColors.Gold, fontSize = 13.sp, fontWeight = FontWeight.Black)
+                    Text("${event.string("name")} — ends ${powerExpiryLabel(event.string("endsAt"))}", fontWeight = FontWeight.Bold)
+                    Text(
+                        "Casino ×${event.int("casinoMult")} · daily quest +${event.int("questBonus")} XP" +
+                            if (event.string("cosmetic").isNotEmpty()) " · limited cosmetic unlocked" else "",
+                        color = QuestColors.Muted,
+                        fontSize = 12.sp
+                    )
                 }
             }
         }
@@ -809,6 +839,49 @@ private fun openHttps(
                                 battleAnswers = emptyList()
                             }) { Text("Back") }
                         }
+                    }
+                }
+            }
+        }
+        if (!vm.master && dailyBattle != null) {
+            item {
+                QuestCard {
+                    Text("DAILY BATTLE", color = QuestColors.Gold, fontSize = 13.sp, fontWeight = FontWeight.Black)
+                    val db = dailyBattle
+                    if (!db.optBoolean("available")) {
+                        Text("The pool is still growing — the Game Master can author review sets first.", color = QuestColors.Muted, fontSize = 13.sp)
+                    } else if (db.optBoolean("done")) {
+                        val result = db.optJSONObject("result")
+                        Text(
+                            "Today's battle is scored: ${result?.int("score") ?: 0}/${result?.int("total") ?: 0} · " +
+                                "+${result?.int("xp") ?: 0} XP · +${result?.int("coins") ?: 0} coins. A fresh set arrives tomorrow.",
+                            color = QuestColors.Muted,
+                            fontSize = 13.sp
+                        )
+                    } else {
+                        Text("The same five questions for everyone today — one scored attempt, checked on the server.", color = QuestColors.Muted, fontSize = 13.sp)
+                        val questions = db.optJSONArray("questions").objects()
+                        questions.forEachIndexed { qi, question ->
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text("${qi + 1}. ${question.string("question")}", color = QuestColors.Cream, fontWeight = FontWeight.SemiBold)
+                                val options = question.optJSONArray("options")
+                                for (oi in 0 until (options?.length() ?: 0)) {
+                                    OutlinedButton(
+                                        enabled = !vm.working,
+                                        onClick = {
+                                            dailyAnswers = dailyAnswers.toMutableList().also { it[qi] = oi }
+                                        },
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Text("${if (dailyAnswers.getOrNull(qi) == oi) "✓ " else ""}${options?.optString(oi) ?: ""}")
+                                    }
+                                }
+                            }
+                        }
+                        Button(
+                            enabled = !vm.working && dailyAnswers.size == questions.size && dailyAnswers.all { it != null },
+                            onClick = ::submitDailyBattle
+                        ) { Text("Submit answers") }
                     }
                 }
             }

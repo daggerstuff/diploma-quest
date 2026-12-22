@@ -70,6 +70,13 @@ import java.io.File
     var grantItem by remember { mutableStateOf("") }
     var grantOpen by remember { mutableStateOf(false) }
     var bossName by remember { mutableStateOf("") }
+    var eventName by remember { mutableStateOf("") }
+    var eventStartHours by remember { mutableStateOf("0") }
+    var eventDurationHours by remember { mutableStateOf("48") }
+    var eventMult by remember { mutableStateOf("1") }
+    var eventBonus by remember { mutableStateOf("0") }
+    var eventCosmetic by remember { mutableStateOf("") }
+    var eventCosmeticOpen by remember { mutableStateOf(false) }
     val powerCatalog =
         remember(vm.state) {
             vm.state
@@ -234,6 +241,109 @@ import java.io.File
                     }
                 }
                 Button(enabled = !vm.working && grantItem.isNotEmpty(), onClick = { vm.execute("gear/grant", payload("item" to grantItem), "Gear granted") }) { Text("Grant gear") }
+            }
+        }
+        item {
+            QuestCard {
+                Text("ELLIE EVENTS", color = QuestColors.Gold, fontWeight = FontWeight.Black)
+                Text("Server-owned windows every client renders. Effects: casino multiplier, daily-quest bonus XP and one cosmetic unlock.", color = QuestColors.Muted)
+                vm.state.optJSONObject("event")?.let { event ->
+                    Text(
+                        "Active: ${event.string("name")} — ends ${powerExpiryLabel(event.string("endsAt"))}",
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        "Casino ×${event.int("casinoMult")} · quest +${event.int("questBonus")} XP" +
+                            if (event.string("cosmetic").isNotEmpty()) " · ${event.string("cosmetic")}" else "",
+                        color = QuestColors.Muted,
+                        fontSize = 12.sp
+                    )
+                    TextButton(enabled = !vm.working, onClick = { vm.execute("events/end", payload("id" to event.string("id")), "Event ended") }) { Text("End event now") }
+                } ?: Text("No event is running.", color = QuestColors.Muted)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedTextField(
+                        value = eventName,
+                        onValueChange = { eventName = it.take(60) },
+                        label = { Text("Name") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedTextField(value = eventStartHours, onValueChange = { eventStartHours = it.filter(Char::isDigit).take(3) }, label = { Text("Starts in h") }, singleLine = true, modifier = Modifier.width(110.dp))
+                    OutlinedTextField(value = eventDurationHours, onValueChange = { eventDurationHours = it.filter(Char::isDigit).take(3) }, label = { Text("Duration h") }, singleLine = true, modifier = Modifier.width(110.dp))
+                    OutlinedTextField(value = eventMult, onValueChange = { eventMult = it.filter(Char::isDigit).take(1) }, label = { Text("Casino ×") }, singleLine = true, modifier = Modifier.width(90.dp))
+                    OutlinedTextField(value = eventBonus, onValueChange = { eventBonus = it.filter(Char::isDigit).take(3) }, label = { Text("Quest +XP") }, singleLine = true, modifier = Modifier.width(90.dp))
+                }
+                val gearItems =
+                    remember(vm.state) {
+                        vm.state
+                            .optJSONObject("gear")
+                            ?.optJSONArray("items")
+                            ?.objects() ?: emptyList()
+                    }
+                Box {
+                    OutlinedButton(onClick = { eventCosmeticOpen = true }) {
+                        Text(gearItems.firstOrNull { it.string("id") == eventCosmetic }?.let { "${it.string("kind")}: ${it.string("label")}" } ?: "Cosmetic (optional)")
+                    }
+                    DropdownMenu(expanded = eventCosmeticOpen, onDismissRequest = { eventCosmeticOpen = false }) {
+                        DropdownMenuItem(text = { Text("None") }, onClick = {
+                            eventCosmetic = ""
+                            eventCosmeticOpen = false
+                        })
+                        gearItems.forEach { gear ->
+                            DropdownMenuItem(
+                                text = { Text("${gear.string("kind")}: ${gear.string("label")}") },
+                                onClick = {
+                                    eventCosmetic = gear.string("id")
+                                    eventCosmeticOpen = false
+                                }
+                            )
+                        }
+                    }
+                }
+                Button(
+                    enabled =
+                        !vm.working && eventName.isNotBlank() &&
+                            (eventStartHours.toIntOrNull() ?: -1) >= 0 && (eventDurationHours.toIntOrNull() ?: 0) in 1..24 * 365 &&
+                            (eventMult.toIntOrNull() ?: 0) in 1..5 && (eventBonus.toIntOrNull() ?: -1) in 0..100,
+                    onClick = {
+                        val start =
+                            java.time.Instant
+                                .now()
+                                .plusSeconds((eventStartHours.toIntOrNull() ?: 0) * 3600L)
+                        val end = start.plusSeconds((eventDurationHours.toIntOrNull() ?: 1) * 3600L)
+                        vm.execute(
+                            "events",
+                            payload(
+                                "name" to eventName,
+                                "starts_at" to start.toString(),
+                                "ends_at" to end.toString(),
+                                "casino_mult" to (eventMult.toIntOrNull() ?: 1),
+                                "quest_bonus" to (eventBonus.toIntOrNull() ?: 0),
+                                "cosmetic" to eventCosmetic
+                            ),
+                            "Event opened"
+                        )
+                    }
+                ) { Text("Open event") }
+            }
+        }
+        item {
+            QuestCard {
+                Text("DAILY BATTLE BOARD", color = QuestColors.Gold, fontWeight = FontWeight.Black)
+                val board = remember(vm.state) { vm.state.optJSONArray("dailyBattleBoard").objects() }
+                if (board.isEmpty()) {
+                    Text("No daily battles scored yet this week.", color = QuestColors.Muted)
+                } else {
+                    board.take(14).forEach { row ->
+                        Text(
+                            "${row.string("day")} · ${row.string("player")} — ${row.int("score")}/${row.int("total")} · +${row.int("xp")} XP",
+                            fontSize = 12.sp,
+                            color = QuestColors.Muted
+                        )
+                    }
+                }
             }
         }
         item {

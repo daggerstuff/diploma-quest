@@ -331,6 +331,12 @@ struct MasterView: View {
     @State private var powerNote = ""
     @State private var grantItem = ""
     @State private var bossName = ""
+    @State private var eventName = ""
+    @State private var eventStartHours = "0"
+    @State private var eventDurationHours = "48"
+    @State private var eventMult = "1"
+    @State private var eventBonus = "0"
+    @State private var eventCosmetic = ""
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
@@ -445,6 +451,88 @@ struct MasterView: View {
                                 try await api.gearGrant(item: grantItem)
                                 success = "Item granted — the player can equip it now"
                             } catch let failure { error = failure.localizedDescription }
+                        }
+                    }
+                }
+                QuestPanel {
+                    Text("ELLIE EVENTS").font(.caption.bold()).foregroundStyle(QuestTheme.gold)
+                    Text("Server-owned windows every client renders. Effects: casino multiplier, daily-quest bonus XP and one cosmetic unlock.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                    if let event = api.state.event {
+                        Text("Active: \(event.name) — ends \(powerExpiryLabel(event.endsAt))").font(.subheadline.bold())
+                        Text("Casino ×\(event.casinoMult ?? 1) · quest +\(event.questBonus ?? 0) XP" + (event.cosmetic?.isEmpty == false ? " · \(event.cosmetic!)" : ""))
+                            .font(.caption).foregroundStyle(.secondary)
+                        ActionButton(title: "End event now", symbol: "stop.fill", disabled: api.busy) {
+                            Task {
+                                do { try await api.submit("events/end", ["id": event.id]); success = "Event ended" }
+                                catch let failure { error = failure.localizedDescription }
+                            }
+                        }
+                    } else {
+                        Text("No event is running.").font(.footnote).foregroundStyle(.secondary)
+                    }
+                    TextField("Event name", text: $eventName)
+                        .textFieldStyle(.roundedBorder)
+                    HStack {
+                        TextField("Starts in h", text: $eventStartHours)
+                            .keyboardType(.numberPad)
+                            .textFieldStyle(.roundedBorder)
+                            .frame(width: 90)
+                        TextField("Duration h", text: $eventDurationHours)
+                            .keyboardType(.numberPad)
+                            .textFieldStyle(.roundedBorder)
+                            .frame(width: 90)
+                        TextField("Casino ×", text: $eventMult)
+                            .keyboardType(.numberPad)
+                            .textFieldStyle(.roundedBorder)
+                            .frame(width: 80)
+                        TextField("Quest +XP", text: $eventBonus)
+                            .keyboardType(.numberPad)
+                            .textFieldStyle(.roundedBorder)
+                            .frame(width: 90)
+                    }
+                    let gearItems = api.state.gear?.items ?? []
+                    Picker("Cosmetic", selection: $eventCosmetic) {
+                        Text("None").tag("")
+                        ForEach(gearItems) { item in
+                            Text("\(item.kind): \(item.label)").tag(item.id)
+                        }
+                    }.font(.footnote)
+                    let startHours = Int(eventStartHours) ?? -1
+                    let durationHours = Int(eventDurationHours) ?? 0
+                    let mult = Int(eventMult) ?? 0
+                    let bonus = Int(eventBonus) ?? -1
+                    ActionButton(
+                        title: "Open event",
+                        symbol: "calendar.badge.plus",
+                        disabled: api.busy || eventName.trimmingCharacters(in: .whitespaces).isEmpty || startHours < 0 || !(1...8760).contains(durationHours) || !(1...5).contains(mult) || !(0...100).contains(bonus)
+                    ) {
+                        Task {
+                            let start = Date().addingTimeInterval(Double(startHours) * 3600)
+                            let end = start.addingTimeInterval(Double(durationHours) * 3600)
+                            do {
+                                try await api.submit("events", [
+                                    "name": eventName,
+                                    "starts_at": start.ISO8601Format(),
+                                    "ends_at": end.ISO8601Format(),
+                                    "casino_mult": mult,
+                                    "quest_bonus": bonus,
+                                    "cosmetic": eventCosmetic
+                                ])
+                                success = "Event opened — clients pick it up on the next sync"
+                            } catch let failure { error = failure.localizedDescription }
+                        }
+                    }
+                }
+                QuestPanel {
+                    Text("DAILY BATTLE BOARD").font(.caption.bold()).foregroundStyle(QuestTheme.gold)
+                    let board = api.state.dailyBattleBoard ?? []
+                    if board.isEmpty {
+                        Text("No daily battles scored yet this week.").font(.footnote).foregroundStyle(.secondary)
+                    } else {
+                        ForEach(board.prefix(14)) { row in
+                            Text("\(row.day) · \(row.player) — \(row.score)/\(row.total) · +\(row.xp) XP")
+                                .font(.caption).foregroundStyle(.secondary)
                         }
                     }
                 }

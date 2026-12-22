@@ -53,6 +53,7 @@ DELETE FROM study_streaks WHERE player_id=:pid;
 DELETE FROM streak_shields WHERE player_id=:pid;
 DELETE FROM weekly_goals WHERE player_id=:pid;
 DELETE FROM review_sets WHERE player_id=:pid;
+DELETE FROM daily_battle_results WHERE player_id=:pid;
 DELETE FROM player_gear WHERE player_id=:pid;
 DELETE FROM player_loadout WHERE player_id=:pid;
 DELETE FROM player_powers WHERE player_id=:pid;
@@ -124,6 +125,7 @@ test('the documented deletion sequence removes every learner row',async t=>{
   ins('INSERT INTO streak_shields(id,player_id,source,created) VALUES(?,?,?,?)','shield1',pid,'streak-7',now);
   ins('INSERT INTO weekly_goals(player_id,week,target_xp,bonus_coins,claimed,created) VALUES(?,?,?,?,?,?)',pid,'2026-W49',300,15,0,now);
   ins('INSERT INTO review_sets(id,player_id,course_id,module_index,title,questions,source,created) VALUES(?,?,?,?,?,?,?,?)','set1',pid,'HS001',0,'Review set','{"questions":[]}','gm',now);
+  ins('INSERT INTO daily_battle_results(player_id,day,score,total,xp,coins,created) VALUES(?,?,?,?,?,?,?)',pid,'2026-12-21',5,5,40,3,now);
   ins('INSERT INTO player_gear(id,player_id,item,source,created) VALUES(?,?,?,?,?)','gear1',pid,'title-week','gm',now);
   ins('INSERT INTO player_loadout(player_id,title,frame) VALUES(?,?,?)',pid,'title-week','frame-gilded');
   ins('INSERT INTO player_powers(id,player_id,kind,expires_at,note,created) VALUES(?,?,?,?,?,?)','power1',pid,'spin-cap',new Date(Date.now()+86400000).toISOString(),'seeded',now);
@@ -155,7 +157,7 @@ test('the documented deletion sequence removes every learner row',async t=>{
 
   // Every table with a learner key must have been seeded above; a table that is
   // discovered but not seeded would pass the row sweep vacuously.
-  const SEEDED=new Set(['users','players','sessions','school_snapshots','school_snapshot_bytes','weekly_funds','activity','ledger','evidence','evidence_bytes','official','evidence_audits','claims','milestone_claims','mystery_claims','birthday_gift_claims','birthday_wishes','course_xp','onboarding','birthday_events','casino','high_roller','world_bosses','focus_sessions','focus_plots','study_questions','study_checkins','study_streaks','streak_shields','weekly_goals','review_sets','player_gear','player_loadout','player_powers','study_quizzes','study_notes','notifications','notification_clears','notification_prefs','consents','policy_acceptance','ext_records','ext_links','coursework_drafts','coursework_checkpoints','usci_syncs','mfa_secrets','mfa_recovery','mfa_challenges']);
+  const SEEDED=new Set(['users','players','sessions','school_snapshots','school_snapshot_bytes','weekly_funds','activity','ledger','evidence','evidence_bytes','official','evidence_audits','claims','milestone_claims','mystery_claims','birthday_gift_claims','birthday_wishes','course_xp','onboarding','birthday_events','casino','high_roller','world_bosses','focus_sessions','focus_plots','study_questions','study_checkins','study_streaks','streak_shields','weekly_goals','review_sets','daily_battle_results','player_gear','player_loadout','player_powers','study_quizzes','study_notes','notifications','notification_clears','notification_prefs','consents','policy_acceptance','ext_records','ext_links','coursework_drafts','coursework_checkpoints','usci_syncs','mfa_secrets','mfa_recovery','mfa_challenges']);
   const tables=db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'").all().map(r=>r.name);
   const learnerKeyed=[];
   for(const table of tables){

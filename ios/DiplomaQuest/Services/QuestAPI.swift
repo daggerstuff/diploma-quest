@@ -420,6 +420,13 @@ final class QuestAPI: ObservableObject {
         let result: BattleAnswerResult = try await request("battle/answer", method: "POST", payload: ["set_id": setId, "version": version, "answers": answers])
         await refresh(); return result
     }
+    @discardableResult
+    func dailyBattleAnswer(version: String, answers: [Int]) async throws -> BattleAnswerResult {
+        busy = true
+        defer { busy = false }
+        let result: BattleAnswerResult = try await request("daily-battle/answer", method: "POST", payload: ["version": version, "answers": answers])
+        await refresh(); return result
+    }
 }
 
 // Study, records and ops endpoints live in an extension so the client class stays under the

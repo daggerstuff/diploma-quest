@@ -163,9 +163,9 @@ function gearContext(pid){
   return {streak:one('SELECT best FROM study_streaks WHERE player_id=?',pid)?.best||0,verified:a.verified.length,credits:a.credits,mastered:moduleSummary(moduleStates(pid)).mastered};
 }
 function gearView(pid){
-  const ctx=gearContext(pid),granted=new Set(all('SELECT item FROM player_gear WHERE player_id=?',pid).map(r=>r.item));
+  const ctx=gearContext(pid),granted=new Set(all('SELECT item FROM player_gear WHERE player_id=?',pid).map(r=>r.item)),event=activeEvent();
   const loadout=one('SELECT title,frame FROM player_loadout WHERE player_id=?',pid)||{title:'',frame:''};
-  return {items:GEAR_ITEMS.map(g=>({...g,unlocked:!g.rule||Object.entries(g.rule).every(([k,min])=>ctx[k]>=min)||granted.has(g.id)})),loadout:{title:loadout.title||'title-recruit',frame:loadout.frame||'frame-none'}};
+  return {items:GEAR_ITEMS.map(g=>({...g,unlocked:!g.rule||Object.entries(g.rule).every(([k,min])=>ctx[k]>=min)||granted.has(g.id)||event?.cosmetic===g.id,event:event?.cosmetic===g.id?event.name:''})),loadout:{title:loadout.title||'title-recruit',frame:loadout.frame||'frame-none'}};
 }
 function gearEquip(p,b){
   return tx(()=>{
@@ -303,6 +303,88 @@ function battleAnswer(p,b){
     return {xp,coins,score,total,results,setId:set.id,module:module?.name||'',courseId:set.course_id,index:set.module_index,streak:streakView(p.id)};
   });
 }
+// Daily seeded battle: one shared set per New York day, materialized lazily from
+// every review set's questions so all players answer the same questions. The day's
+// row freezes on first view; the seed only decides the order, never the content,
+// and answers stay server-side until submit (same version-hash contract as battles).
+const DAILY_BATTLE_SIZE=5,DAILY_BATTLE_XP=20;
+function dailyBattlePool(){
+  const seen=new Set(),pool=[];
+  for(const row of all('SELECT questions FROM review_sets'))for(const q of (JSON.parse(row.questions).questions||[])){
+    const key=String(q.question||'').trim().toLowerCase();
+    if(key&&!seen.has(key)){seen.add(key);pool.push(q)}
+  }
+  return pool;
+}
+function dailyBattleEnsure(day){
+  let row=one('SELECT questions FROM daily_battles WHERE day=?',day);
+  if(!row){
+    const pool=dailyBattlePool();
+    if(pool.length<3)return null;
+    const digest=crypto.createHash('sha256').update('daily-battle:'+day).digest(),order=pool.map((_,i)=>i);
+    let s=digest.readUInt32BE(0);
+    const rand=()=>{s=(s+0x6D2B79F5)>>>0;let t=s;t=Math.imul(t^(t>>>15),t|1);t^=t+Math.imul(t^(t>>>7),t|61);return((t^(t>>>14))>>>0)/4294967296};
+    for(let i=order.length-1;i>0;i--){const j=Math.floor(rand()*(i+1));[order[i],order[j]]=[order[j],order[i]]}
+    const raw=JSON.stringify({questions:order.slice(0,DAILY_BATTLE_SIZE).map(i=>pool[i])});
+    run('INSERT OR IGNORE INTO daily_battles(day,questions,created) VALUES(?,?,?)',day,raw,now());
+    row=one('SELECT questions FROM daily_battles WHERE day=?',day);
+  }
+  return row?{raw:row.questions,questions:JSON.parse(row.questions).questions||[]}:null;
+}
+function dailyBattleView(pid,day=localDate()){
+  const ensured=dailyBattleEnsure(day);
+  if(!ensured)return {day,available:false,questions:[],version:'',done:false,result:null};
+  const result=one('SELECT score,total,xp,coins FROM daily_battle_results WHERE player_id=? AND day=?',pid,day);
+  return {day,available:true,questions:ensured.questions.map(q=>({question:q.question,options:q.options})),version:battleVersion(ensured.raw),done:!!result,result:result?{score:result.score,total:result.total,xp:result.xp,coins:result.coins}:null};
+}
+function dailyBattleAnswer(p,b){
+  return tx(()=>{
+    const day=localDate(),ensured=dailyBattleEnsure(day);
+    if(!ensured)throw err(409,'No daily battle today — the review question pool is still empty');
+    if(String(b.version||'')!==battleVersion(ensured.raw))throw err(409,'The daily battle changed — reload and try again');
+    if(one('SELECT 1 FROM daily_battle_results WHERE player_id=? AND day=?',p.id,day))throw err(409,'Today\'s daily battle is already scored');
+    const questions=ensured.questions,answers=Array.isArray(b.answers)?b.answers:[];
+    if(answers.length!==questions.length)throw err(400,'Answer every question');
+    const results=questions.map((q,i)=>({correct:Number.isInteger(Number(answers[i]))&&Number(answers[i])===q.correctIndex,explanation:q.explanation||''}));
+    const score=results.filter(r=>r.correct).length,total=questions.length;
+    const streak=touchStreak(p.id);
+    const xp=DAILY_BATTLE_XP+score*4+streak.bonusXp;
+    const coins=arcadeEarn(p.id,score===total?3:score>0?2:1);
+    run('INSERT INTO daily_battle_results(player_id,day,score,total,xp,coins,created) VALUES(?,?,?,?,?,?,?)',p.id,day,score,total,xp,coins,now());
+    return {xp,coins,score,total,results,day,streak:streakView(p.id)};
+  });
+}
+function dailyBattleBoard(days=7){
+  const since=shiftDate(localDate(),-(days-1));
+  return all('SELECT r.day,r.score,r.total,r.xp,r.coins,r.created,pl.name AS player_name FROM daily_battle_results r JOIN players pl ON pl.id=r.player_id WHERE r.day>=? ORDER BY r.day DESC,r.score DESC,r.created',since)
+    .map(r=>({day:r.day,player:r.player_name,score:r.score,total:r.total,xp:r.xp,coins:r.coins,created:r.created}));
+}
+// Ellie seasonal events: the Game Master opens a server-owned window; clients only
+// render it. Effects hook the existing payout paths — casino chip grants multiply,
+// the daily quest pays its bonus, and the named gear item unlocks for everyone.
+function activeEvent(){return one('SELECT * FROM game_events WHERE starts_at<=? AND ends_at>? ORDER BY starts_at DESC LIMIT 1',now(),now())}
+function eventView(){const e=activeEvent();return e?{id:e.id,name:e.name,endsAt:e.ends_at,casinoMult:e.casino_mult,questBonus:e.quest_bonus,cosmetic:e.cosmetic||''}:null}
+function eventCreate(p,b){
+  return tx(()=>{
+    const name=String(b.name||'').trim().slice(0,60);
+    if(!name)throw err(400,'An event needs a name');
+    const starts=Date.parse(String(b.starts_at||'')),ends=Date.parse(String(b.ends_at||''));
+    if(!Number.isFinite(starts)||!Number.isFinite(ends)||ends<=starts)throw err(400,'An event needs a valid start and end');
+    const casinoMult=Number.isInteger(b.casino_mult)?b.casino_mult:1,questBonus=Number.isInteger(b.quest_bonus)?b.quest_bonus:0,cosmetic=String(b.cosmetic||'');
+    if(casinoMult<1||casinoMult>5)throw err(400,'Casino multiplier must be 1–5');
+    if(questBonus<0||questBonus>100)throw err(400,'Quest bonus must be 0–100 XP');
+    if(cosmetic&&!GEAR_ITEMS.some(g=>g.id===cosmetic))throw err(400,'Unknown cosmetic item');
+    const id=uid();
+    run('INSERT INTO game_events(id,name,starts_at,ends_at,casino_mult,quest_bonus,cosmetic,created) VALUES(?,?,?,?,?,?,?,?)',id,name,new Date(starts).toISOString(),new Date(ends).toISOString(),casinoMult,questBonus,cosmetic,now());
+    return {ok:true,event:eventView()};
+  });
+}
+function eventEnd(p,b){
+  return tx(()=>{
+    if(!run('UPDATE game_events SET ends_at=? WHERE id=?',now(),String(b.id||'')).changes)throw err(404,'Event not found');
+    return {ok:true,event:eventView()};
+  });
+}
 function activity(pid,kind,ref,xp,coins,week){const id=uid();run('INSERT INTO activity VALUES(?,?,?,?,?,?,?,?)',id,pid,kind,ref,xp,coins,week,now());if(coins)ledger(pid,'earn',coins,0,kind+': '+ref);return {xp,coins}}
 const XP_PER_LEVEL=300;
 const RANKS=[{level:1,title:'Apprentice Scholar'},{level:3,title:'Trailblazer'},{level:6,title:'Lorekeeper'},{level:10,title:'Scholar Knight'},{level:15,title:'Diploma Grandmaster'}];
@@ -372,7 +454,7 @@ if(id==='quiz'){const user=one('SELECT user_id FROM players WHERE id=?',pid);if(
 if(id==='ask'){const user=one('SELECT user_id FROM players WHERE id=?',pid);return user?(one('SELECT count FROM study_questions WHERE player_id=? AND day=?',user.user_id,day)?.count||0):0}
 if(id==='raid')return one("SELECT COUNT(*) n FROM activity WHERE player_id=? AND kind='raid' AND ref LIKE ?",pid,`raid:${day}:%`).n;
 return 0}
-function dailyQuestView(pid,day=localDate()){const quest=dailyQuestFor(pid,day);const claimed=!!one("SELECT 1 FROM activity WHERE player_id=? AND kind='daily' AND ref=?",pid,`daily:${day}:${quest.id}`);const progress=Math.min(quest.target,dailyQuestProgress(pid,day,quest.id));return {id:quest.id,label:quest.label,progress,target:quest.target,claimed,day}}
+function dailyQuestView(pid,day=localDate()){const quest=dailyQuestFor(pid,day);const claimed=!!one("SELECT 1 FROM activity WHERE player_id=? AND kind='daily' AND ref=?",pid,`daily:${day}:${quest.id}`);const progress=Math.min(quest.target,dailyQuestProgress(pid,day,quest.id));return {id:quest.id,label:quest.label,progress,target:quest.target,claimed,day,eventBonus:activeEvent()?.quest_bonus||0}}
 // Ellie's Slots: server-owned Coin Master-style machine. Reels, spins and rival camps are
 // decided here; clients only render. The machine refills itself and pays from its own
 // weekly jackpot allowance — separate from the funded study allowance — so it is always
@@ -411,12 +493,12 @@ if(spins>=cap)synced=Date.now();
 else{const gained=Math.floor(Math.max(0,Date.now()-synced)/CASINO_INTERVAL_MS);if(gained>0){spins=Math.min(cap,spins+gained);synced+=gained*CASINO_INTERVAL_MS}}
 if(spins<1)throw err(409,'No spins left — the machine refills one spin every 2 minutes');
 spins-=1;
-const w=weekId(),rival=casinoRival(row.rival_index);
+const w=weekId(),rival=casinoRival(row.rival_index),eventMult=activeEvent()?.casino_mult||1;
 let weekCoins=row.week===w?row.week_coins:0,room=Math.max(0,CASINO_WEEKLY_BONUS-weekCoins);
 const reels=casinoReels(CASINO_TEST?(Array.isArray(b.forceReels)&&b.forceReels.length===3?b.forceReels:b.force):null);
 const jackpot=reels[0]===reels[1]&&reels[1]===reels[2];
 const counts={};for(const s of reels)counts[s]=(counts[s]||0)+1;
-const grant=wanted=>{const g=Math.min(Math.max(0,wanted),room);room-=g;weekCoins+=g;return g};
+const grant=wanted=>{const g=Math.min(Math.max(0,wanted*eventMult),room);room-=g;weekCoins+=g;return g};
 let shields=row.shields,rivalIndex=row.rival_index,rivalHp=row.rival_hp,coins=0,spinsDelta=0,shieldDelta=0,raidLoots=null,attackInfo=null,bonusTotal=0,raidTrap=-1,raidId='',cycles=row.cycles??0;
 if(counts.bag)coins+=grant(jackpot?60:4*counts.bag);
 if(counts.stack)coins+=grant(jackpot?90:10*counts.stack);
@@ -603,5 +685,5 @@ let row=casinoRow(pid);if(!row){run('INSERT INTO casino(player_id,spins,synced_a
 const {spins,cap}=casinoEffectiveSpins(row,pid),before=Date.parse(row.synced_at);
 const synced=spins+n>=cap?Date.now():before+(spins-row.spins)*CASINO_INTERVAL_MS;
 run('UPDATE casino SET spins=?,synced_at=? WHERE player_id=?',spins+n,new Date(synced).toISOString(),pid);return n}
-  return {ledger,funding,regularEarn,focusPreset,payFocus,streakView,touchStreak,streakRepair,weeklyGoalView,weeklyGoalSet,weeklyGoalClaim,reviewSetsView,reviewSetSave,battleStart,battleAnswer,grantStreakShield,streakShieldCount,gearView,gearEquip,gearGrant,powerActive,powersView,powerGrant,powerRevoke,POWER_KINDS,activity,studyDays,moduleStates,reviewQueue,moduleSummary,account,dailyQuestFor,dailyQuestProgress,dailyQuestView,casinoView,highRollerView,casinoSpin,casinoDig,casinoGamble,casinoBuy,highRollerSpin,casinoGrantSpins,bossFund,bossStrike,bossView,focusPlot,focusPlotsView,proofPortfolio,DAILY_XP,REVIEW_AFTER_DAYS,REVIEW_DAILY_CAP,daysBetween};
+  return {ledger,funding,regularEarn,focusPreset,payFocus,streakView,touchStreak,streakRepair,weeklyGoalView,weeklyGoalSet,weeklyGoalClaim,reviewSetsView,reviewSetSave,battleStart,battleAnswer,grantStreakShield,streakShieldCount,gearView,gearEquip,gearGrant,powerActive,powersView,powerGrant,powerRevoke,POWER_KINDS,activity,studyDays,moduleStates,reviewQueue,moduleSummary,account,dailyQuestFor,dailyQuestProgress,dailyQuestView,casinoView,highRollerView,casinoSpin,casinoDig,casinoGamble,casinoBuy,highRollerSpin,casinoGrantSpins,bossFund,bossStrike,bossView,focusPlot,focusPlotsView,proofPortfolio,dailyBattleView,dailyBattleAnswer,dailyBattleBoard,eventView,eventCreate,eventEnd,activeEvent,DAILY_XP,REVIEW_AFTER_DAYS,REVIEW_DAILY_CAP,daysBetween};
 }
