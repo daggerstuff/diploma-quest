@@ -283,15 +283,24 @@ class QuestViewModel(
         val ticket = ++christmasRequestTicket
         viewModelScope.launch {
             try {
-                val status =
-                    if (authenticated) {
-                        api.call("christmas")
-                    } else {
-                        api.call("bootstrap").optJSONObject("christmas")
+                if (authenticated) {
+                    val status = api.call("christmas")
+                    if (requestSession != sessionGeneration || ticket != christmasRequestTicket) return@launch
+                    if (status.toString() != state.optJSONObject("christmas")?.toString()) {
+                        state = JSONObject(state.toString()).put("christmas", status)
                     }
-                if (requestSession != sessionGeneration || ticket != christmasRequestTicket || status == null) return@launch
-                if (status.toString() != state.optJSONObject("christmas")?.toString()) {
-                    state = JSONObject(state.toString()).put("christmas", status)
+                } else {
+                    val boot = api.call("bootstrap")
+                    if (requestSession != sessionGeneration || ticket != christmasRequestTicket) return@launch
+                    if (boot.optBoolean("authenticated")) {
+                        offline = false
+                        state = boot
+                    } else {
+                        val status = boot.optJSONObject("christmas") ?: return@launch
+                        if (status.toString() != state.optJSONObject("christmas")?.toString()) {
+                            state = JSONObject(state.toString()).put("christmas", status)
+                        }
+                    }
                 }
             } catch (e: Exception) {
                 if (requestSession != sessionGeneration || ticket != christmasRequestTicket) return@launch

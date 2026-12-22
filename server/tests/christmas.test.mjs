@@ -106,13 +106,14 @@ test('Christmas Mode state, daily cracker, gear unlock and season close through 
   assert.equal(partial.christmas.cracker.bonusUnlocked,false,'one seasonal cosmetic is not the paired bonus');
   const cleanup=new DatabaseSync(path.join(srv.tmp,'quest.sqlite'));
   try { cleanup.prepare("DELETE FROM player_gear WHERE id='test-festive'").run(); } finally { cleanup.close(); }
-  await srv.restart({env:{DQ_TEST_INSTANT:'2026-12-23T17:00:00Z'}});
+  await srv.restart({env:{DQ_TEST_INSTANT:'2026-12-25T17:00:00Z'}});
   const preTwelfth=(await request('state','player')).body;
   const capDb=new DatabaseSync(path.join(srv.tmp,'quest.sqlite'));
   try {
     capDb.prepare('INSERT INTO casino(player_id,spins,synced_at,week,week_coins) VALUES(?,?,?,?,?) ON CONFLICT(player_id) DO UPDATE SET week=excluded.week, week_coins=excluded.week_coins').run(after.player.id,5,new Date().toISOString(),preTwelfth.week,60);
   } finally { capDb.close(); }
-  const expectedTwelfth=christmasCrackerReward(after.player.id,2026,'2026-12-23');
+  const expectedTwelfth=christmasCrackerReward(after.player.id,2026,'2026-12-25');
+  assert.ok(expectedTwelfth.coins>0,'the fixture uses a deterministic coin-bearing cracker');
   const twelfth=await request('christmas/cracker','player',{});
   assert.equal(twelfth.status,201);
   assert.equal(twelfth.body.reward.coins,0,'the weekly arcade allowance clips the coin grant');
