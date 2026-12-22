@@ -1,0 +1,30 @@
+android/app/src/main/java/com/diplomaquest/nativeapp/MasterScreen.kt
+  h_07d84030f79d30 262,271-280
+android/app/src/main/java/com/diplomaquest/nativeapp/PlayerScreens.kt
+  h_07d84030f79d30 32,443-444
+android/app/src/main/java/com/diplomaquest/nativeapp/QuestViewModel.kt
+  h_07d84030f79d30 1502-1505
+ios/DiplomaQuest/Views/MainViews.swift
+  h_07d84030f79d30 253
+ios/DiplomaQuest/Views/RecordsAndMaster.swift
+  h_07d84030f79d30 469-475
+server/public/app.js
+  h_07d84030f79d30 1300
+server/schema.mjs
+  h_07d84030f79d30 60-62
+server/server.mjs
+  h_07d84030f79d30 1126
+server/tests/evidence-flex.test.mjs
+  h_07d84030f79d30 5,83
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "cee540ff50295f3423f40a4279dbfe42e9dea519",
+  "prompts": {},
+  "humans": {
+    "h_07d84030f79d30": {
+      "author": "Dagger <dagger@pixelated.love>"
+    }
+  }
+}
