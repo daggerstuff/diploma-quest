@@ -26,6 +26,10 @@ The **Android debug APK** workflow remains a diagnostic build. **Signed release 
 
 The birthday event is gated by server time in America/New_York, never the device clock. The original reveal is limited to November 16, 2026; later birthdays use annual copy. Views and dismissals persist across web and Android. Game Master preview does not change player state.
 
+## Christmas Mode
+
+Christmas Mode is server-owned and runs December 1 through January 6 in America/New_York. Bootstrap and `/api/christmas` expose the active season, seasonal copy and the player's daily **Ellie's Christmas Cracker** state. The web, Android and iOS clients apply the seasonal snow pattern, evergreen/berry accents and Santa-hat Ellie art, and change the greeting and page copy while the season is on. One cracker per New York day gives a deterministic XP and arcade-coin surprise; opening 12 in a season unlocks the Christmas Spirit title and Frosted Holly frame. The seasonal art and snow tile live in `server/public/art/`, Android `drawable-nodpi/` and the iOS asset catalog.
+
 ## Launch status
 
 Done:

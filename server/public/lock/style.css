@@ -204,6 +204,16 @@ code{
   overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0;
 }
 
+html[data-season="christmas"] body::after{
+  content:'';position:fixed;inset:0;z-index:0;pointer-events:none;
+  background:url('/art/snow-pattern.webp') repeat;background-size:260px 260px;
+  opacity:.16;mix-blend-mode:screen;animation:dq-lock-snow 80s linear infinite;
+}
+html[data-season="christmas"] .lock-mark{background:rgba(47,143,111,.2);border-color:var(--gold)}
+html[data-season="christmas"] .card{border-color:var(--gold);background:linear-gradient(180deg,rgba(42,60,74,.72),rgba(16,13,34,.9))}
+html[data-season="christmas"] .card::before{background:radial-gradient(120% 90% at 50% -20%,rgba(255,212,108,.22),transparent 62%)}
+@keyframes dq-lock-snow{from{background-position:0 0}to{background-position:260px 520px}}
+@media (prefers-reduced-motion:reduce){html[data-season="christmas"] body::after{animation:none!important}}
 @media (prefers-contrast:more){
   .card{border-color:var(--gold)}
   .steps p,.steps ol{color:#fff}

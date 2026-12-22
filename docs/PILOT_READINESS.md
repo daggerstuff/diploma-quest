@@ -114,7 +114,7 @@ Actors and top risks:
 | `coursework_drafts`, `coursework_checkpoints` | learner work-in-progress and resume positions (DIP-53) | personal, potentially sensitive | indefinite; explicit discard tombstones the draft (content purged, revision kept) |
 | `usci_syncs` | read-only source sync attempts: source time, counts, status and reasons (DIP-51) | behavioural | indefinite |
 | `birthday_wishes` | free-text wish | personal, potentially sensitive | indefinite |
-| `onboarding`, `birthday_events` | completion and event state | behavioural | indefinite |
+| `onboarding`, `birthday_events`, `christmas_crackers` | completion, event state and the seasonal daily cracker | behavioural | indefinite |
 | Backup archives | full database and evidence | as above | 7 local, 14 on each off-box target (rsync over SSH to daphne, Cloudflare R2) |
 
 There is no automatic expiry for learner content. That is acceptable for one
@@ -137,7 +137,8 @@ Export (per learner):
    `quest.sqlite` after `PRAGMA wal_checkpoint(TRUNCATE)`.
 2. Select every row keyed by the player id from the tables above, plus
    `study_quizzes`/`study_questions`/`onboarding`/`birthday_events`/`sessions`
-   keyed by the user id, and the `evidence` rows.
+   keyed by the user id, the `christmas_crackers` rows keyed by the player id,
+   and the `evidence` rows.
 3. Copy the referenced files from `data/evidence/`, publish a manifest of
    filename + SHA-256, and hand the archive to the learner over an authenticated
    channel. Do not email a raw database.
@@ -202,6 +203,7 @@ DELETE FROM study_questions       WHERE player_id=:uid;  -- holds a user id
 DELETE FROM study_checkins        WHERE player_id=:uid;  -- holds a user id
 DELETE FROM onboarding            WHERE user_id=:uid;
 DELETE FROM birthday_events       WHERE user_id=:uid;
+DELETE FROM christmas_crackers    WHERE player_id=:pid;
 DELETE FROM notifications         WHERE user_id=:uid;
 DELETE FROM notification_clears   WHERE user_id=:uid;
 DELETE FROM notification_prefs    WHERE user_id=:uid;

@@ -1,14 +1,14 @@
 # server/tests
 
 ## OVERVIEW
-72 files, ~9k LOC of Node 24 tests: 61 `*.test.mjs` suites under `npm test`, 8 `*.browser.mjs` Playwright scripts run only by path, one shared harness (`testkit.mjs`) imported by 45 suites. Earned a file: its harness contract and env knobs are the most-coupled test surface in the repo.
+75 files, ~9k LOC of Node 24 tests: 62 `*.test.mjs` suites under `npm test`, 9 `*.browser.mjs` Playwright scripts run only by path, one shared harness (`testkit.mjs`) imported by 47 suites. Earned a file: its harness contract and env knobs are the most-coupled test surface in the repo.
 
 ## WHERE TO LOOK
 | Task | Location | Notes |
 |------|----------|-------|
 | Harness | `testkit.mjs` | `startServer(t, {...})` spawns `server.mjs` on a free port with `PORT` + `DQ_DATA_DIR`; `waitFor()` polls a live WAL DB; `ROOT` resolves `server/` |
 | Clock pinning | `ordinary-day-clock.mjs` | 3-line `--import` preload for deterministic day/quiet-hours browser runs |
-| Browser scripts | `arcade`, `birthday`, `command-center`, `coursework`, `lock`, `notifications-a11y`, `phone-shell`, `workspace` (`.browser.mjs`) | `arcade`, `birthday`, `lock` are also `node:test` suites; the rest are top-level-await scripts with hand-rolled asserts |
+| Browser scripts | `arcade`, `birthday`, `christmas`, `command-center`, `coursework`, `lock`, `notifications-a11y`, `phone-shell`, `workspace` (`.browser.mjs`) | `arcade`, `birthday`, `lock` are also `node:test` suites; the rest are top-level-await scripts with hand-rolled asserts |
 | Largest suites | `study.test.mjs` (556), `pdf-guard.test.mjs` (423), `usci-schedule-api.test.mjs` (391), `sw-runtime.test.mjs` (327) | |
 
 ## CONVENTIONS

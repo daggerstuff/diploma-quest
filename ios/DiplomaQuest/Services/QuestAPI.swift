@@ -432,6 +432,21 @@ final class QuestAPI: ObservableObject {
 // Study, records and ops endpoints live in an extension so the client class stays under the
 // SwiftLint type_body_length budget; same-file private members remain reachable.
 extension QuestAPI {
+    func christmasStatus() async throws -> ChristmasStatus { try await request("christmas") }
+    func refreshChristmas() async {
+        if state.authenticated == true {
+            if let status: ChristmasStatus = try? await request("christmas") { state.christmas = status }
+        } else if let boot: AppState = try? await request("bootstrap") {
+            state.christmas = boot.christmas
+        }
+    }
+    @discardableResult
+    func claimChristmasCracker() async throws -> ChristmasClaim {
+        let result: ChristmasClaim = try await request("christmas/cracker", method: "POST", payload: [:])
+        await refresh()
+        return result
+    }
+
     func studyAsk(question: String, course: String, module: String, learn: String, mastery: String) async throws -> StudyReply {
         try await request("study/ask", method: "POST", payload: ["question": question, "course": course, "module": module, "learn": learn, "mastery": mastery])
     }

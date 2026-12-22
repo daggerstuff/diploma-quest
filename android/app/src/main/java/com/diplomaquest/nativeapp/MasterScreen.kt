@@ -247,6 +247,13 @@ import java.io.File
             QuestCard {
                 Text("ELLIE EVENTS", color = QuestColors.Gold, fontWeight = FontWeight.Black)
                 Text("Server-owned windows every client renders. Effects: casino multiplier, daily-quest bonus XP and one cosmetic unlock.", color = QuestColors.Muted)
+                vm.state.optJSONObject("christmas")?.takeIf { it.optBoolean("active") }?.let { status ->
+                    Text(
+                        "Christmas Mode is active — clients show the seasonal theme and the daily cracker. " + status.optString("greeting").ifBlank { "Merry Christmas, Tay!" },
+                        color = QuestColors.ChristmasFrost,
+                        fontSize = 12.sp
+                    )
+                }
                 vm.state.optJSONObject("event")?.let { event ->
                     Text(
                         "Active: ${event.string("name")} — ends ${powerExpiryLabel(event.string("endsAt"))}",

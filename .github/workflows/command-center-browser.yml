@@ -6,6 +6,8 @@ on:
       - 'server/public/**'
       - 'server/*.mjs'
       - 'server/tests/birthday.browser.mjs'
+      - 'server/tests/christmas.browser.mjs'
+      - 'server/tests/christmas-clock.mjs'
       - 'server/tests/command-center.browser.mjs'
       - 'server/tests/notifications-a11y.browser.mjs'
       - 'server/tests/coursework.browser.mjs'
@@ -43,7 +45,7 @@ jobs:
           base="${{ github.event.pull_request.base.sha }}"
           head="${{ github.event.pull_request.head.sha }}"
           git diff --name-only --no-renames -z "$(git merge-base "$base" "$head")" "$head" > "$RUNNER_TEMP/changed-paths.bin"
-          if grep -zEq '^(server/public/|server/[^/]+\.mjs$|server/curriculum\.json|server/tests/(command-center|notifications-a11y|coursework|workspace|birthday|phone-shell|lock)\.browser\.mjs|server/tests/ordinary-day-clock\.mjs|\.github/workflows/command-center-browser\.yml)' "$RUNNER_TEMP/changed-paths.bin"; then
+          if grep -zEq '^(server/public/|server/[^/]+\.mjs$|server/curriculum\.json|server/tests/(command-center|notifications-a11y|coursework|workspace|birthday|christmas|phone-shell|lock)\.browser\.mjs|server/tests/(ordinary-day-clock|christmas-clock)\.mjs|\.github/workflows/command-center-browser\.yml)' "$RUNNER_TEMP/changed-paths.bin"; then
             echo "run=true" >> "$GITHUB_OUTPUT"
           else
             echo "run=false" >> "$GITHUB_OUTPUT"
@@ -79,6 +81,7 @@ jobs:
           node tests/coursework.browser.mjs
           node tests/workspace.browser.mjs
           node tests/birthday.browser.mjs
+          node tests/christmas.browser.mjs
           node tests/phone-shell.browser.mjs
           node tests/lock.browser.mjs
       - name: Publish browser evidence to the runner
@@ -102,6 +105,7 @@ jobs:
           path: |
             /tmp/dq-command-center-*.png
             /tmp/dq-birthday-*.png
+            /tmp/dq-christmas-*.png
             /tmp/dq-lock-*.png
           if-no-files-found: ignore
           retention-days: 1

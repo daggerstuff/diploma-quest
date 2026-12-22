@@ -24,6 +24,8 @@ const ICONS = {
   heart: svg(16, `<path d="M5 3h2v2h2V3h2v2h2v4h-2v2h-2v2H9v-2H7v-2H5V5z" fill="${P.rose}" transform="translate(0,1)"/>`),
   bell: svg(16, `<rect x="7" y="1" width="2" height="2" fill="${P.gold2}"/><path d="M4 6h8v1h2v6H2V7h2V6z" fill="${P.gold}"/><rect x="2" y="11" width="12" height="2" fill="${P.gold2}"/><rect x="7" y="13" width="2" height="2" fill="${P.gold}"/>`),
   sparkle: svg(16, `<path d="M8 1l2 5 5 2-5 2-2 5-2-5-5-2 5-2z" fill="${P.gold}"/>`),
+  snowflake: svg(16, `<path d="M7 1h2v3h3v2H9v4h3v2H9v3H7v-3H4v-2h3V6H4V4h3z" fill="${P.sky}"/><rect x="7" y="7" width="2" height="2" fill="${P.cream}"/>`),
+  gift: svg(16, `<rect x="2" y="5" width="12" height="9" fill="${P.gold}"/><rect x="1" y="4" width="14" height="3" fill="${P.gold2}"/><rect x="7" y="4" width="2" height="10" fill="${P.rose}"/><path d="M8 4C6 1 3 2 4 4h4zM8 4c2-3 5-2 4 0H8z" fill="${P.rose}"/>`),
   up: svg(16, `<path d="M8 1l5 5h-3v8H6V6H3z" fill="${P.grass}"/>`),
   check: svg(16, `<path d="M2 8l2-2 3 3 5-6 2 2-7 8z" fill="${P.slate}"/>`),
   scroll: svg(24, `<rect x="4" y="2" width="16" height="20" fill="#e8dcb8"/><rect x="4" y="2" width="16" height="3" fill="#c9b98a"/><rect x="4" y="19" width="16" height="3" fill="#c9b98a"/><rect x="7" y="7" width="10" height="2" fill="${P.brown}"/><rect x="7" y="11" width="10" height="2" fill="${P.brown}"/><rect x="7" y="15" width="6" height="2" fill="${P.brown}"/>`),
@@ -54,7 +56,10 @@ const ICONS = {
   egg: svg(24, `<path d="M12 2c5 0 8 6 8 11 0 5-3 9-8 9s-8-4-8-9c0-5 3-11 8-11z" fill="#e8dcb8"/><path d="M8 8h3v3H8z" fill="${P.plum}"/><path d="M13 12h3v3h-3z" fill="${P.grass}"/><path d="M8 15h2v2H8z" fill="${P.sky}"/>`),
 };
 export function icon(name, cls=''){
- if(['elephant','elephantbow','elephantwave','elliehero'].includes(name))return `<img class="pixel-icon ${cls}" src="/art/ellie-welcome.webp" alt="Ellie, your quest guide">`;
+ if(['elephant','elephantbow','elephantwave','elliehero'].includes(name)){
+  const src=typeof document!=='undefined'&&document.documentElement.dataset.season==='christmas'?'/art/ellie-christmas-welcome.webp':'/art/ellie-welcome.webp';
+  return `<img class="pixel-icon ${cls}" src="${src}" alt="Ellie, your quest guide">`;
+ }
  return (ICONS[name]||ICONS.sparkle).replace('class="pixel-icon ', `class="pixel-icon ${cls} `); }
 export const CRESTS = {EL001:'scroll',EL002:'scroll',EL003:'scroll',EL004:'scroll',MT001:'hammer',MT002:'hammer',MT003:'hammer',MT004:'hammer',SN001:'flask',SN002:'flask',SN003:'flask',SN006:'flask',SS005:'scroll2',SS004:'scroll2',SS006:'scroll2',SS001:'scroll2',SS003:'scroll2',HS002:'shield',CT001:'shield',FTXXX:'shield',EL008:'planet',HU001:'planet',AH001:'planet',PS001:'planet',SP001:'planet',CO001:'planet',ELEC:'star'};
 export const WORLDCREST = {0:'world01',1:'world02',2:'world03',3:'world04',4:'world05',5:'world06',6:'world07'};

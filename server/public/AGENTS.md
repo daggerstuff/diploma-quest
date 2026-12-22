@@ -1,19 +1,19 @@
 # server/public
 
 ## OVERVIEW
-The dependency-free web client: 45 files, vanilla ES modules, hand-rolled CSS, self-hosted fonts and art, no build step. Earned a file: distinct front-end domain with its own module graph, service workers, and layout hotspots.
+The dependency-free web client: 54 files, vanilla ES modules, hand-rolled CSS, self-hosted fonts and art, no build step. Earned a file: distinct front-end domain with its own module graph, service workers, and layout hotspots.
 
 ## WHERE TO LOOK
 | Task | Location | Notes |
 |------|----------|-------|
 | All screens | `app.js` (~1270 lines) | `render()` dispatch on the `screen` string; one delegated `click`/`submit`/`input` listener per concern on `#app`; highest churn in the client |
-| Shared modules | `icons.js`, `birthday.js`, `intro.js`, `notifications.js`, `arcade.js` | `icon(name)` + `CRESTS`/`WORLDCREST`/`AVATARS`; `createBirthdayController`; `createNotificationCenter` (SSE + polling + offline cache + sign-out races, guarded by `generation`/`issued`/`applied` tickets); `createArcade` owns arcade/High Roller presentation and input, with server-owned outcomes |
+| Shared modules | `icons.js`, `birthday.js`, `christmas.js`, `intro.js`, `notifications.js`, `arcade.js` | `icon(name)` + `CRESTS`/`WORLDCREST`/`AVATARS`; `createBirthdayController`; `applyChristmasMode`/`sceneFor`/`renderChristmasCard`; `createNotificationCenter` (SSE + polling + offline cache + sign-out races, guarded by `generation`/`issued`/`applied` tickets); `createArcade` owns arcade/High Roller presentation and input, with server-owned outcomes |
 | USCI parsing shared with the server | `usci-schedule.js`, `usci-verify.js` | imported verbatim by both `app.js` and `server.mjs`; the only server-to-browser module boundary, no duplication |
 | Landing + iOS pages | `landing.html`, `ios.html`, `landing.js` | pre-login surfaces |
-| PWA shell | `sw.js` + `manifest.webmanifest` | cache-first-with-refresh under versioned `dq-shell-v7` |
+| PWA shell | `sw.js` + `manifest.webmanifest` | cache-first-with-refresh under versioned `dq-shell-v8` |
 | Lock-screen PWA | `lock/` | independent surface: own `app.js`, `style.css`, `sw.js` (scoped `/lock/`, caches `dq-lock-*`), own manifest, per-second clock from the cached target instant |
 | Styles | `style.css` (~1956 lines) | 4px unit (`--u:4px`), custom-property palette, layered skins (`dq-adventure`, `dq-birthday`, `dq-hr`, arcade); the header comment describes only the original layer |
-| Art | `art/` | six Ellie WebP poses (byte-identical to Android's `drawable-nodpi/`), world tiles, scene SVGs |
+| Art | `art/` | six Ellie WebP poses plus six Christmas Santa-hat poses and `snow-pattern.webp` (byte-identical to Android's `drawable-nodpi/`), world tiles, scene SVGs |
 | Publish targets | `apk/`, `ipa/` | `.gitkeep` only; runtime dirs served under `/apk/` and `/ipa/` |
 
 ## CONVENTIONS

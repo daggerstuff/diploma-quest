@@ -1,5 +1,16 @@
 import SwiftUI
 
+private struct QuestChristmasKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    var questChristmas: Bool {
+        get { self[QuestChristmasKey.self] }
+        set { self[QuestChristmasKey.self] = newValue }
+    }
+}
+
 // The lock page's design language, carried to the iOS client: one OLED night, three ambient
 // lights, a masked skyline and grain, frosted glass with 1px light borders, pill chrome,
 // Outfit for titles and Plus Jakarta Sans for copy, with Press Start 2P kept for labels.
@@ -29,6 +40,9 @@ enum QuestTheme {
     static let mint = Color(red: 0.396, green: 0.843, blue: 0.686)
     static let sky = Color(red: 0.373, green: 0.878, blue: 0.855)
     static let goldDeep = Color(red: 0.961, green: 0.620, blue: 0.043)
+    static let christmasPine = Color(red: 47 / 255, green: 143 / 255, blue: 111 / 255)
+    static let christmasBerry = Color(red: 217 / 255, green: 74 / 255, blue: 74 / 255)
+    static let christmasFrost = Color(red: 232 / 255, green: 247 / 255, blue: 1)
 
     static let glass = LinearGradient(
         colors: [Color(red: 42 / 255, green: 35 / 255, blue: 74 / 255).opacity(0.62), Color(red: 16 / 255, green: 15 / 255, blue: 34 / 255).opacity(0.86)],
@@ -76,6 +90,7 @@ enum QuestFont {
 }
 
 struct AmbientRoom: View {
+    @Environment(\.questChristmas) private var christmas
     var body: some View {
         ZStack {
             QuestTheme.room
@@ -89,6 +104,15 @@ struct AmbientRoom: View {
                 .frame(maxHeight: .infinity, alignment: .bottom)
                 .allowsHitTesting(false)
             GrainField()
+            if christmas {
+                RadialGradient(colors: [QuestTheme.christmasPine.opacity(0.34), .clear], center: UnitPoint(x: 0.92, y: 0.12), startRadius: 0, endRadius: 360)
+                RadialGradient(colors: [QuestTheme.christmasBerry.opacity(0.20), .clear], center: UnitPoint(x: 0.06, y: 0.86), startRadius: 0, endRadius: 420)
+                Rectangle()
+                    .fill(ImagePaint(image: Image("SnowPattern"), scale: 0.5))
+                    .opacity(0.16)
+                    .blendMode(.screen)
+                    .allowsHitTesting(false)
+            }
         }
         .ignoresSafeArea()
     }
@@ -137,12 +161,22 @@ private struct GrainField: View {
 }
 
 struct QuestPanel<Content: View>: View {
+    @Environment(\.questChristmas) private var christmas
     @ViewBuilder var content: Content
     var body: some View {
         VStack(alignment: .leading, spacing: 14) { content }
             .padding(18)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(QuestTheme.glass, in: RoundedRectangle(cornerRadius: QuestTheme.cardRadius, style: .continuous))
+            .overlay {
+                if christmas {
+                    RoundedRectangle(cornerRadius: QuestTheme.cardRadius, style: .continuous)
+                        .fill(ImagePaint(image: Image("SnowPattern"), scale: 0.5))
+                        .opacity(0.08)
+                        .blendMode(.screen)
+                        .allowsHitTesting(false)
+                }
+            }
             .overlay(
                 RoundedRectangle(cornerRadius: QuestTheme.cardRadius, style: .continuous)
                     .strokeBorder(QuestTheme.line, lineWidth: 1)
@@ -187,11 +221,12 @@ struct ActionButton: View {
 }
 
 struct PageHeader: View {
+    @Environment(\.questChristmas) private var christmas
     let eyebrow: String
     let title: String
     var body: some View {
         VStack(alignment: .leading, spacing: 7) {
-            Text(eyebrow.uppercased())
+            Text((eyebrow + (christmas ? " · Christmas Mode" : "")).uppercased())
                 .font(QuestFont.pixel(9))
                 .tracking(1.2)
                 .foregroundStyle(QuestTheme.sky)
@@ -360,6 +395,7 @@ func gearFrameColor(_ frame: String?) -> Color {
     case "frame-gilded": return QuestTheme.gold
     case "frame-ember": return Color(red: 1, green: 0.541, blue: 0.235)
     case "frame-hoard": return Color(red: 0.78, green: 0.49, blue: 1)
+    case "frame-frost": return QuestTheme.christmasFrost
     default: return QuestTheme.line
     }
 }

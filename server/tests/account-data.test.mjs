@@ -195,6 +195,7 @@ test('the export covers every table account deletion removes, and keeps secrets 
   ins('INSERT INTO study_checkins VALUES(?,?,?)',uid,'day-sentinel-checkins',2);
   db.prepare('INSERT OR REPLACE INTO onboarding VALUES(?,?)').run(uid,'onboarded-sentinel');
   ins('INSERT INTO birthday_events VALUES(?,?,?,?)',uid,'event-sentinel',now,null);
+  ins('INSERT INTO christmas_crackers(player_id,year,day,xp,coins,created) VALUES(?,?,?,?,?,?)',pid,2026,'2026-12-22',20,2,'cracker-sentinel');
   ins('INSERT INTO notifications(id,user_id,kind,title,body,tone,action,created) VALUES(?,?,?,?,?,?,?,?)','ntf-comp',uid,'quest_note','note title','notification-sentinel','info',null,now);
   ins('INSERT INTO notification_clears VALUES(?,?)',uid,'cleared-sentinel');
   ins('INSERT INTO notification_prefs VALUES(?,?,?)',uid,'kind-sentinel',0);
@@ -230,7 +231,7 @@ test('the export covers every table account deletion removes, and keeps secrets 
     weekly_funds:'week-sentinel',casino:'raid-sentinel',high_roller:'round-sentinel',world_bosses:'boss-week-sentinel',
     study_streaks:'date-sentinel',streak_shields:'shield-sentinel',weekly_goals:'goal-week-sentinel',review_sets:'review-set-sentinel',daily_battle_results:'battle-day-sentinel',player_gear:'gear-sentinel',player_loadout:'title-sentinel',player_powers:'power-sentinel',study_notes:'module-sentinel',focus_sessions:'preset-sentinel',focus_plots:'preset-plot-sentinel',
     study_quizzes:'quiz-sentinel',study_questions:'day-sentinel-questions',study_checkins:'day-sentinel-checkins',
-    onboarding:'onboarded-sentinel',birthday_events:'event-sentinel',notifications:'notification-sentinel',
+    onboarding:'onboarded-sentinel',birthday_events:'event-sentinel',christmas_crackers:'cracker-sentinel',notifications:'notification-sentinel',
     notification_clears:'cleared-sentinel',notification_prefs:'kind-sentinel',consents:'consent-updated-sentinel',
     ext_links:'local-sentinel',ext_records:'ext-record-sentinel',coursework_drafts:'draft-sentinel',
     coursework_checkpoints:'checkpoint-sentinel',usci_syncs:'cursor-sentinel'

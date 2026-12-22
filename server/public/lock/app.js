@@ -16,7 +16,9 @@ const nodes = {
   install: document.querySelector('[data-install]'),
   copy: document.querySelector('[data-copy]'),
   wallpaperLink: document.querySelector('[data-wallpaper-link]'),
-  wallpaperUrl: document.querySelector('[data-wallpaper-url]')
+  wallpaperUrl: document.querySelector('[data-wallpaper-url]'),
+  mark: document.querySelector('.lock-mark'),
+  brandEyebrow: document.querySelector('.lock-brand .eyebrow')
 };
 
 let payload = null;
@@ -71,13 +73,22 @@ function markSynced(label) {
   nodes.stateText.textContent = label;
 }
 
+function paintChristmas(active) {
+  if (active) document.documentElement.dataset.season = 'christmas';
+  else delete document.documentElement.dataset.season;
+  if (nodes.mark) nodes.mark.src = active ? '/art/ellie-christmas-welcome.webp' : '/art/ellie-welcome.webp';
+  if (nodes.brandEyebrow) nodes.brandEyebrow.textContent = active ? 'DIPLOMA QUEST · CHRISTMAS' : 'DIPLOMA QUEST';
+}
+
 function adopt(next, {persist = true} = {}) {
   payload = {
     title: String(next.title || 'GRADUATION DAY'),
     target: next.target,
     dateLabel: String(next.dateLabel || ''),
-    timeZone: String(next.timeZone || timeZone)
+    timeZone: String(next.timeZone || timeZone),
+    christmas: typeof next.christmas === 'boolean' ? next.christmas : next.christmas?.active === true
   };
+  paintChristmas(payload.christmas);
   timeZone = payload.timeZone;
   targetMs = Date.parse(payload.target);
   if (!Number.isFinite(targetMs)) throw new Error('Countdown payload has no usable target');

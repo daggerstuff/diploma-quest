@@ -145,6 +145,7 @@ struct AppState: Codable {
     var claims: [RewardClaim]?
     var ledger: [LedgerEntry]?
     var birthday: BirthdayEvent?
+    var christmas: ChristmasStatus?
     var onboardingComplete: Bool?
     var casino: CasinoState?
     var dailyQuest: DailyQuest?
@@ -173,6 +174,52 @@ struct AppState: Codable {
 // The server owns the copy and the read/dismiss/clear state, so a note cleared on the
 // phone is gone from the laptop on its next sync. This client only renders what it is
 // handed and reports the player's taps back.
+struct ChristmasReward: Codable, Equatable {
+    let xp: Int?
+    let coins: Int?
+    let label: String?
+}
+
+struct ChristmasCracker: Codable, Equatable {
+    let day: String?
+    let available: Bool?
+    let claimed: Bool?
+    let reward: ChristmasReward?
+    let opened: Int?
+    let goal: Int?
+    let bonusUnlocked: Bool?
+}
+
+struct ChristmasStatus: Codable, Equatable {
+    let active: Bool?
+    let season: String?
+    let year: Int?
+    let eventId: String?
+    let timeZone: String?
+    let day: String?
+    let startDate: String?
+    let endDate: String?
+    let daysLeft: Int?
+    let crackerGoal: Int?
+    let greeting: String?
+    let tagline: String?
+    let ellieLine: String?
+    let hints: [String]?
+    let cracker: ChristmasCracker?
+}
+
+struct ChristmasMilestone: Codable, Equatable {
+    let unlocked: [String]?
+    let label: String?
+}
+
+struct ChristmasClaim: Codable, Equatable {
+    let ok: Bool?
+    let reward: ChristmasReward?
+    let milestone: ChristmasMilestone?
+    let christmas: ChristmasStatus?
+}
+
 struct QuestNote: Codable, Identifiable, Equatable {
     let id: String
     let kind: String

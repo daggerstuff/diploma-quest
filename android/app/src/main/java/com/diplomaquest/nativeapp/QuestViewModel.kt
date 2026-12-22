@@ -40,6 +40,7 @@ class QuestViewModel(
     // cannot land on top of it; a clear followed by a slow poll must stay cleared.
     private var inboxTicket = 0L
     private var inboxApplied = 0L
+    private var christmasRequestTicket = 0L
 
     // Quest notes: the server owns the inbox, so this client renders the rows it was handed
     // and reports read, dismiss and clear back instead of keeping a second copy of the truth.
@@ -253,6 +254,60 @@ class QuestViewModel(
     }
 
     fun claimBirthdayPresent() = execute("birthday/present", message = "Your birthday wish voucher is saved in the Reward Vault. The wish is your choice, Tay. Choose it now or whenever you are ready.")
+
+    fun claimChristmasCracker() {
+        request("christmas/cracker", JSONObject()) { result ->
+            val reward = result.optJSONObject("reward")
+            val xp = reward?.optInt("xp", 0) ?: 0
+            val coins = reward?.optInt("coins", 0) ?: 0
+            val bits =
+                buildList {
+                    if (xp > 0) add("+$xp XP")
+                    if (coins > 0) add("+$coins arcade coins")
+                }
+            val milestone = result.optJSONObject("milestone")?.optString("label").orEmpty()
+            setNotice(
+                buildString {
+                    append("Christmas cracker: ")
+                    append(if (bits.isEmpty()) "a small surprise" else bits.joinToString(" · "))
+                    if (milestone.isNotBlank()) append(" · $milestone")
+                }
+            )
+            refresh()
+        }
+    }
+
+    fun checkChristmas() {
+        if (working) return
+        val requestSession = sessionGeneration
+        val ticket = ++christmasRequestTicket
+        viewModelScope.launch {
+            try {
+                if (authenticated) {
+                    val status = api.call("christmas")
+                    if (requestSession != sessionGeneration || ticket != christmasRequestTicket) return@launch
+                    if (status.toString() != state.optJSONObject("christmas")?.toString()) {
+                        state = JSONObject(state.toString()).put("christmas", status)
+                    }
+                } else {
+                    val boot = api.call("bootstrap")
+                    if (requestSession != sessionGeneration || ticket != christmasRequestTicket) return@launch
+                    if (boot.optBoolean("authenticated")) {
+                        offline = false
+                        state = boot
+                    } else {
+                        val status = boot.optJSONObject("christmas") ?: return@launch
+                        if (status.toString() != state.optJSONObject("christmas")?.toString()) {
+                            state = JSONObject(state.toString()).put("christmas", status)
+                        }
+                    }
+                }
+            } catch (e: Exception) {
+                if (requestSession != sessionGeneration || ticket != christmasRequestTicket) return@launch
+                if (authenticated && e is ApiError && e.status == 401) invalidateSession()
+            }
+        }
+    }
 
     fun saveBirthdayWish(wish: String) = execute("birthday/wish", payload("wish" to wish), "Your birthday wish is saved. Your Game Master can see your choice.")
 
@@ -1338,6 +1393,7 @@ class QuestViewModel(
         sessionGeneration++
         inboxTicket = 0L
         inboxApplied = 0L
+        christmasRequestTicket = 0L
         notificationPanelOpen = false
         clearCompanion()
         // Drop the snapshot first: the shell renders Login the moment `authenticated` reads
@@ -1520,6 +1576,7 @@ class QuestViewModel(
         viewModelScope.launch {
             if (working) return@launch
             working = true
+            christmasRequestTicket++
             error = ""
             var outcome: JSONObject? = null
             try {
@@ -1551,6 +1608,7 @@ class QuestViewModel(
         viewModelScope.launch {
             if (working) return@launch
             working = true
+            christmasRequestTicket++
             error = ""
             val beforeXp = if (trackLevelUp) playerXp() else -1L
             try {
