@@ -1499,20 +1499,14 @@ class QuestViewModel(
                 receipt = api.uploadEvidence(uri, course, status, grade)
                 state = api.call("bootstrap")
                 offline = false
+                // Audit transparency: when the course's previous upload was flagged, the
+                // resubmission receipt names what to fix instead of ending at "pending".
+                val notes = receipt.optJSONObject("priorAudit")?.optString("notes").orEmpty()
+                toast = if (notes.isNotEmpty()) "Evidence pending review. Your last upload for this course needed a second look: $notes" else "Evidence pending review"
             } catch (e: Exception) {
                 if (e is ApiError && e.status == 401) invalidateSession() else error = e.message ?: "Request failed"
             } finally {
                 working = false
-            }
-            // Audit transparency: when the course's previous upload was flagged, the
-            // resubmission receipt names what to fix instead of ending at "pending".
-            try {
-                receipt?.let {
-                    val notes = it.optJSONObject("priorAudit")?.optString("notes").orEmpty()
-                    toast = if (notes.isNotEmpty()) "Evidence pending review. Your last upload for this course needed a second look: $notes" else "Evidence pending review"
-                }
-            } catch (e: Exception) {
-                error = e.message ?: "Request failed"
             }
         }
     }

@@ -2,6 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import {createHash} from 'node:crypto';
 import {DatabaseSync} from 'node:sqlite';
 import {startServer,ROOT} from './testkit.mjs';
 
@@ -79,7 +80,7 @@ test('proof portfolio traces verified XP to the stored artifact and audit',async
   assert.equal(course.courseId,'HS002');
   assert.equal(course.xp,250,'the portfolio reports the XP the course grant actually paid');
   assert.equal(course.evidenceId,upload.body.id,'the grant traces to the evidence row');
-  assert.match(course.sha256,/^[0-9a-f]{64}$/,'the artifact hash is exposed for audit');
+  assert.equal(course.sha256,createHash('sha256').update(png).digest('hex'),'the artifact hash matches the uploaded bytes');
   assert.equal(course.state,'accepted');
   assert.equal(course.verdict,'accept_recommended');
   assert.ok(Array.isArray(course.flags));

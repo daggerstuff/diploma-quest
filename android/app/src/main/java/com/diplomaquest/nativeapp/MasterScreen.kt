@@ -259,7 +259,7 @@ import java.io.File
                             Text(
                                 buildList {
                                     course.optString("grade").takeIf { it.isNotEmpty() }?.let { add("grade $it") }
-                                    course.optString("verdict").takeIf { it.isNotEmpty() }?.let { add(it) }
+                                    if (!course.isNull("verdict")) course.optString("verdict").takeIf { it.isNotEmpty() }?.let { add(it) }
                                     course.optJSONArray("flags")?.let { flags ->
                                         val names = (0 until flags.length()).map { flags.optString(it) }
                                         if (names.isNotEmpty()) add(names.joinToString(", "))
@@ -267,6 +267,16 @@ import java.io.File
                                 }.joinToString(" · "),
                                 color = QuestColors.Muted,
                                 fontSize = 11.sp
+                            )
+                            Text(
+                                listOfNotNull(
+                                    course.optString("state").takeIf { it.isNotEmpty() },
+                                    course.optString("filename").takeIf { it.isNotEmpty() },
+                                    course.optString("sha256").takeIf { it.length >= 12 }?.let { it.take(12) + "…" },
+                                    if (course.isNull("confidence")) null else "confidence ${course.optInt("confidence")}"
+                                ).joinToString(" · "),
+                                color = QuestColors.Muted,
+                                fontSize = 10.sp
                             )
                         }
                     }

@@ -466,6 +466,13 @@ struct MasterView: View {
                                         (course.flags?.isEmpty == false ? course.flags!.joined(separator: ", ") : nil)
                                     ].compactMap { $0 }.joined(separator: " · "))
                                         .font(.caption).foregroundStyle(.secondary)
+                                    Text([
+                                        course.state,
+                                        course.filename,
+                                        course.sha256.map { String($0.prefix(12)) + "…" },
+                                        course.confidence.map { "confidence \($0)" }
+                                    ].compactMap { $0 }.joined(separator: " · "))
+                                        .font(.caption2).foregroundStyle(.secondary)
                                 }
                             }
                         }

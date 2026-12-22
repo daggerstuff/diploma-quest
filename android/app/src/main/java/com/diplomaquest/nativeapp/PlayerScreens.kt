@@ -29,6 +29,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -439,7 +440,8 @@ internal fun EllieCompanionCard(vm: QuestViewModel) {
                                         Modifier
                                             .size(14.dp)
                                             .clip(RoundedCornerShape(3.dp))
-                                            .background(if (grown) Color(0xFF3FAE5A) else Color(0xFF4A4358))
+                                            .background(if (grown) QuestColors.Mint else QuestColors.LockMuted)
+                                            .semantics { contentDescription = if (grown) "Grown focus plot" else "Withered focus plot" }
                                     )
                                 }
                             }

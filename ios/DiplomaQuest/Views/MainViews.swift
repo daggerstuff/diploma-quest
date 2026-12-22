@@ -250,7 +250,7 @@ struct WorldsView: View {
                                     RoundedRectangle(cornerRadius: 3)
                                         .fill(plot.kind == "grown" ? Color(red: 0.25, green: 0.68, blue: 0.35) : Color(red: 0.29, green: 0.26, blue: 0.35))
                                         .frame(width: 14, height: 14)
-                                        .help("\(plot.kind == "grown" ? "Session completed" : "Session ended early") · \(plot.preset)")
+                                        .accessibilityLabel("\(plot.kind == "grown" ? "Grown" : "Withered") focus plot, \(plot.preset)")
                                 }
                             }
                         }

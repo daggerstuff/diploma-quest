@@ -57,8 +57,9 @@ preset TEXT NOT NULL,
 started TEXT NOT NULL,
 ends_at TEXT NOT NULL,
 course_id TEXT NOT NULL DEFAULT '');
--- Focus plots are the garden board: only server-clocked sessions may grow one,
--- and cancels or abandoned blocks leave a withered marker instead of vanishing.
+-- Focus plots are the garden board: only server-clocked sessions may grow one.
+-- A cancel, or a session replaced after its clock expired, leaves a withered
+-- marker; a block simply abandoned with no follow-up start leaves nothing.
 CREATE TABLE IF NOT EXISTS focus_plots(id TEXT PRIMARY KEY,player_id TEXT NOT NULL REFERENCES players(id),kind TEXT NOT NULL CHECK(kind IN ('grown','withered')),preset TEXT NOT NULL,course_id TEXT NOT NULL DEFAULT '',created TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS study_questions(player_id TEXT NOT NULL REFERENCES users(id),day TEXT NOT NULL,count INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(player_id,day));
 CREATE TABLE IF NOT EXISTS study_checkins(player_id TEXT NOT NULL REFERENCES users(id),day TEXT NOT NULL,count INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(player_id,day));
