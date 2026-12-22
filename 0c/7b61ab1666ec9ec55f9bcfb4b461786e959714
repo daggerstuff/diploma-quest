@@ -1,0 +1,18 @@
+android/app/src/main/java/com/diplomaquest/nativeapp/QuestViewModel.kt
+  h_07d84030f79d30 1519-1525
+android/app/src/main/java/com/diplomaquest/nativeapp/SlotsScreen.kt
+  h_07d84030f79d30 191
+server/tests/world-boss.test.mjs
+  h_07d84030f79d30 66-77
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "0c7b61ab1666ec9ec55f9bcfb4b461786e959714",
+  "prompts": {},
+  "humans": {
+    "h_07d84030f79d30": {
+      "author": "Dagger <dagger@pixelated.love>"
+    }
+  }
+}
