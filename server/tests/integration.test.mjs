@@ -12,8 +12,8 @@ test('end-to-end authorization, ledger, deduplication, and evidence',async t=>{
     const set=r.headers.get('set-cookie');if(set)cookies[who]=set.split(';')[0];const j=await r.json();return {status:r.status,body:j};
   }
   const boot=await (await fetch(base+'/api/bootstrap')).json();
-  assert.equal(boot.release.web.versionName,'0.4.3','the web client reports its shipped version');
-  assert.equal(boot.release.web.versionCode,17);
+  assert.equal(boot.release.web.versionName,'0.5.0','the web client reports its shipped version');
+  assert.equal(boot.release.web.versionCode,18);
   assert.equal(boot.release.published.available,false,'no APK is published inside a test checkout');
   // A directory named release.json makes the read throw (EISDIR): the dedicated
   // update route reports 503 so native pollers retry, while bootstrap stays healthy.
