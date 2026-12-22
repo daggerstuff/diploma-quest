@@ -526,6 +526,24 @@ run('UPDATE casino SET spins=?,synced_at=?,week=?,week_coins=? WHERE player_id=?
 const payout=chip+bountyPaid;
 if(payout>0)ledger(p.id,'casino',payout,0,'World Boss: '+(slain?'defeated '+boss.name:'struck '+boss.name)+' +'+payout+' coins');
 return {damage,hp,slain,bounty:bountyPaid,coins:payout,boss:bossView(p.id,w),casino:casinoView(p.id)}})}
+// Focus plots: the server clock alone decides what grows and what withers, so the
+// garden can never be faked client-side. Self-reported offline focus pays XP but
+// grows no plot — only a completed server session counts.
+function focusPlot(pid,kind,preset,courseId){run('INSERT INTO focus_plots VALUES(?,?,?,?,?,?)',uid(),pid,kind,preset,courseId||'',now())}
+function focusPlotsView(pid){
+  const rows=all('SELECT kind,preset,course_id,created FROM focus_plots WHERE player_id=? ORDER BY rowid DESC LIMIT 48',pid).reverse();
+  return {grown:one("SELECT COUNT(*) n FROM focus_plots WHERE player_id=? AND kind='grown'",pid).n,withered:one("SELECT COUNT(*) n FROM focus_plots WHERE player_id=? AND kind='withered'",pid).n,plots:rows.map(r=>({kind:r.kind,preset:r.preset,courseId:r.course_id,created:r.created}))};
+}
+// The proof portfolio traces every evidence-verified course grant back to the
+// stored artifact: course_xp marks the award, official links it to the evidence
+// row, and the audit carries the pre-screen verdict and flags.
+function proofPortfolio(pid){
+  const xpByCourse=new Map(all("SELECT ref,SUM(xp) xp FROM activity WHERE player_id=? AND kind='course' GROUP BY ref",pid).map(r=>[r.ref,r.xp]));
+  const rows=all(`SELECT o.course_id,o.evidence_id,e.filename,e.sha256,e.grade,e.state,e.reviewed_at,a.verdict,a.confidence,a.flags
+    FROM official o JOIN evidence e ON e.id=o.evidence_id LEFT JOIN evidence_audits a ON a.evidence_id=e.id
+    WHERE o.player_id=? ORDER BY o.course_id`,pid);
+  return {courses:rows.map(r=>({courseId:r.course_id,name:courseMap.get(r.course_id)?.name||r.course_id,xp:xpByCourse.get(r.course_id)||0,evidenceId:r.evidence_id,filename:r.filename,sha256:r.sha256,grade:r.grade,state:r.state,reviewedAt:r.reviewed_at,verdict:r.verdict||null,confidence:r.confidence??null,flags:(()=>{try{return JSON.parse(r.flags||'[]')}catch{return []}})()})),totalXp:[...xpByCourse.values()].reduce((a,b)=>a+b,0)};
+}
 // The split wallet needs sinks: arcade coins buy spins and shields, never study coins.
 function casinoBuy(p,b){
 return tx(()=>{
@@ -585,5 +603,5 @@ let row=casinoRow(pid);if(!row){run('INSERT INTO casino(player_id,spins,synced_a
 const {spins,cap}=casinoEffectiveSpins(row,pid),before=Date.parse(row.synced_at);
 const synced=spins+n>=cap?Date.now():before+(spins-row.spins)*CASINO_INTERVAL_MS;
 run('UPDATE casino SET spins=?,synced_at=? WHERE player_id=?',spins+n,new Date(synced).toISOString(),pid);return n}
-  return {ledger,funding,regularEarn,focusPreset,payFocus,streakView,touchStreak,streakRepair,weeklyGoalView,weeklyGoalSet,weeklyGoalClaim,reviewSetsView,reviewSetSave,battleStart,battleAnswer,grantStreakShield,streakShieldCount,gearView,gearEquip,gearGrant,powerActive,powersView,powerGrant,powerRevoke,POWER_KINDS,activity,studyDays,moduleStates,reviewQueue,moduleSummary,account,dailyQuestFor,dailyQuestProgress,dailyQuestView,casinoView,highRollerView,casinoSpin,casinoDig,casinoGamble,casinoBuy,highRollerSpin,casinoGrantSpins,bossFund,bossStrike,bossView,DAILY_XP,REVIEW_AFTER_DAYS,REVIEW_DAILY_CAP,daysBetween};
+  return {ledger,funding,regularEarn,focusPreset,payFocus,streakView,touchStreak,streakRepair,weeklyGoalView,weeklyGoalSet,weeklyGoalClaim,reviewSetsView,reviewSetSave,battleStart,battleAnswer,grantStreakShield,streakShieldCount,gearView,gearEquip,gearGrant,powerActive,powersView,powerGrant,powerRevoke,POWER_KINDS,activity,studyDays,moduleStates,reviewQueue,moduleSummary,account,dailyQuestFor,dailyQuestProgress,dailyQuestView,casinoView,highRollerView,casinoSpin,casinoDig,casinoGamble,casinoBuy,highRollerSpin,casinoGrantSpins,bossFund,bossStrike,bossView,focusPlot,focusPlotsView,proofPortfolio,DAILY_XP,REVIEW_AFTER_DAYS,REVIEW_DAILY_CAP,daysBetween};
 }

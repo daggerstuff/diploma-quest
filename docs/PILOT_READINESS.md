@@ -106,7 +106,7 @@ Actors and top risks:
 | `study_quizzes` | generated questions, score | behavioural | indefinite |
 | `study_questions` | daily model-question counter (`player_id` holds a **user** id) | behavioural | indefinite |
 | `study_notes` | learner-authored prompt and answer text | personal, learner-typed | indefinite |
-| `study_streaks`, `streak_shields`, `weekly_goals`, `review_sets`, `player_gear`, `player_loadout`, `player_powers`, `casino`, `high_roller`, `world_bosses`, `focus_sessions` | game state; focus sessions are transient | behavioural | streak/casino/high_roller/weekly_goals/review_sets/gear/loadout/powers/world_bosses indefinite, focus session replaced or deleted |
+| `study_streaks`, `streak_shields`, `weekly_goals`, `review_sets`, `player_gear`, `player_loadout`, `player_powers`, `casino`, `high_roller`, `world_bosses`, `focus_sessions`, `focus_plots` | game state; focus sessions are transient, focus plots are the permanent garden record | behavioural | streak/casino/high_roller/weekly_goals/review_sets/gear/loadout/powers/world_bosses/focus_plots indefinite, focus session replaced or deleted |
 | `study_checkins` | daily Ellie check-in counter | behavioural | indefinite |
 | `notifications`, `notification_clears` | server-owned inbox and per-user clear watermark | behavioural | indefinite |
 | `ext_records`, `ext_links` | normalized external academic records and curriculum mappings (USCI bridge, DIP-50) | school record | indefinite |
@@ -194,6 +194,7 @@ DELETE FROM player_loadout        WHERE player_id=:pid;
 DELETE FROM player_powers         WHERE player_id=:pid;
 DELETE FROM study_notes           WHERE player_id=:pid;
 DELETE FROM focus_sessions        WHERE player_id=:pid;
+DELETE FROM focus_plots           WHERE player_id=:pid;
 DELETE FROM study_quizzes         WHERE user_id=:uid;
 DELETE FROM study_questions       WHERE player_id=:uid;  -- holds a user id
 DELETE FROM study_checkins        WHERE player_id=:uid;  -- holds a user id

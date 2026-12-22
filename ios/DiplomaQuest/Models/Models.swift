@@ -160,6 +160,8 @@ struct AppState: Codable {
     var gear: GearState?
     var powers: PowersState?
     var reviewSets: [ReviewSet]?
+    var focusPlots: FocusPlots?
+    var proof: ProofPortfolio?
     var schoolSnapshot: SchoolSnapshot?
     var verifiedSchoolSnapshot: SchoolSnapshot?
 }
@@ -366,6 +368,45 @@ struct PowerCatalogEntry: Codable {
 struct PowersState: Codable {
     var active: [ActivePower]?
     var catalog: [PowerCatalogEntry]?
+}
+
+// Focus plots: the server clock alone decides what grows and what withers, so the
+// garden can never be faked client-side.
+struct FocusPlot: Codable, Identifiable {
+    var kind: String
+    var preset: String
+    var courseId: String?
+    var created: String
+    var id: String { "\(created):\(preset):\(kind)" }
+}
+
+struct FocusPlots: Codable {
+    var grown: Int?
+    var withered: Int?
+    var plots: [FocusPlot]?
+}
+
+// The proof portfolio traces every evidence-verified course grant back to the
+// stored artifact: XP, evidence row, SHA-256 and the pre-screen audit.
+struct ProofCourse: Codable, Identifiable {
+    var courseId: String
+    var name: String?
+    var xp: Int?
+    var evidenceId: String?
+    var filename: String?
+    var sha256: String?
+    var grade: String?
+    var state: String?
+    var reviewedAt: String?
+    var verdict: String?
+    var confidence: Int?
+    var flags: [String]?
+    var id: String { courseId }
+}
+
+struct ProofPortfolio: Codable {
+    var courses: [ProofCourse]?
+    var totalXp: Int?
 }
 
 struct Streak: Codable {
@@ -785,7 +826,15 @@ struct OpsFunnel: Decodable {
     let steps: [Step]?
     let weeklyActive: Int?
 }
-struct EvidenceReceipt: Decodable { let id: String; let course: String; let state: String; let attached: Bool }
+struct PriorAudit: Decodable {
+    let verdict: String?
+    let grade: String?
+    let flags: [String]?
+    let notes: String?
+    let created: String?
+}
+
+struct EvidenceReceipt: Decodable { let id: String; let course: String; let state: String; let attached: Bool; let priorAudit: PriorAudit? }
 
 struct APIError: Error, LocalizedError {
     let message: String

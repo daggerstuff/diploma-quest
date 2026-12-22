@@ -238,6 +238,53 @@ import java.io.File
         }
         item {
             QuestCard {
+                Text("PROOF PORTFOLIO", color = QuestColors.Gold, fontWeight = FontWeight.Black)
+                val proofCourses =
+                    vm.state
+                        .optJSONObject("proof")
+                        ?.optJSONArray("courses")
+                        ?.objects()
+                        .orEmpty()
+                if (proofCourses.isEmpty()) {
+                    Text("No evidence-verified courses yet. Accepted evidence appears here traced to its stored artifact and audit.", color = QuestColors.Muted)
+                } else {
+                    Text(
+                        "${proofCourses.size} verified courses · ${vm.state.optJSONObject("proof")?.optInt("totalXp") ?: 0} XP traced to stored artifacts.",
+                        color = QuestColors.Muted,
+                        fontSize = 12.sp
+                    )
+                    proofCourses.forEach { course ->
+                        Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                            Text("${course.string("name")} · ${course.optInt("xp")} XP", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                            Text(
+                                buildList {
+                                    course.optString("grade").takeIf { it.isNotEmpty() }?.let { add("grade $it") }
+                                    if (!course.isNull("verdict")) course.optString("verdict").takeIf { it.isNotEmpty() }?.let { add(it) }
+                                    course.optJSONArray("flags")?.let { flags ->
+                                        val names = (0 until flags.length()).map { flags.optString(it) }
+                                        if (names.isNotEmpty()) add(names.joinToString(", "))
+                                    }
+                                }.joinToString(" · "),
+                                color = QuestColors.Muted,
+                                fontSize = 11.sp
+                            )
+                            Text(
+                                listOfNotNull(
+                                    course.optString("state").takeIf { it.isNotEmpty() },
+                                    course.optString("filename").takeIf { it.isNotEmpty() },
+                                    course.optString("sha256").takeIf { it.length >= 12 }?.let { it.take(12) + "…" },
+                                    if (course.isNull("confidence")) null else "confidence ${course.optInt("confidence")}"
+                                ).joinToString(" · "),
+                                color = QuestColors.Muted,
+                                fontSize = 10.sp
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        item {
+            QuestCard {
                 Text("SYSTEM OPS", color = QuestColors.Gold, fontWeight = FontWeight.Black)
                 Text("Read-only operations view: request counters, latency and the activation funnel. Counts only.", color = QuestColors.Muted)
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {

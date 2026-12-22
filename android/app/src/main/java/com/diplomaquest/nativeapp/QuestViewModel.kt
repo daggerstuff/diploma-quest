@@ -1490,10 +1490,25 @@ class QuestViewModel(
         status: String,
         grade: String
     ) {
-        runOperation({
-            api.uploadEvidence(uri, course, status, grade)
-            api.call("bootstrap")
-        }, "Evidence pending review")
+        viewModelScope.launch {
+            if (working) return@launch
+            working = true
+            error = ""
+            var receipt: JSONObject? = null
+            try {
+                receipt = api.uploadEvidence(uri, course, status, grade)
+                state = api.call("bootstrap")
+                offline = false
+                // Audit transparency: when the course's previous upload was flagged, the
+                // resubmission receipt names what to fix instead of ending at "pending".
+                val notes = receipt.optJSONObject("priorAudit")?.optString("notes").orEmpty()
+                toast = if (notes.isNotEmpty()) "Evidence pending review. Your last upload for this course needed a second look: $notes" else "Evidence pending review"
+            } catch (e: Exception) {
+                if (e is ApiError && e.status == 401) invalidateSession() else error = e.message ?: "Request failed"
+            } finally {
+                working = false
+            }
+        }
     }
 
     fun request(

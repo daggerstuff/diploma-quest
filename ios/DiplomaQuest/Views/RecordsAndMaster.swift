@@ -170,7 +170,11 @@ struct RecordsView: View {
                             defer { url.stopAccessingSecurityScopedResource() }
                             let data = try Data(contentsOf: url)
                             let receipt = try await api.uploadEvidence(course: selectedCourse, status: status, grade: grade, bytes: data)
-                            notice = "Submitted \(receipt.course) for review"
+                            if let notes = receipt.priorAudit?.notes, !notes.isEmpty {
+                                notice = "Submitted \(receipt.course) for review. Your last upload for this course needed a second look: \(notes)"
+                            } else {
+                                notice = "Submitted \(receipt.course) for review"
+                            }
                         } catch let failure { error = failure.localizedDescription }
                     }
                 }
@@ -441,6 +445,36 @@ struct MasterView: View {
                                 try await api.gearGrant(item: grantItem)
                                 success = "Item granted — the player can equip it now"
                             } catch let failure { error = failure.localizedDescription }
+                        }
+                    }
+                }
+                if let proof = api.state.proof {
+                    QuestPanel {
+                        Text("PROOF PORTFOLIO").font(.caption.bold()).foregroundStyle(QuestTheme.gold)
+                        if (proof.courses ?? []).isEmpty {
+                            Text("No evidence-verified courses yet. Accepted evidence appears here traced to its stored artifact and audit.")
+                                .font(.footnote).foregroundStyle(.secondary)
+                        } else {
+                            Text("\(proof.courses?.count ?? 0) verified courses · \(proof.totalXp ?? 0) XP traced to stored artifacts.")
+                                .font(.footnote).foregroundStyle(.secondary)
+                            ForEach(proof.courses ?? []) { course in
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("\(course.name ?? course.courseId) · \(course.xp ?? 0) XP").font(.subheadline).fontWeight(.semibold)
+                                    Text([
+                                        course.grade.map { "grade \($0)" },
+                                        course.verdict,
+                                        (course.flags?.isEmpty == false ? course.flags!.joined(separator: ", ") : nil)
+                                    ].compactMap { $0 }.joined(separator: " · "))
+                                        .font(.caption).foregroundStyle(.secondary)
+                                    Text([
+                                        course.state,
+                                        course.filename,
+                                        course.sha256.map { String($0.prefix(12)) + "…" },
+                                        course.confidence.map { "confidence \($0)" }
+                                    ].compactMap { $0 }.joined(separator: " · "))
+                                        .font(.caption2).foregroundStyle(.secondary)
+                                }
+                            }
                         }
                     }
                 }
