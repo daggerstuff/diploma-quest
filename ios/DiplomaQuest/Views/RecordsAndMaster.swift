@@ -326,6 +326,7 @@ struct MasterView: View {
     @State private var powerHours = "24"
     @State private var powerNote = ""
     @State private var grantItem = ""
+    @State private var bossName = ""
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
@@ -350,6 +351,29 @@ struct MasterView: View {
                         disabled: api.state.player == nil || funded
                     ) {
                         Task { do { try await api.submit("fund"); success = "Funding recorded" } catch let failure { error = failure.localizedDescription } }
+                    }
+                }
+                QuestPanel {
+                    Text("WORLD BOSS").font(.caption.bold()).foregroundStyle(QuestTheme.gold)
+                    Text("Fund this week's encounter. HP and bounty scale with cleared camp cycles; the player strikes it with arcade spins.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                    if let boss = api.state.casino?.boss {
+                        Text("\(boss.name) — \(boss.hp)/\(boss.maxHp) HP · \(boss.bounty)-coin bounty\(boss.slain ? " · slain" : "")")
+                            .font(.subheadline.bold())
+                    } else {
+                        Text("No boss funded this week.").font(.footnote).foregroundStyle(.secondary)
+                    }
+                    HStack {
+                        TextField("Name (optional)", text: $bossName)
+                            .textFieldStyle(.roundedBorder)
+                        ActionButton(title: "Fund boss", symbol: "flag.fill", disabled: api.busy) {
+                            Task {
+                                do {
+                                    try await api.submit("boss/fund", ["name": bossName])
+                                    success = "World boss funded — the player has been notified"
+                                } catch let failure { error = failure.localizedDescription }
+                            }
+                        }
                     }
                 }
                 QuestPanel {

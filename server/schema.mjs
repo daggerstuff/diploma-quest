@@ -75,6 +75,9 @@ CREATE TABLE IF NOT EXISTS review_sets(id TEXT PRIMARY KEY,player_id TEXT NOT NU
 CREATE TABLE IF NOT EXISTS player_gear(id TEXT PRIMARY KEY,player_id TEXT NOT NULL REFERENCES players(id),item TEXT NOT NULL,source TEXT NOT NULL,created TEXT NOT NULL,UNIQUE(player_id,item));
 CREATE TABLE IF NOT EXISTS player_loadout(player_id TEXT PRIMARY KEY REFERENCES players(id),title TEXT NOT NULL DEFAULT '',frame TEXT NOT NULL DEFAULT '');
 CREATE TABLE IF NOT EXISTS player_powers(id TEXT PRIMARY KEY,player_id TEXT NOT NULL REFERENCES players(id),kind TEXT NOT NULL,expires_at TEXT NOT NULL,note TEXT NOT NULL DEFAULT '',created TEXT NOT NULL);
+-- World Boss: one Game Master-funded super encounter per player per New York week.
+-- Strikes cost a casino spin; HP and bounty scale with cleared camp cycles, chips stay flat.
+CREATE TABLE IF NOT EXISTS world_bosses(player_id TEXT NOT NULL REFERENCES players(id),week TEXT NOT NULL,name TEXT NOT NULL,hp INTEGER NOT NULL,max_hp INTEGER NOT NULL,bounty INTEGER NOT NULL,slain INTEGER NOT NULL DEFAULT 0,created TEXT NOT NULL,PRIMARY KEY(player_id,week));
 CREATE TABLE IF NOT EXISTS study_quizzes(id TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id),course_id TEXT NOT NULL,module_index INTEGER NOT NULL,payload TEXT NOT NULL,claimed INTEGER NOT NULL DEFAULT 0,created TEXT NOT NULL,score INTEGER,scored TEXT);
 CREATE TABLE IF NOT EXISTS study_notes(id TEXT PRIMARY KEY,player_id TEXT NOT NULL REFERENCES players(id),course_id TEXT NOT NULL,module_name TEXT NOT NULL,prompt TEXT NOT NULL,response TEXT NOT NULL,mode TEXT NOT NULL,created TEXT NOT NULL);
 -- One server-owned inbox per account, shared by every client. Clearing is a per-user

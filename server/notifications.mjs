@@ -17,6 +17,8 @@ export const NOTIFICATION_KINDS=Object.freeze([
   'streak-at-risk',
   'weekly-goal',
   'power-granted',
+  'boss-spawned',
+  'boss-slain',
   'system'
 ]);
 
@@ -67,6 +69,12 @@ const COPY={
   'power-granted':v=>({tone:'good',action:'quests',
     title:`Power granted: ${String(v.name||'').slice(0,40)}`,
     body:`${String(v.detail||'').slice(0,120)}${v.hours?` — ${v.hours} hour${Number(v.hours)===1?'':'s'}`:''}. It is already active.`}),
+  'boss-spawned':v=>({tone:'warn',action:'arcade',
+    title:`World Boss: ${String(v.name||'').slice(0,40)}`,
+    body:`The Game Master funded ${v.name||'the world boss'} — ${v.hp} HP, ${v.bounty}-coin bounty. Strike it down at the arcade.`}),
+  'boss-slain':v=>({tone:'celebrate',action:'arcade',
+    title:`${String(v.name||'The World Boss').slice(0,40)} defeated!`,
+    body:`The World Boss is slain. +${v.coins} arcade coins.`}),
   system:v=>({tone:TONES.has(v.tone)?v.tone:'info',action:v.action||null,
     title:String(v.title||'A note from the quest').slice(0,80),
     body:String(v.body||'').slice(0,240)})

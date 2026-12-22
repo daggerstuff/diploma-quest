@@ -342,7 +342,7 @@ function throttleRelease(req,pathname){
 function forbidCrossSite(req){const origin=req.headers.origin;if(origin){const host=req.headers.host;const expected=`${process.env.DQ_SECURE_COOKIE==='1'?'https':'http'}://${host}`;if(origin!==expected)throw err(403,'Invalid request origin')}else if(req.headers['sec-fetch-site']==='cross-site')throw err(403,'Cross-site request blocked')}
 
 const {notificationsPayload,notificationsSummary,notificationIds,markNotificationsRead,dismissNotifications,clearNotifications,openNotificationStream,revokeNotificationStreams,notifyPlayer,notifyMaster} = createNotificationService({one,all,run,uid,now,hash});
-const {ledger,funding,regularEarn,focusPreset,payFocus,streakView,touchStreak,streakRepair,weeklyGoalView,weeklyGoalSet,weeklyGoalClaim,reviewSetsView,reviewSetSave,battleStart,battleAnswer,grantStreakShield,activity,studyDays,moduleStates,reviewQueue,moduleSummary,account,dailyQuestFor,dailyQuestProgress,dailyQuestView,gearView,gearEquip,gearGrant,powerActive,powersView,powerGrant,powerRevoke,POWER_KINDS,casinoView,highRollerView,casinoSpin,casinoDig,casinoGamble,casinoBuy,highRollerSpin,casinoGrantSpins,DAILY_XP,REVIEW_AFTER_DAYS,REVIEW_DAILY_CAP,daysBetween} = createEconomy({one,all,run,tx,uid,now,localDate,weekId,shiftDate,courseMap,CURRICULUM_MODULES,err});
+const {ledger,funding,regularEarn,focusPreset,payFocus,streakView,touchStreak,streakRepair,weeklyGoalView,weeklyGoalSet,weeklyGoalClaim,reviewSetsView,reviewSetSave,battleStart,battleAnswer,grantStreakShield,activity,studyDays,moduleStates,reviewQueue,moduleSummary,account,dailyQuestFor,dailyQuestProgress,dailyQuestView,gearView,gearEquip,gearGrant,powerActive,powersView,powerGrant,powerRevoke,POWER_KINDS,casinoView,highRollerView,casinoSpin,casinoDig,casinoGamble,casinoBuy,highRollerSpin,casinoGrantSpins,bossFund,bossStrike,DAILY_XP,REVIEW_AFTER_DAYS,REVIEW_DAILY_CAP,daysBetween} = createEconomy({one,all,run,tx,uid,now,localDate,weekId,shiftDate,courseMap,CURRICULUM_MODULES,err});
 function formatSnapshot(row) {
   if(!row)return null;
   const courses=JSON.parse(row.courses);
@@ -408,7 +408,7 @@ const PURGE_SQL=[
   ['DELETE FROM milestone_claims WHERE player_id=?','pid'],['DELETE FROM mystery_claims WHERE player_id=?','pid'],
   ['DELETE FROM course_xp WHERE player_id=?','pid'],['DELETE FROM activity WHERE player_id=?','pid'],
   ['DELETE FROM ledger WHERE player_id=?','pid'],['DELETE FROM weekly_funds WHERE player_id=?','pid'],
-  ['DELETE FROM casino WHERE player_id=?','pid'],['DELETE FROM high_roller WHERE player_id=?','pid'],
+  ['DELETE FROM casino WHERE player_id=?','pid'],['DELETE FROM high_roller WHERE player_id=?','pid'],['DELETE FROM world_bosses WHERE player_id=?','pid'],
   ['DELETE FROM study_streaks WHERE player_id=?','pid'],['DELETE FROM streak_shields WHERE player_id=?','pid'],['DELETE FROM weekly_goals WHERE player_id=?','pid'],['DELETE FROM review_sets WHERE player_id=?','pid'],['DELETE FROM player_gear WHERE player_id=?','pid'],['DELETE FROM player_loadout WHERE player_id=?','pid'],['DELETE FROM player_powers WHERE player_id=?','pid'],['DELETE FROM study_notes WHERE player_id=?','pid'],
   ['DELETE FROM focus_sessions WHERE player_id=?','pid'],
   ['DELETE FROM study_quizzes WHERE user_id=?','uid'],['DELETE FROM study_questions WHERE player_id=?','uid'],
@@ -636,6 +636,8 @@ if(req.method==='POST'&&pathname==='/api/casino/spin'){if(u.role!=='player')thro
 if(req.method==='POST'&&pathname==='/api/casino/dig'){if(u.role!=='player')throw err(403,'Player only');const p=requirePlayer(u),b=await body(req,2048);return json(res,201,casinoDig(p,b))}
 if(req.method==='POST'&&pathname==='/api/casino/gamble'){if(u.role!=='player')throw err(403,'Player only');const p=requirePlayer(u),b=await body(req,2048);return json(res,201,casinoGamble(p,b))}
 if(req.method==='POST'&&pathname==='/api/casino/buy'){if(u.role!=='player')throw err(403,'Player only');const p=requirePlayer(u),b=await body(req,2048);return json(res,201,casinoBuy(p,b))}
+if(req.method==='POST'&&pathname==='/api/boss/fund'){requireMaster(u);const p=requirePlayer(u),b=await body(req,2048);const r=bossFund(p,b);notifyPlayer(p.id,'boss-spawned',{name:r.boss.name,hp:r.boss.hp,bounty:r.boss.bounty});return json(res,201,r)}
+if(req.method==='POST'&&pathname==='/api/boss/strike'){if(u.role!=='player')throw err(403,'Player only');const p=requirePlayer(u);const r=bossStrike(p);if(r.slain)notifyPlayer(p.id,'boss-slain',{name:r.boss.name,coins:r.coins});return json(res,201,r)}
 if(req.method==='POST'&&pathname==='/api/high-roller/spin'){if(u.role!=='player')throw err(403,'Player only');const p=requirePlayer(u),b=await body(req,2048);return json(res,201,highRollerSpin(p,b))}
 if(req.method==='POST'&&pathname==='/api/redeem'){if(u.role!=='player')throw err(403,'Player only');const p=requirePlayer(u),b=await body(req),r=rewards.find(r=>r.id===b.id);if(!r)throw err(400,'Unknown reward');return tx(()=>{if(account(p.id).studyCoins<r.coins)throw err(409,'Insufficient study coins — arcade coins are play money');run('INSERT INTO claims VALUES(?,?,?,?,?,?,?)',uid(),p.id,r.id,r.coins,r.coins*25,0,now());ledger(p.id,'redeem',-r.coins,0,r.name);notifyMaster('reward-redeemed',{name:r.name,coins:r.coins,playerName:p.name});json(res,201,{ok:true})})}
 // Native clients paste the portal table as text; the web client still sends the parsed rows.

@@ -405,6 +405,9 @@ struct QuestsView: View {
                             }
                         }
                     }
+                    if api.state.user?.role == "player", !(api.state.reviewSets ?? []).isEmpty {
+                        ReviewBattlePanel()
+                    }
                     if let daily = api.state.dailyQuest {
                         QuestPanel {
                             Text("DAILY QUEST").font(.caption.bold()).tracking(1.5).foregroundStyle(QuestTheme.gold)
@@ -641,6 +644,123 @@ struct QuestsView: View {
         let origin = api.serverURL
         session = receiptStore(for: origin).load()
         sessionOrigin = session == nil ? nil : origin
+    }
+
+}
+
+// Review Battle lives in its own type: QuestsView is already at the SwiftLint
+// type_body_length ceiling, and an in-flight battle is self-contained state.
+private struct ReviewBattlePanel: View {
+    @EnvironmentObject private var api: QuestAPI
+    @State private var battle: BattleStart?
+    @State private var battleAnswers: [Int?] = []
+    @State private var result: String?
+    @State private var failure: String?
+
+    var body: some View {
+        QuestPanel {
+            Text("REVIEW BATTLE").font(.caption.bold()).tracking(1.5).foregroundStyle(QuestTheme.gold)
+            if let active = battle {
+                battleQuestions(active)
+            } else {
+                battleSetList
+            }
+        }
+        .alert("Battle complete", isPresented: Binding(get: { result != nil }, set: { if !$0 { result = nil } })) {
+            Button("Continue") { result = nil }
+        } message: { Text(result ?? "") }
+        .alert("Battle unavailable", isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })) {
+            Button("OK") { failure = nil }
+        } message: { Text(failure ?? "") }
+    }
+
+    @ViewBuilder
+    private func battleQuestions(_ active: BattleStart) -> some View {
+        Text("\(active.title) — \(active.module.isEmpty ? active.courseName : active.module)")
+            .font(.headline)
+        ForEach(Array(active.questions.enumerated()), id: \.offset) { qi, question in
+            VStack(alignment: .leading, spacing: 6) {
+                Text("\(qi + 1). \(question.question)").font(.subheadline.bold())
+                ForEach(Array(question.options.enumerated()), id: \.offset) { oi, option in
+                    Button {
+                        if qi < battleAnswers.count { battleAnswers[qi] = oi }
+                    } label: {
+                        Text("\(qi < battleAnswers.count && battleAnswers[qi] == oi ? "✓ " : "")\(option)")
+                            .font(.subheadline)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 8)
+                            .background(
+                                RoundedRectangle(cornerRadius: 10)
+                                    .fill(qi < battleAnswers.count && battleAnswers[qi] == oi ? QuestTheme.gold.opacity(0.25) : Color.white.opacity(0.06))
+                            )
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+        ActionButton(
+            title: "Submit answers",
+            symbol: "checkmark",
+            disabled: api.busy || battleAnswers.contains(nil)
+        ) {
+            Task { await answerBattle(active) }
+        }
+        Button("Back") {
+            battle = nil
+            battleAnswers = []
+        }
+        .font(.caption)
+    }
+
+    @ViewBuilder
+    private var battleSetList: some View {
+        let sets = api.state.reviewSets ?? []
+        Text("Three-question reviews drawn from your spaced-repetition queue. Each set battles once a day; the server picks a due module first.")
+            .font(.footnote).foregroundStyle(.secondary)
+        if sets.contains(where: { $0.due && !$0.battledToday }) {
+            ActionButton(title: "Battle a due set", symbol: "bolt.fill", disabled: api.busy) {
+                Task { await startBattle(nil) }
+            }
+        }
+        ForEach(sets) { set in
+            HStack {
+                VStack(alignment: .leading) {
+                    Text(set.title).font(.subheadline.bold())
+                    Text("\(set.due ? "due" : "practice")\(set.battledToday ? " · done today" : "")")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer()
+                Button("Battle") { Task { await startBattle(set.id) } }
+                    .disabled(api.busy || set.battledToday)
+                    .font(.caption.bold())
+            }
+        }
+    }
+
+    private func startBattle(_ setId: String?) async {
+        do {
+            let started = try await api.battleStart(setId: setId)
+            battle = started
+            battleAnswers = Array(repeating: nil, count: started.questions.count)
+        } catch let failure {
+            self.failure = failure.localizedDescription
+        }
+    }
+
+    private func answerBattle(_ active: BattleStart) async {
+        do {
+            let answer = try await api.battleAnswer(
+                setId: active.setId,
+                version: active.version,
+                answers: battleAnswers.map { $0 ?? -1 }
+            )
+            battle = nil
+            battleAnswers = []
+            result = "Battle: \(answer.score)/\(answer.total) · +\(answer.xp) XP · +\(answer.coins) coins"
+        } catch let failure {
+            self.failure = failure.localizedDescription
+        }
     }
 }
 

@@ -159,6 +159,7 @@ struct AppState: Codable {
     var studyNotes: [StudyNote]?
     var gear: GearState?
     var powers: PowersState?
+    var reviewSets: [ReviewSet]?
     var schoolSnapshot: SchoolSnapshot?
     var verifiedSchoolSnapshot: SchoolSnapshot?
 }
@@ -512,6 +513,62 @@ struct CasinoState: Codable {
     let roomCap: Int
     let raid: CasinoRaid?
     let collection: CasinoCollection?
+    let boss: BossState?
+}
+
+struct BossState: Codable {
+    let name: String
+    let hp: Int
+    let maxHp: Int
+    let bounty: Int
+    let slain: Bool
+    let week: String
+}
+
+struct BossStrikeReceipt: Codable {
+    let damage: Int
+    let hp: Int
+    let slain: Bool
+    let bounty: Int
+    let coins: Int
+    let boss: BossState
+    let casino: CasinoState
+}
+
+struct ReviewSet: Codable, Identifiable {
+    let id: String
+    let course_id: String
+    let index: Int
+    let title: String
+    let source: String?
+    let created: String?
+    let questionCount: Int
+    let due: Bool
+    let battledToday: Bool
+}
+
+struct BattleQuestion: Codable {
+    let question: String
+    let options: [String]
+}
+
+struct BattleStart: Codable {
+    let setId: String
+    let version: String
+    let courseId: String
+    let index: Int
+    let title: String
+    let module: String
+    let courseName: String
+    let due: Bool
+    let questions: [BattleQuestion]
+}
+
+struct BattleAnswerResult: Codable {
+    let xp: Int
+    let coins: Int
+    let score: Int
+    let total: Int
 }
 
 struct SpinAttack: Codable { let damage: Int; let steal: Int; let destroyed: Bool }
