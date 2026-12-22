@@ -12,6 +12,7 @@ ships `0.5.0` (build 7) as an unsigned sideload IPA.
 - **Ellie's Christmas Cracker.** One cracker per New York day gives a deterministic XP and arcade-coin surprise, with a larger fixed gift on Christmas Day. Rewards respect the weekly arcade allowance and never mint study coins. Opening 12 in a season unlocks the permanent Christmas Spirit title and Frosted Holly frame; the Game Master sees the season but has no cracker.
 - **One visual language across clients.** Web, the app shell and lock PWAs, Android and iOS add a subtle snow-pattern tile, evergreen and berry accents, seasonal copy and Santa-hat Ellie art. Web and Android share the six Christmas WebPs and snow tile byte-for-byte; iOS carries the welcome pose and snow tile in its asset catalog. Snow drift respects `prefers-reduced-motion`.
 - **PWA releases.** The app shell bumps to `dq-shell-v8` and the lock PWA to `dq-lock-v3`, precaching the Christmas art so both open offline with the seasonal skin.
+- **Lock page parity.** `lock.pixelthis.app` (`quest-to-the-cap`, submodule `c7f83f3`) mirrors the seasonal skin with the snow tile, evergreen/berry backdrop, Santa-hat Ellie and Christmas wallpaper export.
 - **Version parity.** Web/API (`0.5.0`, code `18`), Android (`0.5.0`, versionCode `18`), and iOS (`0.5.0`, build `7`) move together so every surface's update banner and release metadata stay aligned.
 
 ## 0.4.3 — Lockscreen & casino parity across all surfaces
