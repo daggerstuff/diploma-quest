@@ -1,0 +1,48 @@
+AGENTS.md
+  h_07d84030f79d30 120
+android/app/src/main/java/com/diplomaquest/nativeapp/MasterScreen.kt
+  h_07d84030f79d30 73-79,246-348
+android/app/src/main/java/com/diplomaquest/nativeapp/PlayerScreens.kt
+  h_07d84030f79d30 661-666,677-686,725-738,846-888
+docs/PILOT_READINESS.md
+  h_07d84030f79d30 109-110,193
+ios/DiplomaQuest/Models/Models.swift
+  h_07d84030f79d30 165-167,618-653
+ios/DiplomaQuest/Services/QuestAPI.swift
+  h_07d84030f79d30 423-429
+ios/DiplomaQuest/Views/MoreViews.swift
+  h_07d84030f79d30 411-416,773-867
+ios/DiplomaQuest/Views/RecordsAndMaster.swift
+  h_07d84030f79d30 334-339,457-538
+server/AGENTS.md
+  h_07d84030f79d30 4,11,22
+server/economy.mjs
+  h_07d84030f79d30 166,168,306-387,457,496,501,688
+server/public/app.js
+  h_07d84030f79d30 15,424,607,613,656-667,1004,1274,1315
+server/public/style.css
+  h_07d84030f79d30 3003-3005
+server/schema.mjs
+  h_07d84030f79d30 85-93
+server/server.mjs
+  h_07d84030f79d30 345,412,476,610,623-625
+server/tests/AGENTS.md
+  h_07d84030f79d30 4
+server/tests/account-data.test.mjs
+  h_07d84030f79d30 186,231
+server/tests/deletion.test.mjs
+  h_07d84030f79d30 56,128,160
+server/tests/session-novelty.test.mjs
+  h_07d84030f79d30 1-138
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "e3f6d8269be497763bf9f4f810143da42c1e5acd",
+  "prompts": {},
+  "humans": {
+    "h_07d84030f79d30": {
+      "author": "Dagger <dagger@pixelated.love>"
+    }
+  }
+}
