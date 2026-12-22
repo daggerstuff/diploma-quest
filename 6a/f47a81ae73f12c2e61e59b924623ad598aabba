@@ -1,0 +1,50 @@
+android/app/src/main/java/com/diplomaquest/nativeapp/MainActivity.kt
+  h_07d84030f79d30 128-135
+android/app/src/main/java/com/diplomaquest/nativeapp/PlayerScreens.kt
+  h_07d84030f79d30 112
+android/app/src/main/java/com/diplomaquest/nativeapp/QuestViewModel.kt
+  h_07d84030f79d30 43,281,283,286-292,297-298,1387,1570,1602
+android/app/src/main/java/com/diplomaquest/nativeapp/ui/theme/Theme.kt
+  h_07d84030f79d30 28,310,367,391
+ios/DiplomaQuest/Services/QuestAPI.swift
+  h_07d84030f79d30 385-391
+ios/DiplomaQuest/Views/MainViews.swift
+  h_07d84030f79d30 46-51,60,232
+ios/DiplomaQuest/Views/SlotsView.swift
+  h_07d84030f79d30 59,80-88
+ios/DiplomaQuest/Views/Theme.swift
+  h_07d84030f79d30 43-45,108-109,398
+server/public/AGENTS.md
+  h_07d84030f79d30 4
+server/public/app.js
+  h_07d84030f79d30 171-185,206
+server/public/christmas.js
+  h_07d84030f79d30 63
+server/public/landing.js
+  h_07d84030f79d30 5,15
+server/public/lock/app.js
+  h_07d84030f79d30 89
+server/public/style.css
+  h_07d84030f79d30 2999,3017,3020,3076-3085
+server/server.mjs
+  h_07d84030f79d30 182,606
+server/tests/christmas.browser.mjs
+  h_07d84030f79d30 52-55,63-64,86-103
+server/tests/christmas.test.mjs
+  h_07d84030f79d30 103,105-108,110-115,118-119,123-124
+server/tests/lock-sw.test.mjs
+  h_07d84030f79d30 13
+server/tests/lock.browser.mjs
+  h_07d84030f79d30 89-108
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "6af47a81ae73f12c2e61e59b924623ad598aabba",
+  "prompts": {},
+  "humans": {
+    "h_07d84030f79d30": {
+      "author": "Dagger <dagger@pixelated.love>"
+    }
+  }
+}
