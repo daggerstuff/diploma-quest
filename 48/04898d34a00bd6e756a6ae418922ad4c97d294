@@ -1,0 +1,62 @@
+AGENTS.md
+  h_07d84030f79d30 120
+android/app/src/main/java/com/diplomaquest/nativeapp/MasterScreen.kt
+  h_07d84030f79d30 72,99-124
+android/app/src/main/java/com/diplomaquest/nativeapp/PlayerScreens.kt
+  h_07d84030f79d30 51,633-657,727-788
+android/app/src/main/java/com/diplomaquest/nativeapp/QuestViewModel.kt
+  h_07d84030f79d30 434-459
+android/app/src/main/java/com/diplomaquest/nativeapp/QuestViewModelSupport.kt
+  h_07d84030f79d30 33
+android/app/src/main/java/com/diplomaquest/nativeapp/SlotsScreen.kt
+  h_07d84030f79d30 167-197
+docs/PILOT_READINESS.md
+  h_07d84030f79d30 109,187
+ios/DiplomaQuest/Models/Models.swift
+  h_07d84030f79d30 162,516-571
+ios/DiplomaQuest/Services/QuestAPI.swift
+  h_07d84030f79d30 404-418
+ios/DiplomaQuest/Views/MoreViews.swift
+  h_07d84030f79d30 326-327,410-472,710-734
+ios/DiplomaQuest/Views/RecordsAndMaster.swift
+  h_07d84030f79d30 329,356-378
+ios/DiplomaQuest/Views/SlotsView.swift
+  h_07d84030f79d30 166-168,592-626
+server/AGENTS.md
+  h_07d84030f79d30 4,11,22
+server/economy.mjs
+  h_07d84030f79d30 398,489-525,585
+server/notifications.mjs
+  h_07d84030f79d30 20-21,72-77
+server/public/app.js
+  h_07d84030f79d30 987,1298
+server/public/arcade.js
+  h_07d84030f79d30 158-169,334,394,414
+server/public/notifications.js
+  h_07d84030f79d30 18,20
+server/public/style.css
+  h_07d84030f79d30 1417-1421
+server/schema.mjs
+  h_07d84030f79d30 78-80
+server/server.mjs
+  h_07d84030f79d30 345,411,639-640
+server/tests/AGENTS.md
+  h_07d84030f79d30 4
+server/tests/account-data.test.mjs
+  h_07d84030f79d30 181,228
+server/tests/deletion.test.mjs
+  h_07d84030f79d30 51,117,156
+server/tests/world-boss.test.mjs
+  h_07d84030f79d30 1-63
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "4804898d34a00bd6e756a6ae418922ad4c97d294",
+  "prompts": {},
+  "humans": {
+    "h_07d84030f79d30": {
+      "author": "Dagger <dagger@pixelated.love>"
+    }
+  }
+}
