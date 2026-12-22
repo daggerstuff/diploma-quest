@@ -109,6 +109,7 @@ private fun seasonalHints(vm: QuestViewModel): JSONArray {
                     "frame-gilded" -> QuestColors.Gold
                     "frame-ember" -> Color(0xFFFF8A3C)
                     "frame-hoard" -> Color(0xFFC77DFF)
+                    "frame-frost" -> QuestColors.ChristmasFrost
                     else -> QuestColors.GlassLine
                 }
             QuestCard {

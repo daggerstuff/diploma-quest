@@ -25,6 +25,7 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -306,6 +307,7 @@ fun Header(
                     Brush.verticalGradient(listOf(QuestColors.Glass, QuestColors.GlassDeep)),
                     RoundedCornerShape(20.dp)
                 ).border(1.dp, QuestColors.GlassLineGold, RoundedCornerShape(20.dp))
+                .clip(RoundedCornerShape(20.dp))
                 .then(snow)
                 .padding(horizontal = 16.dp, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -362,6 +364,7 @@ fun QuestCard(
                     Brush.verticalGradient(listOf(QuestColors.Glass, QuestColors.GlassDeep)),
                     RoundedCornerShape(16.dp)
                 ).border(1.dp, QuestColors.GlassLine, RoundedCornerShape(16.dp))
+                .clip(RoundedCornerShape(16.dp))
                 .then(snow)
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp), content = content)
@@ -385,6 +388,7 @@ fun StatCard(
                     Brush.verticalGradient(listOf(QuestColors.Glass, QuestColors.GlassDeep)),
                     RoundedCornerShape(14.dp)
                 ).border(1.dp, QuestColors.GlassLine, RoundedCornerShape(14.dp))
+                .clip(RoundedCornerShape(14.dp))
                 .then(snow)
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {

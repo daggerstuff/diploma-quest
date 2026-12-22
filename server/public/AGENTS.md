@@ -1,7 +1,7 @@
 # server/public
 
 ## OVERVIEW
-The dependency-free web client: 46 files, vanilla ES modules, hand-rolled CSS, self-hosted fonts and art, no build step. Earned a file: distinct front-end domain with its own module graph, service workers, and layout hotspots.
+The dependency-free web client: 54 files, vanilla ES modules, hand-rolled CSS, self-hosted fonts and art, no build step. Earned a file: distinct front-end domain with its own module graph, service workers, and layout hotspots.
 
 ## WHERE TO LOOK
 | Task | Location | Notes |

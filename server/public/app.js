@@ -168,7 +168,21 @@ const notifications = createNotificationCenter({api,onNavigate:target=>{if(targe
 function syncBirthday(){birthday.update(model?.birthday,model?.user?.role==='player'&&model.onboardingComplete&&!introReplay&&!pickAvatar,model?.user?.role==='master')}
 async function checkBirthday(){if(!model?.authenticated)return;const revision=birthday.revision;try{const status=await api('birthday');if(revision===birthday.revision){const hintsChanged=JSON.stringify(model.birthday?.hints)!==JSON.stringify(status.hints);model.birthday=status;if(hintsChanged)render();else syncBirthday()}}catch{if(revision===birthday.revision){model.birthday={eligible:false,hints:model.birthday?.hints};syncBirthday()}}}
 setInterval(checkBirthday,30000);
-async function checkChristmas(){if(!model?.authenticated)return;try{const next=await api('christmas');if(JSON.stringify(next)!==JSON.stringify(model.christmas)){model.christmas=next;render()}}catch{}}
+let dirtyForm=false;
+let christmasPollTicket=0;
+async function checkChristmas(){
+  if(!model)return;
+  const ticket=++christmasPollTicket;
+  try{
+    const next=model.authenticated?await api('christmas'):(await api('bootstrap')).christmas;
+    if(ticket!==christmasPollTicket||!model||!next)return;
+    if(JSON.stringify(next)!==JSON.stringify(model.christmas)){
+      model.christmas=next;
+      applyChristmasMode(next.active===true);
+      if(!dirtyForm)render();
+    }
+  }catch{}
+}
 setInterval(checkChristmas,60000);
 document.addEventListener('visibilitychange',()=>{
   if(document.hidden)return;
@@ -184,12 +198,12 @@ window.addEventListener('focus',()=>{checkBirthday();checkChristmas()});
 // A connectivity change must not replace a form the person is still filling in, so a
 // dirty screen keeps its DOM and only the status moves; the next deliberate action
 // fetches state. A clean screen is rebuilt as before.
-let dirtyForm=false;
 document.addEventListener('input',event=>{if(event.target.closest?.('#app form,#app input,#app textarea,#app select'))dirtyForm=true},true);
 window.addEventListener('online',()=>{const keep=dirtyForm;if(model?.offline){model={...model,offline:false};if(!keep)render()}notifications.setOffline(false);refresh(keep).catch(e=>notify(e.message))});
 window.addEventListener('offline',()=>{if(model?.authenticated&&!model.offline){model={...model,offline:true};notifications.setOffline(true);if(dirtyForm)notify('You are offline. What you have typed stays on this screen.');else render()}});
 let firstBootstrap=true;
 async function refresh(keepDraft=false){
+  christmasPollTicket++;
   try{
     model=await api('bootstrap');
     // Drafts and the course workspace are learner data. A different account (or a

@@ -43,6 +43,12 @@ struct RootView: View {
             }
         }
         .task { await api.refresh() }
+        .task {
+            while !Task.isCancelled {
+                do { try await Task.sleep(for: .seconds(60)) } catch { break }
+                await api.refreshChristmas()
+            }
+        }
         .onChange(of: scenePhase) { _, phase in
             // A resume refreshes the whole bootstrap (DIP-237), not only the birthday and
             // countdown: a session revoked on another device must not leave this UI up. The
@@ -51,6 +57,7 @@ struct RootView: View {
             if phase == .active {
                 Task {
                     await api.refresh()
+                    await api.refreshChristmas()
                     await api.refreshBirthday()
                     await api.syncNotifications()
                 }
@@ -222,10 +229,7 @@ struct ElliesClueStrip: View {
     @State private var index = 0
     private var christmas: Bool { api.state.christmas?.active == true }
     private var hints: [String] {
-        var all: [String] = []
-        if christmas { all += api.state.christmas?.hints ?? [] }
-        all += api.state.birthday?.hints ?? []
-        return all
+        christmas ? (api.state.christmas?.hints ?? []) : (api.state.birthday?.hints ?? [])
     }
     var body: some View {
         if !hints.isEmpty {

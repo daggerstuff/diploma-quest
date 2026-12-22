@@ -100,13 +100,28 @@ test('Christmas Mode state, daily cracker, gear unlock and season close through 
       const day=`2026-12-${String(i).padStart(2,'0')}`;
       insert.run(after.player.id,2026,day,0,0,`${day}T17:00:00.000Z`);
     }
+    db.prepare('INSERT INTO player_gear(id,player_id,item,source,created) VALUES(?,?,?,?,?)').run('test-festive',after.player.id,'title-festive','test',new Date().toISOString());
   } finally { db.close(); }
+  const partial=(await request('state','player')).body;
+  assert.equal(partial.christmas.cracker.bonusUnlocked,false,'one seasonal cosmetic is not the paired bonus');
+  const cleanup=new DatabaseSync(path.join(srv.tmp,'quest.sqlite'));
+  try { cleanup.prepare("DELETE FROM player_gear WHERE id='test-festive'").run(); } finally { cleanup.close(); }
   await srv.restart({env:{DQ_TEST_INSTANT:'2026-12-23T17:00:00Z'}});
+  const preTwelfth=(await request('state','player')).body;
+  const capDb=new DatabaseSync(path.join(srv.tmp,'quest.sqlite'));
+  try {
+    capDb.prepare('INSERT INTO casino(player_id,spins,synced_at,week,week_coins) VALUES(?,?,?,?,?) ON CONFLICT(player_id) DO UPDATE SET week=excluded.week, week_coins=excluded.week_coins').run(after.player.id,5,new Date().toISOString(),preTwelfth.week,60);
+  } finally { capDb.close(); }
+  const expectedTwelfth=christmasCrackerReward(after.player.id,2026,'2026-12-23');
   const twelfth=await request('christmas/cracker','player',{});
   assert.equal(twelfth.status,201);
+  assert.equal(twelfth.body.reward.coins,0,'the weekly arcade allowance clips the coin grant');
+  assert.equal(twelfth.body.reward.xp,expectedTwelfth.xp,'the cracker XP stays deterministic');
   assert.equal(twelfth.body.christmas.cracker.opened,12);
   assert.deepEqual(twelfth.body.milestone.unlocked,['title-festive','frame-frost']);
   const unlocked=(await request('state','player')).body;
+  assert.equal(unlocked.player.xp,preTwelfth.player.xp+expectedTwelfth.xp,'exhausted arcade allowance does not mint bonus XP');
+  assert.equal(unlocked.player.arcadeCoins,preTwelfth.player.arcadeCoins,'the clipped cracker coin grant leaves the wallet unchanged');
   assert.equal(unlocked.christmas.cracker.bonusUnlocked,true);
   for (const id of ['title-festive','frame-frost']) {
     assert.equal(unlocked.gear.items.find(item=>item.id===id)?.unlocked,true,`${id} is unlocked`);

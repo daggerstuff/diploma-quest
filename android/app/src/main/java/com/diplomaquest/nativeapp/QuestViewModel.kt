@@ -40,6 +40,7 @@ class QuestViewModel(
     // cannot land on top of it; a clear followed by a slow poll must stay cleared.
     private var inboxTicket = 0L
     private var inboxApplied = 0L
+    private var christmasRequestTicket = 0L
 
     // Quest notes: the server owns the inbox, so this client renders the rows it was handed
     // and reports read, dismiss and clear back instead of keeping a second copy of the truth.
@@ -277,18 +278,24 @@ class QuestViewModel(
     }
 
     fun checkChristmas() {
-        if (!authenticated || working) return
+        if (working) return
         val requestSession = sessionGeneration
+        val ticket = ++christmasRequestTicket
         viewModelScope.launch {
             try {
-                val status = api.call("christmas")
-                if (requestSession != sessionGeneration || !authenticated) return@launch
+                val status =
+                    if (authenticated) {
+                        api.call("christmas")
+                    } else {
+                        api.call("bootstrap").optJSONObject("christmas")
+                    }
+                if (requestSession != sessionGeneration || ticket != christmasRequestTicket || status == null) return@launch
                 if (status.toString() != state.optJSONObject("christmas")?.toString()) {
                     state = JSONObject(state.toString()).put("christmas", status)
                 }
             } catch (e: Exception) {
-                if (requestSession != sessionGeneration || !authenticated) return@launch
-                if (e is ApiError && e.status == 401) invalidateSession()
+                if (requestSession != sessionGeneration || ticket != christmasRequestTicket) return@launch
+                if (authenticated && e is ApiError && e.status == 401) invalidateSession()
             }
         }
     }
@@ -1377,6 +1384,7 @@ class QuestViewModel(
         sessionGeneration++
         inboxTicket = 0L
         inboxApplied = 0L
+        christmasRequestTicket = 0L
         notificationPanelOpen = false
         clearCompanion()
         // Drop the snapshot first: the shell renders Login the moment `authenticated` reads
@@ -1559,6 +1567,7 @@ class QuestViewModel(
         viewModelScope.launch {
             if (working) return@launch
             working = true
+            christmasRequestTicket++
             error = ""
             var outcome: JSONObject? = null
             try {
@@ -1590,6 +1599,7 @@ class QuestViewModel(
         viewModelScope.launch {
             if (working) return@launch
             working = true
+            christmasRequestTicket++
             error = ""
             val beforeXp = if (trackLevelUp) playerXp() else -1L
             try {

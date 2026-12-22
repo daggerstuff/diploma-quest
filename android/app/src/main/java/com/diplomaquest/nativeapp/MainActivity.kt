@@ -121,8 +121,15 @@ class MainActivity : ComponentActivity() {
         pollingLifecycle.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (vm.authenticated) {
                 vm.checkBirthday()
-                vm.checkChristmas()
                 delay(30_000)
+            }
+        }
+    }
+    LaunchedEffect(vm, pollingLifecycle) {
+        pollingLifecycle.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                vm.checkChristmas()
+                delay(60_000)
             }
         }
     }

@@ -86,7 +86,7 @@ function adopt(next, {persist = true} = {}) {
     target: next.target,
     dateLabel: String(next.dateLabel || ''),
     timeZone: String(next.timeZone || timeZone),
-    christmas: next.christmas?.active === true
+    christmas: typeof next.christmas === 'boolean' ? next.christmas : next.christmas?.active === true
   };
   paintChristmas(payload.christmas);
   timeZone = payload.timeZone;

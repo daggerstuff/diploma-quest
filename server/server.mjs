@@ -179,7 +179,7 @@ function christmasFor(user) {
   if (!p) return {...status, cracker:null};
   const row = one('SELECT xp, coins FROM christmas_crackers WHERE player_id=? AND day=?', p.id, status.day);
   const opened = one('SELECT COUNT(*) AS n FROM christmas_crackers WHERE player_id=? AND year=?', p.id, status.year).n;
-  const bonusUnlocked = !!one("SELECT 1 FROM player_gear WHERE player_id=? AND item IN ('title-festive','frame-frost')", p.id);
+  const bonusUnlocked = one("SELECT COUNT(DISTINCT item) AS n FROM player_gear WHERE player_id=? AND item IN ('title-festive','frame-frost')", p.id).n >= 2;
   return {
     ...status,
     cracker: {
@@ -603,7 +603,7 @@ const day=status.day;
 if(one('SELECT 1 FROM christmas_crackers WHERE player_id=? AND day=?',p.id,day))throw err(409,'Today\'s Christmas cracker is already open');
 const reward=christmasCrackerReward(p.id,status.year,day);
 const granted=reward.coins>0?arcadeEarn(p.id,reward.coins,'Christmas cracker'):0;
-const xp=reward.xp+(reward.coins-granted)*5;
+const xp=reward.xp;
 activity(p.id,'christmas',`christmas-cracker:${day}`,xp,0,weekId());
 run('INSERT INTO christmas_crackers(player_id,year,day,xp,coins,created) VALUES(?,?,?,?,?,?)',p.id,status.year,day,xp,granted,now());
 const opened=one('SELECT COUNT(*) AS n FROM christmas_crackers WHERE player_id=? AND year=?',p.id,status.year).n;

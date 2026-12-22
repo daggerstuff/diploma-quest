@@ -60,7 +60,7 @@ export function renderChristmasCard(christmas, {esc = value => String(value ?? '
   const pct = Math.min(100, Math.round(opened / goal * 100));
   const rewardLine = claimed
     ? `<p class="dq-christmas-reward"><b>Today's cracker is open:</b> ${esc(reward?.label || 'A small Christmas surprise')} · ${esc(christmasRewardText(reward))}</p>`
-    : '<p class="muted small">One cracker each day of Christmas Mode. Pull today\'s open for a small surprise.</p>';
+    : '<p class="muted small">One cracker each day of Christmas Mode. Pull today\'s cracker for a small surprise.</p>';
   const unlockLine = cracker.bonusUnlocked
     ? `<p class="dq-christmas-unlocked">${icon('sparkle')} Christmas Spirit and Frosted Holly unlocked</p>`
     : `<p class="muted small">Open ${remaining} more cracker${remaining === 1 ? '' : 's'} for the Christmas Spirit title and Frosted Holly frame.</p>`;

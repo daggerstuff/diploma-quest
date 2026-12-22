@@ -49,6 +49,10 @@ try{
     season:document.documentElement.dataset.season,
     snow:!!document.querySelector('.dq-snow-layer'),
     card:!!document.querySelector('.dq-christmas-card'),
+    zSnow:Number(getComputedStyle(document.querySelector('.dq-snow-layer')).zIndex),
+    zApp:Number(getComputedStyle(document.querySelector('#app')).zIndex),
+    zOverlay:Number(getComputedStyle(document.querySelector('#overlay')).zIndex),
+    cardBg:getComputedStyle(document.querySelector('.dq-christmas-card')).backgroundImage,
     ellie:getComputedStyle(document.querySelector('.dq-command-ellie .dq-ellie-character')).backgroundImage,
     side:document.querySelector('.dq-side-banner img')?.getAttribute('src'),
     chip:document.querySelector('.dq-christmas-chip')?.textContent||''
@@ -56,6 +60,8 @@ try{
   assert.equal(state.season,'christmas','the root carries the seasonal skin');
   assert.equal(state.snow,true,'the snow overlay is mounted');
   assert.equal(state.card,true,'the Christmas cracker card is present');
+  assert.ok(state.zSnow>state.zApp&&state.zSnow<state.zOverlay,'snow paints above the app and below overlays');
+  assert.match(state.cardBg,/snow-pattern\.webp/,'the cracker card keeps its seasonal background inside .dq-page-content');
   assert.ok(state.ellie.includes('ellie-christmas-welcome.webp'),'the hero Ellie uses the Santa-hat art');
   assert.equal(state.side,'/art/ellie-christmas-welcome.webp','the side banner uses the Santa-hat art');
   assert.match(state.chip,/Christmas Mode/);
@@ -77,6 +83,24 @@ try{
   await page.getByRole('heading',{name:'Quest Board'}).waitFor();
   assert.ok(await page.locator('.dq-christmas-notice').isVisible());
   assert.match(await page.locator('.dq-scene-eyebrow').innerText(),/CHRISTMAS/);
+  await page.locator('[data-nav="import"]').first().click();
+  await page.getByRole('heading',{name:'Records & Evidence'}).waitFor();
+  const csv=page.locator('textarea[name="csv"]');
+  const draft='course_code,status,grade\nTEST,completed,A';
+  await csv.fill(draft);
+  await page.route('**/api/christmas',route=>route.fulfill({
+    status:200,
+    contentType:'application/json',
+    body:JSON.stringify({...boot.christmas,day:'2026-12-23',cracker:{...boot.christmas.cracker,claimed:false,opened:1,available:true}})
+  }));
+  const [poll]=await Promise.all([
+    page.waitForResponse(response=>response.url().endsWith('/api/christmas')),
+    page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')))
+  ]);
+  assert.equal(poll.status(),200);
+  await page.evaluate(()=>new Promise(resolve=>setTimeout(resolve,100)));
+  assert.equal(await csv.inputValue(),draft,'Christmas polling keeps an unsaved form and its inputs');
+  await page.unroute('**/api/christmas');
   assert.deepEqual(errors,[],'no runtime errors on the Christmas dashboard');
 
   const mobile=await context.newPage();

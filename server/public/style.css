@@ -2996,6 +2996,7 @@ svg.pixel-icon{display:inline-block;width:1.5em;height:1.5em;vertical-align:-.25
 .dq-avatar.gear-frame-gilded{border-color:#ffd76a;box-shadow:0 0 0 2px #ffd76a66,0 0 10px #ffd76a55}
 .dq-avatar.gear-frame-ember{border-color:#ff8a3c;box-shadow:0 0 0 2px #ff8a3c66,0 0 10px #ff8a3c55}
 .dq-avatar.gear-frame-hoard{border-color:#c77dff;box-shadow:0 0 0 2px #c77dff66,0 0 10px #c77dff55}
+.dq-avatar.gear-frame-frost{border-color:#e8f7ff;box-shadow:0 0 0 2px #e8f7ff66,0 0 12px #9fe8ff66}
 .dq-location.sealed{filter:saturate(.35) brightness(.75)}
 .dq-location.sealed .dq-location-art{filter:saturate(.3) brightness(.6)}
 .dq-location-seal{display:inline-flex;align-items:center;gap:5px;margin-top:9px;font-size:11px;letter-spacing:.08em;color:#9fd8d9;border:1px solid #3d5a66;border-radius:999px;padding:2px 8px}
@@ -3013,10 +3014,10 @@ html[data-season="christmas"]{
   --ellie-art:url('/art/ellie-christmas-welcome.webp');
 }
 #app{position:relative;z-index:1}
-#overlay{position:relative;z-index:2}
+#overlay{position:relative;z-index:3}
 html[data-season="christmas"] .landing{position:relative;z-index:1}
 .dq-snow-layer{
-  position:fixed;inset:0;z-index:0;pointer-events:none;
+  position:fixed;inset:0;z-index:2;pointer-events:none;
   background:url('/art/snow-pattern.webp') repeat;
   background-size:340px 340px;
   opacity:.16;mix-blend-mode:screen;
@@ -3072,6 +3073,16 @@ html[data-season="christmas"] .dq-side-banner{background:linear-gradient(145deg,
 .dq-christmas-notice{border-left:3px solid var(--christmas-pine);background:linear-gradient(90deg,rgba(47,143,111,.16),rgba(35,30,62,.5));color:var(--lock-fg-dim)}
 .dq-christmas-notice b{color:#ffe9b3}
 .dq-christmas-notice svg{width:14px;height:14px;vertical-align:-2px}
+html[data-season="christmas"] .dq-page-content .panel.dq-christmas-card{
+  border:1px solid var(--lock-line-gold);outline:0;color:var(--lock-fg-dim);
+  background:linear-gradient(135deg,rgba(47,143,111,.18),rgba(35,30,62,.72) 42%,rgba(217,74,74,.12)),url('/art/snow-pattern.webp') repeat;
+  background-size:auto,300px 300px;
+  box-shadow:var(--lock-sheen),0 24px 60px -30px #000000e6;
+}
+html[data-season="christmas"] .dq-page-content .dq-christmas-card h3{font-family:var(--font-display);font-size:22px;color:#fff3d8}
+html[data-season="christmas"] .dq-page-content .dq-christmas-card p{color:var(--lock-fg-dim)}
+html[data-season="christmas"] .dq-page-content .dq-christmas-card .eyebrow{color:var(--sky)}
+html[data-season="christmas"] .dq-page-content .dq-christmas-card .muted{color:var(--lock-muted)}
 @media(max-width:700px){.dq-christmas-card-body{align-items:flex-start;gap:12px}.dq-christmas-ellie{width:84px;height:106px}.dq-christmas-copy h3{font-size:19px}}
 @media(max-width:560px){.dq-christmas-chip{display:none}}
 @media(prefers-reduced-motion:reduce){.dq-snow-layer{animation:none!important}}

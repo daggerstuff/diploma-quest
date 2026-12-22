@@ -382,6 +382,13 @@ final class QuestAPI: ObservableObject {
     func adminBirthdayPreview() async throws -> BirthdayEvent { try await request("admin/birthday-preview") }
 
     func christmasStatus() async throws -> ChristmasStatus { try await request("christmas") }
+    func refreshChristmas() async {
+        if state.authenticated == true {
+            if let status: ChristmasStatus = try? await request("christmas") { state.christmas = status }
+        } else if let boot: AppState = try? await request("bootstrap") {
+            state.christmas = boot.christmas
+        }
+    }
     @discardableResult
     func claimChristmasCracker() async throws -> ChristmasClaim {
         let result: ChristmasClaim = try await request("christmas/cracker", method: "POST", payload: [:])
