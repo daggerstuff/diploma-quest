@@ -381,6 +381,14 @@ final class QuestAPI: ObservableObject {
     func saveBirthdayWish(_ wish: String) async throws { try await submit("birthday/wish", ["wish": wish]) }
     func adminBirthdayPreview() async throws -> BirthdayEvent { try await request("admin/birthday-preview") }
 
+    func christmasStatus() async throws -> ChristmasStatus { try await request("christmas") }
+    @discardableResult
+    func claimChristmasCracker() async throws -> ChristmasClaim {
+        let result: ChristmasClaim = try await request("christmas/cracker", method: "POST", payload: [:])
+        await refresh()
+        return result
+    }
+
     @discardableResult
     func casinoSpin() async throws -> SpinReceipt {
         let result: SpinReceipt = try await request("casino/spin", method: "POST", payload: [:])

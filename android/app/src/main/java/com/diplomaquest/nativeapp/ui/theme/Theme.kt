@@ -21,6 +21,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -30,8 +31,11 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
@@ -41,21 +45,51 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.diplomaquest.nativeapp.R
 import org.json.JSONArray
+import kotlin.math.ceil
+import kotlin.math.roundToInt
+
+val LocalChristmasMode = compositionLocalOf { false }
+
+@Composable
+fun Modifier.christmasSnow(alpha: Float = 0.14f): Modifier {
+    val tile = ImageBitmap.imageResource(R.drawable.snow_pattern)
+    return drawWithCache {
+        val step = 180.dp.toPx()
+        val cols = ceil(size.width / step).toInt()
+        val rows = ceil(size.height / step).toInt()
+        val tileSize = IntSize(step.roundToInt(), step.roundToInt())
+        onDrawBehind {
+            for (row in 0 until rows) {
+                for (col in 0 until cols) {
+                    drawImage(
+                        image = tile,
+                        dstOffset = IntOffset((col * step).roundToInt(), (row * step).roundToInt()),
+                        dstSize = tileSize,
+                        alpha = alpha,
+                        filterQuality = FilterQuality.None
+                    )
+                }
+            }
+        }
+    }
+}
 
 /**
  * The lock page's ambient room, drawn behind whatever the modifier is applied to: a violet
  * crown, a violet edge glow, a cool corner, a masked skyline and grain. Draw-only, so it adds
  * the atmosphere without changing any layout.
  */
-fun Modifier.lockAmbientRoom(): Modifier =
+fun Modifier.lockAmbientRoom(christmas: Boolean = false): Modifier =
     drawWithCache {
         val crown =
             Brush.radialGradient(
-                listOf(QuestColors.BrightPurple.copy(alpha = 0.42f), Color.Transparent),
+                listOf((if (christmas) QuestColors.ChristmasPine else QuestColors.BrightPurple).copy(alpha = 0.42f), Color.Transparent),
                 center = Offset(size.width * 0.5f, size.height * 0.02f),
                 radius = size.width * 1.05f
             )
@@ -67,7 +101,7 @@ fun Modifier.lockAmbientRoom(): Modifier =
             )
         val rightGlow =
             Brush.radialGradient(
-                listOf(QuestColors.RoomRight.copy(alpha = 0.55f), Color.Transparent),
+                listOf((if (christmas) QuestColors.ChristmasBerry else QuestColors.RoomRight).copy(alpha = 0.55f), Color.Transparent),
                 center = Offset(size.width * 0.98f, size.height * 0.84f),
                 radius = size.width * 0.75f
             )
@@ -145,6 +179,9 @@ object QuestColors {
     val ArcadeSoil = Color(0xFF59404B)
     val ArcadeInk = Color(0xFF17122C)
     val ArcadeWarning = Color(0xFFFFB199)
+    val ChristmasPine = Color(0xFF2F8F6F)
+    val ChristmasBerry = Color(0xFFD94A4A)
+    val ChristmasFrost = Color(0xFFE8F7FF)
 }
 
 val PixelFontFamily =
@@ -220,6 +257,7 @@ fun EllieMascot(
     contentDescription: String = "Ellie, your Diploma Quest guide",
     motionEnabled: Boolean = true
 ) {
+    val christmas = LocalChristmasMode.current
     val targetScale = if (mood == "celebrate") 1.08f else 1f
     val targetRotation =
         when (mood) {
@@ -235,12 +273,12 @@ fun EllieMascot(
         painter =
             painterResource(
                 when (mood) {
-                    "guide" -> R.drawable.ellie_guide
-                    "thinking" -> R.drawable.ellie_thinking
-                    "celebrate" -> R.drawable.ellie_celebrate
-                    "encourage" -> R.drawable.ellie_encourage
-                    "master" -> R.drawable.ellie_master
-                    else -> R.drawable.ellie_welcome
+                    "guide" -> if (christmas) R.drawable.ellie_christmas_guide else R.drawable.ellie_guide
+                    "thinking" -> if (christmas) R.drawable.ellie_christmas_thinking else R.drawable.ellie_thinking
+                    "celebrate" -> if (christmas) R.drawable.ellie_christmas_celebrate else R.drawable.ellie_celebrate
+                    "encourage" -> if (christmas) R.drawable.ellie_christmas_encourage else R.drawable.ellie_encourage
+                    "master" -> if (christmas) R.drawable.ellie_christmas_master else R.drawable.ellie_master
+                    else -> if (christmas) R.drawable.ellie_christmas_welcome else R.drawable.ellie_welcome
                 }
             ),
         contentDescription = contentDescription,
@@ -258,6 +296,8 @@ fun Header(
     title: String,
     sub: String
 ) {
+    val christmas = LocalChristmasMode.current
+    val snow = if (christmas) Modifier.christmasSnow(0.10f) else Modifier
     Row(
         modifier =
             Modifier
@@ -266,13 +306,14 @@ fun Header(
                     Brush.verticalGradient(listOf(QuestColors.Glass, QuestColors.GlassDeep)),
                     RoundedCornerShape(20.dp)
                 ).border(1.dp, QuestColors.GlassLineGold, RoundedCornerShape(20.dp))
+                .then(snow)
                 .padding(horizontal = 16.dp, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(7.dp)) {
             Text(
-                "DIPLOMA QUEST / THE NEXT CHAPTER",
+                if (christmas) "DIPLOMA QUEST / CHRISTMAS MODE" else "DIPLOMA QUEST / THE NEXT CHAPTER",
                 fontFamily = PixelFontFamily,
                 fontSize = 8.sp,
                 color = QuestColors.Gold,
@@ -310,6 +351,7 @@ fun QuestCard(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit
 ) {
+    val snow = if (LocalChristmasMode.current) Modifier.christmasSnow(0.09f) else Modifier
     Surface(
         color = Color.Transparent,
         shape = RoundedCornerShape(16.dp),
@@ -320,6 +362,7 @@ fun QuestCard(
                     Brush.verticalGradient(listOf(QuestColors.Glass, QuestColors.GlassDeep)),
                     RoundedCornerShape(16.dp)
                 ).border(1.dp, QuestColors.GlassLine, RoundedCornerShape(16.dp))
+                .then(snow)
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp), content = content)
     }
@@ -331,6 +374,7 @@ fun StatCard(
     value: String,
     sub: String
 ) {
+    val snow = if (LocalChristmasMode.current) Modifier.christmasSnow(0.09f) else Modifier
     Surface(
         color = Color.Transparent,
         shape = RoundedCornerShape(14.dp),
@@ -341,6 +385,7 @@ fun StatCard(
                     Brush.verticalGradient(listOf(QuestColors.Glass, QuestColors.GlassDeep)),
                     RoundedCornerShape(14.dp)
                 ).border(1.dp, QuestColors.GlassLine, RoundedCornerShape(14.dp))
+                .then(snow)
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(label, fontFamily = PixelFontFamily, color = QuestColors.Muted, fontSize = 9.sp)

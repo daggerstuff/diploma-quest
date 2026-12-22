@@ -44,6 +44,7 @@ import com.diplomaquest.nativeapp.ui.theme.DisplayFontFamily
 import com.diplomaquest.nativeapp.ui.theme.EllieClues
 import com.diplomaquest.nativeapp.ui.theme.EllieMascot
 import com.diplomaquest.nativeapp.ui.theme.Header
+import com.diplomaquest.nativeapp.ui.theme.LocalChristmasMode
 import com.diplomaquest.nativeapp.ui.theme.PixelFontFamily
 import com.diplomaquest.nativeapp.ui.theme.QuestCard
 import com.diplomaquest.nativeapp.ui.theme.QuestColors
@@ -56,20 +57,36 @@ import java.time.Instant
 import java.util.Locale
 import kotlin.math.roundToInt
 
+private fun seasonalHints(vm: QuestViewModel): JSONArray {
+    val merged = JSONArray()
+    vm.state.optJSONObject("christmas")?.optJSONArray("hints")?.let { arr ->
+        for (i in 0 until arr.length()) merged.put(arr.optString(i))
+    }
+    vm.birthday.optJSONArray("hints")?.let { arr ->
+        for (i in 0 until arr.length()) merged.put(arr.optString(i))
+    }
+    return merged
+}
+
 @Composable internal fun HomeScreen(vm: QuestViewModel) {
     val player = vm.state.optJSONObject("player")
     val xp = player.int("xp")
     val coins = player.int("coins")
     val credits = player?.optDouble("credits", 0.0) ?: 0.0
-    val hints = vm.birthday.optJSONArray("hints")
+    val christmas = LocalChristmasMode.current
+    val christmasStatus = remember(vm.state) { vm.state.optJSONObject("christmas") }
+    val hints = remember(vm.state, vm.birthday) { seasonalHints(vm) }
     var hintIndex by rememberSaveable { mutableIntStateOf(0) }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        item { Header("COMMAND CENTER", "Your next chapter starts here.") }
+        item { Header("COMMAND CENTER", if (christmas) "Merry Christmas, Tay. One quiet step today." else "Your next chapter starts here.") }
         item { LockCountdownCard(credits) }
+        if (christmasStatus?.optBoolean("active") == true) {
+            item { ChristmasCrackerCard(vm) }
+        }
         if (vm.master || vm.state.optBoolean("onboardingComplete")) {
             item { EllieCompanionCard(vm) }
         }
-        if (!vm.master && vm.state.optBoolean("onboardingComplete") && hints != null && hints.length() > 0) {
+        if (!vm.master && vm.state.optBoolean("onboardingComplete") && hints.length() > 0) {
             item { EllieClues(hints, hintIndex) { hintIndex = (hintIndex + 1) % hints.length() } }
         }
         item {
@@ -124,14 +141,79 @@ import kotlin.math.roundToInt
         }
         item {
             QuestCard {
-                Text("MISSION BRIEF", color = QuestColors.Gold, fontWeight = FontWeight.Black)
-                Text("Finish 4 study days — focus, practice or a quiz — to unlock the weekly Mystery Vault.")
+                Text(if (christmas) "MERRY CHRISTMAS, TAY" else "MISSION BRIEF", color = QuestColors.Gold, fontWeight = FontWeight.Black)
+                Text(if (christmas) "A quiet Christmas chapter awaits. One small lesson tonight is enough; the snow will still be there tomorrow." else "Finish 4 study days — focus, practice or a quiz — to unlock the weekly Mystery Vault.")
                 Text("Finished sessions and module practice also load Ellie's fortune machine with spins on the Quest Board.", color = QuestColors.Muted)
                 Text("Practice in your course worlds. Academic credits require reviewed evidence from USCI.", color = QuestColors.Muted)
             }
         }
         item {
             Text("Your data, consent and sign-out live in Profile & Settings.", color = QuestColors.Muted, fontSize = 12.sp)
+        }
+    }
+}
+
+@Composable
+private fun ChristmasCrackerCard(vm: QuestViewModel) {
+    val christmas = remember(vm.state) { vm.state.optJSONObject("christmas") } ?: return
+    if (!christmas.optBoolean("active")) return
+    val cracker = christmas.optJSONObject("cracker")
+    QuestCard {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            EllieMascot("welcome", Modifier.size(76.dp), "Ellie in a Santa hat, your Christmas guide")
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("ELLIE'S CHRISTMAS CRACKER", fontFamily = PixelFontFamily, fontSize = 10.sp, color = QuestColors.ChristmasFrost)
+                Text(christmas.optString("greeting", "Merry Christmas, Tay!"), fontWeight = FontWeight.Bold, fontSize = 19.sp)
+                Text(christmas.optString("tagline", "A quiet Christmas chapter awaits."), color = QuestColors.Muted, fontSize = 13.sp)
+            }
+        }
+        if (cracker == null) {
+            Text("Christmas Mode is on for this season. The daily cracker belongs to the player account.", color = QuestColors.Muted, fontSize = 12.sp)
+            return@QuestCard
+        }
+        val opened = cracker.optInt("opened", 0)
+        val goal = cracker.optInt("goal", 12).coerceAtLeast(1)
+        val claimed = cracker.optBoolean("claimed", false)
+        val reward = cracker.optJSONObject("reward")
+        val fraction = (opened.toFloat() / goal).coerceIn(0f, 1f)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Text("$opened / $goal crackers", fontFamily = PixelFontFamily, fontSize = 9.sp, color = QuestColors.ChristmasFrost)
+            if (cracker.optBoolean("bonusUnlocked", false)) {
+                Text("Christmas Spirit + Frosted Holly", color = QuestColors.Mint, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(8.dp)
+                .clip(RoundedCornerShape(999.dp))
+                .background(Color(0x66000000))
+                .border(1.dp, QuestColors.GlassLine, RoundedCornerShape(999.dp))
+        ) {
+            Box(
+                Modifier
+                    .fillMaxHeight()
+                    .fillMaxWidth(fraction)
+                    .background(Brush.horizontalGradient(listOf(QuestColors.ChristmasPine, QuestColors.Gold)))
+            )
+        }
+        if (claimed) {
+            val label = reward?.optString("label")?.ifBlank { "A small Christmas surprise" } ?: "A small Christmas surprise"
+            val xp = reward?.optInt("xp", 0) ?: 0
+            val coins = reward?.optInt("coins", 0) ?: 0
+            val bits =
+                buildList {
+                    if (xp > 0) add("+$xp XP")
+                    if (coins > 0) add("+$coins arcade coins")
+                }.joinToString(" · ")
+            Text("Today's cracker is open: $label" + if (bits.isNotBlank()) " · $bits" else "", color = QuestColors.Gold, fontSize = 13.sp)
+        } else {
+            Text("One cracker each day of Christmas Mode. Pull today's open for a small surprise.", color = QuestColors.Muted, fontSize = 13.sp)
+            Button(enabled = !vm.working, onClick = vm::claimChristmasCracker, modifier = Modifier.fillMaxWidth()) { Text("Pull today's cracker") }
+        }
+        if (!cracker.optBoolean("bonusUnlocked", false)) {
+            val remaining = (goal - opened).coerceAtLeast(0)
+            Text("Open $remaining more cracker${if (remaining == 1) "" else "s"} for the Christmas Spirit title and Frosted Holly frame.", color = QuestColors.Muted, fontSize = 12.sp)
         }
     }
 }
@@ -257,15 +339,22 @@ internal fun EllieCompanionCard(vm: QuestViewModel) {
                 modifier = Modifier.size(64.dp),
                 contentDescription = "Ellie the elephant, your quest companion"
             )
+            val christmas = LocalChristmasMode.current
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
-                    "ELLIE COMPANION",
+                    if (christmas) "ELLIE'S CHRISTMAS NOOK" else "ELLIE COMPANION",
                     fontFamily = PixelFontFamily,
                     fontSize = 10.sp,
                     color = QuestColors.Gold
                 )
                 Text(
-                    if (vm.companionMessage.isNotBlank()) vm.companionMessage else "I'm ready for today's adventure! Tap to talk with me.",
+                    if (vm.companionMessage.isNotBlank()) {
+                        vm.companionMessage
+                    } else if (christmas) {
+                        "Merry Christmas! I'm ready for a cozy adventure whenever you are."
+                    } else {
+                        "I'm ready for today's adventure! Tap to talk with me."
+                    },
                     color = QuestColors.Cream,
                     fontSize = 14.sp,
                     lineHeight = 19.sp,
@@ -639,6 +728,8 @@ private fun openHttps(
     openCoursework: () -> Unit
 ) {
     var hintIndex by rememberSaveable { mutableIntStateOf(0) }
+    val christmas = LocalChristmasMode.current
+    val hints = remember(vm.state, vm.birthday) { seasonalHints(vm) }
     val courses = remember(vm.state) { vm.state.optJSONArray("curriculum").objects() }
     val activities = remember(vm.state) { vm.state.optJSONArray("activities").objects() }
     val latestActivity = activities.firstOrNull()
@@ -708,7 +799,21 @@ private fun openHttps(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        item { Header("QUEST BOARD", "One meaningful study session at a time.") }
+        item { Header("QUEST BOARD", if (christmas) "A cozy Christmas adventure, one lesson at a time." else "One meaningful study session at a time.") }
+        if (christmas) {
+            item {
+                QuestCard {
+                    Text("CHRISTMAS MODE", color = QuestColors.ChristmasFrost, fontFamily = PixelFontFamily, fontSize = 10.sp)
+                    Text(
+                        vm.state
+                            .optJSONObject("christmas")
+                            ?.optString("tagline")
+                            ?.ifBlank { "A quiet Christmas chapter awaits." } ?: "A quiet Christmas chapter awaits.",
+                        color = QuestColors.Cream
+                    )
+                }
+            }
+        }
         if (!vm.master) {
             item {
                 QuestCard {
@@ -740,8 +845,8 @@ private fun openHttps(
                 }
             }
         }
-        vm.birthday.optJSONArray("hints")?.takeIf { it.length() > 0 && vm.state.optBoolean("onboardingComplete") }?.let { hints ->
-            item { EllieClues(hints, hintIndex) { hintIndex = (hintIndex + 1) % hints.length() } }
+        hints.takeIf { it.length() > 0 && vm.state.optBoolean("onboardingComplete") }?.let { seasonal ->
+            item { EllieClues(seasonal, hintIndex) { hintIndex = (hintIndex + 1) % seasonal.length() } }
         }
         item {
             QuestCard {

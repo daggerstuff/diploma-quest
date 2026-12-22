@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import {spinRound,HR_BET_OPTIONS,HR_LINES,HR_PAYTABLE} from './high-roller.mjs';
+import {christmasStatus} from './christmas.mjs';
 
 // The wallet, streak, daily-quest and arcade domain. It owns no HTTP and no evidence code; the
 // server passes the database helpers, clock helpers and the curriculum map in once, so the
@@ -157,10 +158,13 @@ const GEAR_ITEMS=[
   {id:'frame-gilded',kind:'frame',label:'Gilded',desc:'Have ten courses evidence-verified.',rule:{verified:10}},
   {id:'frame-ember',kind:'frame',label:'Ember border',desc:'Hold a 14-day study streak.',rule:{streak:14}},
   {id:'frame-hoard',kind:'frame',label:"Dragon's Hoard",desc:'Reach 20 verified credits.',rule:{credits:20}},
+  {id:'title-festive',kind:'title',label:'Christmas Spirit',desc:'Open 12 Christmas crackers in one season.',rule:{christmas:12}},
+  {id:'frame-frost',kind:'frame',label:'Frosted Holly',desc:'Open 12 Christmas crackers in one season.',rule:{christmas:12}},
 ];
 function gearContext(pid){
-  const a=account(pid);
-  return {streak:one('SELECT best FROM study_streaks WHERE player_id=?',pid)?.best||0,verified:a.verified.length,credits:a.credits,mastered:moduleSummary(moduleStates(pid)).mastered};
+  const a=account(pid),status=christmasStatus({instant:new Date(now())});
+  const christmas=status.active?one('SELECT COUNT(*) n FROM christmas_crackers WHERE player_id=? AND year=?',pid,status.year).n:0;
+  return {streak:one('SELECT best FROM study_streaks WHERE player_id=?',pid)?.best||0,verified:a.verified.length,credits:a.credits,mastered:moduleSummary(moduleStates(pid)).mastered,christmas};
 }
 function gearView(pid){
   const ctx=gearContext(pid),granted=new Set(all('SELECT item FROM player_gear WHERE player_id=?',pid).map(r=>r.item)),event=activeEvent();
@@ -191,6 +195,10 @@ function gearGrant(p,b){
     run('INSERT OR IGNORE INTO player_gear(id,player_id,item,source,created) VALUES(?,?,?,\'gm\',?)',uid(),p.id,item,now());
     return {ok:true,gear:gearView(p.id)};
   });
+}
+function grantGear(pid,item,source='christmas'){
+  if(!GEAR_ITEMS.some(g=>g.id===item))throw err(400,'Unknown gear item');
+  run('INSERT OR IGNORE INTO player_gear(id,player_id,item,source,created) VALUES(?,?,?,?,?)',uid(),pid,item,source,now());
 }
 const POWER_KINDS={
   'spin-cap':{label:'Spin surge',detail:'+10 casino spin cap while it lasts',bonus:10,maxHours:168},
@@ -706,5 +714,5 @@ let row=casinoRow(pid);if(!row){run('INSERT INTO casino(player_id,spins,synced_a
 const {spins,cap}=casinoEffectiveSpins(row,pid),before=Date.parse(row.synced_at);
 const synced=spins+n>=cap?Date.now():before+(spins-row.spins)*CASINO_INTERVAL_MS;
 run('UPDATE casino SET spins=?,synced_at=? WHERE player_id=?',spins+n,new Date(synced).toISOString(),pid);return n}
-  return {ledger,funding,regularEarn,focusPreset,payFocus,streakView,touchStreak,streakRepair,weeklyGoalView,weeklyGoalSet,weeklyGoalClaim,reviewSetsView,reviewSetSave,battleStart,battleAnswer,grantStreakShield,streakShieldCount,gearView,gearEquip,gearGrant,powerActive,powersView,powerGrant,powerRevoke,POWER_KINDS,activity,studyDays,moduleStates,reviewQueue,moduleSummary,account,dailyQuestFor,dailyQuestProgress,dailyQuestView,casinoView,highRollerView,casinoSpin,casinoDig,casinoGamble,casinoBuy,highRollerSpin,casinoGrantSpins,bossFund,bossStrike,bossView,focusPlot,focusPlotsView,proofPortfolio,dailyBattleView,dailyBattleAnswer,dailyBattleBoard,eventView,eventCreate,eventEnd,activeEvent,upcomingEvents,DAILY_XP,REVIEW_AFTER_DAYS,REVIEW_DAILY_CAP,daysBetween};
+  return {ledger,funding,regularEarn,arcadeEarn,focusPreset,payFocus,streakView,touchStreak,streakRepair,weeklyGoalView,weeklyGoalSet,weeklyGoalClaim,reviewSetsView,reviewSetSave,battleStart,battleAnswer,grantStreakShield,streakShieldCount,gearView,gearEquip,gearGrant,grantGear,powerActive,powersView,powerGrant,powerRevoke,POWER_KINDS,activity,studyDays,moduleStates,reviewQueue,moduleSummary,account,dailyQuestFor,dailyQuestProgress,dailyQuestView,casinoView,highRollerView,casinoSpin,casinoDig,casinoGamble,casinoBuy,highRollerSpin,casinoGrantSpins,bossFund,bossStrike,bossView,focusPlot,focusPlotsView,proofPortfolio,dailyBattleView,dailyBattleAnswer,dailyBattleBoard,eventView,eventCreate,eventEnd,activeEvent,upcomingEvents,DAILY_XP,REVIEW_AFTER_DAYS,REVIEW_DAILY_CAP,daysBetween};
 }

@@ -1,5 +1,16 @@
 import SwiftUI
 
+private struct QuestChristmasKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    var questChristmas: Bool {
+        get { self[QuestChristmasKey.self] }
+        set { self[QuestChristmasKey.self] = newValue }
+    }
+}
+
 // The lock page's design language, carried to the iOS client: one OLED night, three ambient
 // lights, a masked skyline and grain, frosted glass with 1px light borders, pill chrome,
 // Outfit for titles and Plus Jakarta Sans for copy, with Press Start 2P kept for labels.
@@ -76,6 +87,7 @@ enum QuestFont {
 }
 
 struct AmbientRoom: View {
+    @Environment(\.questChristmas) private var christmas
     var body: some View {
         ZStack {
             QuestTheme.room
@@ -89,6 +101,13 @@ struct AmbientRoom: View {
                 .frame(maxHeight: .infinity, alignment: .bottom)
                 .allowsHitTesting(false)
             GrainField()
+            if christmas {
+                Rectangle()
+                    .fill(ImagePaint(image: Image("SnowPattern"), scale: 0.5))
+                    .opacity(0.16)
+                    .blendMode(.screen)
+                    .allowsHitTesting(false)
+            }
         }
         .ignoresSafeArea()
     }
@@ -137,12 +156,22 @@ private struct GrainField: View {
 }
 
 struct QuestPanel<Content: View>: View {
+    @Environment(\.questChristmas) private var christmas
     @ViewBuilder var content: Content
     var body: some View {
         VStack(alignment: .leading, spacing: 14) { content }
             .padding(18)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(QuestTheme.glass, in: RoundedRectangle(cornerRadius: QuestTheme.cardRadius, style: .continuous))
+            .overlay {
+                if christmas {
+                    RoundedRectangle(cornerRadius: QuestTheme.cardRadius, style: .continuous)
+                        .fill(ImagePaint(image: Image("SnowPattern"), scale: 0.5))
+                        .opacity(0.08)
+                        .blendMode(.screen)
+                        .allowsHitTesting(false)
+                }
+            }
             .overlay(
                 RoundedRectangle(cornerRadius: QuestTheme.cardRadius, style: .continuous)
                     .strokeBorder(QuestTheme.line, lineWidth: 1)
@@ -187,11 +216,12 @@ struct ActionButton: View {
 }
 
 struct PageHeader: View {
+    @Environment(\.questChristmas) private var christmas
     let eyebrow: String
     let title: String
     var body: some View {
         VStack(alignment: .leading, spacing: 7) {
-            Text(eyebrow.uppercased())
+            Text((eyebrow + (christmas ? " · Christmas Mode" : "")).uppercased())
                 .font(QuestFont.pixel(9))
                 .tracking(1.2)
                 .foregroundStyle(QuestTheme.sky)

@@ -224,7 +224,33 @@ voice in empty states and errors; never genericize into "User" or "learner".
 The birthday event and concealed easter egg carry names that never move into
 onboarding or user-facing labels.
 
-## 10. Hard rules
+## 10. Seasonal modes — Christmas Mode
+
+Christmas Mode is a server-owned seasonal skin, not a client-side theme toggle.
+`server/christmas.mjs` evaluates the season in `America/New_York` from December 1
+through January 6; January dates belong to the December season year. Bootstrap,
+`/api/christmas` and `/api/countdown` carry the active status, greeting, tagline,
+hints and days left. The device clock never decides whether the season is on.
+
+**Ellie's Christmas Cracker** is the seasonal feature. The player opens one cracker
+per New York day for a deterministic XP and arcade-coin surprise (Christmas Day is
+the larger fixed gift). The reward is stored before it is shown, the weekly arcade
+allowance is respected, and study coins are never minted. Opening 12 crackers in a
+season unlocks the permanent **Christmas Spirit** title and **Frosted Holly** frame.
+The Game Master sees the active season but never gets a player cracker.
+
+**Visual contract.** The Christmas layer keeps the same OLED room, glass cards,
+gold signal and pixel craft, adding a subtle generated snow-pattern tile on the
+room, scene art and cards; evergreen and berry accents on the hero scene and
+seasonal card; and six Santa-hat Ellie poses derived from the canonical art with
+her gold bow kept visible where the pose allows. Web and Android share the six
+Christmas WebPs and `snow-pattern.webp` byte-for-byte; iOS carries the welcome
+pose and snow tile in its asset catalog. Copy stays warm and personal ("Merry
+Christmas, Tay!", "A quiet Christmas chapter awaits.") without changing the USCI
+disclaimer or any reward truth. Snow drift is disabled under
+`prefers-reduced-motion: reduce`.
+
+## 11. Hard rules
 
 **Do:**
 - Anchor every screen in the `#080612` OLED room with violet/teal/gold ambient light.
@@ -244,7 +270,7 @@ onboarding or user-facing labels.
 - Load Google Fonts or third-party assets from a CDN inside `diploma-quest`.
 - Compute optimistic balances, introduce unmapped hues, or alter the USCI disclaimer.
 
-## 11. Reference map
+## 12. Reference map
 
 | Concern | Source of truth |
 |---|---|
@@ -257,3 +283,7 @@ onboarding or user-facing labels.
 | iOS `AmbientRoom`, `QuestTheme`, `LockCountdownCard` | [Theme.swift](../ios/DiplomaQuest/Views/Theme.swift) |
 | Product truths & copy rules | [PRODUCT.md](../PRODUCT.md) |
 | Compiled token bindings | [design/tokens.css](tokens.css) |
+| Christmas policy & cracker reward | [server/christmas.mjs](../server/christmas.mjs) |
+| Christmas web skin & card | [server/public/christmas.js](../server/public/christmas.js), [server/public/style.css](../server/public/style.css) |
+| Christmas Android theme | [Theme.kt](../android/app/src/main/java/com/diplomaquest/nativeapp/ui/theme/Theme.kt), [PlayerScreens.kt](../android/app/src/main/java/com/diplomaquest/nativeapp/PlayerScreens.kt) |
+| Christmas iOS card & snow room | [ChristmasView.swift](../ios/DiplomaQuest/Views/ChristmasView.swift), [Theme.swift](../ios/DiplomaQuest/Views/Theme.swift) |

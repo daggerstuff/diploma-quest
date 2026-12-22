@@ -254,6 +254,45 @@ class QuestViewModel(
 
     fun claimBirthdayPresent() = execute("birthday/present", message = "Your birthday wish voucher is saved in the Reward Vault. The wish is your choice, Tay. Choose it now or whenever you are ready.")
 
+    fun claimChristmasCracker() {
+        request("christmas/cracker", JSONObject()) { result ->
+            val reward = result.optJSONObject("reward")
+            val xp = reward?.optInt("xp", 0) ?: 0
+            val coins = reward?.optInt("coins", 0) ?: 0
+            val bits =
+                buildList {
+                    if (xp > 0) add("+$xp XP")
+                    if (coins > 0) add("+$coins arcade coins")
+                }
+            val milestone = result.optJSONObject("milestone")?.optString("label").orEmpty()
+            setNotice(
+                buildString {
+                    append("Christmas cracker: ")
+                    append(if (bits.isEmpty()) "a small surprise" else bits.joinToString(" · "))
+                    if (milestone.isNotBlank()) append(" · $milestone")
+                }
+            )
+            refresh()
+        }
+    }
+
+    fun checkChristmas() {
+        if (!authenticated || working) return
+        val requestSession = sessionGeneration
+        viewModelScope.launch {
+            try {
+                val status = api.call("christmas")
+                if (requestSession != sessionGeneration || !authenticated) return@launch
+                if (status.toString() != state.optJSONObject("christmas")?.toString()) {
+                    state = JSONObject(state.toString()).put("christmas", status)
+                }
+            } catch (e: Exception) {
+                if (requestSession != sessionGeneration || !authenticated) return@launch
+                if (e is ApiError && e.status == 401) invalidateSession()
+            }
+        }
+    }
+
     fun saveBirthdayWish(wish: String) = execute("birthday/wish", payload("wish" to wish), "Your birthday wish is saved. Your Game Master can see your choice.")
 
     fun previewBirthday() {

@@ -2,7 +2,7 @@
 // stable otherwise: the install refreshes the cache this worker serves from in place, so a
 // worker-only update never empties the shell the running release still answers from. The previous
 // release keeps its own cache until this one activates.
-const CACHE='dq-shell-v7';
+const CACHE='dq-shell-v8';
 const APP_SHELL='/?web=1';
 const SHELL=[
   APP_SHELL,
@@ -11,6 +11,7 @@ const SHELL=[
   '/notifications.js',
   '/icons.js',
   '/birthday.js',
+  '/christmas.js',
   '/intro.js',
   '/usci-schedule.js',
   '/usci-verify.js',
@@ -39,7 +40,14 @@ const ASSETS=[
   '/art/ellie-thinking.webp',
   '/art/ellie-celebrate.webp',
   '/art/ellie-encourage.webp',
-  '/art/ellie-master.webp'
+  '/art/ellie-master.webp',
+  '/art/snow-pattern.webp',
+  '/art/ellie-christmas-welcome.webp',
+  '/art/ellie-christmas-guide.webp',
+  '/art/ellie-christmas-thinking.webp',
+  '/art/ellie-christmas-celebrate.webp',
+  '/art/ellie-christmas-encourage.webp',
+  '/art/ellie-christmas-master.webp'
 ];
 const MUTABLE=new Set([...SHELL,...ASSETS]);
 const CACHEABLE=/\.(?:js|css|png|webp|svg|woff2|webmanifest|json)$/;

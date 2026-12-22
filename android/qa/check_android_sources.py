@@ -164,7 +164,19 @@ def main() -> None:
         assert data == (web / f'ellie-{state}.webp').read_bytes(), f'Client artwork mismatch: {state}'
         assert data not in seen, f'Duplicate pose: {state}'
         seen.add(data)
-    print('PASS Six complete WebP files, distinct poses, identical web/Android bytes')
+    for state in ('master', 'welcome', 'guide', 'thinking', 'celebrate', 'encourage'):
+        resource = root / f'app/src/main/res/drawable-nodpi/ellie_christmas_{state}.webp'
+        web_file = web / f'ellie-christmas-{state}.webp'
+        assert resource.is_file() and web_file.is_file(), resource
+        data = resource.read_bytes()
+        assert data[:4] == b'RIFF' and data[8:12] == b'WEBP', resource
+        assert struct.unpack('<I', data[4:8])[0] + 8 == len(data), f'Truncated image: {resource}'
+        assert data == web_file.read_bytes(), f'Christmas artwork mismatch: {state}'
+        assert data not in seen, f'Duplicate Christmas pose: {state}'
+        seen.add(data)
+    snow = root / 'app/src/main/res/drawable-nodpi/snow_pattern.webp'
+    assert snow.is_file() and snow.read_bytes() == (web / 'snow-pattern.webp').read_bytes(), 'Snow pattern mismatch'
+    print('PASS Six complete WebP files plus Christmas variants and snow tile, distinct poses, identical web/Android bytes')
 
 
 if __name__ == '__main__':
