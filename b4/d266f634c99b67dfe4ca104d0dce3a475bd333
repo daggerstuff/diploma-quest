@@ -1,0 +1,26 @@
+android/app/src/main/java/com/diplomaquest/nativeapp/MasterScreen.kt
+  h_07d84030f79d30 263-276
+ios/DiplomaQuest/Models/Models.swift
+  h_07d84030f79d30 167,638
+ios/DiplomaQuest/Views/RecordsAndMaster.swift
+  h_07d84030f79d30 785-794
+server/economy.mjs
+  h_07d84030f79d30 374-378,394,703
+server/public/app.js
+  h_07d84030f79d30 1005
+server/server.mjs
+  h_07d84030f79d30 346,477
+server/tests/session-novelty.test.mjs
+  h_07d84030f79d30 150-163
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "b4d266f634c99b67dfe4ca104d0dce3a475bd333",
+  "prompts": {},
+  "humans": {
+    "h_07d84030f79d30": {
+      "author": "Dagger <dagger@pixelated.love>"
+    }
+  }
+}
