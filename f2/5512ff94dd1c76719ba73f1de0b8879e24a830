@@ -1,0 +1,14 @@
+ios/DiplomaQuest/Services/QuestAPI.swift
+  h_07d84030f79d30 435-449
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "f25512ff94dd1c76719ba73f1de0b8879e24a830",
+  "prompts": {},
+  "humans": {
+    "h_07d84030f79d30": {
+      "author": "Dagger <dagger@pixelated.love>"
+    }
+  }
+}
