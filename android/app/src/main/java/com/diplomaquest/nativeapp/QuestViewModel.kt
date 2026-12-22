@@ -1516,8 +1516,13 @@ class QuestViewModel(
             } finally {
                 working = false
             }
-            // onResult runs after working clears so a callback may refresh bootstrap.
-            outcome?.let(onResult)
+            // onResult runs after working clears so a callback may refresh bootstrap; a
+            // throwing callback still surfaces through error instead of crashing the app.
+            try {
+                outcome?.let(onResult)
+            } catch (e: Exception) {
+                error = e.message ?: "Request failed"
+            }
         }
     }
 

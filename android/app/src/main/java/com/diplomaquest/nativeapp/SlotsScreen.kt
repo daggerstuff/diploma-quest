@@ -188,7 +188,7 @@ private val compactArtHeight = 96.dp
                 }
                 if (!slain) {
                     TextButton(
-                        enabled = !vm.working && game.raid == null && casino.optInt("spins") > 0,
+                        enabled = !vm.working && !game.activeRaid && casino.optJSONObject("raid") == null && casino.optInt("spins") > 0,
                         onClick = { vm.strikeBoss() },
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
                     ) { Text("Strike · 1 spin", fontSize = 11.sp) }

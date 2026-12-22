@@ -63,4 +63,16 @@ test('world boss: GM-funded weekly encounter, spin-cost strikes, cycle-scaled bo
   assert.equal(refound.bounty,80,'four camp cycles grow the bounty to 80');
   assert.equal(refound.slain,false,'re-funding revives the weekly boss');
   assert.equal((await state()).casino.boss.hp,50);
+
+  // A re-funded boss can be slain again in the same week: each kill writes its own
+  // activity row instead of colliding on UNIQUE(player_id,kind,ref).
+  dbEdit(d=>d.prepare('UPDATE casino SET spins=50 WHERE player_id=?').run(playerId));
+  let secondSlain=false;
+  for(let i=0;i<15&&!secondSlain;i++){
+    const r=await req('POST','boss/strike',{},'player');
+    assert.equal(r.status,201);
+    secondSlain=r.body.slain===true;
+  }
+  assert.equal(secondSlain,true,'the re-funded boss falls within its HP pool');
+  dbEdit(d=>assert.equal(d.prepare("SELECT COUNT(*) n FROM activity WHERE player_id=? AND kind='boss'").get(playerId).n,2,'each weekly kill records its own activity row'));
 });
