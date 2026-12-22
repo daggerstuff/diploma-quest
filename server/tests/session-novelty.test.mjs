@@ -68,6 +68,7 @@ test('daily seeded battle: one shared set per day, server-scored once, GM board'
   assert.equal(board.length,1,'one scored row on the board');
   assert.equal(board[0].player,'Tailer');
   assert.equal(board[0].score,5);
+  assert.equal(board[0].xp,40,'board XP reads back from the activity ledger, not the results snapshot');
 
   // Scoring is not vacuous: option index 3 is never correct in this fixture, so an
   // all-3 vector must score zero. The one-attempt row and its activity ledger entry
@@ -157,8 +158,16 @@ test('ellie events: server-owned window drives casino odds, quest bonus and cosm
   assert.equal(upcoming.length,1,'the scheduled window rides master bootstrap');
   assert.equal(upcoming[0].id,future.body.event.id);
   assert.equal((await state()).upcomingEvents,null,'players never see the schedule');
-  // Cancelling it frees the window for a corrected schedule.
-  assert.equal((await req('POST','events/end',{id:future.body.event.id},'master')).status,200);
+  // Every scheduled window stays listed — a hidden tail could never be cancelled.
+  const extra=[];
+  for(let d=2;d<=6;d++){
+    const r=await req('POST','events',{name:`Future ${d}`,starts_at:new Date(Date.now()+d*86400000).toISOString(),ends_at:new Date(Date.now()+d*86400000+3600000).toISOString()},'master');
+    assert.equal(r.status,201);
+    extra.push(r.body.event.id);
+  }
+  assert.equal((await masterState()).upcomingEvents.length,6,'more than five scheduled windows all remain visible to the Game Master');
+  // Cancelling them frees the windows for corrected schedules.
+  for(const id of [future.body.event.id,...extra])assert.equal((await req('POST','events/end',{id},'master')).status,200);
   assert.equal((await masterState()).upcomingEvents.length,0,'a cancelled schedule leaves the upcoming list');
 
   // Equip the event cosmetic, then end the window: the lapsed unlock must drop it

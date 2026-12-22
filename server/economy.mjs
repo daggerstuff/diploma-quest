@@ -261,14 +261,14 @@ function battleVersion(raw){return crypto.createHash('sha256').update(String(raw
 function battlesToday(pid){const today=localDate();return one("SELECT COUNT(*) n FROM activity WHERE player_id=? AND kind='battle' AND ref LIKE ?",pid,`battle:${today}:%`).n}
 // Battle coins are arcade-wallet coins inside the same weekly arcade allowance as
 // Ellie Slots — review play can never drain the funded study wallet.
-function arcadeEarn(pid,wanted){
+function arcadeEarn(pid,wanted,detail='Review Battle coins'){
   const w=weekId(),row=one('SELECT week,week_coins FROM casino WHERE player_id=?',pid);
   const used=row&&row.week===w?row.week_coins:0;
   const grant=Math.min(Math.max(0,wanted),Math.max(0,CASINO_WEEKLY_BONUS-used));
   if(grant<=0)return 0;
   if(row)run('UPDATE casino SET week=?,week_coins=? WHERE player_id=?',w,used+grant,pid);
   else run('INSERT INTO casino(player_id,spins,synced_at,week,week_coins) VALUES(?,?,?,?,?)',pid,CASINO_START,new Date().toISOString(),w,grant);
-  ledger(pid,'casino',grant,0,'Review Battle coins');
+  ledger(pid,'casino',grant,0,detail);
   return grant;
 }
 function battleStart(p,setId){
@@ -354,7 +354,7 @@ function dailyBattleAnswer(p,b){
     const score=results.filter(r=>r.correct).length,total=questions.length;
     const streak=touchStreak(p.id);
     const xp=DAILY_BATTLE_XP+score*4+streak.bonusXp;
-    const coins=arcadeEarn(p.id,score===total?3:score>0?2:1);
+    const coins=arcadeEarn(p.id,score===total?3:score>0?2:1,'Daily Battle coins');
     run('INSERT INTO daily_battle_results(player_id,day,score,total,xp,coins,created) VALUES(?,?,?,?,?,?,?)',p.id,day,score,total,xp,coins,now());
     // XP only reaches account() through activity rows; the daily-battle ref prefix
     // keeps it out of the review-battle daily cap and set dedupe.
@@ -364,7 +364,11 @@ function dailyBattleAnswer(p,b){
 }
 function dailyBattleBoard(days=7){
   const since=shiftDate(localDate(),-(days-1));
-  return all('SELECT r.day,r.score,r.total,r.xp,r.coins,r.created,pl.name AS player_name FROM daily_battle_results r JOIN players pl ON pl.id=r.player_id WHERE r.day>=? ORDER BY r.day DESC,r.score DESC,r.created',since)
+  // XP reads back from the activity ledger (the payout truth); coins stay a
+  // paid-at-score snapshot because casino ledger rows are not day-attributable.
+  return all(`SELECT r.day,r.score,r.total,r.coins,r.created,pl.name AS player_name,
+    (SELECT COALESCE(SUM(a.xp),0) FROM activity a WHERE a.player_id=r.player_id AND a.kind='battle' AND a.ref='daily-battle:'||r.day) AS xp
+    FROM daily_battle_results r JOIN players pl ON pl.id=r.player_id WHERE r.day>=? ORDER BY r.day DESC,r.score DESC,r.created`,since)
     .map(r=>({day:r.day,player:r.player_name,score:r.score,total:r.total,xp:r.xp,coins:r.coins,created:r.created}));
 }
 // Ellie seasonal events: the Game Master opens a server-owned window; clients only
@@ -375,7 +379,7 @@ function eventRowView(e){return e?{id:e.id,name:e.name,startsAt:e.starts_at,ends
 function eventView(){return eventRowView(activeEvent())}
 // Scheduled windows are invisible to players but the Game Master must see them to
 // cancel a mistaken schedule — the overlap guard would otherwise trap it.
-function upcomingEvents(){return all('SELECT * FROM game_events WHERE starts_at>? AND ends_at>? ORDER BY starts_at LIMIT 5',now(),now()).map(eventRowView)}
+function upcomingEvents(){return all('SELECT * FROM game_events WHERE starts_at>? AND ends_at>? ORDER BY starts_at',now(),now()).map(eventRowView)}
 function eventCreate(b){
   return tx(()=>{
     const name=String(b.name||'').trim().slice(0,60);
