@@ -240,6 +240,21 @@ struct WorldsView: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 16) {
                     PageHeader(eyebrow: "Seven worlds", title: "Chapter Map")
+                    if let plots = api.state.focusPlots?.plots, !plots.isEmpty {
+                        QuestPanel {
+                            Text("FOCUS GARDEN").font(.caption.bold()).foregroundStyle(QuestTheme.gold)
+                            Text("\(api.state.focusPlots?.grown ?? 0) grown · \(api.state.focusPlots?.withered ?? 0) withered")
+                                .font(.footnote).foregroundStyle(.secondary)
+                            LazyVGrid(columns: Array(repeating: GridItem(.fixed(14), spacing: 4), count: 14), spacing: 4) {
+                                ForEach(plots) { plot in
+                                    RoundedRectangle(cornerRadius: 3)
+                                        .fill(plot.kind == "grown" ? Color(red: 0.25, green: 0.68, blue: 0.35) : Color(red: 0.29, green: 0.26, blue: 0.35))
+                                        .frame(width: 14, height: 14)
+                                        .help("\(plot.kind == "grown" ? "Session completed" : "Session ended early") · \(plot.preset)")
+                                }
+                            }
+                        }
+                    }
                     ForEach(World.all) { world in
                         let courses = (api.state.curriculum ?? []).filter { world.contains($0) }
                         NavigationLink {

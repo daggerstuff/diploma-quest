@@ -399,6 +399,7 @@ internal fun EllieCompanionCard(vm: QuestViewModel) {
                         .orEmpty()
                 }
         }
+    val focusPlots = remember(vm.state) { vm.state.optJSONObject("focusPlots") }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { Header("WORLD MAP", "Seven territories. One diploma.") }
         item {
@@ -421,6 +422,30 @@ internal fun EllieCompanionCard(vm: QuestViewModel) {
                     color = QuestColors.Gold
                 )
                 Text("Practice builds your skills. School credits need separate evidence review.", color = QuestColors.Muted, fontSize = 12.sp)
+            }
+        }
+        focusPlots?.optJSONArray("plots")?.takeIf { it.length() > 0 }?.let { plots ->
+            item {
+                QuestCard {
+                    Text("FOCUS GARDEN", color = QuestColors.Gold, fontWeight = FontWeight.Black)
+                    Text("${focusPlots.optInt("grown")} grown · ${focusPlots.optInt("withered")} withered", color = QuestColors.Muted, fontSize = 12.sp)
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        (0 until plots.length() step 14).forEach { start ->
+                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                (start until minOf(start + 14, plots.length())).forEach { i ->
+                                    val plot = plots.optJSONObject(i)
+                                    val grown = plot?.optString("kind") == "grown"
+                                    Box(
+                                        Modifier
+                                            .size(14.dp)
+                                            .clip(RoundedCornerShape(3.dp))
+                                            .background(if (grown) Color(0xFF3FAE5A) else Color(0xFF4A4358))
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
         items(filtered, key = { it.string("id") }) { course ->
