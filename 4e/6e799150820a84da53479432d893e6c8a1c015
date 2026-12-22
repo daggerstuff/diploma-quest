@@ -1,0 +1,30 @@
+android/app/src/main/java/com/diplomaquest/nativeapp/QuestViewModel.kt
+  h_07d84030f79d30 1509,1511,1519-1520
+android/app/src/main/java/com/diplomaquest/nativeapp/SlotsScreen.kt
+  h_07d84030f79d30 191
+ios/DiplomaQuest/Services/QuestAPI.swift
+  h_07d84030f79d30 411-412,418-419
+ios/DiplomaQuest/Views/SlotsView.swift
+  h_07d84030f79d30 604
+server/economy.mjs
+  h_07d84030f79d30 522
+server/notifications.mjs
+  h_07d84030f79d30 77
+server/public/arcade.js
+  h_07d84030f79d30 334
+server/public/style.css
+  h_07d84030f79d30 1421
+server/schema.mjs
+  h_07d84030f79d30 79
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "4e6e799150820a84da53479432d893e6c8a1c015",
+  "prompts": {},
+  "humans": {
+    "h_07d84030f79d30": {
+      "author": "Dagger <dagger@pixelated.love>"
+    }
+  }
+}
