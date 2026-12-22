@@ -30,6 +30,7 @@ internal fun notificationTab(action: String): String? =
         "dashboard" -> "Home"
         "profile" -> "Home"
         "map" -> "Worlds"
+        "arcade" -> "Arcade"
         else -> null
     }
 

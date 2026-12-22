@@ -155,6 +155,18 @@ async function arcadeGamble(risk){
   }catch(e){arcadeGambleReveal=null;render();notify(e.message)}
   finally{arcadeBusy=false;render()}
 }
+async function arcadeBossStrike(){
+  if(arcadeBusy||hrBusy)return;arcadeBusy=true;
+  const reduce=reducedMotion();
+  try{
+    const r=await api('boss/strike',{});adoptCasino(r);
+    arcadeLastLabel=r.slain?`${r.boss.name} is slain! +${r.coins} arcade coins.`:`Hit for ${r.damage} — ${r.boss.name} has ${r.hp} HP left. +${r.coins} coins.`;
+    render();
+    if(!reduce){if(r.coins>0)coinBurst(r.coins);arcadeCue(r.slain?'jackpot':'hit');await sleep(r.slain?1100:600)}
+    try{await refresh()}catch(e){notify(e.message);render()}
+  }catch(e){render();notify(e.message)}
+  finally{arcadeBusy=false;render()}
+}
 async function arcadeBuy(item){
   if(arcadeBusy||hrBusy)return;arcadeBusy=true;
   try{const r=await api('casino/buy',{item});adoptCasino(r);arcadeLastLabel=item==='spins'?'Five spins loaded.':'A shield is ready.';try{await refresh();notify(arcadeLastLabel)}catch(e){notify(arcadeLastLabel+' Sync failed: '+e.message);render()}}
@@ -319,6 +331,7 @@ function arcade(){
   const gamblePanel=raid&&raid.gambleAvailable?`<div class="dq-gamble ${gambleState()}"><span>Final loot: <b>${raid.bank}</b></span><button class="btn small" data-gamble="bank" ${arcadeBusy||hrBusy?'disabled':''}>Bank ${raid.bank}</button><button class="btn gold small" data-gamble="risk" ${arcadeBusy||hrBusy?'disabled':''}>Risk it for double</button></div>`:'';
   const raidHint=raid?(Number.isInteger(raid.scoutedHole)?`Ellie checked spot ${raid.scoutedHole+1}: no trap. Treasure is not guaranteed.`:'Three digs. One spot is trapped.'):'Spin a raid symbol to open the dig map.';
   const raidMarkup=raid?`<p class="muted small">${raidHint}</p>${raidMeter}${dugSpots}${gamblePanel}`:`<p class="muted small">${raidHint}</p>${emptySpots}`;
+  const bossMarkup=(boss,c)=>boss?`<section class="dq-boss ${boss.slain?'is-slain':''}" aria-label="World Boss"><span class="eyebrow">WORLD BOSS${boss.slain?' · SLAIN':''}</span><p class="dq-boss-name"><strong>${esc(boss.name)}</strong><span>${boss.hp}/${boss.maxHp} HP · ${boss.bounty}-coin bounty</span></p>${boss.slain?'<p class="muted small">Defeated this week — the Game Master can fund a new one.</p>':`<button class="btn small gold" data-boss-strike ${c.spins<1||arcadeBusy||hrBusy?'disabled':''}>Strike · 1 spin</button>`}</section>`:'';
   const world=`<div class="dq-arcade-world" aria-hidden="true"><div class="dq-arcade-sky"></div><div class="dq-arcade-far"></div><div class="dq-arcade-near"></div><div class="dq-arcade-fog"></div>${Array.from({length:10},(_,i)=>`<span class="dq-firefly" style="--i:${i}"></span>`).join('')}</div>`;
   const crt='<div class="dq-crt" aria-hidden="true"></div>';
   const tabs=`<div class="dq-arcade-tabs" role="tablist" aria-label="Arcade mode"><button class="${arcadeMode==='slots'?'is-active':''}" data-arcade-mode="slots" role="tab" aria-selected="${arcadeMode==='slots'}" ${arcadeBusy||hrBusy?'disabled':''}>${icon('sparkle')} Ellie's Slots</button><button class="${arcadeMode==='high-roller'?'is-active':''}" data-arcade-mode="high-roller" role="tab" aria-selected="${arcadeMode==='high-roller'}" ${arcadeBusy||hrBusy?'disabled':''}>${icon('star')} High Roller</button></div>`;
@@ -378,6 +391,7 @@ function arcade(){
         <div class="dq-camp-badges">${badges}</div>
         <p class="muted small">${c.collection?.cycles||0} full cycle${(c.collection?.cycles||0)===1?'':'s'} cleared · spin cap ${c.spinsCap} (+${Math.min(10,c.collection?.cycles||0)} permanent)</p>
       </section>
+      ${bossMarkup(c.boss,c)}
       </div>
     </div>
     ${crt}
@@ -397,6 +411,7 @@ let draftEdit=null,draftNew=false,draftTimer=null,draftConflictRevision=null,dra
     if(b.dataset.spin!==undefined){arcadeSpin();return true}
     if(b.dataset.dig!==undefined){arcadeDig(Number(b.dataset.dig));return true}
     if(b.dataset.gamble){arcadeGamble(b.dataset.gamble==='risk');return true}
+    if(b.dataset.bossStrike!==undefined){arcadeBossStrike();return true}
     if(b.dataset.buy){arcadeBuy(b.dataset.buy);return true}
     if(b.dataset.arcadeTurbo!==undefined){arcadeTurbo=!arcadeTurbo;try{localStorage.setItem('dq_arcade_turbo',arcadeTurbo?'on':'off')}catch{};render();return true}
     if(b.dataset.arcadeSound!==undefined){arcadeSound=!arcadeSound;try{localStorage.setItem('dq_arcade_sound',arcadeSound?'on':'off')}catch{};render();return true}

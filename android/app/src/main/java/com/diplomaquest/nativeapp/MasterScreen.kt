@@ -69,6 +69,7 @@ import java.io.File
     var powerNote by remember { mutableStateOf("") }
     var grantItem by remember { mutableStateOf("") }
     var grantOpen by remember { mutableStateOf(false) }
+    var bossName by remember { mutableStateOf("") }
     val powerCatalog =
         remember(vm.state) {
             vm.state
@@ -93,6 +94,32 @@ import java.io.File
                     Text("This week is not funded yet - the player earns XP but no coins until you fund it.", color = QuestColors.Gold)
                 }
                 Button(onClick = { vm.execute("fund", message = "Weekly budget funded") }) { Text("Fund current week") }
+            }
+        }
+        item {
+            QuestCard {
+                Text("WORLD BOSS", color = QuestColors.Gold, fontWeight = FontWeight.Black)
+                Text("Fund this week's encounter. HP and bounty scale with cleared camp cycles; the player strikes it with arcade spins.", color = QuestColors.Muted)
+                vm.casino.optJSONObject("boss")?.let { boss ->
+                    Text(
+                        "${boss.string("name")} — ${boss.int("hp")}/${boss.int("maxHp")} HP · ${boss.int("bounty")}-coin bounty" +
+                            if (boss.optBoolean("slain")) " · slain" else "",
+                        fontWeight = FontWeight.SemiBold
+                    )
+                } ?: Text("No boss funded this week.", color = QuestColors.Muted)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedTextField(
+                        value = bossName,
+                        onValueChange = { bossName = it.take(40) },
+                        label = { Text("Name (optional)") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Button(
+                        enabled = !vm.working,
+                        onClick = { vm.execute("boss/fund", payload("name" to bossName), "World boss funded") }
+                    ) { Text("Fund boss") }
+                }
             }
         }
         item {

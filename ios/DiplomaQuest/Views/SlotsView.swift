@@ -163,6 +163,9 @@ struct ArcadeView: View {
                         digBanner(dig)
                     }
                     collection
+                    if let boss = casino?.boss {
+                        bossCard(boss)
+                    }
                 }
                 .padding(16)
             }
@@ -584,6 +587,41 @@ private extension ArcadeView {
             Text("\(casino?.collection?.cycles ?? 0) full cycles · spin cap \(casino?.spinsCap ?? 50)")
                 .font(.caption).foregroundStyle(.secondary)
         }
+    }
+
+    private func bossCard(_ boss: BossState) -> some View {
+        QuestPanel {
+            Text("WORLD BOSS\(boss.slain ? " · SLAIN" : "")").font(.caption.bold()).tracking(1.5).foregroundStyle(QuestTheme.gold)
+            Text(boss.name).font(.headline)
+            Text("\(boss.hp)/\(boss.maxHp) HP · \(boss.bounty)-coin bounty").font(.subheadline).foregroundStyle(.secondary)
+            if boss.slain {
+                Text("Defeated this week — the Game Master can fund a new one.")
+                    .font(.caption).foregroundStyle(.secondary)
+            } else {
+                ActionButton(
+                    title: "Strike · 1 spin",
+                    symbol: "bolt.fill",
+                    disabled: busy || spinning || (casino?.spins ?? 0) < 1
+                ) {
+                    Task { await strikeBoss() }
+                }
+            }
+        }
+    }
+
+    private func strikeBoss() async {
+        guard !busy else { return }
+        busy = true
+        error = nil
+        do {
+            let receipt = try await api.bossStrike()
+            message = receipt.slain
+                ? "\(receipt.boss.name) is slain! +\(receipt.coins) arcade coins."
+                : "Hit for \(receipt.damage) — \(receipt.boss.name) has \(receipt.hp) HP left. +\(receipt.coins) coins."
+        } catch let failure {
+            error = failure.localizedDescription
+        }
+        busy = false
     }
 
     private func recentResult(_ spin: SpinReceipt) -> String {

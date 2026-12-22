@@ -323,6 +323,8 @@ struct QuestsView: View {
     // The web offers three blocks and the server already aliases them; iOS offered only the
     // 25-minute one (DIP-188). The keys are the server's own preset names.
     @State private var preset = "classic"
+    @State private var battle: BattleStart?
+    @State private var battleAnswers: [Int?] = []
     private let focusPresets: [(key: String, label: String, minutes: Int)] = [
         ("sprint", "15m Sprint", 15),
         ("classic", "25m Classic", 25),
@@ -401,6 +403,69 @@ struct QuestsView: View {
                                     }
                                     .disabled(api.state.user?.role != "player")
                                     .font(.caption.bold())
+                                }
+                            }
+                        }
+                    }
+                    if api.state.user?.role == "player", let sets = api.state.reviewSets, !sets.isEmpty {
+                        QuestPanel {
+                            Text("REVIEW BATTLE").font(.caption.bold()).tracking(1.5).foregroundStyle(QuestTheme.gold)
+                            if let active = battle {
+                                Text("\(active.title) — \(active.module.isEmpty ? active.courseName : active.module)")
+                                    .font(.headline)
+                                ForEach(Array(active.questions.enumerated()), id: \.offset) { qi, question in
+                                    VStack(alignment: .leading, spacing: 6) {
+                                        Text("\(qi + 1). \(question.question)").font(.subheadline.bold())
+                                        ForEach(Array(question.options.enumerated()), id: \.offset) { oi, option in
+                                            Button {
+                                                if qi < battleAnswers.count { battleAnswers[qi] = oi }
+                                            } label: {
+                                                Text("\(qi < battleAnswers.count && battleAnswers[qi] == oi ? "✓ " : "")\(option)")
+                                                    .font(.subheadline)
+                                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                                    .padding(.horizontal, 12)
+                                                    .padding(.vertical, 8)
+                                                    .background(
+                                                        RoundedRectangle(cornerRadius: 10)
+                                                            .fill(qi < battleAnswers.count && battleAnswers[qi] == oi ? QuestTheme.gold.opacity(0.25) : Color.white.opacity(0.06))
+                                                    )
+                                            }
+                                            .buttonStyle(.plain)
+                                        }
+                                    }
+                                }
+                                ActionButton(
+                                    title: "Submit answers",
+                                    symbol: "checkmark",
+                                    disabled: api.busy || battleAnswers.contains(nil)
+                                ) {
+                                    Task { await answerBattle(active) }
+                                }
+                                Button("Back") {
+                                    battle = nil
+                                    battleAnswers = []
+                                }
+                                .font(.caption)
+                            } else {
+                                Text("Three-question reviews drawn from your spaced-repetition queue. Each set battles once a day; the server picks a due module first.")
+                                    .font(.footnote).foregroundStyle(.secondary)
+                                if sets.contains(where: { $0.due && !$0.battledToday }) {
+                                    ActionButton(title: "Battle a due set", symbol: "bolt.fill", disabled: api.busy) {
+                                        Task { await startBattle(nil) }
+                                    }
+                                }
+                                ForEach(sets) { set in
+                                    HStack {
+                                        VStack(alignment: .leading) {
+                                            Text(set.title).font(.subheadline.bold())
+                                            Text("\(set.due ? "due" : "practice")\(set.battledToday ? " · done today" : "")")
+                                                .font(.caption).foregroundStyle(.secondary)
+                                        }
+                                        Spacer()
+                                        Button("Battle") { Task { await startBattle(set.id) } }
+                                            .disabled(api.busy || set.battledToday)
+                                            .font(.caption.bold())
+                                    }
                                 }
                             }
                         }
@@ -641,6 +706,31 @@ struct QuestsView: View {
         let origin = api.serverURL
         session = receiptStore(for: origin).load()
         sessionOrigin = session == nil ? nil : origin
+    }
+
+    private func startBattle(_ setId: String?) async {
+        do {
+            let started = try await api.battleStart(setId: setId)
+            battle = started
+            battleAnswers = Array(repeating: nil, count: started.questions.count)
+        } catch let failure {
+            error = failure.localizedDescription
+        }
+    }
+
+    private func answerBattle(_ active: BattleStart) async {
+        do {
+            let result = try await api.battleAnswer(
+                setId: active.setId,
+                version: active.version,
+                answers: battleAnswers.map { $0 ?? -1 }
+            )
+            battle = nil
+            battleAnswers = []
+            showResult = "Battle: \(result.score)/\(result.total) · +\(result.xp) XP · +\(result.coins) coins"
+        } catch let failure {
+            error = failure.localizedDescription
+        }
     }
 }
 

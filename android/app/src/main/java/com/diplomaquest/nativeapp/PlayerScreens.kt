@@ -48,6 +48,7 @@ import com.diplomaquest.nativeapp.ui.theme.QuestCard
 import com.diplomaquest.nativeapp.ui.theme.QuestColors
 import com.diplomaquest.nativeapp.ui.theme.StatCard
 import kotlinx.coroutines.delay
+import org.json.JSONArray
 import org.json.JSONObject
 import java.time.Duration
 import java.time.Instant
@@ -629,6 +630,31 @@ private fun openHttps(
                 ?.optJSONArray("active")
                 ?.objects() ?: emptyList()
         }
+    val reviewSets = remember(vm.state) { vm.state.optJSONArray("reviewSets").objects() }
+    var battle by remember { mutableStateOf<JSONObject?>(null) }
+    var battleAnswers by remember { mutableStateOf<List<Int?>>(emptyList()) }
+
+    fun startBattle(setId: String?) {
+        vm.request("battle/start", if (setId == null) JSONObject() else payload("set_id" to setId)) { started ->
+            battle = started
+            battleAnswers = List(started.optJSONArray("questions")?.length() ?: 0) { null }
+        }
+    }
+
+    fun submitBattle() {
+        val active = battle ?: return
+        val answersJson = JSONArray()
+        battleAnswers.forEach { answersJson.put(it ?: -1) }
+        vm.request(
+            "battle/answer",
+            payload("set_id" to active.string("setId"), "version" to active.string("version"), "answers" to answersJson)
+        ) { result ->
+            battle = null
+            battleAnswers = emptyList()
+            vm.setNotice("Battle complete: ${result.int("score")}/${result.int("total")} · +${result.int("xp")} XP · +${result.int("coins")} coins")
+            vm.refresh()
+        }
+    }
     val focusSessionsLogged = activities.count { it.string("kind") == "focus" }
     LazyColumn(
         Modifier.fillMaxSize(),
@@ -694,6 +720,68 @@ private fun openHttps(
                             color = QuestColors.Muted,
                             fontSize = 12.sp
                         )
+                    }
+                }
+            }
+        }
+        if (!vm.master && reviewSets.isNotEmpty()) {
+            item {
+                QuestCard {
+                    Text("REVIEW BATTLE", color = QuestColors.Gold, fontSize = 13.sp, fontWeight = FontWeight.Black)
+                    val active = battle
+                    if (active == null) {
+                        Text("Three-question reviews drawn from your spaced-repetition queue. Each set battles once a day; the server picks a due module first.", color = QuestColors.Muted, fontSize = 13.sp)
+                        val due = reviewSets.count { it.optBoolean("due") }
+                        if (due > 0) {
+                            Button(enabled = !vm.working, onClick = { startBattle(null) }) { Text("Battle a due set") }
+                        }
+                        reviewSets.forEach { set ->
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(set.string("title"), fontWeight = FontWeight.SemiBold)
+                                    Text(
+                                        "${if (set.optBoolean("due")) "due" else "practice"}${if (set.optBoolean("battledToday")) " · done today" else ""}",
+                                        color = QuestColors.Muted,
+                                        fontSize = 12.sp
+                                    )
+                                }
+                                OutlinedButton(
+                                    enabled = !vm.working && !set.optBoolean("battledToday"),
+                                    onClick = { startBattle(set.string("id")) }
+                                ) { Text("Battle") }
+                            }
+                        }
+                    } else {
+                        val moduleName = active.string("module").ifEmpty { active.string("courseName") }
+                        Text("${active.string("title")} — $moduleName", fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                        val questions = active.optJSONArray("questions").objects()
+                        questions.forEachIndexed { qi, question ->
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text("${qi + 1}. ${question.string("question")}", color = QuestColors.Cream, fontWeight = FontWeight.SemiBold)
+                                val options = question.optJSONArray("options")
+                                for (oi in 0 until (options?.length() ?: 0)) {
+                                    OutlinedButton(
+                                        enabled = !vm.working,
+                                        onClick = {
+                                            battleAnswers = battleAnswers.toMutableList().also { it[qi] = oi }
+                                        },
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Text("${if (battleAnswers.getOrNull(qi) == oi) "✓ " else ""}${options?.optString(oi) ?: ""}")
+                                    }
+                                }
+                            }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Button(
+                                enabled = !vm.working && battleAnswers.size == questions.size && battleAnswers.all { it != null },
+                                onClick = ::submitBattle
+                            ) { Text("Submit answers") }
+                            OutlinedButton(enabled = !vm.working, onClick = {
+                                battle = null
+                                battleAnswers = emptyList()
+                            }) { Text("Back") }
+                        }
                     }
                 }
             }

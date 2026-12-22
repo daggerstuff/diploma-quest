@@ -431,6 +431,32 @@ class QuestViewModel(
         }
     }
 
+    fun strikeBoss() {
+        viewModelScope.launch {
+            if (working) return@launch
+            working = true
+            error = ""
+            var recorded = false
+            try {
+                val receipt = api.action("boss/strike")
+                recorded = true
+                applyCasinoReceipt(receipt)
+                acceptSnapshot(api.call("bootstrap"))
+                val name = receipt.optJSONObject("boss")?.optString("name") ?: "The world boss"
+                toast =
+                    if (receipt.optBoolean("slain")) {
+                        "$name is slain! +${receipt.optInt("coins")} coins"
+                    } else {
+                        "Hit for ${receipt.optInt("damage")} — ${receipt.optInt("hp")} HP left. +${receipt.optInt("coins")} coins"
+                    }
+            } catch (e: Exception) {
+                error = if (recorded) "Strike saved. Sync arcade to refresh your wallet." else e.message ?: "Strike failed"
+            } finally {
+                working = false
+            }
+        }
+    }
+
     private var deferredDigHole: Int? = null
 
     fun digSpot(hole: Int) {

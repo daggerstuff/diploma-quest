@@ -164,6 +164,37 @@ private val compactArtHeight = 96.dp
             )
             Text("$arcadeCoins ARCADE · ${casino.optInt("trophies")} CAMPS", color = ArcadePalette.mint, fontSize = 11.sp, maxLines = 1)
         }
+        casino.optJSONObject("boss")?.let { boss ->
+            val slain = boss.optBoolean("slain")
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        "WORLD BOSS${if (slain) " · SLAIN" else ""}",
+                        color = ArcadePalette.gold,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Black
+                    )
+                    Text(
+                        "${boss.optString("name")} — ${boss.optInt("hp")}/${boss.optInt("maxHp")} HP · ${boss.optInt("bounty")}-coin bounty",
+                        color = ArcadePalette.parchment,
+                        fontSize = 11.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                if (!slain) {
+                    TextButton(
+                        enabled = !vm.working && casino.optInt("spins") > 0,
+                        onClick = { vm.strikeBoss() },
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                    ) { Text("Strike · 1 spin", fontSize = 11.sp) }
+                }
+            }
+        }
     }
     val fever = game.raid != null || game.turn?.jackpot == true || (game.turn?.awards?.coins ?: 0) > 0
     Surface(color = Color.Transparent, contentColor = ArcadePalette.parchment, modifier = Modifier.pigUpRoom(fever)) {
