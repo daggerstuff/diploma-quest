@@ -51,6 +51,10 @@ internal class ArcadePresentation(
     // casino journey depends on that staying up while a raid is pending.
     val activeRaid get() = raid?.settled == false
 
+    // The server keeps a raid only while its loot is unsettled, so the latest bootstrap
+    // is the authority on whether the prize can still be taken; the local copy can lag.
+    val serverRaidOpen get() = vm.casino.optJSONObject("raid") != null
+
     fun spin() {
         if (vm.error.isNotEmpty()) return
         if (busy || activeRaid) return

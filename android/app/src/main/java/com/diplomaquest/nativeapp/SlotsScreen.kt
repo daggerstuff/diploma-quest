@@ -610,7 +610,7 @@ private fun ArcadeScenePane(
     // the raid result is pending. Tapping it banks the winnings, the safe default.
     val pendingRaid = game.raid
     val chestTap: (() -> Unit)? =
-        if (boardEnabled && pendingRaid?.complete == true && pendingRaid.settled == false && game.pendingDig == null && !game.busy) {
+        if (boardEnabled && game.serverRaidOpen && pendingRaid?.complete == true && pendingRaid.settled == false && game.pendingDig == null && !game.busy) {
             { game.gamble(false) }
         } else {
             null
@@ -726,21 +726,24 @@ private fun SceneArt(
 }
 
 // The drawn chest carries the raid prize, so while the prize is unbanked the chest itself
-// is the collect button. Sized from the same geometry as drawTreasureChest: centered in the
-// stage, square side = 82% of the smaller stage edge, starting 19% of the height down.
+// is the collect button. Tap bounds follow drawTreasureChest geometry (centered, side = 82% of
+// the smaller stage edge, top at 19% of the height) but stop above the bottom result banner.
 @Composable
 private fun ChestBankTarget(onTap: () -> Unit) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val side = minOf(maxWidth, maxHeight) * 0.82f
+        val topEdge = maxHeight * 0.19f
+        val bottomLimit = maxHeight - 56.dp
+        val rectHeight = (bottomLimit - topEdge).coerceIn(44.dp, side)
         Box(
             Modifier
                 .align(Alignment.TopCenter)
-                .padding(top = maxHeight * 0.19f)
-                .size(side)
+                .padding(top = topEdge)
+                .size(side, rectHeight)
                 .clip(RoundedCornerShape(8.dp))
                 .clickable(role = Role.Button, onClickLabel = "Bank the prize") { onTap() }
                 .semantics { contentDescription = "Bank the raid prize on the chest" },
-            contentAlignment = Alignment.BottomCenter
+            contentAlignment = Alignment.TopCenter
         ) {
             Text(
                 "TAP TO BANK",
@@ -749,7 +752,7 @@ private fun ChestBankTarget(onTap: () -> Unit) {
                 fontWeight = FontWeight.Black,
                 modifier =
                     Modifier
-                        .padding(bottom = 6.dp)
+                        .padding(top = 6.dp)
                         .background(ArcadePalette.soil.copy(alpha = 0.72f), RoundedCornerShape(10.dp))
                         .padding(horizontal = 10.dp, vertical = 3.dp)
             )
