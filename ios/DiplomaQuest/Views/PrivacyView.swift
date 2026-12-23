@@ -13,8 +13,7 @@ struct PrivacyDataView: View {
     @State private var message: String?
     @State private var error: String?
     @State private var pendingConsent: [String: Bool] = [:]
-    @State private var consentTasks: [String: Task<Void, Never>] = [:]
-    @State private var consentGeneration: [String: Int] = [:]
+    @State private var consentChain: Task<Void, Never>?
 
     var body: some View {
         ScrollView {
@@ -135,32 +134,26 @@ struct PrivacyDataView: View {
     }
 
     private func setConsent(_ key: String, _ granted: Bool) async {
-        let generation = (consentGeneration[key] ?? 0) + 1
-        consentGeneration[key] = generation
         pendingConsent[key] = granted
-        let previous = consentTasks[key]
+        // One shared chain for every category: each consent POST refreshes the shared
+        // bootstrap, so concurrent chains could land an older snapshot after a newer one.
+        let previous = consentChain
         let task = Task {
-            // One write at a time per category; the server resolves same-key
-            // writes in arrival order, so out-of-order completion must not leak.
             await previous?.value
             do {
                 // submit() re-reads bootstrap after the POST.
                 try await api.setConsent(key: key, granted: granted)
             } catch let failure {
-                if consentGeneration[key] == generation {
-                    pendingConsent[key] = nil
-                    error = failure.localizedDescription
-                }
+                pendingConsent[key] = nil
+                error = failure.localizedDescription
                 return
             }
-            if consentGeneration[key] == generation {
-                // Only retire the optimistic value once the server's copy agrees, so a
-                // failed bootstrap cannot snap the toggle back to the old value.
-                let confirmed = api.state.consent?.first(where: { $0.key == key })?.granted
-                if confirmed == granted { pendingConsent[key] = nil }
-            }
+            // Only retire the optimistic value once the re-read bootstrap agrees, so a
+            // stale snapshot cannot snap the toggle back to the old value.
+            let confirmed = api.state.consent?.first(where: { $0.key == key })?.granted
+            if confirmed == granted { pendingConsent[key] = nil }
         }
-        consentTasks[key] = task
+        consentChain = task
     }
 }
 

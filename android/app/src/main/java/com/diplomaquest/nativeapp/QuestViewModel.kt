@@ -1423,6 +1423,8 @@ class QuestViewModel(
         error = ""
         toast = ""
         requestedTab = null
+        workspace = null
+        workspaceError = ""
         // Arcade receipts and the level-up banner belong to the previous player's bank.
         lastSpin = null
         lastDig = null

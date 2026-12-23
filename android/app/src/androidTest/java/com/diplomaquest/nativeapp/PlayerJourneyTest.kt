@@ -402,7 +402,6 @@ class PlayerJourneyTest {
             ui.onNodeWithText("Start 25m focus").assertIsDisplayed().assertIsEnabled()
             assertTrue("Reset must release the server focus session", focusCancels > 0)
             ui.onNodeWithText("More", useUnmergedTree = true).performClick()
-            ui.onNodeWithText("More", useUnmergedTree = true).performClick()
             ui.onNodeWithText("Rewards", useUnmergedTree = true).performClick()
             scrollToText("28 study coins")
             waitText("28 study coins")
@@ -415,6 +414,7 @@ class PlayerJourneyTest {
             activity.recreate()
             scrollToText("18 study coins")
             waitText("18 study coins")
+            ui.onNodeWithText("More", useUnmergedTree = true).performClick()
             ui.onNodeWithText("Records", useUnmergedTree = true).performClick()
             waitText("USCI SYNC LAB")
             if (fontScale == 1f) {
@@ -437,6 +437,7 @@ class PlayerJourneyTest {
                 waitText("Saved in your Reward Vault. This present is already yours.")
                 assertEquals(1, birthdayClaims)
                 ui.onAllNodesWithText("Keep exploring")[0].performClick()
+                ui.onNodeWithText("More", useUnmergedTree = true).performClick()
                 ui.onNodeWithText("Rewards", useUnmergedTree = true).performClick()
                 scrollToText("What is your birthday wish?")
                 ui.onNodeWithText("What is your birthday wish?").performTextInput("A birthday beach day")

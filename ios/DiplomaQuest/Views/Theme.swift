@@ -285,8 +285,11 @@ struct LockCountdownCard: View {
     @EnvironmentObject private var api: QuestAPI
     @State private var payload: CountdownPayload?
     @State private var loadFailed = false
+    @State private var reloading = false
 
     private func reload() async {
+        reloading = true
+        defer { reloading = false }
         payload = CountdownCache.load(for: api.serverURL)
         await api.refreshCountdown()
         payload = CountdownCache.load(for: api.serverURL)
@@ -368,9 +371,11 @@ struct LockCountdownCard: View {
                     .foregroundStyle(QuestTheme.gold.opacity(0.35))
                 Text("DAYS").font(QuestFont.pixel(8)).tracking(2).foregroundStyle(Color.white.opacity(0.55))
                 if loadFailed {
-                    Button("Couldn't reach the countdown. Retry") { Task { await reload() } }
+                    Button(reloading ? "Retrying…" : "Couldn't reach the countdown. Retry") { Task { await reload() } }
                         .font(QuestFont.body(12, weight: .semibold))
                         .foregroundStyle(QuestTheme.gold)
+                        .frame(minHeight: QuestContrast.minimumTarget)
+                        .disabled(reloading)
                         .padding(.top, 4)
                 }
             }
