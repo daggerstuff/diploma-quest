@@ -1,0 +1,60 @@
+android/app/src/main/java/com/diplomaquest/nativeapp/MainActivity.kt
+  h_07d84030f79d30 198-204,206-209,211,213-218,220-239,274-276,322-351,409-414,450
+android/app/src/main/java/com/diplomaquest/nativeapp/MasterScreen.kt
+  h_07d84030f79d30 11,178,424,495,548,702
+android/app/src/main/java/com/diplomaquest/nativeapp/PlayerScreens.kt
+  h_07d84030f79d30 544,558-559,609,1106,1343
+android/app/src/main/java/com/diplomaquest/nativeapp/PrivacyScreens.kt
+  h_07d84030f79d30 15,17,366,370,418
+android/app/src/main/java/com/diplomaquest/nativeapp/QuestNotes.kt
+  h_07d84030f79d30 77,253
+android/app/src/main/java/com/diplomaquest/nativeapp/QuestViewModelSupport.kt
+  h_07d84030f79d30 37-56
+android/app/src/main/java/com/diplomaquest/nativeapp/SlotsScreen.kt
+  h_07d84030f79d30 155-166
+android/app/src/main/java/com/diplomaquest/nativeapp/StudyProgressCards.kt
+  h_07d84030f79d30 21,23,264-268,306
+ios/DiplomaQuest/Views/CourseworkView.swift
+  h_07d84030f79d30 60-61,122-123,129,148,154
+ios/DiplomaQuest/Views/EventViews.swift
+  h_07d84030f79d30 12-13,29,36-38,73-74,94,104-106,135-136,161,172-174
+ios/DiplomaQuest/Views/HighRollerView.swift
+  h_07d84030f79d30 40-54,93
+ios/DiplomaQuest/Views/LaunchViews.swift
+  h_07d84030f79d30 46
+ios/DiplomaQuest/Views/MainViews.swift
+  h_07d84030f79d30 133-134,185,187-188,191,281,659
+ios/DiplomaQuest/Views/MoreViews.swift
+  h_07d84030f79d30 185-187,271-272,305-306,967
+ios/DiplomaQuest/Views/PrivacyView.swift
+  h_07d84030f79d30 15,59,104,136-144,212,268-269
+ios/DiplomaQuest/Views/QuestNotes.swift
+  h_07d84030f79d30 67
+ios/DiplomaQuest/Views/SlotsView.swift
+  h_07d84030f79d30 161,469-470,479-481,490-492,654-665
+ios/DiplomaQuest/Views/Theme.swift
+  h_07d84030f79d30 43,171-179,181,197,225-239,245,256-257,301-308,316-324,360-370,376-377,385-386
+ios/DiplomaQuestWidget/CountdownLiveActivityWidget.swift
+  h_07d84030f79d30 77-80
+ios/DiplomaQuestWidget/CountdownWidget.swift
+  h_07d84030f79d30 154-189,209-213,219-225
+quest-to-the-cap
+  h_07d84030f79d30 1
+server/public/ios.html
+  h_07d84030f79d30 80
+server/public/style.css
+  h_07d84030f79d30 151,3090-3094
+server/public/terms.html
+  h_07d84030f79d30 31
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "57035dd80d48b511ddc97aed7539480ffcadadad",
+  "prompts": {},
+  "humans": {
+    "h_07d84030f79d30": {
+      "author": "Dagger <dagger@pixelated.love>"
+    }
+  }
+}
