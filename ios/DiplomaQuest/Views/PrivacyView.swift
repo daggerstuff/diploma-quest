@@ -12,6 +12,8 @@ struct PrivacyDataView: View {
     @State private var working = false
     @State private var message: String?
     @State private var error: String?
+    @State private var pendingConsent: [String: Bool] = [:]
+    @State private var consentChain: Task<Void, Never>?
 
     var body: some View {
         ScrollView {
@@ -55,7 +57,7 @@ struct PrivacyDataView: View {
                 .font(.subheadline).foregroundStyle(.secondary)
             HStack {
                 Button("Export my data") { Task { await export() } }
-                    .buttonStyle(.borderedProminent).tint(QuestTheme.violet)
+                    .buttonStyle(QuestVioletButtonStyle())
                     .disabled(working)
                 Button("Delete account", role: .destructive) { confirmingDelete = true }
                     .disabled(working)
@@ -100,7 +102,7 @@ struct PrivacyDataView: View {
             ForEach(categories) { category in
                 QuestPanel {
                     Toggle(isOn: Binding(
-                        get: { category.granted },
+                        get: { pendingConsent[category.key] ?? category.granted },
                         set: { granted in Task { await setConsent(category.key, granted) } }
                     )) {
                         VStack(alignment: .leading, spacing: 3) {
@@ -108,7 +110,6 @@ struct PrivacyDataView: View {
                             Text(category.detail).font(.caption).foregroundStyle(.secondary)
                         }
                     }
-                    .disabled(working)
                 }
             }
         }
@@ -133,10 +134,26 @@ struct PrivacyDataView: View {
     }
 
     private func setConsent(_ key: String, _ granted: Bool) async {
-        working = true
-        defer { working = false }
-        do { try await api.setConsent(key: key, granted: granted) }
-        catch let failure { error = failure.localizedDescription }
+        pendingConsent[key] = granted
+        // One shared chain for every category: each consent POST refreshes the shared
+        // bootstrap, so concurrent chains could land an older snapshot after a newer one.
+        let previous = consentChain
+        let task = Task {
+            await previous?.value
+            do {
+                // submit() re-reads bootstrap after the POST.
+                try await api.setConsent(key: key, granted: granted)
+            } catch let failure {
+                pendingConsent[key] = nil
+                error = failure.localizedDescription
+                return
+            }
+            // Only retire the optimistic value once the re-read bootstrap agrees, so a
+            // stale snapshot cannot snap the toggle back to the old value.
+            let confirmed = api.state.consent?.first(where: { $0.key == key })?.granted
+            if confirmed == granted { pendingConsent[key] = nil }
+        }
+        consentChain = task
     }
 }
 
@@ -204,7 +221,7 @@ private struct PasswordChangePanel: View {
             SecureField("Confirm new password", text: $confirm)
                 .textContentType(.newPassword)
             Button("Change password") { Task { await change() } }
-                .buttonStyle(.borderedProminent).tint(QuestTheme.violet)
+                .buttonStyle(QuestVioletButtonStyle())
                 .disabled(!PrivacyActions.passwordReady(current: current, next: next, confirm: confirm) || working)
         }
         .alert("Password", isPresented: Binding(get: { notice != nil }, set: { if !$0 { notice = nil } })) {
@@ -260,6 +277,8 @@ private struct DeleteAccountSheet: View {
                     Button("Cancel", role: .cancel) { dismiss() }
                 }
             }
+                .scrollContentBackground(.hidden)
+                .background(QuestTheme.background)
             .navigationTitle("Delete this account?")
             .navigationBarTitleDisplayMode(.inline)
             .alert("Not deleted", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {

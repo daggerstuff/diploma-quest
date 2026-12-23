@@ -195,41 +195,48 @@ class MainActivity : ComponentActivity() {
             .safeDrawingPadding()
     ) {
         if (vm.configured || showServerSettings) {
-            Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (showServerSettings) {
-                    IconButton(onClick = { showServerSettings = false }) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                    }
-                }
-                Text("✦ DIPLOMA QUEST", fontFamily = DisplayFontFamily, color = gold, fontWeight = FontWeight.Bold, fontSize = 18.sp, letterSpacing = (-0.2).sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                if (!showServerSettings) {
-                    if (vm.authenticated) {
-                        QuestNotesBell(
-                            unread = vm.notifications.optInt("unread"),
-                            expanded = vm.notificationPanelOpen,
-                            onClick = vm::toggleNotifications
-                        )
-                        Spacer(Modifier.width(8.dp))
-                    }
-                    // At a narrow width or the largest text the fixed actions are wider than the
-                    // header, and a plain Row measured the last one at zero width: its label wrapped
-                    // to one character per line and the header grew to a quarter of the screen,
-                    // squeezing the arcade under its compact threshold. The actions keep their
-                    // intrinsic size inside their own scroll so every control stays reachable and
-                    // the header keeps one row at any scale.
-                    Row(
-                        Modifier.weight(1f).horizontalScroll(rememberScrollState()),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        if (vm.authenticated && !vm.master && event.optBoolean("eligible")) {
-                            TextButton(onClick = { birthdayReentry = true }) { Text("Birthday", maxLines = 1) }
+            BoxWithConstraints {
+                val compactHud = maxWidth < 400.dp
+                Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (showServerSettings) {
+                        IconButton(onClick = { showServerSettings = false }) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                         }
+                    }
+                    // Below ~400dp the brand line yields the header to the controls: at that width the
+                    // actions alone exceed the space the title would occupy.
+                    if (!compactHud) {
+                        Text("✦ DIPLOMA QUEST", fontFamily = DisplayFontFamily, color = gold, fontWeight = FontWeight.Bold, fontSize = 18.sp, letterSpacing = (-0.2).sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                    }
+                    if (!showServerSettings) {
                         if (vm.authenticated) {
-                            TextButton(onClick = { privacyOpen = true }) { Text("Settings", maxLines = 1) }
+                            QuestNotesBell(
+                                unread = vm.notifications.optInt("unread"),
+                                expanded = vm.notificationPanelOpen,
+                                onClick = vm::toggleNotifications
+                            )
+                            Spacer(Modifier.width(8.dp))
                         }
-                        if (vm.configured) {
-                            TextButton(onClick = { showServerSettings = true }) { Text("Server", maxLines = 1) }
-                            TextButton(enabled = !vm.working, onClick = { vm.refresh() }) { Text("↻ Sync", maxLines = 1) }
+                        // At a narrow width or the largest text the fixed actions are wider than the
+                        // header, and a plain Row measured the last one at zero width: its label wrapped
+                        // to one character per line and the header grew to a quarter of the screen,
+                        // squeezing the arcade under its compact threshold. The actions keep their
+                        // intrinsic size inside their own scroll so every control stays reachable and
+                        // the header keeps one row at any scale.
+                        Row(
+                            Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (vm.authenticated && !vm.master && event.optBoolean("eligible")) {
+                                TextButton(onClick = { birthdayReentry = true }) { Text("Birthday", maxLines = 1) }
+                            }
+                            if (vm.authenticated) {
+                                TextButton(onClick = { privacyOpen = true }) { Text("Settings", maxLines = 1) }
+                            }
+                            if (vm.configured) {
+                                TextButton(onClick = { showServerSettings = true }) { Text("Server", maxLines = 1) }
+                                TextButton(enabled = !vm.working, onClick = { vm.refresh() }) { Text("↻ Sync", maxLines = 1) }
+                            }
                         }
                     }
                 }
@@ -264,6 +271,9 @@ class MainActivity : ComponentActivity() {
             Login(vm)
         } else {
             val tabs = if (vm.master) listOf("Home", "Worlds", "Rewards", "Records", "Master") else listOf("Home", "Worlds", "Quests", "Arcade", "Rewards", "Records")
+            val overflowTabs = if (vm.master) emptyList() else tabs.drop(4)
+            val primaryTabs = if (vm.master) tabs else tabs.take(4)
+            var moreExpanded by remember { mutableStateOf(false) }
             // Home can launch the focus timer from Ellie's recommendation; the shell follows that
             // request once so the running timer is on screen instead of on a tab nobody opened.
             val requestedTab = vm.requestedTab
@@ -309,14 +319,36 @@ class MainActivity : ComponentActivity() {
                                 TabContent(tab, vm, { tab = "Arcade" }, { tab = "Quests" }, { courseworkOpen = true }) { if (!vm.master) eggOpen = true }
                             }
                         }
-                        NavigationBar(containerColor = navSurface) {
-                            tabs.forEach { item ->
-                                NavigationBarItem(
-                                    selected = tab == item,
-                                    onClick = { tab = item },
-                                    icon = { Icon(tabIcon(item), contentDescription = null) },
-                                    label = { Text(item, maxLines = 1) }
-                                )
+                        Box {
+                            NavigationBar(containerColor = navSurface) {
+                                primaryTabs.forEach { item ->
+                                    NavigationBarItem(
+                                        selected = tab == item,
+                                        onClick = { tab = item },
+                                        icon = { Icon(tabIcon(item), contentDescription = null) },
+                                        label = { Text(item, maxLines = 1) }
+                                    )
+                                }
+                                if (overflowTabs.isNotEmpty()) {
+                                    NavigationBarItem(
+                                        selected = tab in overflowTabs,
+                                        onClick = { moreExpanded = !moreExpanded },
+                                        icon = { Icon(Icons.Default.MoreHoriz, contentDescription = null) },
+                                        label = { Text("More", maxLines = 1) }
+                                    )
+                                }
+                            }
+                            DropdownMenu(expanded = moreExpanded, onDismissRequest = { moreExpanded = false }, modifier = Modifier.align(Alignment.BottomEnd)) {
+                                overflowTabs.forEach { item ->
+                                    DropdownMenuItem(
+                                        text = { Text(item) },
+                                        leadingIcon = { Icon(tabIcon(item), contentDescription = null) },
+                                        onClick = {
+                                            tab = item
+                                            moreExpanded = false
+                                        }
+                                    )
+                                }
                             }
                         }
                     }
@@ -374,7 +406,12 @@ class MainActivity : ComponentActivity() {
                                 FilterChip(
                                     selected = selectedIntroAvatar == avatar.first,
                                     onClick = { selectedIntroAvatar = avatar.first },
-                                    label = { Text(avatar.second, fontSize = 12.sp) }
+                                    label = {
+                                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            Text(avatar.first, fontSize = 18.sp)
+                                            Text(avatar.second, fontSize = 12.sp)
+                                        }
+                                    }
                                 )
                             }
                         }
@@ -410,7 +447,7 @@ class MainActivity : ComponentActivity() {
             }
         )
     }
-    if (!birthdayVisible && vm.birthdayPreview == null && vm.toast.isNotBlank() && !(vm.authenticated && !vm.master && !vm.state.optBoolean("onboardingComplete") && !tourClosedLocally)) AlertDialog(onDismissRequest = { vm.clearToast() }, title = { Text("Quest updated") }, text = { Text(vm.toast) }, confirmButton = { TextButton(onClick = vm::clearToast) { Text("Continue") } })
+    if (!birthdayVisible && vm.birthdayPreview == null && vm.toast.isNotBlank() && vm.lastLevelUp == null && !(vm.authenticated && !vm.master && !vm.state.optBoolean("onboardingComplete") && !tourClosedLocally)) AlertDialog(onDismissRequest = { vm.clearToast() }, title = { Text("Ellie") }, text = { Text(vm.toast) }, confirmButton = { TextButton(onClick = vm::clearToast) { Text("Continue") } })
     vm.lastLevelUp?.let { outcome ->
         if (!vm.master && !birthdayVisible) LevelUpDialog(outcome = outcome, streak = vm.state.optJSONObject("streak"), onDismiss = vm::clearLevelUp)
     }

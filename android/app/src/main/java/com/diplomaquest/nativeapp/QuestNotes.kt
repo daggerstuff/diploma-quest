@@ -74,7 +74,7 @@ internal fun QuestNotesBell(
             border = BorderStroke(1.dp, if (expanded) QuestColors.GlassLineGold else QuestColors.GlassLine),
             modifier =
                 Modifier
-                    .size(40.dp)
+                    .size(44.dp)
                     .semantics {
                         contentDescription = notificationBellLabel(unread)
                         stateDescription = if (expanded) "Open" else "Closed"
@@ -250,7 +250,7 @@ private fun QuestNoteRow(
                 fontSize = 11.sp
             )
         }
-        IconButton(onClick = onDismiss, modifier = Modifier.size(28.dp)) {
+        IconButton(onClick = onDismiss, modifier = Modifier.size(44.dp)) {
             Icon(
                 Icons.Default.Close,
                 contentDescription = "Dismiss ${note.optString("title")}",

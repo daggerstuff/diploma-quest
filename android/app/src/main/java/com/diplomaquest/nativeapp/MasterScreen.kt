@@ -8,6 +8,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -174,7 +175,7 @@ import java.io.File
             QuestCard {
                 Text("POWERS", color = QuestColors.Gold, fontWeight = FontWeight.Black)
                 Text("Timed perks for the player. Every effect is enforced by the server until the power expires.", color = QuestColors.Muted)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     powerCatalog.forEach { entry ->
                         val kind = entry.string("kind")
                         FilterChip(selected = powerKind == kind, onClick = { powerKind = kind }, label = { Text(entry.string("label"), fontSize = 11.sp) })
@@ -420,7 +421,7 @@ import java.io.File
             QuestCard {
                 Text("SYSTEM OPS", color = QuestColors.Gold, fontWeight = FontWeight.Black)
                 Text("Read-only operations view: request counters, latency and the activation funnel. Counts only.", color = QuestColors.Muted)
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedButton(onClick = { vm.request("ops/metrics", method = "GET") { opsMetrics = it } }) { Text("Metrics") }
                     OutlinedButton(onClick = { vm.request("ops/errors", method = "GET") { opsErrors = it } }) { Text("Errors") }
                     OutlinedButton(onClick = { vm.request("ops/funnel", method = "GET") { opsFunnel = it } }) { Text("Funnel") }
@@ -491,7 +492,7 @@ import java.io.File
         items(claims) { claim ->
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(if (claim.string("reward_id") == "birthday-wish-2026") "Birthday wish voucher — Tay's choice" else claim.string("reward_id"))
+                    Text(rewardClaimLabel(claim, vm.state.optJSONArray("rewards"), vm.state.optJSONArray("milestones")))
                     (claim.opt("birthday_wish") as? String)?.let { Text(it, color = QuestColors.Gold) }
                 }
                 TextButton(onClick = { vm.execute("fulfill", payload("id" to claim.string("id")), "Reward fulfilled") }) { Text("Fulfill") }
@@ -544,7 +545,7 @@ private fun EvidenceReviewDialog(
         onDismissRequest = onClose,
         title = { Text("${item.string("course_id")} evidence") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("${item.string("status")} • ${item.string("source")}", color = QuestColors.Muted)
                 val loaded = bytes
                 when {
@@ -698,7 +699,7 @@ internal fun ScheduleProofDialog(
         onDismissRequest = onClose,
         title = { Text("Schedule proof") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 when {
                     failure.isNotEmpty() -> {
                         Text(failure, color = QuestColors.ErrorRose)

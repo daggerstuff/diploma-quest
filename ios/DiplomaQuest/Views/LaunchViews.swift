@@ -43,8 +43,7 @@ struct OfflineLaunchView: View {
             } label: {
                 Text(retrying ? "Reaching the ledger…" : "Try again")
             }
-            .buttonStyle(.borderedProminent)
-            .tint(QuestTheme.violet)
+            .buttonStyle(QuestVioletButtonStyle())
             .disabled(retrying)
             Button("Use another account") { forget() }
                 .font(.footnote)

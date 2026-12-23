@@ -34,6 +34,31 @@ internal fun notificationTab(action: String): String? =
         else -> null
     }
 
+/** Claim rows carry server reward ids; people see the catalog name when we have one. */
+internal fun rewardClaimLabel(
+    claim: JSONObject?,
+    vararg catalogs: JSONArray?
+): String {
+    val id = claim?.optString("reward_id").orEmpty()
+    if (id == "birthday-wish-2026") return "Birthday wish voucher"
+    // Milestone claims are stored with a "milestone:" prefix around the catalog id.
+    val bare = id.removePrefix("milestone:").takeIf { it.isNotEmpty() } ?: id
+    for (catalog in catalogs) {
+        catalog
+            ?.objects()
+            ?.firstOrNull { it.optString("id") == id || it.optString("id") == bare }
+            ?.let { entry ->
+                val name = entry.optString("name").ifBlank { entry.optString("title") }
+                if (name.isNotBlank()) return name
+            }
+    }
+    if (id.isBlank()) return "Reward"
+    return id
+        .split('-', '_')
+        .filter { it.isNotBlank() }
+        .joinToString(" ") { part -> part.replaceFirstChar { ch -> ch.uppercase() } }
+}
+
 /** The bell shows a count up to nine, then the same `9+` the web badge uses. */
 internal fun notificationBadgeLabel(unread: Int): String = if (unread > 9) "9+" else unread.toString()
 

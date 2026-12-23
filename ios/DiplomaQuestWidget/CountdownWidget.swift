@@ -151,6 +151,42 @@ struct CountdownWidgetView: View {
                 Text(dayLine).font(.system(size: 16, weight: .heavy, design: .monospaced))
                 if let timer = entry.timerTarget { countdownTimer(timer).font(.system(size: 10, design: .monospaced)) }
             }
+        case .systemMedium:
+            HStack(spacing: 14) {
+                Text(entry.daysPadded)
+                    .font(.system(size: 54, weight: .heavy, design: .rounded))
+                    .monospacedDigit()
+                    .foregroundStyle(WidgetPalette.gold)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.5)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(entry.title)
+                        .font(.system(size: 10, weight: .bold, design: .monospaced))
+                        .tracking(0.8)
+                        .foregroundStyle(WidgetPalette.sky)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                    Text(entry.unavailable ? "NO DATA" : entry.reached ? "THE DAY IS HERE" : "DAYS TO GO")
+                        .font(.system(size: 9, weight: .semibold, design: .monospaced))
+                        .tracking(1.2)
+                        .foregroundStyle(WidgetPalette.cream.opacity(0.65))
+                    if entry.reached {
+                        if !entry.dateLabel.isEmpty {
+                            Text(entry.dateLabel).font(.system(size: 10, weight: .semibold)).foregroundStyle(WidgetPalette.slate)
+                        }
+                    } else if let timer = entry.timerTarget {
+                        countdownTimer(timer)
+                            .font(.system(size: 15, weight: .semibold, design: .rounded))
+                            .monospacedDigit()
+                            .foregroundStyle(WidgetPalette.cream.opacity(0.88))
+                    } else if !entry.dateLabel.isEmpty {
+                        Text(entry.dateLabel).font(.system(size: 10, weight: .semibold)).foregroundStyle(WidgetPalette.slate)
+                    }
+                }
+                Spacer(minLength: 0)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .padding(12)
         default:
             VStack(spacing: 4) {
                 Text(entry.title)
@@ -170,19 +206,23 @@ struct CountdownWidgetView: View {
                     .tracking(1.2)
                     .foregroundStyle(WidgetPalette.cream.opacity(0.65))
                 if entry.reached {
-                    Text(entry.dateLabel)
-                        .font(.system(size: 9))
-                        .foregroundStyle(WidgetPalette.slate)
+                    if !entry.dateLabel.isEmpty {
+                        Text(entry.dateLabel)
+                            .font(.system(size: 9))
+                            .foregroundStyle(WidgetPalette.slate)
+                    }
                 } else if let timer = entry.timerTarget {
                     countdownTimer(timer)
                         .font(.system(size: 11, weight: .semibold, design: .rounded))
                         .foregroundStyle(WidgetPalette.cream.opacity(0.88))
                 }
-                Text(entry.dateLabel)
-                    .font(.system(size: 8.5, weight: .medium))
-                    .foregroundStyle(WidgetPalette.slate)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
+                if !entry.reached, !entry.dateLabel.isEmpty {
+                    Text(entry.dateLabel)
+                        .font(.system(size: 8.5, weight: .medium))
+                        .foregroundStyle(WidgetPalette.slate)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .padding(10)
