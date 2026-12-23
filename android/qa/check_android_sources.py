@@ -134,10 +134,11 @@ def main() -> None:
             re.search(r'value\s*=\s*completed', t) and re.search(r'role\s*=\s*Role\.Checkbox', t)
             for t in _call_texts(player, '.toggleable')
         ),
-        'Bottom nav icons are decorative': sum(
-            1 for t in _call_texts(main_activity, 'Icon')
-            if 'tabIcon(item)' in t and re.search(r'contentDescription\s*=\s*null', t)
-        ) == 2,
+        # Every tabIcon call site (the phone bar, the rail and the overflow-menu row) stays decorative.
+        'Bottom nav icons are decorative': (
+            lambda icons: len(icons) >= 2
+            and all(re.search(r'contentDescription\s*=\s*null', t) for t in icons)
+        )([t for t in _call_texts(main_activity, 'Icon') if t.startswith('Icon(') and 'tabIcon(' in t]),
         'Arcade lever keeps a 48dp touch target': any(
             re.search(r'\(\s*48\.dp\s*\)', t)
             for t in _call_texts(slots, '.width', _function_span(slots, 'ArcadeLever'))
