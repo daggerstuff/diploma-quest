@@ -6,6 +6,7 @@ import android.view.View
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -605,6 +606,15 @@ private fun ArcadeScenePane(
     outcomeRequester: BringIntoViewRequester? = null,
     outcomeBounds: ((Rect) -> Unit)? = null
 ) {
+    // The unbanked prize sits on the drawn chest, so the chest is the collect button while
+    // the raid result is pending. Tapping it banks the winnings, the safe default.
+    val pendingRaid = game.raid
+    val chestTap: (() -> Unit)? =
+        if (boardEnabled && game.serverRaidOpen && pendingRaid?.complete == true && pendingRaid.settled == false && game.pendingDig == null && !game.busy) {
+            { game.gamble(false) }
+        } else {
+            null
+        }
     var stageVisible by remember { mutableStateOf(true) }
     // A crowded window keeps one scroll, the caller's: only the art has a fixed 96.dp floor and
     // the HUD, caption and outcome are ordinary rows under it. A viewport of its own left the
@@ -616,6 +626,7 @@ private fun ArcadeScenePane(
                 foreground && stageVisible && visible && !reduceMotion,
                 view,
                 compactArtHeight,
+                onChestTap = chestTap,
                 onVisibility = { stageVisible = it }
             )
             Column(
@@ -643,13 +654,14 @@ private fun ArcadeScenePane(
     BoxWithConstraints(modifier) {
         // The stage keeps its share of the pane while a raid is open, so the chest and the dig
         // tiles never trade places; the board fills whatever is left underneath it.
-        val stageHeight = if (game.raid == null) maxHeight else (maxHeight * .46f).coerceIn(112.dp, 240.dp)
+        val stageHeight = if (game.raid == null) maxHeight else (maxHeight * .30f).coerceIn(104.dp, 168.dp)
         Column(Modifier.fillMaxSize().verticalScroll(scroll), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             SceneArt(
                 game,
                 foreground && stageVisible && visible && !reduceMotion,
                 view,
                 stageHeight,
+                onChestTap = chestTap,
                 onVisibility = { stageVisible = it }
             ) {
                 // The HUD and the caption used to sit in opposite corners of the same Box, so on a
@@ -678,6 +690,7 @@ private fun SceneArt(
     view: View,
     height: Dp,
     onVisibility: (Boolean) -> Unit,
+    onChestTap: (() -> Unit)? = null,
     overlay: @Composable BoxScope.() -> Unit = {}
 ) {
     Box(Modifier.fillMaxWidth().height(height)) {
@@ -708,6 +721,42 @@ private fun SceneArt(
             }
         )
         overlay()
+        if (onChestTap != null) ChestBankTarget(onChestTap)
+    }
+}
+
+// The drawn chest carries the raid prize, so while the prize is unbanked the chest itself
+// is the collect button. Tap bounds follow drawTreasureChest geometry (centered, side = 82% of
+// the smaller stage edge, top at 19% of the height) but stop above the bottom result banner.
+@Composable
+private fun ChestBankTarget(onTap: () -> Unit) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val side = minOf(maxWidth, maxHeight) * 0.82f
+        val topEdge = maxHeight * 0.19f
+        val bottomLimit = maxHeight - 56.dp
+        val rectHeight = (bottomLimit - topEdge).coerceIn(44.dp, side)
+        Box(
+            Modifier
+                .align(Alignment.TopCenter)
+                .padding(top = topEdge)
+                .size(side, rectHeight)
+                .clip(RoundedCornerShape(8.dp))
+                .clickable(role = Role.Button, onClickLabel = "Bank the prize") { onTap() }
+                .semantics { contentDescription = "Bank the raid prize on the chest" },
+            contentAlignment = Alignment.TopCenter
+        ) {
+            Text(
+                "TAP TO BANK",
+                color = ArcadePalette.gold,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Black,
+                modifier =
+                    Modifier
+                        .padding(top = 6.dp)
+                        .background(ArcadePalette.soil.copy(alpha = 0.72f), RoundedCornerShape(10.dp))
+                        .padding(horizontal = 10.dp, vertical = 3.dp)
+            )
+        }
     }
 }
 
