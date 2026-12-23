@@ -354,11 +354,11 @@ struct LockCountdownCard: View {
         .overlay(Capsule().strokeBorder(Color.white.opacity(0.16), lineWidth: 1))
     }
 
-    private var count: some View {
+    @ViewBuilder private var count: some View {
         // Both numbers live in the timeline: across midnight the day must roll with the clock,
         // not keep yesterday's value until the view happens to be rebuilt.
         if payload == nil {
-            return VStack(spacing: 6) {
+            VStack(spacing: 6) {
                 Text("--")
                     .font(QuestFont.display(66, weight: .bold))
                     .foregroundStyle(QuestTheme.gold.opacity(0.35))
@@ -366,8 +366,8 @@ struct LockCountdownCard: View {
             }
             .frame(maxWidth: .infinity, alignment: .center)
             .accessibilityLabel("Countdown loading")
-        }
-        return TimelineView(.periodic(from: .now, by: 1)) { context in
+        } else {
+        TimelineView(.periodic(from: .now, by: 1)) { context in
             HStack(alignment: .lastTextBaseline, spacing: 14) {
                 VStack(spacing: 6) {
                     Text("\(days(at: context.date))")
@@ -388,6 +388,7 @@ struct LockCountdownCard: View {
                     .padding(.bottom, 16)
             }
             .frame(maxWidth: .infinity, alignment: .center)
+        }
         }
     }
 
