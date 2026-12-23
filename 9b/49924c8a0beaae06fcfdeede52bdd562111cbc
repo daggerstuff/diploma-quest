@@ -1,0 +1,30 @@
+android/app/src/androidTest/java/com/diplomaquest/nativeapp/PlayerJourneyTest.kt
+  h_07d84030f79d30 265,404-405,434,445
+android/app/src/main/java/com/diplomaquest/nativeapp/PlayerScreens.kt
+  h_07d84030f79d30 544-552,567,617-625,1122
+android/app/src/main/java/com/diplomaquest/nativeapp/QuestViewModel.kt
+  h_07d84030f79d30 93-95,1172,1175-1181
+android/app/src/main/java/com/diplomaquest/nativeapp/SlotsScreen.kt
+  h_07d84030f79d30 162-165
+ios/DiplomaQuest/Views/PrivacyView.swift
+  h_07d84030f79d30 16-17,138-139,141-161,163
+ios/DiplomaQuest/Views/SlotsView.swift
+  h_07d84030f79d30 153-154,368,472,483-484,487,490,657-658,666
+ios/DiplomaQuest/Views/Theme.swift
+  h_07d84030f79d30 287-294,310,346,370-375,378
+ios/DiplomaQuestWidget/CountdownLiveActivityWidget.swift
+  h_07d84030f79d30 77-78
+server/public/style.css
+  h_07d84030f79d30 1798
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "9b49924c8a0beaae06fcfdeede52bdd562111cbc",
+  "prompts": {},
+  "humans": {
+    "h_07d84030f79d30": {
+      "author": "Dagger <dagger@pixelated.love>"
+    }
+  }
+}
