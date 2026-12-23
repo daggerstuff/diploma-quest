@@ -1,0 +1,14 @@
+android/qa/check_android_sources.py
+  h_07d84030f79d30 137-141
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "921acece5bd1d1c7f53c916a9d264464f9cc10a1",
+  "prompts": {},
+  "humans": {
+    "h_07d84030f79d30": {
+      "author": "Dagger <dagger@pixelated.love>"
+    }
+  }
+}
