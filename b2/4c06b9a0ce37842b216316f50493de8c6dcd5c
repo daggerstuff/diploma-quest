@@ -1,0 +1,20 @@
+android/app/src/androidTest/java/com/diplomaquest/nativeapp/PlayerJourneyTest.kt
+  h_07d84030f79d30 417,440
+android/app/src/main/java/com/diplomaquest/nativeapp/QuestViewModel.kt
+  h_07d84030f79d30 1426-1427
+ios/DiplomaQuest/Views/PrivacyView.swift
+  h_07d84030f79d30 16,138-140,147-148,151-154,156
+ios/DiplomaQuest/Views/Theme.swift
+  h_07d84030f79d30 288,291-292,374,377-378
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "b24c06b9a0ce37842b216316f50493de8c6dcd5c",
+  "prompts": {},
+  "humans": {
+    "h_07d84030f79d30": {
+      "author": "Dagger <dagger@pixelated.love>"
+    }
+  }
+}
