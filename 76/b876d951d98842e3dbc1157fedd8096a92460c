@@ -1,0 +1,22 @@
+README.md
+  h_07d84030f79d30 52
+android/app/src/main/java/com/diplomaquest/nativeapp/ArcadeScene.kt
+  h_07d84030f79d30 433
+android/app/src/main/java/com/diplomaquest/nativeapp/SlotsScreen.kt
+  h_07d84030f79d30 9,609-617,629,657,664,693,724-756
+docs/RELEASE-NOTES.md
+  h_07d84030f79d30 3-6,16
+ios/AGENTS.md
+  h_07d84030f79d30 67
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "76b876d951d98842e3dbc1157fedd8096a92460c",
+  "prompts": {},
+  "humans": {
+    "h_07d84030f79d30": {
+      "author": "Dagger <dagger@pixelated.love>"
+    }
+  }
+}
