@@ -541,7 +541,15 @@ internal fun EllieCompanionCard(vm: QuestViewModel) {
             }
         }
         items(filtered, key = { it.string("id") }) { course ->
-            CourseCard(vm, course, practiced, course.string("id") in verified, workspaceCourses[course.string("id")], portal, openCoursework, workspaceLoaded = vm.workspace != null)
+            val workspaceStatus =
+                if (vm.workspace != null) {
+                    "ready"
+                } else if (vm.workspaceError.isNotBlank()) {
+                    "error"
+                } else {
+                    "loading"
+                }
+            CourseCard(vm, course, practiced, course.string("id") in verified, workspaceCourses[course.string("id")], portal, openCoursework, workspaceStatus = workspaceStatus)
         }
     }
 }
@@ -556,7 +564,7 @@ internal fun CourseCard(
     workspaceCourse: JSONObject?,
     portal: String,
     openCoursework: () -> Unit,
-    workspaceLoaded: Boolean = true
+    workspaceStatus: String = "ready"
 ) {
     val id = course.string("id")
     val context = LocalContext.current
@@ -606,7 +614,15 @@ internal fun CourseCard(
                     }
                     Text("${claimed.optString("code")} · ${claimed.optString("title")} · a copy you pasted, not a live connection.", color = QuestColors.Muted, fontSize = 12.sp)
                 } else {
-                    Text(if (workspaceLoaded) "No schedule copy includes this course yet." else "Loading your school record…", color = QuestColors.Muted, fontSize = 12.sp)
+                    Text(
+                        when (workspaceStatus) {
+                            "ready" -> "No schedule copy includes this course yet."
+                            "error" -> "Couldn't load your school record - it will retry next time this screen opens."
+                            else -> "Loading your school record…"
+                        },
+                        color = QuestColors.Muted,
+                        fontSize = 12.sp
+                    )
                 }
                 if (verifiedRow != null) Text("✓ Verified by your Game Master", color = Color(0xFF65D7AF), fontSize = 12.sp)
                 // DIP-55: the server computed these from the snapshot history; the copy
@@ -1103,7 +1119,7 @@ private fun openHttps(
             }
         }
         item { Text("REDEMPTION HISTORY", color = QuestColors.Gold, fontWeight = FontWeight.Bold) }
-        items(claims.take(20)) { claim -> Text("${rewardClaimLabel(claim, vm.state.optJSONArray("rewards"))} • ${if (claim.int("fulfilled") == 1) "Fulfilled" else "Pending"}", color = QuestColors.Muted) }
+        items(claims.take(20)) { claim -> Text("${rewardClaimLabel(claim, vm.state.optJSONArray("rewards"), vm.state.optJSONArray("milestones"))} • ${if (claim.int("fulfilled") == 1) "Fulfilled" else "Pending"}", color = QuestColors.Muted) }
     }
 }
 

@@ -284,6 +284,14 @@ struct QuestProgress: View {
 struct LockCountdownCard: View {
     @EnvironmentObject private var api: QuestAPI
     @State private var payload: CountdownPayload?
+    @State private var loadFailed = false
+
+    private func reload() async {
+        payload = CountdownCache.load(for: api.serverURL)
+        await api.refreshCountdown()
+        payload = CountdownCache.load(for: api.serverURL)
+        loadFailed = payload == nil
+    }
 
     private func days(at now: Date) -> Int {
         guard let payload else { return 0 }
@@ -299,7 +307,7 @@ struct LockCountdownCard: View {
                 badge
                 Spacer(minLength: 8)
                 if payload == nil {
-                        Text("SYNCING").font(QuestFont.pixel(8)).tracking(1).foregroundStyle(QuestTheme.muted)
+                        Text(loadFailed ? "OFFLINE" : "SYNCING").font(QuestFont.pixel(8)).tracking(1).foregroundStyle(QuestTheme.muted)
                 } else {
                     HStack(spacing: 6) {
                         Circle().fill(QuestTheme.mint).frame(width: 8, height: 8)
@@ -335,11 +343,7 @@ struct LockCountdownCard: View {
                 .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
         )
         .shadow(color: .black.opacity(0.55), radius: 26, x: 0, y: 20)
-        .task {
-            payload = CountdownCache.load(for: api.serverURL)
-            await api.refreshCountdown()
-            payload = CountdownCache.load(for: api.serverURL)
-        }
+        .task { await reload() }
     }
 
     private var badge: some View {
@@ -363,9 +367,15 @@ struct LockCountdownCard: View {
                     .font(QuestFont.display(66, weight: .bold))
                     .foregroundStyle(QuestTheme.gold.opacity(0.35))
                 Text("DAYS").font(QuestFont.pixel(8)).tracking(2).foregroundStyle(Color.white.opacity(0.55))
+                if loadFailed {
+                    Button("Couldn't reach the countdown. Retry") { Task { await reload() } }
+                        .font(QuestFont.body(12, weight: .semibold))
+                        .foregroundStyle(QuestTheme.gold)
+                        .padding(.top, 4)
+                }
             }
             .frame(maxWidth: .infinity, alignment: .center)
-            .accessibilityLabel("Countdown loading")
+            .accessibilityLabel(loadFailed ? "Countdown unavailable" : "Countdown loading")
         } else {
         TimelineView(.periodic(from: .now, by: 1)) { context in
             HStack(alignment: .lastTextBaseline, spacing: 14) {

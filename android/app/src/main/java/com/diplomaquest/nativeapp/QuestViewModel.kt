@@ -90,6 +90,9 @@ class QuestViewModel(
     var workspace by androidx.compose.runtime.mutableStateOf<JSONObject?>(null)
         private set
 
+    var workspaceError by androidx.compose.runtime.mutableStateOf("")
+        private set
+
     private val focus =
         FocusController(
             scope = viewModelScope,
@@ -1166,10 +1169,16 @@ class QuestViewModel(
         // Game Master opening the course list gets the local lesson plan only.
         if (master) return
         if (workspace != null && !force) return
+        workspaceError = ""
         viewModelScope.launch {
             runCatching { api.workspace() }
-                .onSuccess { workspace = it }
-                .onFailure { setNotice(it.message ?: "Could not load the coursework workspace") }
+                .onSuccess {
+                    workspace = it
+                    workspaceError = ""
+                }.onFailure {
+                    workspaceError = it.message ?: "Could not load the coursework workspace"
+                    setNotice(workspaceError)
+                }
         }
     }
 

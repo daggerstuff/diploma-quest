@@ -150,6 +150,8 @@ struct ArcadeView: View {
     private var raidActive: Bool { casino?.raid != nil }
     private var arcadeCoins: Int { api.state.player?.arcadeCoins ?? 0 }
     private var studyCoins: Int { api.state.player?.studyCoins ?? 0 }
+    private var canSpin: Bool { !busy && !spinning && casino?.raid == nil && (casino?.spins ?? 0) >= 1 }
+
     private var feverMode: Bool {
         raidActive || lastSpin?.jackpot == true || (lastSpin?.result.coins ?? 0) > 0
     }
@@ -363,7 +365,7 @@ private extension ArcadeView {
             ActionButton(
                 title: raidActive ? "Finish your raid first" : (spinning ? "SPINNING…" : "SPIN"),
                 symbol: "arrow.triangle.2.circlepath",
-                disabled: busy || spinning || raidActive || (casino?.spins ?? 0) < 1
+                disabled: !canSpin
             ) { Task { await spin() } }
             Toggle("Turbo reels", isOn: $turbo)
                 .font(.caption.bold())
@@ -467,7 +469,7 @@ private extension ArcadeView {
         }
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Reel \(index + 1), \(symbolName(symbol))")
+        .accessibilityLabel("Reel \(index + 1), \(symbolName(symbol, spinning: spinning))")
     }
 
     private var lever: some View {
@@ -478,13 +480,14 @@ private extension ArcadeView {
         }
         .frame(width: 44, height: 88)
         .contentShape(Rectangle())
-        .onTapGesture { Task { await spin() } }
+        .opacity(canSpin ? 1 : 0.45)
+        .onTapGesture { if canSpin { Task { await spin() } } }
         .gesture(
             DragGesture()
-                .onChanged { value in leverPull = min(44, max(0, value.translation.height * 0.6)) }
+                .onChanged { value in leverPull = canSpin ? min(44, max(0, value.translation.height * 0.6)) : 0 }
                 .onEnded { value in
                     leverPull = 0
-                    if value.translation.height > 26 { Task { await spin() } }
+                    if value.translation.height > 26, canSpin { Task { await spin() } }
                 }
         )
         .accessibilityLabel("Spin the reels")
@@ -651,7 +654,8 @@ private extension ArcadeView {
         return "MISS"
     }
 
-    private func symbolName(_ symbol: String?) -> String {
+    private func symbolName(_ symbol: String?, spinning: Bool) -> String {
+        if symbol == nil { return spinning ? "spinning" : "not spun yet" }
         switch symbol {
         case "bag": return "coin bag"
         case "stack": return "coin stack"
@@ -659,7 +663,7 @@ private extension ArcadeView {
         case "raid": return "raid map"
         case "shield": return "shield"
         case "energy": return "energy bolt"
-        default: return "no symbol"
+        default: return "unknown symbol"
         }
     }
 

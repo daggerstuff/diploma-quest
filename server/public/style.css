@@ -1795,7 +1795,7 @@ img.guide-elephant{width:84px;height:100px}
   .btn{min-height:44px;padding:12px 14px;font-size:10px}
   /* .btn is inline, so min-height never reached anchors (the landing CTA). */
   a.btn{display:inline-flex;align-items:center;justify-content:center}
-  .btn.small{min-height:40px;padding:9px 11px;font-size:9px}
+  .btn.small{min-height:44px;padding:11px 12px;font-size:9px}
   .pill{font-size:8px;padding:7px 9px}
   .dq-text-action{min-height:44px;display:flex;align-items:center;justify-content:center}
   .dq-ellie-hint{min-height:40px;font-size:13px}

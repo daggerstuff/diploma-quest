@@ -262,7 +262,7 @@ class PlayerJourneyTest {
 
         fun dismissNotice() {
             ui.waitForIdle()
-            if (ui.onAllNodesWithText("Quest updated").fetchSemanticsNodes().isNotEmpty()) ui.onNodeWithText("Continue", useUnmergedTree = true).performClick()
+            if (ui.onAllNodesWithText("Continue").fetchSemanticsNodes().isNotEmpty()) ui.onNodeWithText("Continue", useUnmergedTree = true).performClick()
         }
         var primaryFailure: Throwable? = null
         try {
@@ -401,6 +401,8 @@ class PlayerJourneyTest {
             }
             ui.onNodeWithText("Start 25m focus").assertIsDisplayed().assertIsEnabled()
             assertTrue("Reset must release the server focus session", focusCancels > 0)
+            ui.onNodeWithText("More", useUnmergedTree = true).performClick()
+            ui.onNodeWithText("More", useUnmergedTree = true).performClick()
             ui.onNodeWithText("Rewards", useUnmergedTree = true).performClick()
             scrollToText("28 study coins")
             waitText("28 study coins")
@@ -429,7 +431,7 @@ class PlayerJourneyTest {
                 secret.performTouchInput { longClick() }
                 waitText("A treasure just for you")
                 clickEnabled("Claim my birthday present")
-                waitText("Quest updated")
+                waitText("Continue")
                 dismissNotice()
                 secret.performTouchInput { longClick() }
                 waitText("Saved in your Reward Vault. This present is already yours.")
@@ -440,7 +442,7 @@ class PlayerJourneyTest {
                 ui.onNodeWithText("What is your birthday wish?").performTextInput("A birthday beach day")
                 dismissKeyboard()
                 clickEnabled("Save my wish", scroll = true)
-                waitText("Quest updated")
+                waitText("Continue")
                 dismissNotice()
                 assertEquals("A birthday beach day", birthdayWish)
                 activity.recreate()
