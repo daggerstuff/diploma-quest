@@ -430,7 +430,7 @@ private fun DrawScope.drawCelebration(
     }
     Box(
         modifier
-            .heightIn(min = 72.dp)
+            .heightIn(min = 64.dp)
             .background(ArcadePalette.soil, RoundedCornerShape(4.dp))
             .border(
                 2.dp,

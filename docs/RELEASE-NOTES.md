@@ -1,8 +1,9 @@
 # Release notes
 
-Release notes for the 0.5.1 release deployed from `master`. The Android app carries the
-same version (`0.5.1`, version code 19) through its signed-release pipeline; the iOS client
-ships `0.5.1` (build 8) as an unsigned sideload IPA.
+Release notes for the 0.5.1 release candidate prepared on `master`. The Android app is
+configured for version `0.5.1` (version code 19) through the signed-release pipeline; the iOS
+client is configured for `0.5.1` (build 8) as an unsigned sideload IPA. Artifact run ids and
+hashes are recorded here once the release workflows complete.
 
 ## 0.5.1 — Visual audit fixes everywhere
 
@@ -12,6 +13,7 @@ ships `0.5.1` (build 8) as an unsigned sideload IPA.
 - **iOS.** Contrast on the primary violet CTAs (ink on violet); the countdown no longer claims a live zero before the server answers (placeholder, SYNCING, then LIVE; OFFLINE with retry on failure); the draft editor scrolls so its action row is reachable with the keyboard and in landscape; Birthday/Treasure/Onboarding no longer clip in landscape; bell and the arcade lever are 44pt targets (the lever also taps to spin and dims when spins are unavailable); Dynamic Type scaling on display text; consent toggles flip optimistically and serialize per category; the shared snow layer no longer sits on top of card text; consent and Forms use the dark theme; widget and Live Activity no longer double-print the date, the medium widget has its own layout, and the compact island carries the live timer.
 - **Android.** The HUD yields the wordmark line on narrow screens so Server and Sync stay reachable; the phone tab bar is four tabs plus a More overflow (Rewards, Records) and Game Masters keep all five; the toast dialog no longer stacks on the level-up dialog and no longer says "Quest updated" for unrelated messages; the XP bar label is legible at any fill; jackpot plaques survive large font scales; reward claims render catalog names instead of raw ids; workspace loading/error/ready states are distinguished; Game Master dialogs scroll and use the app container color; bell and note-dismiss are 44dp; hero picker chips show the avatar art.
 - **Lock site.** `lock.pixelthis.app` buttons are 44px and the phone-mock battery pill no longer overflows (deployed as quest-to-the-cap `e68d8e1`).
+- **Arcade raid prize.** While the raid loot is unbanked, the drawn chest is the collect button (TAP TO BANK) while the loot is unbanked, and the raid board and dig tiles are sized so the raid screen fits a phone viewport without page scrolling.
 - **Release integrity.** The Android source gate now asserts every `tabIcon` call site is decorative rather than expecting exactly two; the player journey test opens the More menu for overflow destinations.
 - **Version parity.** Web/API (`0.5.1`, code `19`), Android (`0.5.1`, versionCode `19`), iOS (`0.5.1`, build `8`), `dq-shell-v9`.
 
