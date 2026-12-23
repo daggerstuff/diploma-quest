@@ -158,6 +158,7 @@ struct ArcadeView: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 14) {
+                    PageHeader(eyebrow: "Ellie's Arcade", title: "The Arcade")
                     pigUpCrown
                     stage
                     hud
@@ -465,7 +466,8 @@ private extension ArcadeView {
                 .foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity)
-        .accessibilityLabel("Reel \(index + 1)")
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Reel \(index + 1), \(symbolName(symbol))")
     }
 
     private var lever: some View {
@@ -474,7 +476,9 @@ private extension ArcadeView {
             Capsule().fill(QuestTheme.gold).frame(width: 6, height: 54 + leverPull)
             Circle().fill(QuestTheme.violet).frame(width: 18, height: 18)
         }
-        .frame(width: 38)
+        .frame(width: 44, height: 88)
+        .contentShape(Rectangle())
+        .onTapGesture { Task { await spin() } }
         .gesture(
             DragGesture()
                 .onChanged { value in leverPull = min(44, max(0, value.translation.height * 0.6)) }
@@ -483,7 +487,9 @@ private extension ArcadeView {
                     if value.translation.height > 26 { Task { await spin() } }
                 }
         )
-        .accessibilityLabel("Pull lever to spin")
+        .accessibilityLabel("Spin the reels")
+        .accessibilityAddTraits(.isButton)
+        .accessibilityHint("Double-tap to spin, or drag down")
     }
 
     private func raidBoard(_ raid: CasinoRaid) -> some View {
@@ -643,6 +649,18 @@ private extension ArcadeView {
         if let counter = spin.result.counter { return counter.blocked ? "BLOCKED" : "COUNTER" }
         if spin.result.kind == "raid" { return "RAID" }
         return "MISS"
+    }
+
+    private func symbolName(_ symbol: String?) -> String {
+        switch symbol {
+        case "bag": return "coin bag"
+        case "stack": return "coin stack"
+        case "attack": return "attack"
+        case "raid": return "raid map"
+        case "shield": return "shield"
+        case "energy": return "energy bolt"
+        default: return "no symbol"
+        }
     }
 
     private func symbolIcon(_ symbol: String?) -> String {

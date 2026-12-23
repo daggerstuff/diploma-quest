@@ -12,7 +12,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedButton
@@ -361,10 +363,11 @@ private fun RecoveryCodesDialog(vm: QuestViewModel) {
     val clipboard = LocalClipboardManager.current
     val codes = vm.mfaRecoveryCodes
     AlertDialog(
+        containerColor = QuestColors.RoomMid,
         onDismissRequest = { vm.dismissMfaRecoveryCodes() },
         title = { Text("Save your recovery codes") },
         text = {
-            Column {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
                 Text(
                     "Each code signs you in once if you lose your phone. They are shown only now.",
                     color = QuestColors.Muted
@@ -412,6 +415,7 @@ private fun DeleteAccountDialog(
     var password by remember { mutableStateOf("") }
     var typed by remember { mutableStateOf("") }
     AlertDialog(
+        containerColor = QuestColors.RoomMid,
         onDismissRequest = onDismiss,
         title = { Text("Delete this account?") },
         text = {

@@ -37,6 +37,21 @@ struct HighRollerView: View {
     }
 
     var body: some View {
+        if api.state.player == nil {
+            VStack(spacing: 14) {
+                PageHeader(eyebrow: "Play money only", title: "High Roller")
+                QuestPanel {
+                    Text("The machine is cold until you join.").font(.headline)
+                    Text("Finish signing in or onboarding from the Home tab, then come back for machines, raids and free spins. No coins move until your player profile exists.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+            }
+            .padding(16)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .questCanvas { PigUpRoomBackground(fever: false) }
+            .navigationTitle("High Roller")
+            .navigationBarTitleDisplayMode(.inline)
+        } else {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 PageHeader(eyebrow: "Play money only", title: "High Roller")
@@ -75,6 +90,7 @@ struct HighRollerView: View {
         .alert("High Roller", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
             Button("OK") { error = nil }
         } message: { Text(error ?? "") }
+        }
     }
 
     private func topFiveValue(for symbol: String) -> String {

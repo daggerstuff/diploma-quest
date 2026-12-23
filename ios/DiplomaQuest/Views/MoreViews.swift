@@ -182,7 +182,9 @@ struct SettingsView: View {
                 Text("Sign-in is maintained using a server session cookie. No school portal password is requested or stored by this app. USCI records are pending until reviewed.")
                     .font(.footnote)
             }
-        }.navigationTitle("Settings").questCanvas()
+        }
+                .scrollContentBackground(.hidden)
+                .background(QuestTheme.background).navigationTitle("Settings").questCanvas()
             .onAppear { address = api.serverURL }
             .alert("Sign-out error", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
                 Button("OK") { message = nil }
@@ -266,6 +268,8 @@ struct MfaSettingsView: View {
                 }
             }
         }
+                .scrollContentBackground(.hidden)
+                .background(QuestTheme.background)
         .navigationTitle("Two-step sign-in")
         .questCanvas()
         .alert("Two-step sign-in", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
@@ -298,6 +302,8 @@ struct NotificationPreferencesView: View {
                 }
             }
         }
+                .scrollContentBackground(.hidden)
+                .background(QuestTheme.background)
         .navigationTitle("Notifications")
         .questCanvas()
         .alert("Notifications", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
@@ -958,7 +964,7 @@ struct BirthdayWishPanel: View {
                     Text(gift.birthday_wish?.isEmpty == false ? gift.birthday_wish! : "Tay can choose her wish whenever she is ready.")
                         .font(.subheadline)
                 }
-                if let error { Text(error).font(.caption).foregroundStyle(.red) }
+                if let error { Text(error).font(.caption).foregroundStyle(QuestTheme.danger) }
                 if let notice { Text(notice).font(.caption).foregroundStyle(QuestTheme.mint) }
             }
             .onAppear { wish = gift.birthday_wish ?? "" }

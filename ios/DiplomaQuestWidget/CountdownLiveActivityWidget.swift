@@ -74,8 +74,10 @@ struct CountdownLiveActivityWidget: Widget {
                     .font(.system(size: 11, weight: .semibold, design: .monospaced))
                     .invalidatableContent(true)
             } compactTrailing: {
-                countdownTimer(context.attributes.target)
-                    .font(.system(size: 10, design: .monospaced))
+                Text(context.state.dateLabel)
+                    .font(.system(size: 11, weight: .bold, design: .monospaced))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
             } minimal: {
                 Text(context.isStale ? "—" : "\(context.state.days)")
                     .font(.system(size: 11, weight: .heavy, design: .rounded))

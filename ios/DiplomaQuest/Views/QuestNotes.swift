@@ -64,7 +64,7 @@ struct QuestNotesBell: View {
                 Image(systemName: unread > 0 ? "bell.badge.fill" : "bell.fill")
                     .font(.body)
                     .foregroundStyle(QuestTheme.gold)
-                    .padding(4)
+                    .frame(width: QuestContrast.minimumTarget, height: QuestContrast.minimumTarget)
                 if unread > 0 {
                     Text(questNoteBadge(unread))
                         .font(.system(size: 9, weight: .bold))

@@ -57,6 +57,8 @@ struct CourseworkView: View {
                     TextField("Assignment reference", text: $newRef)
                     TextField("Title", text: $newTitle)
                 }
+                .scrollContentBackground(.hidden)
+                .background(QuestTheme.background)
                 .navigationTitle("New draft")
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) { Button("Cancel") { creating = false } }
@@ -117,12 +119,14 @@ struct DraftEditorView: View {
     @State private var confirmingDiscard = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
             Text(assignmentRef).font(.caption).foregroundStyle(.secondary)
             TextField("Title", text: $title)
                 .textFieldStyle(.roundedBorder)
                 .onChange(of: title) { _, _ in scheduleSave() }
             TextEditor(text: $text)
+                .scrollContentBackground(.hidden)
                 .frame(minHeight: 240)
                 .padding(6)
                 .background(QuestTheme.card, in: RoundedRectangle(cornerRadius: 12))
@@ -141,13 +145,13 @@ struct DraftEditorView: View {
             Text(status).font(.caption).foregroundStyle(status.hasPrefix("Not saved") ? QuestTheme.gold : .secondary)
             HStack {
                 Button("Save now") { Task { await save() } }
-                    .buttonStyle(.borderedProminent).tint(QuestTheme.violet)
+                    .buttonStyle(QuestVioletButtonStyle())
                 Button("Discard", role: .destructive) { confirmingDiscard = true }
                 Spacer()
             }
             Text("Local draft only. USCI remains the authority for submissions and grades.")
                 .font(.caption2).foregroundStyle(.secondary)
-            Spacer()
+            }
         }
         .padding(18)
         .questCanvas()

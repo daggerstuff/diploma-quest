@@ -130,7 +130,8 @@ struct DashboardView: View {
                                         .frame(maxWidth: .infinity)
                                         .padding(.vertical, 11)
                                         .background(QuestTheme.violet, in: RoundedRectangle(cornerRadius: 12))
-                                        .foregroundStyle(.white)
+                                        .foregroundStyle(QuestTheme.ink)
+                                        .frame(minHeight: QuestContrast.minimumTarget)
                                 }
                             }
                         }
@@ -181,11 +182,13 @@ struct DashboardView: View {
                             Text("Official credit progress requires reviewed USCI evidence. Study achievements are tracked separately.")
                                 .font(.footnote).foregroundStyle(.secondary)
                         }
-                    } else {
+                    } else if api.state.initialized == true {
                         QuestPanel { Text("Player invitation not yet accepted.").foregroundStyle(.secondary) }
+                    } else {
+                        QuestPanel { HStack(spacing: 10) { ProgressView(); Text("Loading your ledger…").foregroundStyle(.secondary) } }
                     }
                     NavigationLink("Academic records", destination: RecordsView()).font(.footnote)
-                    if api.state.user?.isMaster == true { NavigationLink("Open Game Master controls", destination: MasterView()).buttonStyle(.borderedProminent).tint(QuestTheme.violet) }
+                    if api.state.user?.isMaster == true { NavigationLink("Open Game Master controls", destination: MasterView()).buttonStyle(QuestVioletButtonStyle()) }
                     NavigationLink("Connection & account settings", destination: SettingsView()).font(.footnote)
                 }.padding(18)
             }.questCanvas().navigationBarTitleDisplayMode(.inline)
@@ -275,7 +278,7 @@ struct WorldsView: View {
                         } label: {
                             QuestPanel {
                                 HStack(spacing: 14) {
-                                    Image(systemName: world.icon).font(.largeTitle).foregroundStyle(QuestTheme.violet).frame(width: 52)
+                                    Image(systemName: world.icon).font(.largeTitle).foregroundStyle(QuestTheme.violet).frame(width: 44, height: 44)
                                     VStack(alignment: .leading, spacing: 6) {
                                         Text(world.title).font(.headline).foregroundStyle(.white)
                                         Text("\(world.subtitle) · \(courses.count) chapters").font(.footnote).foregroundStyle(.secondary)
@@ -653,7 +656,7 @@ struct StudySheet: View {
                         answerPanel(prompt: answerPrompt ?? (mode == "chat" ? "Chat with Ellie" : "Explain \(lesson.module)"), response: answer)
                     }
                     if mode == "quiz", let quizResult { quizResultPanel(quizResult) }
-                    if let error { Text(error).font(.caption).foregroundStyle(.red) }
+                    if let error { Text(error).font(.caption).foregroundStyle(QuestTheme.danger) }
                     if let noteStatus { Text(noteStatus).font(.caption).foregroundStyle(QuestTheme.mint) }
                 }.padding(18)
             }.questCanvas().navigationBarTitleDisplayMode(.inline)

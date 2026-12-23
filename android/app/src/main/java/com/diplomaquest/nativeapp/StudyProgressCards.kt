@@ -18,7 +18,9 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Coffee
 import androidx.compose.material.icons.filled.LocalFireDepartment
@@ -259,7 +261,11 @@ fun CharacterXpBar(
                 "${characterState.xpIntoLevel} / ${characterState.xpRequiredForNextLevel} XP",
                 fontFamily = PixelFontFamily,
                 fontSize = 9.sp,
-                color = if (animatedTotal > 0.55f) QuestColors.InkDeep else QuestColors.Cream
+                color = QuestColors.Cream,
+                modifier =
+                    Modifier
+                        .background(QuestColors.InkBg.copy(alpha = 0.82f), RoundedCornerShape(999.dp))
+                        .padding(horizontal = 8.dp, vertical = 1.dp)
             )
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
@@ -297,7 +303,7 @@ fun LevelUpDialog(
             }
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Box(Modifier.background(QuestColors.InkBg, RoundedCornerShape(999.dp)).border(1.dp, QuestColors.GlassLine, RoundedCornerShape(999.dp)).padding(horizontal = 12.dp, vertical = 6.dp)) {
                         Text("LV ${outcome.previousState.level}", fontFamily = PixelFontFamily, fontSize = 10.sp, color = QuestColors.LockMuted)

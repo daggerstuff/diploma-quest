@@ -9,6 +9,8 @@ struct BirthdayView: View {
     private var event: BirthdayEvent? { api.state.birthday }
 
     var body: some View {
+        GeometryReader { geo in
+        ScrollView {
         VStack(spacing: 22) {
             Spacer()
             Image(systemName: "sparkles")
@@ -24,14 +26,16 @@ struct BirthdayView: View {
                 .multilineTextAlignment(.center).foregroundStyle(.secondary)
             Text("Today is yours. Your next chapter can wait until you're ready.")
                 .multilineTextAlignment(.center).font(.subheadline)
-            if let error { Text(error).font(.caption).foregroundStyle(.red) }
+            if let error { Text(error).font(.caption).foregroundStyle(QuestTheme.danger) }
             ActionButton(title: saving ? "Saving…" : "Continue my adventure", symbol: "arrow.right.circle", disabled: saving) {
                 Task { await dismissEvent() }
             }
             Spacer()
         }
         .padding(28)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .frame(maxWidth: .infinity, minHeight: geo.size.height)
+        }
+        }
         .questCanvas()
         .interactiveDismissDisabled(saving)
         .task { await markViewed() }
@@ -66,6 +70,8 @@ struct TreasureView: View {
     }
 
     var body: some View {
+        GeometryReader { geo in
+        ScrollView {
         VStack(spacing: 20) {
             Spacer()
             Image(systemName: "heart.fill")
@@ -85,7 +91,7 @@ struct TreasureView: View {
                 Text("Saved in your Reward Vault. This present is already yours.")
                     .multilineTextAlignment(.center).font(.subheadline).foregroundStyle(.secondary)
             }
-            if let error { Text(error).font(.caption).foregroundStyle(.red) }
+            if let error { Text(error).font(.caption).foregroundStyle(QuestTheme.danger) }
             if !alreadyClaimed && gift == nil {
                 ActionButton(title: busy ? "Claiming…" : "Claim my birthday present", symbol: "gift.fill", disabled: busy) {
                     Task { await claim() }
@@ -95,7 +101,9 @@ struct TreasureView: View {
             Spacer()
         }
         .padding(28)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .frame(maxWidth: .infinity, minHeight: geo.size.height)
+        }
+        }
         .questCanvas()
     }
 
@@ -124,6 +132,8 @@ struct OnboardingView: View {
     ]
 
     var body: some View {
+        GeometryReader { geo in
+        ScrollView {
         VStack(spacing: 20) {
             Spacer()
             if page < slides.count {
@@ -148,7 +158,7 @@ struct OnboardingView: View {
                     }
                 }
             }
-            if let error { Text(error).font(.caption).foregroundStyle(.red) }
+            if let error { Text(error).font(.caption).foregroundStyle(QuestTheme.danger) }
             HStack {
                 if page > 0 { Button("Back") { page -= 1 }.font(.subheadline) }
                 Spacer()
@@ -159,7 +169,9 @@ struct OnboardingView: View {
             Spacer()
         }
         .padding(24)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .frame(maxWidth: .infinity, minHeight: geo.size.height)
+        }
+        }
         .questCanvas()
     }
 

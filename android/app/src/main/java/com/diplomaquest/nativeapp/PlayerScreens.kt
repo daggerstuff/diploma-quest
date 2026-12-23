@@ -541,7 +541,7 @@ internal fun EllieCompanionCard(vm: QuestViewModel) {
             }
         }
         items(filtered, key = { it.string("id") }) { course ->
-            CourseCard(vm, course, practiced, course.string("id") in verified, workspaceCourses[course.string("id")], portal, openCoursework)
+            CourseCard(vm, course, practiced, course.string("id") in verified, workspaceCourses[course.string("id")], portal, openCoursework, workspaceLoaded = vm.workspace != null)
         }
     }
 }
@@ -555,7 +555,8 @@ internal fun CourseCard(
     verified: Boolean,
     workspaceCourse: JSONObject?,
     portal: String,
-    openCoursework: () -> Unit
+    openCoursework: () -> Unit,
+    workspaceLoaded: Boolean = true
 ) {
     val id = course.string("id")
     val context = LocalContext.current
@@ -605,7 +606,7 @@ internal fun CourseCard(
                     }
                     Text("${claimed.optString("code")} · ${claimed.optString("title")} · a copy you pasted, not a live connection.", color = QuestColors.Muted, fontSize = 12.sp)
                 } else {
-                    Text("No schedule copy includes this course yet.", color = QuestColors.Muted, fontSize = 12.sp)
+                    Text(if (workspaceLoaded) "No schedule copy includes this course yet." else "Loading your school record…", color = QuestColors.Muted, fontSize = 12.sp)
                 }
                 if (verifiedRow != null) Text("✓ Verified by your Game Master", color = Color(0xFF65D7AF), fontSize = 12.sp)
                 // DIP-55: the server computed these from the snapshot history; the copy
@@ -1102,7 +1103,7 @@ private fun openHttps(
             }
         }
         item { Text("REDEMPTION HISTORY", color = QuestColors.Gold, fontWeight = FontWeight.Bold) }
-        items(claims.take(20)) { claim -> Text("${if (claim.string("reward_id") == "birthday-wish-2026") "Birthday wish voucher" else claim.string("reward_id")} • ${if (claim.int("fulfilled") == 1) "Fulfilled" else "Pending"}", color = QuestColors.Muted) }
+        items(claims.take(20)) { claim -> Text("${rewardClaimLabel(claim, vm.state.optJSONArray("rewards"))} • ${if (claim.int("fulfilled") == 1) "Fulfilled" else "Pending"}", color = QuestColors.Muted) }
     }
 }
 
@@ -1339,6 +1340,7 @@ private fun openHttps(
     pendingSnapshotDecision?.let { decision ->
         val snapshotId = snapshot?.optString("id").orEmpty()
         AlertDialog(
+            containerColor = QuestColors.RoomMid,
             onDismissRequest = { pendingSnapshotDecision = null },
             title = { Text(if (decision == "verify") "Verify this schedule snapshot?" else "Flag this schedule snapshot?") },
             text = { Text("This updates the player's verified record and notifies them.") },
