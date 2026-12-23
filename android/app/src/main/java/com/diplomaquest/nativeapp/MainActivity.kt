@@ -272,7 +272,7 @@ class MainActivity : ComponentActivity() {
         } else {
             val tabs = if (vm.master) listOf("Home", "Worlds", "Rewards", "Records", "Master") else listOf("Home", "Worlds", "Quests", "Arcade", "Rewards", "Records")
             val overflowTabs = if (vm.master) emptyList() else tabs.drop(4)
-            val primaryTabs = tabs.take(4)
+            val primaryTabs = if (vm.master) tabs else tabs.take(4)
             var moreExpanded by remember { mutableStateOf(false) }
             // Home can launch the focus timer from Ellie's recommendation; the shell follows that
             // request once so the running timer is on screen instead of on a tab nobody opened.

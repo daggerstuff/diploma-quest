@@ -41,11 +41,16 @@ internal fun rewardClaimLabel(
 ): String {
     val id = claim?.optString("reward_id").orEmpty()
     if (id == "birthday-wish-2026") return "Birthday wish voucher"
+    // Milestone claims are stored with a "milestone:" prefix around the catalog id.
+    val bare = id.removePrefix("milestone:").takeIf { it.isNotEmpty() } ?: id
     for (catalog in catalogs) {
-        catalog?.objects()?.firstOrNull { it.optString("id") == id }?.let { entry ->
-            val name = entry.optString("name").ifBlank { entry.optString("title") }
-            if (name.isNotBlank()) return name
-        }
+        catalog
+            ?.objects()
+            ?.firstOrNull { it.optString("id") == id || it.optString("id") == bare }
+            ?.let { entry ->
+                val name = entry.optString("name").ifBlank { entry.optString("title") }
+                if (name.isNotBlank()) return name
+            }
     }
     if (id.isBlank()) return "Reward"
     return id
