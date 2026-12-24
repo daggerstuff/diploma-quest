@@ -14,6 +14,7 @@ on:
       - 'server/tests/workspace.browser.mjs'
       - 'server/tests/phone-shell.browser.mjs'
       - 'server/tests/lock.browser.mjs'
+      - 'server/tests/arcade.browser.mjs'
       - 'server/tests/ordinary-day-clock.mjs'
       - 'server/curriculum.json'
       - '.github/workflows/command-center-browser.yml'
@@ -45,7 +46,7 @@ jobs:
           base="${{ github.event.pull_request.base.sha }}"
           head="${{ github.event.pull_request.head.sha }}"
           git diff --name-only --no-renames -z "$(git merge-base "$base" "$head")" "$head" > "$RUNNER_TEMP/changed-paths.bin"
-          if grep -zEq '^(server/public/|server/[^/]+\.mjs$|server/curriculum\.json|server/tests/(command-center|notifications-a11y|coursework|workspace|birthday|christmas|phone-shell|lock)\.browser\.mjs|server/tests/(ordinary-day-clock|christmas-clock)\.mjs|\.github/workflows/command-center-browser\.yml)' "$RUNNER_TEMP/changed-paths.bin"; then
+          if grep -zEq '^(server/public/|server/[^/]+\.mjs$|server/curriculum\.json|server/tests/(command-center|notifications-a11y|coursework|workspace|birthday|christmas|phone-shell|lock|arcade)\.browser\.mjs|server/tests/(ordinary-day-clock|christmas-clock)\.mjs|\.github/workflows/command-center-browser\.yml)' "$RUNNER_TEMP/changed-paths.bin"; then
             echo "run=true" >> "$GITHUB_OUTPUT"
           else
             echo "run=false" >> "$GITHUB_OUTPUT"
@@ -84,6 +85,7 @@ jobs:
           node tests/christmas.browser.mjs
           node tests/phone-shell.browser.mjs
           node tests/lock.browser.mjs
+          node tests/arcade.browser.mjs
       - name: Publish browser evidence to the runner
         if: vars.DQ_SAVE_ARTIFACTS != 'true' && always() && steps.scope.outputs.run == 'true'
         run: |
