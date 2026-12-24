@@ -40,3 +40,30 @@ CREATE TABLE casino(player_id TEXT PRIMARY KEY REFERENCES players(id),spins INTE
   assert.equal((await req('POST','casino/spin',{mode:'ticket',testStops:[0,0,0,0,0]})).status,201);
   assert.equal((await req('POST','casino/spin',{mode:'ticket',testStops:[0,0,0,0,0]})).status,409,'the three legacy tickets are spent');
 });
+
+test('a legacy redemption deficit is frozen before new study earnings can hide it',async t=>{
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'dq-legacy-wallet-'));
+  const legacy=new DatabaseSync(path.join(dir,'quest.sqlite'));
+  legacy.exec(`CREATE TABLE users(id TEXT PRIMARY KEY,username TEXT UNIQUE NOT NULL,hash TEXT NOT NULL,role TEXT NOT NULL,created TEXT NOT NULL);
+CREATE TABLE players(id TEXT PRIMARY KEY,user_id TEXT UNIQUE NOT NULL REFERENCES users(id),name TEXT NOT NULL,avatar TEXT NOT NULL DEFAULT '🦊');
+CREATE TABLE ledger(id TEXT PRIMARY KEY,player_id TEXT NOT NULL REFERENCES players(id),kind TEXT NOT NULL,coins INTEGER NOT NULL,amount_cents INTEGER NOT NULL DEFAULT 0,detail TEXT NOT NULL,created TEXT NOT NULL)`);
+  legacy.prepare('INSERT INTO users VALUES(?,?,?,?,?)').run('u-p1','legacy-1','salt:hash','player','2026-11-20');
+  legacy.prepare('INSERT INTO players VALUES(?,?,?,?)').run('p1','u-p1','Casino Saver','🦊');
+  const ledger=(pid,kind,coins)=>legacy.prepare('INSERT INTO ledger VALUES(?,?,?,?,?,?,?)').run(crypto.randomUUID(),pid,kind,coins,0,kind,'2026-11-20');
+  ledger('p1','casino',60);
+  ledger('p1','redeem',-40);
+  legacy.close();
+  process.env.DQ_TEST='1';process.env.DQ_DATA_DIR=dir;
+  const {db,account}=await import('../server.mjs?legacy-deficit');
+  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+  // Study coins can arrive before the first balance read; they must not shrink the frozen hole.
+  db.prepare('INSERT INTO ledger VALUES(?,?,?,?,?,?,?)').run(crypto.randomUUID(),'p1','earn',25,0,'earn: early','2026-11-20');
+  let wallet=account('p1');
+  assert.equal(wallet.studyCoins,25,'early study earnings stay redeemable');
+  assert.equal(wallet.arcadeCoins,20,'the pre-split hole is charged to the arcade wallet once');
+  assert.equal(wallet.coins,45);
+  wallet=account('p1');
+  assert.equal(wallet.studyCoins,25,'a second read does not reclassify anything');
+  assert.equal(wallet.arcadeCoins,20);
+  db.close();
+});

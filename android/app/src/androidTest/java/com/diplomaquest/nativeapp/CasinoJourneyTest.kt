@@ -113,8 +113,8 @@ class CasinoJourneyTest {
                 .put("spins", spins)
                 .put("weekCoins", if (spinCount > 0) 500 else 0)
                 .put("week", "2026-12-24")
-                .put("room", if (spinCount > 0) 0 else 60)
-                .put("roomCap", 60)
+                .put("room", if (spinCount > 0) 60 else 560)
+                .put("roomCap", 560)
                 .put("betPerLine", 1)
                 .put("lines", 20)
                 .put("maxLines", 20)
@@ -159,14 +159,22 @@ class CasinoJourneyTest {
 
                             "/api/casino/spin" -> {
                                 spinCount += 1
-                                spins -= 1
-                                val mode =
+                                val payload =
                                     try {
-                                        JSONObject(request.body.readUtf8()).optString("mode", "ticket")
+                                        JSONObject(request.body.readUtf8())
                                     } catch (e: Exception) {
                                         dispatchErrors.add("casino/spin body was not JSON: ${e.message}")
-                                        "ticket"
+                                        JSONObject()
                                     }
+                                val mode = payload.optString("mode", "ticket")
+                                val expectedMode = if (spinCount == 1) "ticket" else "coins"
+                                if (mode != expectedMode) {
+                                    dispatchErrors.add("spin $spinCount sent mode=$mode, expected $expectedMode")
+                                }
+                                if (mode == "coins" && payload.optInt("betPerLine", 0) != 1) {
+                                    dispatchErrors.add("the coin spin sent betPerLine=${payload.optInt("betPerLine", 0)}, expected 1")
+                                }
+                                if (mode == "ticket") spins -= 1
                                 if (spinCount == 1) {
                                     arcadeCoins += 500
                                 } else if (mode == "coins") {
