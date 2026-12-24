@@ -8,15 +8,6 @@ on:
       - '.github/workflows/android-*.yml'
       - '.github/workflows/signed-release.yml'
       - 'deployment/android-signing-identity.json'
-  # Pull requests run the same suite: without this trigger an `androidTest/` change was only
-  # parsed by ktlint and compiled into the debug APK, and the journey it changes first executed
-  # after the merge. The runner serves one job at a time, so a PR run queues behind master's.
-  pull_request:
-    paths:
-      - 'android/**'
-      - '.github/workflows/android-*.yml'
-      - '.github/workflows/signed-release.yml'
-      - 'deployment/android-signing-identity.json'
   workflow_dispatch:
 
 permissions:

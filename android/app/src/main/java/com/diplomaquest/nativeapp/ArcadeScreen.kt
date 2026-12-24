@@ -281,7 +281,10 @@ fun ArcadeScreen(
             // The page scrolls in every window. A landscape phone is only ~411 dp tall and a
             // non-scrolling column clipped the deck, spin buttons included, to zero height;
             // the board is sized instead of weighted so it survives unbounded measurement.
-            Modifier.fillMaxWidth().fillMaxHeight().verticalScroll(playScroll)
+            Modifier
+                .fillMaxWidth()
+                .fillMaxHeight()
+                .verticalScroll(playScroll)
                 .onGloballyPositioned { playportBounds = it.boundsInWindow() }
                 .padding(horizontal = 10.dp, vertical = 6.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)

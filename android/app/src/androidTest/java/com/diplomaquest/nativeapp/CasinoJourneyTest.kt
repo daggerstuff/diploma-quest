@@ -255,8 +255,7 @@ class CasinoJourneyTest {
             }
         }
 
-        fun pageScroller() =
-            ui.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange))
+        fun pageScroller() = ui.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange))
 
         // Entering the tab starts a bootstrap refresh, and the machine drops a spin while one is
         // in flight; the button stays disabled until it lands. The page also scrolls, so on a
@@ -427,7 +426,8 @@ class CasinoJourneyTest {
             waitText("FREE SPIN x9")
             ui.onNodeWithText("SPIN · 20").assertIsDisplayed().performClick()
             waitText("NO WIN THIS TIME")
-            ui.onNodeWithText("Back to quests").performClick()
+            // The reveal scrolled the banner into view, so the header's back button is above it.
+            ui.onNodeWithText("Back to quests").performScrollTo().performClick()
             waitText("QUEST BOARD")
             assertEquals(2, spinCount)
             failBirthday.set(true)
