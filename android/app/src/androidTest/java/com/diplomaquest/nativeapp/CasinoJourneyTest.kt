@@ -255,6 +255,25 @@ class CasinoJourneyTest {
             }
         }
 
+        fun pageScroller() =
+            ui.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange))
+
+        // Entering the tab starts a bootstrap refresh, and the machine drops a spin while one is
+        // in flight; the button stays disabled until it lands. The page also scrolls, so on a
+        // short display the deck can sit below the window and a click would miss it.
+        fun scrollToTicketButton() {
+            pageScroller().performScrollToNode(hasText("FREE SPIN", substring = true))
+            ui.waitForIdle()
+        }
+
+        fun waitTicketReady() {
+            ui.waitUntil(20_000) {
+                ui.onAllNodesWithText("FREE SPIN", substring = true).fetchSemanticsNodes().any { node ->
+                    !node.config.contains(SemanticsProperties.Disabled)
+                }
+            }
+        }
+
         fun tapFreeSpin() {
             if (calm) {
                 ui.onNodeWithText("FREE SPIN", substring = true).performClick()
@@ -361,9 +380,11 @@ class CasinoJourneyTest {
                             it.config[SemanticsProperties.VerticalScrollAxisRange].maxValue() > 0f
                         }
                 compactLog.append("COMPACT scroller-index=$index of ${candidates.fetchSemanticsNodes().size}\n")
-                candidates[index].performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, 100_000f) }
+                // The page is several viewports tall at 2x text, so scrolling to the end leaves
+                // the board above the window; scroll to the board itself.
+                candidates[index].performScrollToNode(hasContentDescription("Reel 1", substring = true))
                 ui.waitForIdle()
-                dumpCompact("scrolled-end")
+                dumpCompact("scrolled-to-board")
                 val reelVisible =
                     ui
                         .onAllNodes(hasContentDescription("Reel 1", substring = true))
@@ -381,6 +402,8 @@ class CasinoJourneyTest {
                 if (!pageMoved) {
                     throw AssertionError("COMPACT page scroll did not move\n$compactLog")
                 }
+                scrollToTicketButton()
+                waitTicketReady()
                 tapFreeSpin()
                 waitText("WIN 500 ARCADE")
                 val bannerVisible =
@@ -397,6 +420,8 @@ class CasinoJourneyTest {
             waitText("ELLIE'S SLOTS")
             waitText("FREE SPIN x10")
             waitText("VAULT/WK")
+            scrollToTicketButton()
+            waitTicketReady()
             tapFreeSpin()
             waitText("WIN 500 ARCADE")
             waitText("FREE SPIN x9")
