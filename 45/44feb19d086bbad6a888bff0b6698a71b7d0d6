@@ -1,0 +1,14 @@
+deployment/release-request.txt
+  h_07d84030f79d30 80
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "4544feb19d086bbad6a888bff0b6698a71b7d0d6",
+  "prompts": {},
+  "humans": {
+    "h_07d84030f79d30": {
+      "author": "Dagger <dagger@pixelated.love>"
+    }
+  }
+}
