@@ -1,0 +1,40 @@
+android/AGENTS.md
+  h_07d84030f79d30 4
+android/DESIGN.md
+  h_07d84030f79d30 4
+android/app/src/androidTest/java/com/diplomaquest/nativeapp/CasinoJourneyTest.kt
+  h_07d84030f79d30 114,162,164,167,169,171-180,191-192,206,290,381,384,397
+android/app/src/androidTest/java/com/diplomaquest/nativeapp/SessionStateTest.kt
+  h_07d84030f79d30 240,242
+android/app/src/main/java/com/diplomaquest/nativeapp/ArcadeScreen.kt
+  h_07d84030f79d30 39,186-193,276-279,311-325,336
+android/qa/check_android_sources.py
+  h_07d84030f79d30 142-146
+docs/ARCADE.md
+  h_07d84030f79d30 22-23,43-45
+ios/DiplomaQuest/Models/Models.swift
+  h_07d84030f79d30 524-526,531-534
+server/high-roller.mjs
+  h_07d84030f79d30 87,89
+server/public/arcade.js
+  h_07d84030f79d30 106,117,153,158,168,181,216-217
+server/server.mjs
+  h_07d84030f79d30 82-83,87-98
+server/tests/arcade.browser.mjs
+  h_07d84030f79d30 56-63
+server/tests/casino.test.mjs
+  h_07d84030f79d30 90,95-97
+server/tests/legacy-upgrade.test.mjs
+  h_07d84030f79d30 36,39-93
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "05599a9bb137fb373d148105c20c8ed287782d48",
+  "prompts": {},
+  "humans": {
+    "h_07d84030f79d30": {
+      "author": "Dagger <dagger@pixelated.love>"
+    }
+  }
+}
