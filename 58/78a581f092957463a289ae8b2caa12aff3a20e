@@ -1,0 +1,42 @@
+AGENTS.md
+  h_07d84030f79d30 114,116
+README.md
+  h_07d84030f79d30 52
+android/AGENTS.md
+  h_07d84030f79d30 24
+android/app/build.gradle.kts
+  h_07d84030f79d30 14-15
+deployment/release-request.txt
+  h_07d84030f79d30 79
+docs/RELEASE-NOTES.md
+  h_07d84030f79d30 3-5,8-17
+ios/AGENTS.md
+  h_07d84030f79d30 67
+ios/DiplomaQuest/Resources/Info.plist
+  h_07d84030f79d30 28-29
+ios/DiplomaQuestWidget/Info.plist
+  h_07d84030f79d30 10-11
+server/public/AGENTS.md
+  h_07d84030f79d30 13
+server/public/lock/sw.js
+  h_07d84030f79d30 3
+server/public/sw.js
+  h_07d84030f79d30 5
+server/server.mjs
+  h_07d84030f79d30 510
+server/tests/integration.test.mjs
+  h_07d84030f79d30 15-16
+server/tests/lock-sw.test.mjs
+  h_07d84030f79d30 11-12
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "5878a581f092957463a289ae8b2caa12aff3a20e",
+  "prompts": {},
+  "humans": {
+    "h_07d84030f79d30": {
+      "author": "Dagger <dagger@pixelated.love>"
+    }
+  }
+}
