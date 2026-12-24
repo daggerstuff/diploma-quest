@@ -153,19 +153,11 @@ private val compactArtHeight = 96.dp
                 PigUpMiniPlaque("MINOR", "$arcadeCoins", ArcadePalette.minorTop, ArcadePalette.minorBottom, Modifier.weight(1f))
                 PigUpMiniPlaque("MINI", "${casino.optInt("spins")} · ${casino.optInt("shields")}S", ArcadePalette.miniTop, ArcadePalette.miniBottom, Modifier.weight(1f))
             }
-        } else {
-            // Large fonts used to hide these entirely; keep them, scrollable, instead.
-            Row(
-                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 2.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                PigUpMiniPlaque("GRAND", "${casino.optInt("room")}/${casino.optInt("roomCap", 60)}", ArcadePalette.grandTop, ArcadePalette.grandBottom, Modifier.widthIn(min = 92.dp))
-                PigUpMiniPlaque("MAJOR", "${game.camp.hp}/${game.camp.maxHp} HP", ArcadePalette.majorTop, ArcadePalette.majorBottom, Modifier.widthIn(min = 92.dp))
-                PigUpMiniPlaque("MINOR", "$arcadeCoins", ArcadePalette.minorTop, ArcadePalette.minorBottom, Modifier.widthIn(min = 92.dp))
-                PigUpMiniPlaque("MINI", "${casino.optInt("spins")} · ${casino.optInt("shields")}S", ArcadePalette.miniTop, ArcadePalette.miniBottom, Modifier.widthIn(min = 92.dp))
-            }
         }
+        // At large font scales the plaques stay hidden: two text lines at 2x scale cost ~80dp,
+        // which drops the play area under the crowded-layout floor and the deck (and its
+        // THE FORTUNE MACHINE header) disappears entirely on short windows. The coin row below
+        // still carries the same numbers. Revisit with a single-line strip if plaques are needed here.
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(
                 "${game.coins} COINS  ·  ${casino.optInt("shields")}/3 SHIELDS",
