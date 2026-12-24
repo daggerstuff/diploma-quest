@@ -1,7 +1,7 @@
 # android
 
 ## OVERVIEW
-Primary native client: single-activity Jetpack Compose, no WebView, speaking to the v3 API over HTTPS. Earned a file: Kotlin source files and ~48 top-level symbols in the main package, 17 instrumented test classes, the most UI churn, and platform rules the other clients do not have.
+Primary native client: single-activity Jetpack Compose, no WebView, speaking to the v3 API over HTTPS. Earned a file: 28 Kotlin source files and ~48 top-level symbols in the main package, 17 instrumented test classes, the most UI churn, and platform rules the other clients do not have.
 
 ## WHERE TO LOOK
 | Task | Location | Notes |

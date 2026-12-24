@@ -103,7 +103,7 @@ function highRollerMarkup(p){
     return `<div class="dq-hr-reel" data-hr-reel="${reel}" style="--reel:${reel}"><div class="dq-hr-strip ${settled?'is-settled':'is-rolling'}"${settled?'':' aria-hidden="true"'}>${strip.map((sym,row)=>hrCell(sym,reel,row,row<3&&winCells.has(`${reel}-${row}`),row>=3)).join('')}</div></div>`;
   }).join('');
   const overlay=hrSpinning?'':(last?.wins||[]).map(win=>`<polyline points="${win.cells.map(([reel,row])=>`${(reel+.5)*20},${(row+.5)*33.333}`).join(' ')}"/>`).join('');
-  const recent=hrHistory.slice(0,4).map(h=>`<span class="dq-hr-history-chip ${h.payout>0?'is-win':''}"><b>${h.payout>0?'WIN '+h.payout:'NO WIN'}</b><small>${esc(h.detail)}</small></span>`).join('');
+  const recent=hrHistory.slice(0,4).map(h=>`<span class="dq-hr-history-chip ${(h.payout>0||h.tickets>0)?'is-win':''}"><b>${h.payout>0?'WIN '+h.payout:h.tickets>0?'+'+h.tickets+' TKT':'NO WIN'}</b><small>${esc(h.detail)}</small></span>`).join('');
   const stage=pigupStageMarkup({
     title:"ELLIE'S SLOTS",
     badge:tickets>0?`${tickets} TICKET${tickets===1?'':'S'} READY`:'EARN TICKETS BY STUDYING',
@@ -114,7 +114,7 @@ function highRollerMarkup(p){
     elliePose:last?.payout>0?'celebrate':'welcome'
   });
   const coinSpinDisabled=arcadeBusy||((p.arcadeCoins??0)<totalBet);
-  return `<div class="dq-hr ${hrSpinning?'is-spinning':''} ${last?.payout>0?'is-fever':''}" aria-label="Ellie's Slots">
+  return `<div class="dq-hr ${hrSpinning?'is-spinning':''}" aria-label="Ellie's Slots">
     ${stage}
     <div class="dq-arcade-hud" role="group" aria-label="Arcade status">
       <div class="dq-arcade-stat">${icon('star')}<strong>${tickets}</strong><span>ticket${tickets===1?'':'s'} · earn more by studying</span></div>
@@ -154,7 +154,7 @@ async function spin(mode){
   const symbols=['diamond','seven','bell','cherry','lemon','orange','a','k','q','j','ten','wild','star'];
   hrPreview=Array.from({length:5},()=>Array.from({length:3},()=>symbols[Math.floor(Math.random()*symbols.length)]));
   render();
-  await new Promise(resolve=>setTimeout(resolve,arcadeTurbo?240:800));
+  if(!reducedMotion())await new Promise(resolve=>setTimeout(resolve,arcadeTurbo?240:800));
   let result=null;
   try{
     result=await api('casino/spin',mode==='ticket'?{mode:'ticket'}:{mode:'coins',betPerLine:bet,lines});
@@ -164,7 +164,7 @@ async function spin(mode){
       if(reelEl)reelEl.innerHTML=`<div class="dq-hr-strip is-settling">${col.map((sym,row)=>hrCell(sym,i,row)).join('')}</div>`;
       hrReveal=i+1;
       arcadeCue('stop');
-      await new Promise(resolve=>setTimeout(resolve,arcadeTurbo?55:110));
+      if(!reducedMotion())await new Promise(resolve=>setTimeout(resolve,arcadeTurbo?55:110));
     }
     hrBet=result.betPerLine;hrLines=result.lines;
     if(result.casino){
@@ -176,7 +176,7 @@ async function spin(mode){
     hrLastLabel=result.payout>0
       ?`WIN ${result.payout} arcade coins · ${wins} line${wins===1?'':'s'}`
       :result.ticketsWon>0?`+${result.ticketsWon} TICKETS!`:'No win this time.';
-    hrHistory=[{payout:result.payout||0,detail:result.ticketsWon?`+${result.ticketsWon} tickets`:wins?`${wins} line${wins===1?'':'s'}`:'no win'},...hrHistory].slice(0,4);
+    hrHistory=[{payout:result.payout||0,tickets:result.ticketsWon||0,detail:result.ticketsWon?`+${result.ticketsWon} tickets`:wins?`${wins} line${wins===1?'':'s'}`:'no win'},...hrHistory].slice(0,4);
     try{await refresh()}catch(e){notify(e.message)}
   }catch(e){notify(e.message);hrLastLabel='The machine jammed.'}
   finally{hrPreview=null;hrPending=null;hrReveal=5;arcadeBusy=false;hrSpinning=false;render()}
@@ -211,7 +211,7 @@ function arcade(){
   const bossMarkup=boss?`<section class="dq-boss ${boss.slain?'is-slain':''}" aria-label="World Boss"><span class="eyebrow">WORLD BOSS${boss.slain?' · SLAIN':''}</span><p class="dq-boss-name"><strong>${esc(boss.name)}</strong><span>${boss.hp}/${boss.maxHp} HP · ${boss.bounty}-coin bounty</span></p>${boss.slain?'<p class="muted small">Defeated this week — the Game Master can fund a new one.</p>':`<button class="btn small gold" data-boss-strike ${(c.spins??0)<1||arcadeBusy?'disabled':''}>Strike · 1 ticket</button>`}</section>`:'';
   const world=`<div class="dq-arcade-world" aria-hidden="true"><div class="dq-arcade-sky"></div><div class="dq-arcade-far"></div><div class="dq-arcade-near"></div><div class="dq-arcade-fog"></div>${Array.from({length:10},(_,i)=>`<span class="dq-firefly" style="--i:${i}"></span>`).join('')}</div>`;
   const meterPct=Math.max(0,Math.min(100,c.roomCap?c.room/c.roomCap*100:0));
-  return `<div class="dq-arcade ${arcadeSound?'sound-on':'sound-off'} ${arcadeTurbo?'is-turbo':''} ${hrSpinning?'is-spinning':''}" data-arcade>${world}
+  return `<div class="dq-arcade ${arcadeSound?'sound-on':'sound-off'} ${arcadeTurbo?'is-turbo':''} ${hrSpinning?'is-spinning':''} ${(hrHistory[0]?.payout??0)>0?'is-fever':''}" data-arcade>${world}
     <div class="dq-arcade-tools"><button class="btn small" data-arcade-turbo aria-pressed="${arcadeTurbo}">${arcadeTurbo?'Turbo on':'Turbo off'}</button><button class="btn small" data-arcade-sound aria-pressed="${arcadeSound}">${arcadeSound?'Sound on':'Sound off'}</button>${(p.arcadeCoins??0)>=20?`<button class="btn small" data-buy="spins" ${arcadeBusy?'disabled':''}>+5 tickets · 20 arcade</button>`:''}</div>
     ${highRollerMarkup(p)}
     <div class="dq-arcade-meter" role="progressbar" aria-label="Weekly allowance remaining" aria-valuemin="0" aria-valuemax="${c.roomCap}" aria-valuenow="${c.room}"><span>WEEKLY ALLOWANCE</span><strong>${c.room}/${c.roomCap}</strong><i style="--meter:${meterPct}%"></i></div>

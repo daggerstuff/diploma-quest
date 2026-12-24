@@ -330,7 +330,7 @@ fun ArcadeScreen(
                 wins = wins,
                 working = vm.working,
                 reveal = reveal,
-                roll = { roll },
+                roll = { if (reduceMotion) 0f else roll },
                 atlas = atlas,
                 fever = fever,
                 modifier =

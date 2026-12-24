@@ -87,11 +87,15 @@ test('Ellie Slots: tickets, coin bets, the weekly allowance and the edge cases',
   // Tickets are buyable with arcade coins; arcade coins remain the only spendable currency.
   dbEdit(d=>d.prepare('UPDATE casino SET spins=0 WHERE player_id=?').run(playerId));
   grantArcade(100);
+  const walletBefore=(await state()).player;
   const buy=await req('POST','casino/buy',{item:'spins'},'player');
   assert.equal(buy.status,201);
   assert.equal(buy.body.cost,20);
   assert.equal(buy.body.spins,5);
   assert.equal((await state()).casino.spins,5,'five purchased tickets land on the meter');
+  const walletAfter=(await state()).player;
+  assert.equal(walletAfter.arcadeCoins,walletBefore.arcadeCoins-20,'the purchase spends arcade coins');
+  assert.equal(walletAfter.studyCoins,walletBefore.studyCoins,'study coins are untouched by an arcade purchase');
   assert.equal((await req('POST','casino/buy',{item:'shield'},'player')).status,400,'shields are gone');
   assert.equal((await req('POST','casino/buy',{item:'teleport'},'player')).status,400);
   dbEdit(d=>d.prepare("DELETE FROM ledger WHERE player_id=? AND kind='casino'").run(playerId));

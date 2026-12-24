@@ -83,9 +83,10 @@ export function evaluateLine(symbols){
 // stops is test-only: DQ_CASINO_TEST passes explicit stop positions so integration tests can
 // choose the exact reels instead of hunting for a lucky seed.
 export function spinRound({serverSeed,clientSeed,nonce,betPerLine,lines,stops}){
-  const resolved=Array.isArray(stops)&&stops.length===HR_REELS?stops:Array.from({length:HR_REELS},(_,reel)=>stopAt(serverSeed,clientSeed,nonce,reel));
+  const forced=Array.isArray(stops)&&stops.length===HR_REELS;
+  const resolved=forced?stops:Array.from({length:HR_REELS},(_,reel)=>stopAt(serverSeed,clientSeed,nonce,reel));
   const reels=resolved.map((position,reel)=>Array.from({length:HR_ROWS},(_,row)=>{
-    if(hash(serverSeed,clientSeed,nonce,reel,row+1)%64===0)return 'star';
+    if(!forced&&hash(serverSeed,clientSeed,nonce,reel,row+1)%64===0)return 'star';
     return HR_BASE_REELS[reel][(position+row)%HR_STRIP_LENGTH];
   }));
   const active=lines??HR_LINES;

@@ -145,9 +145,11 @@ def main() -> None:
             lambda icons: len(icons) >= 2
             and all(re.search(r'contentDescription\s*=\s*null', t) for t in icons)
         )([t for t in _call_texts(main_activity, 'Icon') if t.startswith('Icon(') and 'tabIcon(' in t]),
-        'Arcade offers both ways in (ticket and coin spins)': all(
-            literal in _strip_comments(arcade) for literal in ('FREE SPIN', 'vm.spinArcade("coins"', 'vm.spinArcade("ticket"')
-        ),
+        'Arcade offers both ways in (ticket and coin spins)': (
+            lambda calls: any('"ticket"' in call for call in calls)
+            and any('"coins"' in call for call in calls)
+            and 'FREE SPIN' in _strip_comments(arcade)
+        )(_call_texts(arcade, 'spinArcade')),
         'Arcade settings button keeps a 48dp target and a name': any(
             re.search(r'size\s*\(\s*48\.dp\s*\)', t) and re.search(r'contentDescription\s*=\s*"Arcade settings"', t)
             for t in _call_texts(arcade, 'IconButton')

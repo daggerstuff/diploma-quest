@@ -33,10 +33,10 @@ CREATE TABLE casino(player_id TEXT PRIMARY KEY REFERENCES players(id),spins INTE
   const state=(await req('GET','state')).body;
   assert.equal(state.casino.spins,3,'the stranded raid row keeps its ticket count');
   assert.equal(state.casino.raid,undefined,'the raid payload is gone from the contract');
-  const spin=await req('POST','casino/spin',{mode:'ticket'});
+  const spin=await req('POST','casino/spin',{mode:'ticket',testStops:[0,0,0,0,0]});
   assert.equal(spin.status,201,'the unified machine plays on the migrated row');
   assert.equal(spin.body.tickets,2,'a ticket is spent');
-  assert.equal((await req('POST','casino/spin',{mode:'ticket'})).status,201);
-  assert.equal((await req('POST','casino/spin',{mode:'ticket'})).status,201);
-  assert.equal((await req('POST','casino/spin',{mode:'ticket'})).status,409,'the three legacy tickets are spent');
+  assert.equal((await req('POST','casino/spin',{mode:'ticket',testStops:[0,0,0,0,0]})).status,201);
+  assert.equal((await req('POST','casino/spin',{mode:'ticket',testStops:[0,0,0,0,0]})).status,201);
+  assert.equal((await req('POST','casino/spin',{mode:'ticket',testStops:[0,0,0,0,0]})).status,409,'the three legacy tickets are spent');
 });

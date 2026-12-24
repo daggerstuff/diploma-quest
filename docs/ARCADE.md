@@ -20,7 +20,7 @@ gone; the server owns every outcome.
 - The weekly allowance refills every week (America/New_York). Spins themselves
   no longer regenerate on a timer.
 - A **World Boss** can be funded by the Game Master; striking it costs one
-  ticket per hit (3-5 damage, 40-coin bounty, HP scales per the fund).
+  ticket per hit (3-5 damage, 40-coin bounty, a fixed 30 HP).
 
 ## Clients
 
@@ -40,8 +40,8 @@ reported as "saved, sync to refresh" — the bet is not silently re-offered.
 ## Testing
 
 - `server/tests/casino.test.mjs` covers the allowance cap, ticket vs coin
-  accounting, scatter payouts, the boss, and the weekly reset; browser
-  coverage lives in `server/tests/arcade.browser.mjs`.
+  accounting, scatter payouts and the weekly reset; `world-boss.test.mjs` owns
+  the boss cases; browser coverage lives in `server/tests/arcade.browser.mjs`.
 - `ArcadeRevealTest` pins the banner-reveal geometry used by the calm path on
   short stacked windows; `CasinoJourneyTest` drives the journey end to end on
   the emulator profiles (calm, maximum text, 320 dp, landscape, short stacked
