@@ -50,10 +50,21 @@ try {
     assert.equal(await page.locator('.dq-firefly').first().evaluate(el=>getComputedStyle(el).animationName),'none','reduced motion stops ambient travel');
     // A free ticket spin consumes a ticket and writes a result.
     const beforeTickets=(await request('state','player')).casino.spins;
+    // A random spin can lose (the banner then reads "No win this time.", which never matches
+    // WIN/TICKETS) or scatter, so the outcome is forced through the server's test hook and the
+    // assertion waits for the forced win rather than for whatever the seed produced.
+    await page.route('**/api/casino/spin',async route=>{
+      const body=JSON.parse(route.request().postData()||'{}');
+      await route.continue({postData:JSON.stringify({...body,testStops:[2,2,2,2,2]})});
+    });
     const spinResponse=page.waitForResponse(resp=>resp.url().includes('/api/casino/spin')&&resp.request().method()==='POST');
     await page.locator('[data-ticket-spin]').click();
-    assert.ok((await spinResponse).ok(),'the ticket spin endpoint answered');
-    await page.waitForFunction(()=>/WIN|TICKETS/.test(document.querySelector('[data-hr-result]')?.textContent||''),null,{timeout:15000});
+    const answered=await spinResponse;
+    assert.ok(answered.ok(),'the ticket spin endpoint answered');
+    const receipt=await answered.json();
+    assert.ok(receipt.payout>0,'the forced stops pay');
+    assert.equal(receipt.ticketsWon,0,'the forced stops never scatter');
+    await page.waitForFunction(()=>/WIN/.test(document.querySelector('[data-hr-result]')?.textContent||''),null,{timeout:15000});
     const after=(await request('state','player')).casino.spins;
     assert.equal(after,beforeTickets-1,'the free spin consumed a ticket');
     const cellLabels=await page.locator('.dq-hr-cell').evaluateAll(nodes=>nodes.map(n=>n.getAttribute('aria-label')));

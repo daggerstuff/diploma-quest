@@ -211,7 +211,11 @@ function arcade(){
   const bossMarkup=boss?`<section class="dq-boss ${boss.slain?'is-slain':''}" aria-label="World Boss"><span class="eyebrow">WORLD BOSS${boss.slain?' · SLAIN':''}</span><p class="dq-boss-name"><strong>${esc(boss.name)}</strong><span>${boss.hp}/${boss.maxHp} HP · ${boss.bounty}-coin bounty</span></p>${boss.slain?'<p class="muted small">Defeated this week — the Game Master can fund a new one.</p>':`<button class="btn small gold" data-boss-strike ${(c.spins??0)<1||arcadeBusy?'disabled':''}>Strike · 1 ticket</button>`}</section>`:'';
   const world=`<div class="dq-arcade-world" aria-hidden="true"><div class="dq-arcade-sky"></div><div class="dq-arcade-far"></div><div class="dq-arcade-near"></div><div class="dq-arcade-fog"></div>${Array.from({length:10},(_,i)=>`<span class="dq-firefly" style="--i:${i}"></span>`).join('')}</div>`;
   const meterPct=Math.max(0,Math.min(100,c.roomCap?c.room/c.roomCap*100:0));
-  return `<div class="dq-arcade ${arcadeSound?'sound-on':'sound-off'} ${arcadeTurbo?'is-turbo':''} ${hrSpinning?'is-spinning':''} ${(hrHistory[0]?.payout??0)>0?'is-fever':''}" data-arcade>${world}
+  // A reload has no local history, so the fever skin falls back to the persisted round; a ticket
+  // win lights it too, matching the Android client's win condition.
+  const lastWin=hrHistory.length?hrHistory[0]:{payout:c.lastRound?.payout??0,tickets:c.lastRound?.ticketsWon??0};
+  const fever=(lastWin?.payout??0)>0||(lastWin?.tickets??0)>0;
+  return `<div class="dq-arcade ${arcadeSound?'sound-on':'sound-off'} ${arcadeTurbo?'is-turbo':''} ${hrSpinning?'is-spinning':''} ${fever?'is-fever':''}" data-arcade>${world}
     <div class="dq-arcade-tools"><button class="btn small" data-arcade-turbo aria-pressed="${arcadeTurbo}">${arcadeTurbo?'Turbo on':'Turbo off'}</button><button class="btn small" data-arcade-sound aria-pressed="${arcadeSound}">${arcadeSound?'Sound on':'Sound off'}</button>${(p.arcadeCoins??0)>=20?`<button class="btn small" data-buy="spins" ${arcadeBusy?'disabled':''}>+5 tickets · 20 arcade</button>`:''}</div>
     ${highRollerMarkup(p)}
     <div class="dq-arcade-meter" role="progressbar" aria-label="Weekly allowance remaining" aria-valuemin="0" aria-valuemax="${c.roomCap}" aria-valuenow="${c.room}"><span>WEEKLY ALLOWANCE</span><strong>${c.room}/${c.roomCap}</strong><i style="--meter:${meterPct}%"></i></div>

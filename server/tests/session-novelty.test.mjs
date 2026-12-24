@@ -146,6 +146,7 @@ test('ellie events: server-owned window drives casino odds, quest bonus and cosm
     else if(quest.id==='quiz')ins('INSERT INTO study_quizzes VALUES(?,?,?,?,?,?,?,?,?)',crypto.randomUUID(),userId,'HS001',0,'{}',1,nowIso(),3,day);
     else if(quest.id==='ask')ins('INSERT INTO study_questions VALUES(?,?,?)',userId,day,quest.target);
     else if(quest.id==='raid')for(let i=0;i<quest.target;i++)ins('INSERT INTO activity VALUES(?,?,?,?,?,?,?,?)',crypto.randomUUID(),playerId,'raid',`raid:${day}:${i}`,10,0,'2026-W01',nowIso());
+    else if(quest.id==='spin')for(let i=0;i<quest.target;i++)ins('INSERT INTO activity VALUES(?,?,?,?,?,?,?,?)',crypto.randomUUID(),playerId,'casino',`spin:2026-W01:${i+1}`,0,0,'2026-W01',nowIso());
   });
   const claim=(await req('POST','daily/claim',{},'player'));
   assert.equal(claim.status,201);

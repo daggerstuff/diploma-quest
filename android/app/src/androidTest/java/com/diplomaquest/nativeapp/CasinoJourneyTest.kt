@@ -174,6 +174,9 @@ class CasinoJourneyTest {
                                 if (mode == "coins" && payload.optInt("betPerLine", 0) != 1) {
                                     dispatchErrors.add("the coin spin sent betPerLine=${payload.optInt("betPerLine", 0)}, expected 1")
                                 }
+                                if (mode == "coins" && payload.optInt("lines", 0) != 20) {
+                                    dispatchErrors.add("the coin spin sent lines=${payload.optInt("lines", 0)}, expected 20")
+                                }
                                 if (mode == "ticket") spins -= 1
                                 if (spinCount == 1) {
                                     arcadeCoins += 500

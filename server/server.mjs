@@ -87,9 +87,17 @@ for(const [name,ddl] of [['raid_trap','INTEGER NOT NULL DEFAULT -1'],['raid_id',
 const hrColumns=db.prepare('PRAGMA table_info(high_roller)').all().map(column=>column.name);
 if(hrColumns.includes('free_spins')){
   const carry=db.prepare('SELECT player_id,free_spins FROM high_roller WHERE free_spins>0').all();
-  for(const row of carry){
-    db.prepare('INSERT INTO casino(player_id,spins,synced_at) VALUES(?,?,?) ON CONFLICT(player_id) DO UPDATE SET spins=spins+excluded.spins').run(row.player_id,row.free_spins,new Date().toISOString());
-    db.prepare('UPDATE high_roller SET free_spins=0 WHERE player_id=?').run(row.player_id);
+  if(carry.length){
+    // Both writes ride one transaction: autocommitted separately, a restart between them would
+    // leave the credit committed and the source still transferable, so the next start credits it again.
+    db.exec('BEGIN IMMEDIATE');
+    try{
+      for(const row of carry){
+        db.prepare('INSERT INTO casino(player_id,spins,synced_at) VALUES(?,?,?) ON CONFLICT(player_id) DO UPDATE SET spins=spins+excluded.spins').run(row.player_id,row.free_spins,new Date().toISOString());
+        db.prepare('UPDATE high_roller SET free_spins=0 WHERE player_id=?').run(row.player_id);
+      }
+      db.exec('COMMIT');
+    }catch(e){db.exec('ROLLBACK');throw e}
   }
 }
 // The per-learner evidence quota needs a byte count; rows without one are sized from disk once.
