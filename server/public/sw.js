@@ -2,7 +2,7 @@
 // stable otherwise: the install refreshes the cache this worker serves from in place, so a
 // worker-only update never empties the shell the running release still answers from. The previous
 // release keeps its own cache until this one activates.
-const CACHE='dq-shell-v9';
+const CACHE='dq-shell-v10';
 const APP_SHELL='/?web=1';
 const SHELL=[
   APP_SHELL,

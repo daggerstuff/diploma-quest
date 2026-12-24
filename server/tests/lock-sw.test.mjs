@@ -8,8 +8,8 @@ const SOURCE=fs.readFileSync(path.resolve(import.meta.dirname,'../public/lock/sw
 const ORIGIN='https://dq.test';
 // The lock worker and the main app ship under one origin, and Cache Storage is keyed by cache
 // name alone: the two releases cannot be told apart by scope.
-const LOCK='dq-lock-v3';
-const SHELL='dq-shell-v9';
+const LOCK='dq-lock-v4';
+const SHELL='dq-shell-v10';
 const OBSOLETE='dq-lock-v2';
 
 class FakeResponse{

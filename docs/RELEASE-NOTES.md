@@ -1,14 +1,20 @@
 # Release notes
 
-Release notes for the 0.5.1 release deployed from `master`. The Android app carries the
-same version (`0.5.1`, version code 19) through the signed-release pipeline; the iOS client
-ships `0.5.1` (build 8) as an unsigned sideload IPA. Artifact run ids and hashes are recorded
+Release notes for the 0.5.2 release deployed from `master`. The Android app carries the
+same version (`0.5.2`, version code 20) through the signed-release pipeline; the iOS client
+ships `0.5.2` (build 9) as an unsigned sideload IPA. Artifact run ids and hashes are recorded
 in `deployment/release-request.txt`.
 
-One correction from the release itself: the first emulator gate on the merge commit (`dd82bf0`)
-failed in `CasinoJourneyTest#narrowPhoneReelsAndMaximumTextRemainPlayable` because the large-font
-plaque row added in review cost ~80dp and collapsed the machine deck on a 2x-font window. The row
-was removed again (#347); the Android release ships from `3b7d64b`.
+## 0.5.2 — One casino, one machine
+
+**Ellie's Slots replaces the raid/dig camp loop and the separate High Roller page with one 5x3, 20-line machine on the server, web, Android and iOS. Christmas Ellie loses the bow that clashed with her Santa hat.**
+
+- **Server.** `/api/casino/spin` and `/api/casino/buy` are the single casino contract: ticket spins (earned by studying, free, paid from a 60-coin weekly allowance in the New York week, doubled by the Vault-surge power) and arcade-coin bets at 1/2/5/10 per line, 1–20 lines, uncapped. 3+ stars anywhere award 10 tickets. Raids, digs, gamble doubles, rival camps, shields, camp collection and the 3x3 cabinet are gone; the World Boss stays (Game Master funded, one ticket per strike). Retired High Roller free spins carry into tickets 1:1 once at boot.
+- **Web.** `arcade.js` renders the one cabinet (ticket button, bet/lines, weekly allowance meter, vault, boss card); the raid CSS and screens are removed. The app shell bumps to `dq-shell-v10` and the lock PWA to `dq-lock-v4` for the redrawn Christmas art.
+- **Android.** `ArcadeScreen.kt` and `ArcadeTheme.kt` replace `SlotsScreen`, `HighRollerScreen`, `ArcadeScene`, `ArcadePresentation` and `ArcadeModels`; `CasinoJourneyTest` drives the journey across five viewport and font profiles, and the plaque row no longer collapses the deck at large text.
+- **iOS.** `SlotsView.swift` is the unified machine (same chrome, both spin buttons, plaques, vault meter); `HighRollerView.swift` is gone and `Models.swift`/`QuestAPI.swift` follow the unified `/api/casino/spin` contract.
+- **Christmas Ellie.** All six Christmas sprites are redrawn without the gold bow, keeping the Santa hat and outfit; web and Android WebP bytes stay identical and the iOS welcome imageset is regenerated from the new welcome sprite.
+- **Version parity.** Web/API (`0.5.2`, code `20`), Android (`0.5.2`, versionCode `20`), iOS (`0.5.2`, build `9`), `dq-shell-v10`, `dq-lock-v4`.
 
 ## 0.5.1 — Visual audit fixes everywhere
 
