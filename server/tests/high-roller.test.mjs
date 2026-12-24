@@ -4,7 +4,7 @@ import path from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import {startServer,waitFor} from './testkit.mjs';
 import {evaluateLine} from '../high-roller.mjs';
-import {spinRound,HR_BASE_REELS,HR_PAYLINES,HR_PAYTABLE,HR_SYMBOLS,HR_FREE_SPINS} from '../high-roller.mjs';
+import {spinRound,HR_BASE_REELS,HR_PAYLINES,HR_PAYTABLE,HR_SYMBOLS} from '../high-roller.mjs';
 
 test('the ported engine is deterministic, bounded and pays whole coins',()=>{
   assert.equal(HR_BASE_REELS.length,5);
@@ -29,30 +29,20 @@ test('the ported engine is deterministic, bounded and pays whole coins',()=>{
 });
 
 test('the engine RTP stays in the designed band over a large sample',()=>{
-  let totalBet=0,totalPayout=0,freeAwards=0;
+  let totalBet=0,totalPayout=0,scatters=0;
   for(let nonce=0;nonce<20000;nonce++){
     const round=spinRound({serverSeed:'rtp',clientSeed:'sample',nonce,betPerLine:1,lines:20});
     totalBet+=20;
     totalPayout+=round.payout;
-    if(round.freeSpinsAwarded)freeAwards++;
+    scatters+=round.scatters;
   }
   const rtp=totalPayout/totalBet;
   assert.ok(rtp>0.75&&rtp<1.05,`RTP ${rtp}`);
-  assert.ok(freeAwards>0,'scatters award free spins');
+  assert.ok(scatters>0,'scatters occur over a long sample');
 });
 
-test('a free round applies the 2x multiplier and never awards more free spins',()=>{
-  const paid=spinRound({serverSeed:'free',clientSeed:'client',nonce:3,betPerLine:2,lines:20});
-  const free=spinRound({serverSeed:'free',clientSeed:'client',nonce:3,betPerLine:2,lines:20,free:true});
-  assert.equal(free.freeSpinsAwarded,0);
-  for(let index=0;index<paid.wins.length;index++){
-    assert.equal(free.wins[index].multiplier,paid.wins[index].multiplier*2);
-  }
-  if(paid.wins.length)assert.ok(free.payout>=paid.payout);
-});
-
-test('high-roller API owns the wallet and refuses an unfunded bet',async t=>{
-  const srv=await startServer(t,{prefix:'dq-high-roller-'});
+test('the machine API owns the wallet and the ticket path',async t=>{
+  const srv=await startServer(t,{prefix:'dq-casino-api-'});
   const {tmp,base}=srv;
   const cookies={master:'',player:''};
   async function req(method,reqPath,payload,who='master'){
@@ -63,34 +53,31 @@ test('high-roller API owns the wallet and refuses an unfunded bet',async t=>{
   assert.equal((await req('POST','setup',{username:'master',password:'strong-password-1234'})).status,201);
   const invite=(await req('POST','invite',{})).body.invite;
   assert.equal((await req('POST','register',{acceptPolicy:true,invite,name:'Tailer',username:'tailer',password:'player-strong-password'},'player')).status,201);
-  assert.equal((await req('POST','high-roller/spin',{betPerLine:1,lines:20},'player')).status,409,'an empty arcade wallet cannot cover the bet');
+  assert.equal((await req('POST','casino/spin',{mode:'coins',betPerLine:1,lines:20},'player')).status,409,'an empty arcade wallet cannot cover the bet');
 
   const db=new DatabaseSync(path.join(tmp,'quest.sqlite'));
   const player=await waitFor(()=>db.prepare('SELECT id FROM players LIMIT 1').get(),'player row');
-  db.prepare('INSERT INTO ledger(id,player_id,kind,coins,amount_cents,detail,created) VALUES(?,?,?,?,?,?,?)').run('hr-seed',player.id,'casino',100,0,'test grant',new Date().toISOString());
+  db.prepare('INSERT INTO ledger(id,player_id,kind,coins,amount_cents,detail,created) VALUES(?,?,?,?,?,?,?)').run('seed-1',player.id,'casino',100,0,'test grant',new Date().toISOString());
   db.close();
 
-  const spin=await req('POST','high-roller/spin',{betPerLine:1,lines:20},'player');
+  const spin=await req('POST','casino/spin',{mode:'coins',betPerLine:1,lines:20},'player');
   assert.equal(spin.status,201);
   assert.equal(spin.body.reels.length,5);
   assert.equal(spin.body.reels[0].length,3);
   assert.ok(Number.isInteger(spin.body.payout)&&spin.body.payout>=0);
-  assert.equal(spin.body.highRoller.wallet.arcadeCoins,100-20+spin.body.payout);
-  assert.equal(spin.body.highRoller.lines,20);
-  const balanceAfterPaid=spin.body.highRoller.wallet.arcadeCoins;
+  assert.equal(spin.body.casino.wallet.arcadeCoins,100-20+spin.body.payout);
+  assert.equal(spin.body.lines,20);
 
   const db2=new DatabaseSync(path.join(tmp,'quest.sqlite'));
-  db2.prepare('UPDATE high_roller SET free_spins=? WHERE player_id=?').run(1,player.id);
   db2.prepare("INSERT INTO activity(id,player_id,kind,ref,xp,coins,week,created) VALUES(?,?,?,?,?,?,?,?)").run('test-casino-activity',player.id,'casino','test-casino',0,0,'2026-W47',new Date().toISOString());
   db2.close();
   const boot=await req('GET','bootstrap',undefined,'player');
   assert.ok(!boot.body.activities.some(row=>row.kind==='casino'),'casino rows stay out of the study feed');
-  const free=await req('POST','high-roller/spin',{betPerLine:10,lines:20},'player');
-  assert.equal(free.status,201,'a free spin does not need coins');
-  assert.equal(free.body.freeSpins,0);
-  assert.equal(free.body.highRoller.betPerLine,1,'free spins keep the wager that awarded them');
-  assert.equal(free.body.totalBet,20,'the free-spin request cannot raise the wager');
-  assert.equal(free.body.highRoller.wallet.arcadeCoins,balanceAfterPaid+free.body.payout,'a free spin never charges the wallet');
+
+  const ticket=await req('POST','casino/spin',{mode:'ticket'},'player');
+  assert.equal(ticket.status,201,'a ticket spin needs no coins');
+  assert.equal(ticket.body.mode,'ticket');
+  assert.equal(ticket.body.casino.wallet.arcadeCoins,100-20+spin.body.payout+ticket.body.payout,'a ticket never charges the wallet');
 });
 
 test('a wild-only run interrupted by a scatter pays as diamond',()=>{

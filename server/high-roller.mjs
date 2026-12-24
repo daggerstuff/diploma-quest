@@ -1,15 +1,13 @@
-// High Roller: the 5x3, 20-payline slot ported from daggerstuff/casino.
+// Ellie's Slots: the 5x3, 20-payline engine.
 //
 // The engine is pure: seeds in, reels and payouts out. The server owns the wallet
-// and the free-spin counter; clients only render the result.
+// and the ticket counter; clients only render the result.
 import crypto from 'node:crypto';
 
 export const HR_REELS=5;
 export const HR_ROWS=3;
 export const HR_STRIP_LENGTH=65;
 export const HR_LINES=20;
-export const HR_FREE_SPINS=10;
-export const HR_FREE_MULTIPLIER=2;
 export const HR_BET_OPTIONS=[1,2,5,10];
 
 export const HR_SYMBOLS=['diamond','seven','bell','cherry','lemon','orange','a','k','q','j','ten','wild','star'];
@@ -54,7 +52,7 @@ export const HR_BASE_REELS=[
 function hash(serverSeed,clientSeed,nonce,reel,row=0){
   return crypto.createHash('sha256').update(`${serverSeed}|${clientSeed}|${nonce}|${reel}|${row}`).digest().readUInt32BE(0);
 }
-function stop(serverSeed,clientSeed,nonce,reel){
+function stopAt(serverSeed,clientSeed,nonce,reel){
   return hash(serverSeed,clientSeed,nonce,reel)%HR_STRIP_LENGTH;
 }
 
@@ -82,10 +80,13 @@ export function evaluateLine(symbols){
   return multiplier?{symbol:effective,count,multiplier}:null;
 }
 
-export function spinRound({serverSeed,clientSeed,nonce,betPerLine,lines,free=false}){
-  const stops=Array.from({length:HR_REELS},(_,reel)=>stop(serverSeed,clientSeed,nonce,reel));
-  const reels=stops.map((position,reel)=>Array.from({length:HR_ROWS},(_,row)=>{
-    if(hash(serverSeed,clientSeed,nonce,reel,row+1)%64===0)return 'star';
+// stops is test-only: DQ_CASINO_TEST passes explicit stop positions so integration tests can
+// choose the exact reels instead of hunting for a lucky seed.
+export function spinRound({serverSeed,clientSeed,nonce,betPerLine,lines,stops}){
+  const forced=Array.isArray(stops)&&stops.length===HR_REELS;
+  const resolved=forced?stops:Array.from({length:HR_REELS},(_,reel)=>stopAt(serverSeed,clientSeed,nonce,reel));
+  const reels=resolved.map((position,reel)=>Array.from({length:HR_ROWS},(_,row)=>{
+    if(!forced&&hash(serverSeed,clientSeed,nonce,reel,row+1)%64===0)return 'star';
     return HR_BASE_REELS[reel][(position+row)%HR_STRIP_LENGTH];
   }));
   const active=lines??HR_LINES;
@@ -97,13 +98,12 @@ export function spinRound({serverSeed,clientSeed,nonce,betPerLine,lines,free=fal
     const symbols=pattern.map((row,reel)=>reels[reel][row]);
     const win=evaluateLine(symbols);
     if(!win)continue;
-    const multiplier=win.multiplier*(free?HR_FREE_MULTIPLIER:1);
+    const multiplier=win.multiplier;
     const coins=multiplier*totalBet;
     wins.push({line:index,symbol:win.symbol,count:win.count,multiplier,payout:coins,cells:pattern.slice(0,win.count).map((row,reel)=>[reel,row])});
     payout+=coins;
   }
   let scatters=0;
   for(const reel of reels)for(const symbol of reel)if(symbol==='star')scatters++;
-  const freeSpinsAwarded=!free&&scatters>=3?HR_FREE_SPINS:0;
-  return {reels,stops,wins,payout,scatters,freeSpinsAwarded,free};
+  return {reels,stops:resolved,wins,payout,scatters};
 }

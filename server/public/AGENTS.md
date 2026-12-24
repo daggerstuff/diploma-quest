@@ -7,7 +7,7 @@ The dependency-free web client: 54 files, vanilla ES modules, hand-rolled CSS, s
 | Task | Location | Notes |
 |------|----------|-------|
 | All screens | `app.js` (~1270 lines) | `render()` dispatch on the `screen` string; one delegated `click`/`submit`/`input` listener per concern on `#app`; highest churn in the client |
-| Shared modules | `icons.js`, `birthday.js`, `christmas.js`, `intro.js`, `notifications.js`, `arcade.js` | `icon(name)` + `CRESTS`/`WORLDCREST`/`AVATARS`; `createBirthdayController`; `applyChristmasMode`/`sceneFor`/`renderChristmasCard`; `createNotificationCenter` (SSE + polling + offline cache + sign-out races, guarded by `generation`/`issued`/`applied` tickets); `createArcade` owns arcade/High Roller presentation and input, with server-owned outcomes |
+| Shared modules | `icons.js`, `birthday.js`, `christmas.js`, `intro.js`, `notifications.js`, `arcade.js` | `icon(name)` + `CRESTS`/`WORLDCREST`/`AVATARS`; `createBirthdayController`; `applyChristmasMode`/`sceneFor`/`renderChristmasCard`; `createNotificationCenter` (SSE + polling + offline cache + sign-out races, guarded by `generation`/`issued`/`applied` tickets); `createArcade` owns the unified machine presentation and input, with server-owned outcomes |
 | USCI parsing shared with the server | `usci-schedule.js`, `usci-verify.js` | imported verbatim by both `app.js` and `server.mjs`; the only server-to-browser module boundary, no duplication |
 | Landing + iOS pages | `landing.html`, `ios.html`, `landing.js` | pre-login surfaces |
 | PWA shell | `sw.js` + `manifest.webmanifest` | cache-first-with-refresh under versioned `dq-shell-v9` |

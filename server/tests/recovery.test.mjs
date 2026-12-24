@@ -28,27 +28,11 @@ test('registration, progress and evidence survive server restart and isolated ba
   const {id}=await req('evidence','player',{course_id:'HS002',status:'completed',grade:'90%',source:'portal_screenshot',file:Buffer.from('89504e470d0a1a0a'+'00'.repeat(100),'hex').toString('base64')});
   await req('evidence/review','master',{id,decision:'accept'});
   const snapshot=await req('bootstrap');
-  const snapshotTime=performance.now();
-  const CASINO_REFILL_SECONDS=120;
-  const CASINO_SPIN_CAP=50;
-  function assertRestoredState(actual,message,requestedAt){
-    const {nextSpinInSec,spins,...casino}=actual.casino;
-    const {nextSpinInSec:originalCountdown,spins:originalSpins,...originalCasino}=snapshot.casino;
-    const earliest=Math.max(0,requestedAt-snapshotTime);
-    const latest=Math.max(earliest,performance.now()-snapshotTime);
-    const untilRefill=CASINO_REFILL_SECONDS-originalCountdown;
-    const refillBound=(elapsedMs)=>Math.max(0,Math.floor((elapsedMs/1000+untilRefill)/CASINO_REFILL_SECONDS));
-    const minRefills=refillBound(Math.floor(earliest));
-    const maxRefills=refillBound(Math.ceil(latest)+1000);
-    const minSpins=Math.min(CASINO_SPIN_CAP,originalSpins+minRefills);
-    const maxSpins=Math.min(CASINO_SPIN_CAP,originalSpins+maxRefills);
-    assert.ok(spins>=minSpins&&spins<=maxSpins,`spin refills follow elapsed refill cycles (${minSpins}..${maxSpins}, got ${spins})`);
-    if(maxRefills===0){
-      const elapsedSeconds=Math.ceil(latest/1000);
-      assert.ok(Number.isInteger(nextSpinInSec)&&nextSpinInSec<=originalCountdown&&nextSpinInSec>=Math.max(0,originalCountdown-elapsedSeconds-1),'spin countdown advances only by elapsed time');
-    }else{
-      assert.ok(Number.isInteger(nextSpinInSec)&&nextSpinInSec>=0&&nextSpinInSec<=CASINO_REFILL_SECONDS,'a refill cycle resets the spin countdown');
-    }
+  assert.ok(Number.isInteger(snapshot.casino?.spins),'the snapshot carries the ticket count');
+  function assertRestoredState(actual,message){
+    const {spins,...casino}=actual.casino;
+    const {spins:snapshotSpins,...originalCasino}=snapshot.casino;
+    assert.equal(spins,snapshotSpins,'tickets do not drift across restart or restore');
     assert.deepEqual({...actual,casino},{...snapshot,casino:originalCasino},message);
   }
   assert.equal(snapshot.player.xp,280);assert.equal(snapshot.player.coins,10);assert.equal(snapshot.player.credits,0.5);
@@ -59,16 +43,16 @@ test('registration, progress and evidence survive server restart and isolated ba
   cpSync(join(live,'evidence'),join(restored,'evidence'),{recursive:true});
   await srv.restart();
   const beforeRestart=performance.now();
-  assertRestoredState(await req('bootstrap'),'session and complete account state survive a real process restart',beforeRestart);
+  assertRestoredState(await req('bootstrap'),'session and complete account state survive a real process restart');
   await req('practice','player',{course_id:'HS002',index:0});
   assert.equal((await req('bootstrap')).player.xp,320,'live database changes independently after backup');
   await srv.restart({tmp:restored});
   const beforeRestore=performance.now();
-  assertRestoredState(await req('bootstrap'),'restored database returns exactly to its snapshot',beforeRestore);
+  assertRestoredState(await req('bootstrap'),'restored database returns exactly to its snapshot');
   const recovered=await fetch(base+`evidence/${id}/file`,{headers:{cookie:cookies.master}});assert.ok(recovered.ok);
   assert.deepEqual(Buffer.from(await recovered.arrayBuffer()),originalBytes,'restored evidence remains accessible with original bytes');
   await req('logout','player',{});
   await req('login','player',{username:'tailer',password:'recovery-test-password'});
   const beforeLogin=performance.now();
-  assertRestoredState(await req('bootstrap'),'password login still works after restore',beforeLogin);
+  assertRestoredState(await req('bootstrap'),'password login still works after restore');
 });

@@ -30,7 +30,7 @@ private const val SHORT_WINDOW_MAX_DP = 420
 class CasinoJourneyTest {
     @get:Rule val ui = createEmptyComposeRule()
 
-    @Test fun animatedJackpotCampRaidAndLiveBalances() = play(false)
+    @Test fun animatedJackpotAndTicketEconomy() = play(false)
 
     @Test fun calmArcadeRemainsPlayableAtMaximumText() = play(true)
 
@@ -99,51 +99,45 @@ class CasinoJourneyTest {
             false
         )
         var spins = 10
-        var coins = 20
-        var rolls = 0
-        var digs = 0
-        var hp = 4
-        var raid = false
+        var arcadeCoins = 240
+        var spinCount = 0
         val failBirthday =
             java.util.concurrent.atomic
                 .AtomicBoolean(false)
         val failedBirthdayRequests =
             java.util.concurrent.atomic
                 .AtomicInteger(0)
-        val dug = mutableSetOf<Int>()
+
+        fun casino() =
+            JSONObject()
+                .put("spins", spins)
+                .put("weekCoins", if (spinCount > 0) 500 else 0)
+                .put("week", "2026-12-24")
+                .put("room", if (spinCount > 0) 60 else 560)
+                .put("roomCap", 560)
+                .put("betPerLine", 1)
+                .put("lines", 20)
+                .put("maxLines", 20)
+                .put("betOptions", JSONArray(listOf(1, 2, 5, 10)))
+                .put(
+                    "paytable",
+                    JSONObject()
+                        .put("diamond", JSONObject().put("3", 50).put("4", 200).put("5", 1000))
+                        .put("seven", JSONObject().put("3", 25).put("4", 100).put("5", 500))
+                        .put("bell", JSONObject().put("3", 15).put("4", 50).put("5", 250))
+                ).put(
+                    "wallet",
+                    JSONObject()
+                        .put("studyCoins", 10)
+                        .put("arcadeCoins", arcadeCoins)
+                        .put("coins", 50)
+                )
 
         // Assertions inside dispatch run on a MockWebServer thread inside the app process: a
         // failure there is an uncaught exception that crashes the process and aborts the whole
         // suite, so violations are recorded and asserted on the test thread instead.
         val dispatchErrors = java.util.concurrent.CopyOnWriteArrayList<String>()
         val clue = "A clue from Ellie, right where your adventure begins."
-
-        fun casino() =
-            JSONObject()
-                .put("spins", spins)
-                .put("spinsCap", 50)
-                .put("nextSpinInSec", 120)
-                .put("shields", 1)
-                .put("room", 60)
-                .put("roomCap", 60)
-                .put("rivalName", "Test Camp")
-                .put("rivalWorld", "Wordsmith Citadel")
-                .put("rivalHp", hp)
-                .put("rivalMaxHp", 4)
-                .put("rivalBonus", 10)
-                .apply {
-                    if (raid) {
-                        put(
-                            "raid",
-                            JSONObject().put("digs", digs).put(
-                                "holes",
-                                JSONArray().apply {
-                                    repeat(4) { put(JSONObject().put("dug", it in dug).put("loot", if (it in dug) 9 else 0)) }
-                                }
-                            )
-                        )
-                    }
-                }
         server.dispatcher =
             object : Dispatcher() {
                 @Synchronized override fun dispatch(request: RecordedRequest): MockResponse {
@@ -164,46 +158,63 @@ class CasinoJourneyTest {
                             }
 
                             "/api/casino/spin" -> {
-                                rolls++
-                                spins--
-                                val symbol =
-                                    when (rolls) {
-                                        1 -> "bag"
-                                        2 -> "attack"
-                                        else -> "raid"
-                                    }
-                                if (rolls == 1) coins += 6
-                                if (rolls == 2) hp = 2
-                                if (rolls == 3) raid = true
-                                JSONObject()
-                                    .put("reels", JSONArray(List(3) { symbol }))
-                                    .put("jackpot", rolls == 1)
-                                    .put(
-                                        "result",
+                                spinCount += 1
+                                val payload =
+                                    try {
+                                        JSONObject(request.body.readUtf8())
+                                    } catch (e: Exception) {
+                                        dispatchErrors.add("casino/spin body was not JSON: ${e.message}")
                                         JSONObject()
-                                            .put("label", "Authoritative turn $rolls")
-                                            .put("coins", if (rolls == 1) 6 else 0)
-                                            .apply {
-                                                if (rolls == 2) {
-                                                    put("attack", JSONObject().put("damage", 2).put("destroyed", false))
-                                                        .put("counter", JSONObject().put("blocked", true).put("label", "Shield blocked the rival"))
-                                                }
-                                            }
-                                    ).put("casino", casino())
-                            }
-
-                            "/api/casino/dig" -> {
-                                val hole = JSONObject(request.body.readUtf8()).getInt("hole")
-                                println("FIXTURE dig hole=" + hole)
-                                if (!dug.add(hole)) dispatchErrors.add("Cannot dig the same hole twice: $hole")
-                                digs++
-                                println("FIXTURE dig ok hole=" + hole + " digs=" + digs)
-                                coins += 2
-                                if (digs == 3) raid = false
+                                    }
+                                val mode = payload.optString("mode", "ticket")
+                                val expectedMode = if (spinCount == 1) "ticket" else "coins"
+                                if (mode != expectedMode) {
+                                    dispatchErrors.add("spin $spinCount sent mode=$mode, expected $expectedMode")
+                                }
+                                if (mode == "coins" && payload.optInt("betPerLine", 0) != 1) {
+                                    dispatchErrors.add("the coin spin sent betPerLine=${payload.optInt("betPerLine", 0)}, expected 1")
+                                }
+                                if (mode == "coins" && payload.optInt("lines", 0) != 20) {
+                                    dispatchErrors.add("the coin spin sent lines=${payload.optInt("lines", 0)}, expected 20")
+                                }
+                                if (mode == "ticket") spins -= 1
+                                if (spinCount == 1) {
+                                    arcadeCoins += 500
+                                } else if (mode == "coins") {
+                                    arcadeCoins -= 20
+                                }
+                                val seven = JSONArray(listOf("seven", "seven", "seven"))
+                                val reels = JSONArray().apply { repeat(5) { put(seven) } }
+                                val wins =
+                                    if (spinCount == 1) {
+                                        JSONArray().put(
+                                            JSONObject()
+                                                .put("line", 0)
+                                                .put("symbol", "seven")
+                                                .put("count", 5)
+                                                .put("multiplier", 25)
+                                                .put("payout", 500)
+                                                .put(
+                                                    "cells",
+                                                    JSONArray(
+                                                        List(5) { reel -> JSONArray(listOf(reel, 1)) }
+                                                    )
+                                                )
+                                        )
+                                    } else {
+                                        JSONArray()
+                                    }
                                 JSONObject()
-                                    .put("hole", hole)
-                                    .put("loot", 2)
-                                    .put("done", digs == 3)
+                                    .put("reels", reels)
+                                    .put("wins", wins)
+                                    .put("payout", if (spinCount == 1) 500 else 0)
+                                    .put("scatters", 0)
+                                    .put("mode", mode)
+                                    .put("betPerLine", 1)
+                                    .put("lines", 20)
+                                    .put("totalBet", if (mode == "coins") 20 else 0)
+                                    .put("ticketsWon", 0)
+                                    .put("tickets", spins)
                                     .put("casino", casino())
                             }
 
@@ -219,8 +230,8 @@ class CasinoJourneyTest {
                                         "player",
                                         JSONObject()
                                             .put("name", "Test Player")
-                                            .put("coins", coins)
-                                            .put("arcadeCoins", coins)
+                                            .put("coins", 50)
+                                            .put("arcadeCoins", arcadeCoins)
                                             .put("xp", 0)
                                             .put("credits", 0)
                                     ).put("curriculum", JSONArray())
@@ -244,34 +255,20 @@ class CasinoJourneyTest {
             }
         }
 
-        fun spin(turn: Int) {
-            val began = android.os.SystemClock.elapsedRealtime()
+        fun tapFreeSpin() {
             if (calm) {
-                ui.onNodeWithText("SPIN!").performClick()
+                ui.onNodeWithText("FREE SPIN", substring = true).performClick()
             } else {
                 ui.mainClock.autoAdvance = false
-                ui.onNodeWithText("SPIN!").performClick()
+                ui.onNodeWithText("FREE SPIN", substring = true).performClick()
                 ui.mainClock.advanceTimeBy(32)
-                ui.onNodeWithText("SPINNING…").assertIsNotEnabled()
-                try {
-                    ui.onNodeWithContentDescription("Reel 1 rolling").assertIsDisplayed()
-                } catch (failure: AssertionError) {
-                    captureArcadeScreen().let { bitmap ->
-                        java.io.File(context.filesDir, "arcade-spin-start-failed.png").outputStream().use {
-                            assertTrue(bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it))
-                        }
-                        bitmap.recycle()
-                    }
-                    java.io.File(context.filesDir, "arcade-spin-start-failed.txt").writeText(ui.onAllNodes(isRoot(), useUnmergedTree = true).printToString())
-                    throw AssertionError("SPIN_START_FAILED turn=$turn\nTREE\n${ui.treeTail()}", failure)
-                }
                 repeat(40) { frame ->
                     ui.mainClock.advanceTimeBy(100)
                     Thread.sleep(100)
                     if (frame == 5 || frame == 12 || frame == 32) {
                         val bitmap = captureArcadeScreen()
                         java.io
-                            .File(context.filesDir, "arcade-$turn-$frame.png")
+                            .File(context.filesDir, "arcade-$spinCount-$frame.png")
                             .outputStream()
                             .use { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
                         bitmap.recycle()
@@ -279,17 +276,6 @@ class CasinoJourneyTest {
                 }
                 ui.mainClock.autoAdvance = true
             }
-            waitText("Authoritative turn $turn")
-            if (calm && turn == 1) {
-                val bitmap = captureArcadeScreen()
-                java.io
-                    .File(context.filesDir, "arcade-large-game.png")
-                    .outputStream()
-                    .use { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
-                bitmap.recycle()
-            }
-            assertEquals(turn, rolls)
-            if (!calm) assertTrue("Rolling has a visible minimum duration", android.os.SystemClock.elapsedRealtime() - began >= 1600)
         }
 
         val compactLog = StringBuilder()
@@ -302,13 +288,13 @@ class CasinoJourneyTest {
                 val range = n.config[SemanticsProperties.VerticalScrollAxisRange]
                 compactLog.append("COMPACT $tag scroller$i root=${n.boundsInRoot} win=${n.boundsInWindow} value=${range.value()} max=${range.maxValue()}\n")
             }
-            ui.onAllNodesWithText("SPIN!").fetchSemanticsNodes().forEach {
-                compactLog.append("COMPACT $tag spin root=${it.boundsInRoot} win=${it.boundsInWindow}\n")
+            ui.onAllNodesWithText("FREE SPIN", substring = true).fetchSemanticsNodes().forEach {
+                compactLog.append("COMPACT $tag ticket button root=${it.boundsInRoot} win=${it.boundsInWindow}\n")
             }
-            ui.onAllNodesWithText("Authoritative turn", substring = true).fetchSemanticsNodes().forEach {
+            ui.onAllNodesWithText("WIN 500", substring = true).fetchSemanticsNodes().forEach {
                 compactLog.append("COMPACT $tag banner root=${it.boundsInRoot} win=${it.boundsInWindow}\n")
             }
-            ui.onAllNodesWithText("THE FORTUNE MACHINE").fetchSemanticsNodes().forEach {
+            ui.onAllNodesWithText("ELLIE'S SLOTS").fetchSemanticsNodes().forEach {
                 compactLog.append("COMPACT $tag heading root=${it.boundsInRoot} win=${it.boundsInWindow}\n")
             }
         }
@@ -352,13 +338,6 @@ class CasinoJourneyTest {
             ui.onNode(SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsActions.ScrollToIndex)).performScrollToNode(hasText(clue))
             waitText(clue)
             ui.onNodeWithText(clue).assertIsDisplayed()
-            captureArcadeScreen().let { bitmap ->
-                java.io
-                    .File(context.filesDir, "arcade-clue-$calm.png")
-                    .outputStream()
-                    .use { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
-                bitmap.recycle()
-            }
             ui.onNodeWithText("Quests", useUnmergedTree = true).performClick()
             waitText("QUEST BOARD")
             ui.onNode(SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsActions.ScrollToIndex)).performScrollToNode(hasText(clue))
@@ -368,8 +347,7 @@ class CasinoJourneyTest {
             waitText("Let's play")
             ui.onNodeWithText("Let's play").performClick()
             if (compactDeck) {
-                waitText("SPIN!")
-                ui.onNodeWithText("THE FORTUNE MACHINE").assertDoesNotExist()
+                waitText("ELLIE'S SLOTS")
                 activity.onActivity {
                     compactLog.append("COMPACT config w=${it.resources.configuration.screenWidthDp} h=${it.resources.configuration.screenHeightDp} font=${it.resources.configuration.fontScale}\n")
                 }
@@ -392,7 +370,7 @@ class CasinoJourneyTest {
                         .fetchSemanticsNodes()
                         .any { it.boundsInWindow.width > 0f && it.boundsInWindow.height > 0f }
                 if (!reelVisible) {
-                    throw AssertionError("COMPACT reel has no visible bounds after scrolling to the deck\n$compactLog")
+                    throw AssertionError("COMPACT reel has no visible bounds after scrolling to the board\n$compactLog")
                 }
                 val pageMoved =
                     ui
@@ -403,95 +381,30 @@ class CasinoJourneyTest {
                 if (!pageMoved) {
                     throw AssertionError("COMPACT page scroll did not move\n$compactLog")
                 }
-                spin(1)
-                // spin() already waits for the outcome, so the assertions here are about the
-                // layout: the reel has to be reachable and the calm reveal has to leave the
-                // banner on screen in the short window.
-                try {
-                    waitText("Authoritative turn 1")
-                    ui.onNodeWithText("SPIN!").assertIsDisplayed()
-                    val bannerVisible =
-                        ui
-                            .onAllNodesWithText("Authoritative turn", substring = true)
-                            .fetchSemanticsNodes()
-                            .any { it.boundsInWindow.width > 0f && it.boundsInWindow.height > 0f }
-                    if (!bannerVisible) {
-                        dumpCompact("after-spin")
-                        throw AssertionError("COMPACT outcome banner is not visible after the calm reveal\n$compactLog")
-                    }
-                } catch (failure: Throwable) {
+                tapFreeSpin()
+                waitText("WIN 500 ARCADE")
+                val bannerVisible =
+                    ui
+                        .onAllNodesWithText("WIN 500 ARCADE", substring = true)
+                        .fetchSemanticsNodes()
+                        .any { it.boundsInWindow.width > 0f && it.boundsInWindow.height > 0f }
+                if (!bannerVisible) {
                     dumpCompact("after-spin")
-                    throw AssertionError("COMPACT-DIAGNOSTICS\n$compactLog", failure)
+                    throw AssertionError("COMPACT outcome banner is not visible after the calm reveal\n$compactLog")
                 }
                 return
             }
-            waitText("THE FORTUNE MACHINE")
-            spin(1)
-            ui.onNodeWithContentDescription("Reel 1: coin pouch").assertExists()
-            waitText("26 COINS  ·  1/3 SHIELDS")
-            ui.onNodeWithText("9/50 SPINS · +1 in", substring = true).assertExists()
-            spin(2)
-            ui.onNodeWithText("Shield blocked the rival").assertExists()
-            ui.onNodeWithText("2 / 4 strength · 10 coin bonus · Wordsmith Citadel").assertExists()
-            spin(3)
-            ui.onNodeWithText("FINISH YOUR RAID").assertIsNotEnabled()
-            repeat(3) { hole ->
-                val spot = "Dig spot ${hole + 1}"
-                ui.onNodeWithContentDescription(spot).performScrollTo()
-                try {
-                    ui.waitUntil(10_000) {
-                        ui
-                            .onAllNodesWithContentDescription(spot)
-                            .fetchSemanticsNodes()
-                            .singleOrNull()
-                            ?.config
-                            ?.contains(androidx.compose.ui.semantics.SemanticsProperties.Disabled) == false
-                    }
-                } catch (failure: Throwable) {
-                    val detail = "DIG_STATE hole=$hole waitingFor=$spot digs=$digs"
-                    throw AssertionError("$detail\nTREE\n${ui.treeTail()}", failure)
-                }
-                ui.onNodeWithContentDescription(spot).assertIsEnabled().performClick()
-                try {
-                    ui.waitUntil(10_000) { digs == hole + 1 }
-                } catch (failure: Throwable) {
-                    throw AssertionError("DIG_TIMEOUT hole=$hole digs=$digs\nTREE\n${ui.treeTail()}", failure)
-                }
-                ui.waitUntil(10_000) { ui.onAllNodesWithContentDescription("Dug spot ${hole + 1}").fetchSemanticsNodes().isNotEmpty() }
-                if (hole < 2) {
-                    ui.onNodeWithContentDescription("Dug spot ${hole + 1}").assertExists()
-                    ui.onNodeWithText("TREASURE FOUND · +2 coins").assertExists()
-                }
-            }
-            waitText("RAID COMPLETE · +2 coins on the final dig")
-            try {
-                ui.waitUntil(20_000) {
-                    ui
-                        .onAllNodesWithText("SPIN!")
-                        .fetchSemanticsNodes()
-                        .singleOrNull()
-                        ?.config
-                        ?.contains(androidx.compose.ui.semantics.SemanticsProperties.Disabled) == false
-                }
-            } catch (failure: Throwable) {
-                val detail = "SPIN_NEVER_ENABLED digs=$digs"
-                throw AssertionError("$detail\nTREE\n${ui.treeTail()}", failure)
-            }
-            ui.onNodeWithText("SPIN!").assertIsEnabled()
-            ui.onNodeWithText("32 COINS  ·  1/3 SHIELDS").assertExists()
-            if (calm) {
-                val bitmap = captureArcadeScreen()
-                java.io
-                    .File(context.filesDir, "arcade-large-raid.png")
-                    .outputStream()
-                    .use { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
-                bitmap.recycle()
-            }
+            waitText("ELLIE'S SLOTS")
+            waitText("FREE SPIN x10")
+            waitText("VAULT/WK")
+            tapFreeSpin()
+            waitText("WIN 500 ARCADE")
+            waitText("FREE SPIN x9")
+            ui.onNodeWithText("SPIN · 20").assertIsDisplayed().performClick()
+            waitText("NO WIN THIS TIME")
             ui.onNodeWithText("Back to quests").performClick()
-            ui.onNode(SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsActions.ScrollToIndex)).performScrollToNode(hasText("QUEST BOARD"))
             waitText("QUEST BOARD")
-            assertEquals(3, rolls)
-            assertEquals(3, digs)
+            assertEquals(2, spinCount)
             failBirthday.set(true)
             activity.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
             activity.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
@@ -500,7 +413,7 @@ class CasinoJourneyTest {
             ui.onNodeWithText(clue).assertIsDisplayed()
         } catch (failure: Throwable) {
             primaryFailure = failure
-            val detail = "JOURNEY_FAILURE digs=$digs rolls=$rolls"
+            val detail = "JOURNEY_FAILURE spins=$spinCount"
             throw ui.withTree(detail, failure)
         } finally {
             ui.mainClock.autoAdvance = true

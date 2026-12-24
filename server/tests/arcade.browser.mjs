@@ -19,17 +19,7 @@ async function request(path,who,payload) {
   assert.ok(r.ok,`${path} ${r.status}`); return r.json();
 }
 async function authenticate(page,who){const [name,value]=cookies[who].split('=');await page.context().addCookies([{name,value,url:base}]);}
-const symbols=['bag','stack','attack','raid','shield','energy'];
-async function settleRaid(){
-  let active=(await request('state','player')).casino.raid;
-  while(active&&!active.gambleAvailable){
-    const open=active.holes.map((hole,index)=>({hole,index})).filter(item=>!item.hole.dug).map(item=>item.index);
-    if(!open.length)break;
-    const dig=await request('casino/dig','player',{hole:open[0]});
-    active=dig.casino.raid;
-  }
-  if(active)await request('casino/gamble','player',{risk:false});
-}
+const symbols=['diamond','seven','bell','cherry','lemon','orange','a','k','q','j','ten','wild','star'];
 try {
   mock.timers.enable({apis:['Date'],now:new Date('2026-11-19T17:00:00Z')});
   await request('setup','master',{username:'master',password:'test-password-1234'});
@@ -40,47 +30,52 @@ try {
   await request('fund','master',{});
   await request('focus','player',{});
   await request('practice','player',{course_id:'HS002',index:0});
-  await request('casino/spin','player',{force:'bag'});
+  const before=(await request('state','player')).casino;
+  assert.ok(before.spins>=10,'the fixture starts with tickets to spend');
   browser=await chromium.launch({executablePath:process.env.CHROME_PATH,args:['--no-sandbox'],headless:true});
   for(const viewport of [{width:390,height:844},{width:1280,height:900}]) {
     const context=await browser.newContext({viewport,reducedMotion:'reduce',timezoneId:'America/New_York'});
     const page=await context.newPage(); const errors=[];
     page.on('pageerror',e=>errors.push(e.message));
     await authenticate(page,'player');
-    await settleRaid();
     await page.goto(base+'/?web=1');
     await page.getByRole('button',{name:'Arcade'}).waitFor();
     await page.getByRole('button',{name:'Arcade'}).click();
     await page.locator('[data-arcade]').waitFor();
-    assert.equal(await page.locator('[data-arcade] .dq-firefly').first().evaluate(el=>getComputedStyle(el).animationName),'none','reduced motion stops ambient travel');
-    assert.match(await page.locator('.dq-arcade-stat').first().textContent(),/spins/);
-    assert.match(await page.locator('.dq-arcade-stat').nth(2).textContent(),/weekly allowance/);
-    assert.equal(await page.locator('.nav:not(.nav-more-toggle)').count(),7,'the player sees the dedicated Arcade destination');
-    await page.locator('[data-spin]').click();
-    await page.locator('[data-arcade-result]').filter({hasNotText:'Pull the lever when you are ready.'}).waitFor();
-    const reels=await page.locator('[data-reel]').evaluateAll(nodes=>nodes.map(n=>n.querySelector('[data-symbol]')?.getAttribute('data-symbol')));
-    assert.equal(reels.length,3);
-    assert.ok(reels.every(symbol=>symbols.includes(symbol)),'reels settle on server symbols');
-    assert.equal(await page.locator('.dq-reel.is-spinning').count(),0,'reduced motion shows the settled result');
+    assert.equal(await page.locator('[data-reel]').count(),0,'the old 3-reel cabinet is gone');
+    assert.match(await page.locator('.dq-arcade-hud').textContent(),/tickets/);
+    assert.match(await page.locator('.dq-arcade-hud').textContent(),/weekly allowance/);
+    assert.equal(await page.locator('[data-hr-reel]').count(),5,'five reels render');
+    assert.equal(await page.locator('[data-hr-cell]').count(),15,'five by three cells render');
+    assert.equal(await page.locator('.dq-firefly').first().evaluate(el=>getComputedStyle(el).animationName),'none','reduced motion stops ambient travel');
+    // A free ticket spin consumes a ticket and writes a result.
+    const beforeTickets=(await request('state','player')).casino.spins;
+    // A random spin can lose (the banner then reads "No win this time.", which never matches
+    // WIN/TICKETS) or scatter, so the outcome is forced through the server's test hook and the
+    // assertion waits for the forced win rather than for whatever the seed produced. These stops
+    // pay 40, which leaves 20 of the 60-coin weekly room for the second viewport's identical spin.
+    await page.route('**/api/casino/spin',async route=>{
+      const body=JSON.parse(route.request().postData()||'{}');
+      await route.continue({postData:JSON.stringify({...body,testStops:[7,5,7,5,7]})});
+    });
+    const spinResponse=page.waitForResponse(resp=>resp.url().includes('/api/casino/spin')&&resp.request().method()==='POST');
+    await page.locator('[data-ticket-spin]').click();
+    const answered=await spinResponse;
+    assert.ok(answered.ok(),'the ticket spin endpoint answered');
+    const receipt=await answered.json();
+    assert.ok(receipt.payout>0,'the forced stops pay');
+    assert.equal(receipt.ticketsWon,0,'the forced stops never scatter');
+    await page.waitForFunction(()=>/WIN/.test(document.querySelector('[data-hr-result]')?.textContent||''),null,{timeout:15000});
+    const after=(await request('state','player')).casino.spins;
+    assert.equal(after,beforeTickets-1,'the free spin consumed a ticket');
+    const cellLabels=await page.locator('.dq-hr-cell').evaluateAll(nodes=>nodes.map(n=>n.getAttribute('aria-label')));
+    const known=new Set([...symbols,'blank']);
+    assert.ok(cellLabels.every(label=>known.has(label)),'cells settle on server symbols');
+    assert.ok(cellLabels.some(label=>label!=='blank'),'the settled board shows at least one symbol');
     await page.screenshot({path:join(tmpdir(),`dq-arcade-${process.pid}-${viewport.width}.png`)});
     await context.close();
     assert.deepEqual(errors,[]);
   }
-  await settleRaid();
-  const raid=await request('casino/spin','player',{forceReels:['raid','shield','shield'],forceTrap:0});
-  assert.ok(raid.casino.raid,'the test can open a raid');
-  const trap=await request('casino/dig','player',{hole:0});
-  assert.equal(trap.trap,true,'the forced trap is hidden until the dig');
-  assert.ok(['coins','spin'].includes(trap.paid),'the trap is paid from the arcade wallet');
-  assert.equal(trap.casino.raid,null,'a trap ends the raid');
-  const gambleRaid=await request('casino/spin','player',{forceReels:['raid','shield','shield'],forceTrap:-1});
-  assert.ok(gambleRaid.casino.raid);
-  for(const hole of [0,1,2]) await request('casino/dig','player',{hole});
-  const won=await request('casino/gamble','player',{risk:true,forceRiskWin:true});
-  assert.equal(won.won,true);
-  assert.equal(won.casino.raid,null);
-  const replay=await fetch(base+'/api/casino/gamble',{method:'POST',headers:{cookie:cookies.player,'content-type':'application/json'},body:'{"risk":false}'});
-  assert.equal(replay.status,409,'a settled raid cannot pay twice');
   const player=(await request('state','player')).player;
   assert.ok(player.studyCoins>0,'study coins ride bootstrap');
   assert.equal(Number.isInteger(player.arcadeCoins),true,'arcade coins ride bootstrap');

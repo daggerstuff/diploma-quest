@@ -116,7 +116,7 @@ test('the documented deletion sequence removes every learner row',async t=>{
   ins('INSERT INTO onboarding VALUES(?,?)',uid,now);
   ins('INSERT INTO birthday_events VALUES(?,?,?,?)',uid,'evt1',now,null);
   ins('INSERT INTO christmas_crackers(player_id,year,day,xp,coins,created) VALUES(?,?,?,?,?,?)',pid,2026,'2026-12-22',20,2,now);
-  ins('INSERT INTO casino VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)',pid,5,now,0,3,'',0,0,'[]',0,-1,'',0,0);
+  ins('INSERT INTO casino(player_id,spins,synced_at,week,week_coins,last_round) VALUES(?,?,?,?,?,?)',pid,5,now,'',0,'');
   ins('INSERT INTO high_roller VALUES(?,?,?,?,?,?)',pid,0,1,20,'',now);
   ins('INSERT INTO world_bosses VALUES(?,?,?,?,?,?,?,?)',pid,'2026-W49','Test Behemoth',30,30,40,0,now);
   ins('INSERT INTO focus_sessions VALUES(?,?,?,?,?,?)',pid,'tok','25',now,now,'');

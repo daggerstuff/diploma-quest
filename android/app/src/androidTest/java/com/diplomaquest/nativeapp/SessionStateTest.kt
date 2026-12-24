@@ -228,25 +228,19 @@ class SessionStateTest {
         awaitVm("the focus block starts") { vm.focusState.phase == FocusPhase.FOCUS_RUNNING && !vm.working }
         take(server, "/api/focus/start")
 
-        server.enqueue(jsonResponse("""{"casino":{"spins":4}}"""))
+        server.enqueue(jsonResponse("""{"casino":{"spins":4,"weekCoins":0,"week":"2026-12-22","room":60,"roomCap":60,"betPerLine":1,"lines":20,"maxLines":20,"betOptions":[1,2,5,10],"wallet":{"studyCoins":7,"arcadeCoins":3,"coins":50}}}"""))
         server.enqueue(authenticatedBootstrap(290))
-        vm.spinSlots()
-        awaitVm("the spin lands") { vm.lastSpin != null && !vm.working }
+        vm.spinArcade("ticket")
+        awaitVm("the ticket spin lands") { vm.lastSpin != null && !vm.working }
         take(server, "/api/casino/spin")
         take(server, "/api/bootstrap")
 
-        server.enqueue(jsonResponse("""{"casino":{"shield":true}}"""))
+        server.enqueue(jsonResponse("""{"casino":{"spins":3,"weekCoins":0,"week":"2026-12-22","room":60,"roomCap":60,"betPerLine":2,"lines":1,"maxLines":20,"betOptions":[1,2,5,10],"wallet":{"studyCoins":7,"arcadeCoins":1,"coins":50}}}"""))
         server.enqueue(authenticatedBootstrap(290))
-        vm.gambleRaid(risk = true)
-        awaitVm("the raid settles") { vm.lastDig != null && !vm.working }
-        take(server, "/api/casino/gamble")
-        take(server, "/api/bootstrap")
-
-        server.enqueue(jsonResponse("""{"highRoller":{"wallet":{"studyCoins":7,"arcadeCoins":3,"coins":0}}}"""))
-        server.enqueue(authenticatedBootstrap(290))
-        vm.spinHighRoller(betPerLine = 1, lines = 1)
-        awaitVm("the high roller spin lands") { vm.lastHighRoller != null && !vm.working }
-        take(server, "/api/high-roller/spin")
+        val beforeCoinSpin = vm.lastSpin
+        vm.spinArcade("coins", betPerLine = 2, lines = 1)
+        awaitVm("the coin spin lands") { vm.lastSpin != null && vm.lastSpin !== beforeCoinSpin && !vm.working }
+        take(server, "/api/casino/spin")
         take(server, "/api/bootstrap")
 
         // 290 XP is one point short of level 2; the daily claim pushes it over.
@@ -282,8 +276,6 @@ class SessionStateTest {
         assertTrue(vm.authenticated)
         assertTrue(vm.state.length() > 0)
         assertNotNull(vm.lastSpin)
-        assertNotNull(vm.lastDig)
-        assertNotNull(vm.lastHighRoller)
         assertNotNull(vm.lastLevelUp)
         assertEquals(1, vm.drafts.length())
         assertNotNull(vm.workspace)
@@ -304,8 +296,6 @@ class SessionStateTest {
         assertNull(vm.state.optJSONObject("player"))
         // Arcade receipts and the level-up banner.
         assertNull(vm.lastSpin)
-        assertNull(vm.lastDig)
-        assertNull(vm.lastHighRoller)
         assertNull(vm.lastLevelUp)
         // Coursework drafts and the consent gate.
         assertEquals(0, vm.drafts.length())
@@ -343,7 +333,6 @@ class SessionStateTest {
         assertFalse(vm.notificationPanelOpen)
         assertEquals(0, vm.notifications.optInt("unread"))
         assertEquals(0, vm.casino.length())
-        assertEquals(0, vm.highRoller.length())
         assertNull(vm.requestedTab)
     }
 

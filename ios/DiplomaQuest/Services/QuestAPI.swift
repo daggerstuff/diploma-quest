@@ -320,10 +320,15 @@ final class QuestAPI: ObservableObject {
         try await submit("consent", ["category": key, "granted": granted])
     }
 
-    // High Roller (DIP-186). The server owns the reels, the wallet and the free spins; the
-    // screen only sends the bet and draws what comes back, then re-reads bootstrap.
-    func highRollerSpin(betPerLine: Int, lines: Int) async throws -> HighRollerSpinResult {
-        let result: HighRollerSpinResult = try await request("high-roller/spin", method: "POST", payload: ["betPerLine": betPerLine, "lines": lines])
+    // Ellie's Slots: one machine, two ways to pay. Ticket spins ride the weekly allowance;
+    // coin spins stake the arcade wallet. The server owns the reels, so the screen only sends
+    // the mode and the bet, then re-reads bootstrap.
+    @discardableResult
+    func casinoSpin(mode: String, betPerLine: Int? = nil, lines: Int? = nil) async throws -> CasinoSpinResult {
+        var payload: [String: Any] = ["mode": mode]
+        if let betPerLine { payload["betPerLine"] = betPerLine }
+        if let lines { payload["lines"] = lines }
+        let result: CasinoSpinResult = try await request("casino/spin", method: "POST", payload: payload)
         await refresh()
         return result
     }
@@ -381,21 +386,6 @@ final class QuestAPI: ObservableObject {
     func saveBirthdayWish(_ wish: String) async throws { try await submit("birthday/wish", ["wish": wish]) }
     func adminBirthdayPreview() async throws -> BirthdayEvent { try await request("admin/birthday-preview") }
 
-    @discardableResult
-    func casinoSpin() async throws -> SpinReceipt {
-        let result: SpinReceipt = try await request("casino/spin", method: "POST", payload: [:])
-        await refresh(); return result
-    }
-    @discardableResult
-    func casinoDig(hole: Int) async throws -> DigReceipt {
-        let result: DigReceipt = try await request("casino/dig", method: "POST", payload: ["hole": hole])
-        await refresh(); return result
-    }
-    @discardableResult
-    func casinoGamble(risk: Bool) async throws -> GambleReceipt {
-        let result: GambleReceipt = try await request("casino/gamble", method: "POST", payload: ["risk": risk])
-        await refresh(); return result
-    }
     @discardableResult
     func casinoBuy(item: String) async throws -> BuyReceipt {
         let result: BuyReceipt = try await request("casino/buy", method: "POST", payload: ["item": item])

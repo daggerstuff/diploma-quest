@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import {spinRound,HR_BET_OPTIONS,HR_LINES,HR_PAYTABLE} from './high-roller.mjs';
+import {spinRound,HR_BET_OPTIONS,HR_LINES,HR_PAYTABLE,HR_STRIP_LENGTH} from './high-roller.mjs';
 import {christmasStatus} from './christmas.mjs';
 
 // The wallet, streak, daily-quest and arcade domain. It owns no HTTP and no evidence code; the
@@ -201,7 +201,7 @@ function grantGear(pid,item,source='christmas'){
   run('INSERT OR IGNORE INTO player_gear(id,player_id,item,source,created) VALUES(?,?,?,?,?)',uid(),pid,item,source,now());
 }
 const POWER_KINDS={
-  'spin-cap':{label:'Spin surge',detail:'+10 casino spin cap while it lasts',bonus:10,maxHours:168},
+  'spin-cap':{label:'Vault surge',detail:'Double the weekly arcade allowance while it lasts',maxHours:168},
   'focus-xp':{label:'Deep focus',detail:'+10 XP on every focus session',bonusXp:10,maxHours:168},
   'quest-xp':{label:'Quest bonus',detail:'+20 XP on the daily quest claim',bonusXp:20,maxHours:168},
 };
@@ -272,7 +272,7 @@ function battlesToday(pid){const today=localDate();return one("SELECT COUNT(*) n
 function arcadeEarn(pid,wanted,detail='Review Battle coins'){
   const w=weekId(),row=one('SELECT week,week_coins FROM casino WHERE player_id=?',pid);
   const used=row&&row.week===w?row.week_coins:0;
-  const grant=Math.min(Math.max(0,wanted),Math.max(0,CASINO_WEEKLY_BONUS-used));
+  const grant=Math.min(Math.max(0,wanted),Math.max(0,weeklyAllowance(pid)-used));
   if(grant<=0)return 0;
   if(row)run('UPDATE casino SET week=?,week_coins=? WHERE player_id=?',w,used+grant,pid);
   else run('INSERT INTO casino(player_id,spins,synced_at,week,week_coins) VALUES(?,?,?,?,?)',pid,CASINO_START,new Date().toISOString(),w,grant);
@@ -471,7 +471,7 @@ const DAILY_QUESTS=[
 {id:'practice',label:'Practice two modules',target:2},
 {id:'quiz',label:'Score 3/3 on any quiz',target:1},
 {id:'ask',label:'Ask Ellie one question',target:1},
-{id:'raid',label:'Clear one arcade raid',target:1}];
+{id:'spin',label:'Spin the machine twice',target:2}];
 const DAILY_XP=20;
 // The player id picks a starting point; the day rotates it, so consecutive local days never repeat
 // and every reload of the same day agrees.
@@ -481,151 +481,93 @@ if(id==='sprint')return one("SELECT COUNT(*) n FROM activity WHERE player_id=? A
 if(id==='practice')return all("SELECT created FROM activity WHERE player_id=? AND kind='module'",pid).filter(row=>localDate(new Date(row.created))===day).length;
 if(id==='quiz'){const user=one('SELECT user_id FROM players WHERE id=?',pid);if(!user)return 0;return all('SELECT created,scored,score FROM study_quizzes WHERE user_id=? AND claimed=1',user.user_id).filter(row=>row.score===3&&(row.scored??localDate(new Date(row.created)))===day).length}
 if(id==='ask'){const user=one('SELECT user_id FROM players WHERE id=?',pid);return user?(one('SELECT count FROM study_questions WHERE player_id=? AND day=?',user.user_id,day)?.count||0):0}
-if(id==='raid')return one("SELECT COUNT(*) n FROM activity WHERE player_id=? AND kind='raid' AND ref LIKE ?",pid,`raid:${day}:%`).n;
+if(id==='spin')return all("SELECT created FROM activity WHERE player_id=? AND kind='casino' AND ref LIKE 'spin:%'",pid).filter(row=>localDate(new Date(row.created))===day).length;
 return 0}
 function dailyQuestView(pid,day=localDate()){const quest=dailyQuestFor(pid,day);const claimed=!!one("SELECT 1 FROM activity WHERE player_id=? AND kind='daily' AND ref=?",pid,`daily:${day}:${quest.id}`);const progress=Math.min(quest.target,dailyQuestProgress(pid,day,quest.id));return {id:quest.id,label:quest.label,progress,target:quest.target,claimed,day,eventBonus:activeEvent()?.quest_bonus||0}}
-// Ellie's Slots: server-owned Coin Master-style machine. Reels, spins and rival camps are
-// decided here; clients only render. The machine refills itself and pays from its own
-// weekly jackpot allowance — separate from the funded study allowance — so it is always
-// playable and never touches the study economy.
+// Ellie's Slots: a single server-owned 5x3 video slot. Study grants tickets (one free spin
+// each); arcade coins buy paid spins. Ticket spins pay from a weekly allowance so the study
+// economy cannot inflate the arcade economy; coin spins pay from the stake, uncapped. Clients
+// only render; the server owns every outcome.
 const CASINO_TEST=process.env.DQ_CASINO_TEST==='1';
-const CASINO_INTERVAL_MS=2*60000,CASINO_CAP=50,CASINO_START=10,CASINO_SHIELD_MAX=3,CASINO_WEEKLY_BONUS=60;
-const CASINO_CAP_BONUS_MAX=10,CASINO_TRAP_COST=3,CASINO_BUY_SPINS_COST=20,CASINO_BUY_SHIELD_COST=30,CASINO_BUY_SPINS=5;
-const CASINO_SYMBOLS=['bag','stack','attack','raid','shield','energy'],CASINO_WEIGHTS=[32,14,17,16,10,11];
-const CASINO_RIVALS=[{name:'Procrastination Station',world:'Wordsmith Citadel',hp:3,vault:6,bonus:25},{name:'Snooze Bunker',world:'Number Forge',hp:4,vault:8,bonus:30},{name:'Deadline Dungeon',world:'Discovery Wilds',hp:5,vault:10,bonus:40},{name:'Cram Café Cartel',world:'History Archives',hp:6,vault:12,bonus:50},{name:'All-Nighter Fortress',world:'Skill Trials',hp:7,vault:14,bonus:65},{name:'Midterm Mansion',world:'Horizon Isles',hp:8,vault:16,bonus:80},{name:'Final Exam Fortress',world:'Wildcard Realm',hp:10,vault:20,bonus:100},{name:'Diploma Dragon Den',world:'the whole map',hp:12,vault:24,bonus:125}];
-function casinoRival(index){const tier=Math.floor(index/CASINO_RIVALS.length),r=CASINO_RIVALS[index%CASINO_RIVALS.length];return {index,tier,name:r.name,world:r.world,hp:r.hp+tier*2,vault:r.vault+tier*2,bonus:r.bonus+tier*25}}
+const CASINO_START=10,CASINO_WEEKLY_BONUS=60,CASINO_BUY_SPINS_COST=20,CASINO_BUY_SPINS=5;
+// The weekly arcade allowance doubles while the Master's Vault-surge power is active.
+function weeklyAllowance(pid){return CASINO_WEEKLY_BONUS*(powerActive(pid,'spin-cap')?2:1)}
 function casinoRow(pid){return one('SELECT * FROM casino WHERE player_id=?',pid)}
-function casinoSpinCap(row,pid=row?.player_id){const cap=CASINO_CAP+Math.min(CASINO_CAP_BONUS_MAX,row?.cycles??0);return cap+(pid&&powerActive(pid,'spin-cap')?POWER_KINDS['spin-cap'].bonus:0)}
-function casinoEffectiveSpins(row,pid){if(!row)return {spins:CASINO_START,nextIn:0,cap:casinoSpinCap(null,pid)};const cap=casinoSpinCap(row,pid),elapsed=Math.max(0,Date.now()-Date.parse(row.synced_at));let spins=row.spins,nextIn=0;if(spins>=cap)nextIn=0;else{const gained=Math.floor(elapsed/CASINO_INTERVAL_MS);spins=Math.min(cap,spins+gained);nextIn=spins>=cap?0:Math.ceil((CASINO_INTERVAL_MS-elapsed%CASINO_INTERVAL_MS)/1000)}return {spins,nextIn,cap}}
-// Keep one scouted tile stable across digs, refreshes and app restarts.
-function raidScout(id,trap){const safe=[0,1,2,3].filter(i=>i!==trap);return safe[crypto.createHash('sha256').update(id).digest().readUInt32BE(0)%safe.length]}
-function casinoView(pid,wallet=account(pid)){const row=casinoRow(pid),w=weekId(),rival=casinoRival(row?.rival_index??0);
-const {spins:effective,nextIn,cap}=casinoEffectiveSpins(row,pid);
-const digs=row?(row.raid_mask.toString(2).match(/1/g)||[]).length:0;
-const raid=row&&row.raid_loots!=='[]'?{scoutedHole:raidScout(row.raid_id,row.raid_trap),holes:JSON.parse(row.raid_loots).map((loot,i)=>({dug:!!(row.raid_mask>>i&1),loot:(row.raid_mask>>i&1)?loot:null})),digs,bank:row.raid_bank??0,gambleAvailable:digs>=3}:null;
-const weekCoins=row&&row.week===w?row.week_coins:0;
-const cycles=row?.cycles??0,cleared=rival.index;
-const perTier=CASINO_RIVALS.map((_,tier)=>({tier:tier+1,cleared:Math.max(0,Math.min(CASINO_RIVALS.length,cleared-tier*CASINO_RIVALS.length)),total:CASINO_RIVALS.length}));
-return {spins:effective,spinsCap:cap,nextSpinInSec:nextIn,shields:row?.shields??0,rivalIndex:rival.index,rivalName:rival.name,rivalWorld:rival.world,rivalTier:rival.tier,rivalVault:rival.vault,rivalBonus:rival.bonus,rivalHp:row?row.rival_hp:rival.hp,rivalMaxHp:rival.hp,trophies:rival.index,week:w,weekCoins,room:Math.max(0,CASINO_WEEKLY_BONUS-weekCoins),roomCap:CASINO_WEEKLY_BONUS,raid,boss:bossView(pid,w),collection:{cycles,cleared,perTier},wallet:{studyCoins:wallet.studyCoins,arcadeCoins:wallet.arcadeCoins,coins:wallet.coins}}}
-function casinoPick(){let n=crypto.randomInt(100);for(let i=0;i<CASINO_SYMBOLS.length;i++){if(n<CASINO_WEIGHTS[i])return CASINO_SYMBOLS[i];n-=CASINO_WEIGHTS[i]}return CASINO_SYMBOLS[0]}
-// The force hooks are honored only when DQ_CASINO_TEST=1 so integration tests can reach
-// attack, raid, counter and jackpot branches without waiting on probability.
-function casinoReels(test){if(typeof test==='string'&&CASINO_SYMBOLS.includes(test))return[test,test,test];if(Array.isArray(test)&&test.length===3&&test.every(s=>CASINO_SYMBOLS.includes(s)))return test.slice();return [casinoPick(),casinoPick(),casinoPick()]}
+function casinoView(pid,wallet=account(pid)){
+  const row=casinoRow(pid),w=weekId();
+  const weekCoins=row&&row.week===w?row.week_coins:0;
+  let lastRound=null;try{lastRound=row?.last_round?JSON.parse(row.last_round):null}catch{lastRound=null}
+  const cap=weeklyAllowance(pid);return {spins:row?Math.max(0,row.spins|0):CASINO_START,weekCoins,week:w,room:Math.max(0,cap-weekCoins),roomCap:cap,paytable:HR_PAYTABLE,betOptions:HR_BET_OPTIONS,maxLines:HR_LINES,betPerLine:1,lines:HR_LINES,lastRound,boss:bossView(pid,w),wallet:{studyCoins:wallet.studyCoins,arcadeCoins:wallet.arcadeCoins,coins:wallet.coins}};
+}
 function casinoSpin(p,b){
 return tx(()=>{
 let row=casinoRow(p.id);
-if(!row){run('INSERT INTO casino(player_id,spins,synced_at) VALUES(?,?,?)',p.id,CASINO_START,now());row=casinoRow(p.id)}
-if(row.raid_loots!=='[]')throw err(409,(row.raid_mask.toString(2).match(/1/g)||[]).length>=3?'Settle the raid first — bank the loot or risk it':'Finish your raid first — pick the remaining dig spots');
-const cap=casinoSpinCap(row);
-let spins=row.spins,synced=Date.parse(row.synced_at);
-if(spins>=cap)synced=Date.now();
-else{const gained=Math.floor(Math.max(0,Date.now()-synced)/CASINO_INTERVAL_MS);if(gained>0){spins=Math.min(cap,spins+gained);synced+=gained*CASINO_INTERVAL_MS}}
-if(spins<1)throw err(409,'No spins left — the machine refills one spin every 2 minutes');
-spins-=1;
-const w=weekId(),rival=casinoRival(row.rival_index),eventMult=activeEvent()?.casino_mult||1;
-let weekCoins=row.week===w?row.week_coins:0,room=Math.max(0,CASINO_WEEKLY_BONUS-weekCoins);
-const reels=casinoReels(CASINO_TEST?(Array.isArray(b.forceReels)&&b.forceReels.length===3?b.forceReels:b.force):null);
-const jackpot=reels[0]===reels[1]&&reels[1]===reels[2];
-const counts={};for(const s of reels)counts[s]=(counts[s]||0)+1;
-const grant=wanted=>{const g=Math.min(Math.max(0,wanted*eventMult),room);room-=g;weekCoins+=g;return g};
-let shields=row.shields,rivalIndex=row.rival_index,rivalHp=row.rival_hp,coins=0,spinsDelta=0,shieldDelta=0,raidLoots=null,attackInfo=null,bonusTotal=0,raidTrap=-1,raidId='',cycles=row.cycles??0;
-if(counts.bag)coins+=grant(jackpot?60:4*counts.bag);
-if(counts.stack)coins+=grant(jackpot?90:10*counts.stack);
-if(counts.shield){const before=shields;shields=Math.min(CASINO_SHIELD_MAX,shields+counts.shield);shieldDelta=shields-before;if(shieldDelta===0)coins+=grant(5)}
-if(counts.energy)spinsDelta+=3*counts.energy;
-if(counts.attack){const damage=jackpot?2:1;rivalHp-=damage;const steal=grant((crypto.randomInt(2,7)+rival.tier*2)*(jackpot?2:1));coins+=steal;let destroyed=false;if(rivalHp<=0){destroyed=true;rivalIndex+=1;rivalHp=casinoRival(rivalIndex).hp;bonusTotal=grant(rival.bonus);ledger(p.id,'casino',bonusTotal,0,'Ellie Slots: leveled '+rival.name+' — campus bonus +'+bonusTotal+' coins');if(rivalIndex%CASINO_RIVALS.length===0)cycles+=1}attackInfo={damage,steal,destroyed,cycleReward:destroyed&&rivalIndex%CASINO_RIVALS.length===0?'+1 spin cap':null}}
-if(counts.raid){const forced=CASINO_TEST&&Array.isArray(b.forceLoot)&&b.forceLoot.length===4&&b.forceLoot.every(n=>Number.isInteger(n)&&n>=0&&n<=99)?b.forceLoot:null;const loots=[0,0,0,0],spots=[0,1,2,3];for(let i=3;i>0;i--){const j=crypto.randomInt(i+1);[spots[i],spots[j]]=[spots[j],spots[i]]}const paid=spots.slice(0,3);if(forced)for(let i=0;i<4;i++)loots[i]=forced[i];else for(const idx of paid)loots[idx]=(crypto.randomInt(2,7)+rival.tier*2)*(jackpot?2:1);raidLoots=loots;raidId=uid();raidTrap=CASINO_TEST&&Number.isInteger(b.forceTrap)&&b.forceTrap>=-1&&b.forceTrap<4?b.forceTrap:paid[crypto.randomInt(paid.length)]}
-spins+=spinsDelta;
-const kind=raidLoots?'raid':attackInfo?'attack':counts.energy?'energy':shieldDelta>0?'shield':'coins';
-let label=jackpot?'MEGA JACKPOT! ':'';
-if(kind==='raid')label+='Raid time — Ellie scouted spot '+(raidScout(raidId,raidTrap)+1)+'. Safe from traps.';
-else if(kind==='attack')label+=attackInfo.destroyed?'You leveled '+rival.name+'!':'Hammer time — '+rival.name+' takes a hit';
-else if(kind==='energy')label+='Energy boost — extra spins';
-else if(kind==='shield')label+='Ellie grabbed a shield for you';
-else label+=coins?'Coins for the wallet!':'Weekly arcade allowance filled';
-if(kind!=='raid')label+=' · '+(attackInfo?.destroyed?'Next: '+casinoRival(rivalIndex).name:rival.name+' · '+rivalHp+' HP left');
-const earned=coins;
-coins+=bonusTotal;
-if(earned>0)ledger(p.id,'casino',earned,0,'Ellie Slots: '+label.replace('MEGA JACKPOT! ','')+' +'+earned+' coins');
-let counter=null;
-const counterRoll=CASINO_TEST?b.forceCounter===true:crypto.randomInt(100)<12;
-if(counterRoll){if(shields>0){shields-=1;counter={blocked:true,steal:0,label:'A rival camp tried to raid you — Ellie\'s shield soaked it up!'}}else{// A rival can only take play money: the arcade wallet, capped by this week's arcade winnings.
-const wallet=account(p.id);const stealable=Math.min(wallet.arcadeCoins,Math.max(0,weekCoins));if(stealable>0){const steal=Math.min(stealable,crypto.randomInt(1,rival.vault+1));ledger(p.id,'casino',-steal,0,'Ellie Slots: a rival snuck in and took '+steal+' arcade coins');counter={blocked:false,steal,label:'A rival snuck in and grabbed '+steal+' arcade coins!'}}else counter={blocked:false,steal:0,label:'A rival tried to raid you — but your arcade wallet was empty!'}}}
-run('UPDATE casino SET spins=?,synced_at=?,shields=?,rival_index=?,rival_hp=?,week=?,week_coins=?,raid_loots=?,raid_mask=?,raid_trap=?,raid_id=?,raid_bank=0,cycles=? WHERE player_id=?',spins,new Date(synced).toISOString(),shields,rivalIndex,rivalHp,w,weekCoins,raidLoots?JSON.stringify(raidLoots):'[]',0,raidLoots?raidTrap:-1,raidLoots?raidId:'',cycles,p.id);
-return {reels,jackpot,result:{kind,label,coins,spinsDelta,shieldDelta,attack:attackInfo,counter},casino:casinoView(p.id)}})}
-function casinoDig(p,b){
-return tx(()=>{
-const row=casinoRow(p.id);
-if(!row||row.raid_loots==='[]')throw err(409,'No raid in progress — spin a raid first');
-const hole=b.hole;
-if(!Number.isInteger(hole)||hole<0||hole>3)throw err(400,'Pick one of the four dig spots');
-if(row.raid_mask>>hole&1)throw err(409,'Already dug that spot');
-const digs=(row.raid_mask.toString(2).match(/1/g)||[]).length;
-if(digs>=3)throw err(409,'Settle the raid first — bank the loot or risk it');
-const loots=JSON.parse(row.raid_loots),w=weekId(),rival=casinoRival(row.rival_index);
-let weekCoins=row.week===w?row.week_coins:0,spins=row.spins,synced=Date.parse(row.synced_at);
-// The trap is server-chosen and hidden until the dig. It costs 3 arcade coins, or one spin when
-// the play wallet is empty, and ends the raid with the remaining holes untouched.
-if(row.raid_trap===hole){
-const wallet=account(p.id);let paid='coins',cost=CASINO_TRAP_COST;
-if(wallet.arcadeCoins>=CASINO_TRAP_COST){ledger(p.id,'casino',-CASINO_TRAP_COST,0,'Ellie Slots: a trap sprung at '+rival.name+' — '+CASINO_TRAP_COST+' arcade coins lost')}
-else{const cap=casinoSpinCap(row);if(spins>=cap)synced=Date.now();else{const gained=Math.floor(Math.max(0,Date.now()-synced)/CASINO_INTERVAL_MS);if(gained>0){spins=Math.min(cap,spins+gained);synced+=gained*CASINO_INTERVAL_MS}}if(spins<1){paid='none';cost=0}else{spins-=1;paid='spin';cost=1}}
-run('UPDATE casino SET spins=?,synced_at=?,raid_loots=?,raid_mask=?,raid_trap=-1,raid_id=\'\',raid_bank=0 WHERE player_id=?',spins,new Date(synced).toISOString(),'[]',0,p.id);
-return {hole,trap:true,loot:0,raw:0,cost,paid,done:true,casino:casinoView(p.id)}}
-const room=Math.max(0,CASINO_WEEKLY_BONUS-weekCoins),raw=loots[hole],loot=Math.min(raw*(activeEvent()?.casino_mult||1),room),mask=row.raid_mask|1<<hole,dug=digs+1,done=dug>=3;
-if(done){
-// The final dig holds its loot until the player banks or risks it; a new week starts the
-// allowance clean so settlement never reads last week's winnings as this week's spending.
-run('UPDATE casino SET week=?,week_coins=?,raid_mask=?,raid_bank=? WHERE player_id=?',w,row.week===w?row.week_coins:0,mask,loot,p.id);
-return {hole,trap:false,loot,raw,done:true,bank:loot,gambleAvailable:true,casino:casinoView(p.id)}}
-if(loot>0){weekCoins+=loot;ledger(p.id,'casino',loot,0,'Ellie Slots: dug up '+loot+' coins at '+rival.name)}
-run('UPDATE casino SET week=?,week_coins=?,raid_mask=? WHERE player_id=?',w,weekCoins,mask,p.id);
-return {hole,trap:false,loot,raw,done:false,casino:casinoView(p.id)}})}
-// Double-or-nothing on the final dig: the server decides, and settling clears the raid so a replay
-// can never pay twice.
-function casinoGamble(p,b){
-return tx(()=>{
-const row=casinoRow(p.id);
-if(!row||row.raid_loots==='[]')throw err(409,'No raid to settle');
-const raidId=row.raid_id||'pre-split';
-const digs=(row.raid_mask.toString(2).match(/1/g)||[]).length;
-if(digs<3)throw err(409,'Finish the three digs first');
-const risk=b.risk===true,w=weekId(),room0=Math.max(0,CASINO_WEEKLY_BONUS-(row.week===w?row.week_coins:0)),bank=row.raid_bank??0;let weekCoins=row.week===w?row.week_coins:0,room=room0;
-let won=null,payout=Math.min(bank,room);
-if(risk){won=CASINO_TEST&&typeof b.forceRiskWin==='boolean'?b.forceRiskWin:crypto.randomInt(2)===0;payout=won?Math.min(bank*2,room):0}
-if(payout>0){weekCoins+=payout;ledger(p.id,'casino',payout,0,'Ellie Slots: '+(risk?(won?'double-or-nothing win':'double-or-nothing loss'):'banked raid loot')+' +'+payout+' coins')}
-run('UPDATE casino SET week=?,week_coins=?,raid_loots=?,raid_mask=?,raid_trap=-1,raid_id=\'\',raid_bank=0 WHERE player_id=?',w,weekCoins,'[]',0,p.id);
-activity(p.id,'raid',`raid:${localDate()}:${raidId}`,0,0,weekId());
-return {risk,won,bank,payout,casino:casinoView(p.id)}})}
+const w=weekId();
+if(!row){run('INSERT INTO casino(player_id,spins,synced_at,week,week_coins) VALUES(?,?,?,?,?)',p.id,CASINO_START,now(),w,0);row=casinoRow(p.id)}
+const weekCoins=row.week===w?row.week_coins:0;
+const wallet=account(p.id);
+const mode=b?.mode==='coins'?'coins':'ticket';
+const tickets=Math.max(0,row.spins|0);
+let betPerLine=1,lines=HR_LINES,totalBet=0;
+if(mode==='ticket'){
+  if(tickets<1)throw err(409,'No tickets — finish study blocks to earn more, or bet arcade coins');
+}else{
+  betPerLine=Number(b?.betPerLine??1);
+  if(!HR_BET_OPTIONS.includes(betPerLine))throw err(400,'Bet per line must be 1, 2, 5 or 10');
+  lines=Number(b?.lines??HR_LINES);
+  if(!Number.isInteger(lines)||lines<1||lines>HR_LINES)throw err(400,`Lines must be between 1 and ${HR_LINES}`);
+  totalBet=betPerLine*lines;
+  if(wallet.arcadeCoins<totalBet)throw err(409,'Not enough arcade coins for that bet');
+}
+const serverSeed=crypto.randomBytes(16).toString('hex');
+const serverSeedHash=crypto.createHash('sha256').update(serverSeed).digest('hex');
+const clientSeed=typeof b?.clientSeed==='string'&&/^[0-9a-f]{8,64}$/i.test(b.clientSeed)?b.clientSeed:crypto.randomBytes(8).toString('hex');
+const nonce=crypto.randomInt(1,1e9);
+const testStops=CASINO_TEST&&Array.isArray(b?.testStops)&&b.testStops.length===5&&b.testStops.every(n=>Number.isInteger(n)&&n>=0&&n<HR_STRIP_LENGTH)?b.testStops:undefined;
+const round=spinRound({serverSeed,clientSeed,nonce,betPerLine,lines,stops:testStops});
+if(CASINO_TEST&&b?.forceScatters===true){round.reels[0]=['star','star','star'];round.scatters=3}
+const scatters=round.scatters;
+const ticketsWon=scatters>=3?10:0;
+const eventMult=activeEvent()?.casino_mult||1;
+let payout=Math.floor(round.payout*eventMult);
+const room=Math.max(0,weeklyAllowance(p.id)-weekCoins);
+let weekAfter=weekCoins;
+if(mode==='ticket'){
+  payout=Math.min(payout,room);
+  weekAfter=weekCoins+payout;
+}
+if(totalBet>0)ledger(p.id,'casino',-totalBet,0,`Ellie Slots: ${lines} line${lines===1?'':'s'} at ${betPerLine} — bet`);
+if(payout>0)ledger(p.id,'casino',payout,0,`Ellie Slots: ${round.wins.length?round.wins.length+' winning line'+(round.wins.length===1?'':'s'):'scatter'}${mode==='ticket'?' (ticket)':''} +${payout} coins`);
+activity(p.id,'casino',`spin:${w}:${serverSeedHash.slice(0,10)}`,0,0,w);
+const spinsLeft=tickets+ticketsWon-(mode==='ticket'?1:0);
+const last={reels:round.reels,wins:round.wins,payout,scatters,mode,betPerLine,lines,ticketsWon,serverSeedHash,nonce,at:now()};
+run('UPDATE casino SET spins=?,synced_at=?,week=?,week_coins=?,last_round=? WHERE player_id=?',spinsLeft,now(),w,weekAfter,JSON.stringify(last),p.id);
+return {...round,mode,betPerLine,lines,totalBet,payout,ticketsWon,tickets:spinsLeft,casino:casinoView(p.id)}})}
 // World Boss: a weekly Game Master-funded super encounter. Strikes cost one spin like any
-// machine pull; HP, bounty and chip loot scale with cleared camp cycles so a veteran's
-// weekly hunt is bigger — and so is the payout. Everything settles in the arcade wallet.
+// machine pull; HP and bounty are fixed by the weekly fund. Everything settles in the arcade wallet.
 const WORLD_BOSS_NAMES=['Mola Molar','The Finalizer','Dean Worm','Professor Plaque','The Stackmole','Registrar Rex','The Citation Kraken','Deadline Behemoth'];
 function bossRow(pid,week){return one('SELECT * FROM world_bosses WHERE player_id=? AND week=?',pid,week)}
 function bossView(pid,w=weekId()){const row=bossRow(pid,w);return row?{name:row.name,hp:row.hp,maxHp:row.max_hp,bounty:row.bounty,slain:!!row.slain,week:w}:null}
 function bossFund(p,b){
 return tx(()=>{
-const w=weekId(),cycles=casinoRow(p.id)?.cycles??0;
+const w=weekId();
 const name=String(b.name||'').trim().slice(0,40)||WORLD_BOSS_NAMES[crypto.createHash('sha256').update(w).digest().readUInt32BE(0)%WORLD_BOSS_NAMES.length];
-const maxHp=30+cycles*5,bounty=40+cycles*10;
+const maxHp=30,bounty=40;
 run('INSERT INTO world_bosses(player_id,week,name,hp,max_hp,bounty,slain,created) VALUES(?,?,?,?,?,?,0,?) ON CONFLICT(player_id,week) DO UPDATE SET name=excluded.name,hp=excluded.hp,max_hp=excluded.max_hp,bounty=excluded.bounty,slain=0,created=excluded.created',p.id,w,name,maxHp,maxHp,bounty,now());
-return {boss:bossView(p.id,w),cycles}})}
+return {boss:bossView(p.id,w)}})}
 function bossStrike(p){
 return tx(()=>{
 const w=weekId(),boss=bossRow(p.id,w);
 if(!boss)throw err(409,'No world boss this week — the Game Master funds one from the Master screen');
 if(boss.slain)throw err(409,boss.name+' is already defeated this week');
 let row=casinoRow(p.id);
-if(!row){run('INSERT INTO casino(player_id,spins,synced_at) VALUES(?,?,?)',p.id,CASINO_START,now());row=casinoRow(p.id)}
-if(row.raid_loots!=='[]')throw err(409,'Finish your raid first — pick the remaining dig spots or settle it');
-const cap=casinoSpinCap(row);
-let spins=row.spins,synced=Date.parse(row.synced_at);
-if(spins>=cap)synced=Date.now();else{const gained=Math.floor(Math.max(0,Date.now()-synced)/CASINO_INTERVAL_MS);if(gained>0){spins=Math.min(cap,spins+gained);synced+=gained*CASINO_INTERVAL_MS}}
-if(spins<1)throw err(409,'No spins left — the machine refills one spin every 2 minutes');
+if(!row){run('INSERT INTO casino(player_id,spins,synced_at,week,week_coins) VALUES(?,?,?,?,?)',p.id,CASINO_START,now(),w,0);row=casinoRow(p.id)}
+let spins=row.spins;
+if(spins<1)throw err(409,'No tickets — finish study blocks to earn more');
 spins-=1;
-const cycles=row.cycles??0,damage=3+crypto.randomInt(3)+Math.min(5,Math.floor(cycles/2));
+const damage=3+crypto.randomInt(3);
 const hp=Math.max(0,boss.hp-damage),slain=hp<=0;
-let weekCoins=row.week===w?row.week_coins:0,room=Math.max(0,CASINO_WEEKLY_BONUS-weekCoins);
+let weekCoins=row.week===w?row.week_coins:0,room=Math.max(0,weeklyAllowance(p.id)-weekCoins);
 // The bounty is the advertised reward: it is paid before this strike's chip so
 // incidental chip rolls can never clip it. Prior strikes' chips still count
 // against the shared weekly allowance.
@@ -633,7 +575,7 @@ let bountyPaid=0;
 if(slain){bountyPaid=Math.min(boss.bounty,room);weekCoins+=bountyPaid;room-=bountyPaid;run('UPDATE world_bosses SET hp=0,slain=1 WHERE player_id=? AND week=?',p.id,w);activity(p.id,'boss',`boss:${w}:${uid()}`,0,0,w)}
 else run('UPDATE world_bosses SET hp=? WHERE player_id=? AND week=?',hp,p.id,w);
 const chip=Math.min(room,(1+crypto.randomInt(3))*(activeEvent()?.casino_mult||1));weekCoins+=chip;
-run('UPDATE casino SET spins=?,synced_at=?,week=?,week_coins=? WHERE player_id=?',spins,new Date(synced).toISOString(),w,weekCoins,p.id);
+run('UPDATE casino SET spins=?,synced_at=?,week=?,week_coins=? WHERE player_id=?',spins,now(),w,weekCoins,p.id);
 const payout=chip+bountyPaid;
 if(payout>0)ledger(p.id,'casino',payout,0,'World Boss: '+(slain?'defeated '+boss.name:'struck '+boss.name)+' +'+payout+' coins');
 return {damage,hp,slain,bounty:bountyPaid,coins:payout,boss:bossView(p.id,w),casino:casinoView(p.id)}})}
@@ -655,64 +597,22 @@ function proofPortfolio(pid){
     WHERE o.player_id=? ORDER BY o.course_id`,pid);
   return {courses:rows.map(r=>({courseId:r.course_id,name:courseMap.get(r.course_id)?.name||r.course_id,xp:xpByCourse.get(r.course_id)||0,evidenceId:r.evidence_id,filename:r.filename,sha256:r.sha256,grade:r.grade,state:r.state,reviewedAt:r.reviewed_at,verdict:r.verdict||null,confidence:r.confidence??null,flags:(()=>{try{return JSON.parse(r.flags||'[]')}catch{return []}})()})),totalXp:[...xpByCourse.values()].reduce((a,b)=>a+b,0)};
 }
-// The split wallet needs sinks: arcade coins buy spins and shields, never study coins.
+// The split wallet needs a sink: arcade coins buy ticket bundles, never study coins.
 function casinoBuy(p,b){
 return tx(()=>{
-const item=String(b.item||''),price=item==='spins'?CASINO_BUY_SPINS_COST:item==='shield'?CASINO_BUY_SHIELD_COST:null;
-if(price===null)throw err(400,'Buy spins or a shield');
+const item=String(b.item||'');
+if(item!=='spins')throw err(400,'Buy tickets');
+const price=CASINO_BUY_SPINS_COST;
 let row=casinoRow(p.id);
-if(!row){run('INSERT INTO casino(player_id,spins,synced_at) VALUES(?,?,?)',p.id,CASINO_START,now());row=casinoRow(p.id)}
+if(!row){run('INSERT INTO casino(player_id,spins,synced_at,week,week_coins) VALUES(?,?,?,?,?)',p.id,CASINO_START,now(),weekId(),0);row=casinoRow(p.id)}
 if(account(p.id).arcadeCoins<price)throw err(409,'Not enough arcade coins — win some at the machine first');
-if(item==='shield'&&row.shields>=CASINO_SHIELD_MAX)throw err(409,'Your shields are full');
-const cap=casinoSpinCap(row);
-let spins=row.spins,synced=Date.parse(row.synced_at);
-if(spins>=cap)synced=Date.now();else{const gained=Math.floor(Math.max(0,Date.now()-synced)/CASINO_INTERVAL_MS);if(gained>0){spins=Math.min(cap,spins+gained);synced+=gained*CASINO_INTERVAL_MS}}
-if(item==='spins'&&spins+CASINO_BUY_SPINS>cap)throw err(409,'Your spin meter needs '+CASINO_BUY_SPINS+' free slots — wait for it to drain before buying spins');
-if(item==='spins')spins=Math.min(cap,spins+CASINO_BUY_SPINS);
-ledger(p.id,'casino',-price,0,item==='spins'?'Ellie Slots: bought '+CASINO_BUY_SPINS+' spins':'Ellie Slots: bought a shield');
-run('UPDATE casino SET spins=?,synced_at=?,shields=? WHERE player_id=?',spins,new Date(synced).toISOString(),item==='shield'?row.shields+1:row.shields,p.id);
-return {item,cost:price,spins:item==='spins'?CASINO_BUY_SPINS:0,shields:item==='shield'?1:0,casino:casinoView(p.id)}})}
-// Study loads the machine: focus, practice, the weekly vault and accepted courses grant bonus spins.
-function highRollerRow(pid){return one('SELECT * FROM high_roller WHERE player_id=?',pid)}
-function highRollerView(pid,wallet=account(pid)){
-  const row=highRollerRow(pid);
-  let last=null;try{last=row?.last_round?JSON.parse(row.last_round):null}catch{}
-  return {freeSpins:row?.free_spins??0,betPerLine:row?.bet_per_line??1,lines:row?.lines??HR_LINES,betOptions:HR_BET_OPTIONS,maxLines:HR_LINES,paytable:HR_PAYTABLE,lastRound:last,wallet};
-}
-function highRollerSpin(p,b){
-  return tx(()=>{
-    let row=highRollerRow(p.id);
-    if(!row){run('INSERT INTO high_roller(player_id,updated) VALUES(?,?)',p.id,now());row=highRollerRow(p.id)}
-    const free=row.free_spins>0;
-    // A free spin pays at the wager that awarded it; the client cannot raise the wager
-    // while the spins are free. Paid spins keep the requested, validated wager.
-    const betPerLine=free?Number(row.bet_per_line??1):Number(b.betPerLine??row.bet_per_line??1);
-    const lines=free?Number(row.lines??HR_LINES):Number(b.lines??row.lines??HR_LINES);
-    if(!HR_BET_OPTIONS.includes(betPerLine))throw err(400,'Bet per line must be 1, 2, 5 or 10');
-    if(!Number.isInteger(lines)||lines<1||lines>HR_LINES)throw err(400,'Choose between 1 and 20 paylines');
-    const totalBet=betPerLine*lines;
-    if(!free&&account(p.id).arcadeCoins<totalBet)throw err(409,'Not enough arcade coins for that bet');
-    if(!free)ledger(p.id,'casino',-totalBet,0,`High Roller: ${lines} line${lines===1?'':'s'} at ${betPerLine} — bet`);
-    const serverSeed=crypto.randomBytes(16).toString('hex');
-    const serverSeedHash=crypto.createHash('sha256').update(serverSeed).digest('hex');
-    const clientSeed=typeof b.clientSeed==='string'&&/^[0-9a-f]{8,64}$/i.test(b.clientSeed)?b.clientSeed:crypto.randomBytes(8).toString('hex');
-    const nonce=crypto.randomInt(1,1e9);
-    const round=spinRound({serverSeed,clientSeed,nonce,betPerLine,lines,free});
-    if(round.payout>0){
-      ledger(p.id,'casino',round.payout,0,`High Roller: ${round.wins.length} winning line${round.wins.length===1?'':'s'}`);
-      activity(p.id,'casino',`high-roller:${serverSeedHash}`,0,0,weekId());
-    }
-    const freeSpins=free?Math.max(0,row.free_spins-1):round.freeSpinsAwarded;
-    const last={reels:round.reels,wins:round.wins,payout:round.payout,scatters:round.scatters,free,freeSpinsAwarded:round.freeSpinsAwarded,serverSeedHash,nonce,at:now()};
-    run('UPDATE high_roller SET free_spins=?,bet_per_line=?,lines=?,last_round=?,updated=? WHERE player_id=?',freeSpins,betPerLine,lines,JSON.stringify(last),now(),p.id);
-    return {...round,freeSpins,totalBet,highRoller:highRollerView(p.id)};
-  });
-}
+ledger(p.id,'casino',-price,0,'Ellie Slots: bought '+CASINO_BUY_SPINS+' tickets');
+run('UPDATE casino SET spins=spins+?,synced_at=? WHERE player_id=?',CASINO_BUY_SPINS,now(),p.id);
+return {item:'spins',cost:price,spins:CASINO_BUY_SPINS,casino:casinoView(p.id)}})}
+// Study loads the machine: focus, practice, vault weeks and accepted courses grant tickets.
 function casinoGrantSpins(pid,n){
-let row=casinoRow(pid);if(!row){run('INSERT INTO casino(player_id,spins,synced_at) VALUES(?,?,?)',pid,CASINO_START,now());row=casinoRow(pid)}
-// Settle elapsed refill time first: the passive cap must not swallow a study award.
-const {spins,cap}=casinoEffectiveSpins(row,pid),before=Date.parse(row.synced_at);
-const synced=spins+n>=cap?Date.now():before+(spins-row.spins)*CASINO_INTERVAL_MS;
-run('UPDATE casino SET spins=?,synced_at=? WHERE player_id=?',spins+n,new Date(synced).toISOString(),pid);return n}
-  return {ledger,funding,regularEarn,arcadeEarn,focusPreset,payFocus,streakView,touchStreak,streakRepair,weeklyGoalView,weeklyGoalSet,weeklyGoalClaim,reviewSetsView,reviewSetSave,battleStart,battleAnswer,grantStreakShield,streakShieldCount,gearView,gearEquip,gearGrant,grantGear,powerActive,powersView,powerGrant,powerRevoke,POWER_KINDS,activity,studyDays,moduleStates,reviewQueue,moduleSummary,account,dailyQuestFor,dailyQuestProgress,dailyQuestView,casinoView,highRollerView,casinoSpin,casinoDig,casinoGamble,casinoBuy,highRollerSpin,casinoGrantSpins,bossFund,bossStrike,bossView,focusPlot,focusPlotsView,proofPortfolio,dailyBattleView,dailyBattleAnswer,dailyBattleBoard,eventView,eventCreate,eventEnd,activeEvent,upcomingEvents,DAILY_XP,REVIEW_AFTER_DAYS,REVIEW_DAILY_CAP,daysBetween};
+let row=casinoRow(pid);
+if(!row){run('INSERT INTO casino(player_id,spins,synced_at,week,week_coins) VALUES(?,?,?,?,?)',pid,CASINO_START+n,now(),weekId(),0);return n}
+run('UPDATE casino SET spins=spins+?,synced_at=? WHERE player_id=?',n,now(),pid);return n}
+  return {ledger,funding,regularEarn,arcadeEarn,focusPreset,payFocus,streakView,touchStreak,streakRepair,weeklyGoalView,weeklyGoalSet,weeklyGoalClaim,reviewSetsView,reviewSetSave,battleStart,battleAnswer,grantStreakShield,streakShieldCount,gearView,gearEquip,gearGrant,grantGear,powerActive,powersView,powerGrant,powerRevoke,POWER_KINDS,activity,studyDays,moduleStates,reviewQueue,moduleSummary,account,dailyQuestFor,dailyQuestProgress,dailyQuestView,casinoView,casinoSpin,casinoBuy,casinoGrantSpins,bossFund,bossStrike,bossView,focusPlot,focusPlotsView,proofPortfolio,dailyBattleView,dailyBattleAnswer,dailyBattleBoard,eventView,eventCreate,eventEnd,activeEvent,upcomingEvents,DAILY_XP,REVIEW_AFTER_DAYS,REVIEW_DAILY_CAP,daysBetween};
 }

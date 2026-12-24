@@ -126,11 +126,15 @@ test('ellie events: server-owned window drives casino odds, quest bonus and cosm
   assert.equal(gilded.unlocked,true,'the event cosmetic unlocks for everyone');
   assert.equal(gilded.event,'Harvest Festival');
 
-  // Casino chip grants pay double during the window (bag pair: 8 -> 16).
+  // Casino payouts double during the window (the forced line pays 2x).
+  dbEdit(d=>{d.prepare("INSERT INTO ledger(id,player_id,kind,coins,amount_cents,detail,created) VALUES(?,?,?,?,0,?,?)").run('event-arcade-grant',playerId,'casino',100,'test arcade grant',new Date().toISOString())});
   const before=(await state()).player.arcadeCoins;
-  const spin=(await req('POST','casino/spin',{forceReels:['bag','bag','energy']},'player'));
+  const spin=(await req('POST','casino/spin',{mode:'coins',betPerLine:1,lines:20,testStops:[2,2,2,2,2]},'player'));
   assert.equal(spin.status,201);
-  assert.equal((await state()).player.arcadeCoins,before+16,'the event multiplier doubles chip payouts');
+  const raw=spin.body.wins.reduce((sum,win)=>sum+win.multiplier*spin.body.totalBet,0);
+  assert.ok(raw>0,'the forced stops produce wins');
+  assert.equal(spin.body.payout,raw*2,'the event multiplier doubles the chip payout');
+  assert.equal((await state()).player.arcadeCoins,before-20+spin.body.payout,'the bet and the doubled payout both move the wallet');
 
   // The daily quest claim pays its event bonus on top of the base 20 XP.
   const quest=(await state()).dailyQuest;
@@ -142,6 +146,7 @@ test('ellie events: server-owned window drives casino odds, quest bonus and cosm
     else if(quest.id==='quiz')ins('INSERT INTO study_quizzes VALUES(?,?,?,?,?,?,?,?,?)',crypto.randomUUID(),userId,'HS001',0,'{}',1,nowIso(),3,day);
     else if(quest.id==='ask')ins('INSERT INTO study_questions VALUES(?,?,?)',userId,day,quest.target);
     else if(quest.id==='raid')for(let i=0;i<quest.target;i++)ins('INSERT INTO activity VALUES(?,?,?,?,?,?,?,?)',crypto.randomUUID(),playerId,'raid',`raid:${day}:${i}`,10,0,'2026-W01',nowIso());
+    else if(quest.id==='spin')for(let i=0;i<quest.target;i++)ins('INSERT INTO activity VALUES(?,?,?,?,?,?,?,?)',crypto.randomUUID(),playerId,'casino',`spin:2026-W01:${i+1}`,0,0,'2026-W01',nowIso());
   });
   const claim=(await req('POST','daily/claim',{},'player'));
   assert.equal(claim.status,201);

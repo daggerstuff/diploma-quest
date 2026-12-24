@@ -55,10 +55,9 @@ test('the daily quest rotates, tracks real activity, and pays 20 XP once',async 
     dbEdit(d=>{const user=d.prepare('SELECT user_id FROM players WHERE id=?').get(playerId).user_id;d.prepare('INSERT INTO study_quizzes(id,user_id,course_id,module_index,payload,claimed,created,score) VALUES(?,?,?,?,?,1,?,3)').run(crypto.randomUUID(),user,'HS002',0,'{"questions":[]}',new Date().toISOString())});
   }else if(quest.id==='ask'){
     dbEdit(d=>{const user=d.prepare('SELECT user_id FROM players WHERE id=?').get(playerId).user_id;d.prepare('INSERT INTO study_questions(player_id,day,count) VALUES(?,?,1) ON CONFLICT(player_id,day) DO UPDATE SET count=count+1').run(user,today)});
-  }else if(quest.id==='raid'){
-    assert.equal((await req('POST','casino/spin',{forceReels:['raid','shield','shield'],forceTrap:-1},'player')).status,201);
-    for(const hole of [0,1,2])assert.equal((await req('POST','casino/dig',{hole},'player')).status,201);
-    assert.equal((await req('POST','casino/gamble',{risk:false},'player')).status,201);
+  }else if(quest.id==='spin'){
+    assert.equal((await req('POST','casino/spin',{mode:'ticket'},'player')).status,201);
+    assert.equal((await req('POST','casino/spin',{mode:'ticket'},'player')).status,201);
   }
   const progressed=(await req('GET','state',undefined,'player')).body.dailyQuest;
   assert.equal(progressed.progress,progressed.target,'real activity moves the quest to its target');

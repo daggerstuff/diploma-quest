@@ -32,7 +32,7 @@ more than it organizes.
 ## Features and surfaces
 
 - [`NOTIFICATIONS.md`](NOTIFICATIONS.md), [`NOTIFICATIONS-PUSH.md`](NOTIFICATIONS-PUSH.md), [`NOTIFICATIONS-A11Y.md`](NOTIFICATIONS-A11Y.md) — Quest Notes, push and accessibility.
-- [`ARCADE.md`](ARCADE.md), [`ARCADE-REFERENCES.md`](ARCADE-REFERENCES.md) — Ellie's Slots, High Roller and the arcade design references.
+- [`ARCADE.md`](ARCADE.md), [`ARCADE-REFERENCES.md`](ARCADE-REFERENCES.md) — the unified Ellie's Slots arcade and the design references that informed it.
 - [`QUEST_STUDIO.md`](QUEST_STUDIO.md), [`DESIGN-REVIEW.md`](DESIGN-REVIEW.md), [`OPEN_DESIGN.md`](OPEN_DESIGN.md) — design workspace and review notes.
 - [`RELEASE-NOTES.md`](RELEASE-NOTES.md) — shipped release history.
 

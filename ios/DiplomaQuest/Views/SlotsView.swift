@@ -1,58 +1,25 @@
 import SwiftUI
 import UIKit
 
-private let arcadeSymbols = ["bag", "stack", "attack", "raid", "shield", "energy"]
-
-// Casino feel parity with the web cue synth and the Android ArcadeFeedback pool: haptic
-// cues only, no audio, so they never fight VoiceOver or silent mode.
 enum ArcadeHaptics {
     private static let impact = UIImpactFeedbackGenerator(style: .medium)
-    private static let tap = UIImpactFeedbackGenerator(style: .light)
     private static let selection = UISelectionFeedbackGenerator()
     private static let notify = UINotificationFeedbackGenerator()
 
     static func prepare() {
         impact.prepare()
-        tap.prepare()
         selection.prepare()
         notify.prepare()
     }
 
     static func spin() { impact.impactOccurred(intensity: 0.9) }
     static func stop() { selection.selectionChanged() }
-    static func dig() { tap.impactOccurred() }
     static func win() { notify.notificationOccurred(.success) }
     static func lose() { notify.notificationOccurred(.warning) }
     static func jackpot() {
         notify.notificationOccurred(.success)
         impact.impactOccurred(intensity: 1)
     }
-}
-
-private struct RecentTurn: Identifiable {
-    let id = UUID()
-    let spin: SpinReceipt
-}
-
-enum PigUpPalette {
-    static let roomTop = QuestTheme.roomMid
-    static let roomDeep = QuestTheme.room
-    static let roomGlow = QuestTheme.roomCrown
-    static let feverTop = Color(red: 0.200, green: 0.133, blue: 0.302)
-    static let feverDeep = Color(red: 0.063, green: 0.043, blue: 0.125)
-    static let feverGlow = Color(red: 0.812, green: 0.416, blue: 0.651)
-    static let goldBright = Color(red: 1.000, green: 0.953, blue: 0.847)
-    static let goldBezel = QuestTheme.gold
-    static let goldDeep = Color(red: 0.651, green: 0.420, blue: 0.157)
-    static let goldInk = Color(red: 0.071, green: 0.055, blue: 0.157)
-    static let grandTop = Color(red: 0.361, green: 0.227, blue: 0.110)
-    static let grandBottom = Color(red: 0.165, green: 0.102, blue: 0.071)
-    static let majorTop = Color(red: 0.431, green: 0.180, blue: 0.384)
-    static let majorBottom = Color(red: 0.173, green: 0.078, blue: 0.220)
-    static let minorTop = Color(red: 0.094, green: 0.227, blue: 0.361)
-    static let minorBottom = Color(red: 0.059, green: 0.110, blue: 0.212)
-    static let miniTop = Color(red: 0.110, green: 0.290, blue: 0.251)
-    static let miniBottom = Color(red: 0.055, green: 0.149, blue: 0.141)
 }
 
 struct PigUpRoomBackground: View {
@@ -89,6 +56,27 @@ struct PigUpRoomBackground: View {
         }
         .ignoresSafeArea()
     }
+}
+
+enum PigUpPalette {
+    static let roomTop = QuestTheme.roomMid
+    static let roomDeep = QuestTheme.room
+    static let roomGlow = QuestTheme.roomCrown
+    static let feverTop = Color(red: 0.200, green: 0.133, blue: 0.302)
+    static let feverDeep = Color(red: 0.063, green: 0.043, blue: 0.125)
+    static let feverGlow = Color(red: 0.812, green: 0.416, blue: 0.651)
+    static let goldBright = Color(red: 1.000, green: 0.953, blue: 0.847)
+    static let goldBezel = QuestTheme.gold
+    static let goldDeep = Color(red: 0.651, green: 0.420, blue: 0.157)
+    static let goldInk = Color(red: 0.071, green: 0.055, blue: 0.157)
+    static let grandTop = Color(red: 0.361, green: 0.227, blue: 0.110)
+    static let grandBottom = Color(red: 0.165, green: 0.102, blue: 0.071)
+    static let majorTop = Color(red: 0.431, green: 0.180, blue: 0.384)
+    static let majorBottom = Color(red: 0.173, green: 0.078, blue: 0.220)
+    static let minorTop = Color(red: 0.094, green: 0.227, blue: 0.361)
+    static let minorBottom = Color(red: 0.059, green: 0.110, blue: 0.212)
+    static let miniTop = Color(red: 0.110, green: 0.290, blue: 0.251)
+    static let miniBottom = Color(red: 0.055, green: 0.149, blue: 0.141)
 }
 
 struct PigUpTierPlaque: View {
@@ -129,86 +117,97 @@ struct PigUpTierPlaque: View {
     }
 }
 
+// One machine, two ways in: study earns tickets (free spins paid from the weekly allowance),
+// arcade coins buy real spins at the chosen bet. The server owns every outcome.
 struct ArcadeView: View {
     @EnvironmentObject private var api: QuestAPI
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var lastSpin: SpinReceipt?
-    @State private var lastDig: DigReceipt?
-    @State private var lastGamble: GambleReceipt?
-    @State private var recentTurns: [RecentTurn] = []
-    @State private var message = "Pull the lever when you are ready."
+    @State private var lastSpin: CasinoSpinResult?
+    @State private var recent: [RecentChip] = []
+    @State private var message = "Match 3+ from the left on any of 20 lines."
+    @State private var betPerLine = 1
+    @State private var lines = 20
     @State private var busy = false
     @State private var spinning = false
-    @State private var stoppedReels = 0
-    @State private var leverPull: CGFloat = 0
-    @State private var diggingHole: Int?
-    @State private var spinRefillLeft = 0
+    @State private var settledReels = 0
     @State private var error: String?
     @AppStorage("dq.arcade.turbo") private var turbo = false
 
-    private var casino: CasinoState? { api.state.casino }
-    private var raidActive: Bool { casino?.raid != nil }
+    private var machine: CasinoState? { api.state.casino }
     private var arcadeCoins: Int { api.state.player?.arcadeCoins ?? 0 }
     private var studyCoins: Int { api.state.player?.studyCoins ?? 0 }
-    private var canSpin: Bool { !busy && !spinning && casino?.raid == nil && (casino?.spins ?? 0) >= 1 }
-
-    private var feverMode: Bool {
-        raidActive || lastSpin?.jackpot == true || (lastSpin?.result.coins ?? 0) > 0
+    private var tickets: Int { machine?.spins ?? 0 }
+    private var totalBet: Int { betPerLine * lines }
+    private var betOptions: [Int] { machine?.betOptions ?? [1, 2, 5, 10] }
+    private var maxLines: Int { machine?.maxLines ?? 20 }
+    private var feverMode: Bool { (lastSpin?.payout ?? 0) > 0 || (lastSpin?.ticketsWon ?? 0) > 0 }
+    private var revealDone: Bool { !spinning || settledReels >= 5 }
+    private var reels: [[String?]] { lastSpin?.reels ?? machine?.lastRound?.reels ?? [] }
+    private var winCells: Set<String> {
+        guard revealDone else { return [] }
+        let cells = (lastSpin?.wins ?? machine?.lastRound?.wins ?? []).flatMap { $0.cells ?? [] }.filter { $0.count >= 2 }
+        return Set(cells.map { "\($0[0])-\($0[1])" })
     }
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(spacing: 14) {
-                    PageHeader(eyebrow: "Ellie's Arcade", title: "The Arcade")
-                    pigUpCrown
-                    stage
-                    hud
-                    machine
-                    NavigationLink("High Roller · 20 paylines", destination: HighRollerView())
-                        .font(.subheadline.bold())
-                        .foregroundStyle(PigUpPalette.goldBright)
-                    if let raid = casino?.raid {
-                        raidBoard(raid)
-                    } else if let gamble = lastGamble {
-                        gambleBanner(gamble)
-                    } else if let dig = lastDig {
-                        digBanner(dig)
-                    }
-                    collection
-                    if let boss = casino?.boss {
-                        bossCard(boss)
-                    }
+        if api.state.player == nil {
+            VStack(spacing: 14) {
+                PageHeader(eyebrow: "Play money only", title: "The Arcade")
+                QuestPanel {
+                    Text("The machine is cold until you join.").font(.headline)
+                    Text("Finish signing in or onboarding from the Home tab, then come back for the machine. No coins move until your player profile exists.")
+                        .font(.footnote).foregroundStyle(.secondary)
                 }
-                .padding(16)
             }
-            .questCanvas { PigUpRoomBackground(fever: feverMode) }
-            .navigationTitle("Ellie's Arcade")
+            .padding(16)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .questCanvas { PigUpRoomBackground(fever: false) }
+            .navigationTitle("The Arcade")
             .navigationBarTitleDisplayMode(.inline)
-            .task { await api.refresh() }
-            .task(id: refillKey) { await runRefillCountdown() }
-            .alert("Arcade", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
-                Button("OK") { error = nil }
-            } message: { Text(error ?? "") }
+        } else {
+            NavigationStack {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 14) {
+                        PageHeader(eyebrow: "Ellie's Arcade", title: "The Arcade")
+                        pigUpCrown
+                        walletPanel
+                        machinePanel
+                        if let boss = machine?.boss {
+                            bossCard(boss)
+                        }
+                    }
+                    .padding(16)
+                }
+                .questCanvas { PigUpRoomBackground(fever: feverMode) }
+                .navigationTitle("The Arcade")
+                .navigationBarTitleDisplayMode(.inline)
+                .task { await api.refresh() }
+                .alert("The Arcade", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
+                    Button("OK") { error = nil }
+                } message: { Text(error ?? "") }
+            }
         }
     }
-}
 
-private extension ArcadeView {
+    private func payFive(_ symbol: String) -> String {
+        if let payout = machine?.paytable?[symbol]?["5"], payout > 0 { return "\(payout)×" }
+        return "—"
+    }
+
     private var pigUpCrown: some View {
         VStack(spacing: 8) {
             HStack(spacing: 8) {
                 PigUpTierPlaque(
                     tier: "GRAND",
-                    value: "\(casino?.room ?? 0)/\(casino?.roomCap ?? 60)",
+                    value: "\(machine?.room ?? 0)/\(machine?.roomCap ?? 60)",
                     subtitle: "Weekly Vault",
                     top: PigUpPalette.grandTop,
                     bottom: PigUpPalette.grandBottom
                 )
                 PigUpTierPlaque(
                     tier: "MAJOR",
-                    value: "\(max(0, casino?.rivalHp ?? 0))/\(casino?.rivalMaxHp ?? 1)",
-                    subtitle: "Tier \((casino?.rivalTier ?? 0) + 1) Camp",
+                    value: payFive("diamond"),
+                    subtitle: "5 of a Kind · Diamond",
                     top: PigUpPalette.majorTop,
                     bottom: PigUpPalette.majorBottom
                 )
@@ -216,15 +215,15 @@ private extension ArcadeView {
             HStack(spacing: 8) {
                 PigUpTierPlaque(
                     tier: "MINOR",
-                    value: "\(arcadeCoins)",
-                    subtitle: "Arcade Coins",
+                    value: payFive("seven"),
+                    subtitle: "5 of a Kind · Seven",
                     top: PigUpPalette.minorTop,
                     bottom: PigUpPalette.minorBottom
                 )
                 PigUpTierPlaque(
                     tier: "MINI",
-                    value: "\(casino?.spins ?? 0)",
-                    subtitle: spinRefillLeft > 0 ? "+1 in \(refillClock)" : "\(casino?.shields ?? 0) Shields",
+                    value: "10",
+                    subtitle: "3+ Stars",
                     top: PigUpPalette.miniTop,
                     bottom: PigUpPalette.miniBottom
                 )
@@ -232,379 +231,62 @@ private extension ArcadeView {
         }
     }
 
-    private var stage: some View {
-        ZStack(alignment: .bottomLeading) {
-            if reduceMotion {
-                stageScene
-            } else {
-                TimelineView(.animation(minimumInterval: 1 / 24)) { context in
-                    stageScene
-                        .overlay {
-                            Canvas { ctx, size in
-                                let t = context.date.timeIntervalSinceReferenceDate
-                                for mote in 0..<18 {
-                                    let px = (CGFloat(mote) / 18) * size.width + CGFloat(sin(t * 0.6 + Double(mote))) * 16
-                                    let py = size.height * (0.28 + 0.5 * CGFloat(0.5 + 0.5 * sin(t * 0.9 + Double(mote) * 1.7)))
-                                    let rect = CGRect(x: px, y: py, width: 3, height: 3)
-                                    ctx.fill(Path(ellipseIn: rect), with: .color(QuestTheme.gold.opacity(0.75)))
-                                }
-                            }
-                        }
-                }
-            }
-            VStack(alignment: .leading, spacing: 4) {
-                Text("THE LIT VALLEY").font(QuestFont.pixel(8)).tracking(2).foregroundStyle(QuestTheme.sky)
-                Text(casino?.rivalName ?? "A quiet camp").font(QuestFont.display(24, weight: .bold))
-                Text("\(max(0, casino?.rivalHp ?? 0)) / \(casino?.rivalMaxHp ?? 1) HP · tier \((casino?.rivalTier ?? 0) + 1) · vault \(casino?.rivalVault ?? 0)")
-                    .font(.caption).foregroundStyle(QuestTheme.fgDim)
-            }
-            .padding(14)
-        }
-        .frame(height: 168)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(QuestTheme.card, in: RoundedRectangle(cornerRadius: 20))
-        .overlay(RoundedRectangle(cornerRadius: 20).stroke(QuestTheme.gold.opacity(0.5), lineWidth: 1))
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("Rival camp \(casino?.rivalName ?? "none")")
-    }
-
-    private var stageScene: some View {
-        ZStack {
-            LinearGradient(colors: [QuestTheme.roomCrown.opacity(0.45), QuestTheme.card, QuestTheme.room], startPoint: .top, endPoint: .bottom)
-            Canvas { ctx, size in
-                let ground = size.height * 0.72
-                var path = Path()
-                path.move(to: CGPoint(x: 0, y: ground))
-                path.addLine(to: CGPoint(x: size.width * 0.22, y: size.height * 0.42))
-                path.addLine(to: CGPoint(x: size.width * 0.42, y: ground))
-                path.closeSubpath()
-                ctx.fill(path, with: .color(QuestTheme.roomMid))
-                var tent = Path()
-                tent.move(to: CGPoint(x: size.width * 0.52, y: ground))
-                tent.addLine(to: CGPoint(x: size.width * 0.64, y: size.height * 0.50))
-                tent.addLine(to: CGPoint(x: size.width * 0.76, y: ground))
-                tent.closeSubpath()
-                ctx.fill(tent, with: .color(QuestTheme.violet))
-                ctx.fill(Path(CGRect(x: size.width * 0.61, y: ground - 8, width: 18, height: 8)), with: .color(QuestTheme.gold))
-            }
-        }
-        .clipped()
-    }
-
-    private var hud: some View {
+    private var walletPanel: some View {
         QuestPanel {
             HStack(spacing: 10) {
-                MetricView(caption: "Spins", number: "\(casino?.spins ?? 0)/\(casino?.spinsCap ?? 50)", icon: "die.face.5.fill")
-                MetricView(caption: "Shields", number: "\(casino?.shields ?? 0)", icon: "shield.fill")
-            }
-            if spinRefillLeft > 0 {
-                Text("Next free spin in \(refillClock)")
-                    .font(.caption.bold().monospacedDigit())
-                    .foregroundStyle(QuestTheme.mint)
-            }
-            HStack(spacing: 10) {
+                MetricView(caption: "Tickets", number: "\(tickets)", icon: "ticket.fill")
                 MetricView(caption: "Arcade coins", number: "\(arcadeCoins)", icon: "circle.hexagongrid.fill")
+            }
+            HStack(spacing: 10) {
                 MetricView(caption: "Study coins", number: "\(studyCoins)", icon: "banknote.fill")
+                MetricView(caption: "Weekly vault", number: "\(machine?.room ?? 0)/\(machine?.roomCap ?? 60)", icon: "building.columns.fill")
             }
-            HStack(spacing: 10) {
-                Button("+5 spins · 20") { Task { await buy("spins") } }
-                    .disabled(busy || arcadeCoins < 20)
-                Button("+1 shield · 30") { Task { await buy("shield") } }
-                    .disabled(busy || arcadeCoins < 30)
-            }
-            .font(.caption.bold())
-            Text("Arcade coins are play money. Study coins are funded and redeem in Rewards.")
+            Text("Tickets come from studying and pay from the weekly vault. Arcade coins are play money — they never redeem for study coins.")
                 .font(.caption).foregroundStyle(.secondary)
         }
     }
 
-    private var machine: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Text("ELLIE'S SLOTS")
-                    .font(QuestFont.display(14, weight: .bold))
-                    .foregroundStyle(PigUpPalette.goldBright)
-                Spacer()
-                Text(raidActive ? "BONUS RAID" : "COIN UP · \(casino?.room ?? 0)/\(casino?.roomCap ?? 60)")
-                    .font(QuestFont.pixel(8))
-                    .foregroundStyle(PigUpPalette.goldInk)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .background(PigUpPalette.goldBezel, in: Capsule())
-            }
-            QuestProgress(value: Double(casino?.room ?? 0), total: Double(max(1, casino?.roomCap ?? 60)), height: 8)
-            HStack(spacing: 10) {
-                ForEach(0..<3, id: \.self) { index in
-                    slotReel(index)
+    private func cell(_ symbol: String?, reel: Int, row: Int, settled: Bool) -> some View {
+        let highlighted = winCells.contains("\(reel)-\(row)")
+        return Group {
+            if spinning && !settled && !reduceMotion {
+                TimelineView(.animation(minimumInterval: turbo ? 0.05 : 0.09)) { context in
+                    let symbols = ["diamond", "seven", "bell", "cherry", "lemon", "orange", "wild", "star"]
+                    let tick = Int(context.date.timeIntervalSinceReferenceDate * (turbo ? 16 : 11) + Double(reel * 3 + row)) % symbols.count
+                    symbolArt(symbols[tick])
                 }
-                lever
+            } else {
+                symbolArt(symbol)
             }
-            .padding(10)
-            .background(
-                (feverMode ? PigUpPalette.feverDeep : PigUpPalette.roomDeep).opacity(0.92),
-                in: RoundedRectangle(cornerRadius: 14, style: .continuous)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .stroke(
-                        LinearGradient(
-                            colors: [PigUpPalette.goldBright, PigUpPalette.goldBezel, PigUpPalette.goldDeep],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        ),
-                        lineWidth: 3
-                    )
-            )
-            .gesture(
-                DragGesture()
-                    .onEnded { value in
-                        if value.translation.height < -40 { Task { await spin() } }
-                    }
-            )
-            messageBanner
-            ActionButton(
-                title: raidActive ? "Finish your raid first" : (spinning ? "SPINNING…" : "SPIN"),
-                symbol: "arrow.triangle.2.circlepath",
-                disabled: !canSpin
-            ) { Task { await spin() } }
-            Toggle("Turbo reels", isOn: $turbo)
-                .font(.caption.bold())
-                .foregroundStyle(PigUpPalette.goldBright)
-                .tint(QuestTheme.gold)
-            if !recentTurns.isEmpty {
-                recentStrip
-            }
-            DisclosureGroup("How the machine pays") {
-                VStack(alignment: .leading, spacing: 6) {
-                    payLine("3 alike", "jackpot payout and bonus effects")
-                    payLine("Pouches and coin stacks", "arcade coins from the weekly allowance")
-                    payLine("Hammers", "damage the rival camp; three hits level it")
-                    payLine("Raid flags", "open a four-spot treasure dig")
-                    payLine("Shields", "block a rival counter-raid")
-                    payLine("Energy", "extra spins")
-                }
-                .font(.caption).foregroundStyle(.secondary)
-                .padding(.top, 6)
-            }
-            .font(.caption.bold()).foregroundStyle(PigUpPalette.goldBright)
         }
-        .padding(14)
-        .background(
-            (feverMode ? PigUpPalette.feverTop : QuestTheme.card).opacity(0.86),
-            in: RoundedRectangle(cornerRadius: 18, style: .continuous)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .stroke(PigUpPalette.goldBezel.opacity(0.55), lineWidth: 1.5)
-        )
+        .frame(maxWidth: .infinity, minHeight: 46)
+        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(highlighted ? QuestTheme.gold.opacity(0.22) : QuestTheme.line.opacity(0.6)))
+        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).stroke(highlighted ? QuestTheme.gold : .clear, lineWidth: 2))
     }
 
-    private func payLine(_ title: String, _ detail: String) -> some View {
-        Text("\(title) — \(detail)")
-    }
-
-    private var messageBanner: some View {
-        Text(message)
-            .font(.subheadline).foregroundStyle(QuestTheme.gold)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(10)
-            .background(QuestTheme.ink.opacity(0.55), in: RoundedRectangle(cornerRadius: 12))
-            .overlay(RoundedRectangle(cornerRadius: 12).stroke(QuestTheme.lineGold, lineWidth: 1))
+    @ViewBuilder
+    private func symbolArt(_ symbol: String?) -> some View {
+        if let icon = symbolIcon(symbol) {
+            Image(systemName: icon)
+                .font(.system(size: 22))
+                .foregroundStyle(symbolTint(symbol))
+        } else {
+            Text(symbolText(symbol))
+                .font(QuestFont.pixel(symbol == "ten" ? 8 : 11))
+                .foregroundStyle(symbolTint(symbol))
+        }
     }
 
     private var recentStrip: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
-                ForEach(recentTurns.suffix(5).reversed()) { turn in
-                    VStack(spacing: 3) {
-                        HStack(spacing: 2) {
-                            ForEach(0..<min(3, turn.spin.reels.count), id: \.self) { index in
-                                Image(systemName: symbolIcon(turn.spin.reels[index])).font(.system(size: 11))
-                            }
-                        }
-                        Text(recentResult(turn.spin)).font(QuestFont.pixel(7))
-                    }
-                    .padding(7)
-                    .background(
-                        turn.spin.result.coins > 0 || turn.spin.jackpot
-                            || turn.spin.result.spinsDelta > 0 || turn.spin.result.shieldDelta > 0
-                            ? QuestTheme.gold.opacity(0.18) : QuestTheme.ink.opacity(0.5),
-                        in: RoundedRectangle(cornerRadius: 10)
-                    )
+                ForEach(recent.suffix(4).reversed()) { item in
+                    Text(item.text)
+                        .font(QuestFont.pixel(7))
+                        .padding(.horizontal, 8).padding(.vertical, 6)
+                        .background(item.won ? QuestTheme.gold.opacity(0.2) : QuestTheme.ink.opacity(0.5), in: Capsule())
                 }
             }
-        }
-    }
-
-    private func slotReel(_ index: Int) -> some View {
-        let stopped = !spinning || stoppedReels > index
-        let symbol = (lastSpin?.reels.count ?? 0) > index && stopped ? lastSpin?.reels[index] : nil
-        let won = stopped && (lastSpin?.jackpot == true || (lastSpin?.result.coins ?? 0) > 0)
-        let near = (lastSpin?.reels.count ?? 0) >= 2 && lastSpin?.reels[0] == lastSpin?.reels[1]
-        let anticipating = index == 2 && spinning && stoppedReels == 2 && near
-        return VStack(spacing: 6) {
-            ZStack {
-                if spinning && !stopped && !reduceMotion {
-                    TimelineView(.animation(minimumInterval: turbo ? 0.04 : 0.08)) { context in
-                        let tick = Int(context.date.timeIntervalSinceReferenceDate * (turbo ? 18 : 12)) % arcadeSymbols.count
-                        Image(systemName: symbolIcon(arcadeSymbols[tick]))
-                            .font(.system(size: 30))
-                            .foregroundStyle(anticipating ? PigUpPalette.feverGlow : QuestTheme.gold)
-                    }
-                } else {
-                    Image(systemName: symbolIcon(symbol))
-                        .font(.system(size: 34))
-                        .foregroundStyle(symbol == nil ? .secondary : QuestTheme.gold)
-                }
-            }
-            .frame(maxWidth: .infinity, minHeight: 58)
-            .background(QuestTheme.background.opacity(0.8), in: RoundedRectangle(cornerRadius: 14))
-            .overlay(
-                RoundedRectangle(cornerRadius: 14)
-                    .stroke(anticipating ? PigUpPalette.feverGlow : (won ? QuestTheme.gold : QuestTheme.gold.opacity(0.35)), lineWidth: anticipating || won ? 2 : 1)
-            )
-            Text(symbol ?? (spinning ? "…" : "?"))
-                .font(.caption2.bold())
-                .foregroundStyle(.secondary)
-        }
-        .frame(maxWidth: .infinity)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Reel \(index + 1), \(symbolName(symbol, spinning: spinning))")
-    }
-
-    private var lever: some View {
-        VStack(spacing: 2) {
-            Text("PULL").font(QuestFont.pixel(7)).foregroundStyle(QuestTheme.gold)
-            Capsule().fill(QuestTheme.gold).frame(width: 6, height: 54 + leverPull)
-            Circle().fill(QuestTheme.violet).frame(width: 18, height: 18)
-        }
-        .frame(width: 44, height: 88)
-        .contentShape(Rectangle())
-        .opacity(canSpin ? 1 : 0.45)
-        .onTapGesture { if canSpin { Task { await spin() } } }
-        .gesture(
-            DragGesture()
-                .onChanged { value in leverPull = canSpin ? min(44, max(0, value.translation.height * 0.6)) : 0 }
-                .onEnded { value in
-                    leverPull = 0
-                    if value.translation.height > 26, canSpin { Task { await spin() } }
-                }
-        )
-        .accessibilityLabel("Spin the reels")
-        .accessibilityAddTraits(.isButton)
-        .accessibilityHint("Double-tap to spin, or drag down")
-    }
-
-    private func raidBoard(_ raid: CasinoRaid) -> some View {
-        QuestPanel {
-            HStack {
-                Text(raid.digs >= 3 ? "RAID CLEARED" : "TREASURE RAID")
-                    .font(QuestFont.pixel(10)).tracking(1.5).foregroundStyle(QuestTheme.gold)
-                Spacer()
-                Text("\(min(3, raid.digs))/3 digs")
-                    .font(QuestFont.pixel(8)).foregroundStyle(QuestTheme.mint)
-            }
-            QuestProgress(value: Double(min(3, raid.digs)), total: 3, height: 8)
-            Text(raidHint(raid))
-                .font(.caption).foregroundStyle(.secondary)
-            if raid.digs < 3 {
-                Text("Digging the trapped spot costs 3 arcade coins, or a spin when your arcade wallet is empty, and ends the raid.")
-                    .font(.caption2).foregroundStyle(.secondary)
-            }
-            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
-                ForEach(Array(raid.holes.enumerated()), id: \.offset) { index, hole in
-                    digTile(index: index, hole: hole, raid: raid)
-                }
-            }
-            if raid.digs >= 3 {
-                HStack(spacing: 10) {
-                    Button("Bank \(raid.bank ?? 0)") { Task { await gamble(false) } }
-                    Button("Risk it for double") { Task { await gamble(true) } }
-                }
-                .font(.subheadline.bold())
-                .disabled(busy)
-            }
-            if let dig = lastDig {
-                digBanner(dig)
-            }
-        }
-    }
-
-    private func raidHint(_ raid: CasinoRaid) -> String {
-        if raid.digs >= 3 { return "All three digs are yours. Bank it or risk it for double." }
-        if let safe = raid.scoutedHole { return "Ellie checked spot \(safe + 1): no trap. Treasure is not guaranteed." }
-        return "Three digs. One spot is trapped."
-    }
-
-    private func digTile(index: Int, hole: CasinoHole, raid: CasinoRaid) -> some View {
-        let pending = diggingHole == index
-        let safe = !hole.dug && raid.scoutedHole == index
-        return Button {
-            Task { await dig(index) }
-        } label: {
-            VStack(spacing: 4) {
-                Image(systemName: hole.dug ? "checkmark.circle.fill" : (pending ? "ellipsis.circle.fill" : "shovel.fill"))
-                    .font(.title3)
-                    .foregroundStyle(hole.dug ? QuestTheme.mint : (pending ? QuestTheme.gold : QuestTheme.sky))
-                Text(tileLabel(index: index, hole: hole, pending: pending, safe: safe))
-                    .font(.caption.bold())
-            }
-            .frame(maxWidth: .infinity, minHeight: 62)
-            .background(QuestTheme.background, in: RoundedRectangle(cornerRadius: 12))
-            .overlay(
-                RoundedRectangle(cornerRadius: 12)
-                    .stroke(hole.dug ? QuestTheme.mint : (pending ? QuestTheme.gold : (safe ? QuestTheme.sky : QuestTheme.line)), lineWidth: hole.dug || pending || safe ? 2 : 1)
-            )
-        }
-        .disabled(hole.dug || pending || busy || raid.digs >= 3)
-        .accessibilityLabel("Dig spot \(index + 1), \(tileLabel(index: index, hole: hole, pending: pending, safe: safe))")
-    }
-
-    private func tileLabel(index: Int, hole: CasinoHole, pending: Bool, safe: Bool) -> String {
-        if hole.dug { return "\(hole.loot ?? 0)" }
-        if pending { return "DIGGING…" }
-        if safe { return "Spot \(index + 1) · Safe" }
-        return "Spot \(index + 1)"
-    }
-
-    private func digBanner(_ dig: DigReceipt) -> some View {
-        Text(dig.trap == true ? "A trap sprang — the raid is over." : (dig.done ? "Final dig +\(dig.loot). Bank it or risk it." : "Dug up \(dig.loot) arcade coins."))
-            .font(.caption).foregroundStyle(QuestTheme.gold)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(10)
-            .background(QuestTheme.ink.opacity(0.55), in: RoundedRectangle(cornerRadius: 12))
-    }
-
-    private func gambleBanner(_ gamble: GambleReceipt) -> some View {
-        let label = gamble.risk
-            ? (gamble.won == true ? "DOUBLE OR NOTHING · +\(gamble.payout) coins" : "DOUBLE OR NOTHING · lost \(gamble.bank) coins")
-            : "RAID BANKED · +\(gamble.payout) coins"
-        return Text(label)
-            .font(.subheadline.bold())
-            .foregroundStyle(gamble.payout > 0 ? QuestTheme.gold : QuestTheme.mint)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(12)
-            .background(gamble.payout > 0 ? QuestTheme.gold.opacity(0.16) : QuestTheme.ink.opacity(0.55), in: RoundedRectangle(cornerRadius: 14))
-            .overlay(RoundedRectangle(cornerRadius: 14).stroke(gamble.payout > 0 ? QuestTheme.gold : QuestTheme.line, lineWidth: 1))
-    }
-
-    private var collection: some View {
-        QuestPanel {
-            Text("CAMP COLLECTION").font(QuestFont.pixel(10)).tracking(1.5).foregroundStyle(QuestTheme.gold)
-            let tiers = casino?.collection?.perTier ?? []
-            HStack(spacing: 6) {
-                ForEach(tiers, id: \.tier) { tier in
-                    VStack(spacing: 2) {
-                        Image(systemName: "trophy.fill").font(.caption)
-                        Text("\(tier.cleared)/\(tier.total)").font(.system(size: 9, weight: .bold))
-                    }
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 6)
-                    .background(tier.cleared >= tier.total ? QuestTheme.gold.opacity(0.25) : QuestTheme.background, in: RoundedRectangle(cornerRadius: 8))
-                }
-            }
-            Text("\(casino?.collection?.cycles ?? 0) full cycles · spin cap \(casino?.spinsCap ?? 50)")
-                .font(.caption).foregroundStyle(.secondary)
         }
     }
 
@@ -618,9 +300,9 @@ private extension ArcadeView {
                     .font(.caption).foregroundStyle(.secondary)
             } else {
                 ActionButton(
-                    title: "Strike · 1 spin",
+                    title: "Strike · 1 ticket",
                     symbol: "bolt.fill",
-                    disabled: busy || spinning || (casino?.spins ?? 0) < 1 || casino?.raid != nil
+                    disabled: busy || spinning || tickets < 1
                 ) {
                     Task { await strikeBoss() }
                 }
@@ -643,189 +325,250 @@ private extension ArcadeView {
         busy = false
     }
 
-    private func recentResult(_ spin: SpinReceipt) -> String {
-        if spin.jackpot { return "JACKPOT" }
-        if spin.result.coins > 0 { return "+\(spin.result.coins)" }
-        if spin.result.spinsDelta > 0 { return "+\(spin.result.spinsDelta) SPINS" }
-        if spin.result.shieldDelta > 0 { return "+\(spin.result.shieldDelta) SHD" }
-        if let attack = spin.result.attack { return attack.destroyed ? "DESTROYED" : "ATTACK" }
-        if let counter = spin.result.counter { return counter.blocked ? "BLOCKED" : "COUNTER" }
-        if spin.result.kind == "raid" { return "RAID" }
-        return "MISS"
-    }
-
-    private func symbolName(_ symbol: String?, spinning: Bool) -> String {
-        if symbol == nil { return spinning ? "spinning" : "not spun yet" }
-        switch symbol {
-        case "bag": return "coin bag"
-        case "stack": return "coin stack"
-        case "attack": return "attack"
-        case "raid": return "raid map"
-        case "shield": return "shield"
-        case "energy": return "energy bolt"
-        default: return "unknown symbol"
-        }
-    }
-
-    private func symbolIcon(_ symbol: String?) -> String {
-        switch symbol {
-        case "bag": return "bag.fill"
-        case "stack": return "square.stack.3d.up.fill"
-        case "attack": return "hammer.fill"
-        case "raid": return "map.fill"
-        case "shield": return "shield.fill"
-        case "energy": return "bolt.fill"
-        default: return "questionmark"
-        }
-    }
-
-    private func spin() async {
-        guard !busy, !spinning, casino?.raid == nil else { return }
+    private func buyTickets() async {
+        guard !busy else { return }
         busy = true
         error = nil
-        lastDig = nil
-        lastGamble = nil
+        do {
+            _ = try await api.casinoBuy(item: "spins")
+            message = "Five tickets loaded."
+        } catch let failure {
+            error = failure.localizedDescription
+        }
+        busy = false
+    }
+
+    private func spin(mode: String) async {
+        guard !busy, !spinning else { return }
+        if mode == "ticket", tickets < 1 { return }
+        if mode == "coins", arcadeCoins < totalBet { return }
+        busy = true
         spinning = true
-        stoppedReels = 0
+        settledReels = 0
+        error = nil
         ArcadeHaptics.prepare()
         ArcadeHaptics.spin()
         do {
-            let receipt = try await api.casinoSpin()
+            let result = try await api.casinoSpin(mode: mode, betPerLine: betPerLine, lines: lines)
+            if mode == "coins" { betPerLine = result.betPerLine; lines = result.lines }
+            lastSpin = result
             if reduceMotion {
-                lastSpin = receipt
-                message = receipt.result.label
-                stoppedReels = 3
-                spinning = false
+                settledReels = 5
             } else {
-                try? await Task.sleep(for: .milliseconds(turbo ? 520 : 1600))
-                lastSpin = receipt
-                for index in 0..<3 {
-                    stoppedReels = index + 1
+                for reel in 0..<5 {
+                    settledReels = reel + 1
                     ArcadeHaptics.stop()
-                    try? await Task.sleep(for: .milliseconds(turbo ? (index == 2 ? 160 : 90) : (index == 2 ? 520 : 300)))
-                }
-                message = receipt.result.label
-                spinning = false
-            }
-            spinFeedback(receipt)
-            recentTurns.append(RecentTurn(spin: receipt))
-            if recentTurns.count > 5 { recentTurns.removeFirst(recentTurns.count - 5) }
-        } catch let failure {
-            error = failure.localizedDescription
-            spinning = false
-            stoppedReels = 3
-        }
-        busy = false
-    }
-
-    private func spinFeedback(_ receipt: SpinReceipt) {
-        let result = receipt.result
-        if receipt.jackpot {
-            ArcadeHaptics.jackpot()
-        } else if result.coins > 0 || result.spinsDelta > 0 || result.shieldDelta > 0
-            || result.attack != nil || result.counter?.blocked == true {
-            ArcadeHaptics.win()
-        } else if result.counter != nil {
-            ArcadeHaptics.lose()
-        }
-    }
-
-    private func dig(_ hole: Int) async {
-        guard !busy, diggingHole == nil else { return }
-        busy = true
-        error = nil
-        diggingHole = hole
-        ArcadeHaptics.dig()
-        do {
-            let receipt = try await api.casinoDig(hole: hole)
-            lastDig = receipt
-            diggingHole = nil
-            if receipt.trap == true {
-                message = "A trap sprang — the raid is over."
-                ArcadeHaptics.lose()
-            } else {
-                if receipt.loot > 0 { ArcadeHaptics.win() }
-                if receipt.done {
-                    message = "Final dig +\(receipt.loot). Bank it or risk it."
-                } else {
-                    message = "Dug up \(receipt.loot) arcade coins."
+                    try? await Task.sleep(for: .milliseconds(turbo ? (reel == 4 ? 120 : 60) : (reel == 4 ? 260 : 130)))
                 }
             }
-        } catch let failure {
-            diggingHole = nil
-            error = failure.localizedDescription
-        }
-        busy = false
-    }
-
-    private func gamble(_ risk: Bool) async {
-        guard !busy else { return }
-        busy = true
-        error = nil
-        do {
-            let receipt = try await api.casinoGamble(risk: risk)
-            lastGamble = receipt
-            lastDig = nil
-            if receipt.payout > 0 {
-                ArcadeHaptics.win()
-            } else if risk {
+            if result.payout > 0 || result.ticketsWon > 0 {
+                if result.payout >= 250 || result.ticketsWon > 0 { ArcadeHaptics.jackpot() } else { ArcadeHaptics.win() }
+            } else {
                 ArcadeHaptics.lose()
             }
-            if risk {
-                message = receipt.won == true ? "Doubled it! +\(receipt.payout) arcade coins." : "The rival took the whole pile."
-            } else {
-                message = "Banked +\(receipt.payout) arcade coins."
+            let chipText = result.payout > 0 ? "WIN \(result.payout)" : (result.ticketsWon > 0 ? "+\(result.ticketsWon) TKT" : "NO WIN")
+            recent.append(RecentChip(text: chipText, won: result.payout > 0 || result.ticketsWon > 0))
+            if recent.count > 4 { recent.removeFirst(recent.count - 4) }
+            message = result.payout > 0
+                ? "Paid \(result.payout) arcade coins.\(result.ticketsWon > 0 ? " Plus \(result.ticketsWon) tickets." : "")"
+                : (result.ticketsWon > 0 ? "Scatter bonus — \(result.ticketsWon) tickets." : "No win this time.")
+        } catch let failure {
+            error = failure.localizedDescription
+        }
+        busy = false
+        spinning = false
+    }
+
+    private func symbolIcon(_ symbol: String?) -> String? {
+        switch symbol {
+        case "diamond": return "diamond.fill"
+        case "bell": return "bell.fill"
+        case "cherry": return "heart.fill"
+        case "lemon": return "leaf.fill"
+        case "orange": return "circle.fill"
+        case "star": return "star.fill"
+        default: return nil
+        }
+    }
+
+    private func symbolText(_ symbol: String?) -> String {
+        guard let symbol else { return "—" }
+        switch symbol {
+        case "seven": return "7"
+        case "wild": return "WILD"
+        case "a", "k", "q", "j": return symbol.uppercased()
+        case "ten": return "10"
+        default: return symbolIcon(symbol) == nil ? symbol.uppercased() : symbol.capitalized
+        }
+    }
+
+    private func symbolTint(_ symbol: String?) -> Color {
+        guard let symbol else { return QuestTheme.muted }
+        switch symbol {
+        case "diamond": return QuestTheme.sky
+        case "seven", "star": return QuestTheme.gold
+        case "bell", "lemon": return QuestTheme.mint
+        case "cherry": return Color(red: 1, green: 0.45, blue: 0.62)
+        case "orange": return Color(red: 1, green: 0.65, blue: 0.25)
+        case "wild": return Color(red: 1, green: 0.55, blue: 0.75)
+        default: return QuestTheme.fg
+        }
+    }
+}
+
+extension ArcadeView {
+    private var machinePanel: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("ELLIE'S SLOTS")
+                    .font(QuestFont.display(14, weight: .bold))
+                    .foregroundStyle(PigUpPalette.goldBright)
+                Spacer()
+                Text("5 × 3 · 20 LINES")
+                    .font(QuestFont.pixel(8))
+                    .foregroundStyle(PigUpPalette.goldInk)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(PigUpPalette.goldBezel, in: Capsule())
             }
-        } catch let failure {
-            error = failure.localizedDescription
+            QuestProgress(value: Double(machine?.room ?? 0), total: Double(max(1, machine?.roomCap ?? 60)), height: 8)
+            machineGrid
+            Picker("Bet per line", selection: $betPerLine) {
+                ForEach(betOptions, id: \.self) { option in
+                    Text("\(option)").tag(option)
+                }
+            }
+            .pickerStyle(.segmented)
+            .disabled(busy || spinning)
+            Stepper("Paylines \(lines)", value: $lines, in: 1...maxLines)
+                .disabled(busy || spinning)
+            Text("Ticket spins are free and fixed at 1 × 20 lines. A coin spin bets \(totalBet) and pays with no weekly cap.")
+                .font(.caption).foregroundStyle(.secondary)
+            HStack(spacing: 10) {
+                ActionButton(
+                    title: spinning ? "SPINNING…" : "FREE SPIN ×\(tickets)",
+                    symbol: "ticket.fill",
+                    disabled: busy || spinning || tickets < 1
+                ) {
+                    Task { await spin(mode: "ticket") }
+                }
+                ActionButton(
+                    title: spinning ? "SPINNING…" : "SPIN · \(totalBet)",
+                    symbol: "arrow.triangle.2.circlepath",
+                    disabled: busy || spinning || arcadeCoins < totalBet
+                ) {
+                    Task { await spin(mode: "coins") }
+                }
+            }
+            if arcadeCoins < totalBet {
+                Text("Not enough arcade coins for that bet. Spin free with tickets or lower the bet.")
+                    .font(.caption).foregroundStyle(QuestTheme.gold)
+            }
+            HStack {
+                Button("5 tickets · 20 coins") { Task { await buyTickets() } }
+                    .font(.caption.bold())
+                    .foregroundStyle(PigUpPalette.goldBright)
+                    .disabled(busy || arcadeCoins < 20)
+                Spacer()
+                Toggle("Turbo reels", isOn: $turbo)
+                    .font(.caption.bold())
+                    .foregroundStyle(PigUpPalette.goldBright)
+                    .tint(QuestTheme.gold)
+                    .fixedSize()
+            }
+            Text(message)
+                .font(.subheadline).foregroundStyle(QuestTheme.gold)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(10)
+                .background(QuestTheme.ink.opacity(0.55), in: RoundedRectangle(cornerRadius: 12))
+                .overlay(RoundedRectangle(cornerRadius: 12).stroke(QuestTheme.lineGold, lineWidth: 1))
+            if !recent.isEmpty {
+                recentStrip
+            }
+            DisclosureGroup("Paytable & rules") {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Match 3+ of a kind from the left on any active line. WILD substitutes for every paying symbol.")
+                    Text("Three or more stars anywhere in view award 10 tickets.")
+                    Text("Ticket winnings pay from the weekly vault (\(machine?.roomCap ?? 60) coins). Coin winnings pay without limit.")
+                }
+                .font(.caption).foregroundStyle(.secondary)
+                .padding(.top, 6)
+            }
+            .font(.caption.bold()).foregroundStyle(PigUpPalette.goldBright)
         }
-        busy = false
+        .padding(14)
+        .background(
+            (feverMode ? PigUpPalette.feverTop : QuestTheme.card).opacity(0.86),
+            in: RoundedRectangle(cornerRadius: 18, style: .continuous)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .stroke(PigUpPalette.goldBezel.opacity(0.55), lineWidth: 1.5)
+        )
     }
 
-    private func buy(_ item: String) async {
-        guard !busy else { return }
-        busy = true
-        error = nil
-        do {
-            _ = try await api.casinoBuy(item: item)
-            message = item == "spins" ? "Five spins loaded." : "A shield is ready."
-        } catch let failure {
-            error = failure.localizedDescription
+    private var machineGrid: some View {
+        ZStack {
+            HStack(spacing: 6) {
+                ForEach(0..<5, id: \.self) { reel in
+                    VStack(spacing: 6) {
+                        ForEach(0..<3, id: \.self) { row in
+                            cell(
+                                reels.indices.contains(reel) && reels[reel].indices.contains(row) ? reels[reel][row] : nil,
+                                reel: reel,
+                                row: row,
+                                settled: !spinning || reel < settledReels
+                            )
+                        }
+                    }
+                }
+            }
+            Canvas { context, size in
+                for win in revealDone ? (lastSpin?.wins ?? machine?.lastRound?.wins ?? []) : [] {
+                    guard let cells = win.cells, cells.count >= 3 else { continue }
+                    var path = Path()
+                    for (index, cell) in cells.enumerated() where cell.count == 2 {
+                        let point = CGPoint(
+                            x: (CGFloat(cell[0]) + 0.5) / 5 * size.width,
+                            y: (CGFloat(cell[1]) + 0.5) / 3 * size.height
+                        )
+                        if index == 0 { path.move(to: point) } else { path.addLine(to: point) }
+                    }
+                    context.stroke(path, with: .color(PigUpPalette.goldBright.opacity(0.32)), style: StrokeStyle(lineWidth: 7, lineCap: .round, lineJoin: .round))
+                    context.stroke(path, with: .color(PigUpPalette.goldBezel), style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
+                }
+            }
+            .allowsHitTesting(false)
         }
-        busy = false
+        .padding(10)
+        .frame(maxWidth: .infinity)
+        .background(
+            RoundedRectangle(cornerRadius: QuestTheme.cardRadius, style: .continuous)
+                .fill((feverMode ? PigUpPalette.feverDeep : PigUpPalette.roomDeep).opacity(0.92))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: QuestTheme.cardRadius, style: .continuous)
+                .strokeBorder(
+                    LinearGradient(
+                        colors: [PigUpPalette.goldBright, PigUpPalette.goldBezel, PigUpPalette.goldDeep],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    ),
+                    lineWidth: 3
+                )
+        )
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(
+            revealDone
+                ? "Five reels, three rows. \(reels.flatMap { $0 }.compactMap { $0 }.joined(separator: ", "))."
+                : "Five reels, three rows, spinning."
+        )
     }
 
-    private var refillKey: String {
-        "\(casino?.spins ?? 0):\(casino?.spinsCap ?? 50):\(casino?.nextSpinInSec ?? 0)"
-    }
+}
 
-    private var refillClock: String {
-        let mins = spinRefillLeft / 60
-        let secs = spinRefillLeft % 60
-        return String(format: "%d:%02d", mins, secs)
-    }
-
-    private func runRefillCountdown() async {
-        let cap = casino?.spinsCap ?? 50
-        let currentSpins = casino?.spins ?? 0
-        let seconds = casino?.nextSpinInSec ?? 0
-        guard seconds > 0, currentSpins < cap else {
-            spinRefillLeft = 0
-            return
-        }
-        let deadline = Date().addingTimeInterval(TimeInterval(seconds))
-        while !Task.isCancelled {
-            let remaining = max(0, Int(ceil(deadline.timeIntervalSinceNow)))
-            spinRefillLeft = remaining
-            if remaining == 0 { break }
-            try? await Task.sleep(for: .seconds(1))
-        }
-        guard !Task.isCancelled else { return }
-        while busy && !Task.isCancelled {
-            try? await Task.sleep(for: .milliseconds(250))
-        }
-        if !Task.isCancelled {
-            await api.refresh()
-        }
-    }
+private struct RecentChip: Identifiable {
+    let id = UUID()
+    let text: String
+    let won: Bool
 }

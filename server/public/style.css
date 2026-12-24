@@ -1370,46 +1370,10 @@ img.guide-elephant{width:84px;height:100px}
 .dq-arcade-stat svg{width:22px;height:22px;image-rendering:pixelated}
 .dq-arcade-stat strong{font-family:var(--font-pixel);font-size:11px;color:var(--gold)}
 .dq-arcade-stat span{font-size:13px;color:var(--cream-dim)}
-.dq-arcade-rival{flex:1 1 220px}
-.dq-arcade-rival strong{font-size:9px}
 .dq-arcade-tools{display:flex;flex-wrap:wrap;gap:8px;margin-left:auto}
 .dq-arcade-floor{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,.9fr);gap:16px;align-items:start}
 .dq-arcade-side{display:flex;flex-direction:column;gap:16px;min-width:0}
-.dq-machine{position:relative;display:flex;flex-direction:column;align-items:center;gap:12px;padding:14px;border:4px solid var(--gold);background:#2b2052;box-shadow:inset 3px 3px 0 #ffffff14,inset -3px -3px 0 #00000059}
-.dq-machine-marquee{font-family:var(--font-pixel);font-size:12px;letter-spacing:2px;color:var(--gold);padding:8px 14px;border:3px solid var(--gold-deep);background:var(--ink-4);animation:dq-neon 3.2s ease-in-out infinite}
 @keyframes dq-neon{0%,100%{box-shadow:0 0 0 #ffd46c00}50%{box-shadow:0 0 14px #ffd46c66}}
-.dq-machine-body{display:flex;align-items:stretch;gap:12px;width:100%;justify-content:center}
-.dq-machine-meter{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:10px;width:100%;padding:8px 10px;border:3px solid var(--gold-deep);background:var(--ink-4)}
-.dq-machine-meter span{font-family:var(--font-pixel);font-size:8px;color:var(--cream-dim);letter-spacing:.08em}
-.dq-machine-meter strong{font-family:var(--font-pixel);font-size:10px;color:var(--gold)}
-.dq-machine-meter i{grid-column:1/-1;height:8px;background:#171233;border:2px solid #4a2f6b;position:relative;overflow:hidden}
-.dq-machine-meter i:after{content:'';position:absolute;inset:0 auto 0 0;width:var(--meter,0%);background:repeating-linear-gradient(90deg,var(--gold) 0 8px,#ffe793 8px 12px)}
-.dq-reels{position:relative;display:grid;grid-template-columns:repeat(3,minmax(78px,1fr));gap:8px;padding:10px;border:4px solid var(--gold-deep);background:#120d2b;touch-action:none;box-shadow:inset 0 0 0 3px #00000066,inset 0 10px 24px #00000088}
-.dq-reels:before,.dq-reels:after{content:'';position:absolute;top:50%;width:0;height:0;border-top:8px solid transparent;border-bottom:8px solid transparent;z-index:3;pointer-events:none}
-.dq-reels:before{left:-4px;border-left:10px solid var(--gold)}
-.dq-reels:after{right:-4px;border-right:10px solid var(--gold)}
-.dq-reel{position:relative;height:128px;padding:4px 6px;border:3px solid #5b4790;background:#0d0a22;overflow:hidden;box-shadow:inset 0 0 0 2px #00000059,inset 0 8px 18px #00000077}
-.dq-reel:before,.dq-reel:after{content:'';position:absolute;left:0;right:0;height:24px;z-index:2;pointer-events:none}
-.dq-reel:before{top:0;background:linear-gradient(#0d0a22e8,transparent)}
-.dq-reel:after{bottom:0;background:linear-gradient(transparent,#0d0a22e8)}
-.dq-reel-strip{display:flex;flex-direction:column;will-change:transform}
-.dq-reel-symbol{height:36px;margin-bottom:6px;display:grid;place-items:center;flex:none}
-.dq-reel-strip.is-settled .dq-reel-symbol:last-child{margin-bottom:0}
-.dq-reel-symbol .pixel-icon{width:38px;height:38px;image-rendering:pixelated}
-.dq-reel-strip.is-spinning{animation:dq-reel-cycle var(--spin-duration,.9s) linear infinite;animation-delay:var(--spin-delay,0s)}
-.dq-reel.is-stopped .dq-reel-strip.is-settled{animation:dq-reel-land .48s cubic-bezier(.2,.8,.2,1) both}
-.dq-reel.is-spinning{border-color:var(--mint);box-shadow:inset 0 0 0 2px #00000059,0 0 14px #65d7af55}
-.dq-reel.is-stopped{animation:dq-reel-stop .18s steps(2) 1}
-@keyframes dq-reel-cycle{from{transform:translateY(0)}to{transform:translateY(-50%)}}
-@keyframes dq-reel-land{from{transform:translateY(-42px);filter:blur(1px)}to{transform:translateY(0);filter:blur(0)}}
-@keyframes dq-reel-stop{0%{transform:translateY(-4px)}100%{transform:translateY(0)}}
-.dq-lever{position:relative;width:34px;flex:none;border:3px solid var(--gold-deep);background:#3a2a66;touch-action:none;cursor:grab;transform:translateY(var(--pull,0));transition:transform .08s ease-out}
-.dq-lever.is-pulled{cursor:grabbing}
-.dq-lever span{position:absolute;left:50%;top:8px;width:18px;height:18px;transform:translateX(-50%);background:var(--rose);box-shadow:inset 2px 2px 0 #ffffff5c,0 0 10px #ff77a888}
-.dq-lever:after{content:'';position:absolute;left:50%;top:28px;width:5px;height:58px;transform:translateX(-50%);background:var(--gold)}
-.dq-machine-controls{display:grid;grid-template-columns:minmax(150px,220px) minmax(0,1fr);gap:10px;align-items:stretch;width:100%}
-.dq-machine-controls .dq-spin{min-height:52px;font-size:10px;padding:12px 20px}
-.dq-machine-controls .dq-slot-banner{min-height:52px;display:grid;place-items:center;margin:0}
 .dq-history{display:flex;flex-wrap:wrap;gap:8px;align-items:center;width:100%;padding-top:2px}
 .dq-history-title{font-family:var(--font-pixel);font-size:8px;color:var(--cream-dim);letter-spacing:.08em;margin-right:2px}
 .dq-history-chip{display:inline-flex;align-items:center;gap:6px;max-width:180px;padding:5px 7px;border:3px solid #4a3a78;background:#171233;color:var(--cream-dim);font-size:12px}
@@ -1420,28 +1384,11 @@ img.guide-elephant{width:84px;height:100px}
 .dq-paytable summary{cursor:pointer;font-family:var(--font-pixel);font-size:9px;color:var(--gold);letter-spacing:.06em}
 .dq-paytable ul{margin:10px 0 0;padding-left:18px;display:grid;gap:5px}
 .dq-arcade-result{min-height:24px;font-size:15px;color:var(--gold);text-align:center}
-.dq-raid,.dq-camp-collection{padding:12px;border:4px solid var(--gold-deep);background:#241b47}
 .dq-boss{padding:12px;border:4px solid var(--ember,#ff6b35);background:#2b1a2e}
 .dq-boss.is-slain{border-color:var(--mint)}
 .dq-boss .eyebrow{display:block;margin-bottom:8px;line-height:1.6}
 .dq-boss-name{display:flex;flex-direction:column;gap:2px}
 .dq-boss-name span{color:var(--muted,#b9aecd);font-size:12px}
-.dq-raid .eyebrow,.dq-camp-collection .eyebrow{display:block;margin-bottom:8px;line-height:1.6;word-break:break-word}
-.dq-raid-meter{display:grid;gap:5px;margin:10px 0 8px;font-family:var(--font-pixel);font-size:8px;color:var(--gold)}
-.dq-raid-meter i{display:block;height:8px;background:#171233;border:2px solid #4a2f6b;position:relative;overflow:hidden}
-.dq-raid-meter i:after{content:'';position:absolute;inset:0 auto 0 0;width:var(--meter,0%);background:repeating-linear-gradient(90deg,var(--grass) 0 8px,#8ff0c8 8px 12px)}
-.dq-dig-spots{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:10px 0}
-.dq-dig-spot{display:grid;place-items:center;min-height:64px;border:3px solid var(--gold-deep);background:#171233;font-family:var(--font-pixel);font-size:11px;color:var(--cream);cursor:pointer;transition:transform .12s ease,background .12s ease,border-color .12s ease}
-.dq-dig-spot:hover:not(:disabled){background:#2f2360;transform:translateY(-2px)}
-.dq-dig-spot:disabled{cursor:default}
-.dq-dig-spot.is-empty{opacity:.45}
-.dq-dig-spot.is-safe{border-color:var(--sky);color:var(--sky)}
-.dq-dig-spot.is-digging{animation:dq-dig-pulse .45s steps(2) infinite alternate;border-color:var(--gold)}
-.dq-dig-spot.is-dug{border-color:var(--grass-deep);color:var(--grass)}
-.dq-dig-spot.is-reveal{animation:dq-dig-reveal .7s steps(3)}
-.dq-gamble{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px;font-size:14px}
-.dq-gamble.is-gamble-win{animation:dq-gamble-win .8s steps(3)}
-.dq-gamble.is-gamble-lose{animation:dq-gamble-lose .8s steps(3)}
 .dq-arcade.is-hr-win .dq-hr-board{animation:dq-hr-board-win 1s steps(3)}
 .dq-hr-history{display:flex;flex-wrap:wrap;gap:6px;width:100%}
 .dq-hr-history-chip{display:grid;gap:2px;min-width:92px;padding:6px 8px;border:3px solid #4a3a78;background:#171233}
@@ -1452,22 +1399,8 @@ img.guide-elephant{width:84px;height:100px}
 .dq-hr-paytable{width:100%;border:3px solid #4a3a78;background:#171233;padding:10px 12px;color:var(--cream-dim);font-size:13px;line-height:1.5}
 .dq-hr-paytable summary{cursor:pointer;font-family:var(--font-pixel);font-size:9px;color:var(--gold);letter-spacing:.06em}
 .dq-hr-paytable p{margin:10px 0 0}
-@keyframes dq-dig-pulse{from{transform:scale(.96)}to{transform:scale(1.05)}}
-@keyframes dq-dig-reveal{0%{filter:brightness(1.8);transform:scale(1.08)}100%{filter:brightness(1);transform:scale(1)}}
-@keyframes dq-gamble-win{0%{box-shadow:0 0 0 0 #ffd75e00}50%{box-shadow:0 0 18px #ffd75e}100%{box-shadow:0 0 0 0 #ffd75e00}}
-@keyframes dq-gamble-lose{0%{box-shadow:0 0 0 0 #ff5a5a00}50%{box-shadow:0 0 18px #ff5a5a}100%{box-shadow:0 0 0 0 #ff5a5a00}}
 @keyframes dq-hr-board-win{0%{filter:brightness(1)}35%{filter:brightness(1.45)}100%{filter:brightness(1)}}
-.dq-camp-badges{display:flex;flex-wrap:wrap;gap:6px}
-.dq-camp-badge{display:grid;place-items:center;width:46px;padding:4px 0;border:3px solid #4a3a78;background:#171233;opacity:.6}
-.dq-camp-badge svg{width:22px;height:22px;image-rendering:pixelated}
-.dq-camp-badge small{font-size:11px;color:var(--cream-dim)}
-.dq-camp-badge.is-cleared{border-color:var(--gold);opacity:1}
 .dq-arcade.is-jackpot{animation:dq-shake .5s steps(2) 2}
-
-/* ── High Roller: 5x3, 20 paylines ─────────────────────────────── */
-.dq-arcade-tabs{position:relative;z-index:2;display:flex;gap:6px}
-.dq-arcade-tabs button{font-family:var(--font-pixel);font-size:9px;padding:8px 10px;border:3px solid var(--gold-deep);background:var(--ink-4);color:var(--cream-dim);cursor:pointer;min-height:40px}
-.dq-arcade-tabs button.is-active{background:var(--gold);color:var(--ink-4);border-color:var(--gold)}
 .dq-hr{position:relative;z-index:2;display:flex;flex-direction:column;gap:12px;width:100%;max-width:700px;margin:0 auto;padding:16px;border:4px solid var(--gold-deep);background:var(--ink-4)}
 .dq-hr-marquee{font-family:var(--font-pixel);font-size:12px;color:var(--gold);text-align:center;letter-spacing:.04em}
 .dq-hr-hud{display:flex;flex-wrap:wrap;gap:8px}
@@ -1487,24 +1420,18 @@ img.guide-elephant{width:84px;height:100px}
 .dq-hr-controls{display:flex;flex-direction:column;gap:10px}
 .dq-hr-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .dq-hr-chips{display:flex;gap:6px;flex-wrap:wrap}
-.dq-machine > .muted,.dq-raid > .muted,.dq-camp-collection > .muted{color:var(--cream);font-size:14px;line-height:1.5}
-.dq-raid .eyebrow,.dq-camp-collection .eyebrow{color:var(--gold)}
 @media(prefers-reduced-motion:reduce){.dq-crt{display:none}}
 .dq-hr-chip{font-family:var(--font-pixel);font-size:10px;min-width:40px;min-height:40px;border:3px solid var(--gold-deep);background:var(--ink-4);color:var(--cream-dim);cursor:pointer}
 .dq-hr-chip.is-active{background:var(--gold);color:var(--ink-4);border-color:var(--gold)}
 .dq-hr-chip:disabled{opacity:.5;cursor:not-allowed}
 .dq-hr .dq-hr-spin{min-height:56px;font-family:var(--font-pixel);font-size:12px}
 .dq-hr-blank{width:16px;height:16px;background:#4a2f6b;opacity:.55}
-.dq-hr-free{display:flex;align-items:center;gap:6px;padding:8px 10px;border:3px solid var(--gold);background:rgba(255,215,94,.12);color:var(--gold);font-family:var(--font-pixel);font-size:10px}
-.dq-hr-free svg{width:18px;height:18px}
 .dq-hr-toast{font-family:var(--font-pixel);font-size:14px;color:var(--gold);text-align:center;animation:dq-hr-pop .6s steps(3)}
 .dq-hr .dq-arcade-result{font-family:var(--font-pixel);color:var(--gold);font-size:11px}
 .dq-hr.is-spinning .dq-hr-spin{animation:dq-hr-breathe .6s steps(2) infinite alternate}
 .dq-slot-banner{border:3px solid var(--gold-deep);background:var(--ink-4);padding:8px;font-family:var(--font-pixel);font-size:10px;color:var(--gold);text-align:center}
 .dq-slot-banner.is-win{border-color:var(--gold);animation:dq-slot-pulse .6s steps(2) infinite alternate}
 @keyframes dq-slot-pulse{from{box-shadow:0 0 0 0 #ffd75e00}to{box-shadow:0 0 12px #ffd75e}}
-.dq-reel.is-win{border-color:var(--gold);box-shadow:0 0 0 3px var(--gold);animation:dq-reel-win .5s steps(2) infinite alternate}
-@keyframes dq-reel-win{from{filter:brightness(1)}to{filter:brightness(1.6)}}
 @keyframes dq-hr-win{from{filter:brightness(1)}to{filter:brightness(1.5)}}
 @keyframes dq-hr-roll{from{transform:translateY(0)}to{transform:translateY(-50%)}}
 @media(prefers-reduced-motion:reduce){.dq-crt::after{animation:none!important}.dq-hr-strip.is-rolling{animation:none!important;filter:none}}
@@ -1515,18 +1442,12 @@ img.guide-elephant{width:84px;height:100px}
 
 /* ── CRT layer: grain, scanlines, lamp flicker (ported) ────────── */
 .dq-crt{position:absolute;inset:0;z-index:4;pointer-events:none;overflow:hidden}
-.dq-machine > .muted,.dq-raid > .muted,.dq-camp-collection > .muted{color:var(--cream);font-size:14px;line-height:1.5}
-.dq-raid .eyebrow,.dq-camp-collection .eyebrow{color:var(--gold)}
 @media(prefers-reduced-motion:reduce){.dq-crt{display:none}}
 .dq-crt::before{content:'';position:absolute;inset:0;background:repeating-linear-gradient(to bottom,transparent 0 2px,rgba(255,215,94,.045) 2px 3px)}
 .dq-crt::after{content:'';position:absolute;inset:-20%;background-image:url("data:image/svg+xml,%3Csvg viewBox='0 0 400 400' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");background-repeat:repeat;opacity:.045;mix-blend-mode:overlay;animation:dq-grain .5s steps(4) infinite}
 @keyframes dq-grain{0%,100%{transform:translate(0,0)}25%{transform:translate(-2%,1%)}50%{transform:translate(1%,-2%)}75%{transform:translate(-1%,-1%)}}
-.dq-arcade.is-hit .dq-arcade-rival{animation:dq-hit .35s steps(2) 1}
-.dq-arcade.is-raided:after{content:'';position:absolute;inset:0;pointer-events:none;box-shadow:inset 0 0 0 8px #ff5a5a99;animation:dq-raided .9s ease-out 1}
-.dq-arcade.is-blocked:after{content:'';position:absolute;inset:0;pointer-events:none;box-shadow:inset 0 0 0 8px #5fe0db88;animation:dq-raided .9s ease-out 1}
 @keyframes dq-shake{0%{transform:translate(0,0)}25%{transform:translate(-4px,2px)}50%{transform:translate(4px,-2px)}75%{transform:translate(-2px,-2px)}100%{transform:translate(0,0)}}
 @keyframes dq-hit{0%,100%{transform:none}50%{transform:translateX(6px);filter:brightness(1.6)}}
-@keyframes dq-raided{from{opacity:1}to{opacity:0}}
 .dq-coin-burst{position:absolute;left:50%;top:46%;width:0;height:0;pointer-events:none;z-index:5}
 .dq-coin-burst span{position:absolute;left:0;top:0;width:8px;height:8px;border-radius:999px;background:var(--gold);box-shadow:0 0 8px var(--gold);animation:dq-coin-fly .9s ease-out forwards;animation-delay:calc(var(--i) * 18ms)}
 .dq-coin-burst strong{position:absolute;left:50%;top:-8px;transform:translateX(-50%);font-family:var(--font-pixel);font-size:14px;color:var(--gold);animation:dq-coin-rise .9s ease-out forwards}
@@ -1534,8 +1455,8 @@ img.guide-elephant{width:84px;height:100px}
 @keyframes dq-coin-rise{to{transform:translate(-50%,-70px);opacity:0}}
 .dq-arcade[data-paused] *{animation-play-state:paused!important}
 .quest-daily .progress{margin:10px 0}
-@media(max-width:900px){.dq-arcade-floor{grid-template-columns:1fr}.dq-arcade-side{gap:12px}.dq-arcade{min-height:0}.dq-reels{grid-template-columns:repeat(3,minmax(56px,1fr))}.dq-reel{height:100px;padding:4px 4px}.dq-reel-symbol{height:28px;margin-bottom:4px}.dq-reel-symbol .pixel-icon{width:30px;height:30px}}
-@media(prefers-reduced-motion:reduce){.dq-arcade,.dq-arcade *{animation:none!important;transition:none!important}.dq-arcade.is-jackpot,.dq-arcade.is-hit .dq-arcade-rival{transform:none}.dq-coin-burst{display:none}}
+@media(max-width:900px){.dq-arcade-floor{grid-template-columns:1fr}.dq-arcade-side{gap:12px}.dq-arcade{min-height:0}}
+@media(prefers-reduced-motion:reduce){.dq-arcade,.dq-arcade *{animation:none!important;transition:none!important}.dq-arcade.is-jackpot{transform:none}.dq-coin-burst{display:none}}
 
 /* ── Quest notes ────────────────────────────────────────────────────────────
    The one place the app speaks without being asked, so it stays quiet: two
@@ -2025,7 +1946,6 @@ body::after{
 /* The arcade keeps its own stage; only its chrome softens. */
 .dq-arcade{border-width:3px;border-radius:14px;box-shadow:var(--lift)}
 .dq-arcade-stat{border-width:2px;border-radius:8px}
-.dq-arcade-tabs button{border-radius:var(--radius-control)}
 
 /* Phone tab bar: translucent over the room, like the lock screen's pill chrome. */
 @media(max-width:700px),(max-height:520px) and (max-width:1024px){
@@ -2035,11 +1955,9 @@ body::after{
     box-shadow:inset 0 1px 0 #f0c98f26,0 -1px 0 #0b082099,0 -18px 40px -26px #05030f;
   }
   .dq-adventure .nav.active{background:#3a2356cc;box-shadow:inset 0 1px 0 #ffd97b26}
-}
-
-/* Flow: every control eases between states instead of snapping.
+}/* Flow: every control eases between states instead of snapping.
    (The global reduced-motion rule disables these for users who opt out.) */
-a,.btn,.nav,.tag,.pill,.dq-text-action,.dq-command-primary,.dq-hud-bell,.dq-hud-settings,.dq-ellie-hint,.dq-arcade-tabs button,.dq-version-chip{
+a,.btn,.nav,.tag,.pill,.dq-text-action,.dq-command-primary,.dq-hud-bell,.dq-hud-settings,.dq-ellie-hint,.dq-version-chip{
   transition:background-color .18s ease,border-color .18s ease,box-shadow .2s ease,transform .14s ease,filter .18s ease,color .18s ease;
 }
 
@@ -2391,13 +2309,7 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center;justify-conten
 .dq-mfa .dq-mfa-secret{border:1px solid var(--lock-line-gold);background:rgba(0,0,0,.38);border-radius:12px}
 .dq-arcade{border:1px solid var(--lock-line-gold);border-radius:22px;background:linear-gradient(180deg,rgba(35,28,68,.85),rgba(14,11,30,.94));box-shadow:var(--lock-sheen),var(--lock-shadow);backdrop-filter:var(--lock-blur);-webkit-backdrop-filter:var(--lock-blur)}
 .dq-arcade-stat{border:1px solid var(--lock-line);background:rgba(255,255,255,.05);border-radius:12px;box-shadow:var(--lock-sheen)}
-.dq-arcade-stat strong{font-family:var(--font-display);font-size:15px;font-weight:800;color:var(--gold)}
-.dq-arcade-tabs button{border:1px solid var(--lock-line);background:rgba(255,255,255,.06);border-radius:999px;font-family:var(--font-body);font-size:12px;font-weight:700;padding:8px 14px;color:var(--lock-fg-dim)}
-.dq-arcade-tabs button.is-active{background:linear-gradient(135deg,#ffd46c 0%,#f59e0b 100%);color:#120e28;border-color:#ffd46c}
-.dq-machine,.dq-raid,.dq-camp-collection,.dq-hr{border:1px solid var(--lock-line);background:rgba(16,13,34,.78);border-radius:18px;box-shadow:var(--lock-sheen)}
-.dq-machine-marquee,.dq-hr-marquee,.dq-slot-banner{border:1px solid var(--lock-line-gold);background:rgba(255,212,108,.10);border-radius:999px;color:#ffe7b0}
-.dq-reels,.dq-hr-board{border:1px solid var(--lock-line);background:rgba(8,6,18,.82);border-radius:14px}
-.dq-reel,.dq-hr-cell,.dq-dig-spot,.dq-camp-badge{border:1px solid var(--lock-line);background:rgba(255,255,255,.04);border-radius:10px}
+.dq-arcade-stat strong{font-family:var(--font-display);font-size:15px;font-weight:800;color:var(--gold)}.dq-hr{border:1px solid var(--lock-line);background:rgba(16,13,34,.78);border-radius:18px;box-shadow:var(--lock-sheen)}.dq-hr-marquee,.dq-slot-banner{border:1px solid var(--lock-line-gold);background:rgba(255,212,108,.10);border-radius:999px;color:#ffe7b0}.dq-hr-board{border:1px solid var(--lock-line);background:rgba(8,6,18,.82);border-radius:14px}.dq-hr-cell{border:1px solid var(--lock-line);background:rgba(255,255,255,.04);border-radius:10px}
 .dq-hr-chip{border:1px solid var(--lock-line);background:rgba(255,255,255,.06);border-radius:10px;font-family:var(--font-display);font-size:13px;font-weight:700}
 .dq-hr-chip.is-active{background:linear-gradient(135deg,#ffd46c 0%,#f59e0b 100%);color:#120e28;border-color:#ffd46c}
 @media(max-width:780px){.landing-art{border-right:0;border-bottom:1px solid var(--lock-line)}}
@@ -2555,12 +2467,6 @@ svg.pixel-icon{display:inline-block;width:1.5em;height:1.5em;vertical-align:-.25
 }
 @media(max-width:420px){
   .dq-arcade{padding:10px;gap:12px}
-  .dq-machine{padding:10px}
-  .dq-machine-body{gap:8px}
-  .dq-reels{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;padding:8px;flex:1;min-width:0}
-  .dq-reel{height:70px}
-  .dq-reel .pixel-icon{width:40px;height:40px}
-  .dq-arcade-rival{flex-wrap:wrap;gap:4px 8px}
   .dq-arcade-tools{margin-left:0;width:100%}
   .dq-arcade-tools .btn.small{flex:1 1 auto;text-align:center}
   .dq-location-text{padding:8px;display:flex;flex-direction:column;gap:4px}
@@ -2667,21 +2573,11 @@ svg.pixel-icon{display:inline-block;width:1.5em;height:1.5em;vertical-align:-.25
 }
 
 /* Arcade calmness, contrast & symmetry. */
-.dq-arcade-world,.dq-crt{pointer-events:none}
-.dq-arcade-far,.dq-arcade-near,.dq-arcade-fog,.dq-machine-marquee,.dq-crt::after{animation:none}
+.dq-arcade-world,.dq-crt{pointer-events:none}.dq-arcade-far,.dq-arcade-near,.dq-arcade-fog,.dq-crt::after{animation:none}
 .dq-crt::after{opacity:.02}
 .dq-firefly{z-index:0;opacity:.45}
-.dq-firefly:nth-child(n+5){display:none}
-.dq-arcade>.dq-arcade-tabs,.dq-arcade>.dq-arcade-hud,.dq-arcade>.dq-arcade-floor,.dq-arcade>.dq-hr{position:relative;z-index:1}
-.dq-arcade-tabs button.is-active svg path{fill:#120e28}
-.dq-lever{width:42px;min-height:88px;border-radius:10px;border-width:2px;border-color:var(--lock-line-gold);background:rgba(42,35,74,.7)}
-.dq-camp-badges{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
-.dq-camp-badge{width:100%;padding:6px 4px}
-@media(max-width:600px){
-  .dq-machine-controls{grid-template-columns:1fr}
-}
+.dq-firefly:nth-child(n+5){display:none}.dq-arcade>.dq-arcade-hud,.dq-arcade>.dq-arcade-floor,.dq-arcade>.dq-hr{position:relative;z-index:1}
 @media(max-width:420px){
-  .dq-camp-badges{grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
   .dq-hr-marquee{font-size:10px;line-height:1.4;white-space:normal}
 }
 
@@ -2730,21 +2626,14 @@ svg.pixel-icon{display:inline-block;width:1.5em;height:1.5em;vertical-align:-.25
 .dq-arcade.is-fever .dq-arcade-near{background:rgba(28,16,44,.86);box-shadow:0 -2px 0 rgba(255,212,108,.32)}
 .dq-arcade-fog{background:radial-gradient(circle at 50% 50%,rgba(255,212,108,.12),transparent 70%);opacity:.32}
 .dq-firefly{width:5px;height:5px;border-radius:999px;background:radial-gradient(circle,#fff3d8 0%,var(--gold) 65%,transparent 100%);box-shadow:0 0 8px rgba(255,212,108,.75)}
-
-.dq-arcade-tabs button{border:1px solid var(--lock-line);background:rgba(255,255,255,.06);color:var(--lock-fg-dim);transition:transform .16s ease,background .16s ease,border-color .16s ease}
-.dq-arcade-tabs button:hover:not(:disabled){transform:translateY(-1px);border-color:var(--lock-line-gold)}
-.dq-arcade-tabs button.is-active{background:linear-gradient(135deg,#ffd46c 0%,#f59e0b 100%);color:#120e28;border-color:#ffd46c;box-shadow:0 4px 16px rgba(255,212,108,.34)}
 .dq-arcade-stat{border:1px solid var(--lock-line);background:rgba(16,13,34,.72)}
 .dq-arcade-stat strong{color:var(--gold);font-variant-numeric:tabular-nums}
 .dq-arcade-stat span{color:var(--lock-fg-dim)}
-.dq-hr-tools{justify-content:flex-end}
-
-.dq-machine,.dq-raid,.dq-camp-collection,.dq-hr{
+.dq-hr-tools{justify-content:flex-end}.dq-hr{
   border:1px solid var(--lock-line-gold);
   background:linear-gradient(180deg var(--in-oklab),rgba(35,30,62,.68),rgba(14,11,28,.90));
   box-shadow:var(--lock-sheen),0 18px 40px -22px rgba(0,0,0,.88);
-}
-.dq-arcade.is-fever .dq-machine,.dq-arcade.is-fever .dq-raid,.dq-arcade.is-fever .dq-camp-collection,.dq-arcade.is-fever .dq-hr{
+}.dq-arcade.is-fever .dq-hr{
   border-color:rgba(255,212,108,.48);
   background:linear-gradient(180deg var(--in-oklab),rgba(51,34,77,.74),rgba(20,13,38,.92));
 }
@@ -2801,82 +2690,20 @@ svg.pixel-icon{display:inline-block;width:1.5em;height:1.5em;vertical-align:-.25
   font-family:var(--font-pixel);font-size:7px;letter-spacing:.08em;padding:3px 9px;border-radius:6px;
   background:linear-gradient(180deg var(--in-oklab),rgba(83,44,104,.95),rgba(35,20,56,.98));
   color:var(--cream);border:1px solid var(--lock-line-gold);box-shadow:0 3px 8px rgba(0,0,0,.55);white-space:nowrap;
-}
-
-.dq-machine-marquee,.dq-hr-marquee{display:none}
-.dq-machine-meter{
-  border:1px solid var(--lock-line);border-radius:12px;
-  background:var(--lock-well);padding:7px 10px;
-}
-.dq-machine-meter i{background:rgba(8,6,18,.8);border:1px solid var(--lock-line);border-radius:999px;height:8px}
-.dq-machine-meter i:after{background:linear-gradient(90deg var(--in-oklch),var(--mint),var(--gold));box-shadow:0 0 8px rgba(101,215,175,.45)}
+}.dq-hr-marquee{display:none}
 
 /* Beveled Gold/Bronze Cabinet & Animated Extra-Reel Bar */
 .dq-cabinet-bezel{
   position:relative;width:100%;padding:5px;border-radius:18px;
   background:linear-gradient(155deg var(--in-oklab),#ffe79b 0%,#d9a256 32%,#7d4f1a 68%,#ffd46c 100%);
   box-shadow:inset 0 1px 0 rgba(255,255,255,.55),0 16px 32px rgba(0,0,0,.72);
-}
-.dq-extra-reel{
-  display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;
-  padding:4px 4px 6px;border-radius:12px 12px 6px 6px;
-  background:linear-gradient(180deg var(--in-oklab),#1a1433,#0e0b20);
-}
-.dq-arcade.is-fever .dq-extra-reel{background:linear-gradient(180deg var(--in-oklab),#331a48,#190c26)}
-.dq-extra-chip{
-  display:grid;place-items:center;padding:4px 6px;border-radius:8px;text-align:center;
-  font-family:var(--font-display);font-size:10px;font-weight:800;letter-spacing:.04em;
-  color:var(--lock-fg-dim);background:rgba(255,255,255,.06);border:1px solid var(--lock-line);
-  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
-  transition:background .25s ease,color .25s ease,box-shadow .25s ease,transform .25s ease;
-}
-.dq-extra-chip.is-lit{
-  background:linear-gradient(135deg,#ffd46c 0%,#f59e0b 100%);
-  color:#120e28;border-color:#fff3d8;box-shadow:0 0 12px rgba(255,212,108,.48);
-}
-
-.dq-reels,.dq-hr-board{
+}.dq-hr-board{
   position:relative;border:2px solid #593b18;border-radius:12px;
   background:linear-gradient(180deg var(--in-oklab),#070512 0%,#120e28 50%,#070512 100%);
   box-shadow:inset 0 0 24px rgba(0,0,0,.88);
-}
-.dq-reels{flex:1;min-width:0}
-.dq-arcade.is-fever .dq-reels,.dq-arcade.is-fever .dq-hr-board{
+}.dq-arcade.is-fever .dq-hr-board{
   background:linear-gradient(180deg var(--in-oklab),#110921 0%,#26143d 50%,#110921 100%);
 }
-.dq-reel{
-  height:136px;border:1.5px solid rgba(255,212,108,.34);background:rgba(8,6,18,.84);border-radius:10px;
-  transition:border-color .2s ease,box-shadow .2s ease,transform .18s ease;
-}
-.dq-reel-strip{align-items:center}
-.dq-reel-strip.is-settled{height:100%;justify-content:center;gap:6px}
-.dq-reel-strip.is-settled .dq-reel-symbol{margin-bottom:0}
-.dq-reel:before{background:linear-gradient(#080612f0,transparent)}
-.dq-reel:after{background:linear-gradient(transparent,#080612f0)}
-.dq-reel.is-spinning{border-color:var(--sky);box-shadow:inset 0 0 0 2px #00000059,0 0 14px rgba(95,224,219,.35)}
-.dq-reel.is-anticipating{
-  border-color:var(--gold);
-  box-shadow:0 0 0 2px var(--gold),0 0 22px rgba(207,106,166,.75),inset 0 0 14px rgba(255,212,108,.32);
-}
-.dq-reel.is-stopped .dq-reel-strip.is-settled{animation:dq-reel-slam .46s cubic-bezier(.18,1.28,.32,1) both}
-@keyframes dq-reel-slam{
-  0%{transform:translateY(-36px) scale(.97);filter:blur(1px)}
-  68%{transform:translateY(4px) scale(1.03);filter:blur(0)}
-  100%{transform:translateY(0) scale(1)}
-}
-
-/* Medallion & Plaque Symbol Wells in Diploma Quest Palette */
-.dq-reel-symbol{
-  width:42px;height:38px;border-radius:999px;
-  border:1.5px solid rgba(255,212,108,.45);
-  background:radial-gradient(circle at 35% 28%,rgba(255,255,255,.16),rgba(51,34,77,.6) 62%,rgba(8,6,18,.88));
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 2px 6px rgba(0,0,0,.6);
-}
-.dq-reel-symbol[data-symbol="stack"],.dq-reel-symbol[data-symbol="bag"]{border-color:var(--gold);background:radial-gradient(circle at 35% 28%,rgba(255,243,216,.28),rgba(166,107,40,.52) 65%,#1a1106)}
-.dq-reel-symbol[data-symbol="attack"],.dq-reel-symbol[data-symbol="raid"]{border-radius:10px;border-color:var(--plum);background:linear-gradient(180deg var(--in-oklab),rgba(131,99,171,.62),rgba(42,26,77,.92))}
-.dq-reel-symbol[data-symbol="shield"]{border-color:var(--sky);background:radial-gradient(circle at 35% 28%,rgba(95,224,219,.24),rgba(24,48,80,.78) 65%,#0b1426)}
-.dq-reel-symbol[data-symbol="energy"]{border-color:var(--mint);background:radial-gradient(circle at 35% 28%,rgba(101,215,175,.28),rgba(32,74,64,.75) 65%,#071f1a)}
-.dq-reel-symbol .pixel-icon{width:24px;height:24px}
 
 .dq-hr-cell{
   border:1.5px solid rgba(255,212,108,.28);border-radius:10px;
@@ -2911,9 +2738,6 @@ svg.pixel-icon{display:inline-block;width:1.5em;height:1.5em;vertical-align:-.25
   75%{opacity:1;transform:translate(-50%,-72%) scale(1)}
   100%{opacity:0;transform:translate(-50%,-96%) scale(.94)}
 }
-
-/* Signature Diploma Quest Gold Spin Orb + Interactive Feedback */
-.dq-machine-controls{grid-template-columns:auto minmax(0,1fr);align-items:center;gap:12px}
 .dq-arcade .btn.primary.dq-orb-spin,.dq-orb-spin{
   display:inline-flex;align-items:center;justify-content:center;gap:8px;
   min-width:142px;min-height:58px;padding:10px 22px;border-radius:999px;
@@ -2952,41 +2776,24 @@ svg.pixel-icon{display:inline-block;width:1.5em;height:1.5em;vertical-align:-.25
   background:linear-gradient(90deg var(--in-oklab),rgba(255,212,108,.16),rgba(16,13,34,.88));
   color:#fff8e2;box-shadow:0 0 16px rgba(255,212,108,.28);
 }
-.dq-hr .dq-arcade-result{font-family:var(--font-body);font-size:13.5px;color:var(--cream);text-align:center}
-
-/* Hold & Win Raid Pips & Interactive Dig Tiles */
-.dq-raid-meter{grid-template-columns:1fr auto}
-.dq-raid-pips{display:inline-flex;gap:5px;align-items:center}
-.dq-raid-pips span{width:10px;height:10px;border-radius:999px;border:1.5px solid var(--gold);background:rgba(255,212,108,.22);box-shadow:0 0 8px rgba(255,212,108,.45)}
-.dq-raid-pips span.is-used{background:var(--mint);border-color:var(--mint);opacity:.55;box-shadow:none}
-.dq-dig-spot{background:rgba(16,13,34,.78);border-color:var(--lock-line-gold);transition:transform .16s cubic-bezier(.22,1,.36,1),border-color .16s ease,box-shadow .16s ease}
-.dq-dig-spot:hover:not(:disabled){transform:translateY(-3px) scale(1.02);border-color:var(--gold);box-shadow:0 6px 16px rgba(255,212,108,.25)}
-.dq-dig-spot.is-dug{border-color:var(--mint);color:var(--mint)}
-.dq-camp-badge,.dq-history-chip,.dq-hr-history-chip,.dq-paytable,.dq-hr-paytable{background:rgba(16,13,34,.74);border-color:var(--lock-line)}
+.dq-hr .dq-arcade-result{font-family:var(--font-body);font-size:13.5px;color:var(--cream);text-align:center}.dq-history-chip,.dq-hr-history-chip,.dq-paytable,.dq-hr-paytable{background:rgba(16,13,34,.74);border-color:var(--lock-line)}
 
 @media(max-width:600px){
   .dq-pigup-crown{grid-template-columns:1fr 1fr;grid-template-rows:auto auto;gap:8px}
   .dq-pigup-mascot{grid-column:1 / -1;grid-row:1;min-height:100px}
   .dq-pigup-tiers-left{grid-row:2}
   .dq-pigup-tiers-right{grid-row:2}
-  .dq-machine-controls{grid-template-columns:1fr}
   .dq-arcade .btn.primary.dq-orb-spin,.dq-hr .dq-orb-spin{width:100%;min-height:54px}
   .dq-hr-symbol{width:46px;height:46px}
   .dq-hr-symbol svg{width:30px;height:30px}
 }
 @media(max-width:420px){
-  .dq-reel{height:108px}
-  .dq-reel-strip.is-settled{gap:3px}
-  .dq-reel-symbol{width:32px;height:30px}
-  .dq-reel-symbol .pixel-icon{width:19px;height:19px}
   .dq-tier-val{font-size:15px}
 }
 @media(prefers-reduced-motion:reduce){
   .dq-cell-pop,.dq-spin-arrows{animation:none!important}
-  .dq-reel.is-stopped .dq-reel-strip.is-settled{animation:none!important}
 }
-@media(forced-colors:active){
-  .dq-arcade,.dq-machine,.dq-hr,.dq-tier-plaque,.dq-cabinet-bezel,.dq-reel,.dq-hr-cell,.dq-orb-spin{
+@media(forced-colors:active){.dq-arcade,.dq-hr,.dq-tier-plaque,.dq-cabinet-bezel,.dq-hr-cell,.dq-orb-spin{
     forced-color-adjust:auto;border:2px solid CanvasText;background:Canvas;color:CanvasText;box-shadow:none;
   }
   .dq-orb-spin{border-color:Highlight}
@@ -3092,3 +2899,12 @@ html[data-season="christmas"] .dq-page-content .dq-christmas-card .muted{color:v
 .hit-slop{display:inline-block;padding:12px 6px;margin:-12px -6px}
 .landing-legal a{display:inline-block;padding:13px 6px;margin:-13px -6px}
 .btn[hidden]{display:none}
+
+/* Ellie Slots: unified machine HUD, ticket CTA and the weekly allowance meter */
+.dq-arcade-meter{position:relative;height:22px;border:2px solid var(--gold-deep);background:#171233;overflow:hidden;display:flex;align-items:center;justify-content:center}
+.dq-arcade-meter i{position:absolute;inset:0;width:var(--meter,0%);background:linear-gradient(90deg,var(--mint) 0%,var(--gold) 100%);opacity:.85;transition:width .6s ease}
+.dq-arcade-meter span,.dq-arcade-meter strong{position:relative;z-index:1;font-family:var(--font-pixel);font-size:8px;letter-spacing:.08em;color:var(--cream)}
+.dq-arcade-meter strong{margin-left:8px;color:var(--gold)}
+.dq-hr-actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.dq-hr-ticket{min-height:56px;font-family:var(--font-pixel);font-size:11px;border:3px solid var(--mint);background:linear-gradient(180deg,#1d3a2f,#14241f);color:var(--mint)}
+.dq-hr-ticket:hover{filter:brightness(1.2)}
