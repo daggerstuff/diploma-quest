@@ -10,7 +10,7 @@ const ORIGIN='https://dq.test';
 // name alone: the two releases cannot be told apart by scope.
 const LOCK='dq-lock-v4';
 const SHELL='dq-shell-v10';
-const OBSOLETE='dq-lock-v2';
+const OBSOLETE='dq-lock-v3';
 
 class FakeResponse{
   constructor(body,{ok=true}={}){this.body=body;this.ok=ok;this.status=ok?200:503}
