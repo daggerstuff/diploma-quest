@@ -150,12 +150,9 @@ class ArcadeRecordedTest {
 
                 arcade.server.enqueue(MockResponse().setBody(BOOTSTRAP_AFTER_SYNC))
                 arcade.vm.refresh()
-                awaitVm("the refresh lands") {
-                    !arcade.vm.working &&
-                        arcade.vm.state
-                            .optJSONObject("player")
-                            ?.optInt("arcadeCoins") == 20
-                }
+                // The buy receipt already carries the wallet (arcadeCoins 20), so waiting on the
+                // balance raced ahead of the refresh; the refresh is what clears the notice.
+                awaitVm("the refresh lands") { !arcade.vm.working && arcade.vm.error.isEmpty() }
                 assertTrue(arcade.vm.error.isEmpty())
                 assertTrue(retryGate(arcade.vm))
                 arcade.take("/api/bootstrap")
