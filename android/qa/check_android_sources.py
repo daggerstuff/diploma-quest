@@ -40,6 +40,12 @@ def renders_widget(source: str) -> bool:
     return False
 
 
+def _strip_comments(source: str) -> str:
+    """Source with Kotlin comments blanked, so a literal in a comment cannot satisfy a check."""
+    without_block = re.sub(r"/\*.*?\*/", "", source, flags=re.DOTALL)
+    return re.sub(r"//[^\n]*", "", without_block)
+
+
 def _call_texts(source: str, callee_suffix: str,
                  within: tuple[int, int] | None = None) -> list[str]:
     """Raw text of every call expression whose callee ends with `callee_suffix`.
@@ -139,7 +145,9 @@ def main() -> None:
             lambda icons: len(icons) >= 2
             and all(re.search(r'contentDescription\s*=\s*null', t) for t in icons)
         )([t for t in _call_texts(main_activity, 'Icon') if t.startswith('Icon(') and 'tabIcon(' in t]),
-        'Arcade offers both ways in (ticket and coin spins)': 'FREE SPIN' in arcade and 'vm.spinArcade("coins"' in arcade and 'vm.spinArcade("ticket"' in arcade,
+        'Arcade offers both ways in (ticket and coin spins)': all(
+            literal in _strip_comments(arcade) for literal in ('FREE SPIN', 'vm.spinArcade("coins"', 'vm.spinArcade("ticket"')
+        ),
         'Arcade settings button keeps a 48dp target and a name': any(
             re.search(r'size\s*\(\s*48\.dp\s*\)', t) and re.search(r'contentDescription\s*=\s*"Arcade settings"', t)
             for t in _call_texts(arcade, 'IconButton')

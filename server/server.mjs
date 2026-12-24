@@ -82,6 +82,16 @@ db.exec(`UPDATE players SET legacy_deficit=COALESCE((SELECT MAX(0,-COALESCE(SUM(
 // The arcade long arc (trap digs, raid gambling, camp cycles) adds columns to live databases too.
 const casinoColumns=db.prepare('PRAGMA table_info(casino)').all().map(column=>column.name);
 for(const [name,ddl] of [['raid_trap','INTEGER NOT NULL DEFAULT -1'],['raid_id',"TEXT NOT NULL DEFAULT ''"],['raid_bank','INTEGER NOT NULL DEFAULT 0'],['cycles','INTEGER NOT NULL DEFAULT 0'],['last_round',"TEXT NOT NULL DEFAULT ''"]])if(!casinoColumns.includes(name))db.exec(`ALTER TABLE casino ADD COLUMN ${name} ${ddl}`);
+// The retired High Roller cabinet kept its own ticket balance; fold any leftover free spins into
+// the unified machine once, then zero the source so a restart cannot credit them twice.
+const hrColumns=db.prepare('PRAGMA table_info(high_roller)').all().map(column=>column.name);
+if(hrColumns.includes('free_spins')){
+  const carry=db.prepare('SELECT player_id,free_spins FROM high_roller WHERE free_spins>0').all();
+  for(const row of carry){
+    db.prepare('INSERT INTO casino(player_id,spins,synced_at) VALUES(?,?,?) ON CONFLICT(player_id) DO UPDATE SET spins=spins+excluded.spins').run(row.player_id,row.free_spins,new Date().toISOString());
+    db.prepare('UPDATE high_roller SET free_spins=0 WHERE player_id=?').run(row.player_id);
+  }
+}
 // The per-learner evidence quota needs a byte count; rows without one are sized from disk once.
 for(const row of db.prepare('SELECT e.id,e.player_id,e.filename FROM evidence e LEFT JOIN evidence_bytes b ON b.evidence_id=e.id WHERE b.evidence_id IS NULL AND e.filename IS NOT NULL').all()){
   let size=null;try{size=fs.statSync(path.join(DIR,'evidence',path.basename(row.filename))).size}catch{}

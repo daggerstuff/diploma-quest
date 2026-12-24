@@ -237,8 +237,9 @@ class SessionStateTest {
 
         server.enqueue(jsonResponse("""{"casino":{"spins":3,"weekCoins":0,"week":"2026-12-22","room":60,"roomCap":60,"betPerLine":2,"lines":1,"maxLines":20,"betOptions":[1,2,5,10],"wallet":{"studyCoins":7,"arcadeCoins":1,"coins":50}}}"""))
         server.enqueue(authenticatedBootstrap(290))
+        val beforeCoinSpin = vm.lastSpin
         vm.spinArcade("coins", betPerLine = 2, lines = 1)
-        awaitVm("the coin spin lands") { vm.lastSpin != null && !vm.working }
+        awaitVm("the coin spin lands") { vm.lastSpin != null && vm.lastSpin !== beforeCoinSpin && !vm.working }
         take(server, "/api/casino/spin")
         take(server, "/api/bootstrap")
 

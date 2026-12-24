@@ -1,7 +1,7 @@
 # Ellie's birthday arcade
 
 > Retired 2026-12-24: the rival camp, raid digs and bank-or-risk mechanics described here
-> were replaced by the unified 5x3 machine (see docs/ARCADE.md). Kept for the art
+> were replaced by the unified 5x3 machine (see ../docs/ARCADE.md). Kept for the art
 > direction history; the layout and flows below no longer match the app.
 
 ## 1. Purpose and direction

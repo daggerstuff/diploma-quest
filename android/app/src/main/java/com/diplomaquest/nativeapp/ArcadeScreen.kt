@@ -1,5 +1,6 @@
 package com.diplomaquest.nativeapp
 
+import android.graphics.BitmapFactory
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -36,12 +37,12 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
@@ -182,10 +183,14 @@ fun ArcadeScreen(
                     }
                 recent.add(0, label to (won > 0 || awarded > 0))
                 if (recent.size > 4) recent.removeAt(recent.lastIndex)
-                for (index in 1..5) {
-                    reveal = index
-                    feedback.play(ArcadeCue.REEL_STOP)
-                    delay(if (turbo) 45 else 90)
+                if (reduceMotion) {
+                    reveal = 5
+                } else {
+                    for (index in 1..5) {
+                        reveal = index
+                        feedback.play(ArcadeCue.REEL_STOP)
+                        delay(if (turbo) 45 else 90)
+                    }
                 }
                 feedback.play(
                     if (awarded > 0) {
@@ -268,7 +273,10 @@ fun ArcadeScreen(
             last != null -> "NO WIN THIS TIME"
             else -> "MATCH 3+ FROM THE LEFT ON ANY OF 20 LINES"
         }
-    val atlas = ImageBitmap.imageResource(R.drawable.high_roller_symbols)
+    val atlas =
+        remember(context) {
+            BitmapFactory.decodeResource(context.resources, R.drawable.high_roller_symbols).asImageBitmap()
+        }
 
     Box(Modifier.fillMaxSize().pigUpRoom(fever)) {
         Column(
@@ -300,6 +308,12 @@ fun ArcadeScreen(
                     HrTierPlaque("MINI", "10", ArcadePalette.miniTop, ArcadePalette.miniBottom, Modifier.weight(1f))
                 }
             }
+            Text(
+                "ELLIE'S SLOTS",
+                color = ArcadePalette.goldBright,
+                fontFamily = PixelFontFamily,
+                fontSize = 12.sp
+            )
             Text(
                 "5 REELS · 3 ROWS · 20 LINES",
                 color = ArcadePalette.mint,

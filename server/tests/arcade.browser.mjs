@@ -53,7 +53,7 @@ try {
     const spinResponse=page.waitForResponse(resp=>resp.url().includes('/api/casino/spin')&&resp.request().method()==='POST');
     await page.locator('[data-ticket-spin]').click();
     assert.ok((await spinResponse).ok(),'the ticket spin endpoint answered');
-    await page.locator('[data-hr-result]').filter({hasNotText:'Match 3+ from the left on any of 20 lines.'}).waitFor();
+    await page.waitForFunction(()=>/WIN|TICKETS/.test(document.querySelector('[data-hr-result]')?.textContent||''),null,{timeout:15000});
     const after=(await request('state','player')).casino.spins;
     assert.equal(after,beforeTickets-1,'the free spin consumed a ticket');
     const cellLabels=await page.locator('.dq-hr-cell').evaluateAll(nodes=>nodes.map(n=>n.getAttribute('aria-label')));
