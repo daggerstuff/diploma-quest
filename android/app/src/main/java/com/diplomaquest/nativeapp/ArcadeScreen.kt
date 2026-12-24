@@ -214,7 +214,9 @@ fun ArcadeScreen(
         animationSpec = infiniteRepeatable(tween(if (turbo) 240 else 420, easing = LinearEasing), RepeatMode.Restart),
         label = "machine-roll-frame"
     )
-    val compactWindow = LocalConfiguration.current.let { it.screenHeightDp < hrCompactHeight.value && it.screenWidthDp < 600 }
+    // A short window stacks the deck under the art whatever its width: a landscape phone is
+    // ~411 dp tall, and the side-by-side layout the width guard anticipated never existed.
+    val compactWindow = LocalConfiguration.current.screenHeightDp < hrCompactHeight.value
     val playScroll = rememberScrollState()
     val outcomeRequester = remember { BringIntoViewRequester() }
     var outcomeBounds by remember { mutableStateOf<Rect?>(null) }
@@ -225,10 +227,6 @@ fun ArcadeScreen(
     var shownReceipt by remember { mutableStateOf(vm.lastSpin) }
     LaunchedEffect(vm.working, vm.lastSpin, reduceMotion) {
         val receipt = vm.lastSpin
-        if (!compactWindow) {
-            shownReceipt = receipt
-            return@LaunchedEffect
-        }
         if (receipt != null && !vm.working && receipt !== shownReceipt) {
             if (reduceMotion) {
                 var frames = 0
@@ -280,13 +278,15 @@ fun ArcadeScreen(
 
     Box(Modifier.fillMaxSize().pigUpRoom(fever)) {
         Column(
-            (
-                if (compactWindow) {
-                    Modifier.fillMaxWidth().verticalScroll(playScroll).onGloballyPositioned { playportBounds = it.boundsInWindow() }
-                } else {
-                    Modifier.fillMaxSize()
-                }
-            ).padding(horizontal = 10.dp, vertical = 6.dp),
+            // The page scrolls in every window. A landscape phone is only ~411 dp tall and a
+            // non-scrolling column clipped the deck, spin buttons included, to zero height;
+            // the board is sized instead of weighted so it survives unbounded measurement.
+            Modifier
+                .fillMaxWidth()
+                .fillMaxHeight()
+                .verticalScroll(playScroll)
+                .onGloballyPositioned { playportBounds = it.boundsInWindow() }
+                .padding(horizontal = 10.dp, vertical = 6.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -337,7 +337,7 @@ fun ArcadeScreen(
                     if (compactWindow) {
                         Modifier.fillMaxWidth().height(hrCompactBoardHeight)
                     } else {
-                        Modifier.weight(1f).fillMaxWidth()
+                        Modifier.fillMaxWidth().aspectRatio(5f / 3f)
                     }
             )
             SurfacePanel(fever = fever) {
