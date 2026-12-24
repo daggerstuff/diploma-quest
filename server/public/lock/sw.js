@@ -1,6 +1,6 @@
 // The lock surface must open with no network: the shell is precached and the last countdown
 // payload is replayed. The countdown itself keeps ticking from the cached target instant.
-const CACHE = 'dq-lock-v3';
+const CACHE = 'dq-lock-v4';
 // Required for the surface to boot offline; a miss here fails the install on purpose.
 const SHELL = [
   '/lock/',
