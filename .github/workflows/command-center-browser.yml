@@ -109,6 +109,7 @@ jobs:
             /tmp/dq-birthday-*.png
             /tmp/dq-christmas-*.png
             /tmp/dq-lock-*.png
+            /tmp/dq-arcade-*.png
           if-no-files-found: ignore
           retention-days: 1
 
