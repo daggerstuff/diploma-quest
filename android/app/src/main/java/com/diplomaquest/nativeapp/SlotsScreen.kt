@@ -154,10 +154,10 @@ private val compactArtHeight = 96.dp
                 PigUpMiniPlaque("MINI", "${casino.optInt("spins")} · ${casino.optInt("shields")}S", ArcadePalette.miniTop, ArcadePalette.miniBottom, Modifier.weight(1f))
             }
         }
-        // At large font scales the plaques stay hidden: two text lines at 2x scale cost ~80dp,
-        // which drops the play area under the crowded-layout floor and the deck (and its
-        // THE FORTUNE MACHINE header) disappears entirely on short windows. The coin row below
-        // still carries the same numbers. Revisit with a single-line strip if plaques are needed here.
+        // Large fonts omit the plaque row to keep the machine composition intact: its two text
+        // lines at 2x scale cost ~80dp, dropping the play area under the crowded-layout floor,
+        // which makes the deck (and its THE FORTUNE MACHINE header) disappear entirely. Revisit
+        // with a single-line strip if those values need to stay visible here.
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(
                 "${game.coins} COINS  ·  ${casino.optInt("shields")}/3 SHIELDS",
