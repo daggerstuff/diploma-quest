@@ -76,3 +76,49 @@ CREATE TABLE ledger(id TEXT PRIMARY KEY,player_id TEXT NOT NULL REFERENCES playe
   assert.equal(second.studyCoins,25,'a second read does not reclassify anything');
   assert.equal(second.arcadeCoins,20);
 });
+
+// The retired High Roller cabinet kept its own ticket balance. Booting the unified server must
+// fold leftover free spins into casino tickets 1:1 exactly once: the source column is zeroed in
+// the same transaction, so a restart cannot credit them twice.
+test('retired high roller free spins carry into unified tickets exactly once',async t=>{
+  const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'dq-legacy-freespins-'));
+  const token='legacy-freespins-token';
+  const legacy=new DatabaseSync(path.join(tmp,'quest.sqlite'));
+  legacy.exec(`CREATE TABLE users(id TEXT PRIMARY KEY,username TEXT UNIQUE NOT NULL,hash TEXT NOT NULL,role TEXT NOT NULL,created TEXT NOT NULL);
+CREATE TABLE sessions(id_hash TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id),expires INTEGER NOT NULL);
+CREATE TABLE players(id TEXT PRIMARY KEY,user_id TEXT UNIQUE NOT NULL REFERENCES users(id),name TEXT NOT NULL,avatar TEXT NOT NULL DEFAULT '🦊');
+CREATE TABLE casino(player_id TEXT PRIMARY KEY REFERENCES players(id),spins INTEGER NOT NULL DEFAULT 5,synced_at TEXT NOT NULL,shields INTEGER NOT NULL DEFAULT 0,rival_index INTEGER NOT NULL DEFAULT 0,rival_hp INTEGER NOT NULL DEFAULT 3,week TEXT NOT NULL DEFAULT '',week_coins INTEGER NOT NULL DEFAULT 0,raid_loots TEXT NOT NULL DEFAULT '[]',raid_mask INTEGER NOT NULL DEFAULT 0,raid_trap INTEGER NOT NULL DEFAULT -1,raid_id TEXT NOT NULL DEFAULT '',raid_bank INTEGER NOT NULL DEFAULT 0,cycles INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE high_roller(player_id TEXT PRIMARY KEY REFERENCES players(id),free_spins INTEGER NOT NULL DEFAULT 0,bet_per_line INTEGER NOT NULL DEFAULT 1,lines INTEGER NOT NULL DEFAULT 20,last_round TEXT NOT NULL DEFAULT '',updated TEXT NOT NULL)`);
+  const now=new Date().toISOString();
+  legacy.prepare('INSERT INTO users VALUES(?,?,?,?,?)').run('legacy-user','legacy','salt:hash','player',now);
+  legacy.prepare('INSERT INTO players VALUES(?,?,?,?)').run('legacy-player','legacy-user','Legacy','🦊');
+  legacy.prepare('INSERT INTO sessions VALUES(?,?,?)').run(crypto.createHash('sha256').update(token).digest('hex'),'legacy-user',Date.now()+3600000);
+  legacy.prepare('INSERT INTO casino(player_id,spins,synced_at,week) VALUES(?,?,?,?)').run('legacy-player',2,now,'');
+  legacy.prepare('INSERT INTO high_roller(player_id,free_spins,updated) VALUES(?,?,?)').run('legacy-player',7,now);
+  legacy.prepare('INSERT INTO users VALUES(?,?,?,?,?)').run('fresh-user','legacy2','salt:hash','player',now);
+  legacy.prepare('INSERT INTO players VALUES(?,?,?,?)').run('fresh-player','fresh-user','Fresh','🦊');
+  legacy.prepare('INSERT INTO high_roller(player_id,free_spins,updated) VALUES(?,?,?)').run('fresh-player',5,now);
+  legacy.close();
+  const srv=await startServer(t,{prefix:'dq-legacy-freespins-',tmp});
+  t.after(()=>fs.rmSync(tmp,{recursive:true,force:true}));
+  async function spins(){
+    const r=await fetch(srv.base+'/api/state',{headers:{Cookie:'dq_session='+token}});
+    assert.equal(r.status,200,'the migrated player reads state');
+    return (await r.json()).casino.spins;
+  }
+  function dbSpins(playerId){
+    const db=new DatabaseSync(path.join(tmp,'quest.sqlite'));
+    try{
+      const row=db.prepare('SELECT spins FROM casino WHERE player_id=?').get(playerId);
+      const free=db.prepare('SELECT free_spins FROM high_roller WHERE player_id=?').get(playerId).free_spins;
+      return {spins:row?.spins,free};
+    }finally{db.close()}
+  }
+  assert.equal(await spins(),9,'the two old tickets plus the seven carried free spins');
+  assert.deepEqual(dbSpins('legacy-player'),{spins:9,free:0},'the carry zeroes the legacy free spins');
+  assert.deepEqual(dbSpins('fresh-player'),{spins:5,free:0},'a player with no casino row gets one seeded with the carried free spins');
+  await srv.restart();
+  assert.equal(await spins(),9,'a restart does not credit the carried free spins again');
+  assert.deepEqual(dbSpins('legacy-player'),{spins:9,free:0},'the source stays zero after the restart');
+  assert.deepEqual(dbSpins('fresh-player'),{spins:5,free:0},'the seeded row survives the restart unchanged');
+});
