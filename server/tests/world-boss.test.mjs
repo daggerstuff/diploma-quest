@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import {startServer} from './testkit.mjs';
-test('world boss: GM-funded weekly encounter, spin-cost strikes, cycle-scaled bounty',async t=>{
+test('world boss: GM-funded weekly encounter, ticket-cost strikes',async t=>{
   const srv=await startServer(t,{prefix:'dq-boss-',env:{DQ_CASINO_TEST:'1',DQ_TEST:'0',DQ_QUIET_START:'0',DQ_QUIET_END:'0'}});
   const {tmp,base}=srv;
   const cookies={master:'',player:''};
@@ -26,18 +26,18 @@ test('world boss: GM-funded weekly encounter, spin-cost strikes, cycle-scaled bo
   const fund=(await req('POST','boss/fund',{name:'Test Behemoth'},'master'));
   assert.equal(fund.status,201);
   assert.equal(fund.body.boss.name,'Test Behemoth');
-  assert.equal(fund.body.boss.maxHp,30,'zero camp cycles funds the base 30 HP pool');
-  assert.equal(fund.body.boss.bounty,40,'zero camp cycles funds the base 40 coin bounty');
+  assert.equal(fund.body.boss.maxHp,30,'the boss funds with the base 30 HP pool');
+  assert.equal(fund.body.boss.bounty,40,'the boss funds with the base 40 coin bounty');
   assert.equal((await state()).casino.boss.name,'Test Behemoth','the funded boss rides the casino view');
 
   // Every strike costs a spin and chips a little loot; HP falls server-side.
   const spinsBefore=(await state()).casino.spins;
   const first=await req('POST','boss/strike',{},'player');
   assert.equal(first.status,201);
-  assert.ok(first.body.damage>=3&&first.body.damage<=5,'base damage is 3-5 with no cycles');
+  assert.ok(first.body.damage>=3&&first.body.damage<=5,'a strike deals 3-5 damage');
   assert.ok(first.body.hp<first.body.boss.maxHp,'the hit lands on the boss');
   assert.ok(first.body.coins>=1,'every strike chips at least one coin when the weekly room has room');
-  assert.equal((await state()).casino.spins,spinsBefore-1,'a strike spends exactly one spin');
+  assert.equal((await state()).casino.spins,spinsBefore-1,'a strike spends exactly one ticket');
 
   // Clear the remaining HP; the killing blow pays the bounty once and marks the boss slain.
   // The bounty is paid before the strike's chip, so it equals min(bounty, room) where room
@@ -55,14 +55,13 @@ test('world boss: GM-funded weekly encounter, spin-cost strikes, cycle-scaled bo
   assert.equal((await req('POST','boss/strike',{},'player')).status,409,'a slain boss cannot be struck again');
   dbEdit(d=>assert.equal(d.prepare("SELECT COUNT(*) n FROM activity WHERE player_id=? AND kind='boss'").get(playerId).n,1,'one boss-kill activity row'));
 
-  // Re-funding resets the encounter for the same week; camp cycles scale HP and bounty.
-  dbEdit(d=>d.prepare('UPDATE casino SET cycles=4 WHERE player_id=?').run(playerId));
+  // Re-funding resets the encounter for the same week at the base stakes.
   const refound=(await req('POST','boss/fund',{name:'Second Wind'},'master')).body.boss;
   assert.equal(refound.name,'Second Wind');
-  assert.equal(refound.maxHp,50,'four camp cycles grow the pool to 50 HP');
-  assert.equal(refound.bounty,80,'four camp cycles grow the bounty to 80');
+  assert.equal(refound.maxHp,30,'a re-funded boss keeps the base pool');
+  assert.equal(refound.bounty,40,'a re-funded boss keeps the base bounty');
   assert.equal(refound.slain,false,'re-funding revives the weekly boss');
-  assert.equal((await state()).casino.boss.hp,50);
+  assert.equal((await state()).casino.boss.hp,30);
 
   // A re-funded boss can be slain again in the same week: each kill writes its own
   // activity row instead of colliding on UNIQUE(player_id,kind,ref).

@@ -91,7 +91,7 @@ def main() -> None:
     auth = (java / 'AuthAndConfigScreens.kt').read_text()
     player = (java / 'PlayerScreens.kt').read_text()
     main_activity = (java / 'MainActivity.kt').read_text()
-    slots = (java / 'SlotsScreen.kt').read_text()
+    arcade = (java / 'ArcadeScreen.kt').read_text()
 
     # A widget only exists on a launcher, so the instrumented suite is the only place it is ever laid
     # out. The connected test gate proves the suite runs and passes on a device; this rule only has
@@ -139,13 +139,10 @@ def main() -> None:
             lambda icons: len(icons) >= 2
             and all(re.search(r'contentDescription\s*=\s*null', t) for t in icons)
         )([t for t in _call_texts(main_activity, 'Icon') if t.startswith('Icon(') and 'tabIcon(' in t]),
-        'Arcade lever keeps a 48dp touch target': any(
-            re.search(r'\(\s*48\.dp\s*\)', t)
-            for t in _call_texts(slots, '.width', _function_span(slots, 'ArcadeLever'))
-        ),
+        'Arcade offers both ways in (ticket and coin spins)': 'FREE SPIN' in arcade and 'vm.spinArcade("coins"' in arcade and 'vm.spinArcade("ticket"' in arcade,
         'Arcade settings button keeps a 48dp target and a name': any(
             re.search(r'size\s*\(\s*48\.dp\s*\)', t) and re.search(r'contentDescription\s*=\s*"Arcade settings"', t)
-            for t in _call_texts(slots, 'IconButton')
+            for t in _call_texts(arcade, 'IconButton')
         ),
         'Study helper asks the server, never a client SDK': 'study/chat' in vm and 'study/quiz' in vm and 'study/notes' in vm and 'firebase' not in gradle.lower() and 'generativelanguage' not in (ui + vm).lower(),
     }

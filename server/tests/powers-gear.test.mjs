@@ -35,7 +35,7 @@ test('gear unlocks by rule or GM grant, powers are timed server-side perks',asyn
   assert.equal(s.gear.loadout.title,'title-recruit');
   assert.equal(s.player.title,'title-recruit','the equipped title rides the player view');
   assert.deepEqual(s.powers.active,[]);
-  assert.equal(s.casino.spinsCap,50,'the spin cap starts at the casino default');
+  assert.equal(s.casino.roomCap,60,'the weekly allowance starts at 60');
 
   // Equipping is player-only; rule-unlocked gear equips without any GM grant.
   assert.equal((await req('POST','gear/equip',{kind:'title',item:'title-week'},'master')).status,403,'the Game Master cannot wear the loadout');
@@ -67,7 +67,7 @@ test('gear unlocks by rule or GM grant, powers are timed server-side perks',asyn
   s=await state();
   assert.equal(s.powers.active.length,1);
   assert.equal(s.powers.active[0].kind,'spin-cap');
-  assert.equal(s.casino.spinsCap,60,'spin surge raises the cap while active');
+  assert.equal(s.casino.roomCap,120,'vault surge doubles the allowance while active');
   const note=dbRowsSafe('SELECT kind,title FROM notifications WHERE kind=?','power-granted');
   assert.equal(note.length,1,'the grant produced a Quest Note');
 
@@ -89,10 +89,9 @@ test('gear unlocks by rule or GM grant, powers are timed server-side perks',asyn
     dbEdit(d=>{const user=d.prepare('SELECT user_id FROM players WHERE id=?').get(playerId).user_id;d.prepare('INSERT INTO study_quizzes(id,user_id,course_id,module_index,payload,claimed,created,score) VALUES(?,?,?,?,?,1,?,3)').run(crypto.randomUUID(),user,'HS002',0,'{"questions":[]}',new Date().toISOString())});
   }else if(quest.id==='ask'){
     dbEdit(d=>{const user=d.prepare('SELECT user_id FROM players WHERE id=?').get(playerId).user_id;d.prepare('INSERT INTO study_questions(player_id,day,count) VALUES(?,?,1) ON CONFLICT(player_id,day) DO UPDATE SET count=count+1').run(user,quest.day)});
-  }else if(quest.id==='raid'){
-    await req('POST','casino/spin',{forceReels:['raid','shield','shield'],forceTrap:-1},'player');
-    for(const hole of [0,1,2])await req('POST','casino/dig',{hole},'player');
-    await req('POST','casino/gamble',{risk:false},'player');
+  }else if(quest.id==='spin'){
+    await req('POST','casino/spin',{mode:'ticket'},'player');
+    await req('POST','casino/spin',{mode:'ticket'},'player');
   }
   const claim=await req('POST','daily/claim',{},'player');
   assert.equal(claim.status,201,JSON.stringify(claim.body));
@@ -105,7 +104,7 @@ test('gear unlocks by rule or GM grant, powers are timed server-side perks',asyn
   // Expiry is enforced by the timestamp, not a sweeper: an elapsed power stops applying.
   dbEdit(d=>d.prepare("UPDATE player_powers SET expires_at=? WHERE kind='spin-cap'").run(new Date(Date.now()-1000).toISOString()));
   s=await state();
-  assert.equal(s.casino.spinsCap,50,'an expired power no longer applies');
+  assert.equal(s.casino.roomCap,60,'an expired power no longer doubles the allowance');
   assert.equal(s.powers.active.filter(p=>p.kind==='spin-cap').length,0,'expired powers leave the active list');
 
   // Revoking removes an active power; revoking again is a 404.

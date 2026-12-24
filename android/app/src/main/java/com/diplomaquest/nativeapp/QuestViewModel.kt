@@ -389,19 +389,16 @@ class QuestViewModel(
         toast = ""
     }
 
-    // Ellie's fortune machine: spins, reel results and raid digs all stay server-owned.
+    // Ellie's Slots: one machine, two ways in — tickets earned by studying, or arcade coins
+    // staked at the player's bet. The server owns the reels and the weekly vault.
     var lastSpin by androidx.compose.runtime.mutableStateOf<JSONObject?>(null)
         private set
-    var lastDig by androidx.compose.runtime.mutableStateOf<JSONObject?>(null)
-        private set
     val casino get() = state.optJSONObject("casino") ?: JSONObject()
-    var lastHighRoller by androidx.compose.runtime.mutableStateOf<JSONObject?>(null)
-        private set
-    val highRoller get() = state.optJSONObject("highRoller") ?: JSONObject()
 
-    fun spinHighRoller(
-        betPerLine: Int,
-        lines: Int
+    fun spinArcade(
+        mode: String,
+        betPerLine: Int = 1,
+        lines: Int = 20
     ) {
         viewModelScope.launch {
             if (working) return@launch
@@ -409,36 +406,21 @@ class QuestViewModel(
             error = ""
             var recorded = false
             try {
-                val receipt = api.action("high-roller/spin", payload("betPerLine" to betPerLine, "lines" to lines))
-                lastHighRoller = receipt
-                recorded = true
-                applyHighRollerReceipt(receipt)
-                acceptSnapshot(api.call("bootstrap"))
-            } catch (e: Exception) {
-                // The bet is on the server once the action answered 2xx; a failed bootstrap
-                // must never read as a lost bet, or the player would spin the same wager twice.
-                error = if (recorded) "Spin saved. Sync arcade to refresh your wallet." else e.message ?: "High Roller spin failed"
-            } finally {
-                working = false
-            }
-        }
-    }
-
-    fun spinSlots() {
-        viewModelScope.launch {
-            if (working) return@launch
-            working = true
-            error = ""
-            var recorded = false
-            try {
-                lastDig = null
-                val receipt = api.action("casino/spin")
+                val request =
+                    if (mode == "ticket") {
+                        payload("mode" to "ticket")
+                    } else {
+                        payload("mode" to "coins", "betPerLine" to betPerLine, "lines" to lines)
+                    }
+                val receipt = api.action("casino/spin", request)
                 lastSpin = receipt
                 recorded = true
                 applyCasinoReceipt(receipt)
                 acceptSnapshot(api.call("bootstrap"))
             } catch (e: Exception) {
-                error = if (recorded) "Turn saved. Sync arcade to refresh your wallet." else e.message ?: "Spin failed"
+                // The bet is on the server once the action answered 2xx; a failed bootstrap
+                // must never read as a lost spin, or the player would spin the same wager twice.
+                error = if (recorded) "Spin saved. Sync arcade to refresh your wallet." else e.message ?: "Spin failed"
             } finally {
                 working = false
             }
@@ -446,26 +428,6 @@ class QuestViewModel(
     }
 
     fun claimDailyQuest() = execute("daily/claim", message = "Daily quest claimed · +20 XP", trackLevelUp = true)
-
-    fun gambleRaid(risk: Boolean) {
-        viewModelScope.launch {
-            if (working) return@launch
-            working = true
-            error = ""
-            var recorded = false
-            try {
-                val receipt = api.action("casino/gamble", payload("risk" to risk))
-                lastDig = receipt
-                recorded = true
-                applyCasinoReceipt(receipt)
-                acceptSnapshot(api.call("bootstrap"))
-            } catch (e: Exception) {
-                error = if (recorded) "Bank or risk saved. Sync arcade to refresh your wallet." else e.message ?: "Could not settle the raid"
-            } finally {
-                working = false
-            }
-        }
-    }
 
     fun buyArcade(item: String) {
         viewModelScope.launch {
@@ -478,7 +440,7 @@ class QuestViewModel(
                 recorded = true
                 applyCasinoReceipt(receipt)
                 acceptSnapshot(api.call("bootstrap"))
-                toast = if (item == "spins") "Five spins loaded" else "A shield is ready"
+                toast = "Five tickets loaded"
             } catch (e: Exception) {
                 // A 2xx means the coins are already spent on the server; the receipt and the
                 // failed refresh must read as a saved purchase, not a failure to retry.
@@ -515,53 +477,20 @@ class QuestViewModel(
         }
     }
 
-    private var deferredDigHole: Int? = null
-
-    fun digSpot(hole: Int) {
-        // Checking inside the coroutine drops the tap whenever another request is already
-        // running, and the caller has no way to know. Defer it and replay once idle instead.
-        if (working) {
-            deferredDigHole = hole
-            return
-        }
-        working = true
-        error = ""
-        viewModelScope.launch {
-            var recorded = false
-            try {
-                val receipt = api.action("casino/dig", payload("hole" to hole))
-                lastDig = receipt
-                recorded = true
-                applyCasinoReceipt(receipt)
-                acceptSnapshot(api.call("bootstrap"))
-            } catch (e: Exception) {
-                error = if (recorded) "Dig saved. Sync arcade to refresh your wallet." else e.message ?: "Dig failed"
-            } finally {
-                working = false
-                deferredDigHole?.let { pending ->
-                    deferredDigHole = null
-                    digSpot(pending)
+    private fun applyCasinoReceipt(receipt: JSONObject) {
+        val next = JSONObject(state.toString())
+        receipt.optJSONObject("casino")?.let { casino ->
+            next.put("casino", casino)
+            // The spin receipt is authoritative even if the following bootstrap fails,
+            // so the wallet rides along here too.
+            casino.optJSONObject("wallet")?.let { wallet ->
+                next.optJSONObject("player")?.let { player ->
+                    player.put("studyCoins", wallet.optInt("studyCoins", player.optInt("studyCoins")))
+                    player.put("arcadeCoins", wallet.optInt("arcadeCoins", player.optInt("arcadeCoins")))
+                    player.put("coins", wallet.optInt("coins", player.optInt("coins")))
                 }
             }
         }
-    }
-
-    private fun applyCasinoReceipt(receipt: JSONObject) {
-        receipt.optJSONObject("casino")?.let { state = JSONObject(state.toString()).put("casino", it) }
-    }
-
-    // A successful spin's receipt is authoritative even if the following bootstrap fails.
-    private fun applyHighRollerReceipt(receipt: JSONObject) {
-        val highRoller = receipt.optJSONObject("highRoller") ?: return
-        val next = JSONObject(state.toString())
-        next.optJSONObject("player")?.let { player ->
-            highRoller.optJSONObject("wallet")?.let { wallet ->
-                player.put("studyCoins", wallet.optInt("studyCoins", player.optInt("studyCoins")))
-                player.put("arcadeCoins", wallet.optInt("arcadeCoins", player.optInt("arcadeCoins")))
-                player.put("coins", wallet.optInt("coins", player.optInt("coins")))
-            }
-        }
-        next.put("highRoller", highRoller)
         state = next
     }
 
@@ -1427,8 +1356,6 @@ class QuestViewModel(
         workspaceError = ""
         // Arcade receipts and the level-up banner belong to the previous player's bank.
         lastSpin = null
-        lastDig = null
-        lastHighRoller = null
         lastLevelUp = null
         focus.reset()
         // Learner data cached for the previous account must not survive a logout,

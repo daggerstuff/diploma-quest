@@ -176,7 +176,7 @@ test('the export covers every table account deletion removes, and keeps secrets 
   ins('INSERT INTO course_xp VALUES(?,?)',pid,'course-sentinel-xp');
   ins('INSERT INTO milestone_claims VALUES(?,?)',pid,'milestone-sentinel');
   ins('INSERT INTO mystery_claims VALUES(?,?)',pid,'week-sentinel-mystery');
-  ins('INSERT INTO casino(player_id,spins,synced_at,shields,raid_id) VALUES(?,?,?,?,?)',pid,9,now,3,'raid-sentinel');
+  ins('INSERT INTO casino(player_id,spins,synced_at,week,week_coins) VALUES(?,?,?,?,?)',pid,9,now,'raid-sentinel',0);
   ins('INSERT INTO high_roller VALUES(?,?,?,?,?,?)',pid,2,1,20,'round-sentinel',now);
   ins('INSERT INTO world_bosses VALUES(?,?,?,?,?,?,?,?)',pid,'boss-week-sentinel','boss-name-sentinel',30,30,40,0,now);
   ins('INSERT INTO study_streaks(player_id,current,best,last_date) VALUES(?,?,?,?)',pid,3,5,'date-sentinel');

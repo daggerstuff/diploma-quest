@@ -30,19 +30,11 @@ event_id TEXT NOT NULL, viewed_at TEXT NOT NULL, dismissed_at TEXT,
 PRIMARY KEY(user_id,event_id));
 CREATE TABLE IF NOT EXISTS casino(
 player_id TEXT PRIMARY KEY REFERENCES players(id),
-spins INTEGER NOT NULL DEFAULT 5,
+spins INTEGER NOT NULL DEFAULT 10,
 synced_at TEXT NOT NULL,
-shields INTEGER NOT NULL DEFAULT 0,
-rival_index INTEGER NOT NULL DEFAULT 0,
-rival_hp INTEGER NOT NULL DEFAULT 3,
 week TEXT NOT NULL DEFAULT '',
 week_coins INTEGER NOT NULL DEFAULT 0,
-raid_loots TEXT NOT NULL DEFAULT '[]',
-raid_mask INTEGER NOT NULL DEFAULT 0,
-raid_trap INTEGER NOT NULL DEFAULT -1,
-raid_id TEXT NOT NULL DEFAULT '',
-raid_bank INTEGER NOT NULL DEFAULT 0,
-cycles INTEGER NOT NULL DEFAULT 0);
+last_round TEXT NOT NULL DEFAULT '');
 CREATE TABLE IF NOT EXISTS high_roller(
 player_id TEXT PRIMARY KEY REFERENCES players(id),
 free_spins INTEGER NOT NULL DEFAULT 0,
@@ -50,6 +42,8 @@ bet_per_line INTEGER NOT NULL DEFAULT 1,
 lines INTEGER NOT NULL DEFAULT 20,
 last_round TEXT NOT NULL DEFAULT '',
 updated TEXT NOT NULL);
+-- 2026-12: the 3x3 raid/slot and the High Roller UI were unified into one 5x3 machine;
+-- both tables stay so older databases and the account-deletion sweep behave exactly as before.
 CREATE TABLE IF NOT EXISTS focus_sessions(
 player_id TEXT PRIMARY KEY REFERENCES players(id),
 token_hash TEXT NOT NULL,

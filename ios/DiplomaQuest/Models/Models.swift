@@ -156,7 +156,6 @@ struct AppState: Codable {
     var notifications: QuestInbox?
     var policy: PolicyState?
     var consent: [ConsentCategory]?
-    var highRoller: HighRollerState?
     var studyNotes: [StudyNote]?
     var gear: GearState?
     var powers: PowersState?
@@ -481,16 +480,6 @@ struct BirthdayEvent: Codable {
     var preview: Bool?
 }
 
-struct CasinoHole: Codable { let dug: Bool; let loot: Int? }
-struct CasinoRaid: Codable {
-    let scoutedHole: Int?
-    let holes: [CasinoHole]
-    let digs: Int
-    let bank: Int?
-    let gambleAvailable: Bool?
-}
-struct CasinoCollectionTier: Codable { let tier: Int; let cleared: Int; let total: Int }
-struct CasinoCollection: Codable { let cycles: Int; let cleared: Int; let perTier: [CasinoCollectionTier] }
 struct DailyQuest: Codable {
     let id: String
     let label: String
@@ -513,12 +502,13 @@ struct FocusSessionReceipt: Codable {
 }
 struct FocusCancelAck: Decodable { let cancelled: Bool }
 
-// High Roller (DIP-186). The server owns the wallet, the free spins and every reel result;
-// these types only carry what it sends so the screen can draw it. They live here because the
-// widget target compiles this file and AppState names HighRollerState.
-struct HighRollerWallet: Codable, Equatable {
+// Ellie's Slots. The server owns the reels, the wallet and the weekly allowance; these
+// types only carry what it sends so the screen can draw it. They live here because the
+// widget target compiles this file and AppState names the casino state.
+struct CasinoWallet: Codable, Equatable {
     let arcadeCoins: Int?
     let studyCoins: Int?
+    let coins: Int?
 }
 
 struct HighRollerWin: Codable, Equatable {
@@ -540,27 +530,18 @@ struct HighRollerRound: Codable, Equatable {
     let freeSpinsAwarded: Int
 }
 
-struct HighRollerState: Codable, Equatable {
-    let freeSpins: Int
-    let betPerLine: Int
-    let lines: Int
-    let betOptions: [Int]
-    let maxLines: Int
-    let paytable: [String: [String: Int]]?
-    let lastRound: HighRollerRound?
-    let wallet: HighRollerWallet?
-}
-
-struct HighRollerSpinResult: Decodable {
+struct CasinoSpinResult: Decodable {
     let reels: [[String?]]
     let wins: [HighRollerWin]
     let payout: Int
     let scatters: Int
-    let free: Bool
-    let freeSpinsAwarded: Int
-    let freeSpins: Int
+    let mode: String
+    let betPerLine: Int
+    let lines: Int
     let totalBet: Int
-    let highRoller: HighRollerState
+    let ticketsWon: Int
+    let tickets: Int
+    let casino: CasinoState
 }
 
 // Bootstrap carries both for a player (DIP-239). They live here rather than beside the privacy
@@ -587,25 +568,18 @@ struct ConsentCategory: Codable, Identifiable, Equatable {
 
 struct CasinoState: Codable {
     let spins: Int
-    let spinsCap: Int
-    let nextSpinInSec: Int
-    let shields: Int
-    let rivalIndex: Int
-    let rivalName: String
-    let rivalWorld: String
-    let rivalTier: Int
-    let rivalVault: Int
-    let rivalBonus: Int
-    let rivalHp: Int
-    let rivalMaxHp: Int
-    let trophies: Int
-    let week: String
     let weekCoins: Int
+    let week: String
     let room: Int
     let roomCap: Int
-    let raid: CasinoRaid?
-    let collection: CasinoCollection?
+    let paytable: [String: [String: Int]]?
+    let betOptions: [Int]?
+    let maxLines: Int?
+    let betPerLine: Int
+    let lines: Int
+    let lastRound: HighRollerRound?
     let boss: BossState?
+    let wallet: CasinoWallet?
 }
 
 struct BossState: Codable {
@@ -700,32 +674,7 @@ struct DailyBattleBoardRow: Codable, Identifiable {
     var id: String { "\(day)-\(player)-\(created ?? "")" }
 }
 
-struct SpinAttack: Codable { let damage: Int; let steal: Int; let destroyed: Bool }
-struct SpinCounter: Codable { let blocked: Bool; let steal: Int; let label: String }
-struct SpinResultInfo: Codable {
-    let kind: String
-    let label: String
-    let coins: Int
-    let spinsDelta: Int
-    let shieldDelta: Int
-    let attack: SpinAttack?
-    let counter: SpinCounter?
-}
-struct SpinReceipt: Codable { let reels: [String]; let jackpot: Bool; let result: SpinResultInfo; let casino: CasinoState }
-struct DigReceipt: Codable {
-    let hole: Int
-    let loot: Int
-    let raw: Int
-    let done: Bool
-    let trap: Bool?
-    let cost: Int?
-    let paid: String?
-    let bank: Int?
-    let gambleAvailable: Bool?
-    let casino: CasinoState
-}
-struct GambleReceipt: Codable { let risk: Bool; let won: Bool?; let bank: Int; let payout: Int; let casino: CasinoState }
-struct BuyReceipt: Codable { let item: String; let cost: Int; let casino: CasinoState }
+struct BuyReceipt: Codable { let item: String; let cost: Int; let spins: Int?; let casino: CasinoState }
 struct StudyReply: Codable { let answer: String; let remaining: Int }
 
 struct StudyChatTurn: Codable, Equatable {

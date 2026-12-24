@@ -12,7 +12,7 @@ SwiftUI test client for the v3 API; not the primary client. iOS 17+, Xcode 16. E
 | Dashboard/worlds/course | `DiplomaQuest/Views/MainViews.swift` | auth gate, five tabs including Arcade, concealed-gift long-press; course detail joins the local coursework workspace (pasted school claims, lesson checkpoints, drafts — no live USCI connection) and the study sheet covers chat/explain/quiz/notes |
 | Auth/settings/quests/rewards | `DiplomaQuest/Views/MoreViews.swift` | sign-in, server URL, daily quest, server-timed focus, shop |
 | Privacy + data rights | `DiplomaQuest/Views/PrivacyView.swift` | export zip, delete account, password change, policy accept, consent toggles; the copy and the payloads are the server's |
-| Arcade | `DiplomaQuest/Views/SlotsView.swift` (`ArcadeView`) | dedicated tab: TimelineView fireflies, swipe/lever spin, trap digs, bank-or-risk, camp badges, reduce-motion path |
+| Ellie's Slots (Arcade) | `DiplomaQuest/Views/SlotsView.swift` (`ArcadeView`) | dedicated tab: one 5x3 machine — tickets from study spin free (weekly vault allowance) or coin bets; reel-swap reveal; World Boss card; reduce-motion path |
 | Records + Game Master | `DiplomaQuest/Views/RecordsAndMaster.swift` | schedule paste + optional proof with preview, saved-snapshot status and master verify/flag, study notes, evidence preview/review, funding, admin status/users |
 | Theme/components | `DiplomaQuest/Views/Theme.swift` | `QuestTheme`, `QuestPanel`, `.questCanvas()` |
 | Project generator | `create_project.py` | rewrites `project.pbxproj` and the shared scheme from globbed Swift files |

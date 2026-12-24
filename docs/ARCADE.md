@@ -1,59 +1,52 @@
-# Ellie's arcade (Android 0.3.9)
+# Ellie's arcade
 
-Open **Quests → Enter the arcade** for the full-screen fortune machine. The
-spin control stays on screen while the illustrated moonlit valley, rival camp
-and raid board scroll. The camp visibly changes from intact to damaged,
-critical and rubble. A destroyed camp remains on stage through the collapse
-before its replacement arrives; a turn can both attack and open a raid.
-On small windows, starting a turn brings the reels into view and an attack
-returns the camera to the camp. Large text keeps a full-width phone spin
-button and moves the allowance explanation into the scrolling content;
-wide short windows use a compact control row.
-Reels roll for at least 1.6 seconds, stop in sequence, and settle on the
-server's exact symbols. Coin bursts, camp hammer strikes and sliding treasure
-reveals accompany the turn. Original pixel scenery, fireflies, hammer wind-up,
-debris, shock rings and celebration bursts give each result its own moment.
-**Calm motion** and Android's disabled animator
-setting skip travel effects without changing the result.
+One machine, three clients. Open **Quests → Enter the arcade** (web and
+Android) or the **Arcade** tab (iOS) for the full-screen cabinet. The old raid
+camps, rival vaults, digs, gamble doubles and the separate High Roller are
+gone; the server owns every outcome.
 
-The API owns outcomes, spins, payouts, camp health and raid progress. Android
-applies the receipt's casino snapshot and fetches bootstrap after every spin or
-dig. A saved turn remains visible if that wallet refresh fails. The spin control is
-disabled during an animation, request, active raid or empty spin balance.
-Failed requests show an error and a read-only **Sync arcade** action; the
-client never automatically retries a spend. Closing the arcade stops its
-animation loops. Reopening fetches current server state without replaying a
-previous result. The completed raid board stays visible through the final
-treasure reveal, showing the actual awarded coins even when a weekly cap
-reduces the treasure payout.
+## The machine
 
-The gear opens separate **Sound effects**, **Haptic feedback** and **Calm
-motion** preferences, saved across app restarts. Short original chiptune cues
-mark reel stops, treasure, jackpots, hits, destruction and shields. Feedback
-stops when the arcade is hidden or the activity backgrounds, respects quiet
-system settings and releases its native audio resources on exit. **Try feedback**
-previews the current settings. Ellie also honours reduced motion.
+- **5 reels x 3 rows, 20 paylines**, wilds and a scatter (three or more stars
+  anywhere in view award 10 tickets, topped up instantly).
+- **Two ways in.** Study earns tickets (focus sessions, practice, weekly vault,
+  accepted courses) and each ticket is one free spin that pays out of a
+  **60-coin weekly allowance** (doubled while the Vault-surge power is active).
+  Arcade coins buy real spins at 1/2/5/10 per line on 1/5/10/20 lines, with no
+  weekly cap.
+- Ticket spins are fixed at 1 x 20; coin spins stake whatever the player picks.
+- Study coins never enter the arcade. Arcade coins only buy 5-ticket bundles
+  (20 coins each) at the ticket window and pay out at the machine.
+- The weekly allowance refills every week (America/New_York). Spins themselves
+  no longer regenerate on a timer.
+- A **World Boss** can be funded by the Game Master; striking it costs one
+  ticket per hit (3-5 damage, 40-coin bounty, HP scales per the fund).
 
-Ellie's server-provided clues appear immediately below the Home and Quests
-headings after onboarding. Web scene headers also carry the clues. A failed
-background birthday check preserves fetched clues while disabling stale
-birthday eligibility. Dates remain governed by America/New_York on the server.
+## Clients
 
-`CasinoJourneyTest` exercises jackpot, attack, shield counter, live balances,
-three raid digs, return navigation, clue retention during an outage and calm
-motion at maximum text size over HTTPS. The suite also runs animated and
-200% text journeys at 320 dp width,
-and a 200% text landscape journey using Android's native rotation.
-`ArcadeSceneJourneyTest` checks
-each camp damage state, destruction before replacement, mixed attack/raid
-turns, capped final-dig awards, failed wallet sync without duplicate spending,
-persisted settings and background/re-entry with system motion disabled.
-`ArcadeFeedbackTest` exercises native SoundPool loading/play acceptance and
-sound/haptic suppression. Physical vibration feel requires a real device.
-The existing player journey covers
-onboarding, clues, the concealed trigger and Tailer's chosen birthday wish.
+- **Web** (`server/public/arcade.js`): the cabinet, ticket button, bet/lines
+  pickers, allowance meter and plaque row render from the
+  `/api/bootstrap` `casino` object; the spin posts to `/api/casino/spin`.
+- **Android** (`ArcadeScreen.kt`): same layout, 5x3 board with the `high_roller_symbols`
+  atlas, staggered reel stops (or calm instant reveal), wired to the same endpoints.
+- **iOS** (`SlotsView.swift`, `ArcadeView`): same machine in SwiftUI; reduce-motion
+  falls back to an instant settled board.
 
-Sign-in and registration use a regular scrolling form with keyboard insets.
-All fields stay mounted while the keyboard opens, including the invitation
-field at large text sizes. The player journey also verifies re-login after
-signing out at normal, 150% and 200% text size.
+The server receipt (`/api/casino/spin`) carries the reels, wins, `ticketsWon`,
+the remaining ticket count and the refreshed `casino` block; clients render it
+directly and never compute outcomes. A failed wallet sync after a 2xx spin is
+reported as "saved, sync to refresh" — the bet is not silently re-offered.
+
+## Testing
+
+- `server/tests/casino.test.mjs` covers the allowance cap, ticket vs coin
+  accounting, scatter payouts, the boss, and the weekly reset; browser
+  coverage lives in `server/tests/arcade.browser.mjs`.
+- `ArcadeRevealTest` pins the banner-reveal geometry used by the calm path on
+  short stacked windows; `CasinoJourneyTest` drives the journey end to end on
+  the emulator profiles (calm, maximum text, 320 dp, landscape, short stacked
+  window) including the compact scroll and banner visibility.
+- `ArcadeRecordedTest` covers the 2xx-then-failed-bootstrap path for both
+  spin kinds and the ticket purchase.
+- Android `SessionStateTest` covers the full VM \u2192 bootstrap cycle; iOS has no
+  journey test yet.

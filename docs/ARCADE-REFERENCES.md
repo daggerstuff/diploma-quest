@@ -1,5 +1,8 @@
 # What a spin is for
 
+> Historical design research for the retired raid arcade. Raids are gone; the notes informed the
+> unified machine's lines, plaques and pacing. Kept as provenance, not as a spec.
+
 Scope: ten NJ online brands by October 2025 internet gaming win, not a global
 ranking or a recommendation to gamble. The [state report, page 5](https://www.nj.gov/oag/ge/docs/Financials/PressRelease2025/October2025.pdf)
 measures revenue, not fun. These observations come from public product rules

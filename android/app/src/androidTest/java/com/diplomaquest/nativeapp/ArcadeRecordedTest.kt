@@ -36,21 +36,21 @@ import javax.net.ssl.HttpsURLConnection
  */
 @RunWith(AndroidJUnit4::class)
 class ArcadeRecordedTest {
-    @Test fun recordedHighRollerSpinWithFailedBootstrapShowsSavedAndBlocksRetryUntilRefresh() =
+    @Test fun recordedCoinSpinWithFailedBootstrapShowsSavedAndBlocksRetryUntilRefresh() =
         runBlocking {
             val arcade = ArcadeServer()
             try {
                 arcade.settleInitialRefresh()
 
                 // The bet answers 2xx; the bootstrap that must re-sync it fails.
-                arcade.server.enqueue(MockResponse().setBody(SPIN_RECEIPT))
+                arcade.server.enqueue(MockResponse().setBody(SPIN_COINS_RECEIPT))
                 arcade.server.enqueue(failedBootstrap())
-                arcade.vm.spinHighRoller(betPerLine = 2, lines = 5)
+                arcade.vm.spinArcade("coins", betPerLine = 2, lines = 5)
                 awaitVm("the recorded spin settles with a saved notice") { !arcade.vm.working && arcade.vm.error.isNotEmpty() }
 
                 // The bet is on the server: the receipt is kept even though the refresh failed.
-                assertNotNull(arcade.vm.lastHighRoller)
-                assertNotNull(arcade.vm.highRoller.optJSONObject("wallet"))
+                assertNotNull(arcade.vm.lastSpin)
+                assertNotNull(arcade.vm.casino.optJSONObject("wallet"))
                 // The notice says what was saved and how to re-sync, not that the bet failed.
                 assertTrue(arcade.vm.error, arcade.vm.error.contains("saved"))
                 assertTrue(arcade.vm.error, arcade.vm.error.contains("Sync arcade"))
@@ -58,8 +58,9 @@ class ArcadeRecordedTest {
                 // The retry gate the arcade retry paths read is closed while it is set.
                 assertFalse("the spin must stay off until a successful refresh", retryGate(arcade.vm))
 
-                val spin = arcade.take("/api/high-roller/spin")
+                val spin = arcade.take("/api/casino/spin")
                 val wager = JSONObject(spin.body.readUtf8())
+                assertEquals("coins", wager.getString("mode"))
                 assertEquals(2, wager.getInt("betPerLine"))
                 assertEquals(5, wager.getInt("lines"))
                 arcade.take("/api/bootstrap")
@@ -87,25 +88,25 @@ class ArcadeRecordedTest {
             }
         }
 
-    @Test fun recordedRaidGambleWithFailedBootstrapShowsSavedAndBlocksRetryUntilRefresh(): Unit =
+    @Test fun recordedTicketSpinWithFailedBootstrapShowsSavedAndBlocksRetryUntilRefresh(): Unit =
         runBlocking {
             val arcade = ArcadeServer()
             try {
                 arcade.settleInitialRefresh()
 
-                arcade.server.enqueue(MockResponse().setBody(GAMBLE_RECEIPT))
+                arcade.server.enqueue(MockResponse().setBody(SPIN_TICKET_RECEIPT))
                 arcade.server.enqueue(failedBootstrap())
-                arcade.vm.gambleRaid(risk = false)
-                awaitVm("the recorded gamble settles with a saved notice") { !arcade.vm.working && arcade.vm.error.isNotEmpty() }
+                arcade.vm.spinArcade("ticket")
+                awaitVm("the recorded ticket spin settles with a saved notice") { !arcade.vm.working && arcade.vm.error.isNotEmpty() }
 
-                assertNotNull(arcade.vm.lastDig)
+                assertNotNull(arcade.vm.lastSpin)
                 assertTrue(arcade.vm.error, arcade.vm.error.contains("saved"))
                 assertTrue(arcade.vm.error, arcade.vm.error.contains("Sync arcade"))
                 assertFalse(arcade.vm.error, arcade.vm.error.contains("failed"))
-                assertFalse("bank-or-risk must stay closed until a successful refresh", retryGate(arcade.vm))
+                assertFalse("the ticket spin must stay closed until a successful refresh", retryGate(arcade.vm))
 
-                val gamble = arcade.take("/api/casino/gamble")
-                assertEquals("false", JSONObject(gamble.body.readUtf8()).getString("risk"))
+                val spin = arcade.take("/api/casino/spin")
+                assertEquals("ticket", JSONObject(spin.body.readUtf8()).getString("mode"))
                 arcade.take("/api/bootstrap")
 
                 arcade.server.enqueue(MockResponse().setBody(BOOTSTRAP_AFTER_SYNC))
@@ -171,19 +172,19 @@ class ArcadeRecordedTest {
         }
 }
 
-/** The part of every arcade retry gate (SPIN, dig, bank-or-risk, shop buys) that closes while a recorded action awaits a successful bootstrap refresh. */
+/** The part of every arcade retry gate (spins and shop buys) that closes while a recorded action awaits a successful bootstrap refresh. */
 private fun retryGate(vm: QuestViewModel): Boolean = !vm.working && vm.error.isEmpty()
 
 private fun failedBootstrap(): MockResponse = MockResponse().setResponseCode(500).setBody(FAILED_BOOTSTRAP)
 
-private const val SPIN_RECEIPT = """{"highRoller":{"freeSpins":0,"betPerLine":2,"lines":5,"wallet":{"studyCoins":10,"arcadeCoins":8,"coins":50}}}"""
-private const val GAMBLE_RECEIPT = """{"ok":true}"""
-private const val BUY_RECEIPT = """{"casino":{"spins":7,"spinsCap":50,"shields":1}}"""
+private const val SPIN_COINS_RECEIPT = """{"reels":[["seven","seven","seven"],["seven","seven","seven"],["seven","seven","seven"],["seven","bell","bell"],["seven","seven","seven"]],"wins":[],"payout":0,"scatters":0,"mode":"coins","betPerLine":2,"lines":5,"totalBet":10,"ticketsWon":0,"tickets":3,"casino":{"spins":3,"wallet":{"studyCoins":10,"arcadeCoins":30,"coins":50}}}"""
+private const val SPIN_TICKET_RECEIPT = """{"reels":[["bell","bell","bell"],["cherry","cherry","lemon"],["orange","orange","a"],["k","q","j"],["ten","diamond","star"]],"wins":[],"payout":0,"scatters":0,"mode":"ticket","betPerLine":1,"lines":20,"totalBet":0,"ticketsWon":0,"tickets":2,"casino":{"spins":2,"wallet":{"studyCoins":10,"arcadeCoins":8,"coins":50}}}"""
+private const val BUY_RECEIPT = """{"item":"spins","cost":20,"spins":5,"casino":{"spins":10,"wallet":{"studyCoins":10,"arcadeCoins":20,"coins":50}}}"""
 private const val FAILED_BOOTSTRAP = """{"error":"sync lost"}"""
 private const val BOOTSTRAP_INITIAL =
-    """{"authenticated":true,"player":{"studyCoins":10,"arcadeCoins":40,"coins":50},"casino":{"spins":5,"spinsCap":50,"shields":0,"trophies":0,"room":0,"roomCap":60,"nextSpinInSec":0}}"""
+    """{"authenticated":true,"player":{"studyCoins":10,"arcadeCoins":40,"coins":50},"casino":{"spins":5,"weekCoins":0,"week":"2026-12-22","room":60,"roomCap":60,"betPerLine":1,"lines":20,"maxLines":20,"betOptions":[1,2,5,10],"wallet":{"studyCoins":10,"arcadeCoins":40,"coins":50}}}"""
 private const val BOOTSTRAP_AFTER_SYNC =
-    """{"authenticated":true,"player":{"studyCoins":10,"arcadeCoins":20,"coins":50},"casino":{"spins":5,"spinsCap":50,"shields":0,"trophies":0,"room":0,"roomCap":60,"nextSpinInSec":0}}"""
+    """{"authenticated":true,"player":{"studyCoins":10,"arcadeCoins":20,"coins":50},"casino":{"spins":5,"weekCoins":0,"week":"2026-12-22","room":60,"roomCap":60,"betPerLine":1,"lines":20,"maxLines":20,"betOptions":[1,2,5,10],"wallet":{"studyCoins":10,"arcadeCoins":20,"coins":50}}}"""
 
 /** TLS MockWebServer plus a real [QuestViewModel] pointed at it. */
 private class ArcadeServer {
