@@ -526,8 +526,10 @@ struct HighRollerRound: Codable, Equatable {
     let wins: [HighRollerWin]
     let payout: Int
     let scatters: Int
-    let free: Bool
-    let freeSpinsAwarded: Int
+    // The unified casino round carries `mode`/`ticketsWon` instead of these two, so both decode
+    // as absent there; the High Roller payload still sends them.
+    let free: Bool?
+    let freeSpinsAwarded: Int?
 }
 
 struct CasinoSpinResult: Decodable {

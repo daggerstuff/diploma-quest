@@ -246,154 +246,6 @@ struct ArcadeView: View {
         }
     }
 
-    private var machinePanel: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Text("ELLIE'S SLOTS")
-                    .font(QuestFont.display(14, weight: .bold))
-                    .foregroundStyle(PigUpPalette.goldBright)
-                Spacer()
-                Text("5 × 3 · 20 LINES")
-                    .font(QuestFont.pixel(8))
-                    .foregroundStyle(PigUpPalette.goldInk)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .background(PigUpPalette.goldBezel, in: Capsule())
-            }
-            QuestProgress(value: Double(machine?.room ?? 0), total: Double(max(1, machine?.roomCap ?? 60)), height: 8)
-            machineGrid
-            Picker("Bet per line", selection: $betPerLine) {
-                ForEach(betOptions, id: \.self) { option in
-                    Text("\(option)").tag(option)
-                }
-            }
-            .pickerStyle(.segmented)
-            .disabled(busy || spinning)
-            Stepper("Paylines \(lines)", value: $lines, in: 1...maxLines)
-                .disabled(busy || spinning)
-            Text("Ticket spins are free and fixed at 1 × 20 lines. A coin spin bets \(totalBet) and pays with no weekly cap.")
-                .font(.caption).foregroundStyle(.secondary)
-            HStack(spacing: 10) {
-                ActionButton(
-                    title: spinning ? "SPINNING…" : "FREE SPIN ×\(tickets)",
-                    symbol: "ticket.fill",
-                    disabled: busy || spinning || tickets < 1
-                ) {
-                    Task { await spin(mode: "ticket") }
-                }
-                ActionButton(
-                    title: spinning ? "SPINNING…" : "SPIN · \(totalBet)",
-                    symbol: "arrow.triangle.2.circlepath",
-                    disabled: busy || spinning || arcadeCoins < totalBet
-                ) {
-                    Task { await spin(mode: "coins") }
-                }
-            }
-            if arcadeCoins < totalBet {
-                Text("Not enough arcade coins for that bet. Spin free with tickets or lower the bet.")
-                    .font(.caption).foregroundStyle(QuestTheme.gold)
-            }
-            HStack {
-                Button("5 tickets · 20 coins") { Task { await buyTickets() } }
-                    .font(.caption.bold())
-                    .foregroundStyle(PigUpPalette.goldBright)
-                    .disabled(busy || arcadeCoins < 20)
-                Spacer()
-                Toggle("Turbo reels", isOn: $turbo)
-                    .font(.caption.bold())
-                    .foregroundStyle(PigUpPalette.goldBright)
-                    .tint(QuestTheme.gold)
-                    .fixedSize()
-            }
-            Text(message)
-                .font(.subheadline).foregroundStyle(QuestTheme.gold)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(10)
-                .background(QuestTheme.ink.opacity(0.55), in: RoundedRectangle(cornerRadius: 12))
-                .overlay(RoundedRectangle(cornerRadius: 12).stroke(QuestTheme.lineGold, lineWidth: 1))
-            if !recent.isEmpty {
-                recentStrip
-            }
-            DisclosureGroup("Paytable & rules") {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("Match 3+ of a kind from the left on any active line. WILD substitutes for every paying symbol.")
-                    Text("Three or more stars anywhere in view award 10 tickets.")
-                    Text("Ticket winnings pay from the weekly vault (\(machine?.roomCap ?? 60) coins). Coin winnings pay without limit.")
-                }
-                .font(.caption).foregroundStyle(.secondary)
-                .padding(.top, 6)
-            }
-            .font(.caption.bold()).foregroundStyle(PigUpPalette.goldBright)
-        }
-        .padding(14)
-        .background(
-            (feverMode ? PigUpPalette.feverTop : QuestTheme.card).opacity(0.86),
-            in: RoundedRectangle(cornerRadius: 18, style: .continuous)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .stroke(PigUpPalette.goldBezel.opacity(0.55), lineWidth: 1.5)
-        )
-    }
-
-    private var machineGrid: some View {
-        ZStack {
-            HStack(spacing: 6) {
-                ForEach(0..<5, id: \.self) { reel in
-                    VStack(spacing: 6) {
-                        ForEach(0..<3, id: \.self) { row in
-                            cell(
-                                reels.indices.contains(reel) && reels[reel].indices.contains(row) ? reels[reel][row] : nil,
-                                reel: reel,
-                                row: row,
-                                settled: !spinning || reel < settledReels
-                            )
-                        }
-                    }
-                }
-            }
-            Canvas { context, size in
-                for win in revealDone ? (lastSpin?.wins ?? machine?.lastRound?.wins ?? []) : [] {
-                    guard let cells = win.cells, cells.count >= 3 else { continue }
-                    var path = Path()
-                    for (index, cell) in cells.enumerated() where cell.count == 2 {
-                        let point = CGPoint(
-                            x: (CGFloat(cell[0]) + 0.5) / 5 * size.width,
-                            y: (CGFloat(cell[1]) + 0.5) / 3 * size.height
-                        )
-                        if index == 0 { path.move(to: point) } else { path.addLine(to: point) }
-                    }
-                    context.stroke(path, with: .color(PigUpPalette.goldBright.opacity(0.32)), style: StrokeStyle(lineWidth: 7, lineCap: .round, lineJoin: .round))
-                    context.stroke(path, with: .color(PigUpPalette.goldBezel), style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
-                }
-            }
-            .allowsHitTesting(false)
-        }
-        .padding(10)
-        .frame(maxWidth: .infinity)
-        .background(
-            RoundedRectangle(cornerRadius: QuestTheme.cardRadius, style: .continuous)
-                .fill((feverMode ? PigUpPalette.feverDeep : PigUpPalette.roomDeep).opacity(0.92))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: QuestTheme.cardRadius, style: .continuous)
-                .strokeBorder(
-                    LinearGradient(
-                        colors: [PigUpPalette.goldBright, PigUpPalette.goldBezel, PigUpPalette.goldDeep],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    ),
-                    lineWidth: 3
-                )
-        )
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(
-            revealDone
-                ? "Five reels, three rows. \(reels.flatMap { $0 }.compactMap { $0 }.joined(separator: ", "))."
-                : "Five reels, three rows, spinning."
-        )
-    }
-
     private func cell(_ symbol: String?, reel: Int, row: Int, settled: Bool) -> some View {
         let highlighted = winCells.contains("\(reel)-\(row)")
         return Group {
@@ -562,6 +414,157 @@ struct ArcadeView: View {
         default: return QuestTheme.fg
         }
     }
+}
+
+extension ArcadeView {
+    private var machinePanel: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("ELLIE'S SLOTS")
+                    .font(QuestFont.display(14, weight: .bold))
+                    .foregroundStyle(PigUpPalette.goldBright)
+                Spacer()
+                Text("5 × 3 · 20 LINES")
+                    .font(QuestFont.pixel(8))
+                    .foregroundStyle(PigUpPalette.goldInk)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(PigUpPalette.goldBezel, in: Capsule())
+            }
+            QuestProgress(value: Double(machine?.room ?? 0), total: Double(max(1, machine?.roomCap ?? 60)), height: 8)
+            machineGrid
+            Picker("Bet per line", selection: $betPerLine) {
+                ForEach(betOptions, id: \.self) { option in
+                    Text("\(option)").tag(option)
+                }
+            }
+            .pickerStyle(.segmented)
+            .disabled(busy || spinning)
+            Stepper("Paylines \(lines)", value: $lines, in: 1...maxLines)
+                .disabled(busy || spinning)
+            Text("Ticket spins are free and fixed at 1 × 20 lines. A coin spin bets \(totalBet) and pays with no weekly cap.")
+                .font(.caption).foregroundStyle(.secondary)
+            HStack(spacing: 10) {
+                ActionButton(
+                    title: spinning ? "SPINNING…" : "FREE SPIN ×\(tickets)",
+                    symbol: "ticket.fill",
+                    disabled: busy || spinning || tickets < 1
+                ) {
+                    Task { await spin(mode: "ticket") }
+                }
+                ActionButton(
+                    title: spinning ? "SPINNING…" : "SPIN · \(totalBet)",
+                    symbol: "arrow.triangle.2.circlepath",
+                    disabled: busy || spinning || arcadeCoins < totalBet
+                ) {
+                    Task { await spin(mode: "coins") }
+                }
+            }
+            if arcadeCoins < totalBet {
+                Text("Not enough arcade coins for that bet. Spin free with tickets or lower the bet.")
+                    .font(.caption).foregroundStyle(QuestTheme.gold)
+            }
+            HStack {
+                Button("5 tickets · 20 coins") { Task { await buyTickets() } }
+                    .font(.caption.bold())
+                    .foregroundStyle(PigUpPalette.goldBright)
+                    .disabled(busy || arcadeCoins < 20)
+                Spacer()
+                Toggle("Turbo reels", isOn: $turbo)
+                    .font(.caption.bold())
+                    .foregroundStyle(PigUpPalette.goldBright)
+                    .tint(QuestTheme.gold)
+                    .fixedSize()
+            }
+            Text(message)
+                .font(.subheadline).foregroundStyle(QuestTheme.gold)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(10)
+                .background(QuestTheme.ink.opacity(0.55), in: RoundedRectangle(cornerRadius: 12))
+                .overlay(RoundedRectangle(cornerRadius: 12).stroke(QuestTheme.lineGold, lineWidth: 1))
+            if !recent.isEmpty {
+                recentStrip
+            }
+            DisclosureGroup("Paytable & rules") {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Match 3+ of a kind from the left on any active line. WILD substitutes for every paying symbol.")
+                    Text("Three or more stars anywhere in view award 10 tickets.")
+                    Text("Ticket winnings pay from the weekly vault (\(machine?.roomCap ?? 60) coins). Coin winnings pay without limit.")
+                }
+                .font(.caption).foregroundStyle(.secondary)
+                .padding(.top, 6)
+            }
+            .font(.caption.bold()).foregroundStyle(PigUpPalette.goldBright)
+        }
+        .padding(14)
+        .background(
+            (feverMode ? PigUpPalette.feverTop : QuestTheme.card).opacity(0.86),
+            in: RoundedRectangle(cornerRadius: 18, style: .continuous)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .stroke(PigUpPalette.goldBezel.opacity(0.55), lineWidth: 1.5)
+        )
+    }
+
+    private var machineGrid: some View {
+        ZStack {
+            HStack(spacing: 6) {
+                ForEach(0..<5, id: \.self) { reel in
+                    VStack(spacing: 6) {
+                        ForEach(0..<3, id: \.self) { row in
+                            cell(
+                                reels.indices.contains(reel) && reels[reel].indices.contains(row) ? reels[reel][row] : nil,
+                                reel: reel,
+                                row: row,
+                                settled: !spinning || reel < settledReels
+                            )
+                        }
+                    }
+                }
+            }
+            Canvas { context, size in
+                for win in revealDone ? (lastSpin?.wins ?? machine?.lastRound?.wins ?? []) : [] {
+                    guard let cells = win.cells, cells.count >= 3 else { continue }
+                    var path = Path()
+                    for (index, cell) in cells.enumerated() where cell.count == 2 {
+                        let point = CGPoint(
+                            x: (CGFloat(cell[0]) + 0.5) / 5 * size.width,
+                            y: (CGFloat(cell[1]) + 0.5) / 3 * size.height
+                        )
+                        if index == 0 { path.move(to: point) } else { path.addLine(to: point) }
+                    }
+                    context.stroke(path, with: .color(PigUpPalette.goldBright.opacity(0.32)), style: StrokeStyle(lineWidth: 7, lineCap: .round, lineJoin: .round))
+                    context.stroke(path, with: .color(PigUpPalette.goldBezel), style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
+                }
+            }
+            .allowsHitTesting(false)
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity)
+        .background(
+            RoundedRectangle(cornerRadius: QuestTheme.cardRadius, style: .continuous)
+                .fill((feverMode ? PigUpPalette.feverDeep : PigUpPalette.roomDeep).opacity(0.92))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: QuestTheme.cardRadius, style: .continuous)
+                .strokeBorder(
+                    LinearGradient(
+                        colors: [PigUpPalette.goldBright, PigUpPalette.goldBezel, PigUpPalette.goldDeep],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    ),
+                    lineWidth: 3
+                )
+        )
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(
+            revealDone
+                ? "Five reels, three rows. \(reels.flatMap { $0 }.compactMap { $0 }.joined(separator: ", "))."
+                : "Five reels, three rows, spinning."
+        )
+    }
+
 }
 
 private struct RecentChip: Identifiable {
