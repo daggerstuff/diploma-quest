@@ -2207,6 +2207,7 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center;justify-conten
 .dq-album-item.is-earned{opacity:1;border-color:var(--lock-line-gold);background:rgba(255,212,108,.08)}
 .dq-album-mark{font-family:var(--font-pixel);font-size:9px;color:var(--gold)}
 .dq-album-item small{font-size:10px;color:var(--cream-dim)}
+@media(max-width:560px){.dq-trail-track{grid-template-columns:repeat(3,minmax(0,1fr))}.dq-trail-tile .btn.small{min-height:44px}}
 .dq-btn-quiet:hover:not(:disabled){background:rgba(255,255,255,.09);color:#fff;border-color:rgba(255,255,255,.22)}
 .landing-emblem img.pixel-icon{width:56px;height:56px;vertical-align:middle}
 .install-step{min-width:0;overflow:hidden}

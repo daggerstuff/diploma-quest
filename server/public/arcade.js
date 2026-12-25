@@ -2,6 +2,11 @@
 // (one free spin each, paid from a weekly allowance), arcade coins buy real spins
 // (uncapped, at the chosen bet). The server owns every outcome; this module only
 // renders and animates. app.js passes its shared context once.
+// The casino block is a cached bootstrap answer. When its week is not the server's current week
+// (model.today), Monday may already have refilled the vault, so the client guard stands down and
+// lets the server decide instead of keeping the ticket button disabled on a stale answer.
+function arcadeWeekOf(day){const d=new Date(day+'T12:00:00Z');const off=(d.getUTCDay()+6)%7;d.setUTCDate(d.getUTCDate()-off);return d.toISOString().slice(0,10)}
+function vaultEmptyFor(casino,today){return !!casino&&(casino.room??0)<=0&&(!casino.week||!today||casino.week===arcadeWeekOf(today))}
 export function createArcade(ctx){
   const {api,action,render,refresh,notify,popup,esc,icon,has}=ctx;
   let arcadeBusy=false,hrLastLabel='Match 3+ from the left on any of 20 lines.',arcadeSound=loadArcadeSound(),arcadeTurbo=loadArcadeTurbo();
@@ -96,7 +101,7 @@ function highRollerMarkup(p){
   // The idle board is an attract layout, never a winning one: each reel shows three different
   // symbols and no reel repeats the first reel's symbols, so no payline reads as a near-miss.
   const fallback=[['cherry','a','lemon'],['bell','k','orange'],['seven','q','cherry'],['a','lemon','bell'],['orange','cherry','k']];
-  const vaultEmpty=(c.room??0)<=0;
+  const vaultEmpty=vaultEmptyFor(c,ctx.model.today);
   const winCells=hrSpinning?new Set():(new Set((last?.wins||[]).flatMap(win=>win.cells.map(([reel,row])=>`${reel}-${row}`))));
   const settledReel=reel=>!hrSpinning||(hrPending&&reel<hrReveal);
   const reels=[0,1,2,3,4].map(reel=>{
@@ -155,7 +160,7 @@ async function spin(mode){
   const bet=hrBet??ctx.model.casino?.betPerLine??1, lines=hrLines??ctx.model.casino?.lines??20;
   if(mode==='coins'&&(ctx.model.player?.arcadeCoins??0)<bet*lines){notify('Not enough arcade coins for that bet.');return}
   if(mode==='ticket'&&(ctx.model.casino?.spins??0)<1){notify('No tickets — finish study blocks to earn them.');return}
-  if(mode==='ticket'&&(ctx.model.casino?.room??0)<=0){notify('The weekly vault is empty — it refills Monday. Your tickets are saved for it.');return}
+  if(mode==='ticket'&&vaultEmptyFor(ctx.model.casino,ctx.model.today)){notify('The weekly vault is empty — it refills Monday. Your tickets are saved for it.');return}
   arcadeBusy=true;hrSpinning=true;hrReveal=0;hrPending=null;hrLastLabel=mode==='ticket'?'FREE SPIN…':'Spinning…';
   const symbols=['diamond','seven','bell','cherry','lemon','orange','a','k','q','j','ten','wild','star'];
   hrPreview=Array.from({length:5},()=>Array.from({length:3},()=>symbols[Math.floor(Math.random()*symbols.length)]));

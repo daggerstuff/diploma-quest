@@ -346,7 +346,7 @@ struct WorldDetailView: View {
                     RoundedRectangle(cornerRadius: 4)
                         .fill(tile.claimed ? QuestTheme.mint : (tile.reached ? QuestTheme.gold : Color(red: 0.29, green: 0.26, blue: 0.35)))
                         .frame(height: 22)
-                        .accessibilityLabel("Trail tile \(tile.tile), \(tile.claimed ? "claimed" : (tile.reached ? "reached" : "locked"))")
+                        .accessibilityLabel(tile.tile == 0 ? "Trail start" : "Trail tile \(tile.tile), \(tile.claimed ? "claimed" : tile.reached ? "reached, \(tile.tickets) tickets available" : "locked")")
                 }
             }
             if let next = w.tiles.first(where: { $0.tile > 0 && $0.reached && !$0.claimed }) {

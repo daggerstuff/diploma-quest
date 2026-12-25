@@ -53,6 +53,9 @@ test('elective placeholders: mapped before credit, paid once, and the note count
   assert.equal(state.player.credits,4.5);
   assert.deepEqual(state.player.verified,['ELEC']);
   assert.match(state.evidence.find(e=>e.id===elective.body.id).audit_notes,/Art Appreciation/,'the audit note uses the mapped elective title');
+  assert.equal(state.album.stamps.find(s=>s.courseId==='ELEC').name,'Art Appreciation','the album stamp uses the mapped elective title');
+  const master=(await req('GET','state',undefined,'master')).body;
+  assert.equal(master.proof.courses.find(c=>c.courseId==='ELEC').name,'Art Appreciation','the master proof portfolio uses the mapped elective title');
   const firstNote=await waitFor(()=>notes().find(r=>r.body.includes('Art Appreciation is in your official ledger.')),'the acceptance note');
   assert.match(firstNote.body,/Art Appreciation is in your official ledger\. \+250 XP\./);
 

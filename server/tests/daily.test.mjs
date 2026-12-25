@@ -23,7 +23,7 @@ test('the daily quest rotates, tracks real activity, and pays 20 XP once',async 
 
   // "Practice two modules" counts first passes only: a spaced review row (and the refresh row a
   // review battle writes) carries the #review: marker and must not complete it.
-  const nowIso=new Date().toISOString(),unitDay=nyDay();
+  const now=new Date(),nowIso=now.toISOString(),unitDay=nyDay(now);
   db.prepare('INSERT INTO users(id,username,hash,role,created) VALUES(?,?,?,?,?)').run('unit-user','unit-user','x','player',nowIso);
   db.prepare('INSERT INTO players(id,user_id,name,avatar) VALUES(?,?,?,?)').run('unit-player','unit-user','Unit','🦊');
   const addModule=(ref)=>db.prepare('INSERT INTO activity(id,player_id,kind,ref,xp,coins,week,created) VALUES(?,?,?,?,?,?,?,?)').run(crypto.randomUUID(),'unit-player','module',ref,15,0,'2026-01-01',nowIso);

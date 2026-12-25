@@ -6,7 +6,7 @@ import {WORLDS,worldIndexFor} from './worlds.mjs';
 // The wallet, streak, daily-quest and arcade domain. It owns no HTTP and no evidence code; the
 // server passes the database helpers, clock helpers and the curriculum map in once, so the
 // domain can be reasoned about (and tested through the API) without the route chain.
-export function createEconomy({one,all,run,tx,uid,now,localDate,weekId,shiftDate,courseMap,CURRICULUM_MODULES,err}){
+export function createEconomy({one,all,run,tx,uid,now,localDate,weekId,shiftDate,courseMap,CURRICULUM_MODULES,err,courseTitle=(id)=>courseMap.get(id)?.name||id}){
 function ledger(pid,kind,coins,amount_cents,detail){run('INSERT INTO ledger VALUES(?,?,?,?,?,?,?)',uid(),pid,kind,coins,amount_cents,detail,now())}
 const funding=(pid,week)=>!!one('SELECT 1 FROM weekly_funds WHERE player_id=? AND week=?',pid,week);
 function regularEarn(pid,wanted,week){if(!funding(pid,week))return 0;const used=one("SELECT COALESCE(SUM(coins),0) as c FROM activity WHERE player_id=? AND week=? AND kind IN ('focus','module','weekly','quiz','weekly-goal')",pid,week).c;return Math.max(0,Math.min(wanted,60-used))}
@@ -603,7 +603,7 @@ function proofPortfolio(pid){
   const rows=all(`SELECT o.course_id,o.evidence_id,e.filename,e.sha256,e.grade,e.state,e.reviewed_at,a.verdict,a.confidence,a.flags
     FROM official o JOIN evidence e ON e.id=o.evidence_id LEFT JOIN evidence_audits a ON a.evidence_id=e.id
     WHERE o.player_id=? ORDER BY o.course_id`,pid);
-  return {courses:rows.map(r=>({courseId:r.course_id,name:courseMap.get(r.course_id)?.name||r.course_id,xp:xpByCourse.get(r.course_id)||0,evidenceId:r.evidence_id,filename:r.filename,sha256:r.sha256,grade:r.grade,state:r.state,reviewedAt:r.reviewed_at,verdict:r.verdict||null,confidence:r.confidence??null,flags:(()=>{try{return JSON.parse(r.flags||'[]')}catch{return []}})()})),totalXp:[...xpByCourse.values()].reduce((a,b)=>a+b,0)};
+  return {courses:rows.map(r=>({courseId:r.course_id,name:courseTitle(r.course_id),xp:xpByCourse.get(r.course_id)||0,evidenceId:r.evidence_id,filename:r.filename,sha256:r.sha256,grade:r.grade,state:r.state,reviewedAt:r.reviewed_at,verdict:r.verdict||null,confidence:r.confidence??null,flags:(()=>{try{return JSON.parse(r.flags||'[]')}catch{return []}})()})),totalXp:[...xpByCourse.values()].reduce((a,b)=>a+b,0)};
 }
 // The split wallet needs a sink: arcade coins buy ticket bundles, never study coins.
 function casinoBuy(p,b){
@@ -657,7 +657,7 @@ function trailView(pid){
 function albumView(pid){
   const trail=trailView(pid);
   const verified=new Set(all('SELECT course_id FROM official WHERE player_id=?',pid).map(r=>r.course_id));
-  const stamps=[...courseMap.values()].map(c=>({courseId:c.id,code:c.code,name:c.name,credits:c.credits,world:worldIndexFor(c),earned:verified.has(c.id)}));
+  const stamps=[...courseMap.values()].map(c=>({courseId:c.id,code:c.code,name:courseTitle(c.id),credits:c.credits,world:worldIndexFor(c),earned:verified.has(c.id)}));
   return {crests:trail.worlds.map(w=>({world:w.world,name:w.name,earned:w.crestClaimed})),stamps,stampsEarned:stamps.filter(s=>s.earned).length,totalStamps:stamps.length};
 }
 function trailClaim(p,b){
