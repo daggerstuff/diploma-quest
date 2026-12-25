@@ -1,0 +1,57 @@
+server/public/app.js
+  s_2ae202d98f8249::t_f65f0e416bb3b4 669,716-773,921-922,925,945,956,1438
+  s_2ae202d98f8249::t_bd8f8e8bdcb30f 1127
+  s_2ae202d98f8249::t_5329f276299ab4 24-25
+  s_2ae202d98f8249::t_c6b1d42e12a4e8 942-944
+  s_2ae202d98f8249::t_ad0bd316bdce53 946-948,953-955
+  s_2ae202d98f8249::t_ca9e4c22de0395 1439
+server/schema.mjs
+  s_2ae202d98f8249::t_2f951195a7b6d5 83
+server/tests/study.test.mjs
+  s_2ae202d98f8249::t_d216bcb2fced04 154-163
+android/app/src/main/java/com/diplomaquest/nativeapp/MasterScreen.kt
+  s_2ae202d98f8249::t_f65f0e416bb3b4 110
+server/public/style.css
+  s_2ae202d98f8249::t_f65f0e416bb3b4 2189-2195
+  s_2ae202d98f8249::t_af125761943939 2196-2198
+ios/DiplomaQuest/Views/SlotsView.swift
+  s_2ae202d98f8249::t_fdd3d46ac1a020 344
+server/AGENTS.md
+  s_2ae202d98f8249::t_db4e54cb3dcba5 11
+docs/README.md
+  s_2ae202d98f8249::t_11489f099566f4 13
+ios/DiplomaQuest/Views/RecordsAndMaster.swift
+  s_2ae202d98f8249::t_4e5a62b7f3ddea 362
+server/tests/arcade.browser.mjs
+  s_2ae202d98f8249::t_ddf2b38f6369aa 56
+android/app/src/main/java/com/diplomaquest/nativeapp/PlayerScreens.kt
+  s_2ae202d98f8249::t_2a6009f22ee1dd 494-500,525-574
+ios/DiplomaQuest/Services/QuestAPI.swift
+  s_2ae202d98f8249::t_9e013aea68cbec 361-364
+scripts/check_world_map.py
+  s_2ae202d98f8249::t_14782da0971d13 5-8,10,35-46,139,147-149,151,155,166
+server/notifications-service.mjs
+  s_2ae202d98f8249::t_a05ca3750408a4 37-39,43-45,47,61
+server/study.mjs
+  s_2ae202d98f8249::t_b4ca27b4895669 85
+server/tests/christmas.test.mjs
+  s_2ae202d98f8249::t_e366112dbf8c39 113-114
+server/tests/electives.test.mjs
+  s_2ae202d98f8249::t_b302bb5483451a 1-76
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "931ac277ad35f288a6e0ed528c7880e14d8c8d24",
+  "prompts": {},
+  "sessions": {
+    "s_2ae202d98f8249": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "abbe7bdc-4dc5-408f-a2b0-91e0df7e201b",
+        "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214"
+      },
+      "human_author": "Dagger <dagger@pixelated.love>"
+    }
+  }
+}
