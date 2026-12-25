@@ -526,8 +526,8 @@ be approved by the person who started it.
    the host-down case the host watchdog cannot report. Each opens one issue per area on
    failure and closes it on recovery, and GitHub emails the repository owner. Because all
    three share the GitHub account and (for two of them) the production host they guard, a
-   second zero-secret line runs outside them: the weekly Bitbucket Cloud `public-attestation`
-   pipeline (`bitbucket-pipelines.yml` + `scripts/attest_public_surface.py`) downloads the
+   second zero-secret line runs outside them: the Bitbucket Cloud `public-attestation`
+   pipeline (weekly once its schedule is created in the Bitbucket UI) (`bitbucket-pipelines.yml` + `scripts/attest_public_surface.py`) downloads the
    served APK and IPA, checks the APK against the pinned signing certificate and its published
    digest, probes the public routes/headers/TLS, and fails when the GitHub watchdogs have gone
    silent. The schedule itself is created once in the Bitbucket UI (Pipelines > Schedules) and

@@ -1,21 +1,23 @@
 #!/usr/bin/env python3
 """Outside-in attestation of the public surface, run from Bitbucket Pipelines.
 
-The GitHub Actions watchdogs (`dq-uptime`, `dq-watchdog`) run in the same account and
-on the same host as the deploy pipeline they guard. This script is the independent
-second pair of eyes: it runs on a Bitbucket-hosted runner with no repository secrets,
-reads only public endpoints, and fails when one of these observable contracts breaks:
+The GitHub Actions watchdogs (`dq-uptime`, `dq-watchdog`, `dq-runner-watchdog`) run in
+the same account and on the same host as the deploy pipeline they guard. This script is
+the independent second pair of eyes: it runs on a Bitbucket-hosted runner with no
+repository secrets, reads only public endpoints (the GitHub repository is public, so
+its Actions API answers without a token), and fails when one of these observable
+contracts breaks:
 
   * the served APK bytes verify against the pinned production signing certificate
     and match the digest the server publishes for them;
   * the published iOS archive matches its own metadata and download path;
-  * the public routes answer, the security headers stay in place, and the TLS
-    certificates keep headroom;
+  * the public routes answer, the security headers keep their required values, and
+    the TLS certificates keep headroom;
   * the GitHub watchdogs have run recently (dead-man's switch: a silent watchdog is
     itself an outage, and only an outside observer can see it).
 
-It never treats a Cloudflare challenge as a pass: an edge that blocks the probe has
-not proven the origin is healthy.
+It never treats a Cloudflare challenge or an unexpected redirect as a pass: an edge
+that blocks the probe has not proven the origin is healthy.
 
 Usage:
     python3 scripts/attest_public_surface.py [--base URL] [--skip-apk]
@@ -53,29 +55,55 @@ GITHUB_API = "https://api.github.com/repos/daggerstuff/diploma-quest/actions/wor
 WATCHDOG_MAX_AGE_HOURS = {
     "dq-uptime.yml": 12,
     "dq-watchdog.yml": 12,
+    "dq-runner-watchdog.yml": 12,
     "restore-capability.yml": 9 * 24,
 }
+# (header, validator) pairs: the value must still enforce the policy the Caddyfile sets,
+# so a disabled HSTS or a permissive frame policy fails the attestation.
 REQUIRED_HEADERS = {
-    "strict-transport-security",
-    "x-content-type-options",
-    "x-frame-options",
-    "referrer-policy",
-    "content-security-policy",
+    "strict-transport-security": lambda value: "max-age=" in value.lower()
+    and int(value.lower().split("max-age=")[1].split(";")[0].strip() or 0) >= 86400,
+    "x-content-type-options": lambda value: value.strip().lower() == "nosniff",
+    "x-frame-options": lambda value: value.strip().upper() in {"DENY", "SAMEORIGIN"},
+    "referrer-policy": lambda value: value.strip().lower() != "unsafe-url",
+    "content-security-policy": lambda value: "frame-ancestors 'none'" in value.lower(),
 }
 APK_MAX_BYTES = 100 * 1024 * 1024
+MAX_BODY_BYTES = 1024 * 1024
 
 
-def get(url, *, ua=BROWSER_UA, timeout=30, method="GET"):
+def get(url, *, ua=BROWSER_UA, timeout=30, max_bytes=MAX_BODY_BYTES):
+    """Fetch a URL without following redirects and bound the body size.
+
+    A redirect that lands on a 200 page must not hide a broken route, and a huge body
+    must not exhaust the runner before a size cap is checked.
+    """
     request = urllib.request.Request(url, headers={"User-Agent": ua}, method="GET")
+
+    class _NoRedirect(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self, *args, **kwargs):
+            return None
+
+    opener = urllib.request.build_opener(_NoRedirect)
     try:
-        with urllib.request.urlopen(request, timeout=timeout) as response:
-            return response.status, dict(response.headers), response.read()
+        with opener.open(request, timeout=timeout) as response:
+            chunks, total = [], 0
+            while True:
+                chunk = response.read(65536)
+                if not chunk:
+                    break
+                total += len(chunk)
+                if total > max_bytes:
+                    return 599, dict(response.headers), b""
+                chunks.append(chunk)
+            return response.status, dict(response.headers), b"".join(chunks)
     except urllib.error.HTTPError as error:
-        return error.code, dict(error.headers), error.read()
+        return error.code, dict(error.headers), error.read(max_bytes)
 
 
 def is_cloudflare_challenge(headers, body):
-    if (headers.get("cf-mitigated") or "").lower() == "challenge":
+    lowered = {name.lower(): value for name, value in headers.items()}
+    if lowered.get("cf-mitigated", "").lower() == "challenge":
         return True
     text = body.decode("utf-8", "replace")[:4000]
     return any(marker in text for marker in (
@@ -92,6 +120,8 @@ def check_routes(base):
             continue
         if status == 403 and is_cloudflare_challenge(headers, body):
             failures.append(f"{path}: Cloudflare challenge (edge up, origin unverified)")
+        elif status in (301, 302, 303, 307, 308):
+            failures.append(f"{path}: redirected ({status})")
         else:
             failures.append(f"{path}: answered {status}")
     return failures
@@ -102,9 +132,13 @@ def check_headers(base):
     status, headers, _ = get(base + "/")
     if status != 200:
         return [f"/ answered {status}"]
-    lowered = {name.lower() for name in headers}
-    for name in sorted(REQUIRED_HEADERS - lowered):
-        failures.append(f"missing security header {name}")
+    lowered = {name.lower(): value for name, value in headers.items()}
+    for name, valid in REQUIRED_HEADERS.items():
+        value = lowered.get(name)
+        if value is None:
+            failures.append(f"missing security header {name}")
+        elif not valid(value):
+            failures.append(f"security header {name} has an unexpected value: {value!r}")
     return failures
 
 
@@ -150,7 +184,7 @@ def check_apk(base):
     path = release.get("downloadPath", "")
     if not path.startswith("/apk/") or not digest:
         return ["/api/app-release carries no usable digest or download path"]
-    status, _, apk = get(base + path)
+    status, _, apk = get(base + path, max_bytes=APK_MAX_BYTES)
     if status != 200:
         return [f"{path} answered {status}"]
     if len(apk) > APK_MAX_BYTES:
@@ -167,7 +201,8 @@ def check_apk(base):
             print(f"APK signer_certificate_sha256={signer}")
         except verify_apk_signature.Bad as failure:
             failures.append(f"APK signature check failed: {failure}")
-    latest_status, _, latest = get(base + "/apk/diploma-quest-latest.apk")
+    latest_status, _, latest = get(base + "/apk/diploma-quest-latest.apk",
+                                   max_bytes=APK_MAX_BYTES)
     if latest_status != 200:
         failures.append(f"/apk/diploma-quest-latest.apk answered {latest_status}")
     elif hashlib.sha256(latest).hexdigest() != digest:
@@ -185,7 +220,9 @@ def check_ios(base):
         return ["/api/ios-release reports no published release"]
     path = release.get("downloadPath", "")
     digest = release.get("sha256", "")
-    status, _, archive = get(base + path)
+    if not path.startswith("/ipa/") or not digest:
+        return ["/api/ios-release carries no usable digest or download path"]
+    status, _, archive = get(base + path, max_bytes=APK_MAX_BYTES)
     if status != 200:
         return [f"{path} answered {status}"]
     if len(archive) != release.get("size"):
