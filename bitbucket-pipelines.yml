@@ -1,0 +1,31 @@
+# Outside-in attestation of the public surface, run from Bitbucket Cloud.
+#
+# Why this exists: the GitHub Actions watchdogs (`dq-uptime`, `dq-watchdog`) share an
+# account and a host with the deploy pipeline they guard. This pipeline is the second,
+# structurally independent pair of eyes. It holds NO configured repository secrets,
+# writes nothing, and reads only public endpoints (the public GitHub repo, the public
+# origin, the public artifacts). It answers two questions GitHub cannot answer about
+# itself:
+#   1. is the artifact the public actually downloads still the pinned release, byte for
+#      byte and signer for signer?
+#   2. have the GitHub watchdogs actually run recently (a silent watchdog is an outage)?
+#
+# Scheduled runs are created in the Bitbucket UI (Pipelines > Schedules > New schedule)
+# against the `public-attestation` custom pipeline on master, weekly. The schedule is
+# deliberately not defined here: schedules are UI/API objects, and a schedule created by
+# hand is visible in the Bitbucket UI where the owner can check it. Free-plan budget:
+# one ~1-minute 1x step weekly is ~4 minutes/month against a 50-minute workspace quota.
+#
+# This file sits outside `.github/workflows`, so `scripts/check_docs_truth.py` and
+# `deployment/tests/test_workflow_runner_guard.py` do not parse it; `scripts/tests/
+# test_bitbucket_pipeline.py` carries the guard for this file instead.
+
+image: python:3.14-slim@sha256:6d1ef73b35eb9aa9e2e268517bc82e2e8ec7a74dbac397b46c70b020331084d0
+
+pipelines:
+  custom:
+    public-attestation:
+      - step:
+          name: Attest the public surface from outside
+          script:
+            - python3 scripts/attest_public_surface.py

@@ -67,7 +67,7 @@ Actors and top risks:
 | Malicious upload | magic-byte allowlist, 5 MB cap, 8 MiB proxy cap, integrity hash, active-content and structure checks in `pdf-guard.mjs`, clamd scan of every upload | signatures lag new malware; a crafted file is only ever downloaded, never rendered by the app |
 | Denial of service | per-user and per-address rate limits, Caddy body cap, container limits, and the edge: 50 requests/10 s per IP on `/api/*`, scanner-path blocks, empty-User-Agent block, Bot Fight Mode, DDoS mitigation, TLS strict | single VM, SQLite single-writer, in-process counters reset on restart |
 | Model data leakage | key stays server-side, one provider endpoint, 20 questions/learner/day | module context and the learner's question are sent to Cloudflare Workers AI; no DPA recorded here; the learner can type personal data into the prompt |
-| Supply chain | pinned image digests, no npm dependencies, Dependabot for the compose pins | GitHub Actions are not digest-pinned in every workflow |
+| Supply chain | pinned image digests, no npm dependencies, Dependabot for the compose pins | GitHub Actions are not digest-pinned in every workflow; the Bitbucket attestation job pins its runner image by digest |
 | Operator error | backup before deploy, deploy-history rollback, protected master | no staged environment; the production VM also hosts both CI runners |
 
 ## Secrets review
@@ -524,7 +524,14 @@ be approved by the person who started it.
    unverified, so it does not open the issue); `dq-runner-watchdog` runs every 15 minutes on
    a hosted runner and opens one issue when a release label has no online runner, covering
    the host-down case the host watchdog cannot report. Each opens one issue per area on
-   failure and closes it on recovery, and GitHub emails the repository owner. A 5xx burst
+   failure and closes it on recovery, and GitHub emails the repository owner. Because all
+   three share the GitHub account and (for two of them) the production host they guard, a
+   second zero-secret line runs outside them: the weekly Bitbucket Cloud `public-attestation`
+   pipeline (`bitbucket-pipelines.yml` + `scripts/attest_public_surface.py`) downloads the
+   served APK and IPA, checks the APK against the pinned signing certificate and its published
+   digest, probes the public routes/headers/TLS, and fails when the GitHub watchdogs have gone
+   silent. The schedule itself is created once in the Bitbucket UI (Pipelines > Schedules) and
+   is the only manual setup step. A 5xx burst
    inside a 15-minute window still surfaces through the container check rather than a
    per-request alert - error tracking (Sentry or equivalent) remains a later addition.
 6. **Single-player schema.** A multi-learner pilot needs a tenancy change, not a
