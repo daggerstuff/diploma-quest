@@ -1,0 +1,30 @@
+android/app/src/main/java/com/diplomaquest/nativeapp/QuestViewModel.kt
+  h_07d84030f79d30 449
+ios/DiplomaQuest/Views/MainViews.swift
+  h_07d84030f79d30 349
+server/economy.mjs
+  h_07d84030f79d30 9,606,660
+server/public/app.js
+  h_07d84030f79d30 16,653,943,1191,1325,1401
+server/public/arcade.js
+  h_07d84030f79d30 5-9,104,163
+server/public/style.css
+  h_07d84030f79d30 2210
+server/server.mjs
+  h_07d84030f79d30 396
+server/tests/daily.test.mjs
+  h_07d84030f79d30 26
+server/tests/electives.test.mjs
+  h_07d84030f79d30 56-58
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "95fcc6073fcaa62cb89d8bc39090e81177745d0f",
+  "prompts": {},
+  "humans": {
+    "h_07d84030f79d30": {
+      "author": "Dagger <dagger@pixelated.love>"
+    }
+  }
+}
