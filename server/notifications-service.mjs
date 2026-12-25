@@ -40,9 +40,13 @@ function notifyUser(userId,kind,vars={}){
   const existing=one('SELECT * FROM notifications WHERE user_id=? AND kind=? AND dismissed_at IS NULL AND (created>=? OR deliver_after>?) ORDER BY created DESC LIMIT 1',userId,kind,since,at);
   if(existing){
     const count=(existing.event_count||1)+1;
+    // Subject history only exists for rows written since event_keys landed; a legacy row keeps
+    // falling back to counting events instead of claiming a distinct count it never tracked.
     let keys=null;try{keys=JSON.parse(existing.event_keys||'null')}catch{keys=null}
-    if(subject){keys=Array.isArray(keys)?keys:[];if(!keys.includes(subject))keys.push(subject)}
-    const copy=notificationCopy(kind,{...vars,count,...(keys?.length?{distinct:keys.length}:{})});
+    const tracked=Array.isArray(keys);
+    if(tracked&&subject&&!keys.includes(subject))keys.push(subject);
+    const distinct=tracked&&keys.length?keys.length:undefined;
+    const copy=notificationCopy(kind,{...vars,count,...(distinct?{distinct}:{})});
     if(!copy)return null;
     run('UPDATE notifications SET title=?,body=?,tone=?,action=?,event_count=?,event_keys=?,read_at=NULL WHERE id=?',copy.title,copy.body,copy.tone,copy.action,count,keys?JSON.stringify(keys):null,existing.id);
     const seen=bumpNote(noteCounters.coalesced,kind);

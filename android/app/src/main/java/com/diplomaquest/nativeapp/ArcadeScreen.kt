@@ -463,7 +463,7 @@ fun ArcadeScreen(
                     )
                 }
             }
-            boss?.let { BossCard(it, vm.working || tickets < 1 || room <= 0) { vm.strikeBoss() } }
+            boss?.let { BossCard(it, vm.working || tickets < 1 || room <= 0 || vm.error.isNotEmpty()) { vm.strikeBoss() } }
         }
     }
 

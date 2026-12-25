@@ -301,6 +301,7 @@ struct WorldDetailView: View {
     let courses: [Course]
     @State private var showTreasure = false
     @State private var trailNote: String?
+    @State private var trailFailed = false
     private var isWildcard: Bool { world.id == "wildcard" }
     private var canFindTreasure: Bool { isWildcard && api.state.user?.role == "player" }
     var body: some View {
@@ -345,7 +346,7 @@ struct WorldDetailView: View {
                     RoundedRectangle(cornerRadius: 4)
                         .fill(tile.claimed ? QuestTheme.mint : (tile.reached ? QuestTheme.gold : Color(red: 0.29, green: 0.26, blue: 0.35)))
                         .frame(height: 22)
-                        .accessibilityLabel("Trail tile \(tile.tile)")
+                        .accessibilityLabel("Trail tile \(tile.tile), \(tile.claimed ? "claimed" : (tile.reached ? "reached" : "locked"))")
                 }
             }
             if let next = w.tiles.first(where: { $0.tile > 0 && $0.reached && !$0.claimed }) {
@@ -357,15 +358,17 @@ struct WorldDetailView: View {
             } else {
                 Text("Walk a tile with study to claim its tickets.").font(.caption).foregroundStyle(.secondary)
             }
-            if let trailNote { Text(trailNote).font(.caption).foregroundStyle(QuestTheme.mint) }
+            if let trailNote { Text(trailNote).font(.caption).foregroundStyle(trailFailed ? QuestTheme.danger : QuestTheme.mint) }
         }
     }
 
     private func claimTrail(_ worldIndex: Int, _ tile: Int) async {
         do {
             let r = try await api.trailClaim(world: worldIndex, tile: tile)
+            trailFailed = false
             trailNote = r.crest ? "Crest earned! +\(r.tickets) tickets" : "+\(r.tickets) tickets"
         } catch {
+            trailFailed = true
             trailNote = error.localizedDescription
         }
     }

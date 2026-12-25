@@ -634,7 +634,9 @@ function trailSteps(pid){
   const steps=new Array(WORLDS.length).fill(0);
   const add=(courseId,n=1)=>{const i=worldIndexFor(courseMap.get(courseId));if(i>=0)steps[i]+=n};
   for(const row of all("SELECT kind,ref FROM activity WHERE player_id=? AND kind IN ('focus','module','quiz','course')",pid)){
-    if(row.kind==='module')add(row.ref.split('::')[0]);
+    // A review battle writes a synthetic `#review:<day>:battle` module row; the trail counts
+    // study actions, not battle refreshes, so that row walks nothing.
+    if(row.kind==='module'){if(!row.ref.endsWith(':battle'))add(row.ref.split('::')[0])}
     else if(row.kind==='course')add(row.ref,2);
     else if(row.kind==='quiz'){const id=row.ref.split(':')[2];if(id)add(id.split('::')[0])}
     else if(row.kind==='focus'){const parts=row.ref.split(':');if(parts.length>=3&&parts[2])add(parts[2])}

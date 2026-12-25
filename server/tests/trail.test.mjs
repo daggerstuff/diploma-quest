@@ -83,6 +83,15 @@ test('the study trail: steps from study, claimable tiles, world crest and album'
   assert.equal(s.trail.worlds[4].steps,10,'the scored quiz walks a tile');
   assert.equal(s.trail.worlds[4].position,9,'the token stops on the crest tile');
 
+  // A review battle writes a synthetic `#review:<day>:battle` module row; the trail counts study
+  // actions, so that refresh row must not walk a tile.
+  const dbBattle=new DatabaseSync(path.join(tmp,'quest.sqlite'));
+  dbBattle.exec('PRAGMA busy_timeout=5000');
+  dbBattle.prepare('INSERT INTO activity(id,player_id,kind,ref,xp,coins,week,created) VALUES(?,?,?,?,?,?,?,?)').run('trail-battle-row',playerId,'module','HS002::4#review:2026-12-25:battle',0,0,'2026-12-22',new Date().toISOString());
+  dbBattle.close();
+  s=await state();
+  assert.equal(s.trail.worlds[4].steps,10,'a review-battle refresh row walks no tile');
+
   const crest=await req('POST','trail/claim',{world:4,tile:9},'player');
   assert.equal(crest.status,200);
   assert.equal(crest.body.crest,true,'tile 9 is the world crest');

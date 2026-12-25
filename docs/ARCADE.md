@@ -17,9 +17,10 @@ gone; the server owns every outcome.
   tickets all pay. Arcade coins buy real spins at 1/2/5/10 per line on 1/5/10/20
   lines, with no weekly cap.
 - **When the allowance runs out** the ticket button reads VAULT EMPTY and is
-  disabled; tickets stay banked until the Monday refill. A ticket spin is never
-  spent for a zero payout: the server refuses a ticket spin or a boss strike
-  with 409 while the weekly vault is empty.
+  disabled; tickets stay banked until the Monday refill. While the vault is
+  empty the server refuses a ticket spin or a boss strike with 409, so no ticket
+  is spent for nothing; a losing spin while the vault is open still costs its
+  ticket, like any spin.
 - Ticket spins are fixed at 1 x 20; coin spins stake whatever the player picks.
 - Study coins never enter the arcade. Arcade coins only buy 5-ticket bundles
   (20 coins per ticket, 100 coins for five) at the ticket window and pay out at
