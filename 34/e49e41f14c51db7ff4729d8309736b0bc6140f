@@ -1,0 +1,40 @@
+server/evidence.mjs
+  s_2ae202d98f8249::t_f706c7db689e4f 149-151,159,252
+server/tests/electives.test.mjs
+  s_2ae202d98f8249::t_d4d42d96f119d1 55,78-109
+  s_2ae202d98f8249::t_a2d9e1e3b064b9 110
+server/tests/mastery.test.mjs
+  s_2ae202d98f8249::t_88432a73b11dfc 129,136,140-143
+android/app/src/main/java/com/diplomaquest/nativeapp/ArcadeScreen.kt
+  s_2ae202d98f8249::t_b6804398754251 466
+android/app/src/main/java/com/diplomaquest/nativeapp/QuestViewModel.kt
+  s_2ae202d98f8249::t_7b7f13d7e70855 435-463
+docs/ARCADE.md
+  s_2ae202d98f8249::t_358c73e01740a5 20-23
+docs/PILOT_READINESS.md
+  s_2ae202d98f8249::t_4a36ed878dfc66 109,201
+ios/DiplomaQuest/Views/MainViews.swift
+  s_2ae202d98f8249::t_c41a7f7702e62c 304,349,361,368,371
+server/economy.mjs
+  s_2ae202d98f8249::t_f8aed55af3f240 637-639
+server/notifications-service.mjs
+  s_2ae202d98f8249::t_237be2cb96c1e6 43-44,46-49
+server/tests/trail.test.mjs
+  s_2ae202d98f8249::t_60882381e5de97 86-94
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "34e49e41f14c51db7ff4729d8309736b0bc6140f",
+  "prompts": {},
+  "sessions": {
+    "s_2ae202d98f8249": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "abbe7bdc-4dc5-408f-a2b0-91e0df7e201b",
+        "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214"
+      },
+      "human_author": "Dagger <dagger@pixelated.love>"
+    }
+  }
+}
