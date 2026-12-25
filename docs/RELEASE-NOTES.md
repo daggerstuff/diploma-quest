@@ -14,6 +14,7 @@ in `deployment/release-request.txt`.
 - **Android.** `ArcadeScreen.kt` and `ArcadeTheme.kt` replace `SlotsScreen`, `HighRollerScreen`, `ArcadeScene`, `ArcadePresentation` and `ArcadeModels`; `CasinoJourneyTest` drives the journey across five viewport and font profiles, and the plaque row no longer collapses the deck at large text.
 - **iOS.** `SlotsView.swift` is the unified machine (same chrome, both spin buttons, plaques, vault meter); `HighRollerView.swift` is gone and `Models.swift`/`QuestAPI.swift` follow the unified `/api/casino/spin` contract.
 - **Christmas Ellie.** All six Christmas sprites are redrawn without the gold bow, keeping the Santa hat and outfit; web and Android WebP bytes stay identical and the iOS welcome imageset is regenerated from the new welcome sprite.
+- **Lock site.** `lock.pixelthis.app` (`quest-to-the-cap` `d96d749`) serves the same bowless Christmas welcome sprite.
 - **Version parity.** Web/API (`0.5.2`, code `20`), Android (`0.5.2`, versionCode `20`), iOS (`0.5.2`, build `9`), `dq-shell-v10`, `dq-lock-v4`.
 
 ## 0.5.1 — Visual audit fixes everywhere
