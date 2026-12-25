@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import {spinRound,HR_BET_OPTIONS,HR_LINES,HR_PAYTABLE,HR_STRIP_LENGTH} from './high-roller.mjs';
 import {christmasStatus} from './christmas.mjs';
+import {WORLDS,worldIndexFor} from './worlds.mjs';
 
 // The wallet, streak, daily-quest and arcade domain. It owns no HTTP and no evidence code; the
 // server passes the database helpers, clock helpers and the curriculum map in once, so the
@@ -425,7 +426,7 @@ function studyDays(pid,week){const rows=all("SELECT kind,ref,created FROM activi
 // Module mastery is derived, never stored twice: the first practice row, any review row and a
 // scored quiz are the only facts. A review unlocks seven days after the last practice and pays
 // less than the first pass.
-const REVIEW_AFTER_DAYS=7,REVIEW_DAILY_CAP=3;
+const REVIEW_AFTER_DAYS=7,REVIEW_DAILY_CAP=3,PRACTICE_DAILY_CAP=10;
 function daysBetween(fromDay,toDay){return Math.round((new Date(toDay+'T12:00:00Z')-new Date(fromDay+'T12:00:00Z'))/86400000)}
 function moduleStates(pid){
 const rows=all("SELECT ref,created FROM activity WHERE player_id=? AND kind='module' ORDER BY created ASC",pid);
@@ -478,7 +479,7 @@ const DAILY_XP=20;
 function dailyQuestFor(pid,day=localDate()){const seed=crypto.createHash('sha256').update(pid).digest().readUInt32BE(0);const offset=Math.floor(new Date(day+'T12:00:00Z').getTime()/86400000);return DAILY_QUESTS[(seed+offset)%DAILY_QUESTS.length]}
 function dailyQuestProgress(pid,day,id){
 if(id==='sprint')return one("SELECT COUNT(*) n FROM activity WHERE player_id=? AND kind='focus' AND ref LIKE ?",pid,`${day}#%:sprint%`).n;
-if(id==='practice')return all("SELECT created FROM activity WHERE player_id=? AND kind='module'",pid).filter(row=>localDate(new Date(row.created))===day).length;
+if(id==='practice')return all("SELECT ref,created FROM activity WHERE player_id=? AND kind='module'",pid).filter(row=>!row.ref.includes('#review:')&&localDate(new Date(row.created))===day).length;
 if(id==='quiz'){const user=one('SELECT user_id FROM players WHERE id=?',pid);if(!user)return 0;return all('SELECT created,scored,score FROM study_quizzes WHERE user_id=? AND claimed=1',user.user_id).filter(row=>row.score===3&&(row.scored??localDate(new Date(row.created)))===day).length}
 if(id==='ask'){const user=one('SELECT user_id FROM players WHERE id=?',pid);return user?(one('SELECT count FROM study_questions WHERE player_id=? AND day=?',user.user_id,day)?.count||0):0}
 if(id==='spin')return all("SELECT created FROM activity WHERE player_id=? AND kind='casino' AND ref LIKE 'spin:%'",pid).filter(row=>localDate(new Date(row.created))===day).length;
@@ -489,7 +490,12 @@ function dailyQuestView(pid,day=localDate()){const quest=dailyQuestFor(pid,day);
 // economy cannot inflate the arcade economy; coin spins pay from the stake, uncapped. Clients
 // only render; the server owns every outcome.
 const CASINO_TEST=process.env.DQ_CASINO_TEST==='1';
-const CASINO_START=10,CASINO_WEEKLY_BONUS=60,CASINO_BUY_SPINS_COST=20,CASINO_BUY_SPINS=5;
+// The weekly allowance is sized to the expected payout of a week of study tickets (about 235
+// tickets at the ticket spin's ~17-coin expected value), so a normal week's tickets all pay.
+// It is still the ceiling on arcade coins earned in a week, which keeps the ticket bundle from
+// being a money loop. A ticket is worth about 17 arcade coins at the machine, so the five-ticket
+// bundle is priced at 20 coins per ticket (100 coins) — the same ~85% return as a coin spin.
+const CASINO_START=10,CASINO_WEEKLY_BONUS=4000,CASINO_BUY_SPINS_COST=100,CASINO_BUY_SPINS=5;
 // The weekly arcade allowance doubles while the Master's Vault-surge power is active.
 function weeklyAllowance(pid){return CASINO_WEEKLY_BONUS*(powerActive(pid,'spin-cap')?2:1)}
 function casinoRow(pid){return one('SELECT * FROM casino WHERE player_id=?',pid)}
@@ -511,6 +517,7 @@ const tickets=Math.max(0,row.spins|0);
 let betPerLine=1,lines=HR_LINES,totalBet=0;
 if(mode==='ticket'){
   if(tickets<1)throw err(409,'No tickets — finish study blocks to earn more, or bet arcade coins');
+  if(weeklyAllowance(p.id)-weekCoins<=0)throw err(409,'The weekly arcade vault is empty — it refills Monday. Your tickets stay saved.');
 }else{
   betPerLine=Number(b?.betPerLine??1);
   if(!HR_BET_OPTIONS.includes(betPerLine))throw err(400,'Bet per line must be 1, 2, 5 or 10');
@@ -564,6 +571,7 @@ let row=casinoRow(p.id);
 if(!row){run('INSERT INTO casino(player_id,spins,synced_at,week,week_coins) VALUES(?,?,?,?,?)',p.id,CASINO_START,now(),w,0);row=casinoRow(p.id)}
 let spins=row.spins;
 if(spins<1)throw err(409,'No tickets — finish study blocks to earn more');
+if(weeklyAllowance(p.id)-(row.week===w?row.week_coins:0)<=0)throw err(409,'The weekly arcade vault is empty — the bounty waits for Monday');
 spins-=1;
 const damage=3+crypto.randomInt(3);
 const hp=Math.max(0,boss.hp-damage),slain=hp<=0;
@@ -614,5 +622,55 @@ function casinoGrantSpins(pid,n){
 let row=casinoRow(pid);
 if(!row){run('INSERT INTO casino(player_id,spins,synced_at,week,week_coins) VALUES(?,?,?,?,?)',pid,CASINO_START+n,now(),weekId(),0);return n}
 run('UPDATE casino SET spins=spins+?,synced_at=? WHERE player_id=?',n,now(),pid);return n}
-  return {ledger,funding,regularEarn,arcadeEarn,focusPreset,payFocus,streakView,touchStreak,streakRepair,weeklyGoalView,weeklyGoalSet,weeklyGoalClaim,reviewSetsView,reviewSetSave,battleStart,battleAnswer,grantStreakShield,streakShieldCount,gearView,gearEquip,gearGrant,grantGear,powerActive,powersView,powerGrant,powerRevoke,POWER_KINDS,activity,studyDays,moduleStates,reviewQueue,moduleSummary,account,dailyQuestFor,dailyQuestProgress,dailyQuestView,casinoView,casinoSpin,casinoBuy,casinoGrantSpins,bossFund,bossStrike,bossView,focusPlot,focusPlotsView,proofPortfolio,dailyBattleView,dailyBattleAnswer,dailyBattleBoard,eventView,eventCreate,eventEnd,activeEvent,upcomingEvents,DAILY_XP,REVIEW_AFTER_DAYS,REVIEW_DAILY_CAP,daysBetween};
+// ── The study trail ─────────────────────────────────────────────────────────
+// Each world carries a ten-tile trail: tile 0 is the start and tile 9 is the world crest. Every
+// rewarded study action in that world's courses moves the token one tile (an accepted course
+// moves it two), so the position is derived from the activity ledger and cannot drift from what
+// was actually studied. Reaching a tile makes its ticket reward claimable; the crest is the
+// world's album collectible.
+const TRAIL_LENGTH=10;
+const TRAIL_REWARDS=[null,{tickets:3},{tickets:4},{tickets:5},{tickets:6},{tickets:8},{tickets:10},{tickets:12},{tickets:15},{tickets:20,crest:true}];
+function trailSteps(pid){
+  const steps=new Array(WORLDS.length).fill(0);
+  const add=(courseId,n=1)=>{const i=worldIndexFor(courseMap.get(courseId));if(i>=0)steps[i]+=n};
+  for(const row of all("SELECT kind,ref FROM activity WHERE player_id=? AND kind IN ('focus','module','quiz','course')",pid)){
+    if(row.kind==='module')add(row.ref.split('::')[0]);
+    else if(row.kind==='course')add(row.ref,2);
+    else if(row.kind==='quiz'){const id=row.ref.split(':')[2];if(id)add(id.split('::')[0])}
+    else if(row.kind==='focus'){const parts=row.ref.split(':');if(parts.length>=3&&parts[2])add(parts[2])}
+  }
+  return steps;
+}
+function trailView(pid){
+  const steps=trailSteps(pid);
+  const claimed=new Set(all('SELECT world,tile FROM trail_claims WHERE player_id=?',pid).map(r=>`${r.world}:${r.tile}`));
+  const worlds=WORLDS.map((w,i)=>{
+    const position=Math.min(TRAIL_LENGTH-1,steps[i]);
+    return {world:i,name:w.name,subtitle:w.subtitle,steps:steps[i],position,crestClaimed:claimed.has(`${i}:${TRAIL_LENGTH-1}`),
+      tiles:TRAIL_REWARDS.map((reward,tile)=>({tile,tickets:reward?.tickets||0,crest:!!reward?.crest,reached:tile<=position,claimed:claimed.has(`${i}:${tile}`)}))};
+  });
+  return {length:TRAIL_LENGTH,worlds,crests:worlds.filter(w=>w.crestClaimed).length};
+}
+// The album is derived too: seven world crests from the trail and one stamp per verified course.
+function albumView(pid){
+  const trail=trailView(pid);
+  const verified=new Set(all('SELECT course_id FROM official WHERE player_id=?',pid).map(r=>r.course_id));
+  const stamps=[...courseMap.values()].map(c=>({courseId:c.id,code:c.code,name:c.name,credits:c.credits,world:worldIndexFor(c),earned:verified.has(c.id)}));
+  return {crests:trail.worlds.map(w=>({world:w.world,name:w.name,earned:w.crestClaimed})),stamps,stampsEarned:stamps.filter(s=>s.earned).length,totalStamps:stamps.length};
+}
+function trailClaim(p,b){
+  const world=Number(b?.world),tile=Number(b?.tile);
+  if(!Number.isInteger(world)||world<0||world>=WORLDS.length)throw err(400,'Unknown world');
+  if(!Number.isInteger(tile)||tile<1||tile>=TRAIL_LENGTH)throw err(400,'Unknown trail tile');
+  return tx(()=>{
+    const position=Math.min(TRAIL_LENGTH-1,trailSteps(p.id)[world]);
+    if(tile>position)throw err(409,'Reach this tile with study first');
+    if(one('SELECT 1 FROM trail_claims WHERE player_id=? AND world=? AND tile=?',p.id,world,tile))throw err(409,'That tile is already claimed');
+    const reward=TRAIL_REWARDS[tile];
+    run('INSERT INTO trail_claims(player_id,world,tile,claimed_at) VALUES(?,?,?,?)',p.id,world,tile,now());
+    const spins=reward.tickets?casinoGrantSpins(p.id,reward.tickets):0;
+    return {world,tile,tickets:spins,crest:!!reward.crest,trail:trailView(p.id),album:albumView(p.id)};
+  });
+}
+  return {ledger,funding,regularEarn,arcadeEarn,focusPreset,payFocus,streakView,touchStreak,streakRepair,weeklyGoalView,weeklyGoalSet,weeklyGoalClaim,reviewSetsView,reviewSetSave,battleStart,battleAnswer,grantStreakShield,streakShieldCount,gearView,gearEquip,gearGrant,grantGear,powerActive,powersView,powerGrant,powerRevoke,POWER_KINDS,activity,studyDays,moduleStates,reviewQueue,moduleSummary,account,dailyQuestFor,dailyQuestProgress,dailyQuestView,casinoView,casinoSpin,casinoBuy,casinoGrantSpins,bossFund,bossStrike,bossView,focusPlot,focusPlotsView,proofPortfolio,dailyBattleView,dailyBattleAnswer,dailyBattleBoard,eventView,eventCreate,eventEnd,activeEvent,upcomingEvents,DAILY_XP,REVIEW_AFTER_DAYS,REVIEW_DAILY_CAP,PRACTICE_DAILY_CAP,daysBetween,trailView,albumView,trailClaim};
 }

@@ -2186,6 +2186,27 @@ body::after{opacity:.24}
 a.btn{text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:6px}
 .dq-workspace-actions .btn,.dq-draft-actions .btn,.dq-module-actions .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:40px;padding:8px 14px;font-size:12.5px;line-height:1.25}
 .dq-btn-quiet{background:rgba(255,255,255,.035);border-color:rgba(255,255,255,.11);color:var(--lock-fg-dim)}
+.dq-ellie-study{margin-top:12px;padding:12px 14px;border:1px solid var(--lock-line);border-radius:14px;background:rgba(255,255,255,.035)}
+.dq-ellie-study .field{margin:6px 0}
+.dq-ellie-study h4{margin:6px 0;font-family:var(--font-body);font-size:16px;color:var(--cream)}
+.dq-ellie-answer{margin-top:10px;padding:10px 12px;border-radius:12px;background:rgba(52,211,153,.08);border:1px solid rgba(52,211,153,.3)}
+.dq-ellie-answer p{margin:6px 0 0;white-space:pre-wrap}
+.dq-ellie-results{margin:8px 0;padding-left:18px;display:flex;flex-direction:column;gap:6px}
+.dq-elective-row{margin:8px 0 12px}
+.dq-trail-track{list-style:none;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin:12px 0 0;padding:0}
+.dq-trail-tile{display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px 4px;border:1px solid var(--lock-line);border-radius:12px;background:rgba(255,255,255,.03);text-align:center;min-width:0}
+.dq-trail-tile.is-reached{border-color:var(--lock-line-gold);background:rgba(255,212,108,.08)}
+.dq-trail-tile.is-claimed{border-color:rgba(52,211,153,.45);background:rgba(52,211,153,.08)}
+.dq-trail-tile.is-locked{opacity:.55}
+.dq-trail-num{font-family:var(--font-pixel);font-size:8px;color:var(--gold)}
+.dq-trail-reward{font-size:11px;color:var(--cream)}
+.dq-trail-done{min-height:16px;font-size:11px;color:var(--mint)}
+.dq-album{margin-top:16px}
+.dq-album-crests,.dq-album-stamps{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.dq-album-item{display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 10px;border:1px solid var(--lock-line);border-radius:12px;background:rgba(255,255,255,.03);min-width:76px;text-align:center;opacity:.55}
+.dq-album-item.is-earned{opacity:1;border-color:var(--lock-line-gold);background:rgba(255,212,108,.08)}
+.dq-album-mark{font-family:var(--font-pixel);font-size:9px;color:var(--gold)}
+.dq-album-item small{font-size:10px;color:var(--cream-dim)}
 .dq-btn-quiet:hover:not(:disabled){background:rgba(255,255,255,.09);color:#fff;border-color:rgba(255,255,255,.22)}
 .landing-emblem img.pixel-icon{width:56px;height:56px;vertical-align:middle}
 .install-step{min-width:0;overflow:hidden}
@@ -2848,7 +2869,7 @@ html[data-season="christmas"] .dq-rpg-panel::after{
   background:url('/art/snow-pattern.webp') repeat;background-size:220px 220px;
   opacity:.14;mix-blend-mode:screen;border-radius:12px;
 }
-html[data-season="christmas"] .dq-command-heading>span{background:linear-gradient(180deg,#2f6f5e,#214a44);border-color:#f2c674;color:#fff3d8}
+html[data-season="christmas"] .dq-command-heading>span{background:linear-gradient(180deg,#2f6f5e,#214a44);border-color:#f2c674;color:#fff3d8;transform:none;margin-bottom:8px}
 html[data-season="christmas"] .dq-command-heading h1{background:linear-gradient(#2e5c55,#21424a);border-color:#f1be64;color:#fff7e0;text-shadow:2px 3px #173c3e}
 html[data-season="christmas"] .dq-command-primary{background:linear-gradient(180deg,#2f7a6a 0%,#165a60 49%,#3a2a55 100%)}
 html[data-season="christmas"] .dq-side-banner{background:linear-gradient(145deg,#2f6f5e,#3a2048);border-color:#e7b45c}
@@ -2908,3 +2929,5 @@ html[data-season="christmas"] .dq-page-content .dq-christmas-card .muted{color:v
 .dq-hr-actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
 .dq-hr-ticket{min-height:56px;font-family:var(--font-pixel);font-size:11px;border:3px solid var(--mint);background:linear-gradient(180deg,#1d3a2f,#14241f);color:var(--mint)}
 .dq-hr-ticket:hover{filter:brightness(1.2)}
+.dq-hr-picker-note{margin:0;font-size:11px;line-height:1.35}
+.dq-vault-empty{margin:0;padding:8px 12px;border:1px solid var(--lock-line-gold);border-radius:12px;background:rgba(255,212,108,.08);color:var(--gold);font-size:12.5px;text-align:center}

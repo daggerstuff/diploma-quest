@@ -124,3 +124,16 @@ test('module mastery: first pass, seven-day review gate, daily cap, and quiz mas
   assert.ok(boot.moduleSummary.mastered >= 1);
   assert.ok(boot.moduleSummary.reviewed >= 1);
 });
+
+test('new module practices are capped per day while spaced reviews stay open', async t => {
+  const {req} = await start(t);
+  for (let i = 0; i < 6; i++) {
+    assert.equal((await req('POST', 'practice', {course_id: 'HS002', index: i}, 'player')).status, 201);
+  }
+  for (const index of [0, 1, 2, 3]) {
+    assert.equal((await req('POST', 'practice', {course_id: 'EL001', index}, 'player')).status, 201);
+  }
+  const capped = await req('POST', 'practice', {course_id: 'EL001', index: 4}, 'player');
+  assert.equal(capped.status, 409, 'an eleventh new module in one day waits for tomorrow');
+  assert.match(capped.body.error, /10 new module practices/);
+});

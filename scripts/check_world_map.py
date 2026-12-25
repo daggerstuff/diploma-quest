@@ -2,11 +2,12 @@
 
 Each client renders the curriculum map with its own hardcoded grouping logic:
 
-  - web     (server/public/app.js)                     explicit code lists per world
-  - Android (Worlds.kt)                                prefix/set rules (indexOf)
-  - iOS     (Models.swift)                             per-world contains() rules
+  - web    (server/public/app.js)                     explicit code lists per world
+  - server (server/worlds.mjs)                        explicit code lists per world
+  - Android (Worlds.kt)                               prefix/set rules (indexOf)
+  - iOS    (Models.swift)                             per-world contains() rules
 
-This script parses all three implementations, assigns every course in
+This script parses all four implementations, assigns every course in
 curriculum.json to a world in each client, and fails if any course lands in
 a different world (or nowhere) in any client. Run from repo root.
 """
@@ -27,6 +28,18 @@ def web_worlds(text):
         return []
     groups = []
     for gm in re.finditer(r"\{name:'([^']+)'[^}]*?codes:\[([^\]]*)\]", m.group(1)):
+        codes = re.findall(r"'([^']+)'", gm.group(2))
+        groups.append(codes)
+    return groups
+
+def server_worlds(text):
+    """Parse server/worlds.mjs WORLDS table: explicit code lists per world, in order."""
+    m = re.search(r'export const WORLDS\s*=\s*\[(.*?)\n\];', text, re.DOTALL)
+    if not m:
+        failures.append('server: cannot locate WORLDS array')
+        return []
+    groups = []
+    for gm in re.finditer(r"name:'([^']+)'[^}]*?codes:\[([^\]]*)\]", m.group(1)):
         codes = re.findall(r"'([^']+)'", gm.group(2))
         groups.append(codes)
     return groups
@@ -123,6 +136,7 @@ def main():
     curriculum = json.loads((ROOT / 'server/curriculum.json').read_text())
     courses = [(c['id'], c.get('code')) for c in curriculum]
     web_groups = web_worlds((ROOT / 'server/public/app.js').read_text())
+    server_groups = server_worlds((ROOT / 'server/worlds.mjs').read_text())
     android = kotlin_worlds((ROOT / 'android/app/src/main/java/com/diplomaquest/nativeapp/Worlds.kt').read_text())
     ios = swift_worlds((ROOT / 'ios/DiplomaQuest/Models/Models.swift').read_text())
 
@@ -130,11 +144,15 @@ def main():
         web_hits = literal_hits(web_groups, cid, code)
         if len(web_hits) != 1:
             failures.append(f'web: {cid} matches {len(web_hits)} worlds {web_hits}')
+        server_hits = literal_hits(server_groups, cid, code)
+        if len(server_hits) != 1:
+            failures.append(f'server: {cid} matches {len(server_hits)} worlds {server_hits}')
         assignments = {'web': web_hits[0] if len(web_hits) == 1 else None,
+                       'server': server_hits[0] if len(server_hits) == 1 else None,
                        'android': android(cid),
                        'ios': ios(cid)}
         present = {k: v for k, v in assignments.items() if v is not None}
-        if len(present) != 3:
+        if len(present) != 4:
             missing = [k for k, v in assignments.items() if v is None]
             failures.append(f'{cid}: no world in {missing}')
         elif len(set(present.values())) != 1:
@@ -145,7 +163,7 @@ def main():
         for f in failures:
             print(' -', f)
         return 1
-    print(f'World map parity OK across web, Android and iOS for {len(courses)} courses')
+    print(f'World map parity OK across web, server, Android and iOS for {len(courses)} courses')
     return 0
 
 if __name__ == '__main__':

@@ -16,6 +16,12 @@ CREATE TABLE IF NOT EXISTS evidence(id TEXT PRIMARY KEY,player_id TEXT NOT NULL 
 CREATE TABLE IF NOT EXISTS evidence_bytes(evidence_id TEXT PRIMARY KEY REFERENCES evidence(id),player_id TEXT NOT NULL REFERENCES players(id),bytes INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS school_snapshot_bytes(snapshot_id TEXT PRIMARY KEY REFERENCES school_snapshots(id),player_id TEXT NOT NULL REFERENCES players(id),bytes INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS official(player_id TEXT NOT NULL REFERENCES players(id),course_id TEXT NOT NULL,evidence_id TEXT NOT NULL REFERENCES evidence(id),reviewed_at TEXT NOT NULL,PRIMARY KEY(player_id,course_id));
+-- An elective placeholder (ELEC, FTXXX-*) is an allocation bucket, not a course: the Game Master
+-- maps it to the real elective the learner took before its credit can be awarded.
+CREATE TABLE IF NOT EXISTS elective_maps(placeholder_id TEXT PRIMARY KEY,title TEXT NOT NULL,mapped_at TEXT NOT NULL);
+-- The study trail: one claim per (world, tile). The token position is derived from the activity
+-- ledger, so only claims are stored and the board can never drift from what was studied.
+CREATE TABLE IF NOT EXISTS trail_claims(player_id TEXT NOT NULL REFERENCES players(id),world INTEGER NOT NULL,tile INTEGER NOT NULL,claimed_at TEXT NOT NULL,PRIMARY KEY(player_id,world,tile));
 CREATE TABLE IF NOT EXISTS claims(id TEXT PRIMARY KEY,player_id TEXT NOT NULL REFERENCES players(id),reward_id TEXT NOT NULL,coins INTEGER NOT NULL,amount_cents INTEGER NOT NULL,fulfilled INTEGER NOT NULL DEFAULT 0,created TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS milestone_claims(player_id TEXT NOT NULL REFERENCES players(id),milestone_id TEXT NOT NULL,PRIMARY KEY(player_id,milestone_id));
 CREATE TABLE IF NOT EXISTS mystery_claims(player_id TEXT NOT NULL REFERENCES players(id),week TEXT NOT NULL,PRIMARY KEY(player_id,week));
@@ -74,7 +80,7 @@ CREATE TABLE IF NOT EXISTS player_gear(id TEXT PRIMARY KEY,player_id TEXT NOT NU
 CREATE TABLE IF NOT EXISTS player_loadout(player_id TEXT PRIMARY KEY REFERENCES players(id),title TEXT NOT NULL DEFAULT '',frame TEXT NOT NULL DEFAULT '');
 CREATE TABLE IF NOT EXISTS player_powers(id TEXT PRIMARY KEY,player_id TEXT NOT NULL REFERENCES players(id),kind TEXT NOT NULL,expires_at TEXT NOT NULL,note TEXT NOT NULL DEFAULT '',created TEXT NOT NULL);
 -- World Boss: one Game Master-funded super encounter per player per New York week.
--- Strikes cost a casino spin; HP and bounty scale with cleared camp cycles, chips stay flat.
+-- Strikes cost one ticket; HP (30) and bounty (40 coins) are fixed at funding, chips stay flat.
 CREATE TABLE IF NOT EXISTS world_bosses(player_id TEXT NOT NULL REFERENCES players(id),week TEXT NOT NULL,name TEXT NOT NULL,hp INTEGER NOT NULL,max_hp INTEGER NOT NULL,bounty INTEGER NOT NULL,slain INTEGER NOT NULL DEFAULT 0,created TEXT NOT NULL,PRIMARY KEY(player_id,week));
 -- Daily seeded battle: one shared question set per New York day, materialized once
 -- from the pool of every review set so all players answer the same questions. The

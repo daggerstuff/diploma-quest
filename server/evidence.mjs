@@ -151,8 +151,15 @@ function auditEvidenceRow(evidenceId,playerId,shared=null){
     flags.push('unknown_course');
     confidence-=40;
   }else if(e.course_id==='ELEC'||e.course_id.startsWith('FTXXX-')){
-    flags.push('generic_elective');
-    confidence-=25;
+    // A mapped elective is a real course now (the Game Master named it); an unmapped one is
+    // still an allocation bucket and needs review before any credit.
+    if(one('SELECT 1 FROM elective_maps WHERE placeholder_id=?',e.course_id)){
+      flags.push('mapped_elective');
+      confidence-=5;
+    }else{
+      flags.push('generic_elective');
+      confidence-=25;
+    }
   }else{
     flags.push('curriculum_course_matched');
   }

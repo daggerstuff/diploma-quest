@@ -139,7 +139,7 @@ fun ArcadeScreen(
     val paytable = casino.optJSONObject("paytable")
     val tickets = casino.optInt("spins")
     val room = casino.optInt("room")
-    val roomCap = casino.optInt("roomCap", 60)
+    val roomCap = casino.optInt("roomCap", 4000)
     val maxLines = casino.optInt("maxLines", 20)
     val betOptions = casino.optJSONArray("betOptions")?.let { arr -> (0 until arr.length()).map { arr.optInt(it) } } ?: listOf(1, 2, 5, 10)
     val boss = casino.optJSONObject("boss")
@@ -360,7 +360,7 @@ fun ArcadeScreen(
                         fontSize = 10.sp
                     )
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        val ticketActive = !vm.working && tickets > 0 && vm.error.isEmpty()
+                        val ticketActive = !vm.working && tickets > 0 && room > 0 && vm.error.isEmpty()
                         val coinActive = !vm.working && arcadeCoins >= totalBet && vm.error.isEmpty()
                         val ticketShape = RoundedCornerShape(999.dp)
                         Button(
@@ -376,7 +376,16 @@ fun ArcadeScreen(
                                 ),
                             modifier = Modifier.weight(1f).heightIn(min = 52.dp).border(2.dp, ArcadePalette.mint, ticketShape)
                         ) {
-                            Text(if (vm.working) "SPINNING…" else "FREE SPIN x$tickets", fontFamily = PixelFontFamily, fontSize = 11.sp, maxLines = 1)
+                            Text(
+                                when {
+                                    vm.working -> "SPINNING…"
+                                    room <= 0 -> "VAULT EMPTY"
+                                    else -> "FREE SPIN x$tickets"
+                                },
+                                fontFamily = PixelFontFamily,
+                                fontSize = 11.sp,
+                                maxLines = 1
+                            )
                         }
                         val coinShape = RoundedCornerShape(999.dp)
                         Button(
@@ -454,12 +463,12 @@ fun ArcadeScreen(
                     )
                 }
             }
-            boss?.let { BossCard(it, vm.working || tickets < 1) { vm.strikeBoss() } }
+            boss?.let { BossCard(it, vm.working || tickets < 1 || room <= 0) { vm.strikeBoss() } }
         }
     }
 
     if (shop) {
-        val price = 20
+        val price = 100
         AlertDialog(
             onDismissRequest = { shop = false },
             containerColor = ArcadePalette.panel,

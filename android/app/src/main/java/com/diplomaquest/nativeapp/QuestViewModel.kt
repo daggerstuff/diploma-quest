@@ -429,6 +429,11 @@ class QuestViewModel(
 
     fun claimDailyQuest() = execute("daily/claim", message = "Daily quest claimed · +20 XP", trackLevelUp = true)
 
+    fun claimTrail(
+        world: Int,
+        tile: Int
+    ) = execute("trail/claim", payload("world" to world, "tile" to tile), message = "Trail reward claimed")
+
     fun buyArcade(item: String) {
         viewModelScope.launch {
             if (working) return@launch

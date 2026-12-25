@@ -30,6 +30,8 @@ test('notification copy is server-owned, toned and bounded',()=>{
   assert.match(burst.body,/^3 records need another look/);
   assert.equal(burst.title,notificationCopy('evidence-rejected',{course:'US History'}).title,'the heading stays the same');
   assert.equal(notificationCopy('week-funded',{cents:2500,count:2}).body,notificationCopy('week-funded',{cents:2500}).body,'a kind with no burst copy keeps its body');
+  assert.equal(notificationCopy('evidence-accepted',{course:'US History',count:2,distinct:1}).body,'1 course is in your official ledger.','a repeat acceptance is still one course');
+  assert.equal(notificationCopy('evidence-accepted',{course:'US History',count:3,distinct:2}).body,'2 courses are in your official ledger.');
   assert.deepEqual(notificationView({id:'a',kind:'system',title:'t',body:'b',tone:'info',action:null,created:'2026-01-01T00:00:00.000Z',read_at:'2026-01-02T00:00:00.000Z'}),{id:'a',kind:'system',title:'t',body:'b',tone:'info',action:null,created:'2026-01-01T00:00:00.000Z',read:true,readAt:'2026-01-02T00:00:00.000Z'});
 });
 

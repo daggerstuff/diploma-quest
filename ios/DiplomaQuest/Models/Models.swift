@@ -168,6 +168,7 @@ struct AppState: Codable {
     var dailyBattleBoard: [DailyBattleBoardRow]?
     var schoolSnapshot: SchoolSnapshot?
     var verifiedSchoolSnapshot: SchoolSnapshot?
+    var trail: TrailState?
 }
 
 // The server owns the copy and the read/dismiss/clear state, so a note cleared on the
@@ -759,6 +760,7 @@ struct AdminUsers: Codable { let users: [AdminUser]; let activeSessions: Int; le
 struct EmptyResponse: Decodable { let ok: Bool? }
 struct InviteResponse: Decodable { let invite: String; let expiresHours: Int }
 struct ProgressResponse: Decodable { let xp: Int; let coins: Int }
+struct TrailClaimReceipt: Decodable { let world: Int; let tile: Int; let tickets: Int; let crest: Bool }
 struct MysteryResponse: Decodable { let xp: Int; let coins: Int; let prize: String }
 struct CSVPreview: Decodable {
     struct Match: Decodable { let course_id: String; let status: String; let grade: String }
@@ -884,6 +886,32 @@ struct APIError: Error, LocalizedError {
         let parsed = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any]
         return APIError(message: (parsed?["error"] as? String) ?? "Server returned HTTP \(status)", status: status)
     }
+}
+
+// The study trail: a ten-tile board per world, derived server-side from the activity ledger.
+struct TrailTile: Codable, Identifiable {
+    let tile: Int
+    let tickets: Int
+    let crest: Bool
+    let reached: Bool
+    let claimed: Bool
+    var id: Int { tile }
+}
+
+struct TrailWorld: Codable, Identifiable {
+    let world: Int
+    let name: String
+    let steps: Int
+    let position: Int
+    let crestClaimed: Bool
+    let tiles: [TrailTile]
+    var id: Int { world }
+}
+
+struct TrailState: Codable {
+    let length: Int
+    let worlds: [TrailWorld]
+    let crests: Int
 }
 
 struct World: Identifiable {

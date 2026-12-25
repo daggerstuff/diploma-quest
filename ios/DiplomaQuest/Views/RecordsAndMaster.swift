@@ -359,7 +359,7 @@ struct MasterView: View {
                 }
                 QuestPanel {
                     Text("WORLD BOSS").font(.caption.bold()).foregroundStyle(QuestTheme.gold)
-                    Text("Fund this week's encounter. HP and bounty scale with cleared camp cycles; the player strikes it with arcade spins.")
+                    Text("Fund this week's encounter. 30 HP, 40-coin bounty; each strike costs 1 ticket and deals 3–5 damage. Payouts come from the weekly arcade vault.")
                         .font(.footnote).foregroundStyle(.secondary)
                     if let boss = api.state.casino?.boss {
                         Text("\(boss.name) — \(boss.hp)/\(boss.maxHp) HP · \(boss.bounty)-coin bounty\(boss.slain ? " · slain" : "")")

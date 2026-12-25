@@ -11,16 +11,25 @@ gone; the server owns every outcome.
   anywhere in view award 10 tickets, topped up instantly).
 - **Two ways in.** Study earns tickets (focus sessions, practice, weekly vault,
   accepted courses) and each ticket is one free spin that pays out of a
-  **60-coin weekly allowance** (doubled while the Vault-surge power is active).
-  Arcade coins buy real spins at 1/2/5/10 per line on 1/5/10/20 lines, with no
-  weekly cap.
+  **4,000-coin weekly allowance** (doubled while the Vault-surge power is active).
+  The allowance is sized to the expected payout of a week of study tickets (about
+  235 tickets at the ticket spin's ~17-coin expected value), so a normal week's
+  tickets all pay. Arcade coins buy real spins at 1/2/5/10 per line on 1/5/10/20
+  lines, with no weekly cap.
+- **When the allowance runs out** the ticket button reads VAULT EMPTY and is
+  disabled; tickets stay banked until the Monday refill. A ticket spin is never
+  spent for a zero payout: the server refuses a ticket spin or a boss strike
+  with 409 while the weekly vault is empty.
 - Ticket spins are fixed at 1 x 20; coin spins stake whatever the player picks.
 - Study coins never enter the arcade. Arcade coins only buy 5-ticket bundles
-  (20 coins each) at the ticket window and pay out at the machine.
+  (20 coins per ticket, 100 coins for five) at the ticket window and pay out at
+  the machine — the same ~85% return as a coin spin, so the bundle is a sink
+  rather than a way to print coins.
 - The weekly allowance refills every week (America/New_York). Spins themselves
   no longer regenerate on a timer.
 - A **World Boss** can be funded by the Game Master; striking it costs one
-  ticket per hit (3-5 damage, 40-coin bounty, a fixed 30 HP).
+  ticket per hit (3-5 damage, 40-coin bounty, a fixed 30 HP). A strike is refused
+  while the weekly vault is empty, so a ticket is never spent on a 0-coin hit.
 
 ## Clients
 

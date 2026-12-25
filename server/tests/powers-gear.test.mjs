@@ -35,7 +35,7 @@ test('gear unlocks by rule or GM grant, powers are timed server-side perks',asyn
   assert.equal(s.gear.loadout.title,'title-recruit');
   assert.equal(s.player.title,'title-recruit','the equipped title rides the player view');
   assert.deepEqual(s.powers.active,[]);
-  assert.equal(s.casino.roomCap,60,'the weekly allowance starts at 60');
+  assert.equal(s.casino.roomCap,4000,'the weekly allowance starts at 4000');
 
   // Equipping is player-only; rule-unlocked gear equips without any GM grant.
   assert.equal((await req('POST','gear/equip',{kind:'title',item:'title-week'},'master')).status,403,'the Game Master cannot wear the loadout');
@@ -67,7 +67,7 @@ test('gear unlocks by rule or GM grant, powers are timed server-side perks',asyn
   s=await state();
   assert.equal(s.powers.active.length,1);
   assert.equal(s.powers.active[0].kind,'spin-cap');
-  assert.equal(s.casino.roomCap,120,'vault surge doubles the allowance while active');
+  assert.equal(s.casino.roomCap,8000,'vault surge doubles the allowance while active');
   const note=dbRowsSafe('SELECT kind,title FROM notifications WHERE kind=?','power-granted');
   assert.equal(note.length,1,'the grant produced a Quest Note');
 
@@ -104,7 +104,7 @@ test('gear unlocks by rule or GM grant, powers are timed server-side perks',asyn
   // Expiry is enforced by the timestamp, not a sweeper: an elapsed power stops applying.
   dbEdit(d=>d.prepare("UPDATE player_powers SET expires_at=? WHERE kind='spin-cap'").run(new Date(Date.now()-1000).toISOString()));
   s=await state();
-  assert.equal(s.casino.roomCap,60,'an expired power no longer doubles the allowance');
+  assert.equal(s.casino.roomCap,4000,'an expired power no longer doubles the allowance');
   assert.equal(s.powers.active.filter(p=>p.kind==='spin-cap').length,0,'expired powers leave the active list');
 
   // Revoking removes an active power; revoking again is a 404.

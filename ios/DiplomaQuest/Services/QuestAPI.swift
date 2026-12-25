@@ -358,6 +358,10 @@ final class QuestAPI: ObservableObject {
     func dailyClaim() async throws -> ProgressResponse {
         let result: ProgressResponse = try await request("daily/claim", method: "POST", payload: [:]); await refresh(); return result
     }
+    @discardableResult
+    func trailClaim(world: Int, tile: Int) async throws -> TrailClaimReceipt {
+        let result: TrailClaimReceipt = try await request("trail/claim", method: "POST", payload: ["world": world, "tile": tile]); await refresh(); return result
+    }
     func practice(course: String, module: Int) async throws -> ProgressResponse {
         let result: ProgressResponse = try await request("practice", method: "POST", payload: ["course_id": course, "index": module]); await refresh(); return result
     }
