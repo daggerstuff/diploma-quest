@@ -10,6 +10,7 @@ more than it organizes.
 - [`PILOT_READINESS.md`](PILOT_READINESS.md) — security, privacy, deployment and operations verdict, with the blockers for outside learners.
 - [`PILOT_RUNBOOK.md`](PILOT_RUNBOOK.md) — operator procedure, matched against a running server by `scripts/check-pilot-workspace.mjs`.
 - [`DOTENVX.md`](DOTENVX.md) — encrypted repo `.env` and per-host secret setup.
+- [`../bitbucket-pipelines.yml`](../bitbucket-pipelines.yml) — zero-secret Bitbucket Cloud attestation of the public surface (`scripts/attest_public_surface.py`); configure a weekly schedule in Bitbucket Cloud after merge.
 - [`IOS_SIDELOAD.md`](IOS_SIDELOAD.md), [`APP_UPDATES.md`](APP_UPDATES.md) — unsigned IPA distribution and update notices.
 
 ## Product, privacy and learning
