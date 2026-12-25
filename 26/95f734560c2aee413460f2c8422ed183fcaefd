@@ -1,0 +1,27 @@
+scripts/attest_public_surface.py
+  s_2ae202d98f8249::t_c2e127fc3c0640 4-9,14-15,19-20,58,61-62,64-69,72,75-80,82-87,89-99,101,105-106,123-124,135-141,187,204-205,223-225
+scripts/tests/test_bitbucket_pipeline.py
+  s_2ae202d98f8249::t_b9fd52f6c704c2 10,18-20,33,38-39,43-46,48
+AGENTS.md
+  s_2ae202d98f8249::t_efe07f0451c9fc 113
+docs/PILOT_READINESS.md
+  s_2ae202d98f8249::t_0cacfea7263377 529-530
+docs/README.md
+  s_2ae202d98f8249::t_ed97655d8be478 13
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "2695f734560c2aee413460f2c8422ed183fcaefd",
+  "prompts": {},
+  "sessions": {
+    "s_2ae202d98f8249": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "abbe7bdc-4dc5-408f-a2b0-91e0df7e201b",
+        "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214"
+      },
+      "human_author": "Dagger <dagger@pixelated.love>"
+    }
+  }
+}
