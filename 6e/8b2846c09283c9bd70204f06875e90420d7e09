@@ -1,0 +1,35 @@
+.github/workflows/android-debug.yml
+  s_2ae202d98f8249::t_19b4b3c23e38a2 53,55
+AGENTS.md
+  s_2ae202d98f8249::t_4b387eecbdc89a 18,94,113
+README.md
+  s_2ae202d98f8249::t_dfd2ecef50a93a 17
+android/AGENTS.md
+  s_2ae202d98f8249::t_ef6e6997f8e4d7 60
+bitbucket-pipelines.yml
+  s_2ae202d98f8249::t_8e4c4923935577 1-31
+docs/PILOT_READINESS.md
+  s_2ae202d98f8249::t_1b94cef1e2fc18 70,527-534
+docs/README.md
+  s_2ae202d98f8249::t_e4a9001ee90f21 13
+scripts/attest_public_surface.py
+  s_2ae202d98f8249::t_440f9010d1c6f2 1-254
+scripts/tests/test_bitbucket_pipeline.py
+  s_2ae202d98f8249::t_9182f9ad76bd5b 1-48
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "6e8b2846c09283c9bd70204f06875e90420d7e09",
+  "prompts": {},
+  "sessions": {
+    "s_2ae202d98f8249": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "abbe7bdc-4dc5-408f-a2b0-91e0df7e201b",
+        "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214"
+      },
+      "human_author": "Dagger <dagger@pixelated.love>"
+    }
+  }
+}
