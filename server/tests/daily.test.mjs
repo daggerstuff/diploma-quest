@@ -10,7 +10,7 @@ const nyDay=(d=new Date())=>new Intl.DateTimeFormat('en-CA',{timeZone:'America/N
 test('the daily quest rotates, tracks real activity, and pays 20 XP once',async t=>{
   const unit=fs.mkdtempSync(path.join(os.tmpdir(),'dq-daily-unit-'));
   process.env.DQ_TEST='1';process.env.DQ_DATA_DIR=unit;
-  const {dailyQuestFor}=await import('../server.mjs');
+  const {dailyQuestFor,dailyQuestProgress,db}=await import('../server.mjs');
   t.after(()=>fs.rmSync(unit,{recursive:true,force:true}));
   const pool=['sprint','practice','quiz','ask','raid'];
   assert.equal(dailyQuestFor('player-a','2026-11-19').id,dailyQuestFor('player-a','2026-11-19').id,'the same day agrees with itself');
@@ -20,6 +20,19 @@ test('the daily quest rotates, tracks real activity, and pays 20 XP once',async 
   for(let i=1;i<ids.length;i++)assert.notEqual(ids[i],ids[i-1],'the quest changes at each local day boundary');
   const otherPlayers=new Set(Array.from({length:20},(_,i)=>dailyQuestFor('player-'+i,'2026-11-19').id));
   assert.ok(otherPlayers.size>1,'different players draw different quests');
+
+  // "Practice two modules" counts first passes only: a spaced review row (and the refresh row a
+  // review battle writes) carries the #review: marker and must not complete it.
+  const now=new Date(),nowIso=now.toISOString(),unitDay=nyDay(now);
+  db.prepare('INSERT INTO users(id,username,hash,role,created) VALUES(?,?,?,?,?)').run('unit-user','unit-user','x','player',nowIso);
+  db.prepare('INSERT INTO players(id,user_id,name,avatar) VALUES(?,?,?,?)').run('unit-player','unit-user','Unit','🦊');
+  const addModule=(ref)=>db.prepare('INSERT INTO activity(id,player_id,kind,ref,xp,coins,week,created) VALUES(?,?,?,?,?,?,?,?)').run(crypto.randomUUID(),'unit-player','module',ref,15,0,'2026-01-01',nowIso);
+  addModule('HS002::0#review:2026-01-01:1');
+  addModule('HS002::1#review:2026-01-01:battle');
+  assert.equal(dailyQuestProgress('unit-player',unitDay,'practice'),0,'review rows never count as new practice');
+  addModule('HS002::0');
+  addModule('HS002::1');
+  assert.equal(dailyQuestProgress('unit-player',unitDay,'practice'),2,'two first passes complete the quest');
 
   const srv=await startServer(t,{prefix:'dq-daily-',env:{DQ_CASINO_TEST:'1',DQ_TEST:'0'}});
   const {tmp,base}=srv;

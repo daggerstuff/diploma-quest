@@ -110,7 +110,8 @@ test('Christmas Mode state, daily cracker, gear unlock and season close through 
   const preTwelfth=(await request('state','player')).body;
   const capDb=new DatabaseSync(path.join(srv.tmp,'quest.sqlite'));
   try {
-    capDb.prepare('INSERT INTO casino(player_id,spins,synced_at,week,week_coins) VALUES(?,?,?,?,?) ON CONFLICT(player_id) DO UPDATE SET week=excluded.week, week_coins=excluded.week_coins').run(after.player.id,5,new Date().toISOString(),preTwelfth.week,60);
+    // Spend the whole weekly arcade allowance so the twelfth cracker's coin grant is clipped.
+    capDb.prepare('INSERT INTO casino(player_id,spins,synced_at,week,week_coins) VALUES(?,?,?,?,?) ON CONFLICT(player_id) DO UPDATE SET week=excluded.week, week_coins=excluded.week_coins').run(after.player.id,5,new Date().toISOString(),preTwelfth.week,4000);
   } finally { capDb.close(); }
   const expectedTwelfth=christmasCrackerReward(after.player.id,2026,'2026-12-25');
   assert.ok(expectedTwelfth.coins>0,'the fixture uses a deterministic coin-bearing cracker');

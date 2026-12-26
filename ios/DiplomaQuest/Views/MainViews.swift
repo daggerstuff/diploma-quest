@@ -300,6 +300,8 @@ struct WorldDetailView: View {
     let world: World
     let courses: [Course]
     @State private var showTreasure = false
+    @State private var trailNote: String?
+    @State private var trailFailed = false
     private var isWildcard: Bool { world.id == "wildcard" }
     private var canFindTreasure: Bool { isWildcard && api.state.user?.role == "player" }
     var body: some View {
@@ -308,6 +310,9 @@ struct WorldDetailView: View {
                 PageHeader(eyebrow: world.subtitle, title: world.title)
                     .contentShape(Rectangle())
                     .onLongPressGesture(minimumDuration: 0.6) { if canFindTreasure { showTreasure = true } }
+                if let trail = api.state.trail, let index = World.all.firstIndex(where: { $0.id == world.id }), index < trail.worlds.count {
+                    trailCard(trail, index)
+                }
                 ForEach(courses) { course in
                     NavigationLink(destination: CourseDetailView(course: course)) {
                         QuestPanel {
@@ -327,6 +332,45 @@ struct WorldDetailView: View {
             }.padding(18)
         }.questCanvas()
             .sheet(isPresented: $showTreasure) { TreasureView() }
+    }
+
+    @ViewBuilder
+    private func trailCard(_ trail: TrailState, _ index: Int) -> some View {
+        let w = trail.worlds[index]
+        QuestPanel {
+            Text("STUDY TRAIL").font(.caption.bold()).foregroundStyle(QuestTheme.gold)
+            Text("\(w.position) of \(max(0, trail.length - 1)) tiles walked · \(w.steps) steps")
+                .font(.footnote).foregroundStyle(.secondary)
+            HStack(spacing: 4) {
+                ForEach(w.tiles) { tile in
+                    RoundedRectangle(cornerRadius: 4)
+                        .fill(tile.claimed ? QuestTheme.mint : (tile.reached ? QuestTheme.gold : Color(red: 0.29, green: 0.26, blue: 0.35)))
+                        .frame(height: 22)
+                        .accessibilityLabel(tile.tile == 0 ? "Trail start" : "Trail tile \(tile.tile), \(tile.claimed ? "claimed" : tile.reached ? "reached, \(tile.tickets) tickets available" : "locked")")
+                }
+            }
+            if let next = w.tiles.first(where: { $0.tile > 0 && $0.reached && !$0.claimed }) {
+                Button("Claim tile \(next.tile) · +\(next.tickets) tickets") {
+                    Task { await claimTrail(index, next.tile) }
+                }.buttonStyle(.borderedProminent)
+            } else if w.crestClaimed {
+                Text("★ Crest earned").font(.caption.bold()).foregroundStyle(QuestTheme.gold)
+            } else {
+                Text("Walk a tile with study to claim its tickets.").font(.caption).foregroundStyle(.secondary)
+            }
+            if let trailNote { Text(trailNote).font(.caption).foregroundStyle(trailFailed ? QuestTheme.danger : QuestTheme.mint) }
+        }
+    }
+
+    private func claimTrail(_ worldIndex: Int, _ tile: Int) async {
+        do {
+            let r = try await api.trailClaim(world: worldIndex, tile: tile)
+            trailFailed = false
+            trailNote = r.crest ? "Crest earned! +\(r.tickets) tickets" : "+\(r.tickets) tickets"
+        } catch {
+            trailFailed = true
+            trailNote = error.localizedDescription
+        }
     }
 }
 

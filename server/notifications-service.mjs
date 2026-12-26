@@ -34,12 +34,21 @@ function notifyUser(userId,kind,vars={}){
   // A burst of the same kind is one note with a count, not a stack: the panel answers
   // "what changed on the other side", and ten rows saying the same thing is noise.
   const since=new Date(Date.parse(at)-COALESCE_MS).toISOString();
+  // A burst counts events; when the caller names its subject (vars.key, e.g. a course id) the
+  // copy can count distinct subjects instead, so accepting the same course twice is one course.
+  const subject=typeof vars.key==='string'?vars.key:'';
   const existing=one('SELECT * FROM notifications WHERE user_id=? AND kind=? AND dismissed_at IS NULL AND (created>=? OR deliver_after>?) ORDER BY created DESC LIMIT 1',userId,kind,since,at);
   if(existing){
     const count=(existing.event_count||1)+1;
-    const copy=notificationCopy(kind,{...vars,count});
+    // Subject history only exists for rows written since event_keys landed; a legacy row keeps
+    // falling back to counting events instead of claiming a distinct count it never tracked.
+    let keys=null;try{keys=JSON.parse(existing.event_keys||'null')}catch{keys=null}
+    const tracked=Array.isArray(keys);
+    if(tracked&&subject&&!keys.includes(subject))keys.push(subject);
+    const distinct=tracked&&keys.length?keys.length:undefined;
+    const copy=notificationCopy(kind,{...vars,count,...(distinct?{distinct}:{})});
     if(!copy)return null;
-    run('UPDATE notifications SET title=?,body=?,tone=?,action=?,event_count=?,read_at=NULL WHERE id=?',copy.title,copy.body,copy.tone,copy.action,count,existing.id);
+    run('UPDATE notifications SET title=?,body=?,tone=?,action=?,event_count=?,event_keys=?,read_at=NULL WHERE id=?',copy.title,copy.body,copy.tone,copy.action,count,keys?JSON.stringify(keys):null,existing.id);
     const seen=bumpNote(noteCounters.coalesced,kind);
     // Deferred like the publish: an enclosing transaction may still roll this back.
     setImmediate(()=>{
@@ -53,7 +62,7 @@ function notifyUser(userId,kind,vars={}){
   const id=uid();
   // streak-at-risk is exempt: quiet hours would hold it past the midnight it warns about.
   const deliverAfter=kind==='streak-at-risk'?null:quietDeliverAfter(new Date(at),QUIET_START,QUIET_END);
-  run('INSERT INTO notifications(id,user_id,kind,title,body,tone,action,created,deliver_after,event_count) VALUES(?,?,?,?,?,?,?,?,?,1)',id,userId,kind,copy.title,copy.body,copy.tone,copy.action,at,deliverAfter);
+  run('INSERT INTO notifications(id,user_id,kind,title,body,tone,action,created,deliver_after,event_count,event_keys) VALUES(?,?,?,?,?,?,?,?,?,1,?)',id,userId,kind,copy.title,copy.body,copy.tone,copy.action,at,deliverAfter,subject?JSON.stringify([subject]):null);
   const seen=bumpNote(noteCounters.produced,kind);
   // Publishing on the next turn lets an enclosing transaction commit (or roll back)
   // first, so a stream never announces a row the transaction then discards.

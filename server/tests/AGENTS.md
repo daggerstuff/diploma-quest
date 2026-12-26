@@ -1,7 +1,7 @@
 # server/tests
 
 ## OVERVIEW
-75 files, ~9k LOC of Node 24 tests: 62 `*.test.mjs` suites under `npm test`, 9 `*.browser.mjs` Playwright scripts run only by path, one shared harness (`testkit.mjs`) imported by 47 suites. Earned a file: its harness contract and env knobs are the most-coupled test surface in the repo.
+77 files, ~9k LOC of Node 24 tests: 64 `*.test.mjs` suites under `npm test`, 9 `*.browser.mjs` Playwright scripts run only by path, one shared harness (`testkit.mjs`) imported by 49 suites. Earned a file: its harness contract and env knobs are the most-coupled test surface in the repo.
 
 ## WHERE TO LOOK
 | Task | Location | Notes |

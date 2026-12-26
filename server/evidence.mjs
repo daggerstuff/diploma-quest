@@ -146,13 +146,23 @@ function auditEvidenceRow(evidenceId,playerId,shared=null){
   let gpa=null;
   const course=courseMap.get(e.course_id);
   const courseCode=course?course.code:e.course_id;
+  // A mapped elective is shown by the real course the Game Master named, not the placeholder.
+  const mappedTitle=(e.course_id==='ELEC'||e.course_id.startsWith('FTXXX-'))?one('SELECT title FROM elective_maps WHERE placeholder_id=?',e.course_id)?.title:null;
+  const courseLabel=mappedTitle||course?.name||e.course_id;
 
   if(!course){
     flags.push('unknown_course');
     confidence-=40;
   }else if(e.course_id==='ELEC'||e.course_id.startsWith('FTXXX-')){
-    flags.push('generic_elective');
-    confidence-=25;
+    // A mapped elective is a real course now (the Game Master named it); an unmapped one is
+    // still an allocation bucket and needs review before any credit.
+    if(mappedTitle){
+      flags.push('mapped_elective');
+      confidence-=5;
+    }else{
+      flags.push('generic_elective');
+      confidence-=25;
+    }
   }else{
     flags.push('curriculum_course_matched');
   }
@@ -239,7 +249,7 @@ function auditEvidenceRow(evidenceId,playerId,shared=null){
 
   let notes='';
   if(verdict==='accept_recommended'){
-    notes=`Verified ${course?.name||e.course_id} (${courseCode}). Valid original evidence attached with passing grade${gpa!==null?` (GPA: ${gpa.toFixed(1)})`:''}. No anomalies detected. Accept is recommended.`;
+    notes=`Verified ${courseLabel} (${courseCode}). Valid original evidence attached with passing grade${gpa!==null?` (GPA: ${gpa.toFixed(1)})`:''}. No anomalies detected. Accept is recommended.`;
   }else if(verdict==='reject_recommended'){
     const reason=flags.find(f=>['pdf_integrity_failed','hash_mismatch','file_missing_on_disk','failing_grade','unknown_course','image_truncated_or_invalid'].includes(f))||'critical issues';
     notes=`Pre-screening flagged: ${reason.replaceAll('_',' ')}. Rejection is recommended.`;

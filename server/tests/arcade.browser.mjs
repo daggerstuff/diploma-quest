@@ -53,7 +53,7 @@ try {
     // A random spin can lose (the banner then reads "No win this time.", which never matches
     // WIN/TICKETS) or scatter, so the outcome is forced through the server's test hook and the
     // assertion waits for the forced win rather than for whatever the seed produced. These stops
-    // pay 40, which leaves 20 of the 60-coin weekly room for the second viewport's identical spin.
+    // pay 40, well inside the 4,000-coin weekly room, for both viewports' identical spins.
     await page.route('**/api/casino/spin',async route=>{
       const body=JSON.parse(route.request().postData()||'{}');
       await route.continue({postData:JSON.stringify({...body,testStops:[7,5,7,5,7]})});
