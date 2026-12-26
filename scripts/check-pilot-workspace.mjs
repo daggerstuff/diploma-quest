@@ -64,7 +64,7 @@ r = await req('POST', 'invite', {});
 const invite = r.body?.invite;
 check('3. invite', r.status === 201 && typeof invite === 'string', `expiresHours=${r.body?.expiresHours}`);
 
-r = await req('POST', 'register', {invite, name: 'Tay', username: 'tailer', password: 'player-strong-password'}, 'player');
+r = await req('POST', 'register', {invite, name: 'Tay', username: 'tailer', password: 'player-strong-password', acceptPolicy: true}, 'player');
 check('3b. register', r.status === 201, `status ${r.status}`);
 
 r = await req('GET', 'bootstrap', undefined, 'player');
