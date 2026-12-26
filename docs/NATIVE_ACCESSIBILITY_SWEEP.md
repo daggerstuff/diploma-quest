@@ -33,8 +33,9 @@ is **hear** the result. This is the script for that hour.
 | Sign-in | Username / Password fields | "Username, edit box" / "Password, edit box" (there is no Show button on either native client) | |
 | Sign-in | Invitation checkbox | one control: "I have read and agree…, checkbox, not checked", double-tap toggles | |
 | Sign-in / Profile → Privacy | Consent rows | "Course progress, switch, off" — one switch per category, not a button plus a stray box | |
-| Quests | Focus preset chips | "15m Sprint, button, selected" for the chosen one | |
-| Arcade | Lever | "Pull the lever, button"; 48 dp target means a thumb can hit it without zooming | |
+| Quests | Focus preset chips | label plus selected state ("Selected. 25m Classic. Check box" / "Not selected. 15m Sprint. Check box"); Material3 FilterChip announces role Check box | |
+| Arcade | Settings button | "Arcade settings, button"; 48 dp target | |
+| Arcade | Ticket and coin spin buttons | "FREE SPIN x10, button" / "SPIN · 20, button" (disabled when the wallet is short); each target at least 48 dp | |
 | Records | A "course completed" row | "Course completed, checkbox, checked" | |
 | Nav rail / bottom bar | Icons | the label once, never "image" before it | |
 | Profile → Session | Two-step sign-in | reads the state sentence, then the form fields | |
