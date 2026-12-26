@@ -90,6 +90,16 @@ try{
   page.on('console',message=>{if(message.type()==='error')errors.push(message.text())});
   await page.goto(`${base}/?web=1`,{waitUntil:'domcontentloaded'});
   await page.locator('[data-nav="map"]:visible').first().waitFor();
+  // The quest card's course select links a focus session to a world's trail. A fresh learner
+  // holds no credits, so worlds 1-5 are sealed: their courses must not be offered, or the
+  // session would walk a trail the map still shows as sealed.
+  await page.locator('[data-nav="quests"]:visible').first().click();
+  await page.locator('[data-focus-course]').waitFor();
+  const offered=await page.locator('[data-focus-course] option').evaluateAll(options=>options.map(option=>option.value).filter(Boolean));
+  assert.ok(offered.includes('EL001'),'an unsealed world course is offered for a linked session');
+  assert.ok(offered.includes('ELEC'),'the wildcard realm stays open at zero credits');
+  assert.ok(!offered.includes('HS002'),'the Skill Trials stay out of the list until their credits arrive');
+  assert.ok(!offered.includes('MT001'),'the Number Forge stays out of the list at zero credits');
   await openCourse(page);
   await page.locator('.dq-school-record').waitFor();
   const text=await page.locator('#app').innerText();

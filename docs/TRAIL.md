@@ -10,6 +10,9 @@ server already owns — there is no client-side board state and no new currency.
 - **Steps come from study in that world's courses.** A first-pass module practice, a review, a
   scored quiz and a course-linked focus session each walk one tile; an accepted course walks two.
   Focus sessions without a course, review battles and daily/weekly claims walk nothing.
+- **A linked session can only name an unsealed world.** The quest card offers the courses of
+  worlds the player has already unsealed, matching the Chapter Map, so a focus session cannot
+  walk a trail that still reads as sealed.
 - **Position is derived, never stored.** `trailView()` counts the player's activity rows per
   world (`server/worlds.mjs` holds the world table, mirrored by the clients and checked by
   `scripts/check_world_map.py`), caps the token at tile 9, and joins the stored claims.
