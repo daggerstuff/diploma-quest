@@ -112,12 +112,15 @@ function streakRepair(p){
   });
 }
 // The Game Master's weekly XP contract. Progress is the same activity XP the ledger
-// already sums for the week; the bonus is a flat study-coin grant claimed once.
+// already sums for the week; the bonus is a study-coin grant claimed in full or, when the
+// week's shared study-coin budget cannot cover it, in instalments: paid_coins records what
+// has actually been paid so the remainder stays claimable instead of vanishing silently.
 function weeklyGoalView(pid,week=weekId()){
-  const row=one('SELECT target_xp,bonus_coins,claimed FROM weekly_goals WHERE player_id=? AND week=?',pid,week);
+  const row=one('SELECT target_xp,bonus_coins,claimed,paid_coins FROM weekly_goals WHERE player_id=? AND week=?',pid,week);
   const progress=one('SELECT COALESCE(SUM(xp),0) x FROM activity WHERE player_id=? AND week=?',pid,week).x;
-  if(!row)return {week,set:false,targetXp:0,progress,bonusCoins:0,claimed:false,complete:false};
-  return {week,set:true,targetXp:row.target_xp,progress,bonusCoins:row.bonus_coins,claimed:!!row.claimed,complete:progress>=row.target_xp};
+  if(!row)return {week,set:false,targetXp:0,progress,bonusCoins:0,paidCoins:0,remainingCoins:0,claimed:false,complete:false};
+  const paid=Math.min(row.bonus_coins,Math.max(0,row.paid_coins||0));
+  return {week,set:true,targetXp:row.target_xp,progress,bonusCoins:row.bonus_coins,paidCoins:paid,remainingCoins:Math.max(0,row.bonus_coins-paid),claimed:!!row.claimed,complete:progress>=row.target_xp};
 }
 function weeklyGoalSet(p,b){
   return tx(()=>{
@@ -125,7 +128,7 @@ function weeklyGoalSet(p,b){
     if(!Number.isInteger(targetXp)||targetXp<WEEKLY_GOAL_MIN||targetXp>WEEKLY_GOAL_MAX)throw err(400,`Weekly goal must be ${WEEKLY_GOAL_MIN}–${WEEKLY_GOAL_MAX} XP`);
     if(!Number.isInteger(bonusCoins)||bonusCoins<1||bonusCoins>WEEKLY_GOAL_COINS_MAX)throw err(400,`Weekly bonus must be 1–${WEEKLY_GOAL_COINS_MAX} coins`);
     const w=weekId();
-    run('INSERT INTO weekly_goals(player_id,week,target_xp,bonus_coins,claimed,created) VALUES(?,?,?,?,0,?) ON CONFLICT(player_id,week) DO UPDATE SET target_xp=excluded.target_xp,bonus_coins=excluded.bonus_coins',p.id,w,targetXp,bonusCoins,now());
+    run('INSERT INTO weekly_goals(player_id,week,target_xp,bonus_coins,claimed,created,paid_coins) VALUES(?,?,?,?,0,?,0) ON CONFLICT(player_id,week) DO UPDATE SET target_xp=excluded.target_xp,bonus_coins=excluded.bonus_coins',p.id,w,targetXp,bonusCoins,now());
     return {ok:true,weeklyGoal:weeklyGoalView(p.id,w)};
   });
 }
@@ -136,11 +139,14 @@ function weeklyGoalClaim(p){
     if(g.claimed)throw err(409,'This week\'s goal bonus is already claimed');
     if(!g.complete)throw err(409,'The weekly goal is not reached yet');
     if(!funding(p.id,w))throw err(409,'This week is not funded yet - the Game Master must fund it first');
-    const coins=regularEarn(p.id,g.bonusCoins,w);
+    // Pay only what the shared weekly study-coin budget still covers. A shortfall keeps the
+    // contract open with the unpaid remainder tracked, so the bonus is never silently forfeited.
+    const coins=regularEarn(p.id,g.remainingCoins,w);
     if(!coins)throw err(409,'The weekly study-coin budget is spent');
-    run('UPDATE weekly_goals SET claimed=1 WHERE player_id=? AND week=?',p.id,w);
+    const paid=g.paidCoins+coins,claimed=paid>=g.bonusCoins?1:0;
+    run('UPDATE weekly_goals SET paid_coins=?,claimed=? WHERE player_id=? AND week=?',paid,claimed,p.id,w);
     activity(p.id,'weekly-goal',`goal:${w}`,0,coins,w);
-    return {ok:true,coins,xp:0,weeklyGoal:weeklyGoalView(p.id,w)};
+    return {ok:true,coins,paidCoins:paid,remainingCoins:Math.max(0,g.bonusCoins-paid),xp:0,weeklyGoal:weeklyGoalView(p.id,w)};
   });
 }
 // Collection & powers: gear is cosmetic only — titles and avatar frames unlocked by
