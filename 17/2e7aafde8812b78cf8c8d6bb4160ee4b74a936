@@ -1,0 +1,19 @@
+server/tests/powers-gear.test.mjs
+  s_2ae202d98f8249::t_68f007b6e7272b 65-73,80,126,129-133,137
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "172e7aafde8812b78cf8c8d6bb4160ee4b74a936",
+  "prompts": {},
+  "sessions": {
+    "s_2ae202d98f8249": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "abbe7bdc-4dc5-408f-a2b0-91e0df7e201b",
+        "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214"
+      },
+      "human_author": "Dagger <dagger@pixelated.love>"
+    }
+  }
+}
