@@ -68,6 +68,18 @@ test('gear unlocks by rule or GM grant, powers are timed server-side perks',asyn
   assert.equal(s.powers.active.length,1);
   assert.equal(s.powers.active[0].kind,'spin-cap');
   assert.equal(s.casino.roomCap,8000,'vault surge doubles the allowance while active');
+  // The allowance is a per-week ceiling evaluated when a payout is made, never a balance that
+  // accrues: granting Vault Surge after coins were already spent raises the ceiling for the
+  // rest of the week and nothing is back-paid for the earlier week.
+  const liveWeek=s.casino.week;
+  dbEdit(d=>d.prepare('INSERT INTO casino(player_id,spins,synced_at,week,week_coins) VALUES(?,?,?,?,?) ON CONFLICT(player_id) DO UPDATE SET week=excluded.week,week_coins=excluded.week_coins').run(playerId,10,new Date().toISOString(),liveWeek,3997));
+  s=await state();
+  assert.equal(s.casino.room,4003,'a surge granted mid-week raises the ceiling for the whole week (8000 - 3997), no retroactive accrual');
+  const capped=await req('POST','casino/spin',{mode:'ticket',testStops:[0,0,0,0,0]},'player');
+  assert.equal(capped.status,201);
+  assert.ok(capped.body.payout<=4003,'a payout cannot exceed the room under the active ceiling');
+  assert.equal((await state()).casino.weekCoins,3997+capped.body.payout,'the week counter only accrues the real payout');
+  dbEdit(d=>d.prepare('UPDATE casino SET week_coins=0 WHERE player_id=?').run(playerId));
   const note=dbRowsSafe('SELECT kind,title FROM notifications WHERE kind=?','power-granted');
   assert.equal(note.length,1,'the grant produced a Quest Note');
 
@@ -106,6 +118,19 @@ test('gear unlocks by rule or GM grant, powers are timed server-side perks',asyn
   s=await state();
   assert.equal(s.casino.roomCap,4000,'an expired power no longer doubles the allowance');
   assert.equal(s.powers.active.filter(p=>p.kind==='spin-cap').length,0,'expired powers leave the active list');
+  // Expiry mid-week lowers the ceiling but never claws back the coins already paid out.
+  dbEdit(d=>d.prepare('UPDATE player_powers SET expires_at=? WHERE kind=\'spin-cap\'').run(new Date(Date.now()+60000).toISOString()));
+  s=await state();
+  assert.equal(s.casino.roomCap,8000,'a re-granted surge doubles the ceiling again');
+  dbEdit(d=>d.prepare('UPDATE casino SET week_coins=4100 WHERE player_id=?').run(playerId));
+  dbEdit(d=>d.prepare("UPDATE player_powers SET expires_at=? WHERE kind='spin-cap'").run(new Date(Date.now()-1000).toISOString()));
+  s=await state();
+  assert.equal(s.casino.roomCap,4000,'expiry drops the ceiling back to the base allowance');
+  assert.equal(s.casino.weekCoins,4100,'coins already credited under the doubled ceiling stay on the books');
+  assert.equal(s.casino.room,0,'the room clamps at zero rather than going negative');
+  const overVault=await req('POST','casino/spin',{mode:'ticket',testStops:[0,0,0,0,0]},'player');
+  assert.equal(overVault.status,409,'ticket spins are refused once the reduced ceiling is spent');
+  dbEdit(d=>d.prepare('UPDATE casino SET week_coins=0 WHERE player_id=?').run(playerId));
 
   // Revoking removes an active power; revoking again is a 404.
   const focusPower=s.powers.active.find(p=>p.kind==='focus-xp');
