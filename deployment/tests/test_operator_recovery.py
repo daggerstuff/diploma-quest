@@ -470,10 +470,16 @@ def _git_env():
 
     A GIT_DIR or GIT_WORK_TREE leaking in from a surrounding hook would point
     these commands at the caller's repository instead of the temporary one the
-    test selected with cwd.
+    test selected with cwd. The trace2 event target is pinned to /dev/null: a
+    developer machine may run a trace2 listener (git-ai) in the global config
+    that spawns background git fast-imports in any repo it sees, which would
+    fire the planted reference-transaction hook after the test unlinks the
+    marker and make the assertions flaky.
     """
-    return {key: value for key, value in os.environ.items()
-            if not key.startswith("GIT_")}
+    env = {key: value for key, value in os.environ.items()
+           if not key.startswith("GIT_")}
+    env["GIT_TRACE2_EVENT"] = "/dev/null"
+    return env
 
 
 def _plant_marker_hook(directory, marker):
