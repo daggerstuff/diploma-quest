@@ -102,6 +102,7 @@ import org.json.JSONObject
                 Checkbox(checked = acceptPolicy, onCheckedChange = null)
                 Text(
                     "I have read and agree to the privacy notice and the terms.",
+                    color = QuestColors.Cream,
                     style = MaterialTheme.typography.bodySmall,
                     modifier = Modifier.weight(1f)
                 )
