@@ -1,0 +1,43 @@
+server/economy.mjs
+  s_2ae202d98f8249::t_877893441dc03c 145-167,174,179
+  s_2ae202d98f8249::t_83acbd131b3a09 121-127,129
+  s_2ae202d98f8249::t_e2484685a26f42 175-178
+  s_2ae202d98f8249::t_a6541045d680a7 137-139
+server/server.mjs
+  s_2ae202d98f8249::t_78cdc60f4c43ae 82-83,86-91
+server/public/app.js
+  s_2ae202d98f8249::t_32c89a9e8e3d8e 683-684,686-687
+  s_2ae202d98f8249::t_9ac930dd1e49b3 600
+server/tests/weekly-goal-partial.test.mjs
+  s_2ae202d98f8249::t_fd3a75d9ccdbc7 1-103
+AGENTS.md
+  s_2ae202d98f8249::t_abf32ffcb3a88f 121
+server/public/notifications.js
+  s_2ae202d98f8249::t_9ac930dd1e49b3 18
+server/AGENTS.md
+  s_2ae202d98f8249::t_abf32ffcb3a88f 4,22
+server/tests/AGENTS.md
+  s_2ae202d98f8249::t_c23e5c49583481 4
+ios/DiplomaQuest/Models/NotificationKinds.swift
+  s_2ae202d98f8249::t_9ac930dd1e49b3 18
+android/app/src/main/java/com/diplomaquest/nativeapp/QuestNotes.kt
+  s_2ae202d98f8249::t_9ac930dd1e49b3 277
+ios/DiplomaQuest/Views/QuestNotes.swift
+  s_2ae202d98f8249::t_9ac930dd1e49b3 20
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "ea184472e178197f57bd81156f0de439b61aca07",
+  "prompts": {},
+  "sessions": {
+    "s_2ae202d98f8249": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "abbe7bdc-4dc5-408f-a2b0-91e0df7e201b",
+        "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214"
+      },
+      "human_author": "Dagger <dagger@pixelated.love>"
+    }
+  }
+}
