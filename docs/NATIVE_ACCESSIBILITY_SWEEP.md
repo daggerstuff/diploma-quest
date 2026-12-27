@@ -35,7 +35,7 @@ is **hear** the result. This is the script for that hour.
 | Sign-in / Profile → Privacy | Consent rows | "Course progress, switch, off" — one switch per category, not a button plus a stray box | |
 | Quests | Focus preset chips | label plus selected state ("Selected. 25m Classic. Check box" / "Not selected. 15m Sprint. Check box"); Material3 FilterChip announces role Check box | |
 | Arcade | Settings button | "Arcade settings, button"; 48 dp target | |
-| Arcade | Ticket and coin spin buttons | "FREE SPIN x10, button" / "SPIN · 20, button" (disabled when the wallet is short); each target at least 48 dp | |
+| Arcade | Ticket and coin spin buttons | "FREE SPIN x10, button" / "SPIN · 20, button"; the ticket spin disables when no ticket is left, the coin spin when the arcade wallet is below the stake; each target at least 48 dp | |
 | Records | A "course completed" row | "Course completed, checkbox, checked" | |
 | Nav rail / bottom bar | Icons | the label once, never "image" before it | |
 | Profile → Session | Two-step sign-in | reads the state sentence, then the form fields | |
