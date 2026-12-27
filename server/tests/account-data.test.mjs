@@ -181,7 +181,7 @@ test('the export covers every table account deletion removes, and keeps secrets 
   ins('INSERT INTO world_bosses VALUES(?,?,?,?,?,?,?,?)',pid,'boss-week-sentinel','boss-name-sentinel',30,30,40,0,now);
   ins('INSERT INTO study_streaks(player_id,current,best,last_date) VALUES(?,?,?,?)',pid,3,5,'date-sentinel');
   ins('INSERT INTO streak_shields(id,player_id,source,created) VALUES(?,?,?,?)','shield-comp',pid,'shield-sentinel',now);
-  ins('INSERT INTO weekly_goals(player_id,week,target_xp,bonus_coins,claimed,created) VALUES(?,?,?,?,?,?)',pid,'goal-week-sentinel',300,15,0,now);
+  ins('INSERT INTO weekly_goals(player_id,week,target_xp,bonus_coins,claimed,created,paid_coins) VALUES(?,?,?,?,?,?,?)',pid,'goal-week-sentinel',300,15,0,now,15);
   ins('INSERT INTO review_sets(id,player_id,course_id,module_index,title,questions,source,created) VALUES(?,?,?,?,?,?,?,?)','set-comp',pid,'HS001',0,'review-set-sentinel','{"questions":[]}','gm',now);
   ins('INSERT INTO daily_battle_results(player_id,day,score,total,xp,coins,created) VALUES(?,?,?,?,?,?,?)',pid,'battle-day-sentinel',4,5,36,2,now);
   ins('INSERT INTO player_gear(id,player_id,item,source,created) VALUES(?,?,?,?,?)','gear-comp',pid,'gear-sentinel','gm',now);

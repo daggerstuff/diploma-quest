@@ -77,6 +77,19 @@ const playerColumns=db.prepare('PRAGMA table_info(players)').all().map(column=>c
 if(!playerColumns.includes('legacy_deficit'))db.exec('ALTER TABLE players ADD COLUMN legacy_deficit INTEGER');
 const streakColumns=db.prepare('PRAGMA table_info(study_streaks)').all().map(column=>column.name);
 if(!streakColumns.includes('risk_notified'))db.exec("ALTER TABLE study_streaks ADD COLUMN risk_notified TEXT NOT NULL DEFAULT ''");
+// A contract bonus already paid in instalments keeps the remainder claimable; rows that
+// predate the column were either paid in full or forfeited, so seed paid_coins from claimed.
+// The column and its seed ride one transaction: autocommitted separately, a crash between
+// them would leave claimed rows with paid_coins=0 and an unpaid-looking contract.
+const weeklyGoalColumns=db.prepare('PRAGMA table_info(weekly_goals)').all().map(column=>column.name);
+if(!weeklyGoalColumns.includes('paid_coins')){
+  db.exec('BEGIN IMMEDIATE');
+  try{
+    db.exec('ALTER TABLE weekly_goals ADD COLUMN paid_coins INTEGER NOT NULL DEFAULT 0');
+    db.exec('UPDATE weekly_goals SET paid_coins=bonus_coins WHERE claimed=1');
+    db.exec('COMMIT');
+  }catch(e){db.exec('ROLLBACK');throw e}
+}
 // Snapshot the hole now, before the server accepts requests: once post-split earnings exist the
 // ledger can no longer tell them apart from the pre-split balance, and a late snapshot would
 // misclassify those earnings as arcade coins.
@@ -685,7 +698,7 @@ if(req.method==='POST'&&pathname==='/api/daily/claim'){if(u.role!=='player')thro
 if(req.method==='POST'&&pathname==='/api/trail/claim'){if(u.role!=='player')throw err(403,'Player only');const p=requirePlayer(u);return json(res,200,trailClaim(p,await body(req)))}
 if(req.method==='POST'&&pathname==='/api/streak/repair'){if(u.role!=='player')throw err(403,'Player only');const p=requirePlayer(u);return json(res,201,streakRepair(p))}
 if(req.method==='POST'&&pathname==='/api/weekly-goal'){requireMaster(u);const p=requirePlayer(u),b=await body(req,2048);return json(res,201,weeklyGoalSet(p,b))}
-if(req.method==='POST'&&pathname==='/api/weekly-goal/claim'){if(u.role!=='player')throw err(403,'Player only');const p=requirePlayer(u);const r=weeklyGoalClaim(p);notifyPlayer(p.id,'weekly-goal',{coins:r.coins});return json(res,201,r)}
+if(req.method==='POST'&&pathname==='/api/weekly-goal/claim'){if(u.role!=='player')throw err(403,'Player only');const p=requirePlayer(u);const r=weeklyGoalClaim(p);notifyPlayer(p.id,r.remainingCoins>0?'weekly-goal-partial':'weekly-goal',{coins:r.coins,remaining:r.remainingCoins});return json(res,201,r)}
 if(req.method==='POST'&&pathname==='/api/gear/equip'){if(u.role!=='player')throw err(403,'Player only');const p=requirePlayer(u),b=await body(req);return json(res,200,gearEquip(p,b))}
 if(req.method==='POST'&&pathname==='/api/gear/grant'){requireMaster(u);const p=requirePlayer(u),b=await body(req);return json(res,201,gearGrant(p,b))}
 if(req.method==='POST'&&pathname==='/api/powers'){requireMaster(u);const p=requirePlayer(u),b=await body(req);const r=powerGrant(p,b);notifyPlayer(p.id,'power-granted',{name:r.power.label,detail:r.power.detail,hours:b.hours});return json(res,201,r)}

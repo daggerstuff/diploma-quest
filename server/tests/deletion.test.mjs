@@ -127,7 +127,7 @@ test('the documented deletion sequence removes every learner row',async t=>{
   ins('INSERT INTO study_checkins VALUES(?,?,?)',uid,'2026-12-01',1);
   ins('INSERT INTO study_streaks(player_id,current,best,last_date) VALUES(?,?,?,?)',pid,3,5,'2026-12-01');
   ins('INSERT INTO streak_shields(id,player_id,source,created) VALUES(?,?,?,?)','shield1',pid,'streak-7',now);
-  ins('INSERT INTO weekly_goals(player_id,week,target_xp,bonus_coins,claimed,created) VALUES(?,?,?,?,?,?)',pid,'2026-W49',300,15,0,now);
+  ins('INSERT INTO weekly_goals(player_id,week,target_xp,bonus_coins,claimed,created,paid_coins) VALUES(?,?,?,?,?,?,?)',pid,'2026-W49',300,15,0,now,15);
   ins('INSERT INTO review_sets(id,player_id,course_id,module_index,title,questions,source,created) VALUES(?,?,?,?,?,?,?,?)','set1',pid,'HS001',0,'Review set','{"questions":[]}','gm',now);
   ins('INSERT INTO daily_battle_results(player_id,day,score,total,xp,coins,created) VALUES(?,?,?,?,?,?,?)',pid,'2026-12-21',5,5,40,3,now);
   ins('INSERT INTO player_gear(id,player_id,item,source,created) VALUES(?,?,?,?,?)','gear1',pid,'title-week','gm',now);

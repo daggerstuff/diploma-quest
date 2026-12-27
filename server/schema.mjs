@@ -68,7 +68,7 @@ CREATE TABLE IF NOT EXISTS study_streaks(player_id TEXT PRIMARY KEY REFERENCES p
 -- one shield so consumption is a single oldest-first delete. Weekly goals are the
 -- Game Master's weekly XP contract: one row per player per New York week.
 CREATE TABLE IF NOT EXISTS streak_shields(id TEXT PRIMARY KEY,player_id TEXT NOT NULL REFERENCES players(id),source TEXT NOT NULL,created TEXT NOT NULL);
-CREATE TABLE IF NOT EXISTS weekly_goals(player_id TEXT NOT NULL REFERENCES players(id),week TEXT NOT NULL,target_xp INTEGER NOT NULL,bonus_coins INTEGER NOT NULL,claimed INTEGER NOT NULL DEFAULT 0,created TEXT NOT NULL,PRIMARY KEY(player_id,week));
+CREATE TABLE IF NOT EXISTS weekly_goals(player_id TEXT NOT NULL REFERENCES players(id),week TEXT NOT NULL,target_xp INTEGER NOT NULL,bonus_coins INTEGER NOT NULL,claimed INTEGER NOT NULL DEFAULT 0,created TEXT NOT NULL,paid_coins INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(player_id,week));
 -- Review Battle sets: GM-authored or Ellie-generated three-question checks keyed to a
 -- curriculum module, so battles draw from the spaced-repetition queue instead of live
 -- model calls. One active set per module; regenerating replaces the payload.

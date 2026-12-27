@@ -15,6 +15,7 @@ enum NotificationKinds {
         ("milestone-reached", "Milestone reached"),
         ("birthday-claimed", "Birthday present claimed"),
         ("birthday-wish", "Birthday wish"),
+        ("weekly-goal-partial", "Weekly contract paid in part"),
         ("system", "System notes"),
     ]
 }
