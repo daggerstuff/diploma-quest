@@ -2,6 +2,11 @@
 // (one free spin each, paid from a weekly allowance), arcade coins buy real spins
 // (uncapped, at the chosen bet). The server owns every outcome; this module only
 // renders and animates. app.js passes its shared context once.
+// The casino block is a cached bootstrap answer. When its week is not the server's current week
+// (model.today), Monday may already have refilled the vault, so the client guard stands down and
+// lets the server decide instead of keeping the ticket button disabled on a stale answer.
+function arcadeWeekOf(day){const d=new Date(day+'T12:00:00Z');const off=(d.getUTCDay()+6)%7;d.setUTCDate(d.getUTCDate()-off);return d.toISOString().slice(0,10)}
+function vaultEmptyFor(casino,today){return !!casino&&(casino.room??0)<=0&&(!casino.week||!today||casino.week===arcadeWeekOf(today))}
 export function createArcade(ctx){
   const {api,action,render,refresh,notify,popup,esc,icon,has}=ctx;
   let arcadeBusy=false,hrLastLabel='Match 3+ from the left on any of 20 lines.',arcadeSound=loadArcadeSound(),arcadeTurbo=loadArcadeTurbo();
@@ -90,10 +95,13 @@ export function createArcade(ctx){
   function hrSymbol(name){if(!name)return '<span class="dq-hr-blank" aria-hidden="true"></span>';return `<span class="dq-hr-symbol" data-symbol="${esc(name)}">${HR_ART[name]||'?'}</span>`}
   function hrCell(sym,reel,row,win=false,hidden=false){return `<div class="dq-hr-cell ${win?'is-win':''}" role="gridcell" aria-label="${esc(sym||'blank')}" data-hr-cell="${reel}-${row}"${hidden?' aria-hidden="true"':''}>${hrSymbol(sym)}</div>`}
 function highRollerMarkup(p){
-  const c=ctx.model.casino||{spins:0,room:60,roomCap:60,weekCoins:0,paytable:{},betOptions:[1,2,5,10],betPerLine:1,lines:20,maxLines:20,lastRound:null,boss:null,wallet:{arcadeCoins:p.arcadeCoins||0}};
+  const c=ctx.model.casino||{spins:0,room:4000,roomCap:4000,weekCoins:0,paytable:{},betOptions:[1,2,5,10],betPerLine:1,lines:20,maxLines:20,lastRound:null,boss:null,wallet:{arcadeCoins:p.arcadeCoins||0}};
   const bet=hrBet??c.betPerLine??1, lines=hrLines??c.lines??20;
   const totalBet=bet*lines, tickets=c.spins??0, last=c.lastRound;
-  const fallback=Array.from({length:5},()=>['diamond','seven','bell']);
+  // The idle board is an attract layout, never a winning one: each reel shows three different
+  // symbols and no reel repeats the first reel's symbols, so no payline reads as a near-miss.
+  const fallback=[['cherry','a','lemon'],['bell','k','orange'],['seven','q','cherry'],['a','lemon','bell'],['orange','cherry','k']];
+  const vaultEmpty=vaultEmptyFor(c,ctx.model.today);
   const winCells=hrSpinning?new Set():(new Set((last?.wins||[]).flatMap(win=>win.cells.map(([reel,row])=>`${reel}-${row}`))));
   const settledReel=reel=>!hrSpinning||(hrPending&&reel<hrReveal);
   const reels=[0,1,2,3,4].map(reel=>{
@@ -133,12 +141,14 @@ function highRollerMarkup(p){
         <div class="dq-hr-pickers">
           <div class="dq-hr-row"><span class="eyebrow">BET PER LINE</span><div class="dq-hr-chips">${(c.betOptions||[1,2,5,10]).map(value=>`<button class="dq-hr-chip ${bet===value?'is-active':''}" data-hr-bet="${value}" ${arcadeBusy?'disabled':''}>${value}</button>`).join('')}</div></div>
           <div class="dq-hr-row"><span class="eyebrow">LINES</span><div class="dq-hr-chips">${[1,5,10,20].map(value=>`<button class="dq-hr-chip ${lines===value?'is-active':''}" data-hr-lines="${value}" ${arcadeBusy?'disabled':''}>${value}</button>`).join('')}</div></div>
+          <p class="muted small dq-hr-picker-note">Coin spins only — ticket spins always play 1 × 20 lines.</p>
         </div>
         <div class="dq-hr-actions">
-          ${tickets>0?`<button class="btn dq-hr-ticket" data-ticket-spin ${arcadeBusy?'disabled':''}><span>${arcadeBusy?'SPINNING…':`FREE SPIN · ${tickets}`}</span></button>`:''}
+          ${tickets>0?`<button class="btn dq-hr-ticket" data-ticket-spin ${arcadeBusy||vaultEmpty?'disabled':''}><span>${arcadeBusy?'SPINNING…':vaultEmpty?'VAULT EMPTY':`FREE SPIN · ${tickets}`}</span></button>`:''}
           <button class="btn primary dq-hr-spin dq-orb-spin" data-hr-spin ${arcadeBusy||coinSpinDisabled?'disabled':''}>${COIN_SVG}<span>${arcadeBusy?'SPINNING…':`SPIN · ${totalBet}`}</span></button>
         </div>
       </div>
+      ${vaultEmpty?`<p class="dq-vault-empty" role="status">Weekly vault empty — it refills Monday. ${tickets>0?`Your ${tickets} ticket${tickets===1?'':'s'} stay saved for it.`:'Finish study blocks to earn tickets for next week.'}</p>`:''}
       <p class="dq-arcade-result dq-slot-banner ${last?.payout>0?'is-win':''}" data-hr-result aria-live="polite">${esc(hrLastLabel)}</p>
       ${recent?`<div class="dq-hr-history" aria-label="Recent spins">${recent}</div>`:''}
       <details class="dq-hr-paytable"><summary>Paytable &amp; rules</summary><p>Match 3+ from the left on any of the 20 lines. WILD pays as the best symbol on the line. Three or more stars anywhere award 10 tickets. Ticket spins pay from the weekly allowance; coin spins pay the full paytable and cost ${totalBet} arcade coins per spin.</p></details>
@@ -150,6 +160,7 @@ async function spin(mode){
   const bet=hrBet??ctx.model.casino?.betPerLine??1, lines=hrLines??ctx.model.casino?.lines??20;
   if(mode==='coins'&&(ctx.model.player?.arcadeCoins??0)<bet*lines){notify('Not enough arcade coins for that bet.');return}
   if(mode==='ticket'&&(ctx.model.casino?.spins??0)<1){notify('No tickets — finish study blocks to earn them.');return}
+  if(mode==='ticket'&&vaultEmptyFor(ctx.model.casino,ctx.model.today)){notify('The weekly vault is empty — it refills Monday. Your tickets are saved for it.');return}
   arcadeBusy=true;hrSpinning=true;hrReveal=0;hrPending=null;hrLastLabel=mode==='ticket'?'FREE SPIN…':'Spinning…';
   const symbols=['diamond','seven','bell','cherry','lemon','orange','a','k','q','j','ten','wild','star'];
   hrPreview=Array.from({length:5},()=>Array.from({length:3},()=>symbols[Math.floor(Math.random()*symbols.length)]));
@@ -206,9 +217,9 @@ async function arcadeBuy(item){
 }
 function arcade(){
   const p=ctx.model.player;if(!p)return '<div class="notice">Create a player first.</div>';
-  const c=ctx.model.casino||{spins:0,room:60,roomCap:60,weekCoins:0,betOptions:[1,2,5,10],betPerLine:1,lines:20,maxLines:20,lastRound:null,boss:null};
+  const c=ctx.model.casino||{spins:0,room:4000,roomCap:4000,weekCoins:0,betOptions:[1,2,5,10],betPerLine:1,lines:20,maxLines:20,lastRound:null,boss:null};
   const boss=c.boss;
-  const bossMarkup=boss?`<section class="dq-boss ${boss.slain?'is-slain':''}" aria-label="World Boss"><span class="eyebrow">WORLD BOSS${boss.slain?' · SLAIN':''}</span><p class="dq-boss-name"><strong>${esc(boss.name)}</strong><span>${boss.hp}/${boss.maxHp} HP · ${boss.bounty}-coin bounty</span></p>${boss.slain?'<p class="muted small">Defeated this week — the Game Master can fund a new one.</p>':`<button class="btn small gold" data-boss-strike ${(c.spins??0)<1||arcadeBusy?'disabled':''}>Strike · 1 ticket</button>`}</section>`:'';
+  const bossMarkup=boss?`<section class="dq-boss ${boss.slain?'is-slain':''}" aria-label="World Boss"><span class="eyebrow">WORLD BOSS${boss.slain?' · SLAIN':''}</span><p class="dq-boss-name"><strong>${esc(boss.name)}</strong><span>${boss.hp}/${boss.maxHp} HP · ${boss.bounty}-coin bounty</span></p>${boss.slain?'<p class="muted small">Defeated this week — the Game Master can fund a new one.</p>':`<button class="btn small gold" data-boss-strike ${(c.spins??0)<1||(c.room??0)<=0||arcadeBusy?'disabled':''}>Strike · 1 ticket</button>`}</section>`:'';
   const world=`<div class="dq-arcade-world" aria-hidden="true"><div class="dq-arcade-sky"></div><div class="dq-arcade-far"></div><div class="dq-arcade-near"></div><div class="dq-arcade-fog"></div>${Array.from({length:10},(_,i)=>`<span class="dq-firefly" style="--i:${i}"></span>`).join('')}</div>`;
   const meterPct=Math.max(0,Math.min(100,c.roomCap?c.room/c.roomCap*100:0));
   // A reload has no local history, so the fever skin falls back to the persisted round; a ticket
@@ -216,7 +227,7 @@ function arcade(){
   const lastWin=hrHistory.length?hrHistory[0]:{payout:c.lastRound?.payout??0,tickets:c.lastRound?.ticketsWon??0};
   const fever=(lastWin?.payout??0)>0||(lastWin?.tickets??0)>0;
   return `<div class="dq-arcade ${arcadeSound?'sound-on':'sound-off'} ${arcadeTurbo?'is-turbo':''} ${hrSpinning?'is-spinning':''} ${fever?'is-fever':''}" data-arcade>${world}
-    <div class="dq-arcade-tools"><button class="btn small" data-arcade-turbo aria-pressed="${arcadeTurbo}">${arcadeTurbo?'Turbo on':'Turbo off'}</button><button class="btn small" data-arcade-sound aria-pressed="${arcadeSound}">${arcadeSound?'Sound on':'Sound off'}</button>${(p.arcadeCoins??0)>=20?`<button class="btn small" data-buy="spins" ${arcadeBusy?'disabled':''}>+5 tickets · 20 arcade</button>`:''}</div>
+    <div class="dq-arcade-tools"><button class="btn small" data-arcade-turbo aria-pressed="${arcadeTurbo}">${arcadeTurbo?'Turbo on':'Turbo off'}</button><button class="btn small" data-arcade-sound aria-pressed="${arcadeSound}">${arcadeSound?'Sound on':'Sound off'}</button>${(p.arcadeCoins??0)>=100?`<button class="btn small" data-buy="spins" ${arcadeBusy?'disabled':''}>+5 tickets · 100 arcade</button>`:''}</div>
     ${highRollerMarkup(p)}
     <div class="dq-arcade-meter" role="progressbar" aria-label="Weekly allowance remaining" aria-valuemin="0" aria-valuemax="${c.roomCap}" aria-valuenow="${c.room}"><span>WEEKLY ALLOWANCE</span><strong>${c.room}/${c.roomCap}</strong><i style="--meter:${meterPct}%"></i></div>
     ${bossMarkup}

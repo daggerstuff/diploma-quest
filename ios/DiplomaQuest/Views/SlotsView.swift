@@ -199,7 +199,7 @@ struct ArcadeView: View {
             HStack(spacing: 8) {
                 PigUpTierPlaque(
                     tier: "GRAND",
-                    value: "\(machine?.room ?? 0)/\(machine?.roomCap ?? 60)",
+                    value: "\(machine?.room ?? 0)/\(machine?.roomCap ?? 4000)",
                     subtitle: "Weekly Vault",
                     top: PigUpPalette.grandTop,
                     bottom: PigUpPalette.grandBottom
@@ -239,7 +239,7 @@ struct ArcadeView: View {
             }
             HStack(spacing: 10) {
                 MetricView(caption: "Study coins", number: "\(studyCoins)", icon: "banknote.fill")
-                MetricView(caption: "Weekly vault", number: "\(machine?.room ?? 0)/\(machine?.roomCap ?? 60)", icon: "building.columns.fill")
+                MetricView(caption: "Weekly vault", number: "\(machine?.room ?? 0)/\(machine?.roomCap ?? 4000)", icon: "building.columns.fill")
             }
             Text("Tickets come from studying and pay from the weekly vault. Arcade coins are play money — they never redeem for study coins.")
                 .font(.caption).foregroundStyle(.secondary)
@@ -302,7 +302,7 @@ struct ArcadeView: View {
                 ActionButton(
                     title: "Strike · 1 ticket",
                     symbol: "bolt.fill",
-                    disabled: busy || spinning || tickets < 1
+                    disabled: busy || spinning || tickets < 1 || (machine?.room ?? 0) <= 0
                 ) {
                     Task { await strikeBoss() }
                 }
@@ -341,6 +341,7 @@ struct ArcadeView: View {
     private func spin(mode: String) async {
         guard !busy, !spinning else { return }
         if mode == "ticket", tickets < 1 { return }
+        if mode == "ticket", (machine?.room ?? 0) <= 0 { return }
         if mode == "coins", arcadeCoins < totalBet { return }
         busy = true
         spinning = true
@@ -431,7 +432,7 @@ extension ArcadeView {
                     .padding(.vertical, 4)
                     .background(PigUpPalette.goldBezel, in: Capsule())
             }
-            QuestProgress(value: Double(machine?.room ?? 0), total: Double(max(1, machine?.roomCap ?? 60)), height: 8)
+            QuestProgress(value: Double(machine?.room ?? 0), total: Double(max(1, machine?.roomCap ?? 4000)), height: 8)
             machineGrid
             Picker("Bet per line", selection: $betPerLine) {
                 ForEach(betOptions, id: \.self) { option in
@@ -446,9 +447,9 @@ extension ArcadeView {
                 .font(.caption).foregroundStyle(.secondary)
             HStack(spacing: 10) {
                 ActionButton(
-                    title: spinning ? "SPINNING…" : "FREE SPIN ×\(tickets)",
+                    title: spinning ? "SPINNING…" : (machine?.room ?? 0) <= 0 ? "VAULT EMPTY" : "FREE SPIN ×\(tickets)",
                     symbol: "ticket.fill",
-                    disabled: busy || spinning || tickets < 1
+                    disabled: busy || spinning || tickets < 1 || (machine?.room ?? 0) <= 0
                 ) {
                     Task { await spin(mode: "ticket") }
                 }
@@ -460,15 +461,19 @@ extension ArcadeView {
                     Task { await spin(mode: "coins") }
                 }
             }
+            if (machine?.room ?? 0) <= 0 {
+                Text("Weekly vault empty — it refills Monday. Your tickets stay saved for it.")
+                    .font(.caption).foregroundStyle(QuestTheme.gold)
+            }
             if arcadeCoins < totalBet {
                 Text("Not enough arcade coins for that bet. Spin free with tickets or lower the bet.")
                     .font(.caption).foregroundStyle(QuestTheme.gold)
             }
             HStack {
-                Button("5 tickets · 20 coins") { Task { await buyTickets() } }
+                Button("5 tickets · 100 coins") { Task { await buyTickets() } }
                     .font(.caption.bold())
                     .foregroundStyle(PigUpPalette.goldBright)
-                    .disabled(busy || arcadeCoins < 20)
+                    .disabled(busy || arcadeCoins < 100)
                 Spacer()
                 Toggle("Turbo reels", isOn: $turbo)
                     .font(.caption.bold())
@@ -489,7 +494,7 @@ extension ArcadeView {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("Match 3+ of a kind from the left on any active line. WILD substitutes for every paying symbol.")
                     Text("Three or more stars anywhere in view award 10 tickets.")
-                    Text("Ticket winnings pay from the weekly vault (\(machine?.roomCap ?? 60) coins). Coin winnings pay without limit.")
+                    Text("Ticket winnings pay from the weekly vault (\(machine?.roomCap ?? 4000) coins). Coin winnings pay without limit.")
                 }
                 .font(.caption).foregroundStyle(.secondary)
                 .padding(.top, 6)

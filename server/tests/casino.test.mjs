@@ -32,8 +32,8 @@ test('Ellie Slots: tickets, coin bets, the weekly allowance and the edge cases',
 
   const fresh=(await state()).casino;
   assert.equal(fresh.spins,10,'the machine starts loaded for free play');
-  assert.equal(fresh.room,60,'the weekly allowance starts full');
-  assert.equal(fresh.roomCap,60);
+  assert.equal(fresh.room,4000,'the weekly allowance starts full');
+  assert.equal(fresh.roomCap,4000);
   assert.equal(fresh.weekCoins,0);
   assert.equal(fresh.maxLines,20);
   assert.deepEqual(fresh.betOptions,[1,2,5,10]);
@@ -43,18 +43,22 @@ test('Ellie Slots: tickets, coin bets, the weekly allowance and the edge cases',
   const win=await req('POST','casino/spin',{mode:'ticket',testStops:[2,2,2,2,2]},'player');
   assert.equal(win.status,201);
   assert.equal(win.body.mode,'ticket');
-  assert.equal(win.body.payout,60,'a big forced win is capped at the weekly allowance');
+  assert.equal(win.body.payout,400,'the forced five-sevens pays its full paytable inside the allowance');
   assert.equal(win.body.tickets,9,'a ticket is consumed');
-  assert.equal((await state()).casino.weekCoins,60,'the allowance is now spent');
-  assert.equal((await state()).casino.room,0);
+  assert.equal((await state()).casino.weekCoins,400,'the win draws from the allowance');
+  assert.equal((await state()).casino.room,3600);
 
   // A nearly empty allowance caps a big win to what is left.
   const liveWeek=(await state()).casino.week;
-  dbEdit(d=>{d.prepare('UPDATE casino SET week_coins=57 WHERE player_id=?').run(playerId)});
+  dbEdit(d=>{d.prepare('UPDATE casino SET week_coins=3997 WHERE player_id=?').run(playerId)});
   const capped=await req('POST','casino/spin',{mode:'ticket',testStops:[0,0,0,0,0]},'player');
   assert.equal(capped.status,201);
   assert.ok(capped.body.payout<=3,'a nearly empty allowance pays at most what is left');
   assert.equal((await state()).casino.week,liveWeek,'the same week is still the live week');
+  assert.equal((await state()).casino.room,0,'the allowance is now spent');
+  const emptyVault=await req('POST','casino/spin',{mode:'ticket',testStops:[2,2,2,2,2]},'player');
+  assert.equal(emptyVault.status,409,'an empty weekly vault refuses ticket spins so no ticket is spent for nothing');
+  assert.match(emptyVault.body.error,/vault is empty/i);
 
   // Coin mode: the stake is charged and the payout ignores the allowance.
   dbEdit(d=>d.prepare('UPDATE casino SET week_coins=0 WHERE player_id=?').run(playerId));
@@ -90,11 +94,11 @@ test('Ellie Slots: tickets, coin bets, the weekly allowance and the edge cases',
   const walletBefore=(await state()).player;
   const buy=await req('POST','casino/buy',{item:'spins'},'player');
   assert.equal(buy.status,201);
-  assert.equal(buy.body.cost,20);
+  assert.equal(buy.body.cost,100,'five tickets cost 100 arcade coins — 20 per ticket, about what a ticket spin pays');
   assert.equal(buy.body.spins,5);
   assert.equal((await state()).casino.spins,5,'five purchased tickets land on the meter');
   const walletAfter=(await state()).player;
-  assert.equal(walletAfter.arcadeCoins,walletBefore.arcadeCoins-20,'the purchase spends arcade coins');
+  assert.equal(walletAfter.arcadeCoins,walletBefore.arcadeCoins-100,'the purchase spends arcade coins');
   assert.equal(walletAfter.studyCoins,walletBefore.studyCoins,'study coins are untouched by an arcade purchase');
   assert.equal((await req('POST','casino/buy',{item:'shield'},'player')).status,400,'shields are gone');
   assert.equal((await req('POST','casino/buy',{item:'teleport'},'player')).status,400);
@@ -102,12 +106,12 @@ test('Ellie Slots: tickets, coin bets, the weekly allowance and the edge cases',
   assert.equal((await req('POST','casino/buy',{item:'spins'},'player')).status,409,'an empty arcade wallet cannot buy tickets');
 
   // The weekly allowance resets on the New York week boundary.
-  dbEdit(d=>d.prepare("UPDATE casino SET week=?,week_coins=60 WHERE player_id=?").run('2026-11-10',playerId));
+  dbEdit(d=>d.prepare("UPDATE casino SET week=?,week_coins=4000 WHERE player_id=?").run('2026-11-10',playerId));
   const rolled=await req('POST','casino/spin',{mode:'ticket',testStops:[2,2,2,2,2]},'player');
   assert.equal(rolled.status,201);
   const afterRoll=(await state()).casino;
   assert.equal(afterRoll.week,liveWeek,'the machine reports the live week again');
-  assert.equal(afterRoll.weekCoins,rolled.body.payout,'the fresh week starts from zero, not from the stale 60');
+  assert.equal(afterRoll.weekCoins,rolled.body.payout,'the fresh week starts from zero, not from the stale 4000');
 
   // Spins land in the activity table for the daily quest, and coins land in the ledger.
   const d=new DatabaseSync(path.join(tmp,'quest.sqlite'));
