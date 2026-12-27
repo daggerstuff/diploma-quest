@@ -74,4 +74,14 @@ test('world boss: GM-funded weekly encounter, ticket-cost strikes',async t=>{
   }
   assert.equal(secondSlain,true,'the re-funded boss falls within its HP pool');
   dbEdit(d=>assert.equal(d.prepare("SELECT COUNT(*) n FROM activity WHERE player_id=? AND kind='boss'").get(playerId).n,2,'each weekly kill records its own activity row'));
+
+  // An empty weekly vault refuses the strike: the bounty would pay nothing, so the ticket stays banked.
+  assert.equal((await req('POST','boss/fund',{name:'Third Wind'},'master')).status,201);
+  const liveWeek=(await state()).casino.week;
+  dbEdit(d=>d.prepare('UPDATE casino SET week=?,week_coins=4000 WHERE player_id=?').run(liveWeek,playerId));
+  const spinsAtEmpty=(await state()).casino.spins;
+  const empty=await req('POST','boss/strike',{},'player');
+  assert.equal(empty.status,409,'an empty weekly vault refuses the strike');
+  assert.match(empty.body.error,/vault is empty/i);
+  assert.equal((await state()).casino.spins,spinsAtEmpty,'the refused strike spends no ticket');
 });

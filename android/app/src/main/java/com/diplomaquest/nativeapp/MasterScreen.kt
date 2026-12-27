@@ -107,7 +107,7 @@ import java.io.File
         item {
             QuestCard {
                 Text("WORLD BOSS", color = QuestColors.Gold, fontWeight = FontWeight.Black)
-                Text("Fund this week's encounter. HP and bounty scale with cleared camp cycles; the player strikes it with arcade spins.", color = QuestColors.Muted)
+                Text("Fund this week's encounter. 30 HP, 40-coin bounty; each strike costs 1 ticket and deals 3–5 damage. Payouts come from the weekly arcade vault.", color = QuestColors.Muted)
                 vm.casino.optJSONObject("boss")?.let { boss ->
                     Text(
                         "${boss.string("name")} — ${boss.int("hp")}/${boss.int("maxHp")} HP · ${boss.int("bounty")}-coin bounty" +

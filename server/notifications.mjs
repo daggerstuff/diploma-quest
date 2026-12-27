@@ -116,7 +116,7 @@ export function quietDeliverAfter(at=new Date(),start=1290,end=420){
 // body so a panel never shows ten rows that all say the same thing.
 const BURST={
   'evidence-rejected':n=>`${n} records need another look. Check the files, then resubmit. Ellie is keeping your place.`,
-  'evidence-accepted':n=>`${n} courses are in your official ledger.`,
+  'evidence-accepted':n=>`${plural(n,'course')} ${n===1?'is':'are'} in your official ledger.`,
   'schedule-verified':n=>`The Game Master confirmed your ${plural(n,'course')} schedule.`,
   'schedule-flagged':n=>`There are notes on your ${plural(n,'course')} schedule. Open Records & Evidence to read them.`,
   'reward-redeemed':n=>`${plural(n,'reward')} picked from the vault. Mark them delivered when they are in her hands.`,
@@ -130,7 +130,7 @@ export function notificationCopy(kind,vars={}){
   if(!build)return null;
   const copy=build(vars);
   const count=Number(vars.count)||1;
-  if(count>1&&BURST[kind])copy.body=BURST[kind](count);
+  if(count>1&&BURST[kind]){const subjects=Number(vars.distinct)||count;copy.body=BURST[kind](subjects)}
   return {...copy,tone:TONES.has(copy.tone)?copy.tone:'info',action:copy.action||null};
 }
 

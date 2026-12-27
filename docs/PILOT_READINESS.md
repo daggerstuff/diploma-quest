@@ -106,7 +106,7 @@ Actors and top risks:
 | `study_quizzes` | generated questions, score | behavioural | indefinite |
 | `study_questions` | daily model-question counter (`player_id` holds a **user** id) | behavioural | indefinite |
 | `study_notes` | learner-authored prompt and answer text | personal, learner-typed | indefinite |
-| `study_streaks`, `streak_shields`, `weekly_goals`, `review_sets`, `daily_battle_results`, `player_gear`, `player_loadout`, `player_powers`, `casino`, `high_roller`, `world_bosses`, `focus_sessions`, `focus_plots` | game state; focus sessions are transient, focus plots are the permanent garden record | behavioural | streak/casino/high_roller/weekly_goals/review_sets/daily_battle_results/gear/loadout/powers/world_bosses/focus_plots indefinite, focus session replaced or deleted |
+| `study_streaks`, `streak_shields`, `weekly_goals`, `review_sets`, `daily_battle_results`, `player_gear`, `player_loadout`, `player_powers`, `casino`, `high_roller`, `world_bosses`, `focus_sessions`, `focus_plots`, `trail_claims` | game state; focus sessions are transient, focus plots are the permanent garden record, trail claims are the study-trail board | behavioural | streak/casino/high_roller/weekly_goals/review_sets/daily_battle_results/gear/loadout/powers/world_bosses/focus_plots/trail_claims indefinite, focus session replaced or deleted |
 | `daily_battles`, `game_events` | shared daily question sets and Game Master event windows — global, not learner-owned | behavioural | indefinite |
 | `study_checkins` | daily Ellie check-in counter | behavioural | indefinite |
 | `notifications`, `notification_clears` | server-owned inbox and per-user clear watermark | behavioural | indefinite |
@@ -198,6 +198,7 @@ DELETE FROM player_powers         WHERE player_id=:pid;
 DELETE FROM study_notes           WHERE player_id=:pid;
 DELETE FROM focus_sessions        WHERE player_id=:pid;
 DELETE FROM focus_plots           WHERE player_id=:pid;
+DELETE FROM trail_claims          WHERE player_id=:pid;
 DELETE FROM study_quizzes         WHERE user_id=:uid;
 DELETE FROM study_questions       WHERE player_id=:uid;  -- holds a user id
 DELETE FROM study_checkins        WHERE player_id=:uid;  -- holds a user id

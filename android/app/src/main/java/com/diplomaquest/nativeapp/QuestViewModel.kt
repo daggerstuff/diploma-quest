@@ -429,6 +429,40 @@ class QuestViewModel(
 
     fun claimDailyQuest() = execute("daily/claim", message = "Daily quest claimed · +20 XP", trackLevelUp = true)
 
+    fun claimTrail(
+        world: Int,
+        tile: Int
+    ) {
+        viewModelScope.launch {
+            if (working) return@launch
+            working = true
+            error = ""
+            var recorded = false
+            try {
+                val receipt = api.action("trail/claim", payload("world" to world, "tile" to tile))
+                recorded = true
+                applyTrailReceipt(receipt)
+                acceptSnapshot(api.call("bootstrap"))
+                val tickets = receipt.optInt("tickets")
+                toast = if (receipt.optBoolean("crest")) "World crest earned · +$tickets tickets" else "Trail reward · +$tickets tickets"
+            } catch (e: Exception) {
+                if (e is ApiError && e.status == 401) invalidateSession()
+                // A 2xx means the tile is already claimed on the server; the receipt and the
+                // failed refresh must read as a saved claim, not a failure to retry.
+                error = if (recorded) "Claim saved. Sync to refresh the trail." else e.message ?: "Claim failed"
+            } finally {
+                working = false
+            }
+        }
+    }
+
+    private fun applyTrailReceipt(receipt: JSONObject) {
+        val next = JSONObject(state.toString())
+        receipt.optJSONObject("trail")?.let { next.put("trail", it) }
+        receipt.optJSONObject("album")?.let { next.put("album", it) }
+        state = next
+    }
+
     fun buyArcade(item: String) {
         viewModelScope.launch {
             if (working) return@launch

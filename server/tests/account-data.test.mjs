@@ -190,6 +190,7 @@ test('the export covers every table account deletion removes, and keeps secrets 
   ins('INSERT INTO study_notes VALUES(?,?,?,?,?,?,?,?)','note-comp',pid,'HS001','module-sentinel','p','r','ask',now);
   ins('INSERT INTO focus_sessions VALUES(?,?,?,?,?,?)',pid,sha('focus token'),'preset-sentinel',now,now,'HS001');
   ins('INSERT INTO focus_plots VALUES(?,?,?,?,?,?)','plot-sentinel',pid,'grown','preset-plot-sentinel','HS001',now);
+  ins('INSERT INTO trail_claims(player_id,world,tile,claimed_at) VALUES(?,?,?,?)',pid,0,1,'trail-sentinel');
   ins('INSERT INTO study_quizzes VALUES(?,?,?,?,?,?,?,?,?)','quiz-comp',uid,'HS001',0,'quiz-sentinel',1,now,null,null);
   ins('INSERT INTO study_questions VALUES(?,?,?)',uid,'day-sentinel-questions',4);
   ins('INSERT INTO study_checkins VALUES(?,?,?)',uid,'day-sentinel-checkins',2);
@@ -229,7 +230,7 @@ test('the export covers every table account deletion removes, and keeps secrets 
     claims:'claim-sentinel',milestone_claims:'milestone-sentinel',mystery_claims:'week-sentinel-mystery',
     course_xp:'course-sentinel-xp',activity:'activity-sentinel',ledger:'ledger-sentinel',
     weekly_funds:'week-sentinel',casino:'raid-sentinel',high_roller:'round-sentinel',world_bosses:'boss-week-sentinel',
-    study_streaks:'date-sentinel',streak_shields:'shield-sentinel',weekly_goals:'goal-week-sentinel',review_sets:'review-set-sentinel',daily_battle_results:'battle-day-sentinel',player_gear:'gear-sentinel',player_loadout:'title-sentinel',player_powers:'power-sentinel',study_notes:'module-sentinel',focus_sessions:'preset-sentinel',focus_plots:'preset-plot-sentinel',
+    study_streaks:'date-sentinel',streak_shields:'shield-sentinel',weekly_goals:'goal-week-sentinel',review_sets:'review-set-sentinel',daily_battle_results:'battle-day-sentinel',player_gear:'gear-sentinel',player_loadout:'title-sentinel',player_powers:'power-sentinel',study_notes:'module-sentinel',focus_sessions:'preset-sentinel',focus_plots:'preset-plot-sentinel',trail_claims:'trail-sentinel',
     study_quizzes:'quiz-sentinel',study_questions:'day-sentinel-questions',study_checkins:'day-sentinel-checkins',
     onboarding:'onboarded-sentinel',birthday_events:'event-sentinel',christmas_crackers:'cracker-sentinel',notifications:'notification-sentinel',
     notification_clears:'cleared-sentinel',notification_prefs:'kind-sentinel',consents:'consent-updated-sentinel',

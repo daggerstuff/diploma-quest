@@ -491,6 +491,13 @@ internal fun EllieCompanionCard(vm: QuestViewModel) {
                 }
         }
     val focusPlots = remember(vm.state) { vm.state.optJSONObject("focusPlots") }
+    val trail =
+        remember(vm.state, world) {
+            vm.state
+                .optJSONObject("trail")
+                ?.optJSONArray("worlds")
+                ?.optJSONObject(world)
+        }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { Header("WORLD MAP", "Seven territories. One diploma.") }
         item {
@@ -513,6 +520,56 @@ internal fun EllieCompanionCard(vm: QuestViewModel) {
                     color = QuestColors.Gold
                 )
                 Text("Practice builds your skills. School credits need separate evidence review.", color = QuestColors.Muted, fontSize = 12.sp)
+            }
+        }
+        trail?.let { w ->
+            item {
+                val tiles = w.optJSONArray("tiles") ?: JSONArray()
+                val length = (vm.state.optJSONObject("trail")?.optInt("length") ?: 10) - 1
+                QuestCard {
+                    Text("STUDY TRAIL", color = QuestColors.Gold, fontWeight = FontWeight.Black)
+                    Text(
+                        "${w.optInt("position")} of $length tiles walked · ${w.optInt("steps")} steps",
+                        color = QuestColors.Muted,
+                        fontSize = 12.sp
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
+                        for (i in 0 until tiles.length()) {
+                            val tile = tiles.optJSONObject(i) ?: continue
+                            val claimed = tile.optBoolean("claimed")
+                            val reached = tile.optBoolean("reached")
+                            val fill =
+                                when {
+                                    claimed -> QuestColors.Mint
+                                    reached -> QuestColors.Gold
+                                    else -> QuestColors.LockMuted
+                                }
+                            Box(
+                                Modifier
+                                    .weight(1f)
+                                    .height(26.dp)
+                                    .clip(RoundedCornerShape(4.dp))
+                                    .background(fill)
+                                    .semantics { contentDescription = "Trail tile $i" }
+                            )
+                        }
+                    }
+                    var next: Int? = null
+                    for (i in 1 until tiles.length()) {
+                        val tile = tiles.optJSONObject(i) ?: continue
+                        if (tile.optBoolean("reached") && !tile.optBoolean("claimed")) {
+                            next = i
+                            break
+                        }
+                    }
+                    if (next != null) {
+                        Button(onClick = { vm.claimTrail(world, next) }, enabled = !vm.working) {
+                            Text("Claim tile $next · +${tiles.optJSONObject(next)?.optInt("tickets") ?: 0} tickets")
+                        }
+                    } else {
+                        Text("Walk a tile with study to claim its tickets.", color = QuestColors.Muted, fontSize = 12.sp)
+                    }
+                }
             }
         }
         focusPlots?.optJSONArray("plots")?.takeIf { it.length() > 0 }?.let { plots ->

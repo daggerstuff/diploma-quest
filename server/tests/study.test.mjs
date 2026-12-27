@@ -151,6 +151,16 @@ test('Ellie study suite: explain, quiz, chat, and notes stay server-owned', asyn
   assert.equal(score.body.results.every(r => r.correct), true);
   assert.equal((await req('POST', 'study/quiz/score', {quiz_id: quiz.body.quiz_id, answers: [1, 0, 1]})).status, 404, 'quiz scores once');
 
+  // A near-perfect score keeps the smaller reward: 25 XP is for a perfect 3/3 only.
+  const retry = await req('POST', 'study/quiz', {course_id: 'HS002', index: 0});
+  assert.equal(retry.status, 201);
+  const almost = await req('POST', 'study/quiz/score', {quiz_id: retry.body.quiz_id, answers: [1, 0, 0]});
+  assert.equal(almost.status, 201);
+  assert.equal(almost.body.score, 2);
+  assert.equal(almost.body.xp, 15, '2 of 3 does not pay the perfect-score XP');
+  assert.equal(almost.body.coins, 1);
+  assert.equal(almost.body.mastered, false, 'only a perfect score masters the module');
+
   const chat = await req('POST', 'study/chat', {
     question: 'Explain goals again', course: 'HS002', module: 'Motivation and goals', learn: 'Turn a vague reason into goals', mastery: 'State goals',
     history: [{role: 'user', content: 'hi'}, {role: 'assistant', content: 'hello'}],
