@@ -1,0 +1,19 @@
+deployment/tests/test_operator_recovery.py
+  s_2ae202d98f8249::t_d66eed43c65420 473-477,479-482
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "38fef380471827e0d1662bc0b758b9dcdb3b5ba3",
+  "prompts": {},
+  "sessions": {
+    "s_2ae202d98f8249": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "abbe7bdc-4dc5-408f-a2b0-91e0df7e201b",
+        "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214"
+      },
+      "human_author": "Dagger <dagger@pixelated.love>"
+    }
+  }
+}
