@@ -184,7 +184,7 @@ curl -s -b /tmp/dq-master.jar -X POST http://127.0.0.1:3000/api/invite
 
 curl -s -c /tmp/dq-player.jar -X POST http://127.0.0.1:3000/api/register \
   -H 'Content-Type: application/json' \
-  -d '{"invite":"<code>","name":"Tay","username":"tailer","password":"a-long-enough-password"}'
+  -d '{"invite":"<code>","name":"Tay","username":"tailer","password":"a-long-enough-password","acceptPolicy":true}'
 # → 201 {"ok":true}
 ```
 
@@ -196,15 +196,15 @@ Draft text is stored on the server, so the server requires an explicit **coursew
 consent before it will save one. Until it is granted, `POST /api/drafts` returns
 `403 Grant coursework consent in Profile & Settings before saving a draft`.
 
-**The web client can grant it. The native clients cannot.** There is no consent screen in
-the Android or iOS client, and neither client can paste a schedule either. So for a
-native-app pilot, the setup operator must grant consent and save the schedule **through
-the web client** first, then hand the device to the player. Record this in the checklist
-as a setup step done by the operator, not by the player.
-
-The course workspace itself exists on the **web client and Android only**. The iOS client
-has no course workspace and cannot run the checklist below; see
-[section 7](#7-what-this-runbook-does-not-cover).
+All three clients can grant it: the Android client has the consent rows in **Settings →
+Consent** and a coursework consent card on the Coursework screen, the iOS client has the
+consent panel in **Privacy**, and the web client has it in **Profile & Settings → Privacy
+& consent → Coursework drafts → Allowed**. The native clients can also paste a schedule
+themselves in **Records** (COURSE SCHEDULE COPY), so the player can run the checklist on
+any of the three clients; see [section 7](#7-what-this-runbook-does-not-cover) for what
+was actually exercised in the acceptance pass. Record consent and the paste in the
+checklist as setup steps done by the operator when the operator runs them, not by the
+player.
 
 In the web client: **Profile & Settings → Privacy & consent → Coursework drafts → Allowed.**
 
@@ -221,8 +221,9 @@ pilot, and granting them does not create a connection.
 
 ### 3.6 Paste a schedule
 
-In the web client, **Records & Evidence → USCI course schedule**. Copy the Course
-Schedule table from the USCI portal starting with the summary header (for example
+In the web client, **Records & Evidence → USCI course schedule** (Android and iOS:
+**Records → COURSE SCHEDULE COPY**). Copy the Course Schedule table from the USCI portal
+starting with the summary header (for example
 `0.5 of 24 credits 2% complete 91% cumulative grade 4.0 GPA`) or with the column
 headings (`Course Grade Submitted...`) through the final course row, and paste it into
 the box. Optionally attach the portal screenshot or PDF export as proof. Select
@@ -418,10 +419,9 @@ Stated plainly, so a reader does not assume it was tested:
 
 - **Live USCI sync of any kind.** Not built, not approved, not exercised.
 - **Assignment deep links.** Blocked on USCI's ids (DIP-48/DIP-51).
-- **iOS.** The SwiftUI client shares the API and has a coursework drafts screen, but it
-  has **no course workspace, no school-record card, no lesson checkpoints and no schedule
-  paste**, and no consent screen. It cannot run the checklist in this runbook. It was not
-  part of the acceptance pass.
+- **iOS.** The SwiftUI client shares the API and has the course workspace, school-record
+  panel, lesson checkpoints, drafts, schedule paste and consent toggles. It was not part
+  of the acceptance pass, so the checklist is not signed off on iOS here.
 - **Multi-device checkpoint conflict.** The shipped web and Android clients only ever
   write the position `opened` for a lesson, and the server treats an equal position as
   an idempotent no-op. Two devices therefore cannot bump a lesson checkpoint's
