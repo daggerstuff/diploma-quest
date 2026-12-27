@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -32,6 +33,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -250,16 +252,26 @@ private fun ConsentRow(
     vm: QuestViewModel,
     row: JSONObject
 ) {
+    val granted = row.optBoolean("granted")
+    val enabled = !vm.consentBusy && !vm.working
     QuestCard {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        // The whole row is the switch: TalkBack announces the category with its state
+        // instead of a bare "Off. Switch" next to a separate label (DIP-201).
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .toggleable(value = granted, enabled = enabled, role = Role.Switch, onValueChange = { vm.setConsent(row.optString("key"), it) })
+        ) {
             Column(Modifier.weight(1f)) {
                 Text(row.optString("label", row.optString("key")), fontWeight = FontWeight.Bold)
                 Text(row.optString("detail"), color = QuestColors.Muted, fontSize = 12.sp)
             }
             Switch(
-                checked = row.optBoolean("granted"),
-                enabled = !vm.consentBusy && !vm.working,
-                onCheckedChange = { vm.setConsent(row.optString("key"), it) }
+                checked = granted,
+                enabled = enabled,
+                onCheckedChange = null
             )
         }
     }
