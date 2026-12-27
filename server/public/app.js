@@ -597,7 +597,7 @@ const NOTE_KIND_LABELS={
  'week-funded':'A week is funded','evidence-accepted':'Evidence accepted','evidence-rejected':'Evidence needs another look',
  'schedule-verified':'Schedule verified','schedule-flagged':'Schedule flagged','reward-redeemed':'A reward was picked',
  'reward-fulfilled':'Reward delivered','milestone-reached':'Milestone reached','birthday-claimed':'Birthday present opened',
- 'birthday-wish':'Birthday wish written'};
+ 'birthday-wish':'Birthday wish written','weekly-goal-partial':'Weekly contract paid in part'};
 function noteSettingsPanel(){
  const prefs=model.notifications?.prefs||{};
  return `<section class="panel dq-note-settings"><h2>Quest Notes</h2><p class="muted small">One quiet inbox for every device. Turn off the notes you never want to see; the event itself still happens.</p>
@@ -680,10 +680,11 @@ function weeklyGoalCard(){
   const g=model.weeklyGoal;if(!g?.set||model.user?.role!=='player')return '';
   const pct=Math.min(100,Math.round(g.progress/g.targetXp*100));
   const outstanding=Math.max(0,(g.bonusCoins||0)-(g.paidCoins||0));
-  const done=g.claimed&&outstanding<=0;
+  const carried=Math.max(0,g.carriedCoins||0);
+  const done=g.claimed&&outstanding<=0&&carried<=0;
   const claimable=outstanding>0&&(g.complete||g.paidCoins>0);
-  const pill=done?'✓ Claimed':claimable?(g.paidCoins>0?`${outstanding} left`:'Ready'):`${g.progress}/${g.targetXp} XP`;
-  return `<section class="panel quest-weekly-goal" aria-labelledby="dq-goal-title"><div class="row between"><div><span class="eyebrow">WEEKLY CONTRACT</span><h3 id="dq-goal-title">${g.targetXp} XP this week</h3><p class="muted small">Set by your Game Master. Reach it for ${g.bonusCoins} bonus coins.</p></div><span class="pill ${done?'good':''}">${pill}</span></div><div class="progress goal" role="progressbar" aria-label="Weekly goal progress" aria-valuemin="0" aria-valuemax="${g.targetXp}" aria-valuenow="${g.progress}"><i style="width:${pct}%"></i></div><div class="row between"><span class="pill">${g.progress}/${g.targetXp} XP</span>${done?'<span class="muted small">See you next week.</span>':`<button class="btn primary small" data-weekly-goal-claim ${!claimable?'disabled':''}>${g.paidCoins>0?`Claim ${outstanding} remaining`:`Claim ${g.bonusCoins} coins`}</button>`}</div></section>`;
+  const pill=done?'✓ Claimed':carried>0?`${carried} carried`:(claimable?(g.paidCoins>0?`${outstanding} left`:'Ready'):`${g.progress}/${g.targetXp} XP`);
+  return `<section class="panel quest-weekly-goal" aria-labelledby="dq-goal-title"><div class="row between"><div><span class="eyebrow">WEEKLY CONTRACT</span><h3 id="dq-goal-title">${g.targetXp} XP this week</h3><p class="muted small">Set by your Game Master. Reach it for ${g.bonusCoins} bonus coins.${carried>0?` ${carried} bonus coins from an earlier week are still owed.`:''}</p></div><span class="pill ${done?'good':''}">${pill}</span></div><div class="progress goal" role="progressbar" aria-label="Weekly goal progress" aria-valuemin="0" aria-valuemax="${g.targetXp}" aria-valuenow="${g.progress}"><i style="width:${pct}%"></i></div><div class="row between"><span class="pill">${g.progress}/${g.targetXp} XP</span>${done?'<span class="muted small">See you next week.</span>':`<button class="btn primary small" data-weekly-goal-claim ${!claimable&&carried<=0?'disabled':''}>${carried>0?`Claim ${carried} carried`:(g.paidCoins>0?`Claim ${outstanding} remaining`:`Claim ${g.bonusCoins} coins`)}</button>`}</div></section>`;
 }
 function battleCard(){
   const sets=model.reviewSets||[];if(!sets.length)return '';

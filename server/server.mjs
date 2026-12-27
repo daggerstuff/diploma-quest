@@ -79,10 +79,16 @@ const streakColumns=db.prepare('PRAGMA table_info(study_streaks)').all().map(col
 if(!streakColumns.includes('risk_notified'))db.exec("ALTER TABLE study_streaks ADD COLUMN risk_notified TEXT NOT NULL DEFAULT ''");
 // A contract bonus already paid in instalments keeps the remainder claimable; rows that
 // predate the column were either paid in full or forfeited, so seed paid_coins from claimed.
+// The column and its seed ride one transaction: autocommitted separately, a crash between
+// them would leave claimed rows with paid_coins=0 and an unpaid-looking contract.
 const weeklyGoalColumns=db.prepare('PRAGMA table_info(weekly_goals)').all().map(column=>column.name);
 if(!weeklyGoalColumns.includes('paid_coins')){
-  db.exec('ALTER TABLE weekly_goals ADD COLUMN paid_coins INTEGER NOT NULL DEFAULT 0');
-  db.exec('UPDATE weekly_goals SET paid_coins=bonus_coins WHERE claimed=1');
+  db.exec('BEGIN IMMEDIATE');
+  try{
+    db.exec('ALTER TABLE weekly_goals ADD COLUMN paid_coins INTEGER NOT NULL DEFAULT 0');
+    db.exec('UPDATE weekly_goals SET paid_coins=bonus_coins WHERE claimed=1');
+    db.exec('COMMIT');
+  }catch(e){db.exec('ROLLBACK');throw e}
 }
 // Snapshot the hole now, before the server accepts requests: once post-split earnings exist the
 // ledger can no longer tell them apart from the pre-split balance, and a late snapshot would

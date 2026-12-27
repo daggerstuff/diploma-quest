@@ -274,6 +274,7 @@ internal fun notificationToneColor(tone: String): Color =
 internal fun notificationMark(kind: String): ImageVector =
     when (kind) {
         "week-funded" -> Icons.Default.Paid
+        "weekly-goal-partial" -> Icons.Default.Paid
         "evidence-accepted", "schedule-verified" -> Icons.Default.Verified
         "evidence-rejected", "schedule-flagged" -> Icons.Default.Warning
         "reward-redeemed" -> Icons.Default.CardGiftcard

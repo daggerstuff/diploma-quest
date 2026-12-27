@@ -17,6 +17,7 @@ func questNoteTone(_ tone: String) -> Color {
 func questNoteMark(_ kind: String) -> String {
     switch kind {
     case "week-funded": return "dollarsign.circle.fill"
+    case "weekly-goal-partial": return "dollarsign.circle"
     case "evidence-accepted", "schedule-verified": return "checkmark.seal.fill"
     case "evidence-rejected", "schedule-flagged": return "exclamationmark.triangle.fill"
     case "reward-redeemed": return "gift.fill"
