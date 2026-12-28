@@ -11,6 +11,7 @@ final class QuestAPI: ObservableObject {
     @Published private(set) var busy = false
     @Published private(set) var launchPhase: LaunchPhase = .loading
     @Published var lastError: String?
+    @Published var celebration: CelebrationBeat?
     @Published var serverURL: String {
         didSet {
             ServerOrigin.publish(serverURL)
@@ -78,14 +79,20 @@ final class QuestAPI: ObservableObject {
 
     func refresh() async {
         if state.authenticated == nil { launchPhase = .loading }
+        let previousPlayer = state.player
         do {
             state = try await request("bootstrap")
+            if let before = previousPlayer, let after = state.player, before.id == after.id, state.user?.role == "player",
+               let beat = CelebrationBeat.worldUnseal(previousCredits: before.credits, credits: after.credits) {
+                celebration = beat
+            }
             inbox = state.notifications
             launchPhase = .ready
             rememberAuthenticated(state.authenticated == true)
         } catch {
             if let failure = error as? APIError, failure.status == 401 {
                 state = AppState()
+                celebration = nil
                 inbox = nil
                 rememberAuthenticated(false)
                 launchPhase = .ready
@@ -275,6 +282,7 @@ final class QuestAPI: ObservableObject {
     }
     func logout() async throws {
         try await submit("logout")
+        celebration = nil
         rememberAuthenticated(false)
         // Clear server cookies on device after revocation.
         if let host = URL(string: serverURL)?.host {

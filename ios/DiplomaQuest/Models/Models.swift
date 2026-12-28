@@ -762,14 +762,45 @@ struct EmptyResponse: Decodable { let ok: Bool? }
 struct InviteResponse: Decodable { let invite: String; let expiresHours: Int }
 struct ProgressResponse: Decodable { let xp: Int; let coins: Int; let spins: Int? }
 
-// The session-complete celebration beat, matching the web popup: the server's payout
-// numbers as /api/focus/complete returns them.
-struct FocusCelebration: Identifiable {
+// A victory beat, mirroring the web celebration popup: a title and the server's numbers.
+// Session complete, a jackpot or four-of-a-kind spin, a world unseal and the world crest
+// claim all share it.
+struct CelebrationBeat: Identifiable, Equatable {
     let id = UUID()
-    let xp: Int
-    let coins: Int
-    let tickets: Int
-    var parts: [String] { ["+\(xp) XP", "+\(coins) study coins", "+\(tickets) tickets"] }
+    let title: String
+    let parts: [String]
+
+    static func focusComplete(xp: Int, coins: Int, tickets: Int) -> CelebrationBeat {
+        CelebrationBeat(title: "Timed session complete!", parts: ["+\(xp) XP", "+\(coins) study coins", "+\(tickets) tickets"])
+    }
+
+    static func spin(_ result: CasinoSpinResult) -> CelebrationBeat? {
+        let big = result.wins.filter { $0.count >= 4 }
+        guard let best = big.max(by: { ($0.count, $0.payout) < ($1.count, $1.payout) }) else { return nil }
+        let labels = [
+            "diamond": "diamond", "seven": "seven", "bell": "bell", "cherry": "cherry", "lemon": "lemon",
+            "orange": "orange", "a": "ace", "k": "king", "q": "queen", "j": "jack", "ten": "ten"
+        ]
+        let label = labels[best.symbol] ?? best.symbol
+        return CelebrationBeat(
+            title: best.count >= 5 ? "JACKPOT!" : "Four of a kind!",
+            parts: ["+\(result.payout) arcade coins", "\(best.count)× \(label)"]
+        )
+    }
+
+    static func worldUnseal(previousCredits: Double, credits: Double) -> CelebrationBeat? {
+        let opened = (1...5).filter { previousCredits < Double($0 * 3) && credits >= Double($0 * 3) }.map { World.all[$0].title }
+        guard !opened.isEmpty else { return nil }
+        if opened.count == 1 {
+            let shown = credits.truncatingRemainder(dividingBy: 1) == 0 ? String(Int(credits)) : String(credits)
+            return CelebrationBeat(title: "A new region unsealed!", parts: [opened[0], "\(shown) verified credits"])
+        }
+        return CelebrationBeat(title: "\(opened.count) new regions unsealed!", parts: opened)
+    }
+
+    static func crest(worldName: String, tickets: Int) -> CelebrationBeat {
+        CelebrationBeat(title: "World crest earned!", parts: ["\(worldName) crest", "+\(tickets) tickets"])
+    }
 }
 struct TrailClaimReceipt: Decodable { let world: Int; let tile: Int; let tickets: Int; let crest: Bool }
 struct MysteryResponse: Decodable { let xp: Int; let coins: Int; let prize: String }

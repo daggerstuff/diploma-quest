@@ -321,7 +321,6 @@ struct QuestsView: View {
     @EnvironmentObject private var api: QuestAPI
     @State private var confirmFocus = false
     @State private var showResult: String?
-    @State private var celebration: FocusCelebration?
     @State private var error: String?
     @State private var session: FocusSessionReceipt?
     @State private var sessionOrigin: String?
@@ -489,7 +488,7 @@ struct QuestsView: View {
                                             let result = try await api.focusComplete(sessionId: completedId)
                                             clearReceipt(matching: completedId, origin: origin)
                                             if stillSelected(origin) {
-                                                celebration = FocusCelebration(xp: result.xp, coins: result.coins, tickets: result.spins ?? 0)
+                                                api.celebration = .focusComplete(xp: result.xp, coins: result.coins, tickets: result.spins ?? 0)
                                             }
                                         } catch let failure {
                                             if failure.localizedDescription.localizedCaseInsensitiveContains("not active") {
@@ -595,9 +594,6 @@ struct QuestsView: View {
                     Button("Continue") { showResult = nil }
                 } message: { Text(showResult ?? "") }
                 .alert("Quest unavailable", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) { Button("OK") { error = nil } } message: { Text(error ?? "") }
-                .sheet(item: $celebration) { item in
-                    FocusCelebrationView(celebration: item) { celebration = nil }
-                }
         }
     }
 

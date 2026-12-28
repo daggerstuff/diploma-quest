@@ -27,15 +27,71 @@ data class StudySessionOutcome(
         get() = updatedState.rankTitle != previousState.rankTitle
 }
 
-// The session-complete celebration beat, mirroring the web popup: the server's payout
-// numbers as /api/focus/complete returns them, formatted once for every client.
-data class FocusCelebration(
-    val xp: Int,
-    val coins: Int,
-    val tickets: Int
-) {
+// A victory beat, mirroring the web celebration popup: a title and the server's numbers.
+// Session complete, a jackpot or four-of-a-kind spin, a world unseal and the world crest
+// claim all share it.
+data class CelebrationBeat(
+    val title: String,
     val parts: List<String>
-        get() = listOf("+$xp XP", "+$coins study coins", "+$tickets tickets")
+)
+
+data class SpinWin(
+    val count: Int,
+    val symbol: String,
+    val payout: Int
+)
+
+object CelebrationBeats {
+    private val SYMBOL_LABELS =
+        mapOf(
+            "diamond" to "diamond",
+            "seven" to "seven",
+            "bell" to "bell",
+            "cherry" to "cherry",
+            "lemon" to "lemon",
+            "orange" to "orange",
+            "a" to "ace",
+            "k" to "king",
+            "q" to "queen",
+            "j" to "jack",
+            "ten" to "ten"
+        )
+
+    fun focusComplete(
+        xp: Int,
+        coins: Int,
+        tickets: Int
+    ) = CelebrationBeat("Timed session complete!", listOf("+$xp XP", "+$coins study coins", "+$tickets tickets"))
+
+    fun spin(
+        payout: Int,
+        wins: List<SpinWin>
+    ): CelebrationBeat? {
+        val best = wins.filter { it.count >= 4 }.maxWithOrNull(compareBy<SpinWin>({ it.count }, { it.payout })) ?: return null
+        val label = SYMBOL_LABELS[best.symbol] ?: best.symbol
+        return CelebrationBeat(
+            if (best.count >= 5) "JACKPOT!" else "Four of a kind!",
+            listOf("+$payout arcade coins", "${best.count}× $label")
+        )
+    }
+
+    fun worldUnseal(
+        previousCredits: Double,
+        credits: Double
+    ): CelebrationBeat? {
+        val opened = (1..5).filter { previousCredits < it * 3 && credits >= it * 3 }.map { Worlds.names[it] }
+        if (opened.isEmpty()) return null
+        if (opened.size == 1) {
+            val shown = if (credits % 1.0 == 0.0) credits.toInt().toString() else credits.toString()
+            return CelebrationBeat("A new region unsealed!", listOf(opened[0], "$shown verified credits"))
+        }
+        return CelebrationBeat("${opened.size} new regions unsealed!", opened)
+    }
+
+    fun crest(
+        worldName: String,
+        tickets: Int
+    ) = CelebrationBeat("World crest earned!", listOf("$worldName crest", "+$tickets tickets"))
 }
 
 object CharacterProgression {

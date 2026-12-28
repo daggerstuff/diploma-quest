@@ -373,6 +373,7 @@ struct ArcadeView: View {
             message = result.payout > 0
                 ? "Paid \(result.payout) arcade coins.\(result.ticketsWon > 0 ? " Plus \(result.ticketsWon) tickets." : "")"
                 : (result.ticketsWon > 0 ? "Scatter bonus — \(result.ticketsWon) tickets." : "No win this time.")
+            if let beat = CelebrationBeat.spin(result) { api.celebration = beat }
         } catch let failure {
             error = failure.localizedDescription
         }

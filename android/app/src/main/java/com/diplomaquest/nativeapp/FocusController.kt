@@ -24,7 +24,7 @@ internal class FocusController(
     private val onBootstrap: (JSONObject) -> Unit,
     private val playerXp: () -> Long,
     private val onLevelUp: (Long, String, Long) -> Unit,
-    private val onCelebrate: (FocusCelebration, Long) -> Unit = { _, _ -> },
+    private val onCelebrate: (CelebrationBeat, Long) -> Unit = { _, _ -> },
     private val generation: () -> Long = { 0L },
     private val nowWall: () -> Long = System::currentTimeMillis
 ) {
@@ -259,7 +259,7 @@ internal class FocusController(
                     // Only the timed server session earns the celebration beat; emit it from
                     // the receipt before the refresh so a failed sync cannot swallow the payout.
                     onCelebrate(
-                        FocusCelebration(
+                        CelebrationBeats.focusComplete(
                             xp = receipt.optInt("xp"),
                             coins = receipt.optInt("coins"),
                             tickets = receipt.optInt("spins")

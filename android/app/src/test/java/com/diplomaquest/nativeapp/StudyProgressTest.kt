@@ -2,6 +2,7 @@ package com.diplomaquest.nativeapp
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -69,8 +70,26 @@ class StudyProgressTest {
         assertTrue(breakState.isRunning)
     }
 
-    @Test fun focusCelebrationFormatsServerPayoutNumbers() {
-        val celebration = FocusCelebration(xp = 30, coins = 20, tickets = 2)
-        assertEquals(listOf("+30 XP", "+20 study coins", "+2 tickets"), celebration.parts)
+    @Test fun victoryBeatsFormatServerNumbers() {
+        val focus = CelebrationBeats.focusComplete(xp = 30, coins = 20, tickets = 2)
+        assertEquals("Timed session complete!", focus.title)
+        assertEquals(listOf("+30 XP", "+20 study coins", "+2 tickets"), focus.parts)
+
+        val jackpot = CelebrationBeats.spin(540, listOf(SpinWin(3, "j", 40), SpinWin(5, "j", 500)))
+        assertEquals("JACKPOT!", jackpot?.title)
+        assertEquals(listOf("+540 arcade coins", "5× jack"), jackpot?.parts)
+        val four = CelebrationBeats.spin(200, listOf(SpinWin(4, "j", 100)))
+        assertEquals("Four of a kind!", four?.title)
+        assertEquals(listOf("+200 arcade coins", "4× jack"), four?.parts)
+        assertNull(CelebrationBeats.spin(40, listOf(SpinWin(3, "j", 40))))
+
+        assertNull(CelebrationBeats.worldUnseal(0.0, 2.0))
+        val unseal = CelebrationBeats.worldUnseal(2.0, 3.0)
+        assertEquals("A new region unsealed!", unseal?.title)
+        assertEquals(listOf("Number Forge", "3 verified credits"), unseal?.parts)
+
+        val crest = CelebrationBeats.crest("Wordsmith Citadel", 20)
+        assertEquals("World crest earned!", crest.title)
+        assertEquals(listOf("Wordsmith Citadel crest", "+20 tickets"), crest.parts)
     }
 }
