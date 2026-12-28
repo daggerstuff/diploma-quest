@@ -185,7 +185,8 @@ function weeklyGoalClaim(p){
   });
 }
 // Collection & powers: gear is cosmetic only — titles and avatar frames unlocked by
-// milestone rules or granted by the Game Master. Powers are timed perks the Game
+// milestone rules, granted by the Game Master, or bought with arcade coins (the earn-only
+// arcade balance, never study coins). Powers are timed perks the Game
 // Master grants; every effect is checked server-side at payout time, never trusted
 // from the client.
 const GEAR_ITEMS=[
@@ -202,6 +203,9 @@ const GEAR_ITEMS=[
   {id:'frame-hoard',kind:'frame',label:"Dragon's Hoard",desc:'Reach 20 verified credits.',rule:{credits:20}},
   {id:'title-festive',kind:'title',label:'Christmas Spirit',desc:'Open 12 Christmas crackers in one season.',rule:{christmas:12}},
   {id:'frame-frost',kind:'frame',label:'Frosted Holly',desc:'Open 12 Christmas crackers in one season.',rule:{christmas:12}},
+  {id:'title-highroller',kind:'title',label:'High Roller',desc:'Bought with arcade coins at Ellie\'s Slots.',price:600},
+  {id:'frame-neon',kind:'frame',label:'Neon Cabinet',desc:'Bought with arcade coins at Ellie\'s Slots.',price:900},
+  {id:'title-vaultkeeper',kind:'title',label:'Vault Keeper',desc:'Bought with arcade coins at Ellie\'s Slots.',price:1500},
 ];
 function gearContext(pid){
   const a=account(pid),status=christmasStatus({instant:new Date(now())});
@@ -210,7 +214,7 @@ function gearContext(pid){
 }
 function gearView(pid){
   const ctx=gearContext(pid),granted=new Set(all('SELECT item FROM player_gear WHERE player_id=?',pid).map(r=>r.item)),event=activeEvent();
-  const items=GEAR_ITEMS.map(g=>({...g,unlocked:!g.rule||Object.entries(g.rule).every(([k,min])=>ctx[k]>=min)||granted.has(g.id)||event?.cosmetic===g.id,event:event?.cosmetic===g.id?event.name:''}));
+  const items=GEAR_ITEMS.map(g=>({...g,price:g.price||0,unlocked:(g.price>0?granted.has(g.id):!g.rule||Object.entries(g.rule).every(([k,min])=>ctx[k]>=min)||granted.has(g.id))||event?.cosmetic===g.id,event:event?.cosmetic===g.id?event.name:''}));
   const unlocked=new Set(items.filter(g=>g.unlocked).map(g=>g.id));
   const loadout=one('SELECT title,frame FROM player_loadout WHERE player_id=?',pid)||{title:'',frame:''};
   // An equipped item whose unlock lapsed (an ended event, a revoked grant's rule
@@ -236,6 +240,22 @@ function gearGrant(p,b){
     if(!GEAR_ITEMS.some(g=>g.id===item))throw err(400,'Unknown gear item');
     run('INSERT OR IGNORE INTO player_gear(id,player_id,item,source,created) VALUES(?,?,?,\'gm\',?)',uid(),p.id,item,now());
     return {ok:true,gear:gearView(p.id)};
+  });
+}
+// The arcade's own cosmetic sink: arcade coins (earned at the slots, never bought with
+// study coins or money) buy a catalog item once. The spend is a casino-kind ledger row,
+// so it reduces arcadeCoins only and cannot touch the study economy.
+function gearBuy(p,b){
+  return tx(()=>{
+    const item=String(b.item||'');
+    const g=GEAR_ITEMS.find(x=>x.id===item);
+    if(!g)throw err(400,'Unknown gear item');
+    if(!g.price)throw err(400,'That item is not sold for arcade coins');
+    if(gearView(p.id).items.find(x=>x.id===item).unlocked)throw err(409,'That item is already unlocked');
+    if(account(p.id).arcadeCoins<g.price)throw err(409,'Not enough arcade coins — win some at the machine first');
+    ledger(p.id,'casino',-g.price,0,'Arcade cosmetic: '+g.label);
+    run('INSERT INTO player_gear(id,player_id,item,source,created) VALUES(?,?,?,?,?)',uid(),p.id,item,'arcade',now());
+    return {ok:true,gear:gearView(p.id),arcadeCoins:account(p.id).arcadeCoins};
   });
 }
 function grantGear(pid,item,source='christmas'){
@@ -721,7 +741,7 @@ function trailClaim(p,b){
     return {world,tile,tickets:spins,crest:!!reward.crest,trail:trailView(p.id),album:albumView(p.id)};
   });
 }
-  return {ledger,funding,regularEarn,arcadeEarn,focusPreset,payFocus,streakView,touchStreak,streakRepair,weeklyGoalView,weeklyGoalSet,weeklyGoalClaim,reviewSetsView,reviewSetSave,battleStart,battleAnswer,grantStreakShield,streakShieldCount,gearView,gearEquip,gearGrant,grantGear,powerActive,powersView,powerGrant,powerRevoke,POWER_KINDS,activity,studyDays,moduleStates,reviewQueue,moduleSummary,account,dailyQuestFor,dailyQuestProgress,dailyQuestView,casinoView,casinoSpin,casinoBuy,casinoGrantSpins,bossFund,bossStrike,bossView,focusPlot,focusPlotsView,proofPortfolio,dailyBattleView,dailyBattleAnswer,dailyBattleBoard,eventView,eventCreate,eventEnd,activeEvent,upcomingEvents,DAILY_XP,REVIEW_AFTER_DAYS,REVIEW_DAILY_CAP,PRACTICE_DAILY_CAP,daysBetween,trailView,albumView,trailClaim,
+  return {ledger,funding,regularEarn,arcadeEarn,focusPreset,payFocus,streakView,touchStreak,streakRepair,weeklyGoalView,weeklyGoalSet,weeklyGoalClaim,reviewSetsView,reviewSetSave,battleStart,battleAnswer,grantStreakShield,streakShieldCount,gearView,gearEquip,gearBuy,gearGrant,grantGear,powerActive,powersView,powerGrant,powerRevoke,POWER_KINDS,activity,studyDays,moduleStates,reviewQueue,moduleSummary,account,dailyQuestFor,dailyQuestProgress,dailyQuestView,casinoView,casinoSpin,casinoBuy,casinoGrantSpins,bossFund,bossStrike,bossView,focusPlot,focusPlotsView,proofPortfolio,dailyBattleView,dailyBattleAnswer,dailyBattleBoard,eventView,eventCreate,eventEnd,activeEvent,upcomingEvents,DAILY_XP,REVIEW_AFTER_DAYS,REVIEW_DAILY_CAP,PRACTICE_DAILY_CAP,daysBetween,trailView,albumView,trailClaim,
     // Pure economy constants, exposed so scripts/economy-model.mjs and friends can model the
     // live rules instead of copying them. They are still defined once, here, next to the code
     // that enforces them.

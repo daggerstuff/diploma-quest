@@ -2544,14 +2544,17 @@ svg.pixel-icon{display:inline-block;width:1.5em;height:1.5em;vertical-align:-.25
 .dq-lockscreen-link:hover{background:rgba(255,212,108,.18);border-color:var(--gold);color:#fff}
 
 /* Quest notes: the stack is a viewport-fixed overlay, so while a banner is up the
-   scene reserves a right rail for it and the header, Ellie's guidance and the CTA
-   never sit under it (the lock card opens below the scene, out of its reach).
+   scene makes room for it and the header, Ellie's guidance and the CTA never sit
+   under it (the lock card opens below the scene, out of its reach).
    320px banner + 18px right inset + 14px gap = the 352px rail; the rail exists at
    >=1200px, where the centred scene column can give that up and still keep Ellie's
-   dialogue at phone width. Phones and short landscape share the bottom-bar shell, so
-   they dock the stack above the tab bar instead. Floating toasts hide while the
-   inbox drawer is open, footer Clear stays compact, and every close target keeps
-   40px+ on mobile. */
+   dialogue at phone width. Between 701 and 1199px the column cannot spare that
+   rail, so the stack sits above the scene instead: the copy clamps and the scene
+   moves down by the stack's bounded height while a banner is up (188px for one,
+   360px for two; the inbox panel hides the stack and releases the space). Phones
+   and short landscape share the bottom-bar shell, so they dock the stack above the
+   tab bar instead. Floating toasts hide while the inbox drawer is open, footer
+   Clear stays compact, and every close target keeps 40px+ on mobile. */
 .dq-note-stack{
   top:calc(72px + env(safe-area-inset-top,0px));bottom:auto;
   right:max(18px,env(safe-area-inset-right,0px));
@@ -2561,6 +2564,14 @@ svg.pixel-icon{display:inline-block;width:1.5em;height:1.5em;vertical-align:-.25
   .dq-command-scene,.dq-scene{transition:padding-right .18s ease}
   body:has(.dq-note-stack .dq-note) .dq-command-scene,
   body:has(.dq-note-stack .dq-note) .dq-scene{padding-right:352px}
+}
+@media(min-width:701px) and (max-width:1199px){
+  .dq-note-copy strong{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .dq-note-copy p{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+  body:has(.dq-note-stack .dq-note):not(:has([data-note-panel]:not([hidden]))) .dq-command-scene,
+  body:has(.dq-note-stack .dq-note):not(:has([data-note-panel]:not([hidden]))) .dq-scene{margin-top:188px}
+  body:has(.dq-note-stack .dq-note + .dq-note):not(:has([data-note-panel]:not([hidden]))) .dq-command-scene,
+  body:has(.dq-note-stack .dq-note + .dq-note):not(:has([data-note-panel]:not([hidden]))) .dq-scene{margin-top:360px}
 }
 @media(prefers-reduced-motion:reduce){
   .dq-command-scene,.dq-scene{transition:none}

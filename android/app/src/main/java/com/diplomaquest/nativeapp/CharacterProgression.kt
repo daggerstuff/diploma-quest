@@ -27,6 +27,17 @@ data class StudySessionOutcome(
         get() = updatedState.rankTitle != previousState.rankTitle
 }
 
+// The session-complete celebration beat, mirroring the web popup: the server's payout
+// numbers as /api/focus/complete returns them, formatted once for every client.
+data class FocusCelebration(
+    val xp: Int,
+    val coins: Int,
+    val tickets: Int
+) {
+    val parts: List<String>
+        get() = listOf("+$xp XP", "+$coins study coins", "+$tickets tickets")
+}
+
 object CharacterProgression {
     const val XP_PER_LEVEL: Long = 300L
     const val MAX_XP: Long = 1_000_000L

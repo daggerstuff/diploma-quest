@@ -24,6 +24,7 @@ internal class FocusController(
     private val onBootstrap: (JSONObject) -> Unit,
     private val playerXp: () -> Long,
     private val onLevelUp: (Long, String, Long) -> Unit,
+    private val onCelebrate: (FocusCelebration) -> Unit = {},
     private val nowWall: () -> Long = System::currentTimeMillis
 ) {
     // Elapsed realtime cannot be advanced by adjusting the device wall clock.
@@ -254,6 +255,17 @@ internal class FocusController(
                 persist()
                 onBootstrap(api.call("bootstrap"))
                 onToast("Focus session recorded")
+                if (session != null) {
+                    // Only the timed server session earns the celebration beat, matching the
+                    // web popup; an offline record just toasts the saved result.
+                    onCelebrate(
+                        FocusCelebration(
+                            xp = receipt.optInt("xp"),
+                            coins = receipt.optInt("coins"),
+                            tickets = receipt.optInt("spins")
+                        )
+                    )
+                }
                 onLevelUp(beforeXp, "focus", receipt.optInt("coins").toLong())
                 accumulatedPhaseMs = 0L
                 activeSegmentStartMs = SystemClock.elapsedRealtime()

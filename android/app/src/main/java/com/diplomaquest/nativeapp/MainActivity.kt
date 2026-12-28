@@ -447,9 +447,12 @@ class MainActivity : ComponentActivity() {
             }
         )
     }
-    if (!birthdayVisible && vm.birthdayPreview == null && vm.toast.isNotBlank() && vm.lastLevelUp == null && !(vm.authenticated && !vm.master && !vm.state.optBoolean("onboardingComplete") && !tourClosedLocally)) AlertDialog(onDismissRequest = { vm.clearToast() }, title = { Text("Ellie") }, text = { Text(vm.toast) }, confirmButton = { TextButton(onClick = vm::clearToast) { Text("Continue") } })
+    if (!birthdayVisible && vm.birthdayPreview == null && vm.toast.isNotBlank() && vm.lastLevelUp == null && vm.focusCelebration == null && !(vm.authenticated && !vm.master && !vm.state.optBoolean("onboardingComplete") && !tourClosedLocally)) AlertDialog(onDismissRequest = { vm.clearToast() }, title = { Text("Ellie") }, text = { Text(vm.toast) }, confirmButton = { TextButton(onClick = vm::clearToast) { Text("Continue") } })
     vm.lastLevelUp?.let { outcome ->
         if (!vm.master && !birthdayVisible) LevelUpDialog(outcome = outcome, streak = vm.state.optJSONObject("streak"), onDismiss = vm::clearLevelUp)
+    }
+    vm.focusCelebration?.let { celebration ->
+        if (!vm.master && !birthdayVisible && vm.lastLevelUp == null) FocusCelebrationDialog(celebration = celebration, onDismiss = vm::clearFocusCelebration)
     }
     val previewEvent = vm.birthdayPreview.takeIf { vm.master }
     if (birthdayVisible || (vm.master && previewEvent != null)) {

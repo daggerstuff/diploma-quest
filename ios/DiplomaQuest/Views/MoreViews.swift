@@ -321,6 +321,7 @@ struct QuestsView: View {
     @EnvironmentObject private var api: QuestAPI
     @State private var confirmFocus = false
     @State private var showResult: String?
+    @State private var celebration: FocusCelebration?
     @State private var error: String?
     @State private var session: FocusSessionReceipt?
     @State private var sessionOrigin: String?
@@ -487,7 +488,7 @@ struct QuestsView: View {
                                         do {
                                             let result = try await api.focusComplete(sessionId: completedId)
                                             clearReceipt(matching: completedId, origin: origin)
-                                            showResult = "+\(result.xp) XP · +\(result.coins) study coins"
+                                            celebration = FocusCelebration(xp: result.xp, coins: result.coins, tickets: result.spins ?? 0)
                                         } catch let failure {
                                             if failure.localizedDescription.localizedCaseInsensitiveContains("not active") {
                                                 clearReceipt(matching: completedId, origin: origin)
@@ -592,6 +593,9 @@ struct QuestsView: View {
                     Button("Continue") { showResult = nil }
                 } message: { Text(showResult ?? "") }
                 .alert("Quest unavailable", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) { Button("OK") { error = nil } } message: { Text(error ?? "") }
+                .sheet(item: $celebration) { item in
+                    FocusCelebrationView(celebration: item) { celebration = nil }
+                }
         }
     }
 
@@ -981,5 +985,51 @@ struct BirthdayWishPanel: View {
             saved = true
             notice = "Your birthday wish is saved. Your Game Master can see your choice."
         } catch let failure { error = failure.localizedDescription }
+    }
+}
+
+// The session-complete beat: Ellie celebrates with the server's payout numbers. With
+// Reduce Motion on, the pose and numbers render settled instead of springing in.
+private struct FocusCelebrationView: View {
+    let celebration: FocusCelebration
+    let onDismiss: () -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var popped = false
+
+    var body: some View {
+        ZStack {
+            QuestTheme.room.ignoresSafeArea()
+            VStack(spacing: 12) {
+                Image("EllieCelebrate")
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 150, height: 175)
+                    .scaleEffect(reduceMotion || popped ? 1 : 0.88)
+                    .opacity(reduceMotion || popped ? 1 : 0.4)
+                    .accessibilityLabel("Ellie celebrates your finished session")
+                Text("TIMED SESSION COMPLETE!")
+                    .font(QuestFont.pixel(9))
+                    .tracking(1.2)
+                    .foregroundStyle(QuestTheme.mint)
+                ForEach(celebration.parts, id: \.self) { part in
+                    Text(part)
+                        .font(QuestFont.display(20, weight: .bold))
+                        .foregroundStyle(QuestTheme.gold)
+                }
+                Button("Continue adventure") { onDismiss() }
+                    .buttonStyle(.borderedProminent)
+                    .tint(QuestTheme.violet)
+                    .foregroundStyle(QuestTheme.ink)
+                    .padding(.top, 6)
+            }
+            .padding(24)
+        }
+        .onAppear {
+            guard !reduceMotion else {
+                popped = true
+                return
+            }
+            withAnimation(.spring(response: 0.5, dampingFraction: 0.6)) { popped = true }
+        }
     }
 }

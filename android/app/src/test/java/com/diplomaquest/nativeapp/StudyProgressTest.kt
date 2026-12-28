@@ -68,4 +68,9 @@ class StudyProgressTest {
         assertTrue(breakState.isBreakActive)
         assertTrue(breakState.isRunning)
     }
+
+    @Test fun focusCelebrationFormatsServerPayoutNumbers() {
+        val celebration = FocusCelebration(xp = 30, coins = 20, tickets = 2)
+        assertEquals(listOf("+30 XP", "+20 study coins", "+2 tickets"), celebration.parts)
+    }
 }

@@ -164,7 +164,7 @@ private struct LoadoutPanel: View {
     var body: some View {
         QuestPanel {
             Text("LOADOUT").font(.caption.bold()).tracking(1.5).foregroundStyle(QuestTheme.gold)
-            Text("Titles and portrait frames earned from milestones or granted by your Game Master.")
+            Text("Titles and portrait frames earned from milestones, granted by your Game Master, or bought with arcade coins.")
                 .font(.subheadline).foregroundStyle(.secondary)
             let items = api.state.gear?.items ?? []
             let loadout = api.state.gear?.loadout
@@ -180,6 +180,16 @@ private struct LoadoutPanel: View {
                         let equipped = kind == "title" ? loadout?.title == item.id : loadout?.frame == item.id
                         if equipped {
                             Text("Equipped").font(.caption.bold()).foregroundStyle(QuestTheme.mint)
+                        } else if !item.unlocked, let price = item.price, price > 0 {
+                            let coins = api.state.player?.arcadeCoins ?? 0
+                            Button("Buy · \(price)") {
+                                Task {
+                                    do { try await api.gearBuy(item: item.id) }
+                                    catch let failure { error = failure.localizedDescription }
+                                }
+                            }
+                            .font(.footnote.bold())
+                            .disabled(api.busy || coins < price)
                         } else {
                             Button("Equip") {
                                 Task {

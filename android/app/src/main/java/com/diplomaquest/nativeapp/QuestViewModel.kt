@@ -104,7 +104,11 @@ class QuestViewModel(
             onToast = { toast = it },
             onBootstrap = { acceptSnapshot(it) },
             playerXp = { playerXp() },
-            onLevelUp = { beforeXp, kind, coins -> maybeLevelUp(beforeXp, kind, coins) }
+            onLevelUp = { beforeXp, kind, coins -> maybeLevelUp(beforeXp, kind, coins) },
+            onCelebrate = { celebration ->
+                focusCelebration = celebration
+                toast = ""
+            }
         )
     val focusState get() = focus.state
 
@@ -129,6 +133,10 @@ class QuestViewModel(
     var lastLevelUp by androidx.compose.runtime.mutableStateOf<StudySessionOutcome?>(null)
         private set
 
+    // The timed-session celebration beat; shown once per completed server session.
+    var focusCelebration by androidx.compose.runtime.mutableStateOf<FocusCelebration?>(null)
+        private set
+
     private fun playerXp(): Long = state.optJSONObject("player")?.optLong("xp") ?: -1L
 
     private fun maybeLevelUp(
@@ -144,6 +152,10 @@ class QuestViewModel(
 
     fun clearLevelUp() {
         lastLevelUp = null
+    }
+
+    fun clearFocusCelebration() {
+        focusCelebration = null
     }
 
     fun setNotice(message: String) {
@@ -1391,6 +1403,7 @@ class QuestViewModel(
         // Arcade receipts and the level-up banner belong to the previous player's bank.
         lastSpin = null
         lastLevelUp = null
+        focusCelebration = null
         focus.reset()
         // Learner data cached for the previous account must not survive a logout,
         // a different sign-in, or a server change.

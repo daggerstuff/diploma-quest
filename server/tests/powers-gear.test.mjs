@@ -57,6 +57,36 @@ test('gear unlocks by rule or GM grant, powers are timed server-side perks',asyn
   const grantRows=dbRowsSafe('SELECT COUNT(*) c FROM player_gear WHERE item=?','title-month');
   assert.equal(grantRows[0].c,1,'a second grant is ignored by the uniqueness constraint');
 
+  // Arcade coins buy catalog cosmetics once: a casino-kind ledger spend that never
+  // touches study coins, and a priced item cannot be equipped before it is bought.
+  s=await state();
+  const priced=s.gear.items.find(g=>g.id==='title-highroller');
+  assert.equal(priced.price,600,'priced arcade cosmetics expose their arcade-coin price');
+  assert.equal(priced.unlocked,false,'a priced item starts locked');
+  assert.equal((await req('POST','gear/buy',{item:'title-highroller'},'master')).status,403,'cosmetic purchases are player-only');
+  assert.equal((await req('POST','gear/buy',{item:'title-week'},'player')).status,400,'rule-unlocked items are not sold for arcade coins');
+  assert.equal((await req('POST','gear/buy',{item:'nope'},'player')).status,400,'unknown gear items are refused');
+  assert.equal(s.player.arcadeCoins,0,'the player starts with no arcade coins');
+  assert.equal((await req('POST','gear/buy',{item:'title-highroller'},'player')).status,409,'an empty arcade wallet cannot buy a cosmetic');
+  const studyBefore=s.player.studyCoins;
+  dbEdit(d=>d.prepare("INSERT INTO ledger(id,player_id,kind,coins,amount_cents,detail,created) VALUES(?,?,'casino',?,0,'seed arcade',?)").run(crypto.randomUUID(),playerId,1000,new Date().toISOString()));
+  s=await state();
+  assert.equal(s.player.arcadeCoins,1000,'the seed adds arcade coins only');
+  const bought=await req('POST','gear/buy',{item:'title-highroller'},'player');
+  assert.equal(bought.status,200,JSON.stringify(bought.body));
+  assert.equal(bought.body.arcadeCoins,400,'the price is deducted from the arcade balance');
+  s=await state();
+  assert.equal(s.player.studyCoins,studyBefore,'an arcade cosmetic purchase never touches study coins');
+  assert.equal(s.player.arcadeCoins,400,'the arcade wallet keeps the remainder');
+  assert.equal(s.gear.items.find(g=>g.id==='title-highroller').unlocked,true,'the bought cosmetic is unlocked');
+  assert.equal((await req('POST','gear/buy',{item:'title-highroller'},'player')).status,409,'a bought cosmetic cannot be bought twice');
+  assert.equal((await req('POST','gear/equip',{kind:'title',item:'title-highroller'},'player')).status,200,'the bought cosmetic equips like any unlocked gear');
+  s=await state();
+  assert.equal(s.player.title,'title-highroller');
+  const spendRow=dbRowsSafe("SELECT coins,detail FROM ledger WHERE player_id=? AND kind='casino' AND coins<0",playerId);
+  assert.equal(spendRow.length,1,'one negative casino ledger row records the spend');
+  assert.equal(spendRow[0].coins,-600,'the spend row carries the arcade price');
+
   // Powers are master-granted, timed, and their effects are computed server-side.
   assert.equal((await req('POST','powers',{kind:'spin-cap',hours:24},'player')).status,403,'power grants are master-only');
   assert.equal((await req('POST','powers',{kind:'spin-cap',hours:0},'master')).status,400,'duration is bounded');
