@@ -1,0 +1,30 @@
+.github/workflows/backend.yml
+  h_07d84030f79d30 38,60-65
+docs/AGENTS.md
+  h_07d84030f79d30 18
+docs/ARCADE.md
+  h_07d84030f79d30 50-74
+docs/ECONOMY_MODEL.md
+  h_07d84030f79d30 1-92
+docs/README.md
+  h_07d84030f79d30 36
+scripts/check_slots_ev.mjs
+  h_07d84030f79d30 1-212
+scripts/economy-model.mjs
+  h_07d84030f79d30 1-363
+scripts/retention-report.mjs
+  h_07d84030f79d30 1-279
+server/economy.mjs
+  h_07d84030f79d30 12-15,716-724
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "dae89de2735e028f5a3dc9aecf7771a0a234978b",
+  "prompts": {},
+  "humans": {
+    "h_07d84030f79d30": {
+      "author": "Dagger <dagger@pixelated.love>"
+    }
+  }
+}
