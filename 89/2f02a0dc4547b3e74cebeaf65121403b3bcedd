@@ -1,0 +1,50 @@
+.github/workflows/web-ui-check.yml
+  h_07d84030f79d30 7,36,57-59
+scripts/check_design_tokens.mjs
+  h_07d84030f79d30 1-217
+server/economy.mjs
+  h_07d84030f79d30 342
+server/public/app.js
+  h_07d84030f79d30 16,151,153-154,227,328-333,337,339-340,381,639-648,659,677,704-721,724-725,733-738,746-748,815,1001-1004,1023-1026,1029,1259,1262-1271,1390-1415,1418,1493
+server/public/arcade.js
+  h_07d84030f79d30 124-125,151
+server/public/intro.js
+  h_07d84030f79d30 4
+server/public/style.css
+  h_07d84030f79d30 592,616,619,626,631,635,736,738,744,780,790,811,831,863,894,903,932,947,952,958,962,969,977,1080,1273,1332-1348,1352,1404-1407,1456,1836-1838,1840,1845-1852,1960,1962,2066,2537-2541,2543,2549,2627,2953-2955,2962-2987
+server/server.mjs
+  h_07d84030f79d30 540-541
+server/study.mjs
+  h_07d84030f79d30 85,361
+server/tests/arcade.browser.mjs
+  h_07d84030f79d30 35-38,49-86,93-105,124-130,141-163
+server/tests/battle.test.mjs
+  h_07d84030f79d30 52,60-61,75
+server/tests/birthday.browser.mjs
+  h_07d84030f79d30 119
+server/tests/christmas.browser.mjs
+  h_07d84030f79d30 47,58-60,70-76,94,118,123,128-135
+server/tests/command-center.browser.mjs
+  h_07d84030f79d30 2,14-30,105,185-194,234-351,356
+server/tests/mastery.test.mjs
+  h_07d84030f79d30 145-175
+server/tests/notifications-a11y.browser.mjs
+  h_07d84030f79d30 139-193
+server/tests/results-review.test.mjs
+  h_07d84030f79d30 1-77
+server/tests/study.test.mjs
+  h_07d84030f79d30 152-153,165-166
+server/tests/workspace.browser.mjs
+  h_07d84030f79d30 5,10,63-94,132-139,145-175,229-288
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "892f02a0dc4547b3e74cebeaf65121403b3bcedd",
+  "prompts": {},
+  "humans": {
+    "h_07d84030f79d30": {
+      "author": "Dagger <dagger@pixelated.love>"
+    }
+  }
+}
