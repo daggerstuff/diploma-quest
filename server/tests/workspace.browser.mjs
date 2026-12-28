@@ -289,6 +289,50 @@ try{
   assert.deepEqual(reducedErrors,[],`reduced-motion page errors: ${reducedErrors.join(' | ')}`);
   await reducedContext.close();
 
+  // Victory beats on the study side: the world crest claim and the world unseal share the
+  // session-complete treatment (Ellie celebrate pose, payout pop, scene wash).
+  {
+    // Nine trail steps in the Wordsmith Citadel make tile 9 (the world crest) claimable.
+    const ledger=new DatabaseSync(join(data,'quest.sqlite'));
+    ledger.exec('PRAGMA busy_timeout=5000');
+    const pid=(await request('GET','state',undefined,player.cookie)).json.player.id;
+    const insert=ledger.prepare('INSERT OR IGNORE INTO activity(id,player_id,kind,ref,xp,coins,week,created) VALUES(?,?,?,?,0,0,?,?)');
+    for(let i=1;i<=9;i++)insert.run(`seed-trail-${i}`,pid,'focus',`2026-01-01#${i}:Classic:EL001`,'',new Date().toISOString());
+    ledger.close();
+    // A fresh load (not a reload) so a leftover #world hash cannot open the world view.
+    await page.goto(`${base}/?web=1`,{waitUntil:'domcontentloaded'});
+    await page.locator('[data-nav="map"]:visible').first().click();
+    await page.locator('[data-world="0"]').waitFor();
+    await page.locator('[data-world="0"]').click();
+    const crestButton=page.locator('[data-trail-claim="0:9"]');
+    await crestButton.waitFor();
+    await crestButton.click();
+    const crestModal=page.locator('.dq-celebration-modal');
+    await crestModal.waitFor({state:'visible',timeout:15000});
+    assert.equal((await page.locator('#dq-celebration-title').innerText()).trim(),'World crest earned!','the crest claim plays its beat');
+    assert.deepEqual(await crestModal.locator('.dq-payout-pop').allInnerTexts(),['The Wordsmith Citadel crest','+20 tickets'],'the crest beat names the world and the ticket payout');
+    assert.equal(await page.locator('.dq-scene-wash').count(),1,'the crest beat washes the scene');
+    await page.locator('[data-quest-dialog] [data-close="1"]').click();
+    await crestModal.waitFor({state:'detached'});
+
+    // Three accepted courses (EL001, EL002, EL003 = 3 credits) unseal the Number Forge (gate 3).
+    const png='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+    for(const course of ['EL001','EL002','EL003']){
+      const ev=await request('POST','evidence',{course_id:course,status:'completed',source:'portal_export',grade:'90',file:png},player.cookie);
+      await request('POST','evidence/review',{id:ev.json.id,decision:'accept'},admin.cookie);
+    }
+    // The accepted courses land as a Quest Note; opening it refreshes the snapshot and the
+    // newly crossed credit gate plays the unseal beat (the note action calls nav(target,true)).
+    const noteAction=page.locator('.dq-note [data-note-open]').first();
+    await noteAction.waitFor({state:'visible',timeout:20000});
+    await noteAction.click();
+    const unsealModal=page.locator('.dq-celebration-modal');
+    await unsealModal.waitFor({state:'visible',timeout:15000});
+    assert.equal((await page.locator('#dq-celebration-title').innerText()).trim(),'A new region unsealed!','the credit gate crossing plays its beat');
+    assert.deepEqual(await unsealModal.locator('.dq-payout-pop').allInnerTexts(),['The Number Forge','3 verified credits'],'the unseal beat names the world and the credit total');
+    await page.locator('[data-quest-dialog] [data-close="1"]').click();
+    await unsealModal.waitFor({state:'detached'});
+  }
   // Same tab, player -> master: cached drafts and the player-only entry must not follow.
   await page.locator('[data-nav="profile"]:visible').first().click();
   // The arcade cosmetic sink: a priced gear item shows its arcade price, stays disabled

@@ -77,8 +77,9 @@ view.
     claim. `prefers-reduced-motion` off-switch. Web first, then the same three moments in
     the native clients. **Shipped** on web as the one session-complete beat (`892f02a`); Android and iOS
     parity for the session-complete beat shipped (`c67bb01`): Ellie celebrate pose, the
-    server's payout numbers, and reduced-motion aware. The other named moments (jackpot,
-    world unseal, crest claim) remain unbuilt.
+    server's payout numbers, and reduced-motion aware. The other named moments - arcade
+    jackpot / four of a kind, world unseal and the world crest claim - shipped on web,
+    Android and iOS in `4643634`, sharing the same beat.
 15. **Boss as a raid scene.** Give the World Boss its own scene: named strikes, HP bar,
     strike animation, victory beat with the bounty. Economy already models HP/strikes/
     bounty server-side; mostly presentation in `arcade.js` + scene art. **Cut/deferred**

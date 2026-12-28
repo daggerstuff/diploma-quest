@@ -1,7 +1,7 @@
 import SwiftUI
 
-struct FocusCelebrationView: View {
-    let celebration: FocusCelebration
+struct CelebrationView: View {
+    let beat: CelebrationBeat
     let onDismiss: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var popped = false
@@ -16,12 +16,12 @@ struct FocusCelebrationView: View {
                     .frame(width: 150, height: 175)
                     .scaleEffect(reduceMotion || popped ? 1 : 0.88)
                     .opacity(reduceMotion || popped ? 1 : 0.4)
-                    .accessibilityLabel("Ellie celebrates your finished session")
-                Text("TIMED SESSION COMPLETE!")
+                    .accessibilityLabel("Ellie celebrates your achievement")
+                Text(beat.title.uppercased())
                     .font(QuestFont.pixel(9))
                     .tracking(1.2)
                     .foregroundStyle(QuestTheme.mint)
-                ForEach(celebration.parts, id: \.self) { part in
+                ForEach(beat.parts, id: \.self) { part in
                     Text(part)
                         .font(QuestFont.display(20, weight: .bold))
                         .foregroundStyle(QuestTheme.gold)

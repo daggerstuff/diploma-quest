@@ -342,12 +342,12 @@ fun LevelUpDialog(
     )
 }
 
-// The session-complete beat, matching the web popup: Ellie celebrates with the server's
-// payout numbers. The pose pops in once unless the system animator scale is off, in which
-// case it renders settled - the same reduced-motion switch the arcade uses.
+// A victory beat, matching the web popup: Ellie celebrates with the server's numbers. The
+// pose pops in once unless the system animator scale is off, in which case it renders
+// settled - the same reduced-motion switch the arcade uses.
 @Composable
-fun FocusCelebrationDialog(
-    celebration: FocusCelebration,
+fun CelebrationDialog(
+    beat: CelebrationBeat,
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
@@ -390,11 +390,11 @@ fun FocusCelebrationDialog(
                             scaleX = scale
                             scaleY = scale
                         },
-                    "Ellie celebrates your finished session",
+                    "Ellie celebrates: ${beat.title}",
                     motionEnabled = !reduceMotion
                 )
                 Spacer(Modifier.height(8.dp))
-                Text("TIMED SESSION COMPLETE!", fontFamily = PixelFontFamily, fontSize = 9.sp, color = QuestColors.Mint)
+                Text(beat.title.uppercase(), fontFamily = PixelFontFamily, fontSize = 9.sp, color = QuestColors.Mint)
             }
         },
         text = {
@@ -403,7 +403,7 @@ fun FocusCelebrationDialog(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                celebration.parts.forEach { part ->
+                beat.parts.forEach { part ->
                     Text(
                         part,
                         color = QuestColors.Gold,

@@ -8,8 +8,11 @@
 function arcadeWeekOf(day){const d=new Date(day+'T12:00:00Z');const off=(d.getUTCDay()+6)%7;d.setUTCDate(d.getUTCDate()-off);return d.toISOString().slice(0,10)}
 function vaultEmptyFor(casino,today){return !!casino&&(casino.room??0)<=0&&(!casino.week||!today||casino.week===arcadeWeekOf(today))}
 export function createArcade(ctx){
-  const {api,action,render,refresh,notify,popup,esc,icon,has}=ctx;
+  const {api,action,render,refresh,notify,popup,esc,icon,has,celebrate}=ctx;
   let arcadeBusy=false,hrLastLabel='Match 3+ from the left on any of 20 lines.',arcadeSound=loadArcadeSound(),arcadeTurbo=loadArcadeTurbo();
+  // Each spin takes a token; the delayed jackpot beat only fires for the latest spin while the
+  // arcade is still on screen and no other dialog is open.
+  let spinBeatToken=0;
   let hrPreview=null,hrPending=null,hrReveal=5,hrSpinning=false,hrHistory=[],hrBet=null,hrLines=null;
   function loadArcadeSound(){try{return localStorage.getItem('dq_arcade_sound')!=='off'}catch{return true}}
   function loadArcadeTurbo(){try{return localStorage.getItem('dq_arcade_turbo')==='on'}catch{return false}}
@@ -46,6 +49,15 @@ export function createArcade(ctx){
     for(let i=0;i<10;i++){const c=document.createElement('span');c.style.setProperty('--i',i);burst.append(c)}
     const label=document.createElement('strong');label.textContent='+'+amount;burst.append(label);
     stage.append(burst);setTimeout(()=>burst.remove(),1200);
+  }
+  // A 4-of-a-kind or better earns the jackpot beat: the same celebration treatment as the
+  // daily session complete, with the spin's own payout and the matched symbol.
+  function celebrateSpin(r){
+    const big=(r.wins||[]).filter(w=>w.count>=4);
+    if(!big.length)return;
+    const best=big.reduce((a,b)=>(b.count>a.count||(b.count===a.count&&b.payout>a.payout)?b:a));
+    const label={diamond:'diamond',seven:'seven',bell:'bell',cherry:'cherry',lemon:'lemon',orange:'orange',a:'ace',k:'king',q:'queen',j:'jack',ten:'ten'}[best.symbol]||best.symbol;
+    celebrate(best.count>=5?'JACKPOT!':'Four of a kind!',[`+${r.payout} arcade coins`,`${best.count}× ${label}`],'star');
   }
   function presentSpin(r){
     const stage=document.querySelector('[data-arcade]');if(!stage)return;
@@ -164,6 +176,7 @@ async function spin(mode){
   if(mode==='ticket'&&(ctx.model.casino?.spins??0)<1){notify('No tickets — finish study blocks to earn them.');return}
   if(mode==='ticket'&&vaultEmptyFor(ctx.model.casino,ctx.model.today)){notify('The weekly vault is empty — it refills Monday. Your tickets are saved for it.');return}
   arcadeBusy=true;hrSpinning=true;hrReveal=0;hrPending=null;hrLastLabel=mode==='ticket'?'FREE SPIN…':'Spinning…';
+  const beatToken=++spinBeatToken;
   const symbols=['diamond','seven','bell','cherry','lemon','orange','a','k','q','j','ten','wild','star'];
   hrPreview=Array.from({length:5},()=>Array.from({length:3},()=>symbols[Math.floor(Math.random()*symbols.length)]));
   render();
@@ -193,7 +206,10 @@ async function spin(mode){
     try{await refresh()}catch(e){notify(e.message)}
   }catch(e){notify(e.message);hrLastLabel='The machine jammed.'}
   finally{hrPreview=null;hrPending=null;hrReveal=5;arcadeBusy=false;hrSpinning=false;render()}
-  if(result)requestAnimationFrame(()=>presentSpin(result));
+  if(result)requestAnimationFrame(()=>{presentSpin(result);setTimeout(()=>{
+    if(beatToken!==spinBeatToken||!document.querySelector('[data-arcade]')||document.querySelector('#overlay [data-quest-dialog]'))return;
+    celebrateSpin(result);
+  },reducedMotion()?0:650)});
 }
 async function arcadeBossStrike(){
   if(arcadeBusy)return;

@@ -66,6 +66,9 @@ struct RootView: View {
         .alert("Connection issue", isPresented: Binding(get: { api.lastError != nil }, set: { if !$0 { api.lastError = nil } })) {
             Button("OK") { api.lastError = nil }
         } message: { Text(api.lastError ?? "") }
+        .sheet(item: $api.celebration) { beat in
+            CelebrationView(beat: beat) { api.celebration = nil }
+        }
         .environment(\.questChristmas, api.state.christmas?.active == true)
     }
 
@@ -366,7 +369,12 @@ struct WorldDetailView: View {
         do {
             let r = try await api.trailClaim(world: worldIndex, tile: tile)
             trailFailed = false
-            trailNote = r.crest ? "Crest earned! +\(r.tickets) tickets" : "+\(r.tickets) tickets"
+            if r.crest {
+                trailNote = nil
+                api.celebration = .crest(worldName: World.all[worldIndex].title, tickets: r.tickets)
+            } else {
+                trailNote = "+\(r.tickets) tickets"
+            }
         } catch {
             trailFailed = true
             trailNote = error.localizedDescription

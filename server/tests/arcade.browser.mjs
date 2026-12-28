@@ -38,7 +38,7 @@ try {
   await request('boss/fund','master',{name:'Registrar Rex'});
   browser=await chromium.launch({executablePath:process.env.CHROME_PATH,args:['--no-sandbox'],headless:true});
   for(const viewport of [{width:390,height:844},{width:1280,height:900}]) {
-    const context=await browser.newContext({viewport,reducedMotion:'reduce',timezoneId:'America/New_York'});
+    const context=await browser.newContext({viewport,reducedMotion:'reduce',timezoneId:'America/New_York',serviceWorkers:'block'});
     const page=await context.newPage(); const errors=[];
     page.on('pageerror',e=>errors.push(e.message));
     await authenticate(page,'player');
@@ -105,6 +105,8 @@ try {
       assert.equal(await page.locator('[data-hr-coin-note]').count(),0,'no reason line when the wallet can pay');
       assert.ok(await page.locator('[data-hr-spin]').isEnabled(),'the coin spin is enabled when the wallet can pay');
     }
+    // The forced-stops route must be deterministic: a controlling service worker would bypass
+  // page.route, so the contexts block service workers for this run.
     // A free ticket spin consumes a ticket and writes a result.
     const beforeTickets=(await request('state','player')).casino.spins;
     // A random spin can lose (the banner then reads "No win this time.", which never matches
@@ -142,7 +144,7 @@ try {
   }
   // Acceptance: 1440x900 is the two-column reference layout.
   {
-    const context=await browser.newContext({viewport:{width:1440,height:900},reducedMotion:'reduce',timezoneId:'America/New_York'});
+    const context=await browser.newContext({viewport:{width:1440,height:900},reducedMotion:'reduce',timezoneId:'America/New_York',serviceWorkers:'block'});
     const page=await context.newPage(); const errors=[];
     page.on('pageerror',e=>errors.push(e.message));
     await authenticate(page,'player');
@@ -160,6 +162,41 @@ try {
     assert.ok(wide.side.right>=wide.arcade.right-20,'the right field is filled to the content edge');
     assert.ok(wide.overflow<=0,'the split never scrolls sideways');
     await page.screenshot({path:join(tmpdir(),`dq-arcade-${process.pid}-1440.png`)});
+    await context.close();
+    assert.deepEqual(errors,[]);
+  }
+  // Victory beats: a 5-of-a-kind spin fires JACKPOT! and a 4-of-a-kind fires Four of a kind!,
+  // both with the celebration modal (Ellie celebrate pose, payout pop, scene wash). The
+  // stops are forced through the test hook so the outcome is deterministic.
+  {
+    const context=await browser.newContext({viewport:{width:1440,height:900},reducedMotion:'reduce',timezoneId:'America/New_York',serviceWorkers:'block'});
+    const page=await context.newPage(); const errors=[];
+    page.on('pageerror',e=>errors.push(e.message));
+    await authenticate(page,'player');
+    await page.goto(base+'/?web=1');
+    await page.locator('[data-nav="arcade"]').waitFor();
+    await page.locator('[data-nav="arcade"]').click();
+    await page.locator('[data-arcade]').waitFor();
+    let stops=[64,9,13,64,13];
+    await page.route('**/api/casino/spin',async route=>{
+      const body=JSON.parse(route.request().postData()||'{}');
+      await route.continue({postData:JSON.stringify({...body,testStops:stops})});
+    });
+    for(const [forced,title,parts] of [
+      [[64,9,13,64,13],'JACKPOT!',['+540 arcade coins','5× jack']],
+      [[9,6,13,8,23],'Four of a kind!',['+200 arcade coins','4× jack']]
+    ]){
+      stops=forced;
+      await page.locator('[data-ticket-spin]').click();
+      const modal=page.locator('.dq-celebration-modal');
+      await modal.waitFor({state:'visible',timeout:15000});
+      assert.equal((await page.locator('#dq-celebration-title').innerText()).trim(),title,`${title} beat title`);
+      assert.deepEqual(await modal.locator('.dq-payout-pop').allInnerTexts(),parts,`${title} shows the payout numbers`);
+      assert.equal(await modal.locator('.dq-celebration-ellie').count(),1,'the beat shows the Ellie celebrate pose');
+      assert.equal(await page.locator('.dq-scene-wash').count(),1,'the beat washes the scene');
+      await page.locator('[data-quest-dialog] [data-close="1"]').click();
+      await modal.waitFor({state:'detached'});
+    }
     await context.close();
     assert.deepEqual(errors,[]);
   }

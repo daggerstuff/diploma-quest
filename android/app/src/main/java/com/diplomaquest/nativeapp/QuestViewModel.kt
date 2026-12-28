@@ -105,9 +105,9 @@ class QuestViewModel(
             onBootstrap = { acceptSnapshot(it) },
             playerXp = { playerXp() },
             onLevelUp = { beforeXp, kind, coins -> maybeLevelUp(beforeXp, kind, coins) },
-            onCelebrate = { celebration, gen ->
+            onCelebrate = { beat, gen ->
                 if (gen == sessionGeneration) {
-                    focusCelebration = celebration
+                    celebration = beat
                     toast = ""
                 }
             },
@@ -136,8 +136,8 @@ class QuestViewModel(
     var lastLevelUp by androidx.compose.runtime.mutableStateOf<StudySessionOutcome?>(null)
         private set
 
-    // The timed-session celebration beat; shown once per completed server session.
-    var focusCelebration by androidx.compose.runtime.mutableStateOf<FocusCelebration?>(null)
+    // The victory beat currently on screen (session complete, jackpot, world unseal, crest).
+    var celebration by androidx.compose.runtime.mutableStateOf<CelebrationBeat?>(null)
         private set
 
     private fun playerXp(): Long = state.optJSONObject("player")?.optLong("xp") ?: -1L
@@ -157,8 +157,8 @@ class QuestViewModel(
         lastLevelUp = null
     }
 
-    fun clearFocusCelebration() {
-        focusCelebration = null
+    fun clearCelebration() {
+        celebration = null
     }
 
     fun setNotice(message: String) {
@@ -417,6 +417,7 @@ class QuestViewModel(
     ) {
         viewModelScope.launch {
             if (working) return@launch
+            val generation = sessionGeneration
             working = true
             error = ""
             var recorded = false
@@ -430,6 +431,17 @@ class QuestViewModel(
                 val receipt = api.action("casino/spin", request)
                 lastSpin = receipt
                 recorded = true
+                if (generation == sessionGeneration) {
+                    val wins =
+                        receipt.optJSONArray("wins")?.let { rows ->
+                            (0 until rows.length()).mapNotNull { i ->
+                                rows.optJSONObject(i)?.let { win ->
+                                    SpinWin(win.optInt("count"), win.optString("symbol"), win.optInt("payout"))
+                                }
+                            }
+                        } ?: emptyList()
+                    CelebrationBeats.spin(receipt.optInt("payout"), wins)?.let { celebration = it }
+                }
                 applyCasinoReceipt(receipt)
                 acceptSnapshot(api.call("bootstrap"))
             } catch (e: Exception) {
@@ -450,6 +462,7 @@ class QuestViewModel(
     ) {
         viewModelScope.launch {
             if (working) return@launch
+            val generation = sessionGeneration
             working = true
             error = ""
             var recorded = false
@@ -459,7 +472,13 @@ class QuestViewModel(
                 applyTrailReceipt(receipt)
                 acceptSnapshot(api.call("bootstrap"))
                 val tickets = receipt.optInt("tickets")
-                toast = if (receipt.optBoolean("crest")) "World crest earned · +$tickets tickets" else "Trail reward · +$tickets tickets"
+                if (receipt.optBoolean("crest")) {
+                    if (generation == sessionGeneration) {
+                        celebration = CelebrationBeats.crest(Worlds.names.getOrNull(world) ?: "World", tickets)
+                    }
+                } else {
+                    toast = "Trail reward · +$tickets tickets"
+                }
             } catch (e: Exception) {
                 if (e is ApiError && e.status == 401) invalidateSession()
                 // A 2xx means the tile is already claimed on the server; the receipt and the
@@ -981,9 +1000,28 @@ class QuestViewModel(
     // Every accepted bootstrap means the server answered, so the offline banner goes with it.
     // Mutations and background syncs replace the snapshot on their own paths, not only through
     // runOperation, and a stale banner after a successful spin reads as a broken app (DIP-185).
-    private fun acceptSnapshot(snapshot: JSONObject) {
+    private fun applySnapshot(snapshot: JSONObject) {
+        noticeWorldUnseal(state, snapshot)
         state = snapshot
         offline = false
+    }
+
+    private fun acceptSnapshot(snapshot: JSONObject) {
+        applySnapshot(snapshot)
+    }
+
+    private fun noticeWorldUnseal(
+        previous: JSONObject,
+        next: JSONObject
+    ) {
+        val prevPlayer = previous.optJSONObject("player") ?: return
+        val nextPlayer = next.optJSONObject("player") ?: return
+        if (prevPlayer.optString("id") != nextPlayer.optString("id")) return
+        if (next.optJSONObject("user")?.optString("role") != "player") return
+        val prev = prevPlayer.optDouble("credits", -1.0)
+        val credits = nextPlayer.optDouble("credits", -1.0)
+        if (prev < 0.0 || credits <= prev) return
+        CelebrationBeats.worldUnseal(prev, credits)?.let { celebration = it }
     }
 
     /**
@@ -998,6 +1036,7 @@ class QuestViewModel(
     ) {
         if (!bootstrapApplies(request, sessionGeneration, ticket, inboxApplied)) return
         inboxApplied = ticket
+        noticeWorldUnseal(state, fresh)
         state = fresh
     }
 
@@ -1442,7 +1481,7 @@ class QuestViewModel(
         // Arcade receipts and the level-up banner belong to the previous player's bank.
         lastSpin = null
         lastLevelUp = null
-        focusCelebration = null
+        celebration = null
         focus.reset()
         // Learner data cached for the previous account must not survive a logout,
         // a different sign-in, or a server change.
@@ -1577,8 +1616,7 @@ class QuestViewModel(
             var receipt: JSONObject? = null
             try {
                 receipt = api.uploadEvidence(uri, course, status, grade)
-                state = api.call("bootstrap")
-                offline = false
+                applySnapshot(api.call("bootstrap"))
                 // Audit transparency: when the course's previous upload was flagged, the
                 // resubmission receipt names what to fix instead of ending at "pending".
                 val notes = receipt.optJSONObject("priorAudit")?.optString("notes").orEmpty()
@@ -1636,8 +1674,7 @@ class QuestViewModel(
             error = ""
             val beforeXp = if (trackLevelUp) playerXp() else -1L
             try {
-                state = block()
-                offline = false
+                applySnapshot(block())
                 if (success.isNotBlank()) toast = success
                 if (trackLevelUp) maybeLevelUp(beforeXp, "study")
             } catch (e: Exception) {
