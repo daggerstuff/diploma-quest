@@ -163,10 +163,17 @@ function splitFamilyEntries(familyList) {
   const entries = [];
   let depth = 0;
   let quote = null;
+  let escaped = false;
   let cur = '';
   for (let i = 0; i < familyList.length; i += 1) {
     const c = familyList[i];
-    if (quote) { cur += c; if (c === quote) quote = null; continue; }
+    if (quote) {
+      cur += c;
+      if (escaped) escaped = false;
+      else if (c === '\\') escaped = true;
+      else if (c === quote) quote = null;
+      continue;
+    }
     if (c === '"' || c === "'") { quote = c; cur += c; continue; }
     if (c === '(') depth += 1;
     else if (c === ')') depth = Math.max(0, depth - 1);
@@ -179,8 +186,27 @@ function splitFamilyEntries(familyList) {
     .filter(Boolean);
 }
 // A well-formed reference to the skin typeface tokens; the tokens are always defined
-// in design/tokens.css, so a fallback inside var() is dead and allowed.
-const FONT_TOKEN = /^var\(--font-[\w-]+(\s*,\s*[^)]*)?\)$/;
+// in design/tokens.css, so a fallback inside var() is dead and allowed. The fallback
+// may hold nested var() calls, so the closing paren is matched by depth.
+function isFontToken(entry) {
+  if (!entry.startsWith('var(') || !entry.endsWith(')')) return false;
+  let depth = 0;
+  let name = null;
+  for (let i = 3; i < entry.length; i += 1) {
+    const c = entry[i];
+    if (c === '(') depth += 1;
+    else if (c === ')') {
+      depth -= 1;
+      if (depth === 0) {
+        if (i !== entry.length - 1) return false;
+        if (name === null) name = entry.slice(4, i);
+        break;
+      }
+    }
+    if (depth === 1 && c === ',' && name === null) name = entry.slice(4, i);
+  }
+  return name !== null && /^--font-[\w-]+$/.test(name.trim());
+}
 
 /**
  * Judged per entry, so a list is clean only when every entry is a var(--font-*) token
@@ -189,7 +215,7 @@ const FONT_TOKEN = /^var\(--font-[\w-]+(\s*,\s*[^)]*)?\)$/;
 function rawFamilies(familyList) {
   const entries = splitFamilyEntries(familyList);
   if (entries.length === 1 && CSS_WIDE_KEYWORDS.has(entries[0])) return [];
-  return entries.filter((entry) => !FONT_TOKEN.test(entry) && !GENERIC_FAMILIES.has(entry));
+  return entries.filter((entry) => !isFontToken(entry) && !GENERIC_FAMILIES.has(entry));
 }
 
 const isSkinSelector = (selector) => selector.includes('.dq-')

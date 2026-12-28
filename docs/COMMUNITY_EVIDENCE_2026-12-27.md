@@ -29,8 +29,11 @@ count on the retrieval date.
 - **Quote policy:** every quote is a verbatim copy of the public review or post text;
   an excerpt is one contiguous span of the original, cut at either end, with `[…]` marking
   dropped text. Spelling and grammar are preserved. The only edits are collapsing line
-  breaks to single spaces and removing Reddit markdown emphasis (`**`). Nothing is
-  paraphrased inside quotation marks.
+  breaks to single spaces, removing Reddit markdown emphasis (`**`), and privacy
+  redaction (below). Nothing is paraphrased inside quotation marks. Privacy
+  redaction is the one exception to verbatim quoting: spans that volunteer health,
+  disability, age or military-service details are replaced with `[...]` (ASCII),
+  deliberately distinct from the `[…]` ellipsis used for excerpt truncation.
 - **Citations:** each quote carries the archived snapshot of the exact page it was read
   from (Wayback Machine, saved 2026-12-28) where one could be saved, plus the live source
   URL; where a snapshot failed (a few Steam listings) the live URL is the citation. Apple
@@ -56,7 +59,8 @@ count on the retrieval date.
   id, so the Steam citation is the app's public review listing (the page the quote was read
   from), plus the review's posted date. Apple review permalinks carry only the review id.
   Quoted excerpts that volunteered health, disability, age or military-service details have
-  those spans replaced with `[...]` (D6 "nearly 60", F2 "10 year old with adhd", R11
+  those spans replaced with `[...]` - the privacy-redaction marker, distinct from the
+  `[…]` excerpt-truncation ellipsis in the quote policy - (D6 "nearly 60", F2 "10 year old with adhd", R11
   "chronically ill", S12 anxiety/PTSD/military service); the rest of each quote stays
   verbatim and the data point still reads the same way. Transient states (R8 "sick") and
   general third-person statements (R7 "people have health problems") are not identifying
@@ -441,7 +445,7 @@ changes no decision.
 | Item 12 — interactive first run (cut, hyperplan D3) | supported (weak) | H7 | "A little confusing to navigate at first" is the only onboarding-adjacent complaint found; it supports guidance, not a specific first-run redesign. |
 | Item 13 — computed next-step line (shipped, `892f02a`) | supported | D5, D6, H7, S7, S14 | Users want the app to point at the right work (review before new lessons) but resent a path that removes choice ("don't need a nanny", "led around by the nose"): one line, not a locked track. |
 | Item 14 — one session-complete celebration beat (shipped web, `892f02a`) | supported | D10, D11, F3, F4, F8, H4, H5, S8, S9, S10 | Reward/feedback is repeatedly what makes completion feel worth it; one Duolingo review (D12) shows reward chrome can tip into noise, which matches the plan's "one beat" scope. |
-| Item 15 — boss as a raid scene (cut, hyperplan D10) | supported (weak) | H5 | "I want to BE fighting the penguin" asks for the boss to be played, not listed; D10 cut it because named strikes are new server content and would move the damage math pinned by `world-boss.test.mjs`. |
+| Item 15 — boss as a raid scene (cut, hyperplan D10) | supported (weak) | H5 | "I want to BE fighting the penguin" asks for the boss to be played, not listed; D10 cut it because named strikes are new server content, and any future labels must preserve the damage math pinned by `world-boss.test.mjs`. |
 | Item 16 — streak safety net known before it is needed (shipped as copy fix, `892f02a`) | supported | D1-D4, F1, F2, F9, R1-R10, R15-R19 | In the Duolingo and Finch streak evidence, loss is the most emotionally loaded event and surprise about the rule, the repair price and the net's existence is what turns a missed day into churn. The Habitica rows (H1-H11) speak to punitive loss and collection, not to streak safety, and are not counted here. |
 | G8 — sealed-world labels (shipped, `892f02a`) | supported (weak) | S6, S11, H7, R17 | Locked content with no visible reason reads as a wall ("much of the content is locked"), and unclear signals cause panic (a red streak flame: "my heart dropped cus I thought I lost my streak"); the fix is legibility, not unlocking. |
 | V12 — album stamp names (shipped, `892f02a`) | supported (indirect) | F5, F11, H6, H9, S5 | Collection is a named motivator in three apps; the evidence supports the collection's value, not the specific label fix, which was not observed in the wild. |
