@@ -73,8 +73,9 @@ view.
 14. **Victory beats (juice).** One reusable celebration (Ellie celebrate + particle
     wash + number pop) for session complete, 4-of-a-kind+, jackpot, world unseal, crest
     claim. `prefers-reduced-motion` off-switch. Web first, then the same three moments in
-    the native clients. **Shipped** on web as the one session-complete beat (`892f02a`);
-    native parity deferred (D9).
+    the native clients. **Shipped** on web as the one session-complete beat (`892f02a`); Android and iOS
+    parity shipped (`c67bb01`): Ellie celebrate pose, the server's payout numbers, and
+    reduced-motion aware.
 15. **Boss as a raid scene.** Give the World Boss its own scene: named strikes, HP bar,
     strike animation, victory beat with the bounty. Economy already models HP/strikes/
     bounty server-side; mostly presentation in `arcade.js` + scene art. **Cut/deferred**
@@ -104,8 +105,11 @@ view.
     two-rewarded-sessions-per-day cap. **Cut** (hyperplan D11).
 22. **Arcade cosmetic sink.** A small cosmetic-only use of arcade coins (Ellie outfits /
     cabinet skins) extending the existing `gear` catalog — no effect on the study
-    economy, no new spendable balance. **Cut** (hyperplan D12): a new spend path with no
-    evidence of need.
+    economy, no new spendable balance. **Shipped** (`c67bb01`, owner-requested after D12):
+    three arcade-coin pieces in the gear catalog (High Roller title 600, Neon Cabinet frame
+    900, Vault Keeper title 1500); `POST /api/gear/buy` writes a casino-kind ledger spend so
+    arcade coins drop and study coins never move; the web, Android and iOS loadout panels
+    show the price and a buy button.
 
 ## Guardrails (all tiers)
 
