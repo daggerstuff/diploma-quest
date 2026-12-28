@@ -1,0 +1,18 @@
+docs/GAME.md
+  h_07d84030f79d30 82-102
+docs/PACK_PLATFORM_FIT.md
+  h_07d84030f79d30 38-43,51
+docs/facts.md
+  h_07d84030f79d30 12-13
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "d132eaa45894adf1dce55c2150c3f533259af080",
+  "prompts": {},
+  "humans": {
+    "h_07d84030f79d30": {
+      "author": "Dagger <dagger@pixelated.love>"
+    }
+  }
+}
