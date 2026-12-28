@@ -513,9 +513,14 @@ class QuestViewModel(
                 acceptSnapshot(api.call("bootstrap"))
                 toast = "Cosmetic unlocked"
             } catch (e: Exception) {
-                // A 2xx means the cosmetic is already bought on the server; the receipt and the
-                // failed refresh must read as a saved purchase, not a failure to retry.
-                error = if (recorded) "Purchase saved. Sync profile to refresh your wallet." else e.message ?: "Purchase failed"
+                if (e is ApiError && e.status == 401) {
+                    invalidateSession()
+                    error = e.message ?: "Purchase failed"
+                } else {
+                    // A 2xx means the cosmetic is already bought on the server; the receipt and the
+                    // failed refresh must read as a saved purchase, not a failure to retry.
+                    error = if (recorded) "Purchase saved. Sync profile to refresh your wallet." else e.message ?: "Purchase failed"
+                }
             } finally {
                 working = false
             }
