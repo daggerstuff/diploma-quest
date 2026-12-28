@@ -1,0 +1,20 @@
+.gitignore
+  h_07d84030f79d30 65
+docs/COMMUNITY_EVIDENCE_2026-12-27.md
+  h_07d84030f79d30 25-42,221-222,226,232,238,244,250,256,262,268,274,280,286,292,298,304,310,314,318,322,326,466,484-486
+docs/HYPERPLAN_INSIGHTS_2026-12-27.md
+  h_07d84030f79d30 1-76
+docs/README.md
+  h_07d84030f79d30 50
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "3f3d9d6e810bc5340a191ee9bb7a50e4e3beb6dd",
+  "prompts": {},
+  "humans": {
+    "h_07d84030f79d30": {
+      "author": "Dagger <dagger@pixelated.love>"
+    }
+  }
+}
