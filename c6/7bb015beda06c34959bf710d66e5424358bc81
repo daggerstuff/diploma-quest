@@ -1,0 +1,50 @@
+android/app/src/main/java/com/diplomaquest/nativeapp/CharacterProgression.kt
+  h_07d84030f79d30 30-40
+android/app/src/main/java/com/diplomaquest/nativeapp/FocusController.kt
+  h_07d84030f79d30 27,258-268
+android/app/src/main/java/com/diplomaquest/nativeapp/MainActivity.kt
+  h_07d84030f79d30 450,454-456
+android/app/src/main/java/com/diplomaquest/nativeapp/PrivacyScreens.kt
+  h_07d84030f79d30 166-169,184-199
+android/app/src/main/java/com/diplomaquest/nativeapp/QuestViewModel.kt
+  h_07d84030f79d30 107-111,136-139,157-160,1406
+android/app/src/main/java/com/diplomaquest/nativeapp/StudyProgressCards.kt
+  h_07d84030f79d30 3,43,56-57,62,341-409
+android/app/src/test/java/com/diplomaquest/nativeapp/StudyProgressTest.kt
+  h_07d84030f79d30 71-75
+ios/DiplomaQuest/Models/Models.swift
+  h_07d84030f79d30 390,763-773
+ios/DiplomaQuest/Resources/Assets.xcassets/EllieCelebrate.imageset/Contents.json
+  h_07d84030f79d30 1-11
+ios/DiplomaQuest/Services/QuestAPI.swift
+  h_07d84030f79d30 375
+ios/DiplomaQuest/Views/MoreViews.swift
+  h_07d84030f79d30 324,491,596-598,990-1035
+ios/DiplomaQuest/Views/PrivacyView.swift
+  h_07d84030f79d30 167,183-192
+server/economy.mjs
+  h_07d84030f79d30 188-189,206-208,217,245-260,744
+server/public/app.js
+  h_07d84030f79d30 523-524,1493
+server/public/style.css
+  h_07d84030f79d30 2547-2548,2551-2557,2568-2575
+server/server.mjs
+  h_07d84030f79d30 412,710
+server/tests/notifications-a11y.browser.mjs
+  h_07d84030f79d30 141-146,157,165,167-168,171-173
+server/tests/powers-gear.test.mjs
+  h_07d84030f79d30 60-89
+server/tests/workspace.browser.mjs
+  h_07d84030f79d30 294-317
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "c67bb015beda06c34959bf710d66e5424358bc81",
+  "prompts": {},
+  "humans": {
+    "h_07d84030f79d30": {
+      "author": "Dagger <dagger@pixelated.love>"
+    }
+  }
+}
