@@ -1,9 +1,20 @@
 # Community / Fan-Base Evidence Addendum — 2026-12-27
 
-Status: evidence addendum to `AUDIT_GAMEPLAY_2026-12-27.md`, `AUDIT_VISUAL_2026-12-27.md`
-and `IMPROVEMENT_PLAN_2026-12-27.md`. It records fan-base evidence against the plan's
-candidate items and changes nothing in the plan: the cut line, gates and verdicts stay
-exactly as the plan set them. Research-only; no product code was touched for this file.
+Status: research evidence addendum to `AUDIT_GAMEPLAY_2026-12-27.md`,
+`AUDIT_VISUAL_2026-12-27.md` and `IMPROVEMENT_PLAN_2026-12-27.md`. It records fan-base
+evidence against the plan's candidate items; it decides nothing. The plan doc is the
+historical pre-hyperplan input: the accept/cut decisions are the hyperplan's
+(`HYPERPLAN_INSIGHTS_2026-12-27.md`, D1-D18) and the shipped state is recorded in the
+plan's status banner and the D14 coverage table. Research-only; no product code was
+touched for this file.
+
+**Evidence class.** This is research evidence, not committed evidence: its 70 data points
+are remote pages cited by URL plus Wayback Machine snapshots of the feeds and archive
+records they were read from (saved 2026-12-28), not source snapshots committed to this
+tree. Under `docs/AGENTS.md` (committed evidence only) it therefore sits outside the
+committed-evidence set; it is kept as dated research, and no product claim rests on an
+uncommitted artifact. Every quote is re-checkable from its citation, and every count is a
+count on the retrieval date.
 
 ## Method and limits
 
@@ -40,10 +51,16 @@ exactly as the plan set them. Research-only; no product code was touched for thi
   checked to contain the row's title and quoted text. R11 and R12 have none: Save Page Now
   returned HTTP 520 on every attempt that day, so those two rows link the live PullPush
   record instead, which is machine-readable but not archived.
-- **No personal data:** usernames, profile links, reviewer handles and account identifiers
-  are omitted throughout. Steam review permalinks embed the reviewer's profile id, so the
-  Steam citation is the app's public review listing (the page the quote was read from),
-  plus the review's posted date. Apple review permalinks carry only the review id.
+- **No personal data / redaction:** usernames, profile links, reviewer handles and account
+  identifiers are omitted throughout. Steam review permalinks embed the reviewer's profile
+  id, so the Steam citation is the app's public review listing (the page the quote was read
+  from), plus the review's posted date. Apple review permalinks carry only the review id.
+  Quoted excerpts that volunteered health, disability, age or military-service details have
+  those spans replaced with `[...]` (D6 "nearly 60", F2 "10 year old with adhd", R11
+  "chronically ill", S12 anxiety/PTSD/military service); the rest of each quote stays
+  verbatim and the data point still reads the same way. Transient states (R8 "sick") and
+  general third-person statements (R7 "people have health problems") are not identifying
+  and stay.
 - **Not evidence:** store listing copy, vendor blog posts and marketing descriptions are
   never used here; every item is user-generated text.
 - **Reddit date handling:** thread and comment dates are the archive's `created_utc`
@@ -87,7 +104,7 @@ Retrieved: 50 most-recent + 50 most-helpful reviews; 12 quoted below.
 
 **D6** · 2023-01-16 · 4/5 · review id 9515323086 · [archived feed](https://web.archive.org/web/20261228032742/https://itunes.apple.com/us/rss/customerreviews/page=1/id=570060128/sortby=mosthelpful/json) · _resented forced sequence_
 
-> Latest update now has all lessons in sequence so that the learner has much less flexibility than before. Maybe its better if you are a school teacher trying to control what your students learn but I am nearly 60 and don’t need a nanny. […]
+> Latest update now has all lessons in sequence so that the learner has much less flexibility than before. Maybe its better if you are a school teacher trying to control what your students learn but I am [...] and don’t need a nanny. […]
 
 **D7** · 2024-05-18 · 4/5 · review id 11281730512 · [archived feed](https://web.archive.org/web/20261228032742/https://itunes.apple.com/us/rss/customerreviews/page=1/id=570060128/sortby=mosthelpful/json) · _wants explanations_
 
@@ -125,7 +142,7 @@ Retrieved: 50 most-recent + 50 most-helpful reviews; 11 quoted below.
 
 **F2** · 2026-12-22 · 4/5 · review id 14947579791 · [archived feed](https://web.archive.org/web/20261228032850/https://itunes.apple.com/us/rss/customerreviews/page=1/id=1528595748/sortby=mostrecent/json) · _streak loss distress_
 
-> as a 10 year old with adhd that’s hard I had a 44 day score and now im at a 3 day score […]
+> as a [...] that’s hard I had a 44 day score and now im at a 3 day score […]
 
 **F3** · 2026-12-24 · 5/5 · review id 14953457415 · [archived feed](https://web.archive.org/web/20261228032850/https://itunes.apple.com/us/rss/customerreviews/page=1/id=1528595748/sortby=mostrecent/json) · _completion made rewarding_
 
@@ -287,7 +304,7 @@ supplies the discussion layer.
 
 > *Does the gamified aspect of this app still work if you don't use Dailies at all?*
 >
-> I'm chronically ill and my ability to do tasks varies significantly day to day. There are tasks and habits that I'd love to have some external motivation for, but the penalty for missing a task doesn't really work for me, as it pushes me to keep going when I *really* need to rest […]
+> [...] my ability to do tasks varies significantly day to day. There are tasks and habits that I'd love to have some external motivation for, but the penalty for missing a task doesn't really work for me, as it pushes me to keep going when I *really* need to rest […]
 
 **R12** · r/habitica · 2026-06-18 · [thread](https://www.reddit.com/r/habitica/comments/1u9evc9/something_between_dailies_and_habits/) · [live archive record](https://api.pullpush.io/reddit/search/submission/?ids=1u9evc9) · _wants reward-only_
 
@@ -381,7 +398,7 @@ Curator lists were not consulted; the user-review layer carries this source type
 
 **S12** · Stardew Valley · 2024-03-06 · Recommended · 158.2 hrs on record · [archived listing](https://web.archive.org/web/20261228032942/https://steamcommunity.com/app/413150/reviews/?browsefilter=toprated&l=english&p=1) · [live](https://steamcommunity.com/app/413150/reviews/?browsefilter=toprated&l=english&p=1) · _cozy-therapeutic_
 
-> I deal with a lot of anxiety and PTSD from my military service and other stressors in my life, but there's something about harvesting crops and petting your duck named "Howard" that just feels so relaxing. […]
+> I deal with [...] and other stressors in my life, but there's something about harvesting crops and petting your duck named "Howard" that just feels so relaxing. […]
 
 **S13** · Stardew Valley · 2021-11-14 · Recommended · 2,838.0 hrs on record · [archived listing](https://web.archive.org/web/20261228032942/https://steamcommunity.com/app/413150/reviews/?browsefilter=toprated&l=english&p=1) · [live](https://steamcommunity.com/app/413150/reviews/?browsefilter=toprated&l=english&p=1) · _small-wins_
 
@@ -408,33 +425,38 @@ Curator lists were not consulted; the user-review layer carries this source type
 Verdicts: **supported** = the community evidence points the same way as the item;
 **neutral** = no reviewed source bears on it. No reviewed item is contradicted outright;
 where a source argues against a stronger version of an item, the reading column says so.
-Rows marked "plan cut stands" record evidence for an item the plan already cut; the cut
-line is unchanged.
+Status in the item cell is the shipped state on 2026-12-28: "shipped" names the commits
+recorded in `IMPROVEMENT_PLAN_2026-12-27.md`; "cut" names the hyperplan decision
+(`HYPERPLAN_INSIGHTS_2026-12-27.md`) that cut it. This file records evidence only; it
+changes no decision.
 
 | Candidate item (plan) | Verdict | Data points | One-line reading |
 | --- | --- | --- | --- |
-| Item 1 — chosen-vs-correct results + explanation | supported | D7, D8, D9, R16 | Learners name the missing explanation as a reason they stall or leave ("left in the dark without explanation", "there's supposed to be this other thing I was supposed to, but that wasn't an option to choose"), and praise being able to go back and correct. |
-| Item 2 — unavailable features never look broken | neutral | — | No reviewed source speaks to disabled-control messaging; the case stays a usability principle. |
-| Item 3 — role-aware scene CTA | neutral (not applicable) | — | A one-learner/one-master household has no analogue in the reviewed single-user apps. |
-| Item 4 — typography contract (Georgia → Outfit) | neutral | H8 | One review tolerates a plain look ("isn't the most attractive design, it works well"); none address typefaces. |
-| Items 5-9 — toasts, CTA overlap, seasonal over-branding, grain, arcade layout | neutral | — | No fan-base evidence; these remain measured/academic findings. |
-| Item 10 — contrast / focus / accessibility pass | supported (weak) | R19 | A blind learner losing a 1338-day streak to an accessibility bug shows accessibility failures carry a retention cost; it supports the pass, not a specific ratio. |
-| Item 12 — interactive first run | supported (weak, plan cut stands) | H7 | "A little confusing to navigate at first" is the only onboarding-adjacent complaint found; it supports guidance, not a specific first-run redesign. |
-| Item 13 — computed next-step line | supported | D5, D6, H7, S7, S14 | Users want the app to point at the right work (review before new lessons) but resent a path that removes choice ("don't need a nanny", "led around by the nose"): one line, not a locked track. |
-| Item 14 — one session-complete celebration beat | supported | D10, D11, F3, F4, F8, H4, H5, S8, S9, S10 | Reward/feedback is repeatedly what makes completion feel worth it; one Duolingo review (D12) shows reward chrome can tip into noise, which matches the plan's "one beat" scope. |
-| Item 15 — boss as a raid scene | supported (weak, plan cut stands) | H5 | "I want to BE fighting the penguin" asks for the boss to be played, not listed; the plan's cut stands because named strikes are new server content. |
-| Item 16 — streak safety net known before it is needed | supported (strong) | D1-D4, F1, F2, F9, H1, H2, H3, R1-R19 | Streak loss is the most emotionally loaded event in every source; surprise about the rule, the price and the net's existence is what turns a missed day into churn. |
-| G8 — sealed-world labels | supported (weak) | S6, S11, H7, R17 | Locked content with no visible reason reads as a wall ("much of the content is locked"), and unclear signals cause panic (a red streak flame: "my heart dropped cus I thought I lost my streak"); the fix is legibility, not unlocking. |
-| V12 — album stamp names | supported (indirect) | F5, F11, H6, H9, S5 | Collection is a named motivator in three apps; the evidence supports the collection's value, not the specific label fix, which was not observed in the wild. |
-| Item 19 — master cheer (deferred, Q2) | supported | D11, F4 | Encouragement from the companion is praised; capacity still decides the deferral. |
-| Item 21 — always-on cozy room | supported (plan cut stands) | F7, S1, S2, S3, S12, S13, S15 | Cozy/shelter/low-stress is the load-bearing feeling in the cozy reviews; the plan's cut stands (multi-valued season policy), evidence recorded only. |
-| Item 22 — arcade cosmetic sink | neutral (plan cut stands) | F5, F11, H6, H9 | Collection motivates, but the same reviews complain when collection is paywalled (H1, H6), so any sink would have to be earn-only; no evidence asks for one here. |
+| Item 1 — chosen-vs-correct results + explanation (shipped, `892f02a`) | supported | D7, D8, D9, R16 | Learners name the missing explanation as a reason they stall or leave ("left in the dark without explanation", "there's supposed to be this other thing I was supposed to, but that wasn't an option to choose"), and praise being able to go back and correct. |
+| Item 2 — unavailable features never look broken (shipped, `892f02a`) | neutral | — | No reviewed source speaks to disabled-control messaging; the case stays a usability principle. |
+| Item 3 — role-aware scene CTA (shipped, `892f02a`) | neutral (not applicable) | — | A one-learner/one-master household has no analogue in the reviewed single-user apps. |
+| Item 4 — typography contract (Georgia → Outfit) (shipped, `892f02a`) | neutral | H8 | One review tolerates a plain look ("isn't the most attractive design, it works well"); none address typefaces. |
+| Items 5-9 — toasts, CTA overlap, seasonal over-branding, grain, arcade layout (shipped, `892f02a`, `fa18c8c`) | neutral | — | No fan-base evidence; these remain measured/academic findings. |
+| Item 10 — contrast / focus / accessibility pass (shipped, `892f02a`) | supported (weak) | R19 | A blind learner losing a 1338-day streak to an accessibility bug shows accessibility failures carry a retention cost; it supports the pass, not a specific ratio. |
+| Item 12 — interactive first run (cut, hyperplan D3) | supported (weak) | H7 | "A little confusing to navigate at first" is the only onboarding-adjacent complaint found; it supports guidance, not a specific first-run redesign. |
+| Item 13 — computed next-step line (shipped, `892f02a`) | supported | D5, D6, H7, S7, S14 | Users want the app to point at the right work (review before new lessons) but resent a path that removes choice ("don't need a nanny", "led around by the nose"): one line, not a locked track. |
+| Item 14 — one session-complete celebration beat (shipped web, `892f02a`) | supported | D10, D11, F3, F4, F8, H4, H5, S8, S9, S10 | Reward/feedback is repeatedly what makes completion feel worth it; one Duolingo review (D12) shows reward chrome can tip into noise, which matches the plan's "one beat" scope. |
+| Item 15 — boss as a raid scene (cut, hyperplan D10) | supported (weak) | H5 | "I want to BE fighting the penguin" asks for the boss to be played, not listed; D10 cut it because named strikes are new server content and would move the damage math pinned by `world-boss.test.mjs`. |
+| Item 16 — streak safety net known before it is needed (shipped as copy fix, `892f02a`) | supported | D1-D4, F1, F2, F9, R1-R10, R15-R19 | In the Duolingo and Finch streak evidence, loss is the most emotionally loaded event and surprise about the rule, the repair price and the net's existence is what turns a missed day into churn. The Habitica rows (H1-H11) speak to punitive loss and collection, not to streak safety, and are not counted here. |
+| G8 — sealed-world labels (shipped, `892f02a`) | supported (weak) | S6, S11, H7, R17 | Locked content with no visible reason reads as a wall ("much of the content is locked"), and unclear signals cause panic (a red streak flame: "my heart dropped cus I thought I lost my streak"); the fix is legibility, not unlocking. |
+| V12 — album stamp names (shipped, `892f02a`) | supported (indirect) | F5, F11, H6, H9, S5 | Collection is a named motivator in three apps; the evidence supports the collection's value, not the specific label fix, which was not observed in the wild. |
+| Item 19 — master cheer (shipped as DQ-11, `8602ffc`) | supported | D11, F4 | Encouragement from the companion is praised; the shipped feature is one tap, with server-owned prewritten lines and no free text. |
+| Item 21 — always-on cozy room (cut, hyperplan D11) | supported | F7, S1, S2, S3, S12, S13, S15 | Cozy/shelter/low-stress is the load-bearing feeling in the cozy reviews; D11 cut it because four season values need server and native payload changes and the 25/5 split collides with the two-rewarded-sessions-per-day cap. |
+| Item 22 — arcade cosmetic sink (cut, hyperplan D12) | neutral | F5, F11, H6, H9 | Collection motivates, but the same reviews complain when collection is paywalled (H1, H6), so any sink would have to be earn-only; no evidence asks for one here, and D12 cut the new spend path. |
 
-**Q1 checkpoint input.** All five Tier 1 candidates the plan puts to Q1 - item 1
-(results), item 13 (next step), item 16 (streak copy), G8 (sealed worlds) and V12
-(album names) - draw support from this corpus; none is contradicted. G8 and V12 rest
-on the weakest (indirect) evidence. Nothing here argues for changing the recommended
-"all five" answer; the re-confirmation itself stays the owner's call.
+**Reading of the table.** The committed plan defines no Q1 checkpoint and no cut line; the
+selection lives in the hyperplan decisions (`HYPERPLAN_INSIGHTS_2026-12-27.md`, D1-D13),
+and this revision ships the accepted set. Of the five candidates the hyperplan's selection
+test favoured - item 1 (results), item 13 (next step), item 16 (streak copy), G8 (sealed
+worlds) and V12 (album names) - all five draw support from this corpus and none is
+contradicted. G8 and V12 rest on the weakest (indirect) evidence. Items 12, 15, 21 and 22
+were cut in the hyperplan (D3, D10, D11, D12), not by the plan, and item 19 shipped as
+DQ-11. Nothing here argues for changing any of those decisions.
 
 Two guardrail readings also come out of the corpus: D12 and F6 show reward systems that
 outrun the learning can repel users, and H1/H2 show punitive loss mechanics driving
@@ -443,7 +465,7 @@ guardrails.
 
 ### 4.1 What the corpus argues against
 
-- **A locked, choice-free path.** D6 ("I am nearly 60 and don't need a nanny"), S7
+- **A locked, choice-free path.** D6 ("I am [...] and don't need a nanny"), S7
   ("led around by the nose") and S2/S4 (praise for natural stopping points) argue against
   any version of item 13 that takes the choice away. They support the single line, not a
   forced sequence.

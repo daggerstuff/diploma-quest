@@ -147,18 +147,29 @@ test('bootstrap carries the ranked next study target', async t => {
   const {req, db, player, backdate} = await start(t);
   const target = async () => (await req('GET', 'bootstrap', undefined, 'player')).body.next_study_target;
 
+  // A fresh learner holds no credits, so worlds 1-5 are sealed. The curriculum's first
+  // course (HS002, The Skill Trials) is sealed: the ranked target lands on the first
+  // module of an open world instead, so the board's line always names a course the
+  // player can actually open.
   let next = await target();
-  assert.equal(next?.type, 'next_module', 'an untouched curriculum ranks its first module');
-  assert.deepEqual([next.course_id, next.index, next.name], ['HS002', 0, 'Motivation and goals']);
+  assert.equal(next?.type, 'next_module', 'an untouched curriculum ranks its first open module');
+  assert.deepEqual([next.course_id, next.index, next.name], ['EL001', 0, 'Reading for meaning']);
 
-  assert.equal((await req('POST', 'practice', {course_id: 'HS002', index: 0}, 'player')).status, 201);
+  assert.equal((await req('POST', 'practice', {course_id: 'EL001', index: 0}, 'player')).status, 201);
   next = await target();
-  assert.deepEqual([next.type, next.course_id, next.index], ['next_module', 'HS002', 1], 'a fresh practice is not due, so the next untouched module ranks');
+  assert.deepEqual([next.type, next.course_id, next.index], ['next_module', 'EL001', 1], 'a fresh practice is not due, so the next untouched module ranks');
 
+  backdate('EL001', 0);
+  next = await target();
+  assert.deepEqual([next.type, next.course_id, next.index], ['review', 'EL001', 0], 'a due review outranks an untouched module');
+  assert.match(next.reason, /Due for spaced-repetition review/);
+
+  // The practice route itself is not world-gated, so a sealed module can be practiced and
+  // back-dated into review-due; the ranked target still skips it while the world is sealed.
+  assert.equal((await req('POST', 'practice', {course_id: 'HS002', index: 0}, 'player')).status, 201);
   backdate('HS002', 0);
   next = await target();
-  assert.deepEqual([next.type, next.course_id, next.index], ['review', 'HS002', 0], 'a due review outranks an untouched module');
-  assert.match(next.reason, /Due for spaced-repetition review/);
+  assert.deepEqual([next.type, next.course_id, next.index], ['review', 'EL001', 0], 'a sealed world module never becomes the next step');
 
   // Every module touched today and nothing due: the payload reports no target, which is
   // what lets the board hide its line instead of showing a stale one.

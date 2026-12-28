@@ -133,6 +133,9 @@ try{
   // payload's course and module; a session not started yet reads as funding-gated.
   const nextTarget=(await request('GET','bootstrap',undefined,player.cookie)).json.next_study_target;
   assert.ok(nextTarget,'bootstrap carries the server-ranked next study target');
+  // A fresh learner holds no credits, so the ranked target must name a course from an open
+  // world, never one of the sealed regions the map keeps locked.
+  assert.ok(['EL001','EL002','EL003','EL004','ELEC'].includes(nextTarget.course_id),`the ranked target stays on an open world (${nextTarget.course_id})`);
   const nextLines=await page.locator('[data-next-step]').allInnerTexts();
   assert.equal(nextLines.length,1,'the Quest Board shows exactly one next-step line');
   assert.ok(nextLines[0].includes(nextTarget.course_id)&&nextLines[0].includes(nextTarget.name),`the line names the server target (${nextLines[0]})`);

@@ -79,6 +79,14 @@ test('reward names: master-only rename, fixed price points, persisted in bootstr
   boot = (await req('GET', 'bootstrap', undefined, 'player')).body;
   assert.equal(boot.rewards.find(r => r.id === 'treat').name, 'Ice Cream Sundae');
 
+  // The stored name is master free text and the server treats it as data, not markup: it is
+  // stored and served verbatim, so escaping at render time is the client's job (the shop card,
+  // the master editor and the claim labels all pass the name through esc()).
+  const htmlName = '<img src=x onerror=alert(1)>';
+  assert.equal((await req('POST', 'rewards/name', {id: 'shopping', name: htmlName}, 'master')).status, 200, 'an HTML-shaped name is inside the 2-40 character contract');
+  boot = (await req('GET', 'bootstrap', undefined, 'player')).body;
+  assert.equal(boot.rewards.find(r => r.id === 'shopping').name, htmlName, 'the server serves the stored name verbatim, never sanitized');
+
   // Redemption still charges the fixed coins, and the ledger detail uses the stored name.
   const d = new DatabaseSync(path.join(tmp, 'quest.sqlite'));
   d.exec('PRAGMA busy_timeout=5000');

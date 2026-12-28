@@ -384,7 +384,7 @@ struct MasterView: View {
                     Text("CHEER THE PLAYER").font(.caption.bold()).foregroundStyle(QuestTheme.gold)
                     Text("One tap and Ellie sends the player a prewritten cheer. The server picks the line — no free text.")
                         .font(.footnote).foregroundStyle(.secondary)
-                    ActionButton(title: "Send a cheer", symbol: "heart.fill", disabled: api.busy) {
+                    ActionButton(title: "Send a cheer", symbol: "heart.fill", disabled: api.state.player == nil || api.busy) {
                         Task { do { try await api.submit("cheer"); success = "Cheer sent" } catch let failure { error = failure.localizedDescription } }
                     }
                 }

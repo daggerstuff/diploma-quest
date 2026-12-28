@@ -33,9 +33,9 @@ try {
   const before=(await request('state','player')).casino;
   assert.ok(before.spins>=10,'the fixture starts with tickets to spend');
   // A funded World Boss so the raid frame and the desktop rail have real content.
-  const boot=await request('bootstrap','player');
-  db.prepare('INSERT INTO world_bosses(player_id,week,name,hp,max_hp,bounty,slain,created) VALUES(?,?,?,?,?,?,0,?) ON CONFLICT(player_id,week) DO UPDATE SET name=excluded.name,hp=excluded.hp,max_hp=excluded.max_hp,bounty=excluded.bounty,slain=0')
-    .run(boot.player.id,boot.week,'Registrar Rex',1200,1200,250,new Date().toISOString());
+  // The master endpoint is the supported setup, and the server owns the weekly
+  // HP/bounty tuning - a direct 1200-HP row would exercise a state the API cannot make.
+  await request('boss/fund','master',{name:'Registrar Rex'});
   browser=await chromium.launch({executablePath:process.env.CHROME_PATH,args:['--no-sandbox'],headless:true});
   for(const viewport of [{width:390,height:844},{width:1280,height:900}]) {
     const context=await browser.newContext({viewport,reducedMotion:'reduce',timezoneId:'America/New_York'});
@@ -43,8 +43,10 @@ try {
     page.on('pageerror',e=>errors.push(e.message));
     await authenticate(page,'player');
     await page.goto(base+'/?web=1');
-    await page.getByRole('button',{name:'Arcade'}).waitFor();
-    await page.getByRole('button',{name:'Arcade'}).click();
+    // The funded boss renders a note whose action button reads "Open the arcade",
+    // so the tab is scoped to the nav instead of matched by accessible-name substring.
+    await page.locator('[data-nav="arcade"]').waitFor();
+    await page.locator('[data-nav="arcade"]').click();
     await page.locator('[data-arcade]').waitFor();
     // V6: above 1100px the cabinet owns the left column and a rail (paytable, weekly
     // allowance, World Boss) fills the right; below it the single-column DOM is the
@@ -145,8 +147,8 @@ try {
     page.on('pageerror',e=>errors.push(e.message));
     await authenticate(page,'player');
     await page.goto(base+'/?web=1');
-    await page.getByRole('button',{name:'Arcade'}).waitFor();
-    await page.getByRole('button',{name:'Arcade'}).click();
+    await page.locator('[data-nav="arcade"]').waitFor();
+    await page.locator('[data-nav="arcade"]').click();
     await page.locator('[data-arcade]').waitFor();
     const wide=await page.evaluate(()=>{
       const q=s=>document.querySelector(s), rect=el=>{const r=el.getBoundingClientRect();return {x:Math.round(r.x),w:Math.round(r.width),right:Math.round(r.right)}};

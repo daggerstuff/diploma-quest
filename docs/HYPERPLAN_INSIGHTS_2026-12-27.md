@@ -1,7 +1,7 @@
 # Hyperplan Insight Bundle: Diploma Quest — gameplay & visual improvement plan
 
 Adversarial team: skeptic, validator, researcher, architect, creative — 3 rounds, 2026-12-27.
-Source artifacts (committed 2026-12-27 in 8744944): docs/AUDIT_GAMEPLAY_2026-12-27.md, docs/AUDIT_VISUAL_2026-12-27.md, docs/IMPROVEMENT_PLAN_2026-12-27.md; this bundle is the Phase 5 distillation that the plan in .omo/plans/audit-improvements.md was formalized from.
+Source artifacts (committed 2026-12-27 in 8744944): docs/AUDIT_GAMEPLAY_2026-12-27.md, docs/AUDIT_VISUAL_2026-12-27.md, docs/IMPROVEMENT_PLAN_2026-12-27.md; this bundle is the Phase 5 distillation that the committed plan (docs/IMPROVEMENT_PLAN_2026-12-27.md) was formalized from. The plan keeps a historical-input banner, and this bundle carries the D14 coverage table below, so every audit finding is traceable without any ignored `.omo` path.
 Tree at commit f77c37b. Product: single-player study companion, 1:1 household (one learner + one Game Master); server-authoritative economy; web + Android + iOS.
 
 ## Original User Request
@@ -44,6 +44,48 @@ Run two audits on the repo. One for gameplay, one for the visual aesthetic and a
 - **D17 — Research base: add fan-base/community sources** (app-store review mining, subreddit surveys, Steam/Duolingo community research) before Tier 1 is chosen, or state the gap explicitly in the plan. — researcher #6 defended.
 - **D18 — Commit the evidence** (the three docs + screenshots, docs/README.md entry) so V-items are falsifiable — subject to the user's say-so (no commit without the user asking). — researcher #7 defended, skeptic, validator, architect.
 
+## Coverage Table (D14) — audit finding to disposition
+
+Disposition is **accept** (shipped, commit named), **defer** (kept for a later pass) or
+**reject** (cut, decision named). Finding ids are the audits' own: G1-G10 and P1-P9 in
+`AUDIT_GAMEPLAY_2026-12-27.md`, V1-V12 in `AUDIT_VISUAL_2026-12-27.md`. The visual audit's
+P1-P6 are twins of rows here and inherit the same disposition (its P1 → P2, P2 → P7,
+P3 → item 13, P4 → V1, P5 → V4, P6 → V11).
+
+| Finding | Disposition | Where it landed |
+| --- | --- | --- |
+| G1 lost learning moment | accept | `892f02a`: `correctIndex` on the existing results arrays + chosen-vs-correct view |
+| G2 unavailable renders as broken | accept | `892f02a`: Daily Battle hidden until available, coin-spin reason line |
+| G3 master sees player CTA | accept | `892f02a`: role-aware scene CTA (same as V10) |
+| G4 25 minutes of dead air | accept in part | the finish celebration shipped as the one session-complete beat (`892f02a`); the ambient room and 25/5 pomodoro were cut with D11 |
+| G5 no next best action | accept | `892f02a`: `nextStudyTarget` exposed in the payload + one line, "funded-session not started" |
+| G6 fixed reward catalog | accept | `8602ffc`: master-editable reward names, price points server-fixed |
+| G7 streak net invisible until needed | accept | `892f02a`: copy fix reading the server-provided 20-coin repair cost |
+| G8 sealed-world door | accept | `892f02a`: sealed worlds show their course + first lesson |
+| G9 all-or-nothing quiz mastery | reject | D13: retry needs new economics (`REVIEW_DAILY_CAP`, battle version-hash 409, a quiz generation turn) |
+| G10 preset economics hidden | defer | item 17, Tier 1, not in this pass |
+| V1 Georgia typography | accept | `892f02a`: token fonts + `scripts/check_design_tokens.mjs` lint |
+| V2 toasts cover primary UI | accept, re-scoped | D5: banner geometry for the reduced-motion cohort (`892f02a`); the stack was already capped and timed |
+| V3 seasonal over-branding | accept | `892f02a`: two seasonal accents per screen |
+| V4 grain reads as noise | accept | `892f02a` + `fa18c8c`: grain lowered and measured inside the 2-3/255 band |
+| V5 scene CTA collision | accept | `892f02a`: CTA gets its own band above 700px |
+| V6 arcade desktop layout | accept | `892f02a`: two columns above 1100px |
+| V7 boss card looks like an error | accept | `892f02a`: ember accent instead of the red-orange border |
+| V8 disabled coin spin | accept | `892f02a`: one-line reason under the disabled button |
+| V9 Daily Battle empty state | accept | `892f02a`: hidden until available (same as G2) |
+| V10 master sees player CTA | accept | `892f02a`: role-aware scene CTA (same as G3) |
+| V11 low-contrast fine print | accept | `892f02a`: contrast pass over the glass layer |
+| V12 bare album stamp pills | accept | `892f02a`: stamp pills carry the world short name |
+| P1 10-minute first quest | reject | D2: the 15-minute sprint already pays a first win; intro copy fixed (`892f02a`) |
+| P2 juice three moments | accept, reduced | D9: one session-complete beat on web (`892f02a`); native parity deferred |
+| P3 boss as a raid scene | reject | D10: named strikes are new server content and would move pinned damage math |
+| P4 interactive first run | reject | D3: onboarding semantics collide; the one real account has onboarded |
+| P5 competence receipts | accept in part | results view shipped (`892f02a`); the "mastered this week" dashboard line deferred |
+| P6 arcade cosmetic sink | reject | D12: a new spend path with no evidence of need |
+| P7 cozy room as always-on state | reject | D11: multi-valued season policy + native payload changes + pomodoro cap collision |
+| P8 master's one-tap cheer | accept | `8602ffc`: DQ-11, `notifyMaster` prompt then `notifyPlayer` cheer, no free text |
+| P9 focus plot visibility | reject | D4: `focusGarden()` already renders focusPlots on the Chapter Map |
+
 ## Risks & Mitigations
 
 - Naive first-quest bonus breaks payout-pinning tests (coins:10, xp:30) → do not ship it; if ever built, use the claims-table idempotent pattern and update the tests explicitly. — validator #3 narrowed, researcher.
@@ -58,13 +100,17 @@ Run two audits on the repo. One for gameplay, one for the visual aesthetic and a
 - Docs untracked, screenshots in /tmp → commit docs + screenshots + docs/README index (user's say-so). — researcher #7.
 - Model fallbacks mid-round → state per-lane actual model in the plan/synthesis; forward rule: announce a lane's model change before its output is used as a verdict. — validator #2 refined.
 
-## Open Questions (Unresolved Debate)
+## Open Questions (Unresolved Debate) — pre-implementation snapshot, 2026-12-27
 
-- **Cut line — which Tier 1 items actually ship?** The team converged on the criterion (visible failure, no new server contract/storage, one renderer) but did not pick the final committed set. Candidates that pass the criterion: G8 label, V12 album names, item 13 (payload exposure + one line), item 14 (one session-complete beat), item 16 (copy fix). The user should confirm the committed subset before implementation.
-- **Capacity decision for 18 (named rewards) and 19 (master cheer):** capacity decisions, not deletes; do they make the cut? The user decides.
-- **Community/fan-base evidence:** does the user want the plan to gather fan-base sources (app-store reviews, subreddit surveys, Steam/Duolingo community research) before Tier 1 is chosen, or accept the current academic-only base?
-- **Item 14 scope:** web-only, or must the one beat include Android and iOS in the same pass?
-- **Commit the audit docs/screenshots?** The lead must not commit without the user's say-so; the user should decide (docs/AGENTS.md committed-evidence rule).
+Recorded as they stood before implementation. Every question below has since been resolved
+by the shipped revision; the resolutions record status, not a new decision by this
+document.
+
+- **Cut line — which Tier 1 items actually ship?** The team converged on the criterion (visible failure, no new server contract/storage, one renderer) but did not pick the final committed set. Candidates that pass the criterion: G8 label, V12 album names, item 13 (payload exposure + one line), item 14 (one session-complete beat), item 16 (copy fix). The user should confirm the committed subset before implementation. **Resolved:** shipped set is Tier 0 items 1-10 plus items 13, 14, 16, 18, 19, G8 and V12; items 11, 12, 15, 20, 21, 22 were cut and 17 deferred (coverage table above).
+- **Capacity decision for 18 (named rewards) and 19 (master cheer):** capacity decisions, not deletes; do they make the cut? The user decides. **Resolved:** both shipped (`8602ffc`).
+- **Community/fan-base evidence:** does the user want the plan to gather fan-base sources (app-store reviews, subreddit surveys, Steam/Duolingo community research) before Tier 1 is chosen, or accept the current academic-only base? **Resolved:** gathered in `COMMUNITY_EVIDENCE_2026-12-27.md` as dated research cited by URL, not committed snapshots.
+- **Item 14 scope:** web-only, or must the one beat include Android and iOS in the same pass? **Resolved:** web only in this pass (`892f02a`); native parity deferred.
+- **Commit the audit docs/screenshots?** The lead must not commit without the user's say-so; the user should decide (docs/AGENTS.md committed-evidence rule). **Resolved:** committed in `8744944` with the docs index; post-fix captures in `229a1f9`.
 
 ## Adversarial Provenance
 

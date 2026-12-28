@@ -134,7 +134,7 @@ import java.io.File
             QuestCard {
                 Text("CHEER THE PLAYER", color = QuestColors.Gold, fontWeight = FontWeight.Black)
                 Text("One tap and Ellie sends the player a prewritten cheer. The server picks the line — no free text.", color = QuestColors.Muted)
-                Button(enabled = !vm.working, onClick = { vm.execute("cheer", message = "Cheer sent") }) { Text("Send a cheer") }
+                Button(enabled = vm.state.optJSONObject("player") != null && !vm.working, onClick = { vm.execute("cheer", message = "Cheer sent") }) { Text("Send a cheer") }
             }
         }
         item {

@@ -60,10 +60,11 @@ Research sources are listed at the end; the visual side is audited in
   stretch is where the habit loop leaks. *Fix options: an ambient focus scene (the
   existing room art + season), an optional 25/5 pomodoro split, and a finish celebration —
   see P2/P7 below. Keep the server clock authoritative; nothing here changes economics.*
-- **G5 — No "next best action".** The Quest Board stacks six panels of equal weight (daily
-  quest, weekly contract, review battle, daily battle, coursework, focus, spaced review,
-  weekly days). The project's own arcade design test (`docs/ARCADE-REFERENCES.md`: "Before
-  spinning, can Tay say what the current objective is?") applies to the whole board.
+- **G5 — No "next best action".** The Quest Board stacks eight board areas of equal
+  weight (daily quest, weekly contract, review battle, daily battle, coursework, focus,
+  spaced review, weekly days). The project's own arcade design test
+  (`docs/ARCADE-REFERENCES.md`: "Before spinning, can Tay say what the current objective
+  is?") applies to the whole board.
   *Fix: one "Next step" line at the top computed from actual state (due reviews > daily
   quest unmet > funded-session not started > explore a chapter), replacing the generic
   "A little progress today is enough." subhead with the concrete action.*
@@ -76,13 +77,14 @@ Research sources are listed at the end; the visual side is audited in
   (`streakRepair`, `server/economy.mjs`) only surface once a streak is at risk. Streak
   research (below) shows the pressure of a long streak drives some users *off*; the
   existing mitigation (repair/shields) is the right one but it teaches at the worst moment.
-  *Fix: show "your 14-day streak has 1 shield · repairs cost 30 coins" permanently on the
+  *Fix: show "your 14-day streak has 1 shield · repairs cost 20 coins" permanently on the
   streak pill so the safety net is known before it's needed.*
-- **G8 — World 1's door looks locked on day one.** With 0 verified credits, six of seven
-  worlds are sealed (screenshot). That's honest, but the map's first impression is a wall
-  of grey. *Fix: show what each sealed world contains in one line (its course + first
-  lesson) so the locked thing is still legible, and let the *current* world's trail be the
-  obvious default.*
+- **G8 — World 1's door looks locked on day one.** With 0 verified credits, five of seven
+  worlds are sealed (screenshot); the final Wildcard Realm stays open by design, so day one
+  is five locked cards around an open last one, not a fully closed board. That's honest,
+  but the map's first impression is still a wall of grey. *Fix: show what each sealed
+  world contains in one line (its course + first lesson) so the locked thing is still
+  legible, and let the *current* world's trail be the obvious default.*
 - **G9 — Quiz mastery is all-or-nothing, one path.** `study/quiz` masters a module only on
   3/3; a 2/3 gives XP/coins and nothing else. Competence research says near-mastery needs a
   *visible* next step. *Fix: "2/3 — review those two, retry tomorrow" with the missed

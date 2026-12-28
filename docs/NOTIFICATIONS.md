@@ -259,8 +259,11 @@ client renders the same voice and the panel never grows a typing field.
   fired from `POST /api/focus/complete` naming the preset's minutes) and `cheer` (player-facing,
   tone `celebrate`, action `quests`, body is the chosen line).
 - `CHEER_LINES`: the prewritten Ellie-delivered cheer lines, next to the notification copy. The
-  server rotates by the number of cheers already sent, so the first tap is always the first line
-  and the sequence is the same for every master session.
+  rotation is global to the player's cheer history: `POST /api/cheer` sums the `event_count` of
+  every `cheer` note already sent to that player and picks `CHEER_LINES[sent % 5]`. The first
+  cheer ever sent is line 1; the next one, in any later master session, is line 2, wrapping back
+  to line 1 after five. Coalesced cheers still advance the count, because the sum counts events
+  rather than notes. Nothing resets per session.
 - `POST /api/cheer` (master-only; the player gets 403): accepts no text input — a posted `line`,
   `text`, `message` or `cheer` field is refused with 400 — and replies `{ok, line}`.
 - Game Master screen (web): a "Send a cheer" button posts `/api/cheer`, re-fetches bootstrap and

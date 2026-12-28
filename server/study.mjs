@@ -1,6 +1,7 @@
 // Ellie's study surface: the hosted chat-completions proxy, server-scored quizzes, saved
 // notes and the ambient companion. The route chain passes the database, clock, economy,
 // evidence briefing and response helper in once; this module owns the model boundary.
+import {worldIndexFor} from './worlds.mjs';
 export function createStudy({one,all,run,tx,uid,now,localDate,weekId,courseMap,curriculum,CURRICULUM_MODULES,account,moduleStates,reviewQueue,streakView,touchStreak,regularEarn,activity,dailyQuestView,moduleSummary,briefGrade,getPlayer,requirePlayer,json}){
   const fail=(status,message)=>Object.assign(new Error(message),{status});
 const STUDY_KEY=process.env.STUDY_API_KEY||process.env.CLOUDFLARE_AI_API_KEY||process.env.GEMINI_API_KEY||process.env.GOOGLE_API_KEY||'';
@@ -87,13 +88,20 @@ async function chatEllie(u,res,b){const question=String(b.question||'').trim().s
 function noteInput(b){const mode=['explain','quiz','chat'].includes(b.mode)?b.mode:'chat';const courseId=String(b.course_id||'GENERAL').trim().slice(0,24)||'GENERAL';const moduleName=String(b.module_name||'Study note').trim().slice(0,120)||'Study note';const prompt=String(b.prompt||'').trim().slice(0,600);const response=String(b.response||'').trim().slice(0,12000);if(!prompt||!response)throw fail(400,'Note needs a prompt and response');return {mode,courseId,moduleName,prompt,response}}
 function saveNote(u,res,b){const p=requirePlayer(u),n=noteInput(b);run('INSERT INTO study_notes VALUES(?,?,?,?,?,?,?,?)',uid(),p.id,n.courseId,n.moduleName,n.prompt,n.response,n.mode,now());run('DELETE FROM study_notes WHERE player_id=? AND id NOT IN (SELECT id FROM study_notes WHERE player_id=? ORDER BY created DESC LIMIT 100)',p.id,p.id);return json(res,201,{ok:true})}
 function deleteNote(u,res,b){const p=requirePlayer(u);run('DELETE FROM study_notes WHERE id=? AND player_id=?',String(b.id||''),p.id);return json(res,200,{ok:true})}
+// Worlds unseal as verified credits accumulate (the same table the clients keep), and the
+// board's one-line next step must always point at a module the player can actually open -
+// a sealed region's courses join the ranking only once their credits arrive.
+const WORLD_CREDIT_GATE=[0,3,6,9,12,15,18];
+const worldSealedFor=(course,credits)=>{const i=worldIndexFor(course);return i>0&&i<6&&credits<(WORLD_CREDIT_GATE[i]||0)};
 function nextStudyTarget(pid,states=moduleStates(pid)){
-  const reviews=reviewQueue(pid,states);
+  const credits=account(pid).credits;
+  const reviews=reviewQueue(pid,states).filter(r=>!worldSealedFor(courseMap.get(r.course_id),credits));
   if(reviews.length>0){
     return {type:'review',course_id:reviews[0].course_id,index:reviews[0].index,name:reviews[0].name,course_name:reviews[0].course_name,reason:`Due for spaced-repetition review (${reviews[0].days_since}d ago)`};
   }
   for(const c of curriculum){
     if(!c.modules?.length)continue;
+    if(worldSealedFor(c,credits))continue;
     for(let i=0;i<c.modules.length;i++){
       const key=`${c.id}::${i}`;
       if(!states[key]){

@@ -187,6 +187,9 @@ try{
     // payload's course and module, and a not-yet-started session reads as funding-gated.
     const nextTarget=(await request('GET','bootstrap',undefined,player.cookie)).json.next_study_target;
     assert.ok(nextTarget,'bootstrap carries the server-ranked next study target');
+    // The learner holds no verified credits, so worlds 1-5 are sealed: the ranked target must
+    // name a course from an open world, never a sealed region the map keeps locked.
+    assert.ok(['EL001','EL002','EL003','EL004','ELEC'].includes(nextTarget.course_id),`the next step stays on an open world (${nextTarget.course_id})`);
     const nextLines=await page.locator('[data-next-step]').allInnerTexts();
     assert.equal(nextLines.length,1,'the Quest Board shows exactly one next-step line');
     assert.ok(nextLines[0].includes(nextTarget.course_id)&&nextLines[0].includes(nextTarget.name),`the line names the server target (${nextLines[0]})`);
@@ -266,6 +269,20 @@ try{
     const card=shop.locator('.dq-loot-card',{hasText:'Ice Cream Sundae'});
     assert.equal(await card.count(),1,'the shop shows the renamed reward');
     assert.equal(await card.locator('span.coin',{hasText:'10 coins'}).count(),1,'the renamed reward keeps its fixed price point');
+    // A stored name is master free text: the shop renders it as inert text, never as markup,
+    // so a stored HTML payload cannot inject an element into the player's page.
+    const payload='<img src=x onerror=alert(1)>';
+    await request('POST','rewards/name',{id:'shopping',name:payload},admin.cookie);
+    await shop.reload({waitUntil:'networkidle'});
+    await shop.getByRole('heading',{name:'Command Center'}).waitFor();
+    await shop.locator('.nav[data-nav="shop"]').click();
+    const xssCard=shop.locator('.dq-loot-card',{hasText:payload});
+    await xssCard.first().waitFor();
+    assert.equal(await xssCard.count(),1,'the HTML-named reward still shows in the shop');
+    const h3=await xssCard.locator('h3').first().evaluate(el=>({text:el.textContent,html:el.innerHTML,imgs:el.querySelectorAll('img').length}));
+    assert.equal(h3.text,payload,'the name renders as inert text');
+    assert.equal(h3.imgs,0,'no element is injected from the stored name');
+    assert.match(h3.html,/&lt;img/,'the name is escaped in the markup');
     await shop.close();
     // Master cheer (DQ-11): one tap sends the server's prewritten line — no text field,
     // no free text — and the player's inbox carries the note back.
@@ -370,7 +387,9 @@ try{
     const playerId=(await waitFor(()=>db.prepare('SELECT id FROM players LIMIT 1').get(),'player row')).id;
     const boot=(await request('GET','bootstrap',undefined,player.cookie)).json;
     const insert=db.prepare('INSERT OR REPLACE INTO activity(id,player_id,kind,ref,xp,coins,week,created) VALUES(?,?,?,?,?,?,?,?)');
-    const created=new Date().toISOString();
+    // The server clock is pinned (ordinary-day-clock.mjs); stamp the rows with the
+    // server's own today so "touched today" holds on a host with any real date.
+    const created=`${boot.today}T12:00:00Z`;
     let n=0;
     for(const course of boot.curriculum){
       for(let index=0;index<(course.modules||[]).length;index++)insert.run(`browser-next-${n++}`,playerId,'module',`${course.id}::${index}`,40,0,boot.week,created);

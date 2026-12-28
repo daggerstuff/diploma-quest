@@ -1842,6 +1842,11 @@ body::after{
   image-rendering:pixelated;
   opacity:.3;mix-blend-mode:overlay;
 }
+/* The pre-login pages are the same room, but their content is plain copy and art,
+   not glass: the landing/install wrapper and the legal documents take the app's own
+   stacking slot (z-index 1) so the grain stays behind the text instead of washing
+   over it. The room still shows around the cards. */
+.landing,.doc{position:relative;z-index:1}
 /* V4: the scene art keeps the grain; the glass cards above it stay clean. The
    arcade world is a scene too, so its grain rides the world layer under the
    cabinet instead of the old CRT noise that covered the boss and paytable.
@@ -2538,17 +2543,29 @@ svg.pixel-icon{display:inline-block;width:1.5em;height:1.5em;vertical-align:-.25
 .dq-lockscreen-link{background:rgba(255,212,108,.10);border:1px solid var(--lock-line-gold);border-radius:var(--radius-pill);color:#ffe7b0;box-shadow:none;font-family:var(--font-body);font-size:13px;font-weight:700;letter-spacing:.01em;padding:9px 14px;margin-top:10px}
 .dq-lockscreen-link:hover{background:rgba(255,212,108,.18);border-color:var(--gold);color:#fff}
 
-/* Quest notes: keep banners in the scene band above the Command Center CTA clear
-   of hero/Ellie, hide floating toasts while the inbox drawer is open, keep footer
-   Clear compact, and ensure 40px+ close targets on mobile too. The lock card spans
-   the full content width directly under that CTA, so a bottom-anchored stack always
-   lands on it; two banners above the CTA clear the lock card and the primary action. */
+/* Quest notes: the stack is a viewport-fixed overlay, so while a banner is up the
+   scene reserves a right rail for it and the header, Ellie's guidance and the CTA
+   never sit under it (the lock card opens below the scene, out of its reach).
+   320px banner + 18px right inset + 14px gap = the 352px rail; the rail exists at
+   >=1200px, where the centred scene column can give that up and still keep Ellie's
+   dialogue at phone width. Phones and short landscape share the bottom-bar shell, so
+   they dock the stack above the tab bar instead. Floating toasts hide while the
+   inbox drawer is open, footer Clear stays compact, and every close target keeps
+   40px+ on mobile. */
 .dq-note-stack{
   top:calc(72px + env(safe-area-inset-top,0px));bottom:auto;
   right:max(18px,env(safe-area-inset-right,0px));
   width:min(320px,calc(100vw - 36px));
 }
-@media(max-width:700px){
+@media(min-width:1200px){
+  .dq-command-scene,.dq-scene{transition:padding-right .18s ease}
+  body:has(.dq-note-stack .dq-note) .dq-command-scene,
+  body:has(.dq-note-stack .dq-note) .dq-scene{padding-right:352px}
+}
+@media(prefers-reduced-motion:reduce){
+  .dq-command-scene,.dq-scene{transition:none}
+}
+@media(max-width:700px),(max-height:520px) and (max-width:1024px){
   .dq-note-stack{
     top:auto;bottom:calc(88px + env(safe-area-inset-bottom,0px));
     left:10px;right:10px;width:auto;

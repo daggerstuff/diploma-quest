@@ -278,7 +278,15 @@ test('master cheer: finishing a session prompts the master, one tap sends a prew
   assert.equal(prefs['session-cheer'],true);
   assert.equal(prefs['cheer'],true);
   assert.equal((await req('POST','notifications/prefs',{kind:'cheer',enabled:false},'player')).status,200,'a new kind can be muted');
-  assert.equal((await req('POST','notifications/prefs',{kind:'cheer',enabled:true},'player')).status,200);
+  // A muted kind is dropped server-side: the tap still lands for the master, but no
+  // note - and no coalesced row - ever reaches the player inbox.
+  const quietInbox=(await req('GET','notifications',undefined,'player')).body;
+  const muted=await req('POST','cheer',{});
+  assert.equal(muted.status,201,'the tap still lands while the player has the kind muted');
+  const mutedInbox=(await req('GET','notifications',undefined,'player')).body;
+  assert.equal(mutedInbox.items.some(i=>i.kind==='cheer'),false,'a muted cheer never reaches the player inbox');
+  assert.equal(mutedInbox.items.length,quietInbox.items.length,'the muted cheer adds no note and no coalesced row');
+  assert.equal((await req('POST','notifications/prefs',{kind:'cheer',enabled:true},'player')).status,200,'re-enabling the kind restores delivery');
 
   const first=await req('POST','cheer',{});
   assert.equal(first.status,201);

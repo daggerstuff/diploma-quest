@@ -115,7 +115,11 @@ function splitDeclaration(css, from, to) {
     if (c === '(') depth += 1;
     else if (c === ')') depth = Math.max(0, depth - 1);
     else if (c === ':' && depth === 0) {
-      return { prop: css.slice(from, i).trim().toLowerCase(), value: css.slice(i + 1, to).trim(), offset: from };
+      // Offset the first meaningful character (the property name) so diagnostics point
+      // at the raw declaration, not the leading whitespace before it.
+      let first = from;
+      while (first < i && /\s/.test(css[first])) first += 1;
+      return { prop: css.slice(from, i).trim().toLowerCase(), value: css.slice(i + 1, to).trim(), offset: first };
     }
   }
   return null;
@@ -154,14 +158,38 @@ function familyListOf(value) {
   return value;
 }
 
-function rawFamilies(familyList) {
-  if (familyList.includes('var(--font-')) return [];
-  const entries = familyList
-    .split(',')
+/** Comma-separated family entries; a comma inside var() does not split. */
+function splitFamilyEntries(familyList) {
+  const entries = [];
+  let depth = 0;
+  let quote = null;
+  let cur = '';
+  for (let i = 0; i < familyList.length; i += 1) {
+    const c = familyList[i];
+    if (quote) { cur += c; if (c === quote) quote = null; continue; }
+    if (c === '"' || c === "'") { quote = c; cur += c; continue; }
+    if (c === '(') depth += 1;
+    else if (c === ')') depth = Math.max(0, depth - 1);
+    if (c === ',' && depth === 0) { entries.push(cur); cur = ''; continue; }
+    cur += c;
+  }
+  entries.push(cur);
+  return entries
     .map((entry) => entry.trim().replace(/^["']|["']$/g, '').toLowerCase())
     .filter(Boolean);
+}
+// A well-formed reference to the skin typeface tokens; the tokens are always defined
+// in design/tokens.css, so a fallback inside var() is dead and allowed.
+const FONT_TOKEN = /^var\(--font-[\w-]+(\s*,\s*[^)]*)?\)$/;
+
+/**
+ * Judged per entry, so a list is clean only when every entry is a var(--font-*) token
+ * or a generic family keyword - `var(--font-display), Georgia` fails on Georgia.
+ */
+function rawFamilies(familyList) {
+  const entries = splitFamilyEntries(familyList);
   if (entries.length === 1 && CSS_WIDE_KEYWORDS.has(entries[0])) return [];
-  return entries.filter((entry) => !GENERIC_FAMILIES.has(entry));
+  return entries.filter((entry) => !FONT_TOKEN.test(entry) && !GENERIC_FAMILIES.has(entry));
 }
 
 const isSkinSelector = (selector) => selector.includes('.dq-')
