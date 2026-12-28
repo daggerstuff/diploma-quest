@@ -22,14 +22,24 @@ exactly as the plan set them. Research-only; no product code was touched for thi
   paraphrased inside quotation marks.
 - **Citations:** each quote carries the archived snapshot of the exact page it was read
   from (Wayback Machine, saved 2026-12-28) where one could be saved, plus the live source
-  URL; where a snapshot failed (a few Steam listings, all Reddit threads) the live URL is
-  the citation. Apple retired
-  per-review web permalinks (the old `itunes.apple.com/us/review?id=` form is an iTunes
-  bridge page), so an Apple quote is identified by its review id inside the archived feed
-  it came from. To check any quote, open its snapshot and search for the review id
-  (Apple) or a distinctive phrase from the quote (Steam, Reddit). Reddit has no snapshot
-  here: Wayback saved bot-challenge pages rather than thread content, so the thread or
-  comment permalink is the citation.
+  URL; where a snapshot failed (a few Steam listings) the live URL is the citation. Apple
+  retired per-review web permalinks (the old `itunes.apple.com/us/review?id=` form is an
+  iTunes bridge page), so an Apple quote is identified by its review id inside the archived
+  feed it came from. To check any quote, open its snapshot and search for the review id
+  (Apple) or a distinctive phrase from the quote (Steam, Reddit).
+- **Reddit citations (checked 2026-12-28):** a `www.reddit.com` permalink returns HTTP 403
+  to automated clients from the retrieval host, and Wayback's own captures of the 19
+  permalinks (7 as of 2026-12-28, all HTTP 200, one of them saved during this check) hold
+  only the Wayback banner and an empty page — no title, body or comment text. Each Reddit
+  row therefore cites the canonical permalink (for a human reader) and a Wayback snapshot
+  of the PullPush archive record for that exact post — for a thread
+  `api.pullpush.io/reddit/search/submission/?ids=<thread id>`, for a comment
+  `.../comment/?ids=<comment id>` — saved 2026-12-28. The link uses Wayback's `if_`
+  modifier so it returns the archived JSON itself rather than the replay frame.
+  17 of the 19 rows have such a snapshot, and every one was re-opened after saving and
+  checked to contain the row's title and quoted text. R11 and R12 have none: Save Page Now
+  returned HTTP 520 on every attempt that day, so those two rows link the live PullPush
+  record instead, which is machine-readable but not archived.
 - **No personal data:** usernames, profile links, reviewer handles and account identifiers
   are omitted throughout. Steam review permalinks embed the reviewer's profile id, so the
   Steam citation is the app's public review listing (the page the quote was read from),
@@ -208,111 +218,112 @@ Retrieved: 50 most-recent + 0 most-helpful reviews; 11 quoted below.
 Three archive searches returned 52 threads (40 r/duolingo streak threads and 12
 r/habitica penalty threads) and one comment search returned 100 r/duolingo comments;
 19 of those are cited below (14 threads, 5 comments). Permalinks are the canonical
-thread or comment URLs. The archive's comment index held 0-1 comments for the recent
+thread or comment URLs; each row also links an archived copy of the post's PullPush record
+(see Method and limits). The archive's comment index held 0-1 comments for the recent
 r/duolingo streak threads, so those are cited as self-posts; a separate comment search
 supplies the discussion layer.
 
-**R1** · r/duolingo · 2026-10-10 · [thread](https://www.reddit.com/r/duolingo/comments/1x26fw4/streak_lost/) · _streak loss / churn_
+**R1** · r/duolingo · 2026-10-10 · [thread](https://www.reddit.com/r/duolingo/comments/1x26fw4/streak_lost/) · [archived record](https://web.archive.org/web/20261228062357if_/https://api.pullpush.io/reddit/search/submission/?ids=1x26fw4) · _streak loss / churn_
 
 > *Streak Lost*
 >
 > I lost my streak, and Duolingo is about to lose a customer. Honestly, I'm so upset right now. I lost my Duolingo streak, and after all the time and effort I put into maintaining it, it's incredibly frustrating. […]
 
-**R2** · r/duolingo · 2026-10-01 · [thread](https://www.reddit.com/r/duolingo/comments/1wvcfal/i_just_lost_my_200_day_duolingo_streak/) · _streak loss / distress_
+**R2** · r/duolingo · 2026-10-01 · [thread](https://www.reddit.com/r/duolingo/comments/1wvcfal/i_just_lost_my_200_day_duolingo_streak/) · [archived record](https://web.archive.org/web/20261228062425if_/https://api.pullpush.io/reddit/search/submission/?ids=1wvcfal) · _streak loss / distress_
 
 > *I JUST LOST MY 200 DAY DUOLINGO STREAK 😭😭😭😭*
 >
 > I'm sobbing like I was so so freaking excited to have a 1 year (365) days streak, I was so busy and then I literally LOST MY STREAK, for some freaking job where I have to learn another language..I lost the language I love streak, DUOLINGO HOW TO GAIN MY STREAK BACK AGAIN AFTER 4 DAYS OF MISSING IT..😭😭
 
-**R3** · r/duolingo · 2026-09-29 · [thread](https://www.reddit.com/r/duolingo/comments/1wt7put/contacting_customer_service/) · _streak loss / restore request_
+**R3** · r/duolingo · 2026-09-29 · [thread](https://www.reddit.com/r/duolingo/comments/1wt7put/contacting_customer_service/) · [archived record](https://web.archive.org/web/20261228062437if_/https://api.pullpush.io/reddit/search/submission/?ids=1wt7put) · _streak loss / restore request_
 
 > *contacting customer service*
 >
 > I was quite proud of my 500+ day streak. Recently i decided to take a trip to greece and island hop. unfortunately due to very sketchy service i lost my streak. […]
 
-**R4** · r/duolingo · 2026-10-10 · [thread](https://www.reddit.com/r/duolingo/comments/1x2cqw9/finally_lost_my_319_days_streak/) · _safety net worked when known_
+**R4** · r/duolingo · 2026-10-10 · [thread](https://www.reddit.com/r/duolingo/comments/1x2cqw9/finally_lost_my_319_days_streak/) · [archived record](https://web.archive.org/web/20261228062327if_/https://api.pullpush.io/reddit/search/submission/?ids=1x2cqw9) · _safety net worked when known_
 
 > *Finally lost my 319 days streak 😌*
 >
 > At first my own streak freezers worked for 2 days but I never refilled them and still I was given chance after chance, my friends saved me 3 times I guess […]
 
-**R5** · r/duolingo · 2026-10-12 · [thread](https://www.reddit.com/r/duolingo/comments/1x4cehr/streak_freeze_inflation_went_from_200_gems_to_425/) · _repair price surprise_
+**R5** · r/duolingo · 2026-10-12 · [thread](https://www.reddit.com/r/duolingo/comments/1x4cehr/streak_freeze_inflation_went_from_200_gems_to_425/) · [archived record](https://web.archive.org/web/20261228062458if_/https://api.pullpush.io/reddit/search/submission/?ids=1x4cehr) · _repair price surprise_
 
 > *Streak Freeze inflation?! Went from 200 gems to 425!*
 >
 > Since when?! And WHY...
 
-**R6** · r/duolingo · 2026-10-11 · [thread](https://www.reddit.com/r/duolingo/comments/1x3b4sf/did_they_increase_the_price_of_buying_streak/) · _repair price surprise_
+**R6** · r/duolingo · 2026-10-11 · [thread](https://www.reddit.com/r/duolingo/comments/1x3b4sf/did_they_increase_the_price_of_buying_streak/) · [archived record](https://web.archive.org/web/20261228065937if_/https://api.pullpush.io/reddit/search/submission/?ids=1x3b4sf) · _repair price surprise_
 
 > *Did they increase the price of buying streak freezes?*
 >
 > Didnt it used to buy 200 gems whys it 425 now? Im not tripping out am I?
 
-**R7** · r/duolingo · 2026-09-17 · [thread](https://www.reddit.com/r/duolingo/comments/1wiuttq/dear_duolingo/) · _streak rules punitive_
+**R7** · r/duolingo · 2026-09-17 · [thread](https://www.reddit.com/r/duolingo/comments/1wiuttq/dear_duolingo/) · [archived record](https://web.archive.org/web/20261228070039if_/https://api.pullpush.io/reddit/search/submission/?ids=1wiuttq) · _streak rules punitive_
 
 > *Dear Duolingo*
 >
 > Oh and your rules for losing a streak absolutely suck ! They're horrible!! You know people have health problems and can't always get onto Duolingo I've lost so many long streaks and it's a crappy feeling to always come back having lost your streak.. […]
 
-**R8** · r/duolingo · 2026-10-12 · [thread](https://www.reddit.com/r/duolingo/comments/1x3uznq/help_new_ios_version_made_me_lose_my_friends/) · _streak loss from missed cue_
+**R8** · r/duolingo · 2026-10-12 · [thread](https://www.reddit.com/r/duolingo/comments/1x3uznq/help_new_ios_version_made_me_lose_my_friends/) · [archived record](https://web.archive.org/web/20261228063000if_/https://api.pullpush.io/reddit/search/submission/?ids=1x3uznq) · _streak loss from missed cue_
 
 > *[HELP] New iOS version made me lose my friends streak*
 >
 > As a result, I wasn't receiving notifications from most of my apps, including your reminders, which would normally have prompted me to do my lesson. I had also been sick and traveling across different time zones, so I was already struggling to keep track of my routine. Without the reminders, I didn't notice or remember that I needed to do my lesson, and I lost 3 streaks. […]
 
-**R9** · r/duolingo · 2026-10-09 · [thread](https://www.reddit.com/r/duolingo/comments/1x20j5o/something_change_on_the_streak_rules_this_week/) · _safety net invisible until used_
+**R9** · r/duolingo · 2026-10-09 · [thread](https://www.reddit.com/r/duolingo/comments/1x20j5o/something_change_on_the_streak_rules_this_week/) · [archived record](https://web.archive.org/web/20261228063010if_/https://api.pullpush.io/reddit/search/submission/?ids=1x20j5o) · _safety net invisible until used_
 
 > *Something change on the streak rules this week?*
 >
 > It sent me a message saying I'd used up a freeze protection "card" by missing yesterday's lesson, then forced me to buy another card and redo the lesson. […]
 
-**R10** · r/duolingo · 2026-09-19 · [thread](https://www.reddit.com/r/duolingo/comments/1wkgur5/help_friend_streaks_all_lost/) · _accidental loss_
+**R10** · r/duolingo · 2026-09-19 · [thread](https://www.reddit.com/r/duolingo/comments/1wkgur5/help_friend_streaks_all_lost/) · [archived record](https://web.archive.org/web/20261228063027if_/https://api.pullpush.io/reddit/search/submission/?ids=1wkgur5) · _accidental loss_
 
 > *Help!! Friend Streaks All Lost*
 >
 > However, all of my four streaks are now gone. Most of them are 600+ days […]
 
-**R11** · r/habitica · 2025-10-23 · [thread](https://www.reddit.com/r/habitica/comments/1odxy19/does_the_gamified_aspect_of_this_app_still_work/) · _penalty harms the ill_
+**R11** · r/habitica · 2025-10-23 · [thread](https://www.reddit.com/r/habitica/comments/1odxy19/does_the_gamified_aspect_of_this_app_still_work/) · [live archive record](https://api.pullpush.io/reddit/search/submission/?ids=1odxy19) · _penalty harms the ill_
 
 > *Does the gamified aspect of this app still work if you don't use Dailies at all?*
 >
 > I'm chronically ill and my ability to do tasks varies significantly day to day. There are tasks and habits that I'd love to have some external motivation for, but the penalty for missing a task doesn't really work for me, as it pushes me to keep going when I *really* need to rest […]
 
-**R12** · r/habitica · 2026-06-18 · [thread](https://www.reddit.com/r/habitica/comments/1u9evc9/something_between_dailies_and_habits/) · _wants reward-only_
+**R12** · r/habitica · 2026-06-18 · [thread](https://www.reddit.com/r/habitica/comments/1u9evc9/something_between_dailies_and_habits/) · [live archive record](https://api.pullpush.io/reddit/search/submission/?ids=1u9evc9) · _wants reward-only_
 
 > *Something between dailies and habits?*
 >
 > I don't like that the dailies punish you for not doing them though, I want this to be a reward only system when I do get it done. […]
 
-**R13** · r/habitica · 2026-03-04 · [thread](https://www.reddit.com/r/habitica/comments/1rkwzq8/the_prodigal_daughter_returns/) · _progress wiped / churn_
+**R13** · r/habitica · 2026-03-04 · [thread](https://www.reddit.com/r/habitica/comments/1rkwzq8/the_prodigal_daughter_returns/) · [archived record](https://web.archive.org/web/20261228063258if_/https://api.pullpush.io/reddit/search/submission/?ids=1rkwzq8) · _progress wiped / churn_
 
 > *The Prodigal Daughter Returns*
 >
 > I opened my Finch App and everything was gone. All my experience and stuff I had accumulated for my little bird had vanished. Over 6 months of progress wiped out because of unstable updates. […]
 
-**R14** · r/habitica · 2025-08-23 · [thread](https://www.reddit.com/r/habitica/comments/1my3vri/whats_your_strategy_with_difficulty_on_negative/) · _penalty rules unclear_
+**R14** · r/habitica · 2025-08-23 · [thread](https://www.reddit.com/r/habitica/comments/1my3vri/whats_your_strategy_with_difficulty_on_negative/) · [archived record](https://web.archive.org/web/20261228063407if_/https://api.pullpush.io/reddit/search/submission/?ids=1my3vri) · _penalty rules unclear_
 
 > *What's your strategy with difficulty on negative tasks?*
 >
 > my assumption was that harder negative tasks would lose you less health as a way to counterbalance the difficulty of not doing them. For example, something trivial to avoid doing should have a large penalty since it should be easy to not do it (similar to how you get more exp/gold for doing a difficult positive task). And on the contrary, if you do something that's really hard to avoid doing, it seems like making it hard and losing more health for doing it would just set you up for failure. But looking through the docs, it seems like the opposite is true; if a task is more difficult you lose more health by clicking "-" on it. […]
 
-**R15** · r/duolingo · 2026-10-04 · [comment](https://www.reddit.com/r/duolingo/comments/1wsphnz/lost_my_1576day_streak_because_i_was_hospitalized/pdsaoin/) · _repair missing_
+**R15** · r/duolingo · 2026-10-04 · [comment](https://www.reddit.com/r/duolingo/comments/1wsphnz/lost_my_1576day_streak_because_i_was_hospitalized/pdsaoin/) · [archived record](https://web.archive.org/web/20261228063513if_/https://api.pullpush.io/reddit/search/comment/?ids=pdsaoin) · _repair missing_
 
 > I lost my 700+ day streak just because I was away for a few days. There’s no Repair option available for me, and seeing all those days disappear honestly broke my heart. […]
 
-**R16** · r/duolingo · 2026-09-14 · [comment](https://www.reddit.com/r/duolingo/comments/1wfip7r/why_so_much_garbage_in_between_lessons/p9qedhy/) · _messy lessons / no docs_
+**R16** · r/duolingo · 2026-09-14 · [comment](https://www.reddit.com/r/duolingo/comments/1wfip7r/why_so_much_garbage_in_between_lessons/p9qedhy/) · [archived record](https://web.archive.org/web/20261228063536if_/https://api.pullpush.io/reddit/search/comment/?ids=p9qedhy) · _messy lessons / no docs_
 
 > When I lost my 50+ week streak of weekly friend challenge I kinda gave up. I stay top division most of the time but ya, lessons looks messy as hell. Back then, they had documentation related to the lesson. […]
 
-**R17** · r/duolingo · 2026-10-08 · [comment](https://www.reddit.com/r/duolingo/comments/1wyc414/uh_why_is_it_red/pekod1u/) · _unclear signal_
+**R17** · r/duolingo · 2026-10-08 · [comment](https://www.reddit.com/r/duolingo/comments/1wyc414/uh_why_is_it_red/pekod1u/) · [archived record](https://web.archive.org/web/20261228063704if_/https://api.pullpush.io/reddit/search/comment/?ids=pekod1u) · _unclear signal_
 
 > they should've at least said that it didnt mean anything bad my heart dropped cus I thought I lost my streak ;-; […]
 
-**R18** · r/duolingo · 2026-09-24 · [comment](https://www.reddit.com/r/duolingo/comments/1wp9ly2/this_is_insanity_i_have_not_practised_for_the/pbujxsc/) · _repair appreciated_
+**R18** · r/duolingo · 2026-09-24 · [comment](https://www.reddit.com/r/duolingo/comments/1wp9ly2/this_is_insanity_i_have_not_practised_for_the/pbujxsc/) · [archived record](https://web.archive.org/web/20261228063721if_/https://api.pullpush.io/reddit/search/comment/?ids=pbujxsc) · _repair appreciated_
 
 > I lost my streak once... I was allowed to do some special session I appreciate to get it back. […]
 
-**R19** · r/duolingo · 2026-09-11 · [comment](https://www.reddit.com/r/duolingo/comments/1t0fz8d/duolingo_routinely_excludes_blind_people/p92mv2t/) · _accessibility costs the streak_
+**R19** · r/duolingo · 2026-09-11 · [comment](https://www.reddit.com/r/duolingo/comments/1t0fz8d/duolingo_routinely_excludes_blind_people/p92mv2t/) · [archived record](https://web.archive.org/web/20261228063837if_/https://api.pullpush.io/reddit/search/comment/?ids=p92mv2t) · _accessibility costs the streak_
 
 > I have accumulated a 1338 day streak, which I apparently just lost because I stopped doing lessons a few days ago after losing patience with the latest accessibility bug. […]
 
@@ -452,7 +463,7 @@ guardrails.
 | Source type | Retrieved | Quoted | Notes |
 | --- | --- | --- | --- |
 | App Store reviews (Apple RSS) | 250 reviews across 3 apps | 34 | Duolingo 100, Finch 100, Habitica 50 (the Habitica most-helpful feed returned no entries) |
-| Subreddit threads and comments | 52 threads + 100 comments | 19 | r/duolingo (40 threads, 100 comments) and r/habitica (12 threads) |
+| Subreddit threads and comments | 52 threads + 100 comments | 19 | r/duolingo (40 threads, 100 comments) and r/habitica (12 threads); 17 of the 19 rows carry a verified Wayback snapshot of the PullPush record (R11 and R12 have no snapshot, live record linked) |
 | Steam Community reviews | 80 review cards across 4 games | 17 | 10 most-recent + 10 top-rated per game |
 | **Total** | **482 records** | **70 data points** | 3 distinct source types |
 
@@ -470,4 +481,6 @@ guardrails.
 - **Steam curator lists were not read**; only the review layer was mined for that source
   type.
 - **No quote was re-read live at reddit.com** (403 to this host); Reddit text comes from
-  the archive API and the permalink is the citation a reader should open.
+  the archive API, the permalink is what a reader should open, and the archived PullPush
+  record linked on each row is the machine-checkable copy. R11 and R12 have no snapshot;
+  their live record is linked.

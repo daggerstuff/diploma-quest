@@ -62,6 +62,7 @@ dist/
 # Local agent tooling links and initialization state
 /.agents/skills
 /.omo/init-deep.json
+/.omo/
 
 # Agent session logs (personal details; never commit)
 codex-session-*.md
