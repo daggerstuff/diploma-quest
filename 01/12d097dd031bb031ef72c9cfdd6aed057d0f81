@@ -1,0 +1,28 @@
+AGENTS.md
+  h_07d84030f79d30 39
+docs/AGENTS.md
+  h_07d84030f79d30 19-21
+docs/GAME.md
+  h_07d84030f79d30 1-131
+docs/PACK_PLATFORM_FIT.md
+  h_07d84030f79d30 1-77
+docs/PLATFORM_STRATEGY.md
+  h_07d84030f79d30 4-6
+docs/QUEST_STUDIO.md
+  h_07d84030f79d30 4-5
+docs/README.md
+  h_07d84030f79d30 18-20
+docs/facts.md
+  h_07d84030f79d30 1-17
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "0112d097dd031bb031ef72c9cfdd6aed057d0f81",
+  "prompts": {},
+  "humans": {
+    "h_07d84030f79d30": {
+      "author": "Dagger <dagger@pixelated.love>"
+    }
+  }
+}
