@@ -1,0 +1,28 @@
+docs/AGENTS.md
+  h_07d84030f79d30 18
+docs/ARCADE.md
+  h_07d84030f79d30 54-55,68,72-74
+docs/ECONOMY_MODEL.md
+  h_07d84030f79d30 32,37-48,51-52,64-68
+scripts/check_slots_ev.mjs
+  h_07d84030f79d30 13-16,31,45-47,50,121-124,126,129-131,134,136-138,140,150,156,174,178,187-188,209-212
+scripts/economy-model.mjs
+  h_07d84030f79d30 45,89-91,156,180-182,186-195,203,205-209,211-227,248-252,288-290,336
+scripts/retention-report.mjs
+  h_07d84030f79d30 74-77,93,120-124,126-129,145,273-288
+server/economy.mjs
+  h_07d84030f79d30 15-16,507,540-541,543,599-602,609,623,632,731-733
+server/high-roller.mjs
+  h_07d84030f79d30 52-53,91
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "a0f936814c0965bf4b848292bf32e61211e3f780",
+  "prompts": {},
+  "humans": {
+    "h_07d84030f79d30": {
+      "author": "Dagger <dagger@pixelated.love>"
+    }
+  }
+}
