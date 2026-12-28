@@ -1,0 +1,20 @@
+android/app/src/main/java/com/diplomaquest/nativeapp/QuestViewModel.kt
+  h_07d84030f79d30 1003,1009-1012,1619,1677
+android/app/src/main/java/com/diplomaquest/nativeapp/StudyProgressCards.kt
+  h_07d84030f79d30 393
+ios/DiplomaQuest/Services/QuestAPI.swift
+  h_07d84030f79d30 83-84,88
+server/public/arcade.js
+  h_07d84030f79d30 13-15,179,209-212
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "4addd2dbfd4cd03d01e36ad235e6191df8eebbb1",
+  "prompts": {},
+  "humans": {
+    "h_07d84030f79d30": {
+      "author": "Dagger <dagger@pixelated.love>"
+    }
+  }
+}
