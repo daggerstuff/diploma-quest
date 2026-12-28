@@ -12,6 +12,8 @@ const funding=(pid,week)=>!!one('SELECT 1 FROM weekly_funds WHERE player_id=? AN
 // One shared weekly study-coin budget across the earn kinds; sized to the $15
 // regular slice of the $25 weekly fund at 25c per coin (see scripts/economy-model.mjs).
 const STUDY_COIN_WEEKLY_CAP=60;
+// Weekly fund split: milestone reserve and mystery-vault reserve shares of funded cents.
+const FUND_MILESTONE_SHARE=0.3,FUND_MYSTERY_SHARE=0.1;
 function regularEarn(pid,wanted,week){if(!funding(pid,week))return 0;const used=one("SELECT COALESCE(SUM(coins),0) as c FROM activity WHERE player_id=? AND week=? AND kind IN ('focus','module','weekly','quiz','weekly-goal')",pid,week).c;return Math.max(0,Math.min(wanted,STUDY_COIN_WEEKLY_CAP-used))}
 const FOCUS_PRESETS={
   sprint:{minutes:15,xp:20,coins:6,spins:6},
@@ -502,7 +504,7 @@ const balance=studyCoins+arcadeCoins;const funded=one('SELECT COALESCE(SUM(amoun
 const milestoneSpent=one("SELECT COALESCE(SUM(amount_cents),0) cents FROM ledger WHERE player_id=? AND kind='milestone'",pid).cents;
 const accepted=all('SELECT course_id FROM official WHERE player_id=?',pid).map(r=>r.course_id);const credits=accepted.reduce((s,id)=>s+(courseMap.get(id)?.credits||0),0);
 const level=Math.floor(xp/XP_PER_LEVEL)+1,xpIntoLevel=xp%XP_PER_LEVEL,rank=rankForLevel(level),next=nextRankFor(level);
-return {xp,coins:balance,studyCoins,arcadeCoins,level,xpIntoLevel,xpForNext:XP_PER_LEVEL,rank,nextRank:next?.title??null,nextRankLevel:next?.level??null,fundedCents:funded,regularFunded:funding(pid,weekId()),milestoneReserveCents:Math.round(funded*.3)-milestoneSpent,mysteryReserveCents:Math.round(funded*.1)-bonusIssued,verified:accepted,credits};}
+return {xp,coins:balance,studyCoins,arcadeCoins,level,xpIntoLevel,xpForNext:XP_PER_LEVEL,rank,nextRank:next?.title??null,nextRankLevel:next?.level??null,fundedCents:funded,regularFunded:funding(pid,weekId()),milestoneReserveCents:Math.round(funded*FUND_MILESTONE_SHARE)-milestoneSpent,mysteryReserveCents:Math.round(funded*FUND_MYSTERY_SHARE)-bonusIssued,verified:accepted,credits};}
 // One daily objective, chosen deterministically from the player id and the America/New_York day
 // so every client and every reload agree. Progress reads existing rows; the claim is one
 // activity row whose UNIQUE(player_id,kind,ref) is the idempotency guard.
@@ -535,8 +537,10 @@ const CASINO_TEST=process.env.DQ_CASINO_TEST==='1';
 // being a money loop. A ticket is worth about 17 arcade coins at the machine, so the five-ticket
 // bundle is priced at 20 coins per ticket (100 coins) — the same ~85% return as a coin spin.
 const CASINO_START=10,CASINO_WEEKLY_BONUS=4000,CASINO_BUY_SPINS_COST=100,CASINO_BUY_SPINS=5;
+// The Vault-surge power ('spin-cap') multiplies the weekly arcade allowance by this.
+const CASINO_VAULT_SURGE_MULT=2;
 // The weekly arcade allowance doubles while the Master's Vault-surge power is active.
-function weeklyAllowance(pid){return CASINO_WEEKLY_BONUS*(powerActive(pid,'spin-cap')?2:1)}
+function weeklyAllowance(pid){return CASINO_WEEKLY_BONUS*(powerActive(pid,'spin-cap')?CASINO_VAULT_SURGE_MULT:1)}
 function casinoRow(pid){return one('SELECT * FROM casino WHERE player_id=?',pid)}
 function casinoView(pid,wallet=account(pid)){
   const row=casinoRow(pid),w=weekId();
@@ -592,13 +596,17 @@ return {...round,mode,betPerLine,lines,totalBet,payout,ticketsWon,tickets:spinsL
 // World Boss: a weekly Game Master-funded super encounter. Strikes cost one spin like any
 // machine pull; HP and bounty are fixed by the weekly fund. Everything settles in the arcade wallet.
 const WORLD_BOSS_NAMES=['Mola Molar','The Finalizer','Dean Worm','Professor Plaque','The Stackmole','Registrar Rex','The Citation Kraken','Deadline Behemoth'];
+// Boss tuning: HP and bounty are fixed by the weekly fund; strikes roll uniform
+// damage in [DMG_LO,DMG_HI] and pay a uniform chip in [CHIP_LO,CHIP_HI] (times any
+// active event casino multiplier).
+const WORLD_BOSS_HP=30,WORLD_BOSS_BOUNTY=40,WORLD_BOSS_DMG_LO=3,WORLD_BOSS_DMG_HI=5,WORLD_BOSS_CHIP_LO=1,WORLD_BOSS_CHIP_HI=3;
 function bossRow(pid,week){return one('SELECT * FROM world_bosses WHERE player_id=? AND week=?',pid,week)}
 function bossView(pid,w=weekId()){const row=bossRow(pid,w);return row?{name:row.name,hp:row.hp,maxHp:row.max_hp,bounty:row.bounty,slain:!!row.slain,week:w}:null}
 function bossFund(p,b){
 return tx(()=>{
 const w=weekId();
 const name=String(b.name||'').trim().slice(0,40)||WORLD_BOSS_NAMES[crypto.createHash('sha256').update(w).digest().readUInt32BE(0)%WORLD_BOSS_NAMES.length];
-const maxHp=30,bounty=40;
+const maxHp=WORLD_BOSS_HP,bounty=WORLD_BOSS_BOUNTY;
 run('INSERT INTO world_bosses(player_id,week,name,hp,max_hp,bounty,slain,created) VALUES(?,?,?,?,?,?,0,?) ON CONFLICT(player_id,week) DO UPDATE SET name=excluded.name,hp=excluded.hp,max_hp=excluded.max_hp,bounty=excluded.bounty,slain=0,created=excluded.created',p.id,w,name,maxHp,maxHp,bounty,now());
 return {boss:bossView(p.id,w)}})}
 function bossStrike(p){
@@ -612,7 +620,7 @@ let spins=row.spins;
 if(spins<1)throw err(409,'No tickets — finish study blocks to earn more');
 if(weeklyAllowance(p.id)-(row.week===w?row.week_coins:0)<=0)throw err(409,'The weekly arcade vault is empty — the bounty waits for Monday');
 spins-=1;
-const damage=3+crypto.randomInt(3);
+const damage=WORLD_BOSS_DMG_LO+crypto.randomInt(WORLD_BOSS_DMG_HI-WORLD_BOSS_DMG_LO+1);
 const hp=Math.max(0,boss.hp-damage),slain=hp<=0;
 let weekCoins=row.week===w?row.week_coins:0,room=Math.max(0,weeklyAllowance(p.id)-weekCoins);
 // The bounty is the advertised reward: it is paid before this strike's chip so
@@ -621,7 +629,7 @@ let weekCoins=row.week===w?row.week_coins:0,room=Math.max(0,weeklyAllowance(p.id
 let bountyPaid=0;
 if(slain){bountyPaid=Math.min(boss.bounty,room);weekCoins+=bountyPaid;room-=bountyPaid;run('UPDATE world_bosses SET hp=0,slain=1 WHERE player_id=? AND week=?',p.id,w);activity(p.id,'boss',`boss:${w}:${uid()}`,0,0,w)}
 else run('UPDATE world_bosses SET hp=? WHERE player_id=? AND week=?',hp,p.id,w);
-const chip=Math.min(room,(1+crypto.randomInt(3))*(activeEvent()?.casino_mult||1));weekCoins+=chip;
+const chip=Math.min(room,(WORLD_BOSS_CHIP_LO+crypto.randomInt(WORLD_BOSS_CHIP_HI-WORLD_BOSS_CHIP_LO+1))*(activeEvent()?.casino_mult||1));weekCoins+=chip;
 run('UPDATE casino SET spins=?,synced_at=?,week=?,week_coins=? WHERE player_id=?',spins,now(),w,weekCoins,p.id);
 const payout=chip+bountyPaid;
 if(payout>0)ledger(p.id,'casino',payout,0,'World Boss: '+(slain?'defeated '+boss.name:'struck '+boss.name)+' +'+payout+' coins');
@@ -720,6 +728,8 @@ function trailClaim(p,b){
     FOCUS_PRESETS,FOCUS_PRESET_ALIASES,XP_PER_LEVEL,RANKS,
     STREAK_SHIELD_MAX,STREAK_SHIELD_EVERY,STREAK_REPAIR_COINS,
     WEEKLY_GOAL_MIN,WEEKLY_GOAL_MAX,WEEKLY_GOAL_COINS_MAX,
-    CASINO_START,CASINO_WEEKLY_BONUS,CASINO_BUY_SPINS_COST,CASINO_BUY_SPINS,
+    CASINO_START,CASINO_WEEKLY_BONUS,CASINO_BUY_SPINS_COST,CASINO_BUY_SPINS,CASINO_VAULT_SURGE_MULT,
+    FUND_MILESTONE_SHARE,FUND_MYSTERY_SHARE,
+    WORLD_BOSS_HP,WORLD_BOSS_BOUNTY,WORLD_BOSS_DMG_LO,WORLD_BOSS_DMG_HI,WORLD_BOSS_CHIP_LO,WORLD_BOSS_CHIP_HI,
     TRAIL_LENGTH,TRAIL_REWARDS,DAILY_BATTLE_SIZE,DAILY_BATTLE_XP,STUDY_COIN_WEEKLY_CAP};
 }

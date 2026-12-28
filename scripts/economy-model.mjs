@@ -42,7 +42,7 @@ const {
   STREAK_REPAIR_COINS, WEEKLY_GOAL_MIN, WEEKLY_GOAL_MAX, WEEKLY_GOAL_COINS_MAX,
   CASINO_WEEKLY_BONUS, CASINO_BUY_SPINS_COST, CASINO_BUY_SPINS,
   TRAIL_REWARDS, DAILY_XP, DAILY_BATTLE_XP, REVIEW_DAILY_CAP, PRACTICE_DAILY_CAP,
-  REVIEW_AFTER_DAYS, STUDY_COIN_WEEKLY_CAP,
+  REVIEW_AFTER_DAYS, STUDY_COIN_WEEKLY_CAP, FUND_MILESTONE_SHARE, FUND_MYSTERY_SHARE,
 } = economy;
 
 const curriculum = JSON.parse(fs.readFileSync(path.join(SERVER, 'curriculum.json'), 'utf8'));
@@ -86,7 +86,9 @@ const [WEEKLY_XP] = literal(SERVER_MJS, /activity\(p\.id,'weekly',w,(\d+)\+surpr
 const [WEEKLY_COINS] = literal(SERVER_MJS, /regularEarn\(p\.id,(\d+)\+streak\.bonusCoins,w\);const surprise=/, 'weekly vault coins');
 const [STREAK_BONUS_MAX_DAYS, STREAK_BONUS_XP_EACH] = literal(ECON_MJS, /bonusXp=Math\.min\(current,(\d+)\)\*(\d+)/, 'streak XP bonus');
 const [STREAK_COIN_EVERY_DAYS, STREAK_COIN_BONUS, STREAK_COIN_BASE] = literal(ECON_MJS, /bonusCoins=current%(\d+)===0\?(\d+):(\d+)/, 'streak coin bonus');
-const [STUDY_CAP] = literal(STUDY_MJS, /STUDY_DAILY_CAP\|\|(\d+)/, 'Ellie daily cap');
+const [STUDY_CAP_DEFAULT] = literal(STUDY_MJS, /STUDY_DAILY_CAP\|\|(\d+)/, 'Ellie daily cap fallback');
+// study.mjs resolves Number(process.env.STUDY_DAILY_CAP || <fallback>) — mirror it.
+const STUDY_CAP = Number(process.env.STUDY_DAILY_CAP || STUDY_CAP_DEFAULT);
 const [COURSE_SPINS] = literal(SERVER_MJS, /firstAward\)spins=casinoGrantSpins\(p\.id,(\d+)\)/, 'course spin grant');
 
 // Rewards and milestones are literal arrays in server.mjs; pull the numbers out
@@ -151,7 +153,7 @@ const COURSE_MINUTES = TOTAL_MODULES * MINUTES_PER_MODULE;
 
 // Graduation countdown from the live countdown config (America/New_York target).
 function horizonDays() {
-  const cfg = countdownConfig({DQ_COUNTDOWN_TARGET: process.env.DQ_COUNTDOWN_TARGET});
+  const cfg = countdownConfig(process.env);
   const timeZone = cfg.timeZone || 'America/New_York';
   const localDay = (ms) => new Intl.DateTimeFormat('en-CA', {timeZone, year: 'numeric', month: '2-digit', day: '2-digit'}).format(new Date(ms));
   return Math.max(0, Math.round((Date.parse(localDay(cfg.target)) - Date.parse(localDay(Date.now()))) / 86400000));
@@ -175,15 +177,22 @@ const coinScenarios = {
 
 function scenarioCoinsPerWeek(s) {
   const gross = s.days * s.perDay.reduce((a, b) => a + b, 0);
-  return Math.min(STUDY_COIN_WEEKLY_CAP, gross) + MYSTERY_AVG_COINS; // mystery bonus is outside the cap
+  // /api/weekly requires four distinct study days before the vault (and its
+  // mystery bonus) can be claimed; below that there is no mystery income.
+  return Math.min(STUDY_COIN_WEEKLY_CAP, gross) + (s.days >= 4 ? MYSTERY_AVG_COINS : 0);
 }
 
 // ---- streak safety (labeled simulation) ---------------------------------------
-// Daily adherence p. Each studied day extends the streak; a missed day burns a
-// shield if one is banked (shields bank every STREAK_SHIELD_EVERY-day milestone,
-// cap STREAK_SHIELD_MAX) else breaks the chain; a break can be repaired at
-// STREAK_REPAIR_COINS while repairsUsed < floor(best/7). Fixed-seed Monte Carlo,
-// 2000 learners x 365 days per adherence level — an input model, not a policy.
+// Follows economy.mjs touchStreak/streakRepair/weekly-vault rules, not a simplified
+// daily coin flip: a study day after a gap of `missed` days is covered only when
+// missed <= banked shields (each shield covers one missed day, consumed all-or-
+// nothing per gap — a bigger gap does not burn them); a bigger gap breaks the
+// chain, which a repair (STREAK_REPAIR_COINS, allowed floor(best/7) times ever)
+// restores so the next study day continues the old count — exactly what
+// streakRepair() does by rewinding last_date. A claimed weekly vault (4+ study
+// days in the funded week) banks one extra shield, capped at STREAK_SHIELD_MAX.
+// Fixed-seed Monte Carlo, 2000 learners x 365 days per adherence level — an
+// input model, not a policy.
 function streakSimulation(p, days = 365, learners = 2000) {
   let rngState = 0x9e3779b9;
   const rand = () => { rngState = (rngState * 1664525 + 1013904223) >>> 0; return rngState / 4294967296; };
@@ -191,18 +200,32 @@ function streakSimulation(p, days = 365, learners = 2000) {
   const samples = learners * days;
   for (let l = 0; l < learners; l++) {
     let streak = 0, best = 0, shields = 0, repairsUsed = 0;
+    let lastStudy = -1, weekStudyDays = 0;
     for (let d = 0; d < days; d++) {
+      if (d > 0 && d % 7 === 0) {
+        // Weekly vault claim: 4+ distinct study days banks one shield.
+        if (weekStudyDays >= 4 && shields < STREAK_SHIELD_MAX) shields += 1;
+        weekStudyDays = 0;
+      }
       if (rand() < p) {
-        streak += 1; best = Math.max(best, streak);
+        weekStudyDays += 1;
+        const missed = lastStudy < 0 ? 0 : d - lastStudy - 1;
+        if (missed > 0) {
+          if (missed <= shields) {
+            shields -= missed; // shield-held gap: chain survives, no bonus day
+            streak += 1;
+          } else {
+            totalBreaks += 1;
+            const allowed = Math.floor(best / STREAK_SHIELD_EVERY);
+            if (repairsUsed < allowed) {
+              repairsUsed += 1; totalRepairs += 1; totalRepairCoins += STREAK_REPAIR_COINS;
+              streak += 1; // repaired break continues the old count
+            } else streak = 1;
+          }
+        } else streak += 1;
+        lastStudy = d;
+        best = Math.max(best, streak);
         if (streak % STREAK_SHIELD_EVERY === 0 && shields < STREAK_SHIELD_MAX) shields += 1;
-      } else if (streak > 0) {
-        if (shields > 0) shields -= 1; // shielded miss: chain survives
-        else {
-          totalBreaks += 1;
-          const allowed = Math.floor(best / STREAK_SHIELD_EVERY);
-          if (repairsUsed < allowed) { repairsUsed += 1; totalRepairs += 1; totalRepairCoins += STREAK_REPAIR_COINS; }
-          streak = 0;
-        }
       }
       shieldBankSum += shields; streakSum += streak;
     }
@@ -222,7 +245,11 @@ function streakSimulation(p, days = 365, learners = 2000) {
 // (docs/AI_TUTOR.md). Neurons per request must be measured; --neurons supplies it.
 const NEURONS_PER_REQUEST = (() => {
   const i = process.argv.indexOf('--neurons');
-  return i >= 0 ? Number(process.argv[i + 1]) : 800; // unstated guess until measured
+  const value = i >= 0 ? Number(process.argv[i + 1]) : 800; // unstated guess until measured
+  if (!Number.isFinite(value) || value <= 0) {
+    throw new Error('--neurons must be a positive number (neurons per tutor request)');
+  }
+  return value;
 })();
 const NEURON_PRICE_PER_1K = 0.011;
 const FREE_NEURONS_PER_DAY = 10000;
@@ -258,9 +285,9 @@ function buildReport() {
 
   const fundSplit = {
     totalCents: FUND_CENTS,
-    regularCents: FUND_CENTS - Math.round(FUND_CENTS * 0.3) - Math.round(FUND_CENTS * 0.1),
-    milestoneCents: Math.round(FUND_CENTS * 0.3),
-    mysteryCents: Math.round(FUND_CENTS * 0.1),
+    regularCents: FUND_CENTS - Math.round(FUND_CENTS * FUND_MILESTONE_SHARE) - Math.round(FUND_CENTS * FUND_MYSTERY_SHARE),
+    milestoneCents: Math.round(FUND_CENTS * FUND_MILESTONE_SHARE),
+    mysteryCents: Math.round(FUND_CENTS * FUND_MYSTERY_SHARE),
   };
   const studyCoinLiabilityCents = STUDY_COIN_WEEKLY_CAP * REDEEM_COIN_PRICE_CENTS;
 
@@ -306,7 +333,7 @@ function printReport(r) {
 
   console.log('XP per activity (base rates; streak/power/event bonuses excluded):');
   for (const a of r.activityRows) {
-    console.log(`  ${a.activity.padEnd(24)} ${String(a.xp).padStart(4)} XP  ${String(a.minutes).padStart(3)} min  ${a.xpPerHour ? fmt(a.xpPerHour, 0).padStart(5) + ' XP/h' : '     —'}  coins=${a.coins}`);
+    console.log(`  ${a.activity.padEnd(24)} ${fmt(a.xp, 1).padStart(8)} XP  ${String(a.minutes).padStart(3)} min  ${a.xpPerHour ? fmt(a.xpPerHour, 0).padStart(5) + ' XP/h' : '     —'}  coins=${a.coins}`);
   }
 
   console.log('\nStudy-coin scenarios (cap ' + r.constants.STUDY_COIN_WEEKLY_CAP + '/wk shared across earn kinds; mystery bonus outside cap):');

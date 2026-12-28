@@ -29,26 +29,27 @@ output (2026-12-28, graduation countdown 139 days / 19.9 weeks).
 
 ```
 Curriculum: 28 courses / 170 modules / 24 credits
+Graduation countdown: 139 days (19.9 weeks); XP_PER_LEVEL=300
 Course time budget: 141.7 h of module work (50 min/module x 170)
 Breakeven study load for on-time: 7.13 h/week
 
 XP per activity (base rates; streak/power/event bonuses excluded):
-  focus sprint               20 XP   15 min     80 XP/h  coins=6
-  focus classic              30 XP   25 min     72 XP/h  coins=10
-  focus deep                 55 XP   45 min     73 XP/h  coins=14
-  module practice            40 XP   20 min    120 XP/h  coins=8
-  module review              15 XP   10 min     90 XP/h  coins=3
-  module quiz (perfect)      25 XP   10 min    150 XP/h  coins=2
-  module quiz (partial)      15 XP   10 min     90 XP/h  coins=1
-  review battle (2/3)        25 XP    5 min    300 XP/h  coins=arcade 1-3
-  daily battle (3/5)         32 XP    5 min    384 XP/h  coins=arcade 1-3
-  daily quest                20 XP    0 min       —  coins=0
-  weekly vault             133 XP    0 min       —  coins=9
-  course award              250 XP    0 min       —  coins=0
+  focus sprint                   20 XP   15 min     80 XP/h  coins=6
+  focus classic                  30 XP   25 min     72 XP/h  coins=10
+  focus deep                     55 XP   45 min     73 XP/h  coins=14
+  module practice                40 XP   20 min    120 XP/h  coins=8
+  module review                  15 XP   10 min     90 XP/h  coins=3
+  module quiz (perfect)          25 XP   10 min    150 XP/h  coins=2
+  module quiz (partial)          15 XP   10 min     90 XP/h  coins=1
+  review battle (2/3)            25 XP    5 min    300 XP/h  coins=arcade 1-3
+  daily battle (3/5)             32 XP    5 min    384 XP/h  coins=arcade 1-3
+  daily quest                    20 XP    0 min       —  coins=0
+  weekly vault                133.3 XP    0 min       —  coins=9
+  course award                  250 XP    0 min       —  coins=0
 
 Study-coin scenarios (cap 60/wk shared across earn kinds; mystery bonus outside cap):
-  low (3 days/wk: sprint focus + module practice): 47 coins/wk
-    weeks to afford: 10c=0.2wk  20c=0.4wk  40c=0.9wk  60c=1.3wk  200c=4.3wk
+  low (3 days/wk: sprint focus + module practice): 42 coins/wk
+    weeks to afford: 10c=0.2wk  20c=0.5wk  40c=1wk  60c=1.4wk  200c=4.8wk
   typical (5 days/wk: classic + practice + quiz): 65 coins/wk
     weeks to afford: 10c=0.2wk  20c=0.3wk  40c=0.6wk  60c=0.9wk  200c=3.1wk
   high (7 days/wk: deep + practice + review + quiz + weekly-goal 20): 65 coins/wk
@@ -60,11 +61,11 @@ Weekly fund split (cents): {"totalCents":2500,"regularCents":1500,"milestoneCent
 
 Streak safety (simulation, 2000 learners x 365d, fixed seed):
   adherence  breaks/30d  repairs/30d  repair coins/30d  avg streak  avg shields
-     60%            7         0.1                2        1.8           0
-     70%          5.7         0.2                4        3.5         0.1
-     80%          3.2         0.5               11       11.5         0.4
-     90%          0.4         0.3                6       92.8         1.8
-     95%          0.1           0                0      165.5         2.5
+     60%          3.6         0.8               16       27.9         0.9
+     70%          1.6         1.2               25      109.2         1.5
+     80%          0.5         0.4                8      142.6         2.1
+     90%          0.1           0                0      163.3         2.6
+     95%            0           0                0      173.2         2.8
 
 AI tutor unit cost (Workers AI neurons; STUDY_DAILY_CAP=20):
   assumed 800 neurons/request -> 16,000 neurons/day/learner

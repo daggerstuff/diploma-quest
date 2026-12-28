@@ -71,10 +71,10 @@ function daysBetween(a, b) { // a -> b in whole days
   return Math.round((Date.parse(b + 'T12:00:00Z') - Date.parse(a + 'T12:00:00Z')) / 86400000);
 }
 
-function horizonDays() {
-  const cfg = countdownConfig({});
-  const localDay = (ms) => new Intl.DateTimeFormat('en-CA', {timeZone: TIME_ZONE, year: 'numeric', month: '2-digit', day: '2-digit'}).format(new Date(ms));
-  return Math.max(0, Math.round((Date.parse(localDay(cfg.target)) - Date.parse(localDay(Date.now()))) / 86400000));
+function horizonDays(now) {
+  const cfg = countdownConfig(process.env);
+  const localDay = (ms) => new Intl.DateTimeFormat('en-CA', {timeZone: cfg.timeZone || TIME_ZONE, year: 'numeric', month: '2-digit', day: '2-digit'}).format(new Date(ms));
+  return Math.max(0, Math.round((Date.parse(localDay(cfg.target)) - Date.parse(localDay(now.getTime()))) / 86400000));
 }
 
 // $25 weekly fund and 25c-per-coin redeem rate, anchored in server.mjs source.
@@ -90,7 +90,7 @@ export function retentionReport(dbPath, {now = new Date()} = {}) {
   const db = new DatabaseSync(dbPath, {readOnly: true});
   try {
     const today = nyDay(now.toISOString());
-    const horizon = horizonDays();
+    const horizon = horizonDays(now);
     const kinds = STUDY_KINDS.map(() => '?').join(',');
     const rows = db.prepare(
       `SELECT player_id, created FROM activity WHERE kind IN (${kinds}) ORDER BY player_id, created`
@@ -117,11 +117,16 @@ export function retentionReport(dbPath, {now = new Date()} = {}) {
       return {lag, eligible, active, d: eligible ? active / eligible : null};
     });
 
-    // Power-law fit on the two smallest usable lags; validate on the third.
-    const usable = measured.filter((m) => m.d != null && m.d > 0 && m.eligible >= MIN_COHORT_FOR_LAG);
+    // Power-law fit on the two smallest measured lags; validate on the third.
+    // A lag is "measured" once enough of its cohort is old enough to reach it;
+    // any measured lag at zero retention refuses the fit — silently dropping it
+    // would let later lags extrapolate a curve the data contradicts.
+    const measuredLags = measured.filter((m) => m.eligible >= MIN_COHORT_FOR_LAG);
     let fit = null, fitStatus = 'insufficient data';
-    if (usable.length >= MIN_LAGS_FOR_FIT) {
-      const [a, b, c] = usable;
+    if (measuredLags.some((m) => m.d === 0)) {
+      fitStatus = 'insufficient data — a measured lag has zero retention';
+    } else if (measuredLags.length >= MIN_LAGS_FOR_FIT) {
+      const [a, b, c] = measuredLags;
       const exponent = Math.log(a.d / b.d) / Math.log(b.lag / a.lag);
       const d1 = a.d * Math.pow(a.lag, exponent);
       const predict = (n) => Math.min(1, d1 * Math.pow(n, -exponent));
@@ -137,7 +142,7 @@ export function retentionReport(dbPath, {now = new Date()} = {}) {
         fitStatus = `insufficient data — third-day check failed (predicted ${predict(c.lag).toFixed(3)} vs measured ${c.d.toFixed(3)} at D${c.lag})`;
       }
     } else {
-      fitStatus = `insufficient data — ${usable.length} usable lag${usable.length === 1 ? '' : 's'} (need ${MIN_LAGS_FOR_FIT}: two to fit, one to validate)`;
+      fitStatus = `insufficient data — ${measuredLags.length} usable lag${measuredLags.length === 1 ? '' : 's'} (need ${MIN_LAGS_FOR_FIT}: two to fit, one to validate)`;
     }
 
     // Expected active days over the horizon: measured where available, curve beyond.
@@ -265,15 +270,21 @@ function defaultDbPath() {
   return path.join(defaultDataDir(SERVER_DIR), 'quest.sqlite');
 }
 
-const args = process.argv.slice(2);
-if (args.includes('--self-check')) {
-  selfCheck();
-} else {
-  const dbIndex = args.indexOf('--db');
-  const dbPath = dbIndex >= 0 ? args[dbIndex + 1] : defaultDbPath();
-  if (!fs.existsSync(dbPath)) {
-    console.error(`retention-report: no database at ${dbPath} (set DQ_DATA_DIR or --db)`);
-    process.exit(2);
+// Run the CLI only when this file is the entry point, so importing
+// retentionReport() (tests, other scripts) does not touch argv or exit.
+const invokedAs = process.argv[1] ? fs.realpathSync(process.argv[1]) : null;
+const selfPath = fs.realpathSync(fileURLToPath(import.meta.url));
+if (invokedAs === selfPath) {
+  const args = process.argv.slice(2);
+  if (args.includes('--self-check')) {
+    selfCheck();
+  } else {
+    const dbIndex = args.indexOf('--db');
+    const dbPath = dbIndex >= 0 ? args[dbIndex + 1] : defaultDbPath();
+    if (!fs.existsSync(dbPath)) {
+      console.error(`retention-report: no database at ${dbPath} (set DQ_DATA_DIR or --db)`);
+      process.exit(2);
+    }
+    printReport(retentionReport(dbPath));
   }
-  printReport(retentionReport(dbPath));
 }

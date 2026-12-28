@@ -51,7 +51,8 @@ reported as "saved, sync to refresh" — the bet is not silently re-offered.
 
 `node scripts/check_slots_ev.mjs` computes the exact EV from the live
 `server/high-roller.mjs` constants (uniform 65-slot strips, star overlay
-P=1/64 per cell, exact enumeration — no Monte Carlo). Regenerate and paste
+P=1/`HR_STAR_MODULUS` per cell, exact enumeration — no Monte Carlo).
+Regenerate and paste
 the table back when the paytable, strips or casino constants change;
 `--self-check` fails in CI if the house edge or the bundle-sink property
 breaks.
@@ -64,13 +65,13 @@ breaks.
 | 5-ticket bundle (100 coins) return | 90.7% |
 | P(≥3 stars → 10 tickets) per spin | 0.151% |
 | World Boss net EV per kill | −87.5 coins (55.8 back vs ~143 ticket cost) |
-| Reference-week vault demand | ~4,183 coins vs 4,000 allowance |
+| Reference-week vault demand | ~4,247 coins vs 4,000 allowance |
 
 Two honest deltas vs the sizing comments in `server/economy.mjs`: the coin
 RTP measures 89.4% (comment says "~85%") and a reference week of 234 tickets
-at the measured 17.88-coin EV demands ~4,183 coins — about 4.6% over the
-4,000-coin weekly allowance, so the vault can empty late in a heavy week.
-Both are measurements, not tuning changes.
+at the scatter-inclusive 18.15-coin ticket value demands ~4,247 coins — about
+6.2% over the 4,000-coin weekly allowance, so the vault can empty late in a
+heavy week. Both are measurements, not tuning changes.
 
 ## Testing
 

@@ -10,9 +10,10 @@
 // - Each reel stop is uniform over HR_STRIP_LENGTH positions; for any fixed visible
 //   row the strip slot is therefore uniform, so one cell's symbol is uniform over
 //   the reel's strip slots (nulls included).
-// - The star scatter is an independent per-cell overlay: P(star)=1/64 for each of
-//   the 15 cells (hash % 64 === 0), replacing whatever the strip showed. The 15 star
-//   events are independent, so the scatter count is Binomial(15, 1/64).
+// - The star scatter is an independent per-cell overlay: P(star)=1/HR_STAR_MODULUS
+//   for each of the 15 cells (hash % HR_STAR_MODULUS === 0 in high-roller.mjs),
+//   replacing whatever the strip showed. The 15 star
+//   events are independent, so the scatter count is Binomial(15, STAR_P).
 // - Paylines are evaluated with the engine's own evaluateLine(); because every row
 //   of a reel has the same marginal, all HR_LINES lines have identical EV, so the
 //   machine EV is HR_LINES * E[line multiplier] * betPerLine * lines^2 / ... — see
@@ -27,7 +28,7 @@
 //   solved self-consistently as V = coinEV / (1 - 10*P(>=3 stars)).
 import {
   HR_REELS, HR_ROWS, HR_STRIP_LENGTH, HR_LINES, HR_BET_OPTIONS,
-  HR_PAYTABLE, HR_PAYLINES, HR_BASE_REELS, evaluateLine,
+  HR_PAYTABLE, HR_PAYLINES, HR_BASE_REELS, HR_STAR_MODULUS, evaluateLine,
 } from '../server/high-roller.mjs';
 import {createEconomy} from '../server/economy.mjs';
 
@@ -41,10 +42,12 @@ const economy = createEconomy({
   err: (status, message) => Object.assign(new Error(message), {status}),
 });
 const {
-  CASINO_WEEKLY_BONUS, CASINO_BUY_SPINS_COST, CASINO_BUY_SPINS,
+  CASINO_WEEKLY_BONUS, CASINO_BUY_SPINS_COST, CASINO_BUY_SPINS, CASINO_VAULT_SURGE_MULT,
+  WORLD_BOSS_HP, WORLD_BOSS_BOUNTY, WORLD_BOSS_DMG_LO, WORLD_BOSS_DMG_HI,
+  WORLD_BOSS_CHIP_LO, WORLD_BOSS_CHIP_HI,
 } = economy;
 
-const STAR_P = 1 / 64;
+const STAR_P = 1 / HR_STAR_MODULUS;
 const CELLS = HR_REELS * HR_ROWS;
 
 // Per-reel outcome distribution for one visible cell: 'star' overlay plus the
@@ -115,20 +118,26 @@ export function slotsReport() {
   const ticketValue = ticketCoinEV / (1 - scatterTicketsPerSpin);
   const bundleEV = CASINO_BUY_SPINS * ticketValue;
 
-  // World Boss: 30 HP, damage uniform {3,4,5}, bounty 40, chip {1,2,3} per strike.
+  // World Boss EV from the live tuning constants: uniform damage in
+  // [DMG_LO,DMG_HI], uniform chip in [CHIP_LO,CHIP_HI] per strike (event
+  // casino multipliers excluded — baseline event), bounty capped by the
+  // remaining weekly room (a fresh-week assumption, stated not hidden).
   const boss = (() => {
-    const hp = 30;
+    const hp = WORLD_BOSS_HP;
     const strikes = new Array(hp + 1).fill(0);
     for (let h = 1; h <= hp; h++) {
-      strikes[h] = 1 + (strikes[Math.max(0, h - 3)] + strikes[Math.max(0, h - 4)] + strikes[Math.max(0, h - 5)]) / 3;
+      let acc = 0;
+      for (let d = WORLD_BOSS_DMG_LO; d <= WORLD_BOSS_DMG_HI; d++) acc += strikes[Math.max(0, h - d)];
+      strikes[h] = 1 + acc / (WORLD_BOSS_DMG_HI - WORLD_BOSS_DMG_LO + 1);
     }
     const expectedStrikes = strikes[hp];
-    const expectedChips = expectedStrikes * 2; // E[1+randomInt(3)] = 2
+    const expectedChips = expectedStrikes * (WORLD_BOSS_CHIP_LO + WORLD_BOSS_CHIP_HI) / 2;
     return {
-      hp, bounty: 40, expectedStrikes,
-      expectedCoinsPerKill: 40 + expectedChips,
+      hp, bounty: WORLD_BOSS_BOUNTY, dmgRange: [WORLD_BOSS_DMG_LO, WORLD_BOSS_DMG_HI],
+      chipRange: [WORLD_BOSS_CHIP_LO, WORLD_BOSS_CHIP_HI], expectedStrikes,
+      expectedCoinsPerKill: WORLD_BOSS_BOUNTY + expectedChips,
       ticketCost: expectedStrikes * ticketValue,
-      netEVPerKill: 40 + expectedChips - expectedStrikes * ticketValue,
+      netEVPerKill: WORLD_BOSS_BOUNTY + expectedChips - expectedStrikes * ticketValue,
     };
   })();
 
@@ -138,13 +147,13 @@ export function slotsReport() {
   const week = (() => {
     const perDay = economy.FOCUS_PRESETS.classic.spins + economy.FOCUS_PRESETS.deep.spins + 5 + 2;
     const tickets = perDay * 7 + 10;
-    const demand = tickets * ticketCoinEV;
+    const demand = tickets * ticketValue; // ticketValue is scatter-inclusive
     return {
       ticketsPerWeek: tickets,
       coinDemandPerWeek: demand,
       weeklyBonus: CASINO_WEEKLY_BONUS,
       coversDemand: demand <= CASINO_WEEKLY_BONUS,
-      vaultSurgeAllowance: CASINO_WEEKLY_BONUS * 2,
+      vaultSurgeAllowance: CASINO_WEEKLY_BONUS * CASINO_VAULT_SURGE_MULT,
     };
   })();
 
@@ -162,11 +171,11 @@ function fmt(n, digits = 2) {
 
 function printReport(r) {
   console.log('Ellie Slots — exact EV report');
-  console.log('Model: uniform reel stops over 65-slot strips; star overlay P=1/64 per cell;');
+  console.log(`Model: uniform reel stops over 65-slot strips; star overlay P=1/${HR_STAR_MODULUS} per cell;`);
   console.log('enumeration is exact (one payline marginal shared by all 20 lines).');
   console.log('Rerun: node scripts/check_slots_ev.mjs\n');
   console.log(`E[line multiplier]        ${fmt(r.eLine, 6)}`);
-  console.log(`P(>=3 stars in view)      ${fmt(r.pScatter3, 6)}  -> ${fmt(r.scatterTicketsPerSpin, 4)} tickets/spin expected`);
+  console.log(`P(>=3 stars in view)      ${fmt(r.pScatter3, 6)}  -> ${fmt(r.scatterTicketsPerSpin, 4)} tickets/spin expected (star overlay 1/${HR_STAR_MODULUS}/cell)`);
   console.log('\nCoin spins (bet per line x 20 lines; RTP = E[line] x active lines, so fewer lines pay worse):');
   for (const m of Object.values(r.coinMode)) {
     console.log(`  bet ${String(m.betPerLine).padStart(2)}  total bet ${String(m.totalBet).padStart(3)}  EV/spin ${fmt(m.evPerSpin, 2).padStart(10)}  RTP ${(m.rtp * 100).toFixed(2)}%`);
@@ -175,7 +184,8 @@ function printReport(r) {
   console.log(`  EV coin payout/spin     ${fmt(r.ticketCoinEV, 3)}`);
   console.log(`  ticket value (incl. scatter awards)  ${fmt(r.ticketValue, 3)} coins`);
   console.log(`  buy bundle: ${r.buyBundle.tickets} tickets for ${r.buyBundle.cost} coins -> EV ${fmt(r.buyBundle.ev, 2)} (${(r.buyBundle.rtp * 100).toFixed(1)}%)`);
-  console.log('\nWorld Boss (30 HP, dmg 3-5, bounty 40, chip 1-3/strike):');
+  console.log('\nWorld Boss (' +
+    `${r.boss.hp} HP, dmg ${r.boss.dmgRange[0]}-${r.boss.dmgRange[1]}, bounty ${r.boss.bounty}, chip ${r.boss.chipRange[0]}-${r.boss.chipRange[1]}/strike):`);
   console.log(`  expected strikes ${fmt(r.boss.expectedStrikes, 2)}  coins/kill ${fmt(r.boss.expectedCoinsPerKill, 2)}  ticket cost ${fmt(r.boss.ticketCost, 2)}  net EV ${fmt(r.boss.netEVPerKill, 2)}`);
   console.log('\nWeekly vault sizing (reference week: ' +
     `${r.week.ticketsPerWeek} tickets = 2 focus + 1 practice + 1 review per day + weekly vault):`);
@@ -196,7 +206,10 @@ function selfCheck(r) {
     `ticket EV ${r.ticketCoinEV} drifted far from the ~17-coin sizing claim in economy.mjs`);
   ok(r.pScatter3 > 0 && r.pScatter3 < 0.05, `P(>=3 stars) ${r.pScatter3} implausible`);
   // The vault sizing is a reported finding, not an invariant: fail only if the
-  // reference week's demand lands absurdly far from the allowance.
+  // reference week's demand lands absurdly far from the allowance, or if the
+  // Vault-surge multiplier drifts from doubling the base allowance.
+  ok(CASINO_VAULT_SURGE_MULT === 2,
+    `Vault-surge multiplier ${CASINO_VAULT_SURGE_MULT} — active-power cap no longer exactly twice the base ${CASINO_WEEKLY_BONUS}`);
   const ratio = r.week.coinDemandPerWeek / r.week.weeklyBonus;
   ok(ratio > 0.5 && ratio < 1.5, `reference week demand/allowance ratio ${ratio.toFixed(2)} — vault sizing claim broke`);
   if (failures.length) {
