@@ -1844,11 +1844,15 @@ body::after{
 }
 /* V4: the scene art keeps the grain; the glass cards above it stay clean. The
    arcade world is a scene too, so its grain rides the world layer under the
-   cabinet instead of the old CRT noise that covered the boss and paytable. */
+   cabinet instead of the old CRT noise that covered the boss and paytable.
+   soft-light, not overlay: overlay's delta rises with the art's own luminance, so
+   at 4x the bright winter field measured 3.8/255 against a 2.0/255 night sky, and
+   the two crops share this one opacity, so the 2-3/255 band could not hold both
+   ends. soft-light flattens that response and keeps the brightest crop in band. */
 .dq-command-scenery::before,.dq-scene-world::before,.dq-arcade-world::after{
   content:'';position:absolute;inset:0;pointer-events:none;z-index:1;
   background-image:var(--grain);background-size:128px 128px;
-  image-rendering:pixelated;mix-blend-mode:overlay;opacity:.12;
+  image-rendering:pixelated;mix-blend-mode:soft-light;opacity:.12;
 }
 
 /* Raised chrome: a thin hard lip keeps the cartridge edge, the blur does the rest. */
