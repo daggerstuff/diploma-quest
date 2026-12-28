@@ -1,0 +1,46 @@
+android/app/src/main/java/com/diplomaquest/nativeapp/CharacterProgression.kt
+  h_07d84030f79d30 30-34,36-94
+android/app/src/main/java/com/diplomaquest/nativeapp/FocusController.kt
+  h_07d84030f79d30 27,262
+android/app/src/main/java/com/diplomaquest/nativeapp/MainActivity.kt
+  h_07d84030f79d30 450,454-455
+android/app/src/main/java/com/diplomaquest/nativeapp/QuestViewModel.kt
+  h_07d84030f79d30 108,110,139-140,160-161,420,434-444,465,475-481,1004,1009-1022,1035,1480
+android/app/src/main/java/com/diplomaquest/nativeapp/StudyProgressCards.kt
+  h_07d84030f79d30 345-347,349-350,397,406
+android/app/src/test/java/com/diplomaquest/nativeapp/StudyProgressTest.kt
+  h_07d84030f79d30 5,73-93
+ios/DiplomaQuest.xcodeproj/project.pbxproj
+  h_07d84030f79d30 137-146,510,522
+ios/DiplomaQuest/Models/Models.swift
+  h_07d84030f79d30 765-768,770-803
+ios/DiplomaQuest/Services/QuestAPI.swift
+  h_07d84030f79d30 14,82,85-88,95,285
+ios/DiplomaQuest/Views/CelebrationView.swift
+  h_07d84030f79d30 3-4,19-20,24
+ios/DiplomaQuest/Views/MainViews.swift
+  h_07d84030f79d30 69-71,372-377
+ios/DiplomaQuest/Views/MoreViews.swift
+  h_07d84030f79d30 491
+ios/DiplomaQuest/Views/SlotsView.swift
+  h_07d84030f79d30 376
+server/public/app.js
+  h_07d84030f79d30 123,216,238-248,1274-1282,1284,1507
+server/public/arcade.js
+  h_07d84030f79d30 11,50-58,205
+server/tests/arcade.browser.mjs
+  h_07d84030f79d30 41,108-109,147,168-202
+server/tests/workspace.browser.mjs
+  h_07d84030f79d30 292-335
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "464363401a916b681681cf1d21cf1392eb4acf8f",
+  "prompts": {},
+  "humans": {
+    "h_07d84030f79d30": {
+      "author": "Dagger <dagger@pixelated.love>"
+    }
+  }
+}
