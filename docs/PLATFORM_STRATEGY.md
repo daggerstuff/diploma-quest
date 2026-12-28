@@ -1,7 +1,9 @@
 # Platform strategy: white-label Quest Engine and repository split
 
 Linear: DIP-28. Written 2026-12-05. Prices and market positions move; re-check
-before acting on them.
+before acting on them. For the Adventure Packs product's scored
+platform/business-model fit (web vs Android vs iOS, one-time vs subscription
+vs IAP), see [`PACK_PLATFORM_FIT.md`](PACK_PLATFORM_FIT.md) (DIP-347).
 
 ## The question
 
