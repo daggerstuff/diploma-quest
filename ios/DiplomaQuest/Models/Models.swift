@@ -387,6 +387,7 @@ struct GearItem: Codable, Identifiable {
     let label: String
     let desc: String
     let unlocked: Bool
+    let price: Int?
 }
 
 struct GearLoadout: Codable {
@@ -759,7 +760,17 @@ struct AdminUsers: Codable { let users: [AdminUser]; let activeSessions: Int; le
 
 struct EmptyResponse: Decodable { let ok: Bool? }
 struct InviteResponse: Decodable { let invite: String; let expiresHours: Int }
-struct ProgressResponse: Decodable { let xp: Int; let coins: Int }
+struct ProgressResponse: Decodable { let xp: Int; let coins: Int; let spins: Int? }
+
+// The session-complete celebration beat, matching the web popup: the server's payout
+// numbers as /api/focus/complete returns them.
+struct FocusCelebration: Identifiable {
+    let id = UUID()
+    let xp: Int
+    let coins: Int
+    let tickets: Int
+    var parts: [String] { ["+\(xp) XP", "+\(coins) study coins", "+\(tickets) tickets"] }
+}
 struct TrailClaimReceipt: Decodable { let world: Int; let tile: Int; let tickets: Int; let crest: Bool }
 struct MysteryResponse: Decodable { let xp: Int; let coins: Int; let prize: String }
 struct CSVPreview: Decodable {

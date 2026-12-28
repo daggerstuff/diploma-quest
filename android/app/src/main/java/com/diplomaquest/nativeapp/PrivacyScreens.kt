@@ -163,7 +163,10 @@ private fun LoadoutCard(vm: QuestViewModel) {
     val loadout = gear?.optJSONObject("loadout")
     QuestCard {
         Text("LOADOUT", color = QuestColors.Gold, fontWeight = FontWeight.Black)
-        Text("Titles and portrait frames earned from milestones or granted by your Game Master.", color = QuestColors.Muted)
+        Text(
+            "Titles and portrait frames earned from milestones, granted by your Game Master, or bought with arcade coins.",
+            color = QuestColors.Muted
+        )
         Spacer(Modifier.height(8.dp))
         listOf("title" to "TITLES", "frame" to "FRAMES").forEach { (kind, heading) ->
             Text(heading, color = QuestColors.Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
@@ -178,7 +181,16 @@ private fun LoadoutCard(vm: QuestViewModel) {
                     if (equipped) {
                         Text("Equipped", color = QuestColors.Mint, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     } else if (!item.optBoolean("unlocked")) {
-                        Text("Locked", color = QuestColors.Muted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        val price = item.optInt("price")
+                        if (price > 0) {
+                            val coins = vm.state.optJSONObject("player")?.optInt("arcadeCoins") ?: 0
+                            OutlinedButton(
+                                enabled = !vm.working && coins >= price,
+                                onClick = { vm.buyGear(item.string("id")) }
+                            ) { Text("Buy · $price") }
+                        } else {
+                            Text("Locked", color = QuestColors.Muted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        }
                     } else {
                         OutlinedButton(
                             enabled = !vm.working,
@@ -193,6 +205,9 @@ private fun LoadoutCard(vm: QuestViewModel) {
                     }
                 }
             }
+        }
+        if (vm.error.isNotBlank()) {
+            Text(vm.error, color = QuestColors.ErrorRose, fontSize = 12.sp)
         }
     }
 }

@@ -372,6 +372,7 @@ final class QuestAPI: ObservableObject {
     func completeOnboarding() async throws { try await submit("onboarding/complete") }
     func saveProfile(name: String, avatar: String) async throws { try await submit("profile", ["name": name, "avatar": avatar]) }
     func gearEquip(kind: String, item: String) async throws { try await submit("gear/equip", ["kind": kind, "item": item]) }
+    func gearBuy(item: String) async throws { try await submit("gear/buy", ["item": item]) }
     func gearGrant(item: String) async throws { try await submit("gear/grant", ["item": item]) }
     func powerGrant(kind: String, hours: Int, note: String) async throws { try await submit("powers", ["kind": kind, "hours": hours, "note": note]) }
     func powerRevoke(id: String) async throws { try await submit("powers/revoke", ["id": id]) }

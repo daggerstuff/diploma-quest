@@ -291,6 +291,30 @@ try{
 
   // Same tab, player -> master: cached drafts and the player-only entry must not follow.
   await page.locator('[data-nav="profile"]:visible').first().click();
+  // The arcade cosmetic sink: a priced gear item shows its arcade price, stays disabled
+  // with an empty wallet, and buys with arcade coins only (never study coins).
+  const beforeBuy=(await request('GET','state',undefined,player.cookie)).json;
+  const buyButton=page.locator('[data-gear-buy="title-highroller"]');
+  await buyButton.waitFor();
+  assert.equal((await buyButton.innerText()).trim(),'Buy · 600','the priced cosmetic shows its arcade price');
+  assert.equal(await buyButton.isDisabled(),true,'an empty arcade wallet disables the buy button');
+  {
+    const db=new DatabaseSync(join(data,'quest.sqlite'));
+    db.exec('PRAGMA busy_timeout=5000');
+    db.prepare("INSERT INTO ledger(id,player_id,kind,coins,amount_cents,detail,created) VALUES(?,?,'casino',?,0,'browser seed',?)").run(crypto.randomUUID(),beforeBuy.player.id,1000,new Date().toISOString());
+    db.close();
+  }
+  await page.reload({waitUntil:'domcontentloaded'});
+  await page.locator('[data-nav="profile"]:visible').first().click();
+  const enabledBuy=page.locator('[data-gear-buy="title-highroller"]');
+  await enabledBuy.waitFor();
+  assert.equal(await enabledBuy.isDisabled(),false,'arcade coins enable the buy button');
+  await enabledBuy.click();
+  await page.locator('[data-gear="title:title-highroller"]').waitFor();
+  const afterBuy=(await request('GET','state',undefined,player.cookie)).json;
+  assert.equal(afterBuy.player.arcadeCoins,400,'the cosmetic price is deducted from arcade coins');
+  assert.equal(afterBuy.player.studyCoins,beforeBuy.player.studyCoins,'the arcade cosmetic never touches study coins');
+  assert.equal(afterBuy.gear.items.find(item=>item.id==='title-highroller').unlocked,true,'the bought cosmetic is unlocked');
   // Session folds by default; open it before signing out.
   await page.locator('.dq-fold > summary').filter({hasText:'Session'}).click();
   await page.locator('[data-action="logout"]:visible').waitFor();

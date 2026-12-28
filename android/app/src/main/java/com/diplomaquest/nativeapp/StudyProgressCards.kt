@@ -1,5 +1,6 @@
 package com.diplomaquest.nativeapp
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -39,6 +40,8 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -51,12 +54,18 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.diplomaquest.nativeapp.ui.theme.BodyFontFamily
 import com.diplomaquest.nativeapp.ui.theme.DisplayFontFamily
 import com.diplomaquest.nativeapp.ui.theme.EllieMascot
@@ -329,6 +338,85 @@ fun LevelUpDialog(
         },
         confirmButton = {
             TextButton(onClick = onDismiss) { Text("Keep questing!", color = QuestColors.Gold, fontWeight = FontWeight.Bold) }
+        }
+    )
+}
+
+// The session-complete beat, matching the web popup: Ellie celebrates with the server's
+// payout numbers. The pose pops in once unless the system animator scale is off, in which
+// case it renders settled - the same reduced-motion switch the arcade uses.
+@Composable
+fun FocusCelebrationDialog(
+    celebration: FocusCelebration,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    var foreground by remember { mutableStateOf(lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) }
+    DisposableEffect(lifecycle) {
+        val observer = LifecycleEventObserver { _, _ -> foreground = lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
+    val reduceMotion =
+        remember(foreground) {
+            android.provider.Settings.Global.getFloat(
+                context.contentResolver,
+                android.provider.Settings.Global.ANIMATOR_DURATION_SCALE,
+                1f
+            ) == 0f
+        }
+    val pop = remember { Animatable(if (reduceMotion) 1f else 0f) }
+    LaunchedEffect(reduceMotion) {
+        if (reduceMotion) {
+            pop.snapTo(1f)
+        } else if (pop.value < 1f) {
+            pop.animateTo(1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow))
+        }
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = QuestColors.RoomMid,
+        shape = RoundedCornerShape(22.dp),
+        title = {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+                EllieMascot(
+                    "celebrate",
+                    Modifier
+                        .size(96.dp)
+                        .graphicsLayer {
+                            alpha = pop.value.coerceIn(0f, 1f)
+                            val scale = 0.88f + 0.12f * pop.value
+                            scaleX = scale
+                            scaleY = scale
+                        },
+                    "Ellie celebrates your finished session",
+                    motionEnabled = !reduceMotion
+                )
+                Spacer(Modifier.height(8.dp))
+                Text("TIMED SESSION COMPLETE!", fontFamily = PixelFontFamily, fontSize = 9.sp, color = QuestColors.Mint)
+            }
+        },
+        text = {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                celebration.parts.forEach { part ->
+                    Text(
+                        part,
+                        color = QuestColors.Gold,
+                        fontFamily = DisplayFontFamily,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text("Continue adventure", color = QuestColors.Gold, fontWeight = FontWeight.Bold) }
         }
     )
 }

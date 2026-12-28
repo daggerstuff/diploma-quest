@@ -104,7 +104,14 @@ class QuestViewModel(
             onToast = { toast = it },
             onBootstrap = { acceptSnapshot(it) },
             playerXp = { playerXp() },
-            onLevelUp = { beforeXp, kind, coins -> maybeLevelUp(beforeXp, kind, coins) }
+            onLevelUp = { beforeXp, kind, coins -> maybeLevelUp(beforeXp, kind, coins) },
+            onCelebrate = { celebration, gen ->
+                if (gen == sessionGeneration) {
+                    focusCelebration = celebration
+                    toast = ""
+                }
+            },
+            generation = { sessionGeneration }
         )
     val focusState get() = focus.state
 
@@ -129,6 +136,10 @@ class QuestViewModel(
     var lastLevelUp by androidx.compose.runtime.mutableStateOf<StudySessionOutcome?>(null)
         private set
 
+    // The timed-session celebration beat; shown once per completed server session.
+    var focusCelebration by androidx.compose.runtime.mutableStateOf<FocusCelebration?>(null)
+        private set
+
     private fun playerXp(): Long = state.optJSONObject("player")?.optLong("xp") ?: -1L
 
     private fun maybeLevelUp(
@@ -144,6 +155,10 @@ class QuestViewModel(
 
     fun clearLevelUp() {
         lastLevelUp = null
+    }
+
+    fun clearFocusCelebration() {
+        focusCelebration = null
     }
 
     fun setNotice(message: String) {
@@ -483,6 +498,42 @@ class QuestViewModel(
                 working = false
             }
         }
+    }
+
+    fun buyGear(item: String) {
+        viewModelScope.launch {
+            if (working) return@launch
+            working = true
+            error = ""
+            var recorded = false
+            try {
+                val receipt = api.action("gear/buy", payload("item" to item))
+                recorded = true
+                applyGearReceipt(receipt)
+                acceptSnapshot(api.call("bootstrap"))
+                toast = "Cosmetic unlocked"
+            } catch (e: Exception) {
+                if (e is ApiError && e.status == 401) {
+                    invalidateSession()
+                    error = e.message ?: "Purchase failed"
+                } else {
+                    // A 2xx means the cosmetic is already bought on the server; the receipt and the
+                    // failed refresh must read as a saved purchase, not a failure to retry.
+                    error = if (recorded) "Purchase saved. Sync profile to refresh your wallet." else e.message ?: "Purchase failed"
+                }
+            } finally {
+                working = false
+            }
+        }
+    }
+
+    private fun applyGearReceipt(receipt: JSONObject) {
+        val next = JSONObject(state.toString())
+        receipt.optJSONObject("gear")?.let { gear -> next.put("gear", gear) }
+        if (receipt.has("arcadeCoins")) {
+            next.optJSONObject("player")?.put("arcadeCoins", receipt.optInt("arcadeCoins"))
+        }
+        state = next
     }
 
     fun strikeBoss() {
@@ -1391,6 +1442,7 @@ class QuestViewModel(
         // Arcade receipts and the level-up banner belong to the previous player's bank.
         lastSpin = null
         lastLevelUp = null
+        focusCelebration = null
         focus.reset()
         // Learner data cached for the previous account must not survive a logout,
         // a different sign-in, or a server change.

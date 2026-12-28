@@ -24,6 +24,8 @@ internal class FocusController(
     private val onBootstrap: (JSONObject) -> Unit,
     private val playerXp: () -> Long,
     private val onLevelUp: (Long, String, Long) -> Unit,
+    private val onCelebrate: (FocusCelebration, Long) -> Unit = { _, _ -> },
+    private val generation: () -> Long = { 0L },
     private val nowWall: () -> Long = System::currentTimeMillis
 ) {
     // Elapsed realtime cannot be advanced by adjusting the device wall clock.
@@ -238,6 +240,7 @@ internal class FocusController(
             setWorking(true)
             onError("")
             val beforeXp = playerXp()
+            val gen = generation()
             try {
                 val payload = JSONObject()
                 val session = sessionId
@@ -252,7 +255,25 @@ internal class FocusController(
                     }
                 sessionId = null
                 persist()
-                onBootstrap(api.call("bootstrap"))
+                if (session != null) {
+                    // Only the timed server session earns the celebration beat; emit it from
+                    // the receipt before the refresh so a failed sync cannot swallow the payout.
+                    onCelebrate(
+                        FocusCelebration(
+                            xp = receipt.optInt("xp"),
+                            coins = receipt.optInt("coins"),
+                            tickets = receipt.optInt("spins")
+                        ),
+                        gen
+                    )
+                }
+                try {
+                    onBootstrap(api.call("bootstrap"))
+                } catch (e: Exception) {
+                    // The server already committed the payout; keep the timer moving and
+                    // surface the refresh failure instead of resetting a saved session.
+                    onError(e.message ?: "Saved, but could not refresh")
+                }
                 onToast("Focus session recorded")
                 onLevelUp(beforeXp, "focus", receipt.optInt("coins").toLong())
                 accumulatedPhaseMs = 0L

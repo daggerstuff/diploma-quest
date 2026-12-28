@@ -138,9 +138,12 @@ try{
   }
 
   // Reduced motion, two banners at once: the stack is a viewport-fixed overlay, so
-  // the one place it can sit indefinitely must stay off the Command Center's lock
-  // card and scene CTA at desktop, and above the phone bar at mobile. Two notes of
-  // distinct kinds are needed because notes of one kind coalesce into a single row.
+  // the one place it can sit indefinitely must stay off the Command Center's scene
+  // (header, Ellie, dialogue, CTA) and lock card at desktop, and above the phone
+  // bar at mobile. The 1024 and 768 views cover the 701-1199px band, where the
+  // scene cannot give up the side rail and moves down under the stack instead.
+  // Two notes of distinct kinds are needed because notes of one kind coalesce
+  // into a single row.
   const noteCourses=[['EL004','MT001'],['MT002','MT003'],['MT004','SN001']];
   let noteIndex=0;
   async function freshTwoNotes(){
@@ -151,7 +154,7 @@ try{
     await request('POST','evidence/review',{id:rejected.json.id,decision:'reject'},admin.cookie);
   }
   const overlaps=(a,b)=>!(a.right<=b.x||b.right<=a.x||a.bottom<=b.y||b.bottom<=a.y);
-  for(const view of [{width:1440,height:900,mobile:false},{width:390,height:844,mobile:true}]){
+  for(const view of [{width:1440,height:900,mobile:false},{width:1024,height:800,mobile:false},{width:768,height:800,mobile:false},{width:390,height:844,mobile:true}]){
     const size=`${view.width}x${view.height}`;
     await freshTwoNotes();
     const {page,errors}=await open(view,'reduce');
@@ -159,18 +162,22 @@ try{
     await sleep(400);
     const geo=await page.evaluate(()=>{
       const r=el=>{const b=el.getBoundingClientRect();return {x:b.x,y:b.y,right:b.right,bottom:b.bottom,width:b.width,height:b.height}};
-      const hit=el=>{const b=el.getBoundingClientRect();const t=document.elementFromPoint(b.x+b.width/2,b.y+b.height/2);return el===t||el.contains(t)};
+      const hit=el=>{el.scrollIntoView({block:'end'});const b=el.getBoundingClientRect();const t=document.elementFromPoint(b.x+b.width/2,b.y+b.height/2);const clear=[...document.querySelectorAll('.dq-note')].map(x=>x.getBoundingClientRect()).every(n=>!(n.right>b.x&&b.right>n.x&&n.bottom>b.y&&b.bottom>n.y));return {ok:(el===t||el.contains(t))&&clear,clear}};
       const lock=document.querySelector('.dq-lock-card'),cta=document.querySelector('.dq-command-primary'),bar=document.querySelector('.dq-adventure .sidebar');
-      return {banners:[...document.querySelectorAll('.dq-note')].map(r),lock:r(lock),cta:r(cta),bar:bar?r(bar):null,lockHit:hit(lock),ctaHit:hit(cta)};
+      const heading=document.querySelector('.dq-command-heading'),ellie=document.querySelector('.dq-command-ellie'),dialogue=document.querySelector('.dq-ellie-dialogue');
+      return {banners:[...document.querySelectorAll('.dq-note')].map(r),lock:r(lock),cta:r(cta),bar:bar?r(bar):null,heading:heading?r(heading):null,ellie:ellie?r(ellie):null,dialogue:dialogue?r(dialogue):null,lockHit:hit(lock),ctaHit:hit(cta)};
     });
     record(`two banners visible (${size} reduce)`,geo.banners.length>=2,`${geo.banners.length} banner(s)`);
+    record(`banners clear the scene heading (${size} reduce)`,!geo.heading||geo.banners.every(b=>!overlaps(b,geo.heading)),`banner bottoms ${geo.banners.map(b=>Math.round(b.bottom))} heading ${geo.heading&&Math.round(geo.heading.y)}-${geo.heading&&Math.round(geo.heading.bottom)}`);
+    record(`banners clear Ellie (${size} reduce)`,!geo.ellie||geo.banners.every(b=>!overlaps(b,geo.ellie)),`banner bottoms ${geo.banners.map(b=>Math.round(b.bottom))} ellie ${geo.ellie&&Math.round(geo.ellie.y)}-${geo.ellie&&Math.round(geo.ellie.bottom)}`);
+    record(`banners clear the Ellie dialogue (${size} reduce)`,!geo.dialogue||geo.banners.every(b=>!overlaps(b,geo.dialogue)),`banner bottoms ${geo.banners.map(b=>Math.round(b.bottom))} dialogue ${geo.dialogue&&Math.round(geo.dialogue.y)}-${geo.dialogue&&Math.round(geo.dialogue.bottom)}`);
     if(view.mobile){
       record(`banners clear the phone bar (${size} reduce)`,geo.banners.every(b=>!geo.bar||b.bottom<=geo.bar.y),`banner bottoms ${geo.banners.map(b=>Math.round(b.bottom))} bar top ${geo.bar&&Math.round(geo.bar.y)}`);
     }else{
       record(`banners clear the lock card (${size} reduce)`,geo.banners.every(b=>!overlaps(b,geo.lock)),`banner bottoms ${geo.banners.map(b=>Math.round(b.bottom))} lock ${Math.round(geo.lock.y)}-${Math.round(geo.lock.bottom)}`);
       record(`banners clear the scene CTA (${size} reduce)`,geo.banners.every(b=>!overlaps(b,geo.cta)),`banner bottoms ${geo.banners.map(b=>Math.round(b.bottom))} cta ${Math.round(geo.cta.y)}-${Math.round(geo.cta.bottom)}`);
-      record(`lock card stays clickable (${size} reduce)`,geo.lockHit,'elementFromPoint(lock center) is inside the lock card');
-      record(`scene CTA stays clickable (${size} reduce)`,geo.ctaHit,'elementFromPoint(cta center) is inside the CTA');
+      record(`lock card stays clickable (${size} reduce)`,geo.lockHit.ok,`elementFromPoint(lock center) is inside the lock card and no banner overlaps it at that scroll (clear=${geo.lockHit.clear})`);
+      record(`scene CTA stays clickable (${size} reduce)`,geo.ctaHit.ok,`elementFromPoint(cta center) is inside the CTA and no banner overlaps it at that scroll (clear=${geo.ctaHit.clear})`);
     }
     // The drawer badge still counts: it must agree with the server's unread total
     // once the two visible banners have been marked read.
