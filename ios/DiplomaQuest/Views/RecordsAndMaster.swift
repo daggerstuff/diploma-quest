@@ -381,6 +381,14 @@ struct MasterView: View {
                     }
                 }
                 QuestPanel {
+                    Text("CHEER THE PLAYER").font(.caption.bold()).foregroundStyle(QuestTheme.gold)
+                    Text("One tap and Ellie sends the player a prewritten cheer. The server picks the line — no free text.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                    ActionButton(title: "Send a cheer", symbol: "heart.fill", disabled: api.busy) {
+                        Task { do { try await api.submit("cheer"); success = "Cheer sent" } catch let failure { error = failure.localizedDescription } }
+                    }
+                }
+                QuestPanel {
                     Text("POWERS").font(.caption.bold()).foregroundStyle(QuestTheme.gold)
                     Text("Timed perks for the player. Every effect is enforced by the server until the power expires.")
                         .font(.footnote).foregroundStyle(.secondary)

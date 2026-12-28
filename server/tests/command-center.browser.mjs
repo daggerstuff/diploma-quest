@@ -7,6 +7,7 @@ import {strict as assert} from 'node:assert';
 import {DatabaseSync} from 'node:sqlite';
 import {chromium} from 'playwright-core';
 import {startServer,waitFor} from './testkit.mjs';
+import {CHEER_LINES} from '../notifications.mjs';
 
 const data=mkdtempSync(join(tmpdir(),'dq-browser-'));
 const apkDir=join(data,'empty-apk');fs.mkdirSync(apkDir,{recursive:true});
@@ -246,6 +247,43 @@ try{
     assert.equal(await page.getByRole('button',{name:/start study session/i}).count(),0,'no player-only start-session control remains on the master dashboard');
     await primary.click();
     await page.getByRole('heading',{name:'Game Master'}).waitFor();
+    // Named rewards: the editor prefills from bootstrap, and a rename lands in the
+    // player's Reward Shop under the fixed price points.
+    await page.getByRole('heading',{name:'Reward names'}).waitFor();
+    assert.equal(await page.locator('form[data-form="reward-names"] input').count(),5,'one input per reward price point');
+    const treat=page.locator('form[data-form="reward-names"] input[name="treat"]');
+    assert.equal(await treat.inputValue(),'Little Treat','the editor prefills the current name');
+    await treat.fill('Ice Cream Sundae');
+    await page.locator('form[data-form="reward-names"] [type="submit"]').click();
+    await page.getByText('Reward names saved').waitFor();
+    const shop=await browser.newPage({viewport:{width:1440,height:900},deviceScaleFactor:1});
+    const [pName,pValue]=player.cookie.split('=');
+    await shop.context().addCookies([{name:pName,value:pValue,url:base,httpOnly:true}]);
+    await shop.goto(`${base}/?web=1`,{waitUntil:'networkidle'});
+    await shop.getByRole('heading',{name:'Command Center'}).waitFor();
+    await shop.locator('.nav[data-nav="shop"]').click();
+    await shop.locator('.dq-loot-card').first().waitFor();
+    const card=shop.locator('.dq-loot-card',{hasText:'Ice Cream Sundae'});
+    assert.equal(await card.count(),1,'the shop shows the renamed reward');
+    assert.equal(await card.locator('span.coin',{hasText:'10 coins'}).count(),1,'the renamed reward keeps its fixed price point');
+    await shop.close();
+    // Master cheer (DQ-11): one tap sends the server's prewritten line — no text field,
+    // no free text — and the player's inbox carries the note back.
+    assert.equal(await page.locator('[data-cheer]').count(),1,'the Game Master screen offers a one-tap cheer');
+    assert.ok(await page.locator('[data-cheer]').isEnabled(),'the cheer control is live once a player exists');
+    assert.equal((await request('GET','notifications',undefined,player.cookie)).json.items.filter(i=>i.kind==='cheer').length,0,'no cheer has been sent yet');
+    await page.locator('[data-cheer]').click();
+    const cheerDialog=page.getByRole('dialog',{name:/A cheer for/});
+    await cheerDialog.waitFor();
+    assert.equal(await cheerDialog.locator('p').first().innerText(),CHEER_LINES[0],'the dialog shows the first prewritten line');
+    const cheerNote=(await request('GET','notifications',undefined,player.cookie)).json.items.find(i=>i.kind==='cheer');
+    assert.ok(cheerNote,'one tap writes one cheer note to the player inbox');
+    assert.equal(cheerNote.title,'A cheer from the Game Master');
+    assert.ok(CHEER_LINES.includes(cheerNote.body),'the note body is one of the prewritten lines');
+    assert.equal(cheerNote.body,await cheerDialog.locator('p').first().innerText(),'the dialog and the inbox agree on the line');
+    assert.equal(cheerNote.action,'quests','the cheer routes to the Quest Board');
+    await page.keyboard.press('Escape');
+    assert.equal(await cheerDialog.count(),0,'the dialog closes');
     await page.close();
   }
   // A populated review pool keeps the panel: only an unseeded pool hides it. Two

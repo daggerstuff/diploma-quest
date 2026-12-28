@@ -20,7 +20,20 @@ export const NOTIFICATION_KINDS=Object.freeze([
   'power-granted',
   'boss-spawned',
   'boss-slain',
+  'session-cheer',
+  'cheer',
   'system'
+]);
+
+// The Game Master's one-tap cheer (DQ-11): prewritten lines in Ellie's voice. No free
+// text anywhere — the server owns the list and the rotation, so every client renders
+// the same voice and the panel never grows a typing field.
+export const CHEER_LINES=Object.freeze([
+  'One session down, Tay. Ellie is stamping the book — see you at the next one.',
+  'That was real work. Ellie is already warming up the next adventure.',
+  'Done and dusted! The vault is counting on this streak.',
+  'That is exactly how champions study. Ellie salutes you, Tay.',
+  'A quiet win. Take the rest — Ellie has your place saved.'
 ]);
 
 const dollars=cents=>'$'+(Number(cents||0)/100).toFixed(Number(cents||0)%100?2:0);
@@ -79,6 +92,12 @@ const COPY={
   'boss-slain':v=>({tone:'celebrate',action:'arcade',
     title:`${String(v.name||'The World Boss').slice(0,40)} defeated!`,
     body:`The World Boss is slain. +${v.coins} arcade coins.`}),
+  'session-cheer':v=>({tone:'good',action:'master',
+    title:`${name(v)} finished a session`,
+    body:`A ${Number(v.minutes)||0}-minute session is in the books. Send a cheer?`}),
+  'cheer':v=>({tone:'celebrate',action:'quests',
+    title:'A cheer from the Game Master',
+    body:String(v.line||'').slice(0,240)}),
   system:v=>({tone:TONES.has(v.tone)?v.tone:'info',action:v.action||null,
     title:String(v.title||'A note from the quest').slice(0,80),
     body:String(v.body||'').slice(0,240)})

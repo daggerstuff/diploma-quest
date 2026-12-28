@@ -25,6 +25,7 @@ sections below and creates them in Linear, so this file stays the single source 
 | Route | Method | Body | Result |
 |---|---|---|---|
 | `/api/notifications` | GET | — | `{items, unread, clearedAt, serverTime}` |
+| `/api/cheer` | POST | — (master-only; any free-text field is refused) | `{ok, line}` — one tap sends the next prewritten cheer to the player |
 | `/api/notifications/stream` | GET | — | SSE, `event: notifications`, same payload |
 | `/api/notifications/read` | POST | `{ids?}` | marks read; no ids marks all |
 | `/api/notifications/dismiss` | POST | `{id}` or `{ids}` | hides those notes only |
@@ -60,7 +61,9 @@ and stamps `dismissed_at` on existing rows. Reads are always filtered by
 - `server/schema.mjs` + `server/notifications-service.mjs` + `server/server.mjs` — inbox schema, watermark, four routes, SSE hub, and the producers
   (`week-funded`, `evidence-accepted`, `evidence-rejected`, `schedule-verified`,
   `schedule-flagged`, `reward-redeemed`, `reward-fulfilled`, `milestone-reached`,
-  `birthday-claimed`, `birthday-wish`, `streak-at-risk`, `weekly-goal`, `power-granted`, plus a `system` escape hatch).
+  `birthday-claimed`, `birthday-wish`, `streak-at-risk`, `weekly-goal`, `power-granted`,
+  `session-cheer`, `cheer`, plus a `system` escape hatch); the `cheer` line is chosen from
+  the server-owned `CHEER_LINES` list, never typed by a client.
 - `server/public/notifications.js` — bell, badge, banner stack, panel, SSE client,
   per-user offline cache and read-only "Not synced" state.
 - `server/public/sw.js` — app-shell cache so the installed PWA still opens without a
@@ -242,3 +245,30 @@ the VoiceOver/TalkBack notes attached to this ticket.
 
 **Acceptance:** handoff claims match reality; counters appear in the server log with no PII;
 release notes drafted.
+
+## DQ-11 · Master cheer
+**Priority:** High
+**Estimate:** 3
+**State:** Done
+
+When the player finishes a focus session, the Game Master gets a one-tap prompt; one tap sends
+a prewritten cheer back. There is no free text anywhere: the lines are server-owned, so every
+client renders the same voice and the panel never grows a typing field.
+
+- New kinds in `notifications.mjs`: `session-cheer` (master-facing, tone `good`, action `master`,
+  fired from `POST /api/focus/complete` naming the preset's minutes) and `cheer` (player-facing,
+  tone `celebrate`, action `quests`, body is the chosen line).
+- `CHEER_LINES`: the prewritten Ellie-delivered cheer lines, next to the notification copy. The
+  server rotates by the number of cheers already sent, so the first tap is always the first line
+  and the sequence is the same for every master session.
+- `POST /api/cheer` (master-only; the player gets 403): accepts no text input — a posted `line`,
+  `text`, `message` or `cheer` field is refused with 400 — and replies `{ok, line}`.
+- Game Master screen (web): a "Send a cheer" button posts `/api/cheer`, re-fetches bootstrap and
+  shows the line that went out; the native master screens wire the same control to the same route.
+- Both kinds join `NOTIFICATION_KINDS`, so per-kind opt-out, quiet hours and the one-note-per-kind
+  per hour coalescing apply exactly as for every other kind.
+
+**Acceptance:** finishing a session writes one `session-cheer` note to the master's inbox;
+`POST /api/cheer` as the player is 403; as the master it sends one `cheer` note whose body is one
+of `CHEER_LINES`; a posted line or text field is refused with 400; both kinds appear in the
+per-user prefs list.

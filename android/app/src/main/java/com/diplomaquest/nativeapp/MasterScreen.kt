@@ -132,6 +132,13 @@ import java.io.File
         }
         item {
             QuestCard {
+                Text("CHEER THE PLAYER", color = QuestColors.Gold, fontWeight = FontWeight.Black)
+                Text("One tap and Ellie sends the player a prewritten cheer. The server picks the line — no free text.", color = QuestColors.Muted)
+                Button(enabled = !vm.working, onClick = { vm.execute("cheer", message = "Cheer sent") }) { Text("Send a cheer") }
+            }
+        }
+        item {
+            QuestCard {
                 Text("PLAYER INVITATION", color = QuestColors.Gold, fontWeight = FontWeight.Black)
                 Button(onClick = { vm.request("invite") { invite = it.string("invite") } }) { Text("Generate invitation") }
                 if (invite.isNotEmpty()) Text(invite, fontWeight = FontWeight.Bold, color = QuestColors.Muted)
