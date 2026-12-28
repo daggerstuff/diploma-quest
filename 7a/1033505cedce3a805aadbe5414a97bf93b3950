@@ -1,0 +1,50 @@
+android/app/src/main/java/com/diplomaquest/nativeapp/MasterScreen.kt
+  h_07d84030f79d30 137
+docs/AUDIT_GAMEPLAY_2026-12-27.md
+  h_07d84030f79d30 63-67,80,82-87
+docs/COMMUNITY_EVIDENCE_2026-12-27.md
+  h_07d84030f79d30 3-17,54-63,107,145,307,401,428-431,435-459,468
+docs/HYPERPLAN_INSIGHTS_2026-12-27.md
+  h_07d84030f79d30 4,47-88,103-107,109-113
+docs/IMPROVEMENT_PLAN_2026-12-27.md
+  h_07d84030f79d30 3-9,18-20,24-26,58-62,65-66,68-72,76-77,80-86,88,90,92-95,97-104,107-108
+docs/NOTIFICATIONS.md
+  h_07d84030f79d30 262-266
+docs/README.md
+  h_07d84030f79d30 48-50
+ios/DiplomaQuest/Views/RecordsAndMaster.swift
+  h_07d84030f79d30 387
+scripts/check_design_tokens.mjs
+  h_07d84030f79d30 118-122,161-177,180-190,192
+server/public/app.js
+  h_07d84030f79d30 16,1039
+server/public/style.css
+  h_07d84030f79d30 1845-1849,2546-2554,2560-2568
+server/study.mjs
+  h_07d84030f79d30 4,91-95,97-98,104
+server/tests/arcade.browser.mjs
+  h_07d84030f79d30 36-38,46-49,150-151
+server/tests/command-center.browser.mjs
+  h_07d84030f79d30 190-192,272-285,390-392
+server/tests/mastery.test.mjs
+  h_07d84030f79d30 150-153,155-156,158,160,162,164,167-173
+server/tests/notifications-a11y.browser.mjs
+  h_07d84030f79d30 127,136,157,181,189,193
+server/tests/notifications.test.mjs
+  h_07d84030f79d30 281-289
+server/tests/reward-names.test.mjs
+  h_07d84030f79d30 82-89
+server/tests/workspace.browser.mjs
+  h_07d84030f79d30 136-138
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "7a1033505cedce3a805aadbe5414a97bf93b3950",
+  "prompts": {},
+  "humans": {
+    "h_07d84030f79d30": {
+      "author": "Dagger <dagger@pixelated.love>"
+    }
+  }
+}
