@@ -49,6 +49,8 @@ export const HR_BASE_REELS=[
   buildReel(['wild','wild','wild',...CORE])
 ];
 
+// Star scatter overlay: hash % HR_STAR_MODULUS === 0 replaces the strip symbol.
+export const HR_STAR_MODULUS=64;
 function hash(serverSeed,clientSeed,nonce,reel,row=0){
   return crypto.createHash('sha256').update(`${serverSeed}|${clientSeed}|${nonce}|${reel}|${row}`).digest().readUInt32BE(0);
 }
@@ -86,7 +88,7 @@ export function spinRound({serverSeed,clientSeed,nonce,betPerLine,lines,stops}){
   const forced=Array.isArray(stops)&&stops.length===HR_REELS;
   const resolved=forced?stops:Array.from({length:HR_REELS},(_,reel)=>stopAt(serverSeed,clientSeed,nonce,reel));
   const reels=resolved.map((position,reel)=>Array.from({length:HR_ROWS},(_,row)=>{
-    if(!forced&&hash(serverSeed,clientSeed,nonce,reel,row+1)%64===0)return 'star';
+    if(!forced&&hash(serverSeed,clientSeed,nonce,reel,row+1)%HR_STAR_MODULUS===0)return 'star';
     return HR_BASE_REELS[reel][(position+row)%HR_STRIP_LENGTH];
   }));
   const active=lines??HR_LINES;

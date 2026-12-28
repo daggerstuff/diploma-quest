@@ -15,6 +15,10 @@ Committed evidence documents: pilot readiness and runbook, ops and signing ledge
 | Native accessibility sweep (DIP-201) | `NATIVE_ACCESSIBILITY_SWEEP.md` | the TalkBack/VoiceOver script the automated checks cannot replace |
 | iOS sideload | `IOS_SIDELOAD.md`, `APP_UPDATES.md` | unsigned-IPA and update distribution procedures |
 | Notifications spec | `NOTIFICATIONS.md` (+ push addendum) | Quest Notes DQ-1..DQ-10 |
+| Economy model + arcade numbers | `ECONOMY_MODEL.md`, `ARCADE.md` "Numbers" | generated tables from `scripts/economy-model.mjs` and `scripts/check_slots_ev.mjs`; rerun the relevant script and update its corresponding generated section, never hand-edit the values |
+| Game design one-pager (DIP-345) | `GAME.md` | core loop, ships/cut lists, numeric provenance table (every number cites `file:line` + verifying command), ship rules, genre edge cases |
+| Dated platform/policy facts (DIP-346) | `facts.md` | dated claims with re-check paths; re-verify rows older than ~6 months before quoting |
+| Adventure Packs platform/BM fit (DIP-347) | `PACK_PLATFORM_FIT.md` | scored rubric: web/Android/iOS × one-time/subscription/IAP; an input, not the decision |
 | Ops history | `*-request.txt` ledgers, signing request ledgers | append-only |
 
 ## CONVENTIONS
