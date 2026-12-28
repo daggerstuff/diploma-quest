@@ -1,0 +1,14 @@
+docs/README.md
+  h_07d84030f79d30 51
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "229a1f9ad7173fd7f9a6ba8c8421a5a13e7f4202",
+  "prompts": {},
+  "humans": {
+    "h_07d84030f79d30": {
+      "author": "Dagger <dagger@pixelated.love>"
+    }
+  }
+}
