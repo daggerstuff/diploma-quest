@@ -116,7 +116,7 @@ try {
   }
   mock.timers.setTime(new Date('2026-11-15T17:00:00Z').getTime());
   const page=await browser.newPage();await authenticate(page,'master');
-  await page.goto(base+'/?web=1');await page.locator('[data-nav=master]:visible').click();
+  await page.goto(base+'/?web=1');await page.locator('.navs .nav[data-nav=master]:visible').click();
   const before=db.prepare('SELECT * FROM birthday_events').all();
   await page.getByRole('button',{name:'Preview birthday event'}).click();
   await page.getByRole('dialog',{name:'Happy Birthday, Tailer'}).waitFor();

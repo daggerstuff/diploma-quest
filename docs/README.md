@@ -41,6 +41,16 @@ more than it organizes.
 - [`QUEST_STUDIO.md`](QUEST_STUDIO.md), [`DESIGN-REVIEW.md`](DESIGN-REVIEW.md), [`OPEN_DESIGN.md`](OPEN_DESIGN.md) — design workspace and review notes.
 - [`RELEASE-NOTES.md`](RELEASE-NOTES.md) — shipped release history.
 
+## Audits and improvement plan (2026-12-27)
+
+- [`AUDIT_GAMEPLAY_2026-12-27.md`](AUDIT_GAMEPLAY_2026-12-27.md) — the player loop and server economy audited against research: what is working and must not break, then findings by severity.
+- [`AUDIT_VISUAL_2026-12-27.md`](AUDIT_VISUAL_2026-12-27.md) — the shipped web surface checked against `design/DESIGN.md`, `design/tokens.css` and UI-appeal research.
+- [`IMPROVEMENT_PLAN_2026-12-27.md`](IMPROVEMENT_PLAN_2026-12-27.md) — the historical pre-hyperplan input: the two audits distilled into a tiered plan (fixes, feel, growth), with facts corrected and per-item shipped/cut status added on 2026-12-28; superseded by the hyperplan decisions.
+- [`COMMUNITY_EVIDENCE_2026-12-27.md`](COMMUNITY_EVIDENCE_2026-12-27.md) — fan-base research evidence (App Store reviews, subreddit threads, Steam reviews) measured against the plan's candidate items: cited by live URL and Wayback snapshot where available, not committed source, with health/disability/age/military spans redacted; decides nothing.
+- [`HYPERPLAN_INSIGHTS_2026-12-27.md`](HYPERPLAN_INSIGHTS_2026-12-27.md) — the Phase 5 distillation from the hyperplan adversarial review (5 members, 3 rounds): hard constraints, converged decisions, the D14 coverage table mapping every audit finding to accept/defer/reject, risks, the pre-implementation open questions with their resolutions, and provenance.
+- [`screenshots/2026-12-27/`](screenshots/2026-12-27/) — the rendered evidence behind both audits: 22 full-page captures of landing, player and Game Master surfaces at 1440×900 and 390×844, against a fresh seeded server. Reviewed image by image on 2026-12-28: no email addresses, real names, addresses, tokens or learner records; the only personal data is the household's own in-app display name ("Tay"), which is intentional here. The tree ignores `**/screenshots/` by default, so these are tracked by an explicit `git add -f`; anything added under this folder needs the same review.
+- [`screenshots/2026-12-27/post-fix/`](screenshots/2026-12-27/post-fix/) — the F3 post-fix QA captures for the same pass: the 13 surface screenshots at 1440×900 and 390×844 across both roles and both motion modes, plus the 4x grain crops and contrast shots used for the V4/V11 measurements. Same PII review as the pre-fix set; tracked by explicit `git add -f`.
+
 ## Historical and append-only
 
 - [`lockscreen-prototype.html`](lockscreen-prototype.html) — retired export; do not redeploy.

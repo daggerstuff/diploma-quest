@@ -44,7 +44,7 @@ try{
   const errors=[];
   page.on('pageerror',error=>errors.push(error.message));
   await page.goto(`${base}/?web=1`,{waitUntil:'networkidle'});
-  await page.getByRole('heading',{name:'Christmas Command Center'}).waitFor();
+  await page.getByRole('heading',{name:'Command Center'}).waitFor();
   const state=await page.evaluate(()=>({
     season:document.documentElement.dataset.season,
     snow:!!document.querySelector('.dq-snow-layer'),
@@ -55,6 +55,9 @@ try{
     cardBg:getComputedStyle(document.querySelector('.dq-christmas-card')).backgroundImage,
     ellie:getComputedStyle(document.querySelector('.dq-command-ellie .dq-ellie-character')).backgroundImage,
     side:document.querySelector('.dq-side-banner img')?.getAttribute('src'),
+    brand:document.querySelector('.dq-brand-crest small')?.textContent||'',
+    heading:document.querySelector('#dq-command-title')?.textContent||'',
+    eyebrow:document.querySelector('.dq-command-heading>span')?.textContent||'',
     chip:document.querySelector('.dq-christmas-chip')?.textContent||''
   }));
   assert.equal(state.season,'christmas','the root carries the seasonal skin');
@@ -64,7 +67,13 @@ try{
   assert.match(state.cardBg,/snow-pattern\.webp/,'the cracker card keeps its seasonal background inside .dq-page-content');
   assert.ok(state.ellie.includes('ellie-christmas-welcome.webp'),'the hero Ellie uses the Santa-hat art');
   assert.equal(state.side,'/art/ellie-christmas-welcome.webp','the side banner uses the Santa-hat art');
-  assert.match(state.chip,/Christmas Mode/);
+  // V3: two seasonal accents only - the hero scene (with Ellie's nook) and the
+  // cracker card. The chip, the duplicated scene eyebrow, the sidebar greeting and
+  // the title prefix are gone.
+  assert.equal(state.chip,'','the top bar carries no Christmas Mode chip');
+  assert.equal(state.brand,'THE NEXT CHAPTER','the sidebar keeps its evergreen label');
+  assert.equal(state.heading,'Command Center','the title keeps no Christmas prefix');
+  assert.equal(state.eyebrow,'DIPLOMA QUEST','the scene eyebrow no longer repeats the season');
   assert.ok(await page.getByRole('button',{name:/pull today's cracker/i}).isVisible());
   const decoded=await page.evaluate(async()=>{
     const images=['/art/ellie-christmas-welcome.webp','/art/ellie-christmas-guide.webp','/art/ellie-christmas-thinking.webp','/art/ellie-christmas-celebrate.webp','/art/ellie-christmas-encourage.webp','/art/ellie-christmas-master.webp','/art/snow-pattern.webp'];
@@ -82,7 +91,7 @@ try{
   await page.locator('[data-nav="quests"]').first().click();
   await page.getByRole('heading',{name:'Quest Board'}).waitFor();
   assert.ok(await page.locator('.dq-christmas-notice').isVisible());
-  assert.match(await page.locator('.dq-scene-eyebrow').innerText(),/CHRISTMAS/);
+  assert.match(await page.locator('.dq-scene-eyebrow').innerText(),/CHRISTMAS/,'the Quest Board keeps its seasonal eyebrow (the dashboard duplicate is gone)');
   await page.locator('[data-nav="import"]').first().click();
   await page.getByRole('heading',{name:'Records & Evidence'}).waitFor();
   const csv=page.locator('textarea[name="csv"]');
@@ -106,17 +115,24 @@ try{
   const mobile=await context.newPage();
   await mobile.setViewportSize({width:390,height:844});
   await mobile.goto(`${base}/?web=1`,{waitUntil:'networkidle'});
-  await mobile.getByRole('heading',{name:'Christmas Command Center'}).waitFor();
+  await mobile.getByRole('heading',{name:'Command Center'}).waitFor();
   const mobileState=await mobile.evaluate(()=>({
     overflow:document.documentElement.scrollWidth-window.innerWidth,
     card:!!document.querySelector('.dq-christmas-card'),
     snow:!!document.querySelector('.dq-snow-layer'),
-    chipVisible:!!document.querySelector('.dq-christmas-chip')&&getComputedStyle(document.querySelector('.dq-christmas-chip')).display!=='none'
+    chipCount:document.querySelectorAll('.dq-christmas-chip').length
   }));
   assert.equal(mobileState.overflow,0,'the Christmas dashboard never scrolls sideways at 390px');
   assert.equal(mobileState.card,true);
   assert.equal(mobileState.snow,true);
-  assert.equal(mobileState.chipVisible,false,'the narrow top bar drops the redundant chip');
+  assert.equal(mobileState.chipCount,0,'the chip is removed at every width, not just hidden');
+  // V11: at phone distance no visible pixel label drops below the 8px floor.
+  const tinyPixel=await mobile.evaluate(()=>[...document.querySelectorAll('*')].filter(el=>{
+    const s=getComputedStyle(el);
+    if(!el.getClientRects().length||s.display==='none'||s.visibility==='hidden')return false;
+    return /Press Start/i.test(s.fontFamily)&&parseFloat(s.fontSize)<8;
+  }).map(el=>(el.className||el.tagName).toString()));
+  assert.deepEqual(tinyPixel,[],'no visible pixel label sits below the 8px phone floor');
   await mobile.screenshot({path:join(tmpdir(),`dq-christmas-${process.pid}-mobile.png`),fullPage:true});
   const lock=await context.newPage();
   await lock.goto(`${base}/lock/`,{waitUntil:'networkidle'});

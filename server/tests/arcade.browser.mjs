@@ -32,6 +32,10 @@ try {
   await request('practice','player',{course_id:'HS002',index:0});
   const before=(await request('state','player')).casino;
   assert.ok(before.spins>=10,'the fixture starts with tickets to spend');
+  // A funded World Boss so the raid frame and the desktop rail have real content.
+  // The master endpoint is the supported setup, and the server owns the weekly
+  // HP/bounty tuning - a direct 1200-HP row would exercise a state the API cannot make.
+  await request('boss/fund','master',{name:'Registrar Rex'});
   browser=await chromium.launch({executablePath:process.env.CHROME_PATH,args:['--no-sandbox'],headless:true});
   for(const viewport of [{width:390,height:844},{width:1280,height:900}]) {
     const context=await browser.newContext({viewport,reducedMotion:'reduce',timezoneId:'America/New_York'});
@@ -39,15 +43,68 @@ try {
     page.on('pageerror',e=>errors.push(e.message));
     await authenticate(page,'player');
     await page.goto(base+'/?web=1');
-    await page.getByRole('button',{name:'Arcade'}).waitFor();
-    await page.getByRole('button',{name:'Arcade'}).click();
+    // The funded boss renders a note whose action button reads "Open the arcade",
+    // so the tab is scoped to the nav instead of matched by accessible-name substring.
+    await page.locator('[data-nav="arcade"]').waitFor();
+    await page.locator('[data-nav="arcade"]').click();
     await page.locator('[data-arcade]').waitFor();
+    // V6: above 1100px the cabinet owns the left column and a rail (paytable, weekly
+    // allowance, World Boss) fills the right; below it the single-column DOM is the
+    // one arcade.js renders, with the paytable still inside the cabinet.
+    const layout=await page.evaluate(()=>{
+      const q=s=>document.querySelector(s), rect=el=>{if(!el)return null;const r=el.getBoundingClientRect();return {x:Math.round(r.x),w:Math.round(r.width),right:Math.round(r.right)}};
+      const arcade=q('[data-arcade]'),cab=q('.dq-hr'),side=q('.dq-arcade-side'),boss=q('.dq-boss');
+      return {
+        display:getComputedStyle(arcade).display,
+        cabinet:rect(cab),side:rect(side),arcade:rect(arcade),boss:rect(boss),
+        cabinetMax:getComputedStyle(cab).maxWidth,
+        sideHasPaytable:!!q('.dq-arcade-side .dq-hr-paytable'),
+        sideHasMeter:!!q('.dq-arcade-side .dq-arcade-meter'),
+        sideHasBoss:!!q('.dq-arcade-side .dq-boss'),
+        paytableInCabinet:!!q('.dq-hr-controls .dq-hr-paytable'),
+        paytableOpen:q('.dq-hr-paytable')?.open===true,
+        bossBorder:boss?`${getComputedStyle(boss).borderTopWidth} ${getComputedStyle(boss).borderTopColor}`:'',
+        bossShadow:boss?getComputedStyle(boss).boxShadow:'',
+        bossRadius:boss?getComputedStyle(boss).borderRadius:''
+      };
+    });
+    // V7: the raid frame borrows the loadout's ember treatment, never the 4px red-orange error border.
+    assert.equal(layout.bossBorder,'1px rgb(255, 138, 60)','the World Boss wears the ember hairline');
+    assert.ok(!layout.bossBorder.includes('rgb(255, 107, 53)'),'the red-orange error border is gone');
+    assert.match(layout.bossShadow,/rgba\(255, 138, 60/,'the ember ring and glow frame the raid');
+    assert.equal(layout.bossRadius,'18px','the raid card keeps the glass radius');
+    if(viewport.width>1100){
+      assert.equal(layout.display,'grid','the desktop arcade splits into two columns');
+      assert.ok(layout.side&&layout.sideHasPaytable&&layout.sideHasMeter&&layout.sideHasBoss,'the rail holds the paytable, the allowance and the boss');
+      assert.equal(layout.paytableOpen,true,'the rail opens the paytable so the rules are readable');
+      assert.ok(layout.cabinet.right<=layout.side.x+1,'the cabinet owns the left column');
+      assert.ok(layout.side.right>=layout.arcade.right-20,'the rail reaches the content edge - no dead right field');
+    }else{
+      assert.equal(layout.display,'flex','the phone flow stays the single-column stack');
+      assert.equal(layout.side,null,'no desktop rail below 1100px');
+      assert.equal(layout.paytableInCabinet,true,'the paytable stays inside the cabinet');
+      assert.equal(layout.paytableOpen,false,'the cabinet paytable stays collapsed');
+      assert.equal(layout.cabinetMax,'700px','the single column keeps its cabinet width');
+    }
     assert.equal(await page.locator('[data-reel]').count(),0,'the old 3-reel cabinet is gone');
     assert.match(await page.locator('.dq-arcade-hud').textContent(),/tickets/);
     assert.match(await page.locator('.dq-arcade-hud').textContent(),/weekly allowance/);
     assert.equal(await page.locator('[data-hr-reel]').count(),5,'five reels render');
     assert.equal(await page.locator('[data-hr-cell]').count(),15,'five by three cells render');
     assert.equal(await page.locator('.dq-firefly').first().evaluate(el=>getComputedStyle(el).animationName),'none','reduced motion stops ambient travel');
+    // A wallet that cannot cover the default 1 x 20 bet explains the disabled coin spin,
+    // and the free ticket spin stays available; a wallet that can pay shows no reason line.
+    const totalBet=Number((await page.locator('[data-hr-spin] span').innerText()).replace(/[^0-9]/g,''));
+    assert.ok(totalBet>0,'the coin spin names its bet');
+    const walletBefore=(await request('state','player')).player.arcadeCoins;
+    if(walletBefore<totalBet){
+      assert.equal(await page.locator('[data-hr-coin-note]').innerText(),'Coin spins need arcade coins - win them on the reels','an unpayable wallet states why the coin spin is disabled');
+      assert.ok(await page.locator('[data-hr-spin]').isDisabled(),'the coin spin is disabled while the wallet cannot pay');
+      assert.ok(await page.locator('[data-ticket-spin]').isEnabled(),'the free spin still works without arcade coins');
+    }else{
+      assert.equal(await page.locator('[data-hr-coin-note]').count(),0,'no reason line when the wallet can pay');
+      assert.ok(await page.locator('[data-hr-spin]').isEnabled(),'the coin spin is enabled when the wallet can pay');
+    }
     // A free ticket spin consumes a ticket and writes a result.
     const beforeTickets=(await request('state','player')).casino.spins;
     // A random spin can lose (the banner then reads "No win this time.", which never matches
@@ -66,6 +123,13 @@ try {
     assert.ok(receipt.payout>0,'the forced stops pay');
     assert.equal(receipt.ticketsWon,0,'the forced stops never scatter');
     await page.waitForFunction(()=>/WIN/.test(document.querySelector('[data-hr-result]')?.textContent||''),null,{timeout:15000});
+    // The forced payout (40) clears the 20-coin bet, so the reason line goes away and
+    // the coin spin unlocks as soon as the wallet can pay.
+    const walletAfterWin=(await request('state','player')).player.arcadeCoins;
+    if(walletAfterWin>=totalBet){
+      assert.equal(await page.locator('[data-hr-coin-note]').count(),0,'the reason line clears once the wallet can pay');
+      assert.ok(await page.locator('[data-hr-spin]').isEnabled(),'the coin spin unlocks once the wallet can pay');
+    }
     const after=(await request('state','player')).casino.spins;
     assert.equal(after,beforeTickets-1,'the free spin consumed a ticket');
     const cellLabels=await page.locator('.dq-hr-cell').evaluateAll(nodes=>nodes.map(n=>n.getAttribute('aria-label')));
@@ -73,6 +137,29 @@ try {
     assert.ok(cellLabels.every(label=>known.has(label)),'cells settle on server symbols');
     assert.ok(cellLabels.some(label=>label!=='blank'),'the settled board shows at least one symbol');
     await page.screenshot({path:join(tmpdir(),`dq-arcade-${process.pid}-${viewport.width}.png`)});
+    await context.close();
+    assert.deepEqual(errors,[]);
+  }
+  // Acceptance: 1440x900 is the two-column reference layout.
+  {
+    const context=await browser.newContext({viewport:{width:1440,height:900},reducedMotion:'reduce',timezoneId:'America/New_York'});
+    const page=await context.newPage(); const errors=[];
+    page.on('pageerror',e=>errors.push(e.message));
+    await authenticate(page,'player');
+    await page.goto(base+'/?web=1');
+    await page.locator('[data-nav="arcade"]').waitFor();
+    await page.locator('[data-nav="arcade"]').click();
+    await page.locator('[data-arcade]').waitFor();
+    const wide=await page.evaluate(()=>{
+      const q=s=>document.querySelector(s), rect=el=>{const r=el.getBoundingClientRect();return {x:Math.round(r.x),w:Math.round(r.width),right:Math.round(r.right)}};
+      return {display:getComputedStyle(q('[data-arcade]')).display,cabinet:rect(q('.dq-hr')),side:rect(q('.dq-arcade-side')),arcade:rect(q('[data-arcade]')),overflow:document.documentElement.scrollWidth-innerWidth};
+    });
+    assert.equal(wide.display,'grid','1440x900 renders the arcade as two columns');
+    assert.ok(wide.side.w>=300,'the right rail is a real column');
+    assert.ok(wide.cabinet.right<=wide.side.x+1,'the cabinet sits left of the rail');
+    assert.ok(wide.side.right>=wide.arcade.right-20,'the right field is filled to the content edge');
+    assert.ok(wide.overflow<=0,'the split never scrolls sideways');
+    await page.screenshot({path:join(tmpdir(),`dq-arcade-${process.pid}-1440.png`)});
     await context.close();
     assert.deepEqual(errors,[]);
   }

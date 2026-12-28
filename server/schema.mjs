@@ -19,6 +19,9 @@ CREATE TABLE IF NOT EXISTS official(player_id TEXT NOT NULL REFERENCES players(i
 -- An elective placeholder (ELEC, FTXXX-*) is an allocation bucket, not a course: the Game Master
 -- maps it to the real elective the learner took before its credit can be awarded.
 CREATE TABLE IF NOT EXISTS elective_maps(placeholder_id TEXT PRIMARY KEY,title TEXT NOT NULL,mapped_at TEXT NOT NULL);
+-- Named rewards: the five vault price points are fixed server-side (10/20/40/60/200 coins);
+-- the Game Master only renames them, and a missing row reads as the built-in default name.
+CREATE TABLE IF NOT EXISTS reward_names(reward_id TEXT PRIMARY KEY,name TEXT NOT NULL,updated_at TEXT NOT NULL);
 -- The study trail: one claim per (world, tile). The token position is derived from the activity
 -- ledger, so only claims are stored and the board can never drift from what was studied.
 CREATE TABLE IF NOT EXISTS trail_claims(player_id TEXT NOT NULL REFERENCES players(id),world INTEGER NOT NULL,tile INTEGER NOT NULL,claimed_at TEXT NOT NULL,PRIMARY KEY(player_id,world,tile));

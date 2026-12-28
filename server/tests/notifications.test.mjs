@@ -1,8 +1,9 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
+import {DatabaseSync} from 'node:sqlite';
 import {startServer} from './testkit.mjs';
-import {notificationCopy,notificationView,quietDeliverAfter} from '../notifications.mjs';
+import {CHEER_LINES,notificationCopy,notificationView,quietDeliverAfter} from '../notifications.mjs';
 
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 
@@ -239,4 +240,69 @@ test('quiet hours hold notes, a burst coalesces, and an opt-out silences one kin
   assert.match(log,/"event":"quest_note_coalesced"/);
   assert.doesNotMatch(log,/Strategies for Academic Success/,'no title or body reaches the log');
   assert.doesNotMatch(log,/official ledger/);
+});
+
+test('master cheer: finishing a session prompts the master, one tap sends a prewritten line',async t=>{
+  const srv=await startServer(t,{prefix:'dq-cheer-',env:{DQ_TEST:'0',DQ_QUIET_START:'0',DQ_QUIET_END:'0'}});
+  const {tmp,base}=srv;
+  const jars={master:'',player:''};
+  async function req(method,path,payload,who='master'){
+    const r=await fetch(base+'/api/'+path,{method,headers:{...(payload===undefined?{}:{'Content-Type':'application/json'}),...(jars[who]?{Cookie:jars[who]}:{})},body:payload===undefined?undefined:JSON.stringify(payload)});
+    const set=r.headers.get('set-cookie');if(set)jars[who]=set.split(';')[0];
+    const text=await r.text();
+    let parsed=null;try{parsed=JSON.parse(text)}catch{parsed=text}
+    return {status:r.status,body:parsed};
+  }
+  function backdate(minutes){const db=new DatabaseSync(path.join(tmp,'quest.sqlite'));db.exec('PRAGMA busy_timeout=5000');db.prepare('UPDATE focus_sessions SET started=?, ends_at=?').run(new Date(Date.now()-minutes*60000).toISOString(),new Date(Date.now()-1000).toISOString());db.close()}
+  assert.equal((await req('POST','setup',{username:'master',password:'strong-password-1234'})).status,201);
+  const invitation=(await req('POST','invite',{})).body.invite;
+  assert.equal((await req('POST','register',{acceptPolicy:true,invite:invitation,name:'Tay',username:'tay',password:'player-strong-password'},'player')).status,201);
+  assert.equal((await req('POST','onboarding/complete',{},'player')).status,200);
+
+  assert.equal((await req('POST','cheer',{},'player')).status,403,'only the Game Master sends cheers');
+
+  const start=await req('POST','focus/start',{preset:'sprint'},'player');
+  assert.equal(start.status,201);
+  backdate(15);
+  assert.equal((await req('POST','focus/complete',{sessionId:start.body.sessionId},'player')).status,201);
+  const masterInbox=(await req('GET','notifications',undefined,'master')).body;
+  const prompt=masterInbox.items.find(i=>i.kind==='session-cheer');
+  assert.ok(prompt,'the master is told the session is in the books');
+  assert.equal(prompt.tone,'good');
+  assert.equal(prompt.action,'master','the note routes to the Game Master screen');
+  assert.equal(prompt.title,'Tay finished a session');
+  assert.equal(prompt.body,'A 15-minute session is in the books. Send a cheer?');
+
+  // Both new kinds sit in the prefs list, so opt-out works for them like every other kind.
+  const prefs=(await req('GET','bootstrap',undefined,'player')).body.notifications.prefs;
+  assert.equal(prefs['session-cheer'],true);
+  assert.equal(prefs['cheer'],true);
+  assert.equal((await req('POST','notifications/prefs',{kind:'cheer',enabled:false},'player')).status,200,'a new kind can be muted');
+  // A muted kind is dropped server-side: the tap still lands for the master, but no
+  // note - and no coalesced row - ever reaches the player inbox.
+  const quietInbox=(await req('GET','notifications',undefined,'player')).body;
+  const muted=await req('POST','cheer',{});
+  assert.equal(muted.status,201,'the tap still lands while the player has the kind muted');
+  const mutedInbox=(await req('GET','notifications',undefined,'player')).body;
+  assert.equal(mutedInbox.items.some(i=>i.kind==='cheer'),false,'a muted cheer never reaches the player inbox');
+  assert.equal(mutedInbox.items.length,quietInbox.items.length,'the muted cheer adds no note and no coalesced row');
+  assert.equal((await req('POST','notifications/prefs',{kind:'cheer',enabled:true},'player')).status,200,'re-enabling the kind restores delivery');
+
+  const first=await req('POST','cheer',{});
+  assert.equal(first.status,201);
+  assert.ok(CHEER_LINES.includes(first.body.line),'the line is one of the prewritten set');
+  assert.equal(first.body.line,CHEER_LINES[0],'the first tap is the first line');
+  const playerInbox=(await req('GET','notifications',undefined,'player')).body;
+  const note=playerInbox.items.find(i=>i.kind==='cheer');
+  assert.ok(note,'the player inbox carries the cheer');
+  assert.equal(note.title,'A cheer from the Game Master');
+  assert.equal(note.body,CHEER_LINES[0],'the note body is the prewritten line, not free text');
+  assert.equal(note.tone,'celebrate');
+  assert.equal(note.action,'quests');
+
+  assert.equal((await req('POST','cheer',{line:'custom free text'})).status,400,'posted lines are refused');
+  assert.equal((await req('POST','cheer',{text:'free text'})).status,400,'posted text is refused');
+  const second=await req('POST','cheer',{});
+  assert.equal(second.status,201);
+  assert.equal(second.body.line,CHEER_LINES[1],'cheers rotate through the prewritten set');
 });

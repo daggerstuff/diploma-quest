@@ -121,7 +121,8 @@ function highRollerMarkup(p){
     mini:{value:'10',label:'3+ ★ · Tickets'},
     elliePose:last?.payout>0?'celebrate':'welcome'
   });
-  const coinSpinDisabled=arcadeBusy||((p.arcadeCoins??0)<totalBet);
+  const coinUnpayable=(p.arcadeCoins??0)<totalBet;
+  const coinSpinDisabled=arcadeBusy||coinUnpayable;
   return `<div class="dq-hr ${hrSpinning?'is-spinning':''}" aria-label="Ellie's Slots">
     ${stage}
     <div class="dq-arcade-hud" role="group" aria-label="Arcade status">
@@ -147,6 +148,7 @@ function highRollerMarkup(p){
           ${tickets>0?`<button class="btn dq-hr-ticket" data-ticket-spin ${arcadeBusy||vaultEmpty?'disabled':''}><span>${arcadeBusy?'SPINNING…':vaultEmpty?'VAULT EMPTY':`FREE SPIN · ${tickets}`}</span></button>`:''}
           <button class="btn primary dq-hr-spin dq-orb-spin" data-hr-spin ${arcadeBusy||coinSpinDisabled?'disabled':''}>${COIN_SVG}<span>${arcadeBusy?'SPINNING…':`SPIN · ${totalBet}`}</span></button>
         </div>
+        ${coinUnpayable?`<p class="muted small" data-hr-coin-note role="status">Coin spins need arcade coins - win them on the reels</p>`:''}
       </div>
       ${vaultEmpty?`<p class="dq-vault-empty" role="status">Weekly vault empty — it refills Monday. ${tickets>0?`Your ${tickets} ticket${tickets===1?'':'s'} stay saved for it.`:'Finish study blocks to earn tickets for next week.'}</p>`:''}
       <p class="dq-arcade-result dq-slot-banner ${last?.payout>0?'is-win':''}" data-hr-result aria-live="polite">${esc(hrLastLabel)}</p>

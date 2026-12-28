@@ -1,6 +1,7 @@
 // Ellie's study surface: the hosted chat-completions proxy, server-scored quizzes, saved
 // notes and the ambient companion. The route chain passes the database, clock, economy,
 // evidence briefing and response helper in once; this module owns the model boundary.
+import {worldIndexFor} from './worlds.mjs';
 export function createStudy({one,all,run,tx,uid,now,localDate,weekId,courseMap,curriculum,CURRICULUM_MODULES,account,moduleStates,reviewQueue,streakView,touchStreak,regularEarn,activity,dailyQuestView,moduleSummary,briefGrade,getPlayer,requirePlayer,json}){
   const fail=(status,message)=>Object.assign(new Error(message),{status});
 const STUDY_KEY=process.env.STUDY_API_KEY||process.env.CLOUDFLARE_AI_API_KEY||process.env.GEMINI_API_KEY||process.env.GOOGLE_API_KEY||'';
@@ -82,18 +83,25 @@ function parseQuiz(text){const start=text.indexOf('{'),end=text.lastIndexOf('}')
 // the same daily Ellie allowance, so a battle never calls the model itself.
 async function generateReviewSet(u,b){const {course,module}=studyLesson(b);const prompt=moduleContext(course,module)+'\n\nCreate exactly 3 multiple-choice mastery-check questions for this module. Return ONLY JSON shaped {"questions":[{"question":"...","options":["...","...","...","..."],"correctIndex":0,"explanation":"..."}]}. Use four options per question, correctIndex from 0 to 3, and keep every option plausible.';const result=await withEllieTurn(u,()=>ellieComplete(u,[{role:'system',content:STUDY_SYSTEM},{role:'user',content:prompt}]));return {course,index:b.index,module:module.name,questions:parseQuiz(result.answer),remaining:result.remaining}}
 async function quizEllie(u,res,b){requirePlayer(u);const g=await generateReviewSet(u,b);const id=uid(),payload=JSON.stringify({questions:g.questions});run('INSERT INTO study_quizzes(id,user_id,course_id,module_index,payload,claimed,created) VALUES(?,?,?,?,?,0,?)',id,u.id,g.course.id,g.index,payload,now());return json(res,201,{quiz_id:id,total:g.questions.length,questions:g.questions.map(q=>({question:q.question,options:q.options})),remaining:g.remaining})}
-function quizScore(u,res,b){const p=requirePlayer(u);return tx(()=>{const q=one('SELECT * FROM study_quizzes WHERE id=? AND user_id=? AND claimed=0',String(b.quiz_id||''),u.id);if(!q)throw fail(404,'Quiz not found or already scored');const questions=JSON.parse(q.payload).questions||[];const answers=Array.isArray(b.answers)?b.answers:[];if(answers.length!==questions.length)throw fail(400,'Answer every question');const results=questions.map((question,i)=>{const chosen=Number(answers[i]);return {correct:Number.isInteger(chosen)&&chosen===question.correctIndex,explanation:question.explanation||''}});const score=results.filter(r=>r.correct).length,total=questions.length;const baseXp=score===total?25:15;const coinWanted=score===total&&total>0?2:1;const day=localDate(),ref=`quiz:${day}:${q.course_id}::${q.module_index}:${q.id}`;if(one("SELECT 1 FROM activity WHERE player_id=? AND kind='quiz' AND ref LIKE ?",p.id,`quiz:${day}:${q.course_id}::${q.module_index}:%`))throw fail(409,'Module quiz already scored today');const streak=touchStreak(p.id);const xp=baseXp+streak.bonusXp;const coins=regularEarn(p.id,coinWanted+streak.bonusCoins,weekId());const r=activity(p.id,'quiz',ref,xp,coins,weekId());run('UPDATE study_quizzes SET claimed=1, score=?, scored=? WHERE id=?',score,day,q.id);return json(res,201,{...r,score,total,results,quiz_id:q.id,mastered:score>=3,streak:streakView(p.id)})})}
+function quizScore(u,res,b){const p=requirePlayer(u);return tx(()=>{const q=one('SELECT * FROM study_quizzes WHERE id=? AND user_id=? AND claimed=0',String(b.quiz_id||''),u.id);if(!q)throw fail(404,'Quiz not found or already scored');const questions=JSON.parse(q.payload).questions||[];const answers=Array.isArray(b.answers)?b.answers:[];if(answers.length!==questions.length)throw fail(400,'Answer every question');const results=questions.map((question,i)=>{const chosen=Number(answers[i]);return {correct:Number.isInteger(chosen)&&chosen===question.correctIndex,correctIndex:question.correctIndex,explanation:question.explanation||''}});const score=results.filter(r=>r.correct).length,total=questions.length;const baseXp=score===total?25:15;const coinWanted=score===total&&total>0?2:1;const day=localDate(),ref=`quiz:${day}:${q.course_id}::${q.module_index}:${q.id}`;if(one("SELECT 1 FROM activity WHERE player_id=? AND kind='quiz' AND ref LIKE ?",p.id,`quiz:${day}:${q.course_id}::${q.module_index}:%`))throw fail(409,'Module quiz already scored today');const streak=touchStreak(p.id);const xp=baseXp+streak.bonusXp;const coins=regularEarn(p.id,coinWanted+streak.bonusCoins,weekId());const r=activity(p.id,'quiz',ref,xp,coins,weekId());run('UPDATE study_quizzes SET claimed=1, score=?, scored=? WHERE id=?',score,day,q.id);return json(res,201,{...r,score,total,results,quiz_id:q.id,mastered:score>=3,streak:streakView(p.id)})})}
 async function chatEllie(u,res,b){const question=String(b.question||'').trim().slice(0,600);if(!question)throw fail(400,'Ask Ellie a question first');const context=studyContext(b);const history=Array.isArray(b.history)?b.history.slice(-8).map(h=>({role:h?.role==='assistant'?'assistant':'user',content:String(h?.content||'').slice(0,1200)})).filter(h=>h.content):[];return json(res,200,await withEllieTurn(u,()=>ellieComplete(u,[{role:'system',content:STUDY_SYSTEM+(context?'\n\n'+context:'')},...history,{role:'user',content:question}])))}
 function noteInput(b){const mode=['explain','quiz','chat'].includes(b.mode)?b.mode:'chat';const courseId=String(b.course_id||'GENERAL').trim().slice(0,24)||'GENERAL';const moduleName=String(b.module_name||'Study note').trim().slice(0,120)||'Study note';const prompt=String(b.prompt||'').trim().slice(0,600);const response=String(b.response||'').trim().slice(0,12000);if(!prompt||!response)throw fail(400,'Note needs a prompt and response');return {mode,courseId,moduleName,prompt,response}}
 function saveNote(u,res,b){const p=requirePlayer(u),n=noteInput(b);run('INSERT INTO study_notes VALUES(?,?,?,?,?,?,?,?)',uid(),p.id,n.courseId,n.moduleName,n.prompt,n.response,n.mode,now());run('DELETE FROM study_notes WHERE player_id=? AND id NOT IN (SELECT id FROM study_notes WHERE player_id=? ORDER BY created DESC LIMIT 100)',p.id,p.id);return json(res,201,{ok:true})}
 function deleteNote(u,res,b){const p=requirePlayer(u);run('DELETE FROM study_notes WHERE id=? AND player_id=?',String(b.id||''),p.id);return json(res,200,{ok:true})}
+// Worlds unseal as verified credits accumulate (the same table the clients keep), and the
+// board's one-line next step must always point at a module the player can actually open -
+// a sealed region's courses join the ranking only once their credits arrive.
+const WORLD_CREDIT_GATE=[0,3,6,9,12,15,18];
+const worldSealedFor=(course,credits)=>{const i=worldIndexFor(course);return i>0&&i<6&&credits<(WORLD_CREDIT_GATE[i]||0)};
 function nextStudyTarget(pid,states=moduleStates(pid)){
-  const reviews=reviewQueue(pid,states);
+  const credits=account(pid).credits;
+  const reviews=reviewQueue(pid,states).filter(r=>!worldSealedFor(courseMap.get(r.course_id),credits));
   if(reviews.length>0){
     return {type:'review',course_id:reviews[0].course_id,index:reviews[0].index,name:reviews[0].name,course_name:reviews[0].course_name,reason:`Due for spaced-repetition review (${reviews[0].days_since}d ago)`};
   }
   for(const c of curriculum){
     if(!c.modules?.length)continue;
+    if(worldSealedFor(c,credits))continue;
     for(let i=0;i<c.modules.length;i++){
       const key=`${c.id}::${i}`;
       if(!states[key]){
@@ -358,5 +366,5 @@ async function companionEllie(u,res,b={},req=null){
   }
   return json(res,200,payload);
 }
-  return {askEllie,explainEllie,quizEllie,quizScore,chatEllie,saveNote,deleteNote,companionEllie,generateReviewSet,cleanQuestions};
+  return {askEllie,explainEllie,quizEllie,quizScore,chatEllie,saveNote,deleteNote,companionEllie,generateReviewSet,cleanQuestions,nextStudyTarget};
 }

@@ -4,6 +4,7 @@ on:
     branches: [master, main, develop]
     paths:
       - 'server/public/**'
+      - 'scripts/check_design_tokens.mjs'
       - '.github/workflows/web-ui-check.yml'
   pull_request:
   merge_group:
@@ -32,7 +33,7 @@ jobs:
           base="${{ github.event.pull_request.base.sha }}"
           head="${{ github.event.pull_request.head.sha }}"
           git diff --name-only --no-renames -z "$(git merge-base "$base" "$head")" "$head" > "$RUNNER_TEMP/changed-paths.bin"
-          if grep -zEq '^(server/public/|\.github/workflows/web-ui-check\.yml)' "$RUNNER_TEMP/changed-paths.bin"; then
+          if grep -zEq '^(server/public/|scripts/check_design_tokens\.mjs|\.github/workflows/web-ui-check\.yml)' "$RUNNER_TEMP/changed-paths.bin"; then
             echo "run=true" >> "$GITHUB_OUTPUT"
           else
             echo "run=false" >> "$GITHUB_OUTPUT"
@@ -53,6 +54,9 @@ jobs:
           node --check server/public/sw.js
           node --check server/public/lock/app.js
           node --check server/public/lock/sw.js
+      - name: Check design tokens in the web skin layer
+        if: steps.scope.outputs.run == 'true'
+        run: node scripts/check_design_tokens.mjs
       - name: Verify Ellie onboarding and public entry structure
         if: steps.scope.outputs.run == 'true'
         run: |

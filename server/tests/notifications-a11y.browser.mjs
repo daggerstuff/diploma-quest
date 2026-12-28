@@ -124,7 +124,7 @@ try{
 
   // Reduced motion: a banner must wait for the reader instead of vanishing on a timer.
   {
-    const {page}=await open({width:390,height:844},'reduce');
+    const {page,errors}=await open({width:390,height:844},'reduce');
     const evidence=await request('POST','evidence',{course_id:'EL003',status:'completed',source:'portal_export',grade:'90',file:png},player.cookie);
     await request('POST','evidence/review',{id:evidence.json.id,decision:'reject'},admin.cookie);
     const banner=page.locator('.dq-note').first();
@@ -133,6 +133,64 @@ try{
     record('reduced motion keeps the banner',await banner.isVisible(),'still visible 9s after arrival (auto-dismiss would be 6.5s)');
     const animated=await page.evaluate(()=>getComputedStyle(document.querySelector('.dq-note')).animationName);
     record('reduced motion disables the entry animation',animated==='none',`animation-name=${animated}`);
+    record('no page errors (reduced banner)',errors.length===0,errors.join('; ')||'none');
+    await page.close();
+  }
+
+  // Reduced motion, two banners at once: the stack is a viewport-fixed overlay, so
+  // the one place it can sit indefinitely must stay off the Command Center's lock
+  // card and scene CTA at desktop, and above the phone bar at mobile. Two notes of
+  // distinct kinds are needed because notes of one kind coalesce into a single row.
+  const noteCourses=[['EL004','MT001'],['MT002','MT003'],['MT004','SN001']];
+  let noteIndex=0;
+  async function freshTwoNotes(){
+    const [acceptCourse,rejectCourse]=noteCourses[noteIndex++%noteCourses.length];
+    const accepted=await request('POST','evidence',{course_id:acceptCourse,status:'completed',source:'portal_export',grade:'90',file:png},player.cookie);
+    await request('POST','evidence/review',{id:accepted.json.id,decision:'accept'},admin.cookie);
+    const rejected=await request('POST','evidence',{course_id:rejectCourse,status:'completed',source:'portal_export',grade:'90',file:png},player.cookie);
+    await request('POST','evidence/review',{id:rejected.json.id,decision:'reject'},admin.cookie);
+  }
+  const overlaps=(a,b)=>!(a.right<=b.x||b.right<=a.x||a.bottom<=b.y||b.bottom<=a.y);
+  for(const view of [{width:1440,height:900,mobile:false},{width:390,height:844,mobile:true}]){
+    const size=`${view.width}x${view.height}`;
+    await freshTwoNotes();
+    const {page,errors}=await open(view,'reduce');
+    await page.waitForFunction(()=>document.querySelectorAll('.dq-note').length>=2,null,{timeout:15000});
+    await sleep(400);
+    const geo=await page.evaluate(()=>{
+      const r=el=>{const b=el.getBoundingClientRect();return {x:b.x,y:b.y,right:b.right,bottom:b.bottom,width:b.width,height:b.height}};
+      const hit=el=>{const b=el.getBoundingClientRect();const t=document.elementFromPoint(b.x+b.width/2,b.y+b.height/2);return el===t||el.contains(t)};
+      const lock=document.querySelector('.dq-lock-card'),cta=document.querySelector('.dq-command-primary'),bar=document.querySelector('.dq-adventure .sidebar');
+      return {banners:[...document.querySelectorAll('.dq-note')].map(r),lock:r(lock),cta:r(cta),bar:bar?r(bar):null,lockHit:hit(lock),ctaHit:hit(cta)};
+    });
+    record(`two banners visible (${size} reduce)`,geo.banners.length>=2,`${geo.banners.length} banner(s)`);
+    if(view.mobile){
+      record(`banners clear the phone bar (${size} reduce)`,geo.banners.every(b=>!geo.bar||b.bottom<=geo.bar.y),`banner bottoms ${geo.banners.map(b=>Math.round(b.bottom))} bar top ${geo.bar&&Math.round(geo.bar.y)}`);
+    }else{
+      record(`banners clear the lock card (${size} reduce)`,geo.banners.every(b=>!overlaps(b,geo.lock)),`banner bottoms ${geo.banners.map(b=>Math.round(b.bottom))} lock ${Math.round(geo.lock.y)}-${Math.round(geo.lock.bottom)}`);
+      record(`banners clear the scene CTA (${size} reduce)`,geo.banners.every(b=>!overlaps(b,geo.cta)),`banner bottoms ${geo.banners.map(b=>Math.round(b.bottom))} cta ${Math.round(geo.cta.y)}-${Math.round(geo.cta.bottom)}`);
+      record(`lock card stays clickable (${size} reduce)`,geo.lockHit,'elementFromPoint(lock center) is inside the lock card');
+      record(`scene CTA stays clickable (${size} reduce)`,geo.ctaHit,'elementFromPoint(cta center) is inside the CTA');
+    }
+    // The drawer badge still counts: it must agree with the server's unread total
+    // once the two visible banners have been marked read.
+    const expected=(await request('GET','notifications',undefined,player.cookie)).json.unread;
+    const shown=await page.waitForFunction(want=>{const b=document.querySelector('[data-note-badge]');const v=b&&!b.hidden?b.textContent.trim():'0';return v===(want>9?'9+':String(want))},expected,{timeout:5000}).then(()=>true).catch(()=>false);
+    const badgeText=await page.locator('[data-note-badge]').evaluate(b=>b.hidden?'0':b.textContent.trim()).catch(()=>'?');
+    record(`drawer badge counts (${size} reduce)`,shown,`badge=${badgeText} server unread=${expected}`);
+    record(`no page errors (${size} two banners)`,errors.length===0,errors.join('; ')||'none');
+    await page.close();
+  }
+
+  // Normal motion still auto-dismisses: reduced-motion persistence must not leak into
+  // the default timer path. BANNER_MS is 6.5s for an unread note (plus a 180ms exit).
+  {
+    await freshTwoNotes();
+    const {page,errors}=await open({width:1440,height:900},'no-preference');
+    await page.locator('.dq-note').first().waitFor({state:'visible',timeout:15000});
+    await sleep(7200);
+    record('normal motion auto-dismisses the banner',(await page.locator('.dq-note').count())===0,'no banner left ~7.2s after arrival (6.5s timer)');
+    record('no page errors (auto-dismiss)',errors.length===0,errors.join('; ')||'none');
     await page.close();
   }
 

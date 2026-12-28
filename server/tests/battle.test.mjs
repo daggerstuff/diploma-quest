@@ -49,6 +49,7 @@ test('review battle: GM-authored sets, due-first picks, server-scored answers on
   assert.equal(battle.questions.length,3);
   assert.ok(battle.version,'the battle carries the question-set version');
   assert.equal(battle.questions.every(q=>q.correctIndex===undefined&&q.explanation===undefined),true,'answers never leave the server');
+  assert.equal(battle.questions.every(q=>!('correctIndex' in q)),true,'no question carries a correctIndex mid-battle');
   const coinsBefore=(await state()).player.arcadeCoins;
   assert.equal((await req('POST','battle/answer',{set_id:setB.id,version:'stale',answers:[1,1,1]},'player')).status,409,'a mismatched version is refused');
   const answer=(await req('POST','battle/answer',{set_id:setB.id,version:battle.version,answers:[1,1,1]},'player'));
@@ -56,6 +57,8 @@ test('review battle: GM-authored sets, due-first picks, server-scored answers on
   assert.equal(answer.body.score,3,'all correct answers score full marks');
   assert.equal(answer.body.xp,30,'15 base + 5 per correct answer, streak bonus zero on day one');
   assert.equal(answer.body.coins,3,'a perfect battle pays the top coin tier');
+  assert.deepEqual(answer.body.results.map(r=>r.correctIndex),[1,1,1],'the scored battle names each correct option');
+  assert.equal(answer.body.results.every(r=>r.explanation==='because'),true,'the explanation rides each result row');
   assert.equal((await state()).player.arcadeCoins,coinsBefore+3,'battle coins land in the arcade wallet');
   assert.equal((await state()).reviewSets.find(s=>s.id===setB.id).due,false,'a battled module leaves the review queue');
   assert.equal((await req('POST','battle/answer',{set_id:setB.id,version:battle.version,answers:[1,1,1]},'player')).status,409,'a set battles once per day');
@@ -69,6 +72,7 @@ test('review battle: GM-authored sets, due-first picks, server-scored answers on
   assert.equal(miss.body.score,0);
   assert.equal(miss.body.xp,15,'zero correct still pays the base XP');
   assert.equal(miss.body.coins,1,'a missed battle pays the bottom coin tier');
+  assert.deepEqual(miss.body.results.map(r=>r.correctIndex),[0,0,0],'a missed battle still names the correct options');
   assert.equal((await req('POST','battle/start',{},'player')).status,409,'every set battled for today');
   assert.equal((await req('POST','battle/answer',{set_id:setA.id,version:second.version,answers:[0,0,0]},'player')).status,409);
   assert.equal((await req('POST','battle/start',{},'master')).status,403,'battles are player-only');

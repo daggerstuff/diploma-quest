@@ -93,7 +93,7 @@ const [COURSE_SPINS] = literal(SERVER_MJS, /firstAward\)spins=casinoGrantSpins\(
 
 // Rewards and milestones are literal arrays in server.mjs; pull the numbers out
 // in declaration order.
-const rewardsLine = source(SERVER_MJS).match(/const rewards=(\[[^\n]*\]);/)?.[1];
+const rewardsLine = source(SERVER_MJS).match(/const REWARD_PRICE_POINTS=(\[[^\n]*\]);/)?.[1];
 const milestoneLine = source(SERVER_MJS).match(/const milestones=(\[[^\n]*\]);/)?.[1];
 if (!rewardsLine || !milestoneLine) throw new Error('economy-model: rewards/milestones anchors not found in server/server.mjs');
 const REWARDS = [...rewardsLine.matchAll(/coins:(\d+)/g)].map((m) => Number(m[1]));
