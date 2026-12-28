@@ -1,0 +1,14 @@
+server/public/style.css
+  h_07d84030f79d30 1847-1851,1855
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "fa18c8cc2293fd350ed5e838f79bbd8d56a125e3",
+  "prompts": {},
+  "humans": {
+    "h_07d84030f79d30": {
+      "author": "Dagger <dagger@pixelated.love>"
+    }
+  }
+}
