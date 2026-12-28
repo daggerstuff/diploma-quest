@@ -171,7 +171,7 @@ function fmt(n, digits = 2) {
 
 function printReport(r) {
   console.log('Ellie Slots — exact EV report');
-  console.log(`Model: uniform reel stops over 65-slot strips; star overlay P=1/${HR_STAR_MODULUS} per cell;`);
+  console.log(`Model: uniform reel stops over ${HR_STRIP_LENGTH}-slot strips; star overlay P=1/${HR_STAR_MODULUS} per cell;`);
   console.log('enumeration is exact (one payline marginal shared by all 20 lines).');
   console.log('Rerun: node scripts/check_slots_ev.mjs\n');
   console.log(`E[line multiplier]        ${fmt(r.eLine, 6)}`);

@@ -44,7 +44,7 @@ XP per activity (base rates; streak/power/event bonuses excluded):
   review battle (2/3)            25 XP    5 min    300 XP/h  coins=arcade 1-3
   daily battle (3/5)             32 XP    5 min    384 XP/h  coins=arcade 1-3
   daily quest                    20 XP    0 min       —  coins=0
-  weekly vault                133.3 XP    0 min       —  coins=9
+  weekly vault (avg incl. mystery)  133.3 XP    0 min       —  coins=9
   course award                  250 XP    0 min       —  coins=0
 
 Study-coin scenarios (cap 60/wk shared across earn kinds; mystery bonus outside cap):

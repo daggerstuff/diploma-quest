@@ -140,7 +140,9 @@ const ACTIVITY_XP = {
   'review battle (2/3)': {xp: BATTLE_XP_BASE + 2 * BATTLE_SCORE_XP, minutes: MIN_PER['review battle'], coins: 'arcade 1-3', spins: 0},
   'daily battle (3/5)': {xp: DAILY_BATTLE_XP + 3 * DAILY_BATTLE_SCORE_XP, minutes: MIN_PER['daily battle'], coins: 'arcade 1-3', spins: 0},
   'daily quest': {xp: DAILY_XP, minutes: 0, coins: 0, spins: 0},
-  'weekly vault': {xp: WEEKLY_XP + MYSTERY_AVG_XP, minutes: 0, coins: WEEKLY_COINS + MYSTERY_AVG_COINS, spins: 10},
+  // The vault row averages the random Mystery Vault surprise into the base
+  // 75 XP / 4-coin reward — labelled so the table does not read as guaranteed.
+  'weekly vault (avg incl. mystery)': {xp: WEEKLY_XP + MYSTERY_AVG_XP, minutes: 0, coins: WEEKLY_COINS + MYSTERY_AVG_COINS, spins: 10},
   'course award': {xp: COURSE_XP, minutes: 0, coins: 0, spins: COURSE_SPINS},
 };
 

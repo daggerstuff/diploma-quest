@@ -237,8 +237,15 @@ function selfCheck() {
   ok(report.fitStatus === 'fitted', `expected a fitted curve, got: ${report.fitStatus}`);
   if (report.fit) {
     ok(report.fit.exponent > 0, `exponent ${report.fit.exponent} should be positive`);
-    ok(report.expectedDays > 0 && report.expectedDays <= report.horizonDays + 1, `expectedDays ${report.expectedDays} out of range`);
-    ok(report.costPerRetainedWeek > 0, 'cost per retained week not computed');
+    if (report.horizonDays === 0) {
+      // A reached/past countdown target legitimately yields zero horizon,
+      // zero expected days and no retained-week cost.
+      ok(report.expectedDays === 0, `expectedDays should be 0 at a zero horizon, got ${report.expectedDays}`);
+      ok(report.costPerRetainedWeek == null, `costPerRetainedWeek should be null at a zero horizon, got ${report.costPerRetainedWeek}`);
+    } else {
+      ok(report.expectedDays > 0 && report.expectedDays <= report.horizonDays + 1, `expectedDays ${report.expectedDays} out of range`);
+      ok(report.costPerRetainedWeek > 0, 'cost per retained week not computed');
+    }
   }
   // Thin-data refusal: a DB with one learner must refuse to extrapolate.
   const dir2 = fs.mkdtempSync(path.join(os.tmpdir(), 'dq-retention-thin-'));
