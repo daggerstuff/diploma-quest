@@ -47,6 +47,32 @@ the remaining ticket count and the refreshed `casino` block; clients render it
 directly and never compute outcomes. A failed wallet sync after a 2xx spin is
 reported as "saved, sync to refresh" — the bet is not silently re-offered.
 
+## Numbers (generated — do not hand-edit)
+
+`node scripts/check_slots_ev.mjs` computes the exact EV from the live
+`server/high-roller.mjs` constants (uniform 65-slot strips, star overlay
+P=1/`HR_STAR_MODULUS` per cell, exact enumeration — no Monte Carlo).
+Regenerate and paste
+the table back when the paytable, strips or casino constants change;
+`--self-check` fails in CI if the house edge or the bundle-sink property
+breaks.
+
+| Measure | Value |
+|---|---|
+| Coin spin RTP (20 lines, any bet) | 89.37% |
+| Ticket spin EV (coin payout, 1×20) | 17.88 coins |
+| Ticket value incl. scatter awards | 18.15 coins |
+| 5-ticket bundle (100 coins) return | 90.7% |
+| P(≥3 stars → 10 tickets) per spin | 0.151% |
+| World Boss net EV per kill | −87.5 coins (55.8 back vs ~143 ticket cost) |
+| Reference-week vault demand | ~4,247 coins vs 4,000 allowance |
+
+Two honest deltas vs the sizing comments in `server/economy.mjs`: the coin
+RTP measures 89.4% (comment says "~85%") and a reference week of 234 tickets
+at the scatter-inclusive 18.15-coin ticket value demands ~4,247 coins — about
+6.2% over the 4,000-coin weekly allowance, so the vault can empty late in a
+heavy week. Both are measurements, not tuning changes.
+
 ## Testing
 
 - `server/tests/casino.test.mjs` covers the allowance cap, ticket vs coin
