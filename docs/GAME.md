@@ -83,10 +83,10 @@ hand-edit generated tables.
 | Focus presets | sprint 15min/20XP/6c/6t; classic 25/30/10/10; deep 45/55/14/15 | `server/economy.mjs:18` | `node scripts/economy-model.mjs`; `node --test server/tests/focus-session.test.mjs server/tests/focus-receipt.test.mjs` |
 | Streak rules | shield max 3, banked every 7d, repair 20c; bonus ≤5×10 XP, +1c (+3 every 7th) | `server/economy.mjs:42,81` | `node scripts/economy-model.mjs`; `node --test server/tests/streak-goal.test.mjs` |
 | Weekly GM goal bounds | 50–2000 XP target, 1–60 coin bonus | `server/economy.mjs:43` | `node scripts/economy-model.mjs`; `node --test server/tests/weekly.test.mjs server/tests/weekly-goal-partial.test.mjs` |
-| Study-coin weekly cap | 60 coins shared across earn kinds | `server/economy.mjs:14` | `node scripts/economy-model.mjs`; `node --test server/tests/daily.test.mjs` (asserts the cap) |
+| Study-coin weekly cap | 60 coins shared across earn kinds | `server/economy.mjs:14` | `node scripts/economy-model.mjs`; `node --test server/tests/weekly-goal-partial.test.mjs` (fills the shared 60-coin budget) |
 | Weekly fund | $25/wk = 2500¢, split 70/30/10 via `FUND_*_SHARE` | `server/server.mjs:690`, `server/economy.mjs:16` | `node scripts/economy-model.mjs`; `node --test server/tests/weekly.test.mjs` |
 | Reward catalog | 10/20/40/60/200 coins @ 25¢ each ($2.50–$50) | `server/server.mjs:234,732` | `node scripts/economy-model.mjs`; `node --test server/tests/reward-cash-in.test.mjs` |
-| Module payouts | practice 40XP/8c/5t; review 15XP/3c/2t (7-day gate, 3/day, 10 new/day) | `server/server.mjs:714-725`, `server/economy.mjs:470` | `node --test server/tests/study-progress.test.mjs` |
+| Module payouts | practice 40XP/8c/5t; review 15XP/3c/2t (7-day gate, 3/day, 10 new/day) | `server/server.mjs:714-725`, `server/economy.mjs:470` | `node scripts/economy-model.mjs`; `node --test server/tests/mastery.test.mjs server/tests/study-progress.test.mjs` |
 | Quiz payout | 25XP/2c perfect, 15XP/1c partial, one scored quiz/module/day | `server/study.mjs:85` | `node --test server/tests/study.test.mjs` |
 | Course award | 250 XP once per verified course | `server/server.mjs:1261` | `node --test server/tests/evidence-flex.test.mjs` |
 | Daily quest / daily battle | 20 XP; battle 20+4/score XP | `server/economy.mjs:517,365` | `node scripts/economy-model.mjs`; `node --test server/tests/daily.test.mjs server/tests/battle.test.mjs` |
