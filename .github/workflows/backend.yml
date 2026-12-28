@@ -35,7 +35,7 @@ jobs:
           # Any workflow file counts: the operations suite carries guards that read
           # the workflows themselves (for example the PR-runner guard), so a PR that
           # only edits a workflow must still run it.
-          if grep -zEq '^(server/|deployment/(tests/|signing-vm/|verify_apk_signature\.py|android-signing-identity\.json|compose\.yaml|Caddyfile)|deployment/gcp/|scripts/tests/|ios/qa/|scripts/report_connected_failures[.]py|scripts/check_docs_truth[.]py|docs/|AGENTS[.]md|server/AGENTS[.]md|server/tests/AGENTS[.]md|\.github/workflows/[^/]+\.ya?ml)' "$RUNNER_TEMP/changed-paths.bin"; then
+          if grep -zEq '^(server/|deployment/(tests/|signing-vm/|verify_apk_signature\.py|android-signing-identity\.json|compose\.yaml|Caddyfile)|deployment/gcp/|scripts/tests/|ios/qa/|scripts/[^/]*[.]mjs|scripts/report_connected_failures[.]py|scripts/check_docs_truth[.]py|docs/|AGENTS[.]md|server/AGENTS[.]md|server/tests/AGENTS[.]md|\.github/workflows/[^/]+\.ya?ml)' "$RUNNER_TEMP/changed-paths.bin"; then
             echo "run=true" >> "$GITHUB_OUTPUT"
           else
             echo "run=false" >> "$GITHUB_OUTPUT"
@@ -57,6 +57,12 @@ jobs:
       - name: Docs truth check
         if: steps.scope.outputs.run == 'true'
         run: python3 scripts/check_docs_truth.py
+      - name: Economy model self-checks
+        if: steps.scope.outputs.run == 'true'
+        run: |
+          node scripts/check_slots_ev.mjs --self-check
+          node scripts/economy-model.mjs --self-check
+          node scripts/retention-report.mjs --self-check
       - name: Backend authorization and rewards integration tests
         if: steps.scope.outputs.run == 'true'
         working-directory: server

@@ -9,7 +9,10 @@ import {WORLDS,worldIndexFor} from './worlds.mjs';
 export function createEconomy({one,all,run,tx,uid,now,localDate,weekId,shiftDate,courseMap,CURRICULUM_MODULES,err,courseTitle=(id)=>courseMap.get(id)?.name||id}){
 function ledger(pid,kind,coins,amount_cents,detail){run('INSERT INTO ledger VALUES(?,?,?,?,?,?,?)',uid(),pid,kind,coins,amount_cents,detail,now())}
 const funding=(pid,week)=>!!one('SELECT 1 FROM weekly_funds WHERE player_id=? AND week=?',pid,week);
-function regularEarn(pid,wanted,week){if(!funding(pid,week))return 0;const used=one("SELECT COALESCE(SUM(coins),0) as c FROM activity WHERE player_id=? AND week=? AND kind IN ('focus','module','weekly','quiz','weekly-goal')",pid,week).c;return Math.max(0,Math.min(wanted,60-used))}
+// One shared weekly study-coin budget across the earn kinds; sized to the $15
+// regular slice of the $25 weekly fund at 25c per coin (see scripts/economy-model.mjs).
+const STUDY_COIN_WEEKLY_CAP=60;
+function regularEarn(pid,wanted,week){if(!funding(pid,week))return 0;const used=one("SELECT COALESCE(SUM(coins),0) as c FROM activity WHERE player_id=? AND week=? AND kind IN ('focus','module','weekly','quiz','weekly-goal')",pid,week).c;return Math.max(0,Math.min(wanted,STUDY_COIN_WEEKLY_CAP-used))}
 const FOCUS_PRESETS={
   sprint:{minutes:15,xp:20,coins:6,spins:6},
   classic:{minutes:25,xp:30,coins:10,spins:10},
@@ -710,5 +713,13 @@ function trailClaim(p,b){
     return {world,tile,tickets:spins,crest:!!reward.crest,trail:trailView(p.id),album:albumView(p.id)};
   });
 }
-  return {ledger,funding,regularEarn,arcadeEarn,focusPreset,payFocus,streakView,touchStreak,streakRepair,weeklyGoalView,weeklyGoalSet,weeklyGoalClaim,reviewSetsView,reviewSetSave,battleStart,battleAnswer,grantStreakShield,streakShieldCount,gearView,gearEquip,gearGrant,grantGear,powerActive,powersView,powerGrant,powerRevoke,POWER_KINDS,activity,studyDays,moduleStates,reviewQueue,moduleSummary,account,dailyQuestFor,dailyQuestProgress,dailyQuestView,casinoView,casinoSpin,casinoBuy,casinoGrantSpins,bossFund,bossStrike,bossView,focusPlot,focusPlotsView,proofPortfolio,dailyBattleView,dailyBattleAnswer,dailyBattleBoard,eventView,eventCreate,eventEnd,activeEvent,upcomingEvents,DAILY_XP,REVIEW_AFTER_DAYS,REVIEW_DAILY_CAP,PRACTICE_DAILY_CAP,daysBetween,trailView,albumView,trailClaim};
+  return {ledger,funding,regularEarn,arcadeEarn,focusPreset,payFocus,streakView,touchStreak,streakRepair,weeklyGoalView,weeklyGoalSet,weeklyGoalClaim,reviewSetsView,reviewSetSave,battleStart,battleAnswer,grantStreakShield,streakShieldCount,gearView,gearEquip,gearGrant,grantGear,powerActive,powersView,powerGrant,powerRevoke,POWER_KINDS,activity,studyDays,moduleStates,reviewQueue,moduleSummary,account,dailyQuestFor,dailyQuestProgress,dailyQuestView,casinoView,casinoSpin,casinoBuy,casinoGrantSpins,bossFund,bossStrike,bossView,focusPlot,focusPlotsView,proofPortfolio,dailyBattleView,dailyBattleAnswer,dailyBattleBoard,eventView,eventCreate,eventEnd,activeEvent,upcomingEvents,DAILY_XP,REVIEW_AFTER_DAYS,REVIEW_DAILY_CAP,PRACTICE_DAILY_CAP,daysBetween,trailView,albumView,trailClaim,
+    // Pure economy constants, exposed so scripts/economy-model.mjs and friends can model the
+    // live rules instead of copying them. They are still defined once, here, next to the code
+    // that enforces them.
+    FOCUS_PRESETS,FOCUS_PRESET_ALIASES,XP_PER_LEVEL,RANKS,
+    STREAK_SHIELD_MAX,STREAK_SHIELD_EVERY,STREAK_REPAIR_COINS,
+    WEEKLY_GOAL_MIN,WEEKLY_GOAL_MAX,WEEKLY_GOAL_COINS_MAX,
+    CASINO_START,CASINO_WEEKLY_BONUS,CASINO_BUY_SPINS_COST,CASINO_BUY_SPINS,
+    TRAIL_LENGTH,TRAIL_REWARDS,DAILY_BATTLE_SIZE,DAILY_BATTLE_XP,STUDY_COIN_WEEKLY_CAP};
 }

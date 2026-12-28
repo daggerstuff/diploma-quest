@@ -15,6 +15,7 @@ Committed evidence documents: pilot readiness and runbook, ops and signing ledge
 | Native accessibility sweep (DIP-201) | `NATIVE_ACCESSIBILITY_SWEEP.md` | the TalkBack/VoiceOver script the automated checks cannot replace |
 | iOS sideload | `IOS_SIDELOAD.md`, `APP_UPDATES.md` | unsigned-IPA and update distribution procedures |
 | Notifications spec | `NOTIFICATIONS.md` (+ push addendum) | Quest Notes DQ-1..DQ-10 |
+| Economy model + arcade numbers | `ECONOMY_MODEL.md`, `ARCADE.md` "Numbers" | generated tables from `scripts/economy-model.mjs` / `check_slots_ev.mjs`; rerun the script, never hand-edit |
 | Ops history | `*-request.txt` ledgers, signing request ledgers | append-only |
 
 ## CONVENTIONS
