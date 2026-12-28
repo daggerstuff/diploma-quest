@@ -1,0 +1,18 @@
+docs/COMMUNITY_EVIDENCE_2026-12-27.md
+  h_07d84030f79d30 447
+docs/HYPERPLAN_INSIGHTS_2026-12-27.md
+  h_07d84030f79d30 36,60,80,112
+docs/IMPROVEMENT_PLAN_2026-12-27.md
+  h_07d84030f79d30 80-82
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "2ff9e4366435c4b1b17af3002d25d0dbe5652d85",
+  "prompts": {},
+  "humans": {
+    "h_07d84030f79d30": {
+      "author": "Dagger <dagger@pixelated.love>"
+    }
+  }
+}
