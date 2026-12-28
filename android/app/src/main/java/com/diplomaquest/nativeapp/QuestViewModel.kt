@@ -1000,10 +1000,14 @@ class QuestViewModel(
     // Every accepted bootstrap means the server answered, so the offline banner goes with it.
     // Mutations and background syncs replace the snapshot on their own paths, not only through
     // runOperation, and a stale banner after a successful spin reads as a broken app (DIP-185).
-    private fun acceptSnapshot(snapshot: JSONObject) {
+    private fun applySnapshot(snapshot: JSONObject) {
         noticeWorldUnseal(state, snapshot)
         state = snapshot
         offline = false
+    }
+
+    private fun acceptSnapshot(snapshot: JSONObject) {
+        applySnapshot(snapshot)
     }
 
     private fun noticeWorldUnseal(
@@ -1612,8 +1616,7 @@ class QuestViewModel(
             var receipt: JSONObject? = null
             try {
                 receipt = api.uploadEvidence(uri, course, status, grade)
-                state = api.call("bootstrap")
-                offline = false
+                applySnapshot(api.call("bootstrap"))
                 // Audit transparency: when the course's previous upload was flagged, the
                 // resubmission receipt names what to fix instead of ending at "pending".
                 val notes = receipt.optJSONObject("priorAudit")?.optString("notes").orEmpty()
@@ -1671,8 +1674,7 @@ class QuestViewModel(
             error = ""
             val beforeXp = if (trackLevelUp) playerXp() else -1L
             try {
-                state = block()
-                offline = false
+                applySnapshot(block())
                 if (success.isNotBlank()) toast = success
                 if (trackLevelUp) maybeLevelUp(beforeXp, "study")
             } catch (e: Exception) {

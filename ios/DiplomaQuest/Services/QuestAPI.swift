@@ -79,13 +79,13 @@ final class QuestAPI: ObservableObject {
 
     func refresh() async {
         if state.authenticated == nil { launchPhase = .loading }
-        let previousPlayer = state.player
         do {
-            state = try await request("bootstrap")
-            if let before = previousPlayer, let after = state.player, before.id == after.id, state.user?.role == "player",
+            let fresh: AppState = try await request("bootstrap")
+            if let before = state.player, let after = fresh.player, before.id == after.id, fresh.user?.role == "player",
                let beat = CelebrationBeat.worldUnseal(previousCredits: before.credits, credits: after.credits) {
                 celebration = beat
             }
+            state = fresh
             inbox = state.notifications
             launchPhase = .ready
             rememberAuthenticated(state.authenticated == true)

@@ -390,7 +390,7 @@ fun CelebrationDialog(
                             scaleX = scale
                             scaleY = scale
                         },
-                    "Ellie celebrates your finished session",
+                    "Ellie celebrates: ${beat.title}",
                     motionEnabled = !reduceMotion
                 )
                 Spacer(Modifier.height(8.dp))

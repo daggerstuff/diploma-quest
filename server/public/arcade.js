@@ -10,6 +10,9 @@ function vaultEmptyFor(casino,today){return !!casino&&(casino.room??0)<=0&&(!cas
 export function createArcade(ctx){
   const {api,action,render,refresh,notify,popup,esc,icon,has,celebrate}=ctx;
   let arcadeBusy=false,hrLastLabel='Match 3+ from the left on any of 20 lines.',arcadeSound=loadArcadeSound(),arcadeTurbo=loadArcadeTurbo();
+  // Each spin takes a token; the delayed jackpot beat only fires for the latest spin while the
+  // arcade is still on screen and no other dialog is open.
+  let spinBeatToken=0;
   let hrPreview=null,hrPending=null,hrReveal=5,hrSpinning=false,hrHistory=[],hrBet=null,hrLines=null;
   function loadArcadeSound(){try{return localStorage.getItem('dq_arcade_sound')!=='off'}catch{return true}}
   function loadArcadeTurbo(){try{return localStorage.getItem('dq_arcade_turbo')==='on'}catch{return false}}
@@ -173,6 +176,7 @@ async function spin(mode){
   if(mode==='ticket'&&(ctx.model.casino?.spins??0)<1){notify('No tickets — finish study blocks to earn them.');return}
   if(mode==='ticket'&&vaultEmptyFor(ctx.model.casino,ctx.model.today)){notify('The weekly vault is empty — it refills Monday. Your tickets are saved for it.');return}
   arcadeBusy=true;hrSpinning=true;hrReveal=0;hrPending=null;hrLastLabel=mode==='ticket'?'FREE SPIN…':'Spinning…';
+  const beatToken=++spinBeatToken;
   const symbols=['diamond','seven','bell','cherry','lemon','orange','a','k','q','j','ten','wild','star'];
   hrPreview=Array.from({length:5},()=>Array.from({length:3},()=>symbols[Math.floor(Math.random()*symbols.length)]));
   render();
@@ -202,7 +206,10 @@ async function spin(mode){
     try{await refresh()}catch(e){notify(e.message)}
   }catch(e){notify(e.message);hrLastLabel='The machine jammed.'}
   finally{hrPreview=null;hrPending=null;hrReveal=5;arcadeBusy=false;hrSpinning=false;render()}
-  if(result)requestAnimationFrame(()=>{presentSpin(result);setTimeout(()=>celebrateSpin(result),reducedMotion()?0:650)});
+  if(result)requestAnimationFrame(()=>{presentSpin(result);setTimeout(()=>{
+    if(beatToken!==spinBeatToken||!document.querySelector('[data-arcade]')||document.querySelector('#overlay [data-quest-dialog]'))return;
+    celebrateSpin(result);
+  },reducedMotion()?0:650)});
 }
 async function arcadeBossStrike(){
   if(arcadeBusy)return;
