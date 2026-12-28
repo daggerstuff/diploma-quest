@@ -1,0 +1,16 @@
+ios/DiplomaQuest.xcodeproj/project.pbxproj
+  h_07d84030f79d30 167-176,510,522
+ios/DiplomaQuest/Views/FocusCelebrationView.swift
+  h_07d84030f79d30 1-45
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "4e03fbd0330b4ad1182f66277570686a1090d47a",
+  "prompts": {},
+  "humans": {
+    "h_07d84030f79d30": {
+      "author": "Dagger <dagger@pixelated.love>"
+    }
+  }
+}
