@@ -1,0 +1,14 @@
+docs/GAME.md
+  h_07d84030f79d30 86,89
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "6c005f99789b9ed0e9cc2bac177589daf76d69a5",
+  "prompts": {},
+  "humans": {
+    "h_07d84030f79d30": {
+      "author": "Dagger <dagger@pixelated.love>"
+    }
+  }
+}
