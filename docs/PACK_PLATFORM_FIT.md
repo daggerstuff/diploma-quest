@@ -35,7 +35,12 @@ evidence that decided it.
 | Session structure (15) | **5** — quests are 5–15-minute sittings, resumable via journal; already built | **4** — same web UI in a shell; nothing native needed | **4** — same |
 | Content mechanics (15) | **5** — text/quiz/json content is the native format; server-rendered, no engine | **4** — WebView/TWA wrapper works; no native advantage | **4** — same |
 | Platform cost & constraints (15) | **5** — already deployed shape; no review, no store fees, instant updates | **3** — $25 Play account + review + targetSdk 36+ policy (repo already targets 37); ongoing store-policy exposure | **2** — $99/yr Apple account + review; sideload path has the 7-day expiry problem for anything a customer pays for |
-| **Weighted total** | **~88** | **~63** | **~52** |
+| **Weighted total** | **~85** | **~66** | **~52** |
+
+Score cells cite the deciding evidence inline; every external claim traces to
+a dated row in [`facts.md`](facts.md) (all checked 2026-12-28). Anything not
+grounded there is a labeled judgment, not a measured fact — the weights
+themselves are the rubric's stated preset, not a standard.
 
 ## Business-model scores (same rubric, BM axis only)
 
@@ -43,7 +48,7 @@ evidence that decided it.
 |---|---|---|
 | One-time pack purchase ($9–$29 anchors) | **High on web** | Matches the asset: immutable versions = the thing bought stays bought; entitlements already enforce exact-version access; no recurring content cadence needed |
 | Subscription | **Low everywhere** | `COMMERCIAL_STRATEGY.md` already says premature: no repeated review value or content cadence; churn math untested |
-| Free + cosmetic/IAP | **Low** | Cosmetics don't fit a study-content product; IAP adds store review, refund and odds-disclosure surface for no learner value |
+| Free + cosmetic/IAP | **Low** | Cosmetics don't fit a study-content product; IAP adds store review, refund and entitlement/restore surface for no learner value (randomized items would add odds-disclosure duties on top) |
 
 ## Recommendation
 

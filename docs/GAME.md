@@ -79,27 +79,27 @@ hand-edit generated tables.
 
 | Constant | Value | Defined at | Verified by |
 |---|---|---|---|
-| XP per level | 300 XP | `server/economy.mjs:460` | `node scripts/economy-model.mjs` |
-| Focus presets | sprint 15min/20XP/6c/6t; classic 25/30/10/10; deep 45/55/14/15 | `server/economy.mjs:18` | `economy-model.mjs`; `server/tests/focus*.test.mjs` |
-| Streak rules | shield max 3, banked every 7d, repair 20c; bonus ≤5×10 XP, +1c (+3 every 7th) | `server/economy.mjs:42,81` | `economy-model.mjs` streak sim; `server/tests/` |
-| Weekly GM goal bounds | 50–2000 XP target, 1–60 coin bonus | `server/economy.mjs:43` | `economy-model.mjs` |
-| Study-coin weekly cap | 60 coins shared across earn kinds | `server/economy.mjs:14` | `economy-model.mjs` (maps to $15 slice) |
-| Weekly fund | $25/wk = 2500¢, split 70/30/10 via `FUND_*_SHARE` | `server/server.mjs:690`, `server/economy.mjs:16` | `economy-model.mjs`; `server/tests/` |
-| Reward catalog | 10/20/40/60/200 coins @ 25¢ each ($2.50–$50) | `server/server.mjs:234,732` | `economy-model.mjs` |
-| Module payouts | practice 40XP/8c/5t; review 15XP/3c/2t (7-day gate, 3/day, 10 new/day) | `server/server.mjs:714-725`, `server/economy.mjs:470` | `economy-model.mjs`; `server/tests/` |
-| Quiz payout | 25XP/2c perfect, 15XP/1c partial, one scored quiz/module/day | `server/study.mjs:85` | `server/tests/` |
-| Course award | 250 XP once per verified course | `server/server.mjs:1261` | `server/tests/` |
-| Daily quest / daily battle | 20 XP; battle 20+4/score XP | `server/economy.mjs:517,365` | `economy-model.mjs`; `server/tests/` |
-| Weekly vault (Mystery) | 4 study days, ≥250¢ reserve, 75+XP, random prize | `server/server.mjs:727` | `server/tests/` |
-| Arcade constants | start 10 spins, 4,000-coin weekly vault, 100c→5 tickets, Vault Surge ×2 | `server/economy.mjs:539-541` | `node scripts/check_slots_ev.mjs` |
-| Slots math | 5×3, 20 lines, RTP 89.37%, ticket EV ~18 coins | `server/high-roller.mjs` | `check_slots_ev.mjs` (exact, no Monte Carlo) |
-| World Boss | 30 HP, 40c bounty, 3–5 dmg, 1–3c chip, 1 ticket/strike | `server/economy.mjs:602` | `check_slots_ev.mjs`; `world-boss.test.mjs` |
-| Trail rewards | 10 tiles/world, tickets 3→20 + crest; 581 tickets total | `server/economy.mjs:678-679` | `economy-model.mjs`; `trail.test.mjs` |
-| World gates | `[0,3,6,9,12,15,18]` verified credits; worlds 0 & 6 always open | `server/public/app.js:126` | presentation-layer only — the API accepts any curriculum course; recorded honestly, `scripts/check_world_map.py` keeps the map in parity |
-| Ellie daily cap | 20 questions/day (`STUDY_DAILY_CAP`) | `server/study.mjs:9` | `economy-model.mjs` |
-| Graduation target | 2027-05-15 09:00 America/New_York | `server/countdown.mjs:6` | `GET /api/countdown`; `economy-model.mjs` |
-| Curriculum | 28 courses / 170 modules / 24 credits | `server/curriculum.json` | `economy-model.mjs`; `check_world_map.py` |
-| Retention | measured from the ledger, refuses to extrapolate on thin cohorts | — | `node scripts/retention-report.mjs` |
+| XP per level | 300 XP | `server/economy.mjs:460` | `node scripts/economy-model.mjs`; `node --test server/tests/game-loop.test.mjs` |
+| Focus presets | sprint 15min/20XP/6c/6t; classic 25/30/10/10; deep 45/55/14/15 | `server/economy.mjs:18` | `node scripts/economy-model.mjs`; `node --test server/tests/focus-session.test.mjs server/tests/focus-receipt.test.mjs` |
+| Streak rules | shield max 3, banked every 7d, repair 20c; bonus ≤5×10 XP, +1c (+3 every 7th) | `server/economy.mjs:42,81` | `node scripts/economy-model.mjs`; `node --test server/tests/streak-goal.test.mjs` |
+| Weekly GM goal bounds | 50–2000 XP target, 1–60 coin bonus | `server/economy.mjs:43` | `node scripts/economy-model.mjs`; `node --test server/tests/weekly.test.mjs server/tests/weekly-goal-partial.test.mjs` |
+| Study-coin weekly cap | 60 coins shared across earn kinds | `server/economy.mjs:14` | `node scripts/economy-model.mjs`; `node --test server/tests/daily.test.mjs` (asserts the cap) |
+| Weekly fund | $25/wk = 2500¢, split 70/30/10 via `FUND_*_SHARE` | `server/server.mjs:690`, `server/economy.mjs:16` | `node scripts/economy-model.mjs`; `node --test server/tests/weekly.test.mjs` |
+| Reward catalog | 10/20/40/60/200 coins @ 25¢ each ($2.50–$50) | `server/server.mjs:234,732` | `node scripts/economy-model.mjs`; `node --test server/tests/reward-cash-in.test.mjs` |
+| Module payouts | practice 40XP/8c/5t; review 15XP/3c/2t (7-day gate, 3/day, 10 new/day) | `server/server.mjs:714-725`, `server/economy.mjs:470` | `node --test server/tests/study-progress.test.mjs` |
+| Quiz payout | 25XP/2c perfect, 15XP/1c partial, one scored quiz/module/day | `server/study.mjs:85` | `node --test server/tests/study.test.mjs` |
+| Course award | 250 XP once per verified course | `server/server.mjs:1261` | `node --test server/tests/evidence-flex.test.mjs` |
+| Daily quest / daily battle | 20 XP; battle 20+4/score XP | `server/economy.mjs:517,365` | `node scripts/economy-model.mjs`; `node --test server/tests/daily.test.mjs server/tests/battle.test.mjs` |
+| Weekly vault (Mystery) | 4 study days, ≥250¢ reserve, 75+XP, random prize | `server/server.mjs:727` | `node --test server/tests/weekly.test.mjs` |
+| Arcade constants | start 10 spins, 4,000-coin weekly vault, 100c→5 tickets, Vault Surge ×2 | `server/economy.mjs:539-541` | `node scripts/check_slots_ev.mjs`; `node --test server/tests/casino.test.mjs` |
+| Slots math | 5×3, 20 lines, RTP 89.37%, ticket EV ~18 coins | `server/high-roller.mjs` | `node scripts/check_slots_ev.mjs`; `node --test server/tests/high-roller.test.mjs` |
+| World Boss | 30 HP, 40c bounty, 3–5 dmg, 1–3c chip, 1 ticket/strike | `server/economy.mjs:602` | `node scripts/check_slots_ev.mjs`; `node --test server/tests/world-boss.test.mjs` |
+| Trail rewards | 10 tiles/world, tickets 3→20 + crest; 581 tickets total | `server/economy.mjs:678-679` | `node scripts/economy-model.mjs`; `node --test server/tests/trail.test.mjs` |
+| World gates | `[0,3,6,9,12,15,18]` verified credits; worlds 0 & 6 always open | `server/public/app.js:126` | `python3 scripts/check_world_map.py` — presentation-layer only: the API accepts any curriculum course; the seal is a map rule, not an economy rule |
+| Ellie daily cap | 20 questions/day (`STUDY_DAILY_CAP`) | `server/study.mjs:9` | `node --test server/tests/study.test.mjs` |
+| Graduation target | 2027-05-15 09:00 America/New_York | `server/countdown.mjs:6` | `node --test server/tests/countdown.test.mjs`; `node scripts/economy-model.mjs` |
+| Curriculum | 28 courses / 170 modules / 24 credits | `server/curriculum.json` | `node scripts/economy-model.mjs`; `python3 scripts/check_world_map.py` |
+| Retention | measured from the ledger, refuses to extrapolate on thin cohorts | `scripts/retention-report.mjs` | `node scripts/retention-report.mjs` |
 
 ## Ship rules adopted
 
