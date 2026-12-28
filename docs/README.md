@@ -15,6 +15,9 @@ more than it organizes.
 ## Product, privacy and learning
 
 - [`PLATFORM_STRATEGY.md`](PLATFORM_STRATEGY.md) — platform and distribution direction.
+- [`GAME.md`](GAME.md) — the game design one-pager: core loop, time budget, ships/cut lists, numeric provenance, ship rules and edge-case answers.
+- [`facts.md`](facts.md) — dated platform and policy facts ledger with re-check paths.
+- [`PACK_PLATFORM_FIT.md`](PACK_PLATFORM_FIT.md) — scored platform/business-model fit for Adventure Packs.
 - [`../experiments/adventure-packs/docs/GROWTH_EXPERIMENTS.md`](../experiments/adventure-packs/docs/GROWTH_EXPERIMENTS.md) — the DIP-23 growth artifact (hypotheses, funnel, unit economics, stop/go), kept in the prototype that owns the demo; the game server's own readout is `GET /api/ops/funnel`.
 - [`GROWTH_EXPERIMENTS.md`](GROWTH_EXPERIMENTS.md) — hypotheses, the activation funnel the server counts, the unit-economics worksheet and stop/go thresholds.
 - [`PRIVACY.md`](PRIVACY.md), [`TERMS.md`](TERMS.md), [`STUDENT_RECORDS.md`](STUDENT_RECORDS.md) — the served notices and the student-record boundary.

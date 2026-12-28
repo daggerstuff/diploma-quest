@@ -36,6 +36,7 @@ diploma-quest/
 | Adventure Packs commercial prototype (DIP-19) | `experiments/adventure-packs/` | isolated pnpm package with its own SQLite and ledger (`docs/STATUS.md`); content pack in `src/expedition-pack.ts`, player in `src/backend/ui/`; landed to master by PRs from the now-deleted `commercial/adventure-packs` branch |
 | Production topology | `deployment/README.md` | quest.pixelthis.app, VPS, Caddy |
 | Design-agent workspace (OpenDesign) | `docs/OPEN_DESIGN.md` | local daemon on 127.0.0.1:7456, `opendesign` CLI, MCP wiring |
+| Game design one-pager, facts ledger, pack platform fit | `docs/GAME.md`, `docs/facts.md`, `docs/PACK_PLATFORM_FIT.md` | DIP-83 tooling: design intent, dated external facts, scored platform/BM rubric |
 | Brand contract for design/prototype work | `design/DESIGN.md` + `design/tokens.css` | derived from the shipped clients; imported into OpenDesign as `user:diploma-quest` |
 
 ## CODE MAP

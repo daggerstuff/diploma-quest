@@ -1,6 +1,8 @@
 # Creator ecosystem: Quest Studio, pack publishing and a marketplace
 
 Linear: DIP-26. Written 2026-12-05. Market terms move; re-check before acting.
+The platform/business-model fit scoring for the pack product lives in
+[`PACK_PLATFORM_FIT.md`](PACK_PLATFORM_FIT.md) (DIP-347).
 
 ## The question
 
