@@ -488,7 +488,9 @@ struct QuestsView: View {
                                         do {
                                             let result = try await api.focusComplete(sessionId: completedId)
                                             clearReceipt(matching: completedId, origin: origin)
-                                            celebration = FocusCelebration(xp: result.xp, coins: result.coins, tickets: result.spins ?? 0)
+                                            if stillSelected(origin) {
+                                                celebration = FocusCelebration(xp: result.xp, coins: result.coins, tickets: result.spins ?? 0)
+                                            }
                                         } catch let failure {
                                             if failure.localizedDescription.localizedCaseInsensitiveContains("not active") {
                                                 clearReceipt(matching: completedId, origin: origin)

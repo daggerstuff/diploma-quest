@@ -105,10 +105,13 @@ class QuestViewModel(
             onBootstrap = { acceptSnapshot(it) },
             playerXp = { playerXp() },
             onLevelUp = { beforeXp, kind, coins -> maybeLevelUp(beforeXp, kind, coins) },
-            onCelebrate = { celebration ->
-                focusCelebration = celebration
-                toast = ""
-            }
+            onCelebrate = { celebration, gen ->
+                if (gen == sessionGeneration) {
+                    focusCelebration = celebration
+                    toast = ""
+                }
+            },
+            generation = { sessionGeneration }
         )
     val focusState get() = focus.state
 
@@ -495,6 +498,37 @@ class QuestViewModel(
                 working = false
             }
         }
+    }
+
+    fun buyGear(item: String) {
+        viewModelScope.launch {
+            if (working) return@launch
+            working = true
+            error = ""
+            var recorded = false
+            try {
+                val receipt = api.action("gear/buy", payload("item" to item))
+                recorded = true
+                applyGearReceipt(receipt)
+                acceptSnapshot(api.call("bootstrap"))
+                toast = "Cosmetic unlocked"
+            } catch (e: Exception) {
+                // A 2xx means the cosmetic is already bought on the server; the receipt and the
+                // failed refresh must read as a saved purchase, not a failure to retry.
+                error = if (recorded) "Purchase saved. Sync profile to refresh your wallet." else e.message ?: "Purchase failed"
+            } finally {
+                working = false
+            }
+        }
+    }
+
+    private fun applyGearReceipt(receipt: JSONObject) {
+        val next = JSONObject(state.toString())
+        receipt.optJSONObject("gear")?.let { gear -> next.put("gear", gear) }
+        if (receipt.has("arcadeCoins")) {
+            next.optJSONObject("player")?.put("arcadeCoins", receipt.optInt("arcadeCoins"))
+        }
+        state = next
     }
 
     fun strikeBoss() {

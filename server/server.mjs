@@ -707,7 +707,7 @@ if(req.method==='POST'&&pathname==='/api/streak/repair'){if(u.role!=='player')th
 if(req.method==='POST'&&pathname==='/api/weekly-goal'){requireMaster(u);const p=requirePlayer(u),b=await body(req,2048);return json(res,201,weeklyGoalSet(p,b))}
 if(req.method==='POST'&&pathname==='/api/weekly-goal/claim'){if(u.role!=='player')throw err(403,'Player only');const p=requirePlayer(u);const r=weeklyGoalClaim(p);notifyPlayer(p.id,r.remainingCoins>0?'weekly-goal-partial':'weekly-goal',{coins:r.coins,remaining:r.remainingCoins});return json(res,201,r)}
 if(req.method==='POST'&&pathname==='/api/gear/equip'){if(u.role!=='player')throw err(403,'Player only');const p=requirePlayer(u),b=await body(req);return json(res,200,gearEquip(p,b))}
-if(req.method==='POST'&&pathname==='/api/gear/buy'){if(u.role!=='player')throw err(403,'Player only');const p=requirePlayer(u),b=await body(req);return json(res,200,gearBuy(p,b))}
+if(req.method==='POST'&&pathname==='/api/gear/buy'){if(u.role!=='player')throw err(403,'Player only');const p=requirePlayer(u),b=await body(req);if(!b||typeof b!=='object'||Array.isArray(b))throw err(400,'Invalid gear purchase');return json(res,200,gearBuy(p,b))}
 if(req.method==='POST'&&pathname==='/api/gear/grant'){requireMaster(u);const p=requirePlayer(u),b=await body(req);return json(res,201,gearGrant(p,b))}
 if(req.method==='POST'&&pathname==='/api/powers'){requireMaster(u);const p=requirePlayer(u),b=await body(req);const r=powerGrant(p,b);notifyPlayer(p.id,'power-granted',{name:r.power.label,detail:r.power.detail,hours:b.hours});return json(res,201,r)}
 if(req.method==='POST'&&pathname==='/api/powers/revoke'){requireMaster(u);const p=requirePlayer(u),b=await body(req);return json(res,200,powerRevoke(p,b))}

@@ -40,6 +40,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -62,6 +63,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.diplomaquest.nativeapp.ui.theme.BodyFontFamily
 import com.diplomaquest.nativeapp.ui.theme.DisplayFontFamily
 import com.diplomaquest.nativeapp.ui.theme.EllieMascot
@@ -347,8 +351,15 @@ fun FocusCelebrationDialog(
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    var foreground by remember { mutableStateOf(lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) }
+    DisposableEffect(lifecycle) {
+        val observer = LifecycleEventObserver { _, _ -> foreground = lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
     val reduceMotion =
-        remember {
+        remember(foreground) {
             android.provider.Settings.Global.getFloat(
                 context.contentResolver,
                 android.provider.Settings.Global.ANIMATOR_DURATION_SCALE,
@@ -356,8 +367,10 @@ fun FocusCelebrationDialog(
             ) == 0f
         }
     val pop = remember { Animatable(if (reduceMotion) 1f else 0f) }
-    LaunchedEffect(Unit) {
-        if (!reduceMotion) {
+    LaunchedEffect(reduceMotion) {
+        if (reduceMotion) {
+            pop.snapTo(1f)
+        } else if (pop.value < 1f) {
             pop.animateTo(1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow))
         }
     }
@@ -377,7 +390,8 @@ fun FocusCelebrationDialog(
                             scaleX = scale
                             scaleY = scale
                         },
-                    "Ellie celebrates your finished session"
+                    "Ellie celebrates your finished session",
+                    motionEnabled = !reduceMotion
                 )
                 Spacer(Modifier.height(8.dp))
                 Text("TIMED SESSION COMPLETE!", fontFamily = PixelFontFamily, fontSize = 9.sp, color = QuestColors.Mint)

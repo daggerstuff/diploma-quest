@@ -162,7 +162,7 @@ try{
     await sleep(400);
     const geo=await page.evaluate(()=>{
       const r=el=>{const b=el.getBoundingClientRect();return {x:b.x,y:b.y,right:b.right,bottom:b.bottom,width:b.width,height:b.height}};
-      const hit=el=>{const before=el.getBoundingClientRect();if(before.top<0||before.bottom>innerHeight)el.scrollIntoView({block:'center'});const b=el.getBoundingClientRect();const t=document.elementFromPoint(b.x+b.width/2,b.y+b.height/2);return el===t||el.contains(t)};
+      const hit=el=>{el.scrollIntoView({block:'end'});const b=el.getBoundingClientRect();const t=document.elementFromPoint(b.x+b.width/2,b.y+b.height/2);const clear=[...document.querySelectorAll('.dq-note')].map(x=>x.getBoundingClientRect()).every(n=>!(n.right>b.x&&b.right>n.x&&n.bottom>b.y&&b.bottom>n.y));return {ok:(el===t||el.contains(t))&&clear,clear}};
       const lock=document.querySelector('.dq-lock-card'),cta=document.querySelector('.dq-command-primary'),bar=document.querySelector('.dq-adventure .sidebar');
       const heading=document.querySelector('.dq-command-heading'),ellie=document.querySelector('.dq-command-ellie'),dialogue=document.querySelector('.dq-ellie-dialogue');
       return {banners:[...document.querySelectorAll('.dq-note')].map(r),lock:r(lock),cta:r(cta),bar:bar?r(bar):null,heading:heading?r(heading):null,ellie:ellie?r(ellie):null,dialogue:dialogue?r(dialogue):null,lockHit:hit(lock),ctaHit:hit(cta)};
@@ -176,8 +176,8 @@ try{
     }else{
       record(`banners clear the lock card (${size} reduce)`,geo.banners.every(b=>!overlaps(b,geo.lock)),`banner bottoms ${geo.banners.map(b=>Math.round(b.bottom))} lock ${Math.round(geo.lock.y)}-${Math.round(geo.lock.bottom)}`);
       record(`banners clear the scene CTA (${size} reduce)`,geo.banners.every(b=>!overlaps(b,geo.cta)),`banner bottoms ${geo.banners.map(b=>Math.round(b.bottom))} cta ${Math.round(geo.cta.y)}-${Math.round(geo.cta.bottom)}`);
-      record(`lock card stays clickable (${size} reduce)`,geo.lockHit,'elementFromPoint(lock center) is inside the lock card');
-      record(`scene CTA stays clickable (${size} reduce)`,geo.ctaHit,'elementFromPoint(cta center) is inside the CTA');
+      record(`lock card stays clickable (${size} reduce)`,geo.lockHit.ok,`elementFromPoint(lock center) is inside the lock card and no banner overlaps it at that scroll (clear=${geo.lockHit.clear})`);
+      record(`scene CTA stays clickable (${size} reduce)`,geo.ctaHit.ok,`elementFromPoint(cta center) is inside the CTA and no banner overlaps it at that scroll (clear=${geo.ctaHit.clear})`);
     }
     // The drawer badge still counts: it must agree with the server's unread total
     // once the two visible banners have been marked read.

@@ -4,8 +4,10 @@
 > It is superseded by the decisions in `HYPERPLAN_INSIGHTS_2026-12-27.md` (D1-D18) and by
 > the D14 coverage table there. Facts below were corrected in place on 2026-12-28 and each
 > item now carries its status. Shipped: Tier 0 items 1-10 and Tier 1 items 13, 14, 16, 18,
-> 19 (`892f02a`, `8602ffc`). Cut by the hyperplan: 11 (D2), 12 (D3), 15 (D10), 20 (D4),
-> 21 (D11), 22 (D12). Deferred: 17.
+> 19 (`892f02a`, `8602ffc`), plus item 22 shipped after the D12 cut (`c67bb01`,
+> owner-requested) and Android/iOS parity for item 14's session-complete beat (`c67bb01`).
+> Cut by the hyperplan: 11 (D2), 12 (D3), 15 (D10), 20 (D4), 21 (D11); 22 (D12) was
+> reversed on request. Deferred: 17.
 
 Distilled from `AUDIT_GAMEPLAY_2026-12-27.md` and `AUDIT_VISUAL_2026-12-27.md`.
 Product context: single-player study companion for one 1:1 household (one learner + one
@@ -74,8 +76,9 @@ view.
     wash + number pop) for session complete, 4-of-a-kind+, jackpot, world unseal, crest
     claim. `prefers-reduced-motion` off-switch. Web first, then the same three moments in
     the native clients. **Shipped** on web as the one session-complete beat (`892f02a`); Android and iOS
-    parity shipped (`c67bb01`): Ellie celebrate pose, the server's payout numbers, and
-    reduced-motion aware.
+    parity for the session-complete beat shipped (`c67bb01`): Ellie celebrate pose, the
+    server's payout numbers, and reduced-motion aware. The other named moments (jackpot,
+    world unseal, crest claim) remain unbuilt.
 15. **Boss as a raid scene.** Give the World Boss its own scene: named strikes, HP bar,
     strike animation, victory beat with the bounty. Economy already models HP/strikes/
     bounty server-side; mostly presentation in `arcade.js` + scene art. **Cut/deferred**

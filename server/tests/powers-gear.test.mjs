@@ -63,6 +63,7 @@ test('gear unlocks by rule or GM grant, powers are timed server-side perks',asyn
   const priced=s.gear.items.find(g=>g.id==='title-highroller');
   assert.equal(priced.price,600,'priced arcade cosmetics expose their arcade-coin price');
   assert.equal(priced.unlocked,false,'a priced item starts locked');
+  assert.equal((await req('POST','gear/equip',{kind:'title',item:'title-highroller'},'player')).status,409,'a priced item cannot be equipped before purchase');
   assert.equal((await req('POST','gear/buy',{item:'title-highroller'},'master')).status,403,'cosmetic purchases are player-only');
   assert.equal((await req('POST','gear/buy',{item:'title-week'},'player')).status,400,'rule-unlocked items are not sold for arcade coins');
   assert.equal((await req('POST','gear/buy',{item:'nope'},'player')).status,400,'unknown gear items are refused');

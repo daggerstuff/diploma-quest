@@ -186,13 +186,7 @@ private fun LoadoutCard(vm: QuestViewModel) {
                             val coins = vm.state.optJSONObject("player")?.optInt("arcadeCoins") ?: 0
                             OutlinedButton(
                                 enabled = !vm.working && coins >= price,
-                                onClick = {
-                                    vm.execute(
-                                        "gear/buy",
-                                        payload("item" to item.string("id")),
-                                        "Cosmetic unlocked"
-                                    )
-                                }
+                                onClick = { vm.buyGear(item.string("id")) }
                             ) { Text("Buy · $price") }
                         } else {
                             Text("Locked", color = QuestColors.Muted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
@@ -211,6 +205,9 @@ private fun LoadoutCard(vm: QuestViewModel) {
                     }
                 }
             }
+        }
+        if (vm.error.isNotBlank()) {
+            Text(vm.error, color = QuestColors.ErrorRose, fontSize = 12.sp)
         }
     }
 }

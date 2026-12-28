@@ -2565,7 +2565,10 @@ svg.pixel-icon{display:inline-block;width:1.5em;height:1.5em;vertical-align:-.25
   body:has(.dq-note-stack .dq-note) .dq-command-scene,
   body:has(.dq-note-stack .dq-note) .dq-scene{padding-right:352px}
 }
-@media(min-width:701px) and (max-width:1199px){
+/* The short-landscape shell below docks the stack above the bottom bar, so its
+   scene must not also take the top push: include only 701-1024px tall viewports
+   and every 1025-1199px width. */
+@media(min-width:701px) and (max-width:1199px) and (min-height:521px),(min-width:1025px) and (max-width:1199px){
   .dq-note-copy strong{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .dq-note-copy p{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
   body:has(.dq-note-stack .dq-note):not(:has([data-note-panel]:not([hidden]))) .dq-command-scene,
