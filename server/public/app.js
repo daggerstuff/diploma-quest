@@ -13,7 +13,7 @@ const avatarSvg=em=>icon(AVATARS[EMOJI_TO_KEY[em]]||'fox');
 const lockWallpaperUrl=()=>model?.lockWallpaper||'https://lock.pixelthis.app/';
 const app=document.querySelector('#app'),overlay=document.querySelector('#overlay');
 if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol))navigator.serviceWorker.register('/sw.js').catch(()=>{});
-let model=null,lastUserId=null,screen='dashboard',worldIndex=0,selectedCourse=null,authMode='login',introPage=0,introReplay=false,pickAvatar=false,pickedAvatar='🦊',focusPreset='classic',focusCourse='',battle=null,dailyAnswers=null,dailyScored=null;
+let model=null,lastUserId=null,screen='dashboard',worldIndex=0,selectedCourse=null,authMode='login',introPage=0,introReplay=false,pickAvatar=false,pickedAvatar='🦊',focusPreset='classic',focusCourse='',battle=null,battleResult=null,dailyAnswers=null,dailyScored=null;
 // Two-step sign-in (DIP-175) holds three pieces of client state: the challenge token between
 // the password and the code, the pending enrollment shown once, and the recovery codes the
 // confirm response returns once.
@@ -148,10 +148,10 @@ function closePopup(){
   const focus=popupFocus?.isConnected&&popupFocus.getClientRects().length?popupFocus:[...app.querySelectorAll('button:not([disabled]),a[href],input')].find(el=>el.getClientRects().length);
   popupFocus=null;focus?.focus();syncBirthday();
 }
-function popup(title,content,em='trophy'){
+function popup(title,content,em='trophy',celebrate=false){
   popupFocus=document.activeElement===document.body?null:document.activeElement;
-  const isMilestone=/(quest|mastered|reward|achievement|congrat|milestone|vault|unlocked|earned|level)/i.test(title);
-  overlay.innerHTML=`<div class="overlay" data-close="1"><section class="modal ${isMilestone?'dq-celebration-modal':''}" data-quest-dialog role="dialog" aria-modal="true" aria-labelledby="dq-celebration-title" tabindex="-1">
+  const isMilestone=celebrate||/(quest|mastered|reward|achievement|congrat|milestone|vault|unlocked|earned|level)/i.test(title);
+  overlay.innerHTML=`<div class="overlay" data-close="1">${celebrate?'<div class="dq-scene-wash" aria-hidden="true"></div>':''}<section class="modal ${isMilestone?'dq-celebration-modal':''}" data-quest-dialog role="dialog" aria-modal="true" aria-labelledby="dq-celebration-title" tabindex="-1">
     ${isMilestone?'<div class="dq-celebration-ellie" data-ellie-state="celebrate"><div class="dq-ellie-character" role="img" aria-label="Ellie celebrates your achievement"></div><div class="dq-ellie-effects" aria-hidden="true"><span class="dq-ellie-star"></span><span class="dq-ellie-star"></span><span class="dq-ellie-star"></span></div></div>':''}
     <div class="huge">${/^[a-z0-9]+$/i.test(em)?icon(em):esc(em)}</div><h2 id="dq-celebration-title">${esc(title)}</h2>${content}
     <div class="row" style="justify-content:center;margin-top:20px"><button class="btn primary" data-close="1">Continue adventure</button></div></section></div>`;
@@ -224,7 +224,7 @@ async function refresh(keepDraft=false){
       focusSession=loadFocusSession(userId);
       // A different account must not keep looking at the previous one's dialog or form,
       // so this render happens even when the caller asked to preserve a dirty draft.
-      closePopup();keepDraft=false;dailyAnswers=null;dailyScored=null;focusCourse='';lastUserId=userId;
+      closePopup();keepDraft=false;battleResult=null;dailyAnswers=null;dailyScored=null;focusCourse='';lastUserId=userId;
     }
     saveOfflineUser(model.authenticated?model.user:null);
     notifications.setUser(model.user?.id||null);
@@ -291,7 +291,6 @@ function top(){
  return `<div class="dq-topbar">
     <div class="dq-player">${p?`<span class="dq-avatar${frame}" role="img" aria-label="Your hero portrait">${avatarSvg(p.avatar)}</span>`:''}<span class="dq-player-text"><span class="dq-player-name">${esc(name)}${title?` <span class="dq-title">${esc(title)}</span>`:''}</span>${sub?`<span class="dq-player-sub">${esc(sub)}</span>`:''}</span></div>
     <span class="dq-level">${icon(isMaster?'master':'sparkle')} ${esc(pill)}</span>
-    ${model?.christmas?.active?`<span class="dq-christmas-chip">${icon('snowflake')} Christmas Mode</span>`:''}
     <div class="dq-hud-actions">
       <span class="tag" role="img" title="Study coins redeem in the Reward Vault" aria-label="${p?.studyCoins??0} study coins">${icon('coin')}<span class="tag-value">${p?.studyCoins??0}<span class="tag-word"> study coins</span></span></span>
       <span class="tag" role="img" title="Arcade coins are play money" aria-label="${p?.arcadeCoins??0} arcade coins">${icon('sparkle')}<span class="tag-value">${p?.arcadeCoins??0}<span class="tag-word"> arcade coins</span></span></span>
@@ -326,14 +325,19 @@ function availableEllieHints(){
   return hints;
 }
 function commandCenterScene(p) {
-  const hints=availableEllieHints(),christmas=model?.christmas?.active===true;
+  const hints=availableEllieHints(),christmas=model?.christmas?.active===true,master=model?.user?.role==='master';
+  // The scene's one primary action follows the signed-in role: the player starts a session,
+  // the Game Master lands on the screen where evidence is reviewed.
+  const primary=master
+    ?{nav:'master',icon:'master',label:'Review evidence',hint:'Open the Game Master screen'}
+    :{nav:'quests',icon:'scroll',label:christmas?'Start Christmas Study Session':'Start Study Session',hint:christmas?'One cozy lesson at a time':'Continue your adventure'};
   const fallback=christmas?(model.christmas.ellieLine||`Merry Christmas, ${p.name}! A quiet Christmas chapter awaits.`):`Welcome back, ${p.name}! Every chapter begins with one lesson. Ready for your next adventure?`;
   return `<section class="dq-command-scene" aria-labelledby="dq-command-title">
     <div class="dq-command-scenery" aria-hidden="true"><div class="dq-scenery-depth dq-depth-far"></div><div class="dq-scenery-depth dq-depth-near"></div><div class="dq-lantern-glow"></div><div class="dq-scene-dust dq-scene-dust-a"></div><div class="dq-scene-dust dq-scene-dust-b"></div></div>
-    <div class="dq-command-heading"><span>${christmas?'DIPLOMA QUEST · CHRISTMAS MODE':'DIPLOMA QUEST'}</span><h1 id="dq-command-title">${christmas?'Christmas Command Center':'Command Center'}</h1></div>
+    <div class="dq-command-heading"><span>DIPLOMA QUEST</span><h1 id="dq-command-title">Command Center</h1></div>
     ${ellieGuide(hints.length?hints[ellieHintIndex%hints.length]:fallback,{variant:'dq-command-ellie',mood:'welcome',showHint:true})}
-    <button type="button" class="dq-command-primary" data-nav="quests">
-       <span class="dq-command-primary-icon" aria-hidden="true">${icon('scroll')}</span><span>${christmas?'Start Christmas Study Session':'Start Study Session'}<small>${christmas?'One cozy lesson at a time':'Continue your adventure'}</small></span><span class="dq-command-arrow" aria-hidden="true">→</span>
+    <button type="button" class="dq-command-primary" data-nav="${primary.nav}">
+       <span class="dq-command-primary-icon" aria-hidden="true">${icon(primary.icon)}</span><span>${primary.label}<small>${primary.hint}</small></span><span class="dq-command-arrow" aria-hidden="true">→</span>
     </button>
   </section>`;
 }
@@ -374,7 +378,7 @@ function shell(content){
  const overflow=visible.filter(([id])=>!phonePrimary.has(id));
  app.innerHTML=`<div class="shell dq-adventure">
    <aside class="sidebar">
-     <div class="dq-brand-crest">${icon('scroll')}<span class="dq-brand-title">DIPLOMA<br>QUEST</span><small>${model?.christmas?.active?'MERRY CHRISTMAS':'THE NEXT CHAPTER'}</small></div>
+     <div class="dq-brand-crest">${icon('scroll')}<span class="dq-brand-title">DIPLOMA<br>QUEST</span><small>THE NEXT CHAPTER</small></div>
      <div class="navs" role="navigation" aria-label="Adventure navigation">
        ${visible.map(([id,label,short])=>`<button type="button" class="nav ${screen===id||(screen==='coursework'&&id==='quests')?'active':''}${phonePrimary.has(id)?'':' nav-overflow'}" data-nav="${id}" title="${label}" ${screen===id?'aria-current="page"':''}>${icon(icons[id])}<span class="nav-label"><span class="nav-wide">${label}</span><span class="nav-compact">${short}</span></span></button>`).join('')}
        <button type="button" class="nav nav-more-toggle" data-nav-more aria-expanded="false" aria-controls="nav-more" title="More destinations">${icon('sparkle')}<span class="nav-label"><span class="nav-wide">More</span><span class="nav-compact">More</span></span></button>
@@ -632,6 +636,16 @@ function recoveryPopup(codes){
 function sessionPanel(){
  return `<section class="panel dq-session-panel"><h2>Session</h2><p class="muted small">Signed in as ${esc(model.user?.username||'this device')}. Progress and rewards stay on this server, not on the device.</p><button type="button" class="btn" data-action="logout">Sign out</button></section>`;
 }
+// The board's one-line objective is the server's own ranked target; the client never
+// re-ranks modules. Study coins are the only funding-gated reward, so a session that has
+// not started yet reads "funded-session not started" - never "unfunded session".
+function nextStepLine(){
+  const t=model?.next_study_target;
+  if(!t)return '';
+  const where=`${esc(t.course_id)} · Module ${Number(t.index)+1}: ${esc(t.name)}`;
+  const state=t.type==='review'?esc(t.reason||'Due for spaced-repetition review'):'funded-session not started';
+  return `<p class="notice dq-next-step" data-next-step><b>Next step:</b> ${t.type==='review'?'review ':''}${where} — ${state}</p>`;
+}
 function quests(){
   const p=model.player;
   if(!p)return '<div class="notice">A player must register first.</div>';
@@ -642,6 +656,7 @@ function quests(){
   const streak=model.streak||{};
   const preset=FOCUS_PRESETS[focusPreset]||FOCUS_PRESETS.classic;
   return `<div class="quest-quiet">
+    ${nextStepLine()}
     ${eventBanner()}
     ${christmas?`<div class="notice dq-christmas-notice" role="status"><b>${icon('snowflake')} Christmas Mode is on</b> — ${esc(model.christmas.tagline||'A quiet Christmas chapter awaits.')}${model.christmas.daysLeft?` · ${model.christmas.daysLeft} day${model.christmas.daysLeft===1?'':'s'} left`:''}</div>`:''}
     <div class="quest-welcome"><div><span class="eyebrow">${christmas?'A COZY CHRISTMAS STEP':'YOUR NEXT STEP'}</span><h2>${christmas?'A little progress today is a gift.':'A little progress today is enough.'}</h2><p>${christmas?'Choose a real lesson from your school portal, then come back and record it by the fire. No rush tonight.':"Choose a real lesson from your school portal. When you've finished studying, record your session here."}</p></div></div>
@@ -659,7 +674,7 @@ function quests(){
       <label class="field">Course (optional — links the session to its world's study trail; sealed regions join the list as credits unseal them)<select data-focus-course><option value="">No course</option>${(model.curriculum||[]).filter(courseUnsealed).map(c=>`<option value="${esc(c.id)}" ${focusCourseAllowed()===c.id?'selected':''}>${esc(c.code)} · ${esc(c.name)}</option>`).join('')}</select></label>
       <div class="quest-main-foot">
         <div class="quest-action-row">${focusSession?`<span class="pill" data-focus-countdown>${focusRemainingLabel()}</span><button class="btn primary" data-focus-finish ${focusServerRemaining()>0?'disabled':''}>Finish ${esc(FOCUS_PRESETS[focusSession.preset]?.label||'timed')} session</button><button class="btn small" type="button" data-focus-pause>${focusPaused()?'Resume timer':'Pause timer'}</button><button class="btn small" type="button" data-focus-cancel>Cancel timer</button>`:`<button class="btn primary" data-focus-start ${studied>=2?'disabled':''}>Start ${preset.minutes}-minute timer</button>`}<button class="btn small" data-action="focus" ${studied>=2?'disabled':''}>Record an offline session</button></div>
-        <div class="quest-meta-row"><span class="pill">${studied}/2 rewarded sessions today</span><span class="pill${streak.streakAtRisk?' warn':''}">${streak.current||0}-day streak${streak.best?` · best ${streak.best}`:''}${streak.streakAtRisk?' · at risk':''}${streak.shields?` · ${streak.shields} shield${streak.shields===1?'':'s'}`:''}</span>${streak.repair&&model.user.role==='player'?`<button class="btn small" data-streak-repair ${!streak.repair.available||p.studyCoins<streak.repair.cost?'disabled':''} title="${streak.repair.available?'':'Repair limit reached for this best streak'}">Repair streak · ${streak.repair.cost} coins</button>`:''}</div>
+        <div class="quest-meta-row"><span class="pill">${studied}/2 rewarded sessions today</span><span class="pill${streak.streakAtRisk?' warn':''}">${streak.current||0}-day streak${streak.best?` · best ${streak.best}`:''}${streak.streakAtRisk?' · at risk':''}${streak.shields?` · ${streak.shields} shield${streak.shields===1?'':'s'}`:''}</span>${streak.repair&&model.user.role==='player'?`<button class="btn small" data-streak-repair ${!streak.repair.available||p.studyCoins<streak.repair.cost?'disabled':''} title="${streak.repair.available?'':'Repair limit reached for this best streak'}">Repair streak · ${streak.repair.cost} study coins</button>`:''}</div>
       </div>
       <p class="quest-assurance">The timer is checked against the server clock. Record an offline session only when you studied away from this device.</p>
     </section>
@@ -686,9 +701,28 @@ function weeklyGoalCard(){
   const pill=done?'✓ Claimed':carried>0?`${carried} carried`:(claimable?(g.paidCoins>0?`${outstanding} left`:'Ready'):`${g.progress}/${g.targetXp} XP`);
   return `<section class="panel quest-weekly-goal" aria-labelledby="dq-goal-title"><div class="row between"><div><span class="eyebrow">WEEKLY CONTRACT</span><h3 id="dq-goal-title">${g.targetXp} XP this week</h3><p class="muted small">Set by your Game Master. Reach it for ${g.bonusCoins} bonus coins.${carried>0?` ${carried} bonus coins from an earlier week are still owed.`:''}</p></div><span class="pill ${done?'good':''}">${pill}</span></div><div class="progress goal" role="progressbar" aria-label="Weekly goal progress" aria-valuemin="0" aria-valuemax="${g.targetXp}" aria-valuenow="${g.progress}"><i style="width:${pct}%"></i></div><div class="row between"><span class="pill">${g.progress}/${g.targetXp} XP</span>${done?'<span class="muted small">See you next week.</span>':`<button class="btn primary small" data-weekly-goal-claim ${!claimable&&carried<=0?'disabled':''}>${carried>0?`Claim ${carried} carried`:(g.paidCoins>0?`Claim ${outstanding} remaining`:`Claim ${g.bonusCoins} coins`)}</button>`}</div></section>`;
 }
+// Results review (Q1): a scored payload carries each question's correctIndex, so one list
+// renders both an Ellie quiz and a review battle. Each option is marked as the player's pick
+// and/or the correct answer; the explanation is the server's own copy.
+function resultsList(questions,answers,results){
+  const rows=(questions||[]).map((q,i)=>{
+    const res=(results||[])[i]||{};
+    const chosen=Number.isInteger(answers?.[i])?answers[i]:null;
+    const correct=Number.isInteger(res.correctIndex)?res.correctIndex:null;
+    const options=(q.options||[]).map((o,oi)=>{
+      const marks=[];
+      if(oi===correct)marks.push('<span class="pill good">correct</span>');
+      if(oi===chosen)marks.push(`<span class="pill ${res.correct?'good':'warn'}">your answer</span>`);
+      return `<li>${esc(o)}${marks.length?' '+marks.join(' '):''}</li>`;
+    }).join('');
+    return `<li data-result-row><b>${res.correct?'✓':'✗'} ${esc(q.question)}</b><ul>${options}</ul>${res.explanation?`<span class="muted small">${esc(res.explanation)}</span>`:''}</li>`;
+  }).join('');
+  return `<ol class="dq-ellie-results" data-results-list>${rows}</ol>`;
+}
 function battleCard(){
-  const sets=model.reviewSets||[];if(!sets.length)return '';
   if(battle)return battlePanel();
+  if(battleResult)return battleResultPanel();
+  const sets=model.reviewSets||[];if(!sets.length)return '';
   const due=sets.filter(s=>s.due).length;
   return `<section class="panel quest-battle" aria-labelledby="dq-battle-title"><span class="eyebrow">REVIEW BATTLE</span><h3 id="dq-battle-title">${due?`${due} module${due===1?'':'s'} due for review`:'Practice sets ready'}</h3><p class="muted small">Three-question reviews drawn from your spaced-repetition queue. Each set battles once a day; the server picks a due module first.</p>${due?'<div class="row"><button class="btn small primary" data-battle-auto>Battle a due set</button></div>':''}<div class="row">${sets.map(s=>`<button class="btn small ${s.due?'primary':''}" data-battle-set="${esc(s.id)}" ${s.battledToday?'disabled':''}>${esc(s.title)}${s.due?' · due':''}${s.battledToday?' · done':''}</button>`).join('')}</div></section>`;
 }
@@ -696,8 +730,12 @@ function battlePanel(){
   const b=battle;if(!b?.questions)return '';
   return `<section class="panel quest-battle" aria-labelledby="dq-battle-title"><span class="eyebrow">REVIEW BATTLE</span><h3 id="dq-battle-title">${esc(b.title)} — ${esc(b.module||b.courseName||'')}</h3>${b.questions.map((q,qi)=>`<div class="battle-q"><p><b>${qi+1}.</b> ${esc(q.question)}</p><div class="row">${q.options.map((o,oi)=>`<button class="btn small ${b.answers?.[qi]===oi?'primary':''}" data-battle-opt="${qi}:${oi}">${esc(o)}</button>`).join('')}</div></div>`).join('')}<div class="row"><button class="btn primary" data-battle-submit ${(b.answers||[]).some(a=>a==null)?'disabled':''}>Submit answers</button><button class="btn small" data-battle-cancel>Back</button></div></section>`;
 }
-async function startBattle(setId){try{battle={...(await api('battle/start',{set_id:setId})),answers:Array(3).fill(null)};render()}catch(ex){notify(ex.message)}}
-async function submitBattle(){try{const r=await api('battle/answer',{set_id:battle.setId,version:battle.version,answers:battle.answers});battle=null;await refresh();popup(r.score===r.total?'Flawless victory!':'Battle complete!',`<p>${r.score}/${r.total} correct on ${esc(r.module||'review')} · +${r.xp} XP · +${r.coins} arcade coins</p>`,'star')}catch(ex){notify(ex.message)}}
+function battleResultPanel(){
+  const r=battleResult;if(!r)return '';
+  return `<section class="panel quest-battle" data-battle-results aria-labelledby="dq-battle-title"><span class="eyebrow">REVIEW BATTLE</span><h3 id="dq-battle-title">${esc(r.title||r.module||'Review battle')} — ${r.score}/${r.total} correct</h3><p class="muted small">+${r.xp} XP · +${r.coins} arcade coins</p>${resultsList(r.questions,r.answers,r.results)}<div class="row"><button class="btn small" data-battle-result-close>Done</button></div></section>`;
+}
+async function startBattle(setId){try{battleResult=null;battle={...(await api('battle/start',{set_id:setId})),answers:Array(3).fill(null)};render()}catch(ex){notify(ex.message)}}
+async function submitBattle(){try{const r=await api('battle/answer',{set_id:battle.setId,version:battle.version,answers:battle.answers});battleResult={...r,title:battle.title,questions:battle.questions,answers:battle.answers};battle=null;await refresh();popup(r.score===r.total?'Flawless victory!':'Battle complete!',`<p>${r.score}/${r.total} correct on ${esc(r.module||'review')} · +${r.xp} XP · +${r.coins} arcade coins</p>`,'star')}catch(ex){notify(ex.message)}}
 function eventBanner(){
   const e=model.event;if(!e)return '';
   return `<div class="notice event-banner" role="status"><b>Ellie event: ${esc(e.name)}</b> — ends ${esc(new Date(e.endsAt).toLocaleString())}${e.cosmetic?' · a limited cosmetic is unlocked until then':''}</div>`;
@@ -705,7 +743,9 @@ function eventBanner(){
 function dailyBattleCard(){
   const db=model.dailyBattle;if(!db)return '';
   const scored=db.done?db.result:(dailyScored?.day===db.day?dailyScored.result:null);
-  if(!db.available)return `<section class="panel quest-battle" aria-labelledby="dq-daily-battle-title"><span class="eyebrow">DAILY BATTLE</span><h3 id="dq-daily-battle-title">The pool is still growing</h3><p class="muted small">Today's seeded battle needs at least five review questions — the Game Master can author sets first.</p></section>`;
+  // An unseeded pool is not a feature the player can act on: render no panel at all
+  // rather than a grey card that reads like a broken or coming-soon screen.
+  if(!db.available)return '';
   if(scored)return `<section class="panel quest-battle" aria-labelledby="dq-daily-battle-title"><span class="eyebrow">DAILY BATTLE</span><h3 id="dq-daily-battle-title">Today's battle is scored</h3><p class="muted small">${scored.score}/${scored.total} correct · +${scored.xp} XP · +${scored.coins} arcade coins. A fresh seeded set arrives with the next New York day.</p></section>`;
   if(!dailyAnswers||dailyAnswers.day!==db.day||dailyAnswers.version!==db.version)dailyAnswers={day:db.day,version:db.version,answers:Array(db.questions.length).fill(null)};
   return `<section class="panel quest-battle" aria-labelledby="dq-daily-battle-title"><span class="eyebrow">DAILY BATTLE</span><h3 id="dq-daily-battle-title">The same five questions for everyone today</h3><p class="muted small">Seeded daily from the shared review pool — one scored attempt per day, checked entirely on the server.</p>${db.questions.map((q,qi)=>`<div class="battle-q"><p><b>${qi+1}.</b> ${esc(q.question)}</p><div class="row">${q.options.map((o,oi)=>`<button class="btn small ${dailyAnswers.answers[qi]===oi?'primary':''}" data-daily-opt="${qi}:${oi}">${esc(o)}</button>`).join('')}</div></div>`).join('')}<div class="row"><button class="btn primary" data-daily-submit ${dailyAnswers.answers.some(a=>a==null)?'disabled':''}>Submit answers</button></div></section>`;
@@ -772,7 +812,7 @@ function ellieStudyPanel(course,m){
     return `<div class="dq-ellie-study" data-ellie-panel aria-label="Ellie quiz result"><span class="eyebrow">ELLIE'S QUIZ</span>
       <h4>${r.score}/${r.total} correct${r.mastered?' · ★ Mastered':''}</h4>
       <p>+${r.xp} XP · +${r.coins} coins</p>
-      <ol class="dq-ellie-results">${(s.quiz?.questions||[]).map((q,i)=>{const res=(r.results||[])[i]||{};return `<li><b>${res.correct?'✓':'✗'} ${esc(q.question)}</b>${res.explanation?`<br><span class="muted small">${esc(res.explanation)}</span>`:''}</li>`}).join('')}</ol>
+      ${resultsList(s.quiz?.questions,s.answers,r.results)}
       <div class="row">${close}</div></div>`;
   }
   if(!s.quiz)return `<div class="dq-ellie-study" data-ellie-panel><p class="muted small">${s.loading?'Ellie is writing three questions…':''}</p>${s.error?`<p class="muted small" role="alert">${esc(s.error)}</p>`:''}<div class="row">${close}</div></div>`;
@@ -958,7 +998,10 @@ function trailPanel(worldIndex){
 function albumPanel(){
   const a=model.album;if(!a)return '';
   const crests=a.crests.map(c=>`<span class="dq-album-item dq-album-crest ${c.earned?'is-earned':''}" title="${esc(c.name)}"><span class="dq-album-mark" aria-hidden="true">${c.earned?'★':'☆'}</span><small>${esc(c.name.replace(/^The /,''))}</small></span>`).join('');
-  const stamps=a.stamps.map(s=>`<span class="dq-album-item dq-album-stamp ${s.earned?'is-earned':''}" title="${esc(s.name)}"><span class="dq-album-mark">${esc(s.courseId)}</span><small>${s.earned?'✓':'·'}</small></span>`).join('');
+  // A stamp names its world under the code once that world is unlocked; a sealed world keeps the
+  // bare course code. Sealed stamps stay dimmed even when earned, so the album maps places
+  // without spoiling the regions the player has not unsealed yet.
+  const stamps=a.stamps.map(s=>{const locked=worldLocked(s.world),short=locked?'':(a.crests.find(c=>c.world===s.world)?.name||'').replace(/^The /,'');return `<span class="dq-album-item dq-album-stamp ${s.earned?'is-earned':''}" title="${esc(s.name)}"${locked?' style="opacity:.55"':''}><span class="dq-album-mark">${esc(s.courseId)}</span><small>${short?`${s.earned?'✓ ':''}${esc(short)}`:(s.earned?'✓':'·')}</small></span>`}).join('');
   const crestCount=a.crests.filter(c=>c.earned).length;
   return `<section class="panel dq-album" aria-label="Your album">
     <div class="row between"><div><span class="eyebrow">YOUR ALBUM</span><h3>${crestCount} / ${a.crests.length} world crests · ${a.stampsEarned} / ${a.totalStamps} course stamps</h3><p class="muted small">A crest is earned by finishing a world's study trail. A stamp is earned when your Game Master accepts evidence for that course.</p></div></div>
@@ -977,9 +1020,13 @@ return `<div class="dq-overworld" aria-label="Choose one of seven adventure worl
       const doneCredits=cs.filter(c=>model.player.verified.includes(c.id)).reduce((sum,c)=>sum+(Number(c.credits)||0),0);
       const worldCredits=cs.reduce((sum,c)=>sum+(Number(c.credits)||0),0);
       const locked=worldLocked(i);
+      // A sealed card still names what waits inside: the world's first course and that course's
+      // first lesson, read from the world table and the curriculum already on the client.
+      const first=cs[0],firstLesson=first?.modules?.[0]?.name;
+      const sealedLine=locked?`<small class="dq-location-teaser">${esc(first?.name||g.subtitle)}${firstLesson?` · ${esc(firstLesson)}`:''}</small>`:'';
       return `<button type="button" class="dq-location dq-location-${i}${locked?' sealed':''}" data-world="${i}" aria-label="${locked?`Sealed ${esc(g.name)}`:`Explore ${esc(g.name)}, ${doneCredits} of ${worldCredits} credits verified`}">
         <span class="dq-location-art world-visual-${i}" aria-hidden="true"></span>
-        <span class="dq-location-text"><span class="dq-location-icon">${icon(WORLDCREST[i]||'map')}</span><strong>${esc(g.name)}</strong><small>${esc(g.subtitle)} · ${locked?`${worldGate(i)} verified credits to unseal`:`${doneCredits} / ${worldCredits} credits verified`}</small>
+        <span class="dq-location-text"><span class="dq-location-icon">${icon(WORLDCREST[i]||'map')}</span><strong>${esc(g.name)}</strong><small>${esc(g.subtitle)} · ${locked?`${worldGate(i)} verified credits to unseal`:`${doneCredits} / ${worldCredits} credits verified`}</small>${sealedLine}
         ${locked?`<span class="dq-location-seal">${icon('shield')} SEALED</span>`:`<span class="dq-location-progress"><i style="width:${worldCredits?Math.min(100,100*doneCredits/worldCredits):0}%"></i></span>`}</span>
       </button>`}).join('')}
    </div>
@@ -1209,8 +1256,18 @@ async function cancelFocus(){
 }
 async function completeFocus(){
   if(!focusSession)return;
-  try{const r=await api('focus/complete',{sessionId:focusSession.sessionId});saveFocusSession(null);await refresh();popup('Timed session complete!',`<p>+${r.xp} XP · +${r.coins} study coins · +${r.spins} tickets</p>`,'quests')}
+  try{const r=await api('focus/complete',{sessionId:focusSession.sessionId});saveFocusSession(null);await refresh();celebrateFocusComplete(r)}
   catch(e){notify(e.message)}
+}
+// The daily site's one celebration: finishing a timed focus session. It composes the shipped
+// Ellie celebrate pose (the popup's milestone treatment), the payout numbers from the server's
+// response, and a short wash over the scene. Only this completion event calls it - render()
+// never emits the beat markup - so re-rendering the completed state cannot replay it. Under
+// prefers-reduced-motion the same markup settles to a static end state (numbers visible, no
+// motion) through style.css. No other surface calls it yet.
+function celebrateFocusComplete(r){
+  const parts=[`+${r.xp} XP`,`+${r.coins} study coins`,`+${r.spins} tickets`];
+  popup('Timed session complete!',`<p class="dq-payout-beat" aria-label="${parts.join(', ')}">${parts.map((part,i)=>`<span class="dq-payout-pop" data-beat="${i}">${part}</span>${i<parts.length-1?'<span class="dq-payout-sep" aria-hidden="true"> · </span>':''}`).join('')}</p>`,'quests',true)
 }
 function startFocusTicker(){
   clearInterval(focusTicker);focusTicker=null;
@@ -1330,9 +1387,35 @@ function showDraftConflict(payload){
   box.innerHTML=`<strong>This draft changed on another device.</strong><p class="small">The server holds revision ${revision}. Loading it replaces what is in this box; overwriting keeps yours and moves the revision forward.</p><div class="row"><button class="btn small" data-draft-resolve="theirs">Load revision ${revision}</button><button class="btn small primary" data-draft-resolve="mine">Overwrite with mine</button></div>`;
   setDraftStatus('Not saved — the draft changed elsewhere.','warn');
 }
+// V6: above 1100px the arcade becomes two columns - the cabinet on the left and a
+// rail (paytable & rules, weekly allowance, World Boss) on the right. The rail is
+// assembled at runtime so the phone and tablet flow keep the exact single-column
+// DOM arcade.js renders; a breakpoint change re-files the same nodes.
+const arcadeWide=matchMedia('(min-width:1101px)');
+function layoutArcade(){
+  const arcade=app.querySelector('[data-arcade]');
+  if(!arcade)return;
+  const hr=arcade.querySelector('.dq-hr'),meter=arcade.querySelector('.dq-arcade-meter'),boss=arcade.querySelector('.dq-boss'),paytable=arcade.querySelector('.dq-hr-paytable'),side=arcade.querySelector('.dq-arcade-side');
+  if(!hr||!meter)return;
+  if(arcadeWide.matches){
+    if(side)return;
+    const rail=document.createElement('div');
+    rail.className='dq-arcade-side';
+    arcade.insertBefore(rail,hr.nextSibling);
+    if(paytable){paytable.open=true;rail.appendChild(paytable)}
+    rail.appendChild(meter);
+    if(boss)rail.appendChild(boss);
+  }else if(side){
+    if(paytable){paytable.open=false;hr.querySelector('.dq-hr-controls')?.appendChild(paytable)}
+    arcade.insertBefore(meter,side);
+    if(boss)arcade.insertBefore(boss,side);
+    side.remove();
+  }
+}
+arcadeWide.addEventListener('change',layoutArcade);
 function renderContent(){if(!model){app.innerHTML=`<div class="boot">${icon('elliehero')}<br>Loading...</div>`;return}if(!model.authenticated){authScreen();return}if(model.offline){shell(offlineScreen());return}if(model.user?.role==='player'&&pickAvatar){renderAvatarPicker();return}
 if(model.user?.role==='player'&&(!model.onboardingComplete||introReplay)){screen='quests';shell(quests());renderIntro(app,esc,introPage);return}shell(({dashboard,quests,arcade:arcadeUI.render,map:chapterMap,shop,import:imports,profile:profileScreen,master,users:usersScreen,coursework:courseworkScreen})[screen]())}
-function render(){applyChristmasMode(model?.christmas?.active===true);renderContent();syncBirthday();startFocusTicker();notifications.renderBadge();paintLock();dirtyForm=false}
+function render(){applyChristmasMode(model?.christmas?.active===true);renderContent();layoutArcade();syncBirthday();startFocusTicker();notifications.renderBadge();paintLock();dirtyForm=false}
 app.addEventListener('change',e=>{const sel=e.target.closest?.('[data-focus-course]');if(!sel)return;focusCourse=sel.value;render()});
 // Typing marks the draft dirty and schedules a save; nothing here ever submits it anywhere.
 app.addEventListener('input',e=>{
@@ -1407,7 +1490,7 @@ if(b.dataset.introReplay!==undefined){introReplay=true;introPage=0;render();retu
 if(b.dataset.pickAvatar!==undefined){pickedAvatar=b.dataset.pickAvatar;render();return}
 if(b.dataset.avatarConfirm!==undefined){try{await api('profile',{name:model.player?.name||'Player',avatar:pickedAvatar});pickAvatar=false;model=await api('bootstrap');introPage=0;render()}catch(ex){notify(ex.message)}return}
 if(b.dataset.opsRefresh!==undefined){try{const [metrics,funnel]=await Promise.all([api('ops/metrics'),api('ops/funnel')]);opsCache={...metrics,funnel};render()}catch(ex){notify(ex.message)}return}
-if(b.dataset.refreshUsers!==undefined){usersCache=null;loadUsers();return}if(b.dataset.accountStatus!==undefined){try{const result=await api('admin/status');const container=document.querySelector('#account-status');container.textContent=result.playerRegistered?'Registered: '+result.player.name+' ('+result.player.username+'). Intro: '+(result.player.onboardingComplete?'completed':'not completed')+'. Study activities: '+result.player.activityCount+'.':'No player account has been registered yet.'}catch(ex){notify(ex.message)}return}if(b.dataset.nav)return nav(b.dataset.nav);if(arcadeUI.handleClick(b))return;if(b.dataset.ellieAsk!==undefined){openEllieAsk(b.dataset.ellieAsk);return}if(b.dataset.ellieQuiz!==undefined){openEllieQuiz(b.dataset.ellieQuiz);return}if(b.dataset.ellieOpt!==undefined){if(ellieStudy){const [qi,oi]=b.dataset.ellieOpt.split(':').map(Number);ellieStudy.answers[qi]=oi;render()}return}if(b.dataset.ellieSubmit!==undefined){submitEllieQuiz();return}if(b.dataset.ellieClose!==undefined){ellieStudy=null;render();return}if(b.dataset.trailClaim!==undefined){const [world,tile]=b.dataset.trailClaim.split(':').map(Number);return action('trail/claim',{world,tile},r=>{const w=r.trail?.worlds?.[world];popup(r.crest?'World crest earned!':'Trail reward!',`<p>+${r.tickets} tickets${r.crest?` · ★ ${esc(w?.name||'')} crest`:''}</p>`,r.crest?'trophy':'star')})}if(b.dataset.focusStart!==undefined)return startFocus();if(b.dataset.focusFinish!==undefined)return completeFocus();if(b.dataset.focusCancel!==undefined)return cancelFocus();if(b.dataset.focusPause!==undefined){focusPaused()?resumeFocus():pauseFocus();return}if(b.dataset.dailyClaim!==undefined)return action('daily/claim',{},r=>popup('Daily quest complete!',`<p>+${r.xp} XP</p>`,'star'));if(b.dataset.streakRepair!==undefined)return action('streak/repair',{},r=>popup('Streak repaired!',`<p>Your ${r.streak.current}-day streak is safe — keep studying to grow it.</p>`,'star'));if(b.dataset.weeklyGoalClaim!==undefined)return action('weekly-goal/claim',{},r=>popup(r.remainingCoins>0?'Weekly contract paid in part':'Weekly contract complete!',r.remainingCoins>0?`<p>+${r.coins} coins now. <strong>${r.remainingCoins}</strong> stay claimable once the funded budget frees up.</p>`:`<p>+${r.coins} bonus coins</p>`,'star'));if(b.dataset.gear!==undefined){const [kind,item]=b.dataset.gear.split(':');return action('gear/equip',{kind,item})}if(b.dataset.powerRevoke!==undefined)return action('powers/revoke',{id:b.dataset.powerRevoke});if(b.dataset.battleSet!==undefined)return startBattle(b.dataset.battleSet);if(b.dataset.battleAuto!==undefined)return startBattle();if(b.dataset.battleOpt!==undefined){const [qi,oi]=b.dataset.battleOpt.split(':').map(Number);battle.answers[qi]=oi;render();return}if(b.dataset.battleSubmit!==undefined)return submitBattle();if(b.dataset.battleCancel!==undefined){battle=null;render();return}if(b.dataset.dailyOpt!==undefined){const [qi,oi]=b.dataset.dailyOpt.split(':').map(Number);if(dailyAnswers){dailyAnswers.answers[qi]=oi;render()}return}if(b.dataset.dailySubmit!==undefined)return submitDailyBattle();if(b.dataset.eventEnd!==undefined)return action('events/end',{id:b.dataset.eventEnd},()=>notify('Event ended'));if(b.dataset.focusPreset!==undefined){focusPreset=b.dataset.focusPreset;render();return}if(b.dataset.world!==undefined){worldIndex=Number(b.dataset.world);selectedCourse=null;location.hash=worldIndex===-1?'':'world'+worldIndex;return render()}if(b.dataset.course)return openCourse(b.dataset.course);if(b.dataset.module){const [course_id,index]=b.dataset.module.split(':');if(!confirm('Record independent practice for this module? Reviews unlock seven days after the last practice.'))return;return action('practice',{course_id,index:Number(index)},r=>popup(r.review?'Review complete!':'Module practiced!',`<p>+${r.xp} XP · +${r.coins} coins · +${r.spins} tickets</p>`,r.review?'star':'scroll'))}
+if(b.dataset.refreshUsers!==undefined){usersCache=null;loadUsers();return}if(b.dataset.accountStatus!==undefined){try{const result=await api('admin/status');const container=document.querySelector('#account-status');container.textContent=result.playerRegistered?'Registered: '+result.player.name+' ('+result.player.username+'). Intro: '+(result.player.onboardingComplete?'completed':'not completed')+'. Study activities: '+result.player.activityCount+'.':'No player account has been registered yet.'}catch(ex){notify(ex.message)}return}if(b.dataset.nav)return nav(b.dataset.nav);if(arcadeUI.handleClick(b))return;if(b.dataset.ellieAsk!==undefined){openEllieAsk(b.dataset.ellieAsk);return}if(b.dataset.ellieQuiz!==undefined){openEllieQuiz(b.dataset.ellieQuiz);return}if(b.dataset.ellieOpt!==undefined){if(ellieStudy){const [qi,oi]=b.dataset.ellieOpt.split(':').map(Number);ellieStudy.answers[qi]=oi;render()}return}if(b.dataset.ellieSubmit!==undefined){submitEllieQuiz();return}if(b.dataset.ellieClose!==undefined){ellieStudy=null;render();return}if(b.dataset.trailClaim!==undefined){const [world,tile]=b.dataset.trailClaim.split(':').map(Number);return action('trail/claim',{world,tile},r=>{const w=r.trail?.worlds?.[world];popup(r.crest?'World crest earned!':'Trail reward!',`<p>+${r.tickets} tickets${r.crest?` · ★ ${esc(w?.name||'')} crest`:''}</p>`,r.crest?'trophy':'star')})}if(b.dataset.focusStart!==undefined)return startFocus();if(b.dataset.focusFinish!==undefined)return completeFocus();if(b.dataset.focusCancel!==undefined)return cancelFocus();if(b.dataset.focusPause!==undefined){focusPaused()?resumeFocus():pauseFocus();return}if(b.dataset.dailyClaim!==undefined)return action('daily/claim',{},r=>popup('Daily quest complete!',`<p>+${r.xp} XP</p>`,'star'));if(b.dataset.streakRepair!==undefined)return action('streak/repair',{},r=>popup('Streak repaired!',`<p>Your ${r.streak.current}-day streak is safe — keep studying to grow it.</p>`,'star'));if(b.dataset.weeklyGoalClaim!==undefined)return action('weekly-goal/claim',{},r=>popup(r.remainingCoins>0?'Weekly contract paid in part':'Weekly contract complete!',r.remainingCoins>0?`<p>+${r.coins} coins now. <strong>${r.remainingCoins}</strong> stay claimable once the funded budget frees up.</p>`:`<p>+${r.coins} bonus coins</p>`,'star'));if(b.dataset.gear!==undefined){const [kind,item]=b.dataset.gear.split(':');return action('gear/equip',{kind,item})}if(b.dataset.powerRevoke!==undefined)return action('powers/revoke',{id:b.dataset.powerRevoke});if(b.dataset.battleSet!==undefined)return startBattle(b.dataset.battleSet);if(b.dataset.battleAuto!==undefined)return startBattle();if(b.dataset.battleOpt!==undefined){const [qi,oi]=b.dataset.battleOpt.split(':').map(Number);battle.answers[qi]=oi;render();return}if(b.dataset.battleSubmit!==undefined)return submitBattle();if(b.dataset.battleCancel!==undefined){battle=null;render();return}if(b.dataset.battleResultClose!==undefined){battleResult=null;render();return}if(b.dataset.dailyOpt!==undefined){const [qi,oi]=b.dataset.dailyOpt.split(':').map(Number);if(dailyAnswers){dailyAnswers.answers[qi]=oi;render()}return}if(b.dataset.dailySubmit!==undefined)return submitDailyBattle();if(b.dataset.eventEnd!==undefined)return action('events/end',{id:b.dataset.eventEnd},()=>notify('Event ended'));if(b.dataset.focusPreset!==undefined){focusPreset=b.dataset.focusPreset;render();return}if(b.dataset.world!==undefined){worldIndex=Number(b.dataset.world);selectedCourse=null;location.hash=worldIndex===-1?'':'world'+worldIndex;return render()}if(b.dataset.course)return openCourse(b.dataset.course);if(b.dataset.module){const [course_id,index]=b.dataset.module.split(':');if(!confirm('Record independent practice for this module? Reviews unlock seven days after the last practice.'))return;return action('practice',{course_id,index:Number(index)},r=>popup(r.review?'Review complete!':'Module practiced!',`<p>+${r.xp} XP · +${r.coins} coins · +${r.spins} tickets</p>`,r.review?'star':'scroll'))}
 if(b.dataset.reward){if(confirm('Redeem this reward? The Game Master will mark it delivered later.'))return action('redeem',{id:b.dataset.reward})}if(b.dataset.milestone){if(confirm('Award this verified milestone from the funded reserve?'))return action('milestone',{id:b.dataset.milestone})}if(b.dataset.fulfill)return action('fulfill',{id:b.dataset.fulfill});if(b.dataset.review){const [id,decision]=b.dataset.review.split(':');if(!confirm(decision==='accept'?'Confirm you personally inspected the original USCI portal evidence and it shows completed?':'Reject this record?'))return;return action('evidence/review',{id,decision})}if(b.dataset.reviewSchedule){const [id,decision]=b.dataset.reviewSchedule.split(':');if(!confirm(decision==='verify'?'Confirm verifying this USCI course schedule snapshot?':'Flag this USCI schedule snapshot?'))return;return action('import/schedule/review',{id,decision})}
 if(b.dataset.action==='focus'){const preset=FOCUS_PRESETS[focusPreset]||FOCUS_PRESETS.classic;if(confirm(`Confirm a completed ${preset.minutes}-minute study session?`))return action('focus',{preset:focusPreset,...(focusCourseAllowed()?{course_id:focusCourseAllowed()}:{})},r=>popup('Quest complete!',`<p>+${r.xp} XP · +${r.coins} study coins · +${r.spins} tickets earned.</p>`,'quests'))}if(b.dataset.action==='weekly')return action('weekly',{},r=>popup('Mystery vault opened!',`<p>${esc(r.prize)} · +${r.xp} XP · +${r.spins} tickets</p>`,'star'));if(b.dataset.action==='fund'){if(confirm('Record this week’s $25 budget allocation?'))return action('fund',{})}if(b.dataset.action==='invite'){try{const r=await api('invite',{});document.querySelector('#invite-result').innerHTML=`<div class="notice"><div class="tiny">Share this single-use code privately (expires in 72 hours):</div><p class="code">${esc(r.invite)}</p><button class="btn small" data-copy="${esc(r.invite)}">Copy invitation</button></div>`}catch(e){notify(e.message)}}if(b.dataset.copy){navigator.clipboard?.writeText(b.dataset.copy).then(()=>notify('Copied')).catch(()=>notify('Copy manually'))}if(b.dataset.action==='logout'){authMode='login';mfaEnroll=null;mfaChallenge=null;focusSession=null;ellieStudy=null;lastUserId=null;await action('logout',{});screen='dashboard';model=await api('bootstrap');render()}});
 let treasureHold;

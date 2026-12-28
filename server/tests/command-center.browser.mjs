@@ -1,4 +1,5 @@
 import fs,{mkdtempSync,rmSync} from 'node:fs';
+import http from 'node:http';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {setTimeout as sleep} from 'node:timers/promises';
@@ -10,7 +11,23 @@ import {startServer,waitFor} from './testkit.mjs';
 const data=mkdtempSync(join(tmpdir(),'dq-browser-'));
 const apkDir=join(data,'empty-apk');fs.mkdirSync(apkDir,{recursive:true});
 let serverErrors='';
-const srv=await startServer(null,{port:Number(process.env.DQ_BROWSER_PORT||18783),tmp:data,args:['--import','./tests/ordinary-day-clock.mjs'],env:{HOST:'127.0.0.1',DQ_APK_DIR:apkDir,DQ_LOCK_DOMAIN:'locks.example.test'},onOutput:(s,which)=>{if(which==='stderr')serverErrors+=s}});
+// A stub chat-completions provider answers Ellie's quiz generation, so the browser drives the
+// real /api/study/quiz flow without a model key. Every question names a different correct
+// option, so a result row that lost its correctIndex cannot pass by coincidence.
+const quizQuestions=[
+  {question:'Which choice is correct?',options:['Alpha','Beta','Gamma','Delta'],correctIndex:1,explanation:'Beta is the correct option.'},
+  {question:'Pick the second answer.',options:['Alpha','Beta','Gamma','Delta'],correctIndex:0,explanation:'Alpha leads the list.'},
+  {question:'Pick the third answer.',options:['Alpha','Beta','Gamma','Delta'],correctIndex:1,explanation:'Beta again.'},
+];
+const quizBody=JSON.stringify({questions:quizQuestions});
+const provider=http.createServer((req,res)=>{let body='';req.on('data',chunk=>body+=chunk);req.on('end',()=>{
+  const last=JSON.parse(body||'{}').messages?.at(-1)?.content||'';
+  const content=last.includes('Create exactly 3')?quizBody:'Take one small step today, Tay.';
+  res.writeHead(200,{'Content-Type':'application/json'});
+  res.end(JSON.stringify({choices:[{message:{role:'assistant',content}}]}));
+})});
+await new Promise(resolve=>provider.listen(0,'127.0.0.1',resolve));
+const srv=await startServer(null,{port:Number(process.env.DQ_BROWSER_PORT||18783),tmp:data,args:['--import','./tests/ordinary-day-clock.mjs'],env:{HOST:'127.0.0.1',DQ_APK_DIR:apkDir,DQ_LOCK_DOMAIN:'locks.example.test',STUDY_API_URL:`http://127.0.0.1:${provider.address().port}/generate`,STUDY_API_KEY:'test-key',STUDY_DAILY_CAP:'10'},onOutput:(s,which)=>{if(which==='stderr')serverErrors+=s}});
 const base=srv.base;
 
 async function request(method,path,payload,cookie){
@@ -85,6 +102,7 @@ try{
     assert.equal(await page.locator('.dq-rpg-panel').count(),3);
     assert.equal(await page.locator('.dq-ellie-character').count(),1);
     assert.ok(await page.getByRole('button',{name:/start study session/i}).isVisible());
+    assert.equal(await page.getByRole('button',{name:/review evidence/i}).count(),0,'the player scene offers no master action');
     assert.ok(await page.locator('.dq-rank-medallion').isVisible());
     assert.ok(await page.locator('.dq-treasure-picture').isVisible());
     const sizes=await page.evaluate(()=>({
@@ -164,6 +182,16 @@ try{
     await page.getByRole('button',{name:/start study session/i}).click();
     await page.getByRole('heading',{name:'Quest Board'}).waitFor();
     await assertNamePlateClearsMessage(page,`Quest Board at ${viewport.width}`);
+    // The board opens with the server's own ranked target: exactly one line, naming the
+    // payload's course and module, and a not-yet-started session reads as funding-gated.
+    const nextTarget=(await request('GET','bootstrap',undefined,player.cookie)).json.next_study_target;
+    assert.ok(nextTarget,'bootstrap carries the server-ranked next study target');
+    const nextLines=await page.locator('[data-next-step]').allInnerTexts();
+    assert.equal(nextLines.length,1,'the Quest Board shows exactly one next-step line');
+    assert.ok(nextLines[0].includes(nextTarget.course_id)&&nextLines[0].includes(nextTarget.name),`the line names the server target (${nextLines[0]})`);
+    assert.match(nextLines[0],/funded-session not started/,'a session not started yet is worded as funding-gated');
+    assert.equal(await page.locator('#dq-daily-battle-title').count(),0,'an empty review pool renders no Daily Battle panel');
+    assert.equal(await page.getByText('The pool is still growing').count(),0,'the growing-pool placeholder is gone');
     assert.equal(await page.locator('.dq-scene-ellie').getAttribute('data-ellie-state'),'guide');
     assert.ok((await page.locator('.dq-scene-ellie .dq-ellie-character').evaluate(el=>getComputedStyle(el).backgroundImage)).includes('ellie-guide.webp'));
     assert.match(await page.locator('.quest-progress strong').innerText(),/^4 of 4 study days$/,'mixed study days count toward the vault');
@@ -203,10 +231,129 @@ try{
     assert.deepEqual(errors,[],`Runtime errors at ${viewport.width}`);
     await page.close();
   }
+  // The scene's primary action is role-aware: the Game Master reviews evidence instead of
+  // starting a session, and the control lands on the existing Game Master screen.
+  {
+    const page=await browser.newPage({viewport:{width:1440,height:900},deviceScaleFactor:1});
+    const [cookieName,cookieValue]=admin.cookie.split('=');
+    await page.context().addCookies([{name:cookieName,value:cookieValue,url:base,httpOnly:true}]);
+    await page.goto(`${base}/?web=1`,{waitUntil:'networkidle'});
+    await page.getByRole('heading',{name:'Command Center'}).waitFor();
+    const primary=page.locator('.dq-command-primary');
+    assert.equal(await primary.count(),1,'the master scene keeps one primary action');
+    assert.match(await primary.innerText(),/Review evidence/,'the master scene offers evidence review');
+    assert.equal(await primary.getAttribute('data-nav'),'master','the master action targets the existing Game Master screen');
+    assert.equal(await page.getByRole('button',{name:/start study session/i}).count(),0,'no player-only start-session control remains on the master dashboard');
+    await primary.click();
+    await page.getByRole('heading',{name:'Game Master'}).waitFor();
+    await page.close();
+  }
+  // A populated review pool keeps the panel: only an unseeded pool hides it. Two
+  // three-question sets make the six unique questions the daily seed needs.
+  {
+    const questions=tag=>[0,1,2].map(i=>({question:`Seeded ${tag} question ${i}?`,options:['Alpha','Beta','Gamma'],correctIndex:i%3,explanation:'because'}));
+    await request('POST','review-sets',{course_id:'HS002',index:0,title:'Seeded set A',questions:questions('A')},admin.cookie);
+    await request('POST','review-sets',{course_id:'HS002',index:1,title:'Seeded set B',questions:questions('B')},admin.cookie);
+    const page=await browser.newPage({viewport:{width:1440,height:900},deviceScaleFactor:1});
+    const [cookieName,cookieValue]=player.cookie.split('=');
+    await page.context().addCookies([{name:cookieName,value:cookieValue,url:base,httpOnly:true}]);
+    await page.goto(`${base}/?web=1`,{waitUntil:'networkidle'});
+    await page.getByRole('heading',{name:'Command Center'}).waitFor();
+    await page.getByRole('button',{name:/start study session/i}).click();
+    await page.getByRole('heading',{name:'Quest Board'}).waitFor();
+    assert.equal(await page.locator('#dq-daily-battle-title').count(),1,'a full review pool renders the Daily Battle panel');
+    assert.match(await page.locator('#dq-daily-battle-title').innerText(),/same five questions/i,'the panel offers today\'s seeded battle');
+    assert.equal(await page.locator('[data-daily-opt]').count(),15,'five questions with three options each');
+    await page.close();
+  }
+  // Results review (Q1): a scored quiz and a scored battle both list every question with the
+  // chosen option, the correct option and the explanation; nothing is revealed before submit.
+  {
+    const page=await browser.newPage({viewport:{width:1440,height:900},deviceScaleFactor:1});
+    const [cookieName,cookieValue]=player.cookie.split('=');
+    await page.context().addCookies([{name:cookieName,value:cookieValue,url:base,httpOnly:true}]);
+    await page.goto(`${base}/?web=1`,{waitUntil:'networkidle'});
+    await page.getByRole('heading',{name:'Command Center'}).waitFor();
+
+    // Ellie quiz: world 0's first chapter carries a module row with the quiz control.
+    await page.locator('[data-nav="map"]').first().click();
+    await page.locator('[data-world="0"]').first().click();
+    await page.locator('[data-course="EL001"]').first().click();
+    await page.locator('[data-ellie-quiz="EL001:1"]').click();
+    await page.locator('[data-ellie-panel] [data-ellie-opt="0:0"]').waitFor();
+    assert.equal(await page.locator('[data-results-list]').count(),0,'the quiz reveals no answers before scoring');
+    await page.locator('[data-ellie-opt="0:0"]').click();
+    await page.locator('[data-ellie-opt="1:0"]').click();
+    await page.locator('[data-ellie-opt="2:1"]').click();
+    await page.locator('[data-ellie-submit]').click();
+    await page.getByRole('dialog').waitFor();
+    await page.getByRole('button',{name:'Continue adventure'}).click();
+    const quizResults=page.locator('[data-ellie-panel] [data-results-list]');
+    await quizResults.waitFor();
+    assert.match(await page.locator('[data-ellie-panel] h4').innerText(),/^2\/3 correct/,'a 2/3 quiz keeps the partial score');
+    const quizRows=quizResults.locator('[data-result-row]');
+    assert.equal(await quizRows.count(),3,'every quiz question keeps a result row');
+    const missed=await quizRows.nth(0).innerText();
+    assert.match(missed,/Alpha your answer/,'the chosen quiz option is marked');
+    assert.match(missed,/Beta correct/,'the correct quiz option is marked');
+    assert.match(missed,/Beta is the correct option\./,'the quiz explanation rides the result row');
+    assert.match(await quizRows.nth(1).innerText(),/Alpha correct your answer/,'a right pick marks both roles');
+
+    // Review battle: the same list renders the server's scored payload.
+    await page.locator('[data-nav="quests"]').first().click();
+    await page.getByRole('heading',{name:'Quest Board'}).waitFor();
+    await page.locator('[data-battle-set]').first().click();
+    await page.locator('[data-battle-opt="0:0"]').waitFor();
+    assert.equal(await page.locator('[data-battle-results]').count(),0,'the battle reveals no answers before submit');
+    await page.locator('[data-battle-opt="0:0"]').click();
+    await page.locator('[data-battle-opt="1:0"]').click();
+    await page.locator('[data-battle-opt="2:2"]').click();
+    await page.locator('[data-battle-submit]').click();
+    await page.getByRole('dialog').waitFor();
+    await page.getByRole('button',{name:'Continue adventure'}).click();
+    const battleResults=page.locator('[data-battle-results]');
+    await battleResults.waitFor();
+    assert.match(await battleResults.innerText(),/Seeded set [AB] — 2\/3 correct/,'the battle result keeps the set title and score');
+    const battleRows=battleResults.locator('[data-result-row]');
+    assert.equal(await battleRows.count(),3,'every battle question keeps a result row');
+    const battleMissed=await battleRows.nth(1).innerText();
+    assert.match(battleMissed,/Alpha your answer/,'the chosen battle option is marked');
+    assert.match(battleMissed,/Beta correct/,'the correct battle option is marked');
+    assert.match(battleMissed,/because/,'the battle explanation rides the result row');
+    await page.getByRole('button',{name:'Done',exact:true}).click();
+    assert.equal(await page.locator('[data-battle-results]').count(),0,'Done dismisses the battle review');
+    await page.close();
+  }
+  // No target: every curriculum module has been touched today and none is due, so the
+  // payload says null and the board renders no next-step line (not a stale one).
+  {
+    const db=new DatabaseSync(join(data,'quest.sqlite'));
+    db.exec('PRAGMA busy_timeout=5000');
+    const playerId=(await waitFor(()=>db.prepare('SELECT id FROM players LIMIT 1').get(),'player row')).id;
+    const boot=(await request('GET','bootstrap',undefined,player.cookie)).json;
+    const insert=db.prepare('INSERT OR REPLACE INTO activity(id,player_id,kind,ref,xp,coins,week,created) VALUES(?,?,?,?,?,?,?,?)');
+    const created=new Date().toISOString();
+    let n=0;
+    for(const course of boot.curriculum){
+      for(let index=0;index<(course.modules||[]).length;index++)insert.run(`browser-next-${n++}`,playerId,'module',`${course.id}::${index}`,40,0,boot.week,created);
+    }
+    db.close();
+    assert.equal((await request('GET','bootstrap',undefined,player.cookie)).json.next_study_target,null,'a fully touched curriculum with nothing due has no target');
+    const page=await browser.newPage({viewport:{width:1440,height:900},deviceScaleFactor:1});
+    const [cookieName,cookieValue]=player.cookie.split('=');
+    await page.context().addCookies([{name:cookieName,value:cookieValue,url:base,httpOnly:true}]);
+    await page.goto(`${base}/?web=1`,{waitUntil:'networkidle'});
+    await page.getByRole('heading',{name:'Command Center'}).waitFor();
+    await page.getByRole('button',{name:/start study session/i}).click();
+    await page.getByRole('heading',{name:'Quest Board'}).waitFor();
+    assert.equal(await page.locator('[data-next-step]').count(),0,'no target renders no next-step line');
+    await page.close();
+  }
   console.log('Command Center desktop/mobile browser checks passed; Ellie, game controls, and navigation are functional.');
 } finally {
   await browser?.close();
   srv.kill();
+  provider.close();
   rmSync(data,{recursive:true,force:true});
 }
 

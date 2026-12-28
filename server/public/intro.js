@@ -1,7 +1,7 @@
 /* Staged Ellie walkthrough; the Quest Board stays visible behind it. */
 export const introSlides = [
   ["WELCOME, TAY", "Hey, Tay. I'm Ellie!", "This is your own little adventure. I'll show you the basics, one thing at a time.", "Your schoolwork still happens in the USCI portal."],
-  ["ONE STEP AT A TIME", "Start with a real lesson.", "Study normally, then come back here to record a completed 25-minute session. You don't need to figure out every feature today.", "This app never submits schoolwork or changes your official grades."],
+  ["ONE STEP AT A TIME", "Start with a real lesson.", "Study normally, then come back here and finish a 15m Sprint. You don't need to figure out every feature today.", "This app never submits schoolwork or changes your official grades."],
   ["YOUR PROGRESS", "Small wins add up.", "Study earns XP. Funded activities can also earn coins for rewards. School credits are tracked separately after evidence is reviewed.", "Your rewards are optional, and your progress is yours."],
   ["READY WHEN YOU ARE", "Your next chapter starts here.", "Pick one lesson, give it your attention, and come back to mark your session complete. I'll be here when you need a reminder.", "You can replay this walkthrough from the menu whenever you want."]
 ];

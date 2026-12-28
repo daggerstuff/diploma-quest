@@ -2,10 +2,12 @@ import {spawn} from 'node:child_process';
 import fs,{mkdtempSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join,resolve} from 'node:path';
+import {DatabaseSync} from 'node:sqlite';
 import {setTimeout as sleep} from 'node:timers/promises';
 import {strict as assert} from 'node:assert';
 import {chromium} from 'playwright-core';
 import {parseSchedule} from '../public/usci-schedule.js';
+import {WORLDS} from '../worlds.mjs';
 
 // DIP-52/DIP-56 acceptance on the surface that carries it: the course workspace shows the
 // pasted school record as a manual copy, resumes from a checkpoint, opens a lesson draft,
@@ -58,6 +60,38 @@ async function openCourse(page){
   await page.locator('.dq-workspace').waitFor();
 }
 
+// The server owns the focus clock, so a browser test cannot wait out a preset. Backdate the
+// running session in the ledger (the focus-session suite's helper) and in the receipt the
+// client holds, then finish through the real button and return the server's payout.
+async function finishTimedSession(page){
+  await page.locator('[data-nav="quests"]:visible').first().click();
+  await page.locator('[data-focus-preset="sprint"]').click();
+  await page.locator('[data-focus-start]').click();
+  await page.locator('[data-focus-finish]').waitFor();
+  const focusKey=await page.evaluate(()=>Object.keys(localStorage).find(key=>key.startsWith('dq_focus')));
+  assert.ok(focusKey,'the running session persists under a focus key');
+  const receipt=JSON.parse(await page.evaluate(key=>localStorage.getItem(key),focusKey));
+  const startedAt=new Date(Date.now()-16*60000).toISOString();
+  await page.evaluate(([key,value])=>localStorage.setItem(key,value),[focusKey,JSON.stringify({...receipt,startedAt,endsAt:new Date(Date.now()-60000).toISOString(),serverEndsAt:new Date(Date.now()-60000).toISOString()})]);
+  const ledger=new DatabaseSync(join(data,'quest.sqlite'));
+  ledger.exec('PRAGMA busy_timeout=5000');
+  ledger.prepare('UPDATE focus_sessions SET started=?, ends_at=?').run(startedAt,new Date(Date.now()-1000).toISOString());
+  ledger.close();
+  await page.reload({waitUntil:'domcontentloaded'});
+  await page.locator('[data-nav="quests"]:visible').first().click();
+  await page.locator('[data-focus-finish]').waitFor();
+  await page.evaluate(()=>{
+    window.__dqWashes=0;
+    new MutationObserver(records=>{for(const record of records)for(const node of record.addedNodes)if(node.nodeType===1&&(node.matches?.('.dq-scene-wash')||node.querySelector?.('.dq-scene-wash')))window.__dqWashes++}).observe(document.getElementById('overlay'),{childList:true,subtree:true});
+  });
+  const completion=page.waitForResponse(response=>response.url().endsWith('/api/focus/complete'));
+  await page.locator('[data-focus-finish]').click();
+  const response=await completion;
+  assert.ok(response.ok(),`the server accepts the backdated finish (${response.status()})`);
+  await page.locator('.dq-celebration-modal').waitFor();
+  return response.json();
+}
+
 let browser;
 try{
   let ready=false;
@@ -95,11 +129,50 @@ try{
   // session would walk a trail the map still shows as sealed.
   await page.locator('[data-nav="quests"]:visible').first().click();
   await page.locator('[data-focus-course]').waitFor();
+  // The board's next-step line is the server's ranked target, rendered once and naming the
+  // payload's course and module; a session not started yet reads as funding-gated.
+  const nextTarget=(await request('GET','bootstrap',undefined,player.cookie)).json.next_study_target;
+  assert.ok(nextTarget,'bootstrap carries the server-ranked next study target');
+  const nextLines=await page.locator('[data-next-step]').allInnerTexts();
+  assert.equal(nextLines.length,1,'the Quest Board shows exactly one next-step line');
+  assert.ok(nextLines[0].includes(nextTarget.course_id)&&nextLines[0].includes(nextTarget.name),`the line names the server target (${nextLines[0]})`);
+  assert.match(nextLines[0],/funded-session not started/,'a session not started yet is worded as funding-gated');
   const offered=await page.locator('[data-focus-course] option').evaluateAll(options=>options.map(option=>option.value).filter(Boolean));
   assert.ok(offered.includes('EL001'),'an unsealed world course is offered for a linked session');
   assert.ok(offered.includes('ELEC'),'the wildcard realm stays open at zero credits');
   assert.ok(!offered.includes('HS002'),'the Skill Trials stay out of the list until their credits arrive');
   assert.ok(!offered.includes('MT001'),'the Number Forge stays out of the list at zero credits');
+  // A sealed world card still names what waits inside: its first course and that course's first
+  // lesson, read from the world table and the curriculum already on the client, so a lock reads
+  // as a destination instead of a blank card. Unsealed worlds keep their current card.
+  await page.locator('[data-nav="map"]:visible').first().click();
+  await page.locator('[data-world="0"]').waitFor();
+  const mapCards=await page.locator('.dq-location').evaluateAll(nodes=>nodes.map(node=>({world:Number(node.dataset.world),sealed:node.classList.contains('sealed'),teaser:node.querySelector('.dq-location-teaser')?.textContent?.trim()||''})));
+  const curriculum=JSON.parse(fs.readFileSync(join(cwd,'curriculum.json'),'utf8'));
+  const firstCourseOf=world=>curriculum.find(c=>WORLDS[world].codes.includes(c.id)||WORLDS[world].codes.includes(c.code));
+  const sealedCards=mapCards.filter(card=>card.sealed);
+  assert.equal(sealedCards.length,5,'a fresh learner sees worlds 1-5 sealed');
+  for(const card of sealedCards){
+    const first=firstCourseOf(card.world);
+    assert.ok(card.teaser,`sealed world ${card.world} renders a course line, not an empty label`);
+    assert.ok(card.teaser.includes(first.name),`sealed world ${card.world} names its first course (${card.teaser})`);
+    assert.ok(card.teaser.includes(first.modules[0].name),`sealed world ${card.world} names that course's first lesson (${card.teaser})`);
+  }
+  assert.ok(mapCards.filter(card=>!card.sealed).every(card=>!card.teaser),'unsealed worlds keep their current card');
+  // Album stamps: an unsealed world's stamp names its world under the code, while a sealed world's
+  // stamp keeps only the dimmed course code - the album maps places without spoiling the regions
+  // still sealed.
+  const stamps=await page.locator('.dq-album-stamp').evaluateAll(nodes=>nodes.map(node=>({code:node.querySelector('.dq-album-mark')?.textContent?.trim()||'',small:node.querySelector('small')?.textContent?.trim()||'',opacity:Number(getComputedStyle(node).opacity)})));
+  assert.equal(stamps.length,28,'the album carries one stamp per course');
+  const stampWorld=code=>WORLDS.findIndex(world=>world.codes.includes(code));
+  const shortName=world=>WORLDS[world].name.replace(/^The /,'');
+  const openStamp=stamps.find(stamp=>stamp.code==='EL001');
+  assert.ok(openStamp.small.includes(shortName(0)),`an unsealed world's stamp names it (${openStamp.small})`);
+  for(const stamp of stamps.filter(s=>stampWorld(s.code)>=1&&stampWorld(s.code)<=5)){
+    const world=WORLDS[stampWorld(stamp.code)];
+    assert.ok(!stamp.small.includes(shortName(stampWorld(stamp.code)))&&!stamp.small.includes(world.name),`a sealed world's stamp never names it (${stamp.code}: ${stamp.small})`);
+    assert.ok(stamp.opacity<1,`a sealed world's stamp reads dimmed (${stamp.code}: ${stamp.opacity})`);
+  }
   await openCourse(page);
   await page.locator('.dq-school-record').waitFor();
   const text=await page.locator('#app').innerText();
@@ -152,6 +225,66 @@ try{
   assert.match(await page.locator('#app').innerText(),/88%/,'the school record shows the latest copy');
   assert.match(await page.locator('#app').innerText(),/Last opened/,'the local checkpoint survives the re-import');
   assert.deepEqual(errors,[],`player page errors after reconciliation: ${errors.join(' | ')}`);
+
+  // Session-complete celebration: finishing the timed session plays one beat - the shipped
+  // Ellie celebrate pose, the payout numbers from the server's response and a single scene
+  // wash - and the completed state re-renders without replaying it.
+  await request('POST','fund',{},admin.cookie);
+  const payout=await finishTimedSession(page);
+  assert.deepEqual(await page.locator('.dq-payout-pop').allInnerTexts(),[`+${payout.xp} XP`,`+${payout.coins} study coins`,`+${payout.spins} tickets`],'the beat shows the server payout numbers');
+  assert.equal(await page.locator('.dq-celebration-ellie[data-ellie-state="celebrate"]').count(),1,'the beat uses the shipped Ellie celebrate pose');
+  const beat=await page.evaluate(()=>({washes:window.__dqWashes,wash:getComputedStyle(document.querySelector('.dq-scene-wash')).animationName,pop:getComputedStyle(document.querySelector('.dq-payout-pop')).animationName,ellie:getComputedStyle(document.querySelector('.dq-celebration-ellie')).animationName}));
+  assert.equal(beat.washes,1,'the beat fires exactly once per completion');
+  assert.equal(beat.wash,'dq-scene-wash','the scene wash animates');
+  assert.equal(beat.pop,'dq-payout-pop','the payout numbers pop');
+  assert.equal(beat.ellie,'dq-ellie-celebrate','Ellie celebrates');
+  // Let the finite beat animations settle before the evidence shot; the star sparkles repeat
+  // forever, so only the payout spans and the wash are awaited.
+  await page.evaluate(()=>Promise.all([...document.querySelectorAll('.dq-celebration-modal .dq-payout-pop,.dq-scene-wash')].flatMap(element=>element.getAnimations()).map(animation=>animation.finished)));
+  assert.deepEqual(await page.evaluate(()=>[...document.querySelectorAll('.dq-payout-pop')].map(element=>getComputedStyle(element).opacity)),['1','1','1'],'every payout number settles visible');
+  const beatShot=join(tmpdir(),`dq-focus-beat-${process.pid}.png`);
+  await page.screenshot({path:beatShot});
+  console.log(`focus beat screenshot: ${beatShot}`);
+  await page.locator('[data-quest-dialog] [data-close="1"]').click();
+  await page.locator('.dq-celebration-modal').waitFor({state:'detached'});
+  await page.locator('[data-nav="profile"]:visible').first().click();
+  await page.locator('[data-nav="quests"]:visible').first().click();
+  await page.locator('[data-focus-start]').waitFor();
+  assert.equal(await page.locator('.dq-celebration-modal').count(),0,'re-rendering the completed board does not replay the beat');
+  assert.equal(await page.locator('.dq-scene-wash').count(),0,'no wash survives the completed state');
+  await page.reload({waitUntil:'domcontentloaded'});
+  await page.locator('[data-nav="quests"]:visible').first().click();
+  await page.locator('[data-focus-start]').waitFor();
+  assert.equal(await page.locator('.dq-celebration-modal').count(),0,'a fresh render of the completed state does not replay the beat');
+  assert.equal(await page.evaluate(()=>Object.keys(localStorage).some(key=>key.startsWith('dq_focus'))),false,'the completed session leaves no receipt to replay');
+
+  // prefers-reduced-motion: the same beat, static - the payout numbers are visible and
+  // nothing animates (no wash, no pop, no Ellie bounce).
+  const reducedContext=await browser.newContext({viewport:{width:390,height:900},reducedMotion:'reduce'});
+  const [reducedCookieName,reducedCookieValue]=player.cookie.split('=');
+  await reducedContext.addCookies([{name:reducedCookieName,value:reducedCookieValue,url:base,httpOnly:true}]);
+  const reducedPage=await reducedContext.newPage();
+  const reducedErrors=[];
+  reducedPage.on('pageerror',error=>reducedErrors.push(error.message));
+  reducedPage.on('console',message=>{if(message.type()==='error')reducedErrors.push(message.text())});
+  await reducedPage.goto(`${base}/?web=1`,{waitUntil:'domcontentloaded'});
+  await reducedPage.locator('[data-nav="quests"]:visible').first().waitFor();
+  const reducedPayout=await finishTimedSession(reducedPage);
+  assert.deepEqual(await reducedPage.locator('.dq-payout-pop').allInnerTexts(),[`+${reducedPayout.xp} XP`,`+${reducedPayout.coins} study coins`,`+${reducedPayout.spins} tickets`],'the reduced-motion beat still shows the payout');
+  const still=await reducedPage.evaluate(()=>{
+    const style=selector=>getComputedStyle(document.querySelector(selector));
+    return {wash:style('.dq-scene-wash').animationName,washOpacity:style('.dq-scene-wash').opacity,pop:style('.dq-payout-pop').animationName,popOpacity:style('.dq-payout-pop').opacity,ellie:style('.dq-celebration-ellie').animationName};
+  });
+  assert.equal(still.wash,'none','the scene wash does not animate under reduced motion');
+  assert.equal(still.washOpacity,'0','the reduced-motion beat shows no wash');
+  assert.equal(still.pop,'none','the payout numbers do not pop under reduced motion');
+  assert.equal(still.popOpacity,'1','the payout numbers are visible as the static end state');
+  assert.equal(still.ellie,'none','Ellie holds a still pose under reduced motion');
+  const reducedShot=join(tmpdir(),`dq-focus-beat-reduced-${process.pid}.png`);
+  await reducedPage.screenshot({path:reducedShot});
+  console.log(`focus beat reduced-motion screenshot: ${reducedShot}`);
+  assert.deepEqual(reducedErrors,[],`reduced-motion page errors: ${reducedErrors.join(' | ')}`);
+  await reducedContext.close();
 
   // Same tab, player -> master: cached drafts and the player-only entry must not follow.
   await page.locator('[data-nav="profile"]:visible').first().click();

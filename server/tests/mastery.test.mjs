@@ -142,3 +142,34 @@ test('new module practices are capped per day while spaced reviews stay open', a
   assert.equal(review.status, 201, 'a spaced review stays open after the new-practice cap');
   assert.equal(review.body.review, true);
 });
+
+test('bootstrap carries the ranked next study target', async t => {
+  const {req, db, player, backdate} = await start(t);
+  const target = async () => (await req('GET', 'bootstrap', undefined, 'player')).body.next_study_target;
+
+  let next = await target();
+  assert.equal(next?.type, 'next_module', 'an untouched curriculum ranks its first module');
+  assert.deepEqual([next.course_id, next.index, next.name], ['HS002', 0, 'Motivation and goals']);
+
+  assert.equal((await req('POST', 'practice', {course_id: 'HS002', index: 0}, 'player')).status, 201);
+  next = await target();
+  assert.deepEqual([next.type, next.course_id, next.index], ['next_module', 'HS002', 1], 'a fresh practice is not due, so the next untouched module ranks');
+
+  backdate('HS002', 0);
+  next = await target();
+  assert.deepEqual([next.type, next.course_id, next.index], ['review', 'HS002', 0], 'a due review outranks an untouched module');
+  assert.match(next.reason, /Due for spaced-repetition review/);
+
+  // Every module touched today and nothing due: the payload reports no target, which is
+  // what lets the board hide its line instead of showing a stale one.
+  const boot = (await req('GET', 'bootstrap', undefined, 'player')).body;
+  const insert = db.prepare('INSERT OR REPLACE INTO activity(id,player_id,kind,ref,xp,coins,week,created) VALUES(?,?,?,?,?,?,?,?)');
+  const created = new Date().toISOString();
+  let n = 0;
+  for (const course of boot.curriculum) {
+    for (let index = 0; index < (course.modules || []).length; index++) {
+      insert.run(`next-target-${n++}`, player.id, 'module', `${course.id}::${index}`, 40, 0, boot.week, created);
+    }
+  }
+  assert.equal(await target(), null, 'a fully touched curriculum with nothing due has no next target');
+});

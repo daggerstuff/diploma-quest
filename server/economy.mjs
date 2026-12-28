@@ -339,7 +339,7 @@ function battleAnswer(p,b){
     const questions=JSON.parse(set.questions).questions||[];
     const answers=Array.isArray(b.answers)?b.answers:[];
     if(answers.length!==questions.length)throw err(400,'Answer every question');
-    const results=questions.map((q,i)=>{const chosen=answers[i];return {correct:Number.isInteger(chosen)&&chosen===q.correctIndex,explanation:q.explanation||''}});
+    const results=questions.map((q,i)=>{const chosen=answers[i];return {correct:Number.isInteger(chosen)&&chosen===q.correctIndex,correctIndex:q.correctIndex,explanation:q.explanation||''}});
     const score=results.filter(r=>r.correct).length,total=questions.length;
     const streak=touchStreak(p.id);
     const xp=15+score*5+streak.bonusXp;

@@ -149,6 +149,8 @@ test('Ellie study suite: explain, quiz, chat, and notes stay server-owned', asyn
   assert.equal(score.body.xp, 25);
   assert.equal(score.body.coins, 2);
   assert.equal(score.body.results.every(r => r.correct), true);
+  assert.deepEqual(score.body.results.map(r => r.correctIndex), [1, 0, 1], 'the scored payload names each correct option');
+  assert.deepEqual(score.body.results.map(r => r.explanation), ['A goal is an outcome.', 'Spacing helps memory.', 'Mastery is proof.']);
   assert.equal((await req('POST', 'study/quiz/score', {quiz_id: quiz.body.quiz_id, answers: [1, 0, 1]})).status, 404, 'quiz scores once');
 
   // A near-perfect score keeps the smaller reward: 25 XP is for a perfect 3/3 only.
@@ -160,6 +162,8 @@ test('Ellie study suite: explain, quiz, chat, and notes stay server-owned', asyn
   assert.equal(almost.body.xp, 15, '2 of 3 does not pay the perfect-score XP');
   assert.equal(almost.body.coins, 1);
   assert.equal(almost.body.mastered, false, 'only a perfect score masters the module');
+  assert.equal(almost.body.results[2].correctIndex, 1, 'a missed question still names the correct option');
+  assert.equal(almost.body.results[2].correct, false);
 
   const chat = await req('POST', 'study/chat', {
     question: 'Explain goals again', course: 'HS002', module: 'Motivation and goals', learn: 'Turn a vague reason into goals', mastery: 'State goals',
