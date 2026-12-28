@@ -1,0 +1,14 @@
+scripts/economy-model.mjs
+  h_07d84030f79d30 96
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "8689d97dc5f5953fd740f22991289aed9615714d",
+  "prompts": {},
+  "humans": {
+    "h_07d84030f79d30": {
+      "author": "Dagger <dagger@pixelated.love>"
+    }
+  }
+}
