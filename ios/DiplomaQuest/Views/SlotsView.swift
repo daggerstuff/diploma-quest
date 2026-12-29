@@ -62,70 +62,12 @@ struct PigUpRoomBackground: View {
     }
 }
 
-enum PigUpPalette {
-    static let roomTop = QuestTheme.roomMid
-    static let roomDeep = QuestTheme.room
-    static let roomGlow = QuestTheme.roomCrown
-    static let feverTop = Color(red: 0.200, green: 0.133, blue: 0.302)
-    static let feverDeep = Color(red: 0.063, green: 0.043, blue: 0.125)
-    static let feverGlow = Color(red: 0.812, green: 0.416, blue: 0.651)
-    static let goldBright = Color(red: 1.000, green: 0.953, blue: 0.847)
-    static let goldBezel = QuestTheme.gold
-    static let goldDeep = Color(red: 0.651, green: 0.420, blue: 0.157)
-    static let goldInk = Color(red: 0.071, green: 0.055, blue: 0.157)
-    static let grandTop = Color(red: 0.361, green: 0.227, blue: 0.110)
-    static let grandBottom = Color(red: 0.165, green: 0.102, blue: 0.071)
-    static let majorTop = Color(red: 0.431, green: 0.180, blue: 0.384)
-    static let majorBottom = Color(red: 0.173, green: 0.078, blue: 0.220)
-    static let minorTop = Color(red: 0.094, green: 0.227, blue: 0.361)
-    static let minorBottom = Color(red: 0.059, green: 0.110, blue: 0.212)
-    static let miniTop = Color(red: 0.110, green: 0.290, blue: 0.251)
-    static let miniBottom = Color(red: 0.055, green: 0.149, blue: 0.141)
-}
-
-struct PigUpTierPlaque: View {
-    let tier: String
-    let value: String
-    let subtitle: String
-    let top: Color
-    let bottom: Color
-
-    var body: some View {
-        VStack(spacing: 1) {
-            Text(tier)
-                .font(QuestFont.display(9, weight: .bold))
-                .tracking(1)
-                .foregroundStyle(PigUpPalette.goldBright)
-            Text(value)
-                .font(QuestFont.display(15, weight: .bold))
-                .monospacedDigit()
-                .foregroundStyle(.white)
-                .lineLimit(1)
-                .minimumScaleFactor(0.75)
-            Text(subtitle)
-                .font(.caption2.bold())
-                .foregroundStyle(.white.opacity(0.88))
-                .lineLimit(1)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 6)
-        .padding(.horizontal, 6)
-        .background(
-            LinearGradient(colors: [top, bottom], startPoint: .top, endPoint: .bottom),
-            in: RoundedRectangle(cornerRadius: 10, style: .continuous)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .stroke(PigUpPalette.goldBezel, lineWidth: 1.5)
-        )
-    }
-}
-
 // One machine, two ways in: study earns tickets (free spins paid from the weekly allowance),
 // arcade coins buy real spins at the chosen bet. The server owns every outcome.
 struct ArcadeView: View {
     @EnvironmentObject private var api: QuestAPI
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
     @State private var lastSpin: CasinoSpinResult?
     @State private var recent: [RecentChip] = []
     @State private var message = "Match 3+ from the left on any of 20 lines."
@@ -142,10 +84,19 @@ struct ArcadeView: View {
     @State private var fxAmount = 0
     @State private var boardFrame: CGRect = .zero
     @State private var walletFrame: CGRect = .zero
+    // Win-meter count-up (docs/CELEBRATION.md): the banner's payout figure counts
+    // 0 → the server's exact payout; reduced motion shows it settled.
+    @State private var payoutBanner: (payout: Int, tickets: Int)?
+    @State private var displayPayout = 0
+    // T3 takeover: the jackpot/5-kind receipt gets its own full-stage cover.
+    @State private var t3Takeover: ArcadeT3Takeover?
     @State private var error: String?
     @AppStorage("dq.arcade.turbo") private var turbo = false
 
     private var machine: CasinoState? { api.state.casino }
+    // Ambient loops run only while the arcade is foregrounded, motion is allowed
+    // and no spin is in flight (docs/CELEBRATION.md).
+    private var ambientOn: Bool { scenePhase == .active && !reduceMotion && !spinning }
     private var arcadeCoins: Int { api.state.player?.arcadeCoins ?? 0 }
     private var studyCoins: Int { api.state.player?.studyCoins ?? 0 }
     private var tickets: Int { machine?.spins ?? 0 }
@@ -202,9 +153,17 @@ struct ArcadeView: View {
                         .allowsHitTesting(false)
                     }
                 }
-                .questCanvas { PigUpRoomBackground(fever: feverMode) }
+                .questCanvas {
+                    ZStack {
+                        PigUpRoomBackground(fever: feverMode)
+                        if ambientOn { AmbientArcade() }
+                    }
+                }
                 .navigationTitle("The Arcade")
                 .navigationBarTitleDisplayMode(.inline)
+                .fullScreenCover(item: $t3Takeover) { takeover in
+                    ArcadeT3View(takeover: takeover)
+                }
                 .task {
                     await api.refresh()
                     await maybeVisit()
@@ -387,55 +346,6 @@ struct ArcadeView: View {
         busy = false
     }
 
-    private func spin(mode: String) async {
-        guard !busy, !spinning else { return }
-        if mode == "ticket", tickets < 1, freeRespins < 1 { return }
-        if mode == "ticket", (machine?.room ?? 0) <= 0 { return }
-        if mode == "coins", arcadeCoins < totalBet, freeRespins < 1 { return }
-        busy = true
-        spinning = true
-        settledReels = 0
-        fxNonce = 0
-        winTier = .t0
-        fxAmount = 0
-        error = nil
-        ArcadeHaptics.prepare()
-        ArcadeHaptics.spin()
-        do {
-            let result = try await api.casinoSpin(mode: mode, betPerLine: betPerLine, lines: lines)
-            if mode == "coins" { betPerLine = result.betPerLine; lines = result.lines }
-            lastSpin = result
-            await settleSpin(result)
-            let chipText = result.payout > 0 ? "WIN \(result.payout)" : (result.ticketsWon > 0 ? "+\(result.ticketsWon) TKT" : "NO WIN")
-            recent.append(RecentChip(text: chipText, won: result.payout > 0 || result.ticketsWon > 0))
-            if recent.count > 4 { recent.removeFirst(recent.count - 4) }
-            message = result.payout > 0
-                ? "Paid \(result.payout) arcade coins.\(result.ticketsWon > 0 ? " Plus \(result.ticketsWon) tickets." : "")"
-                : (result.ticketsWon > 0 ? "Scatter bonus — \(result.ticketsWon) tickets." : "No win this time.")
-            let jackpot = result.jackpotPaid ?? 0
-            let beat: CelebrationBeat?
-            if jackpot > 0, let levelUp = result.levelUp {
-                beat = CelebrationBeat(
-                    title: "VAULT JACKPOT!",
-                    parts: ["+\(jackpot + result.payout) arcade coins", "Arcade level \(levelUp.level) · +\(levelUp.gift) coins"]
-                )
-            } else if jackpot > 0 {
-                beat = CelebrationBeat.vaultJackpot(totalCoins: jackpot + result.payout)
-            } else if let levelUp = result.levelUp {
-                beat = CelebrationBeat.arcadeLevel(level: levelUp.level, giftCoins: levelUp.gift)
-            } else if result.winTier == .t2 {
-                beat = CelebrationBeat.bigWin(payout: result.payout, totalBet: result.effectiveBet)
-            } else {
-                beat = CelebrationBeat.spin(result, glyphs: machineGlyphs)
-            }
-            if let beat = beat { api.celebration = beat }
-        } catch let failure {
-            error = failure.localizedDescription
-        }
-        busy = false
-        spinning = false
-    }
-
     private func symbolIcon(_ symbol: String?) -> String? {
         switch symbol {
         case "diamond": return "diamond.fill"
@@ -474,6 +384,73 @@ struct ArcadeView: View {
 }
 
 extension ArcadeView {
+    private func spin(mode: String) async {
+        guard !busy, !spinning else { return }
+        if mode == "ticket", tickets < 1, freeRespins < 1 { return }
+        if mode == "ticket", (machine?.room ?? 0) <= 0 { return }
+        if mode == "coins", arcadeCoins < totalBet, freeRespins < 1 { return }
+        busy = true
+        spinning = true
+        settledReels = 0
+        fxNonce = 0
+        winTier = .t0
+        fxAmount = 0
+        payoutBanner = nil
+        displayPayout = 0
+        t3Takeover = nil
+        error = nil
+        ArcadeHaptics.prepare()
+        ArcadeHaptics.spin()
+        do {
+            let result = try await api.casinoSpin(mode: mode, betPerLine: betPerLine, lines: lines)
+            if mode == "coins" { betPerLine = result.betPerLine; lines = result.lines }
+            lastSpin = result
+            await settleSpin(result)
+            let totalPayout = result.payout + (result.jackpotPaid ?? 0)
+            let chipText = totalPayout > 0 ? "WIN \(totalPayout)" : (result.ticketsWon > 0 ? "+\(result.ticketsWon) TKT" : "NO WIN")
+            recent.append(RecentChip(text: chipText, won: totalPayout > 0 || result.ticketsWon > 0))
+            if recent.count > 4 { recent.removeFirst(recent.count - 4) }
+            payoutBanner = totalPayout > 0 ? (totalPayout, result.ticketsWon) : nil
+            if totalPayout > 0 {
+                displayPayout = 0
+                let target = totalPayout
+                Task { @MainActor in
+                    try? await Task.sleep(nanoseconds: 50_000_000)
+                    if reduceMotion {
+                        displayPayout = target
+                    } else {
+                        withAnimation(.easeOut(duration: 0.8)) { displayPayout = target }
+                    }
+                }
+            }
+            message = totalPayout > 0
+                ? "Paid \(totalPayout) arcade coins.\(result.ticketsWon > 0 ? " Plus \(result.ticketsWon) tickets." : "")"
+                : (result.ticketsWon > 0 ? "Scatter bonus — \(result.ticketsWon) tickets." : "No win this time.")
+            let jackpot = result.jackpotPaid ?? 0
+            if result.winTier == .t3 {
+                t3Takeover = ArcadeT3Takeover(
+                    total: jackpot + result.payout,
+                    vault: jackpot > 0,
+                    levelLine: result.levelUp.map { "Arcade level \($0.level) · +\($0.gift) coins" }
+                )
+            } else {
+                let beat: CelebrationBeat?
+                if let levelUp = result.levelUp {
+                    beat = CelebrationBeat.arcadeLevel(level: levelUp.level, giftCoins: levelUp.gift)
+                } else if result.winTier == .t2 {
+                    beat = CelebrationBeat.bigWin(payout: result.payout, totalBet: result.effectiveBet)
+                } else {
+                    beat = CelebrationBeat.spin(result, glyphs: machineGlyphs)
+                }
+                if let beat = beat { api.celebration = beat }
+            }
+        } catch let failure {
+            error = failure.localizedDescription
+        }
+        busy = false
+        spinning = false
+    }
+
     private var feverMode: Bool {
         if let spin = lastSpin { return spin.payout > 0 || spin.ticketsWon > 0 }
         let round = persistedRound
@@ -893,7 +870,15 @@ extension ArcadeView {
                     .tint(QuestTheme.gold)
                     .fixedSize()
             }
-            Text(message)
+            Group {
+                if let banner = payoutBanner {
+                    Text("Paid \(displayPayout) arcade coins.\(banner.tickets > 0 ? " Plus \(banner.tickets) tickets." : "")")
+                        .monospacedDigit()
+                        .contentTransition(.numericText())
+                } else {
+                    Text(message)
+                }
+            }
                 .font(.subheadline).foregroundStyle(QuestTheme.gold)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(10)

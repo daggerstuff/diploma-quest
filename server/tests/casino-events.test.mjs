@@ -68,7 +68,15 @@ test('arcade events: template validation, effects, stacking and expiry',async t=
   assert.equal(chipSpin.body.payout,raw*2,'casino_mult still doubles the chip payout during Vault Rush');
   await req('POST','events/end',{id:stacked.body.event.id},'master');
   dbEdit(d=>d.prepare("DELETE FROM player_powers WHERE player_id=? AND kind='spin-cap'").run(playerId));
-  assert.equal((await casino()).roomCap,baseCap,'ending the event restores the base vault');
+  // The week's cap is a high-water mark: a lapsed boost must not strand room the
+  // player already spun against, so roomCap holds until Monday rollover.
+  assert.equal((await casino()).roomCap,baseCap*4,'a lapsed boost keeps the week\'s high-water cap');
+  dbEdit(d=>d.prepare("UPDATE casino SET week='2020-01-01' WHERE player_id=?").run(playerId));
+  await req('POST','casino/visit',{},'player');
+  assert.equal((await casino()).roomCap,baseCap,'Monday rollover resets the cap to the live allowance');
+  // The rollover banked unspent allowance into the stored pool; reset it so the
+  // Jackpot Week floor — not the rollover — is what the meter and the hit pay.
+  dbEdit(d=>d.prepare('UPDATE casino SET jackpot=0 WHERE player_id=?').run(playerId));
 
   // ---- Jackpot Week: the floor lifts the meter and the payout, never the stored pool ----
   const floor=5000;

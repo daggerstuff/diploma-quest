@@ -65,7 +65,9 @@ test('arcade M2: jackpot rollover, bonus chest picks and the Scholar\'s question
   assert.equal(power.status,201);
   assert.equal(await waitFor(()=>{const cap=dbRead(d=>d.prepare('SELECT week_cap FROM casino WHERE player_id=?').get(playerId)).week_cap;return cap===8000?cap:0},'week_cap 8000 after spin-cap grant'),8000,'granting spin-cap updates the persisted weekly cap');
   await req('POST','powers/revoke',{id:power.body.power.id},'master');
-  assert.equal(await waitFor(()=>{const cap=dbRead(d=>d.prepare('SELECT week_cap FROM casino WHERE player_id=?').get(playerId)).week_cap;return cap===4000?cap:0},'week_cap 4000 after spin-cap revoke'),4000,'revoking spin-cap restores the persisted cap');
+  // High-water semantics: a lapsed surge cannot shrink the week's cap below what
+  // was already granted — the stored cap holds until Monday rollover.
+  assert.equal(dbRead(d=>d.prepare('SELECT week_cap FROM casino WHERE player_id=?').get(playerId)).week_cap,8000,'revoking spin-cap keeps the week\'s high-water cap');
   dbEdit(d=>d.prepare("UPDATE casino SET week='2020-01-01',week_coins=0,week_cap=8000,jackpot=0 WHERE player_id=?").run(playerId));
   await req('POST','casino/visit',{},'player');
   assert.equal((await casino()).jackpot.pool,4050,'rollover uses the ended week cap (50 seed + 50% of 8000)');
@@ -158,4 +160,24 @@ test('arcade M2: jackpot rollover, bonus chest picks and the Scholar\'s question
   assert.equal(capped.body.capped,true);
   assert.equal(capped.body.paid,60,'the capped question pays its base prize only');
   assert.equal((await casino()).bonus.scholar,undefined,'the capped question is dismissed from the view');
+
+  // ---- Regression: a Scholar's review marker must not walk the world trail ----
+  // `#review:<day>:scholar` rows are synthetic; trailSteps must skip them exactly
+  // like `:battle` rows, or casino answers mint free trail steps and machine
+  // unlocks. HS002 lives in world 4 (The Skill Trials).
+  dbEdit(d=>d.prepare("DELETE FROM activity WHERE player_id=? AND (kind='scholar' OR kind='battle')").run(playerId));
+  const hsQuestions={questions:[{question:'Trail check?',options:['yes','no'],correctIndex:0,explanation:''}]};
+  dbEdit(d=>d.prepare('INSERT INTO review_sets(id,player_id,course_id,module_index,title,questions,created) VALUES(?,?,?,?,?,?,?)').run('scholar-hs002',playerId,'HS002',0,'HS set',JSON.stringify(hsQuestions),new Date().toISOString()));
+  const practiceWeek=(await casino()).week;
+  dbEdit(d=>d.prepare('INSERT INTO activity(id,player_id,kind,ref,xp,coins,week,created) VALUES(?,?,?,?,?,?,?,?)').run(crypto.randomUUID(),playerId,'module','HS002::0',40,0,practiceWeek,new Date().toISOString()));
+  const hsVersion=crypto.createHash('sha256').update(JSON.stringify(hsQuestions)).digest('hex').slice(0,16);
+  const hsState={at:new Date().toISOString(),options:[{kind:'scholar',coins:60},{kind:'coins',coins:40},{kind:'tickets',spins:5}],picked:0,prize:{kind:'scholar',coins:60},scholar:{setId:'scholar-hs002',qIndex:0,version:hsVersion,question:'Trail check?',options:['yes','no'],module:'m',course:'c',answered:false,correct:false}};
+  dbEdit(d=>d.prepare('UPDATE casino SET spins=10,week_coins=0,bonus=? WHERE player_id=?').run(JSON.stringify(hsState),playerId));
+  const trailBefore=(await state()).trail.worlds[4].steps;
+  assert.equal(trailBefore,1,'the practice row alone walks one trail step');
+  const hsAnswer=await req('POST','casino/bonus/answer',{choice:0},'player');
+  assert.equal(hsAnswer.status,201);
+  assert.equal(hsAnswer.body.correct,true);
+  assert.ok(dbRead(d=>d.prepare("SELECT 1 FROM activity WHERE player_id=? AND kind='module' AND ref LIKE 'HS002::0#review:%:scholar'").get(playerId)),'the scholar review marker was written');
+  assert.equal((await state()).trail.worlds[4].steps,trailBefore,'a Scholar\'s answer adds no trail step');
 });

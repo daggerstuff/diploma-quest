@@ -88,8 +88,11 @@ gone; the server owns every outcome.
   while the weekly vault is empty, so a ticket is never spent on a 0-coin hit.
 - **Ellie events (DIP-367).** `game_events` windows carry arcade effects
   beyond the original casino multiplier and quest bonus: `vault_mult` (1-3)
-  scales the weekly ticket-spin allowance — this is the Vault Rush template —
-  `jackpot_floor` (0-10,000) raises the displayed/effective jackpot pool for the
+  scales the weekly ticket-spin allowance — this is the Vault Rush template.
+  The week's cap is a high-water mark: a boost that ends mid-week keeps the
+  room it already granted until Monday rollover, so a lapsed event or power
+  can never strand coins the player already spun against. `jackpot_floor`
+  (0-10,000) raises the displayed/effective jackpot pool for the
   window without touching the stored pool, `spotlight_machine` +
   `spotlight_xp` (0-100) marks one machine `featured` in the picker and pays
   bonus arcade XP per spin on it, and `cache_mult` (1-4) scales the Coin Cache

@@ -148,15 +148,16 @@ test('gear unlocks by rule or GM grant, powers are timed server-side perks',asyn
   assert.equal(reclaim.body.xp,20,'an expired quest bonus returns the claim to its 20 XP baseline');
 
   // Expiry is enforced by the timestamp, not a sweeper: an elapsed power stops applying.
+  // The week's cap is a high-water mark, though: a lapsed surge keeps the room it
+  // already granted until Monday rollover rather than stranding spent coins.
   dbEdit(d=>d.prepare("UPDATE player_powers SET expires_at=? WHERE kind='spin-cap'").run(new Date(Date.now()-1000).toISOString()));
   s=await state();
-  assert.equal(s.casino.roomCap,4000,'an expired power no longer doubles the allowance');
+  assert.equal(s.casino.roomCap,8000,'an expired power keeps the week\'s high-water cap');
   assert.equal(s.powers.active.filter(p=>p.kind==='spin-cap').length,0,'expired powers leave the active list');
-  // Expiry mid-week lowers the ceiling but never claws back the coins already paid out.
   dbEdit(d=>d.prepare('UPDATE player_powers SET expires_at=? WHERE kind=\'spin-cap\'').run(new Date(Date.now()+60000).toISOString()));
   dbEdit(d=>d.prepare('UPDATE casino SET week_coins=0 WHERE player_id=?').run(playerId));
   s=await state();
-  assert.equal(s.casino.roomCap,8000,'a re-granted surge doubles the ceiling again');
+  assert.equal(s.casino.roomCap,8000,'a re-granted surge keeps the doubled ceiling');
   // A deterministic 26,000-coin line while the doubled cap is active is clipped to the
   // remaining 8,000-coin room, so a real payout lands on the weekly counter.
   const paid=await req('POST','casino/spin',{mode:'ticket',testStops:[0,0,0,0,0]},'player');
@@ -164,11 +165,11 @@ test('gear unlocks by rule or GM grant, powers are timed server-side perks',asyn
   assert.equal(paid.body.payout,8000,'the doubled cap clips the payout to the full room');
   dbEdit(d=>d.prepare("UPDATE player_powers SET expires_at=? WHERE kind='spin-cap'").run(new Date(Date.now()-1000).toISOString()));
   s=await state();
-  assert.equal(s.casino.roomCap,4000,'expiry drops the ceiling back to the base allowance');
+  assert.equal(s.casino.roomCap,8000,'expiry still keeps the high-water cap for the rest of the week');
   assert.equal(s.casino.weekCoins,8000,'coins already credited under the doubled ceiling stay on the books');
   assert.equal(s.casino.room,0,'the room clamps at zero rather than going negative');
   const overVault=await req('POST','casino/spin',{mode:'ticket',testStops:[0,0,0,0,0]},'player');
-  assert.equal(overVault.status,409,'ticket spins are refused once the reduced ceiling is spent');
+  assert.equal(overVault.status,409,'ticket spins are refused once the high-water ceiling is spent');
   dbEdit(d=>d.prepare('UPDATE casino SET week_coins=0 WHERE player_id=?').run(playerId));
 
   // Revoking removes an active power; revoking again is a 404.
