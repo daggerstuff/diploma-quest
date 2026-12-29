@@ -31,7 +31,7 @@ final class ArcadeCelebrationTests: XCTestCase {
     }
 
     func testWinTiersFollowTheReceipt() throws {
-        XCTAssertEqual(try spin(jackpotPaid: 590, payout: 40).winTier, .t3)
+        XCTAssertEqual(try spin(payout: 40, jackpotPaid: 590).winTier, .t3)
         XCTAssertEqual(try spin(wins: #"[{"line":0,"symbol":"j","count":5,"payout":500,"cells":[]}]"#).winTier, .t3)
         XCTAssertEqual(try spin(wins: #"[{"line":0,"symbol":"j","count":4,"payout":200,"cells":[]}]"#).winTier, .t2)
         XCTAssertEqual(try spin(payout: 500, totalBet: 20).winTier, .t2)
@@ -50,7 +50,7 @@ final class ArcadeCelebrationTests: XCTestCase {
         XCTAssertFalse(try spin(reels: split).lastReelMattered(paylines: paylines, wild: "wild", lines: 20))
         XCTAssertFalse(try spin(reels: agreed).lastReelMattered(paylines: nil, wild: "wild", lines: 20))
         // Scatter and jackpot receipts always qualify.
-        XCTAssertTrue(try spin(reels: split, scatters: 3).lastReelMattered(paylines: paylines, wild: "wild", lines: 20))
-        XCTAssertTrue(try spin(reels: split, jackpotPaid: 50).lastReelMattered(paylines: paylines, wild: "wild", lines: 20))
+        XCTAssertTrue(try spin(scatters: 3, reels: split).lastReelMattered(paylines: paylines, wild: "wild", lines: 20))
+        XCTAssertTrue(try spin(jackpotPaid: 50, reels: split).lastReelMattered(paylines: paylines, wild: "wild", lines: 20))
     }
 }
