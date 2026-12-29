@@ -493,6 +493,8 @@ extension ArcadeView {
 
     private func visitArcade() async {
         guard !busy else { return }
+        busy = true
+        defer { busy = false }
         do {
             let receipt = try await api.casinoVisit()
             let parts = [

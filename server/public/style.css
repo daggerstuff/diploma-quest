@@ -1654,7 +1654,7 @@ img.guide-elephant{width:84px;height:100px}
   .dq-hud-bell{margin-right:9px}
   .dq-topbar .tag{padding:6px 7px;font-size:9px;gap:5px;border-width:2px}
 @media(max-width:360px){
-    .dq-topbar{padding-block:2px;padding-inline:6px;gap:4px}
+    .dq-topbar{gap:4px}
     .dq-player{gap:3px}
     .dq-player .dq-avatar{width:26px;height:26px;flex:none}
     .dq-player .dq-avatar svg{width:20px;height:20px}
@@ -2635,6 +2635,7 @@ svg.pixel-icon{display:inline-block;width:1.5em;height:1.5em;vertical-align:-.25
    and keep 36px buttons with 50px non-overlapping ::after touch skirts. */
 @media(max-width:1279px){
   .dq-topbar{padding:5px 8px}
+  @media(max-width:360px){.dq-topbar{padding:2px 6px}}
   .dq-player{font-size:15px}
   .dq-hud-bell{margin-right:9px}
   .dq-hud-bell,.dq-hud-settings{width:36px;height:36px;border-radius:10px}

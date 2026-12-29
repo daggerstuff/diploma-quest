@@ -416,7 +416,7 @@ class QuestViewModel(
         lines: Int = 20
     ) {
         viewModelScope.launch {
-            if (working) return@launch
+            if (working || arcadeVisitBusy) return@launch
             val generation = sessionGeneration
             working = true
             error = ""
@@ -501,7 +501,8 @@ class QuestViewModel(
     // Study Offers claim through casino/offer/claim. Both return the same casino+wallet
     // receipt shape as a spin, so applyCasinoReceipt merges them identically. The gift is
     // a bonus — failures stay silent rather than surfacing as arcade errors.
-    private var visitInflight = false
+    var arcadeVisitBusy by androidx.compose.runtime.mutableStateOf(false)
+        private set
 
     private fun retentionPending(): Boolean {
         val gift = casino.optJSONObject("gift")
@@ -518,12 +519,10 @@ class QuestViewModel(
     }
 
     fun maybeVisitArcade() {
-        if (working || visitInflight || !retentionPending()) return
+        if (working || arcadeVisitBusy || !retentionPending()) return
         viewModelScope.launch {
-            if (working || visitInflight || !retentionPending()) return@launch
-            visitInflight = true
-            working = true
-            error = ""
+            if (working || arcadeVisitBusy || !retentionPending()) return@launch
+            arcadeVisitBusy = true
             try {
                 val receipt = api.action("casino/visit", JSONObject())
                 applyCasinoReceipt(receipt)
@@ -542,15 +541,14 @@ class QuestViewModel(
                 if (e is ApiError && e.status == 401) invalidateSession()
                 // Silent: the gift is a bonus and must never block the machine.
             } finally {
-                visitInflight = false
-                working = false
+                arcadeVisitBusy = false
             }
         }
     }
 
     fun claimArcadeOffer(kind: String) {
         viewModelScope.launch {
-            if (working) return@launch
+            if (working || arcadeVisitBusy) return@launch
             working = true
             error = ""
             var recorded = false
@@ -581,7 +579,7 @@ class QuestViewModel(
 
     fun buyArcade(item: String) {
         viewModelScope.launch {
-            if (working) return@launch
+            if (working || arcadeVisitBusy) return@launch
             working = true
             error = ""
             var recorded = false
@@ -639,7 +637,7 @@ class QuestViewModel(
 
     fun strikeBoss() {
         viewModelScope.launch {
-            if (working) return@launch
+            if (working || arcadeVisitBusy) return@launch
             working = true
             error = ""
             var recorded = false
