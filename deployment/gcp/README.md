@@ -70,7 +70,7 @@ compared to the local SHA-256. Archives are a few kilobytes today.
   state/                 deployed.json, deploy_history.json, backup_state.json
 /opt/dq/actions-runner/     deploy runner (dq-deploy-gcp)
 /opt/dq-android-runner/     android runner (dq-android-01)
-/opt/android-sdk/           cmdline-tools 23.0, platform 37.1, build-tools 37.0.0
+/opt/android-sdk/           cmdline-tools 23.0, platform 37.1, build-tools 37.0.0, API 35 x86_64 image
 /opt/java/temurin-25/       JDK 25.0.5 LTS
 /opt/gradle/gradle-9.9.4/   Gradle 9.9.4
 ```
@@ -92,7 +92,10 @@ The production data volume is the Docker named volume `deployment_quest-data`
 Caddy serves 80/443 for `DQ_DOMAIN`, obtains and renews the Let's Encrypt
 certificate over HTTP-01, and adds the security headers. The API also listens on
 `127.0.0.1:3000` for local health checks. `DQ_SECURE_COOKIE=1` is set so the
-session cookie is `Secure`.
+session cookie is `Secure`. The lock hostname `lock.pixelthis.app` is a Cloudflare
+Workers custom domain (`quest-to-the-cap`), not a vhost on this VM; `DQ_LOCK_DOMAIN`
+is only the wallpaper link advertised by the API and the name `dq-ops.py lock_host`
+reports to the public-health workflow.
 
 The quest `A` record points at this VM. It can be DNS-only or proxied (orange cloud): the
 deploy gate compares answers to this VM for a direct record, proves the tunnel path when
@@ -123,7 +126,7 @@ adopt it: enable Always Use HTTPS or a hostname-scoped redirect rule, then
 gcloud compute instances create diploma-quest-vm \
   --zone=us-central1-a --machine-type=n2-standard-4 \
   --enable-nested-virtualization \
-  --image-family=ubuntu-2404-lts-amd64 --image-project=ubuntu-os-cloud \
+  --image-family=ubuntu-2604-lts-amd64 --image-project=ubuntu-os-cloud \
   --boot-disk-size=100GB --boot-disk-type=pd-balanced \
   --tags=http-server,https-server --provisioning-model=STANDARD
 
@@ -136,13 +139,15 @@ sudo bash deployment/gcp/register-runner.sh "$REGISTRATION_TOKEN" android
 ## Another host
 
 The runner roles are host-independent: the layout under `/opt/dq` is the contract, and the
-registration name is not. `register-runner.sh` defaults to `dq-<role>-gcp` for the original
-VM; on any other host pass `RUNNER_NAME=dq-deploy-<host>` (and `DQ_RUNNER_HOME` if the
-runner should live elsewhere). `dq-ops.py` reads `DQ_DOMAIN` from the deployment env file,
-so a host serving a different name gates on that name; without a GCP metadata server it
-skips the address comparison and proves the edge path from Cloudflare's `cf-ray` header.
-Install the same layout first (`provision-host.sh`, `install-ops.sh`, the deployment env
-file, the deploy key), then register the role.
+registration name is not. Use the same Ubuntu 26.04 LTS image family
+(`ubuntu-2604-lts-amd64`) and the same `deployment/compose.yaml` / `Caddyfile` /
+`deployment/.env.example` contract as production. `register-runner.sh` defaults to
+`dq-<role>-gcp` for the original VM; on any other host pass `RUNNER_NAME=dq-deploy-<host>`
+(and `DQ_RUNNER_HOME` if the runner should live elsewhere). `dq-ops.py` reads `DQ_DOMAIN`
+from the deployment env file, so a host serving a different name gates on that name;
+without a GCP metadata server it skips the address comparison and proves the edge path
+from Cloudflare's `cf-ray` header. Install the same layout first (`provision-host.sh`,
+`install-ops.sh`, the deployment env file, the deploy key), then register the role.
 
 Two off-box targets are configured outside the installer. rclone must be 1.62 or
 newer: Ubuntu's 1.60 build returns `501 NotImplemented` on every R2 upload and

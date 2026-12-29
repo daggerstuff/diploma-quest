@@ -2,10 +2,10 @@
 # Idempotent host provisioning for the Diploma Quest Google Cloud VM.
 #
 # Target: n2-standard-4 (4 vCPU / 16 GiB) with enableNestedVirtualization=true,
-# Ubuntu 24.04+ x86_64. Safe to re-run; every step is guarded.
+# Ubuntu 26.04+ x86_64. Safe to re-run; every step is guarded.
 #
 # Installs Node.js 24 LTS, Temurin JDK 25, Gradle 9.9.4, the Android SDK
-# (cmdline-tools 23.0, platform 37.1, build-tools 37.0.0, emulator, API 37 x86_64
+# (cmdline-tools 23.0, platform 37.1, build-tools 37.0.0, emulator, API 35 x86_64
 # system image), emulator runtime libraries, cloudflared, Docker, and the two
 # unprivileged runner accounts.
 #

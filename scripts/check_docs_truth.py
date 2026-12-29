@@ -78,6 +78,96 @@ def expect(match, actual, source, label):
         fail(f"{source} says {match.group(1)} {label}, repo has {actual}")
 
 
+def plist_version(path):
+    text = read(path)
+    short = re.search(r"<key>CFBundleShortVersionString</key>\s*<string>([^<]+)</string>", text)
+    build = re.search(r"<key>CFBundleVersion</key>\s*<string>([^<]+)</string>", text)
+    if not short or not build:
+        fail(f"{path} no longer states CFBundleShortVersionString and CFBundleVersion")
+    return short.group(1), build.group(1)
+
+
+def version_parity(root_doc):
+    web = re.search(r"WEB_VERSION_NAME='([^']+)',WEB_VERSION_CODE=(\d+)", read("server/server.mjs"))
+    if not web:
+        fail("server/server.mjs no longer states WEB_VERSION_NAME and WEB_VERSION_CODE")
+    android = read("android/app/build.gradle.kts")
+    android_code = re.search(r"versionCode\s*=\s*(\d+)", android)
+    android_name = re.search(r'versionName\s*=\s*"([^"]+)"', android)
+    if not android_code or not android_name:
+        fail("android/app/build.gradle.kts no longer states versionCode and versionName")
+    ios_name, ios_build = plist_version("ios/DiplomaQuest/Resources/Info.plist")
+    widget_name, widget_build = plist_version("ios/DiplomaQuestWidget/Info.plist")
+    names = {web.group(1), android_name.group(1), ios_name, widget_name}
+    if len(names) != 1:
+        fail(f"version names disagree across surfaces: {sorted(names)}")
+    name = web.group(1)
+    if int(web.group(2)) != int(android_code.group(1)):
+        fail(f"version codes disagree: web/API {web.group(2)}, Android {android_code.group(1)}")
+    code = int(web.group(2))
+    if ios_build != widget_build:
+        fail(f"iOS builds disagree: app {ios_build}, widget {widget_build}")
+    build = int(ios_build)
+    claims = [
+        (root_doc, f"versionCode {code}, versionName {name}", "AGENTS.md Android version"),
+        (root_doc, f"sideload build {name} (build {build})", "AGENTS.md iOS version"),
+        (read("android/AGENTS.md"), f"versionCode {code}, versionName {name}", "android/AGENTS.md version"),
+        (read("ios/AGENTS.md"), f"The current sideload build is `{name}` (build {build})", "ios/AGENTS.md version"),
+        (read("README.md"), f"(currently {name} / code {code})", "README.md Android version"),
+        (read("README.md"), f"(currently {name} / build {build})", "README.md iOS version"),
+        (read("docs/RELEASE-NOTES.md"), f"Release notes for the {name} release", "docs/RELEASE-NOTES.md intro"),
+        (read("docs/RELEASE-NOTES.md"), f"`{name}`, version code {code}", "docs/RELEASE-NOTES.md Android version"),
+        (read("docs/RELEASE-NOTES.md"), f"`{name}` (build {build})", "docs/RELEASE-NOTES.md iOS version"),
+    ]
+    for text, needle, label in claims:
+        if needle not in text:
+            fail(f"{label} no longer states {needle!r}")
+    notes = read("docs/RELEASE-NOTES.md")
+    top = re.search(r"^## (\d+\.\d+\.\d+) —", notes, re.M)
+    if not top or top.group(1) != name:
+        fail(f"docs/RELEASE-NOTES.md top section is {top.group(1) if top else 'missing'}, expected {name}")
+    shell = re.search(r"const CACHE='(dq-shell-v\d+)'", read("server/public/sw.js"))
+    lock = re.search(r"const CACHE = '(dq-lock-v\d+)'", read("server/public/lock/sw.js"))
+    if not shell or not lock:
+        fail("service worker cache names are missing from sw.js files")
+    top_notes = notes[:notes.find("\n## ", notes.find("\n## ") + 1)]
+    for cache in (shell.group(1), lock.group(1)):
+        if cache not in top_notes:
+            fail(f"docs/RELEASE-NOTES.md top section no longer names {cache}")
+
+
+def deployment_parity():
+    compose = read("deployment/compose.yaml")
+    env_example = read("deployment/.env.example")
+    compose_vars = sorted(set(re.findall(r"\$\{([A-Z][A-Z0-9_]*)", compose)))
+    missing = [v for v in compose_vars if not re.search(rf"(?m)^#?\s*{v}=", env_example)]
+    if missing:
+        fail(f"deployment/.env.example omits compose variables: {missing}")
+    caddy = read("deployment/Caddyfile")
+    if "{$DQ_LOCK_DOMAIN" in caddy:
+        fail("deployment/Caddyfile must not serve a lock site block (lock.pixelthis.app is a Cloudflare Worker)")
+    readme = read("deployment/README.md")
+    lowered = readme.lower()
+    for stale in ("served by the same api container", "adds a second site block", "first deploy of this block"):
+        if stale in lowered:
+            fail(f"deployment/README.md still carries the stale lock claim {stale!r}")
+    for needed in ("Cloudflare Workers custom domain", "quest-to-the-cap", "deployment_quest-data", "clamav"):
+        if needed not in readme:
+            fail(f"deployment/README.md no longer states {needed!r}")
+    staging = read("deployment/STAGING.md")
+    if "deployment_quest-data" not in staging:
+        fail("deployment/STAGING.md no longer names the deployment_quest-data volume")
+    gcp = read("deployment/gcp/README.md")
+    provision = read("deployment/gcp/provision-host.sh")
+    families = set(re.findall(r"ubuntu-(\d{4})-lts-amd64", gcp + "\n" + staging))
+    if families != {"2604"}:
+        fail(f"deployment docs disagree on the Ubuntu image family: {sorted(families)}")
+    if "Ubuntu 26.04 LTS" not in gcp:
+        fail("deployment/gcp/README.md no longer states Ubuntu 26.04 LTS")
+    if "Ubuntu 26.04+" not in provision:
+        fail("deployment/gcp/provision-host.sh no longer states Ubuntu 26.04+")
+
+
 def main():
     root_doc = read("AGENTS.md")
     server_doc = read("server/AGENTS.md")
@@ -182,6 +272,9 @@ def main():
                 fail(f"{label} but {path} does not contain {needle!r}")
         elif not (ROOT / path).exists():
             fail(f"{label} but {path} is missing")
+
+    version_parity(root_doc)
+    deployment_parity()
 
     print(f"docs-truth: OK ({workflows} workflows, {tables} tables, "
           f"{test_files} test files, {suites} suites, {browsers} browser scripts, "

@@ -31,8 +31,10 @@ services:
       # First-run setup token. When set, POST /api/setup requires it from anywhere; when
       # empty, only a loopback request (never one through Caddy) may initialize the master.
       DQ_SETUP_TOKEN: ${DQ_SETUP_TOKEN:-}
-      # The lock wallpaper link host advertised on /api/bootstrap; must match the host
-      # Caddy serves the lock vhost on, so a renamed deployment does not strand the link.
+      # The wallpaper link host advertised on /api/bootstrap and reported by dq-ops.py
+      # lock_host for public health. lock.pixelthis.app is a Cloudflare Workers custom
+      # domain (quest-to-the-cap), not a Caddy vhost here; keep the default so a renamed
+      # deployment does not strand the link.
       DQ_LOCK_DOMAIN: ${DQ_LOCK_DOMAIN:-lock.pixelthis.app}
       # Per-learner evidence byte cap (100 MB); override in deployment.env if needed.
       DQ_EVIDENCE_QUOTA_BYTES: ${DQ_EVIDENCE_QUOTA_BYTES:-104857600}
@@ -134,8 +136,6 @@ services:
       - caddy-config:/config
     environment:
       DQ_DOMAIN: ${DQ_DOMAIN:?Set DQ_DOMAIN in the deployment environment file}
-      # The lock surface hostname; the default keeps the deployed lock.pixelthis.app working.
-      DQ_LOCK_DOMAIN: ${DQ_LOCK_DOMAIN:-lock.pixelthis.app}
       # Stamped onto every proxied request; the API trusts X-Forwarded-For only with it.
       DQ_PROXY_SECRET: ${DQ_PROXY_SECRET:-}
     depends_on: [api]
