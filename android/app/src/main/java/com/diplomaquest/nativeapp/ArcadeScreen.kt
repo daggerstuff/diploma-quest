@@ -394,7 +394,11 @@ fun ArcadeScreen(
                                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
                                     ) {
                                         Text(
-                                            if (claimed) "DONE" else if (ready) "CLAIM" else "STUDY",
+                                            when {
+                                                claimed -> "DONE"
+                                                ready -> "CLAIM"
+                                                else -> "STUDY"
+                                            },
                                             fontFamily = PixelFontFamily,
                                             fontSize = 9.sp,
                                             color = if (ready) ArcadePalette.goldBright else ArcadePalette.parchment.copy(alpha = 0.6f)
