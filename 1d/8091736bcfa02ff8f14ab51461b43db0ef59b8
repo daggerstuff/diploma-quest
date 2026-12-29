@@ -1,0 +1,18 @@
+docs/ARCADE.md
+  h_07d84030f79d30 106
+scripts/economy-model.mjs
+  h_07d84030f79d30 340-343,345-348,350-363
+server/tests/casino-m2.test.mjs
+  h_07d84030f79d30 6,66,68
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "1d8091736bcfa02ff8f14ab51461b43db0ef59b8",
+  "prompts": {},
+  "humans": {
+    "h_07d84030f79d30": {
+      "author": "Dagger <dagger@pixelated.love>"
+    }
+  }
+}
