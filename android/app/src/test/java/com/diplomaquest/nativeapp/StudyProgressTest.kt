@@ -92,4 +92,81 @@ class StudyProgressTest {
         assertEquals("World crest earned!", crest.title)
         assertEquals(listOf("Wordsmith Citadel crest", "+20 tickets"), crest.parts)
     }
+
+    @Test fun celebrationTiersFollowTheReceipt() {
+        // docs/CELEBRATION.md: T3 jackpot/5-kind, T2 4-kind or >=25x bet, T1 any win.
+        assertEquals(
+            ArcadeWinTier.T3,
+            CelebrationBeats.spinTier(jackpotPaid = 590, wins = emptyList(), payout = 40, ticketsWon = 0, totalBet = 20)
+        )
+        assertEquals(
+            ArcadeWinTier.T3,
+            CelebrationBeats.spinTier(0, listOf(SpinWin(5, "j", 500)), 500, 0, 20)
+        )
+        assertEquals(
+            ArcadeWinTier.T2,
+            CelebrationBeats.spinTier(0, listOf(SpinWin(4, "j", 200)), 200, 0, 20)
+        )
+        assertEquals(
+            ArcadeWinTier.T2,
+            CelebrationBeats.spinTier(0, listOf(SpinWin(3, "j", 500)), 500, 0, 20)
+        )
+        assertEquals(
+            ArcadeWinTier.T1,
+            CelebrationBeats.spinTier(0, listOf(SpinWin(3, "j", 40)), 40, 0, 20)
+        )
+        assertEquals(
+            ArcadeWinTier.T1,
+            CelebrationBeats.spinTier(0, emptyList(), 0, 10, 20)
+        )
+        assertEquals(
+            ArcadeWinTier.T0,
+            CelebrationBeats.spinTier(0, emptyList(), 0, 0, 20)
+        )
+    }
+
+    @Test fun anticipationFollowsPaylineAgreementOnReelsZeroToThree() {
+        // docs/CELEBRATION.md: reels 0-3 of an active payline agreeing means reel 4
+        // decides the line; wilds count as either symbol.
+        val paylines = listOf(listOf(0, 0, 0, 0, 0), listOf(1, 1, 1, 1, 1))
+        val agreed =
+            listOf(
+                listOf("j", "q", "k"),
+                listOf("j", "q", "k"),
+                listOf("j", "q", "k"),
+                listOf("j", "q", "k"),
+                listOf("x", "y", "z")
+            )
+        assertTrue(CelebrationBeats.lastReelMattered(0, 0, agreed, paylines, 20, "wild"))
+        val wildAgreed =
+            listOf(
+                listOf("wild", "q", "k"),
+                listOf("j", "q", "k"),
+                listOf("wild", "q", "k"),
+                listOf("j", "q", "k"),
+                listOf("x", "y", "z")
+            )
+        assertTrue(CelebrationBeats.lastReelMattered(0, 0, wildAgreed, paylines, 20, "wild"))
+        val split =
+            listOf(
+                listOf("j", "q", "k"),
+                listOf("b", "x", "k"),
+                listOf("j", "q", "k"),
+                listOf("j", "q", "k"),
+                listOf("x", "y", "z")
+            )
+        assertFalse(CelebrationBeats.lastReelMattered(0, 0, split, paylines, 20, "wild"))
+        val blank =
+            listOf(
+                listOf("j", "q", "k"),
+                listOf(null, "x", "k"),
+                listOf("j", "q", "k"),
+                listOf("j", "q", "k"),
+                listOf("x", "y", "z")
+            )
+        assertFalse(CelebrationBeats.lastReelMattered(0, 0, blank, paylines, 20, "wild"))
+        // Scatter and jackpot receipts always qualify.
+        assertTrue(CelebrationBeats.lastReelMattered(0, 3, split, paylines, 20, "wild"))
+        assertTrue(CelebrationBeats.lastReelMattered(50, 0, split, paylines, 20, "wild"))
+    }
 }

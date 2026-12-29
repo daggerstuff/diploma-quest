@@ -1500,6 +1500,26 @@ img.guide-elephant{width:84px;height:100px}
 .dq-coin-burst strong{position:absolute;left:50%;top:-8px;transform:translateX(-50%);font-family:var(--font-pixel);font-size:14px;color:var(--gold);animation:dq-coin-rise .9s ease-out forwards}
 @keyframes dq-coin-fly{to{transform:translate(calc((var(--i) - 3.5) * 24px),-84px) rotate(180deg);opacity:0}}
 @keyframes dq-coin-rise{to{transform:translate(-50%,-70px);opacity:0}}
+/* Celebration layer (docs/CELEBRATION.md): coins arc board→wallet, the cabinet
+   glows per win tier, and the idle machine breathes. All ≤1.2 Hz pulses. */
+.dq-coin-arc{position:absolute;left:50%;top:44%;width:0;height:0;pointer-events:none;z-index:6}
+.dq-coin-arc span{position:absolute;left:0;top:0;width:9px;height:9px;border-radius:999px;background:var(--gold);box-shadow:0 0 9px var(--gold);animation:dq-coin-arc-fly 1s cubic-bezier(.3,.6,.4,1) var(--delay,0ms) forwards}
+.dq-coin-arc strong{position:absolute;left:50%;top:-10px;transform:translateX(-50%);font-family:var(--font-pixel);font-size:15px;color:var(--gold);text-shadow:0 2px 0 #000;animation:dq-coin-rise .9s ease-out forwards}
+@keyframes dq-coin-arc-fly{0%{transform:translate(0,0) scale(.4);opacity:0}12%{opacity:1}100%{transform:translate(var(--dx),var(--dy)) scale(1);opacity:0}}
+.dq-arcade.is-tier-t1 .dq-hr-board{animation:dq-tier-glow-t1 1.2s ease-out}
+.dq-arcade.is-tier-t2 .dq-hr-board,.dq-arcade.is-tier-t2 .dq-cabinet-bezel{animation:dq-tier-glow-t2 1.4s ease-out}
+.dq-arcade.is-tier-t3 .dq-hr-board,.dq-arcade.is-tier-t3 .dq-cabinet-bezel,.dq-arcade.is-tier-t3 .dq-pigup-crown{animation:dq-tier-glow-t3 1.6s ease-out}
+@keyframes dq-tier-glow-t1{0%{box-shadow:0 0 0 #ffd75e00}40%{box-shadow:0 0 18px #ffd75e88}100%{box-shadow:0 0 0 #ffd75e00}}
+@keyframes dq-tier-glow-t2{0%{box-shadow:0 0 0 #7df9ff00}40%{box-shadow:0 0 26px #7df9ffaa}100%{box-shadow:0 0 0 #7df9ff00}}
+@keyframes dq-tier-glow-t3{0%{box-shadow:0 0 0 #ffd75e00}30%{box-shadow:0 0 34px #ffd75e,0 0 60px #7df9ff}65%{box-shadow:0 0 20px #ff9cc2}100%{box-shadow:0 0 0 #ffd75e00}}
+/* Ambient life: an idle shimmer sweeps the board glass and the bezel neon
+   breathes — both stop while spinning, on [data-paused], and under reduced motion. */
+.dq-hr-board::after{content:'';position:absolute;inset:0;pointer-events:none;background:linear-gradient(115deg,transparent 30%,#ffffff14 45%,transparent 60%);background-size:250% 100%;animation:dq-ambient-sheen 7s linear infinite;opacity:.5}
+.dq-arcade.is-spinning .dq-hr-board::after,.dq-arcade[data-paused] .dq-hr-board::after{animation:none}
+.dq-arcade:not(.is-spinning):not([data-paused]) .dq-cabinet-bezel{animation:dq-ambient-neon 5.5s ease-in-out infinite}
+@keyframes dq-ambient-sheen{from{background-position:120% 0}to{background-position:-120% 0}}
+@keyframes dq-ambient-neon{0%,100%{box-shadow:0 0 0 #ffd46c00}50%{box-shadow:0 0 10px #ffd46c55}}
+@media(prefers-reduced-motion:reduce){.dq-coin-arc{display:none}.dq-hr-board::after{animation:none;display:none}}
 .dq-arcade[data-paused] *{animation-play-state:paused!important}
 .quest-daily .progress{margin:10px 0}
 @media(max-width:900px){.dq-arcade-floor{grid-template-columns:1fr}.dq-arcade-side{gap:12px}.dq-arcade{min-height:0}}

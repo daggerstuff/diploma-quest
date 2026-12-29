@@ -156,7 +156,7 @@ internal class ArcadeFeedback(
                         HapticFeedbackConstants.VIRTUAL_KEY
                     }
 
-                    ArcadeCue.REEL_STOP, ArcadeCue.EMPTY_DIG -> {
+                    ArcadeCue.REEL_STOP, ArcadeCue.EMPTY_DIG, ArcadeCue.ANTICIPATE -> {
                         HapticFeedbackConstants.CLOCK_TICK
                     }
 
@@ -164,7 +164,7 @@ internal class ArcadeFeedback(
                         HapticFeedbackConstants.LONG_PRESS
                     }
 
-                    ArcadeCue.COINS, ArcadeCue.JACKPOT, ArcadeCue.SHIELD -> {
+                    ArcadeCue.COINS, ArcadeCue.JACKPOT, ArcadeCue.SHIELD, ArcadeCue.BIG_WIN -> {
                         if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.VIRTUAL_KEY
                     }
                 }

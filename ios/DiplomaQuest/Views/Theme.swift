@@ -194,7 +194,7 @@ struct MetricView: View {
     var body: some View {
         QuestPanel {
             Image(systemName: icon).foregroundStyle(QuestTheme.gold)
-            Text(number).font(QuestFont.display(24, weight: .bold)).monospacedDigit().foregroundStyle(QuestTheme.fg).lineLimit(1).minimumScaleFactor(0.6)
+            Text(number).font(QuestFont.display(24, weight: .bold)).monospacedDigit().foregroundStyle(QuestTheme.fg).lineLimit(1).minimumScaleFactor(0.6).contentTransition(.numericText())
             Text(caption).font(QuestFont.body(12)).foregroundStyle(QuestTheme.muted)
         }
     }
