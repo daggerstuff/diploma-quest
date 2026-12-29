@@ -515,11 +515,21 @@ class QuestViewModel(
         return gift?.optBoolean("available") == true || cacheCoins > 0
     }
 
-    fun maybeVisitArcade() {
-        if (visitInflight || !retentionPending()) return
+    fun refreshArcadeEntry() {
+        val job = refresh() ?: return
         viewModelScope.launch {
-            if (visitInflight) return@launch
+            job.join()
+            maybeVisitArcade()
+        }
+    }
+
+    fun maybeVisitArcade() {
+        if (working || visitInflight || !retentionPending()) return
+        viewModelScope.launch {
+            if (working || visitInflight || !retentionPending()) return@launch
             visitInflight = true
+            working = true
+            error = ""
             try {
                 val receipt = api.action("casino/visit", JSONObject())
                 applyCasinoReceipt(receipt)
@@ -535,9 +545,11 @@ class QuestViewModel(
                         ).joinToString(" · ") + " arcade coins"
                 }
             } catch (e: Exception) {
+                if (e is ApiError && e.status == 401) invalidateSession()
                 // Silent: the gift is a bonus and must never block the machine.
             } finally {
                 visitInflight = false
+                working = false
             }
         }
     }
@@ -561,7 +573,12 @@ class QuestViewModel(
                     )
                 toast = "Study offer complete${if (parts.isNotEmpty()) " · " + parts.joinToString(" · ") else ""}"
             } catch (e: Exception) {
-                error = if (recorded) "Claim saved. Sync arcade to refresh." else e.message ?: "Claim failed"
+                if (e is ApiError && e.status == 401) {
+                    invalidateSession()
+                    error = e.message ?: "Claim failed"
+                } else {
+                    error = if (recorded) "Claim saved. Sync arcade to refresh." else e.message ?: "Claim failed"
+                }
             } finally {
                 working = false
             }
@@ -1110,7 +1127,7 @@ class QuestViewModel(
         }, "Server connected")
     }
 
-    fun refresh() = runOperation({ api.call("bootstrap") }, offlineAware = true)
+    fun refresh(): Job? = runOperation({ api.call("bootstrap") }, offlineAware = true)
 
     /** Pulls the inbox without touching [working], so a background sync never flashes the bar. */
     fun syncNotifications() {
@@ -1803,8 +1820,9 @@ class QuestViewModel(
         trackLevelUp: Boolean = false,
         offlineAware: Boolean = false,
         sessionLossOn401: Boolean = true
-    ) {
-        viewModelScope.launch {
+    ): Job? {
+        if (working) return null
+        return viewModelScope.launch {
             if (working) return@launch
             working = true
             christmasRequestTicket++

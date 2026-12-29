@@ -1664,11 +1664,13 @@ img.guide-elephant{width:84px;height:100px}
   .dq-hud-bell{margin-right:9px}
   .dq-topbar .tag{padding:6px 7px;font-size:9px;gap:5px;border-width:2px}
 @media(max-width:360px){
-    .dq-topbar{padding-block:2px}
+    .dq-topbar{padding-block:2px;padding-inline:6px;gap:4px}
     .dq-player{gap:3px}
     .dq-player .dq-avatar{width:26px;height:26px;flex:none}
     .dq-player .dq-avatar svg{width:20px;height:20px}
     .dq-topbar .tag{padding-inline:3px;gap:2px}
+    .dq-hud-actions{gap:2px}
+    .dq-topbar .dq-hud-bell{margin-right:12px}
     .dq-player .dq-player-text{flex:1}
   }
   .dq-topbar .tag svg{width:13px;height:13px}

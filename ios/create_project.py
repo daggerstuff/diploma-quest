@@ -67,7 +67,7 @@ add(testproxy,'PBXContainerItemProxy',['isa = PBXContainerItemProxy;','container
 add(testdep,'PBXTargetDependency',['isa = PBXTargetDependency;','target = '+target+';','targetProxy = '+testproxy+';'])
 add(testtarget,'DiplomaQuestTests',['isa = PBXNativeTarget;','buildConfigurationList = '+testconft+';','buildPhases = ('+testsrcphase+');','buildRules = ();','dependencies = ('+testdep+');','name = DiplomaQuestTests;','productName = DiplomaQuestTests;','productReference = '+testproduct+';','productType = "com.apple.product-type.bundle.unit-test";'])
 widgetbuilds=[]
-for key in [str(p.relative_to(root)) for p in (root/'DiplomaQuest/Models/Countdown.swift',root/'DiplomaQuest/Models/Models.swift',root/'DiplomaQuest/Services/ServerOrigin.swift',root/'DiplomaQuest/LiveActivity/CountdownActivityAttributes.swift')]+[str(p.relative_to(root)) for p in widgetfiles]:
+for key in [str(p.relative_to(root)) for p in (root/'DiplomaQuest/Models/Countdown.swift',root/'DiplomaQuest/Models/Models.swift',root/'DiplomaQuest/Models/ArcadeModels.swift',root/'DiplomaQuest/Services/ServerOrigin.swift',root/'DiplomaQuest/LiveActivity/CountdownActivityAttributes.swift')]+[str(p.relative_to(root)) for p in widgetfiles]:
     bid=id('widgetbuild'+key)
     add(bid,Path(key).name,['isa = PBXBuildFile;','fileRef = '+id('ref'+key)+';'])
     widgetbuilds.append(bid)

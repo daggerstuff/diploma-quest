@@ -862,7 +862,7 @@ run('UPDATE casino SET spins=spins+?,synced_at=? WHERE player_id=?',n,now(),pid)
 // machine; the first-ever visit pays the welcome amount instead. Both are claimed
 // by POST /api/casino/visit, which also settles the Coin Cache accrual.
 function casinoGiftState(row,day=localDate()){
-  const first=!row?.welcomed;
+  const first=!row?.welcomed&&!row?.last_round&&!(row?.week_coins>0);
   return {available:!row||row.visit_day!==day,amount:first?CASINO_VISIT_WELCOME_COINS:CASINO_VISIT_GIFT_COINS,first};
 }
 // The Coin Cache accrues CASINO_CACHE_RATE coins per CASINO_CACHE_MS up to
@@ -886,7 +886,11 @@ return tx(()=>{
   const giftCoins=gift.available?gift.amount:0;
   if(cache.coins>0)ledger(p.id,'casino',cache.coins,0,'Coin Cache +'+cache.coins+' arcade coins');
   if(giftCoins>0)ledger(p.id,'casino',giftCoins,0,(gift.first?'Welcome to the arcade':'Daily house gift')+' +'+giftCoins+' arcade coins');
-  run('UPDATE casino SET visit_day=?,welcomed=1,cache_anchor=?,cache_bank=0,synced_at=? WHERE player_id=?',day,now(),now(),p.id);
+  // Keep the fractional hour: advance the anchor by the whole hours this visit settled.
+  const anchorMs=Date.parse(row.cache_anchor||'')||0;
+  const settledMs=anchorMs?Math.floor(Math.max(0,Date.now()-anchorMs)/CASINO_CACHE_MS)*CASINO_CACHE_MS:0;
+  const cacheAnchor=anchorMs?new Date(anchorMs+settledMs).toISOString():now();
+  run('UPDATE casino SET visit_day=?,welcomed=1,cache_anchor=?,cache_bank=0,synced_at=? WHERE player_id=?',day,cacheAnchor,now(),p.id);
   return {gift:giftCoins,cacheCoins:cache.coins,coins:giftCoins+cache.coins,casino:casinoView(p.id)};
 })}
 // Study Offers: up to two deterministic per-day deals that pay arcade coins (and at
@@ -917,12 +921,19 @@ function offerFeasible(pid,kind){
 }
 function casinoOffers(pid,day=localDate()){
   const claimed=new Set(all("SELECT ref FROM activity WHERE player_id=? AND kind='offer' AND ref LIKE ?",pid,`offer:${day}:%`).map(r=>r.ref.slice(`offer:${day}:`.length)));
-  const pool=Object.keys(CASINO_OFFER_DEFS).filter(kind=>claimed.has(kind)||offerProgress(pid,kind,day)||offerFeasible(pid,kind));
-  if(!pool.length)return [];
-  const seed=crypto.createHash('sha256').update(`offers:${pid}:${day}`).digest().readUInt32BE(0);
-  const picks=[];
-  for(let i=0;i<2&&pool.length>0;i++){
-    const idx=(seed>>>(i*8))%pool.length;picks.push(pool[idx]);pool.splice(idx,1);
+  let row=casinoRow(pid),picks=null;
+  if(row&&row.offer_day===day){
+    try{const saved=JSON.parse(row.offer_picks||'[]');if(Array.isArray(saved))picks=saved.filter(kind=>CASINO_OFFER_DEFS[kind])}catch{picks=null}
+  }
+  if(!picks?.length){
+    const pool=Object.keys(CASINO_OFFER_DEFS).filter(kind=>claimed.has(kind)||offerProgress(pid,kind,day)||offerFeasible(pid,kind));
+    const seed=crypto.createHash('sha256').update(`offers:${pid}:${day}`).digest().readUInt32BE(0);
+    picks=[];
+    for(let i=0;i<2&&pool.length>0;i++){
+      const idx=(seed>>>(i*8))%pool.length;picks.push(pool[idx]);pool.splice(idx,1);
+    }
+    if(!row)row=casinoEnsureRow(pid);
+    if(row)run('UPDATE casino SET offer_day=?,offer_picks=? WHERE player_id=?',day,JSON.stringify(picks),pid);
   }
   return picks.map(kind=>{
     const def=CASINO_OFFER_DEFS[kind],done=offerProgress(pid,kind,day);

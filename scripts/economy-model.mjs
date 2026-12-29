@@ -291,27 +291,35 @@ function buildReport() {
   }));
 
   // DIP-353 retention pulses: the House Gift, Coin Cache and Study Offers pay
-  // arcade coins only — never tickets — so the study gate holds. This block sizes
-  // the weekly arcade-coin faucet and its indirect pull on the weekly vault via
-  // coin->ticket bundles, against the live EV report's ticket value.
+  // arcade coins and (focus offer only) study-gated tickets. This block sizes the
+  // worst-case week — including the one-time welcome gift — and its indirect pull
+  // on the weekly vault through coin->ticket bundles and ticket offers, against
+  // the live EV report's ticket value.
   const retention = (() => {
-    const giftPerWeek = 7 * CASINO_VISIT_GIFT_COINS; // welcome coin is one-time
+    const giftPerWeek = 7 * CASINO_VISIT_GIFT_COINS;
+    const giftWelcomeWeek = CASINO_VISIT_WELCOME_COINS + 6 * CASINO_VISIT_GIFT_COINS;
     // The cap bounds the unclaimed balance, not total extraction: claiming every
     // CASINO_CACHE_MS yields RATE coins per claim, so the weekly ceiling is
     // claims x rate (waiting longer loses the overflow above the cap).
     const cacheClaimsPerWeek = Math.floor((7 * 24 * 3600e3) / CASINO_CACHE_MS);
     const cachePerWeekMax = cacheClaimsPerWeek * CASINO_CACHE_RATE;
-    // Two offers are picked per day and a kind cannot repeat within a day, so the
-    // ceiling is the two largest coin rewards among the defs, every day.
-    const coinRewards = Object.values(CASINO_OFFER_DEFS).map((d) => d.reward.coins || 0).filter((c) => c > 0).sort((a, b) => b - a);
-    const offersPerDayMax = coinRewards.slice(0, 2).reduce((s, c) => s + c, 0);
-    const offersPerWeekMax = 7 * offersPerDayMax;
-    const arcadeCoinsPerWeekMax = giftPerWeek + cachePerWeekMax + offersPerWeekMax;
     const {ticketValue} = slotsReport();
     const bundleCoinsPerTicket = CASINO_BUY_SPINS_COST / CASINO_BUY_SPINS;
-    const indirectVaultCoins = (arcadeCoinsPerWeekMax / bundleCoinsPerTicket) * ticketValue;
+    // Two distinct offers are picked per day, so the ceiling is the two largest
+    // vault demands among the defs: coin rewards convert through the ticket
+    // bundle, ticket rewards (the focus offer) pay from the vault directly.
+    const offerDemand = (def) => ((def.reward.coins || 0) / bundleCoinsPerTicket + (def.reward.tickets || 0)) * ticketValue;
+    const offerDemands = Object.values(CASINO_OFFER_DEFS).map(offerDemand).sort((a, b) => b - a);
+    const offersPerDayMax = offerDemands.slice(0, 2).reduce((s, d) => s + d, 0);
+    const offersPerWeekMax = 7 * offersPerDayMax;
+    const focusTicketsPerWeek = 7 * (CASINO_OFFER_DEFS.focus?.reward?.tickets || 0);
+    const coinRewards = Object.values(CASINO_OFFER_DEFS).map((d) => d.reward.coins || 0).filter((c) => c > 0).sort((a, b) => b - a);
+    const coinOffersPerWeekMax = 7 * coinRewards.slice(0, 2).reduce((s, c) => s + c, 0);
+    const arcadeCoinsPerWeekMax = giftWelcomeWeek + cachePerWeekMax + coinOffersPerWeekMax;
+    const indirectVaultCoins = ((giftWelcomeWeek + cachePerWeekMax) / bundleCoinsPerTicket) * ticketValue + offersPerWeekMax;
     return {
-      giftPerWeek, cachePerWeekMax, offersPerWeekMax, welcomeCoins: CASINO_VISIT_WELCOME_COINS,
+      giftPerWeek, giftWelcomeWeek, cachePerWeekMax, offersPerWeekMax, focusTicketsPerWeek,
+      welcomeCoins: CASINO_VISIT_WELCOME_COINS,
       arcadeCoinsPerWeekMax, indirectVaultCoinsPerWeek: indirectVaultCoins,
       vaultAllowance: CASINO_WEEKLY_BONUS,
       vaultPressure: indirectVaultCoins / CASINO_WEEKLY_BONUS,
@@ -412,8 +420,8 @@ function printReport(r) {
   console.log(`  max study-coin liability at cap: ${r.constants.STUDY_COIN_WEEKLY_CAP} coins x ${r.constants.REDEEM_COIN_PRICE_CENTS}c = ${r.studyCoinLiabilityCents}c vs regular split ${r.fundSplit.regularCents}c`);
 
   console.log('\nRetention pulses (arcade coins only; tickets stay study-earned):');
-  console.log(`  house gift ${r.retention.giftPerWeek}/wk (+${r.retention.welcomeCoins} welcome once), coin cache <=${r.retention.cachePerWeekMax}/wk, study offers <=${r.retention.offersPerWeekMax}/wk`);
-  console.log(`  max arcade-coin faucet ${fmt(r.retention.arcadeCoinsPerWeekMax, 0)}/wk -> indirect vault pull ~${fmt(r.retention.indirectVaultCoinsPerWeek, 0)} coins/wk vs allowance ${r.retention.vaultAllowance} (${(r.retention.vaultPressure * 100).toFixed(1)}%)`);
+  console.log(`  house gift ${r.retention.giftPerWeek}/wk steady, ${r.retention.giftWelcomeWeek} welcome week, coin cache <=${r.retention.cachePerWeekMax}/wk, study offers <=${fmt(r.retention.offersPerWeekMax, 0)} vault coins/wk (incl. <=${r.retention.focusTicketsPerWeek} focus tickets)`);
+  console.log(`  max arcade-coin faucet ${fmt(r.retention.arcadeCoinsPerWeekMax, 0)}/wk (welcome week) -> indirect vault pull ~${fmt(r.retention.indirectVaultCoinsPerWeek, 0)} coins/wk vs allowance ${r.retention.vaultAllowance} (${(r.retention.vaultPressure * 100).toFixed(1)}%)`);
 
   console.log('\nArcade features (DIP-357/358/359):');
   console.log(`  bonus chest trigger ${(r.arcadeFeatures.chestTriggerP * 100).toFixed(2)}%/spin, mean prize ~${fmt(r.arcadeFeatures.chestEVPerSpinCoins / Math.max(r.arcadeFeatures.chestTriggerP, 1e-9), 0)} coins-equiv -> EV ~${fmt(r.arcadeFeatures.chestEVPerSpinCoins, 2)} coins/spin`);

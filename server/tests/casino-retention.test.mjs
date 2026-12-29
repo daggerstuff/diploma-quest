@@ -75,9 +75,20 @@ test('arcade retention: visit gift, coin cache accrual and study offer claims',a
   assert.equal(tomorrow.body.gift,15,'a returning visit pays the daily house gift');
   assert.equal(tomorrow.body.coins>=15,true);
 
+  // A visit settles whole hours only and keeps the fractional remainder.
+  dbEdit(d=>{d.prepare('UPDATE casino SET cache_anchor=?,cache_bank=0 WHERE player_id=?').run(new Date(Date.now()-90*60e3).toISOString(),playerId)});
+  const partial=await req('POST','casino/visit',{},'player');
+  assert.equal(partial.body.cacheCoins,1,'a visit settles whole accrued hours only');
+  const nextIn=(await casino()).cache.nextInMs;
+  assert.ok(nextIn>25*60e3&&nextIn<=35*60e3,`the fractional hour carries to the next accrual (${nextIn}ms)`);
+
   // ---- Study Offers (DIP-355) ----
   const offers=(await casino()).offers;
   assert.ok(offers.length>0,'the day has at least one offer');
+  const offerKinds=offers.map(o=>o.kind),offerDay=offers[0].day;
+  const persisted=dbRead(d=>d.prepare('SELECT offer_day,offer_picks FROM casino WHERE player_id=?').get(playerId));
+  assert.equal(persisted.offer_day,offerDay,'the day’s offer picks are persisted');
+  assert.deepEqual(JSON.parse(persisted.offer_picks),offerKinds,'the persisted picks match the served offers');
   for(const offer of offers){
     const claim=await req('POST','casino/offer/claim',{kind:offer.kind},'player');
     if(offer.progress===1&&!offer.claimed){
@@ -104,6 +115,7 @@ test('arcade retention: visit gift, coin cache accrual and study offer claims',a
   dbEdit(d=>d.prepare('INSERT INTO study_quizzes(id,user_id,course_id,module_index,payload,claimed,created,score,scored) VALUES(?,?,?,?,?,?,?,?,?)').run('test-quiz',userRow.user_id,'test-course',0,'{}',1,stamp,10,day));
 
   const seeded=(await casino()).offers;
+  assert.deepEqual(seeded.map(o=>o.kind),offerKinds,'the day’s offers stay stable as feasibility and progress change');
   const claimable=seeded.filter(o=>!o.claimed);
   assert.ok(claimable.length>0,'seeded progress makes at least one offer claimable');
   const spinsBefore=(await casino()).spins;
@@ -116,4 +128,10 @@ test('arcade retention: visit gift, coin cache accrual and study offer claims',a
     assert.equal(view.claimed,true,'the claimed offer stays listed as claimed');
   }
   assert.equal((await casino()).spins,spinsBefore+ticketGrants,'offer ticket grants land on the machine and nowhere else');
+
+  // A pre-M1 row with round history is a returning player, never a welcome visit.
+  dbEdit(d=>{d.prepare("UPDATE casino SET welcomed=0,last_round=?,week_coins=0,visit_day='2000-01-01' WHERE player_id=?").run('{"stub":true}',playerId)});
+  const returning=(await casino()).gift;
+  assert.equal(returning.first,false,'round history marks the player as returning');
+  assert.equal(returning.amount,15,'returning players see the daily gift, not the welcome gift');
 });

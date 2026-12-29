@@ -105,11 +105,11 @@ export function slotsReport() {
   const { eLine, hist } = enumerateLine();
   const pLine = (k) => [...hist.entries()].filter(([count]) => count >= k).reduce((s, [, p]) => s + p, 0);
   const pLine3 = pLine(3), pLine4 = pLine(4), pLine5 = hist.get(5) || 0;
-  // Lines share reels, so the joint is not independent; the any-line figure is the
+  // Lines share reels, so the joint is not independent; the any-line figure is an
   // independence estimate 1-(1-p)^20 — an upper-ish bound used only to size how
   // rare a bonus trigger would be, not for payout math.
-  const anyLine = (p) => 1 - (1 - p) ** HR_LINES;
-  const anyLine3 = anyLine(pLine3), anyLine4 = anyLine(pLine4), anyLine5 = anyLine(pLine5);
+  const anyLineEstimate = (p) => 1 - (1 - p) ** HR_LINES;
+  const anyLine3Estimate = anyLineEstimate(pLine3), anyLine4Estimate = anyLineEstimate(pLine4), anyLine5Estimate = anyLineEstimate(pLine5);
   const pScatter3 = binomialTail(CELLS, STAR_P, 3);
   const pScatter2 = binomialTail(CELLS, STAR_P, 2);
   const scatterTicketsPerSpin = 10 * pScatter3;
@@ -174,13 +174,14 @@ export function slotsReport() {
   return {
     eLine, pScatter3, pScatter2, scatterTicketsPerSpin,
     triggers: {
-      pLine3, pLine4, pLine5, anyLine3, anyLine4, anyLine5,
-      // Candidate bonus triggers, union bounds (overlap between star and kind hits ignored —
-      // both are rare enough that the sum is within noise of the true union).
+      pLine3, pLine4, pLine5, anyLine3Estimate, anyLine4Estimate, anyLine5Estimate,
+      // Candidate bonus-trigger estimates: per-line hits are exact, any-line hits use the
+      // independence estimate over the 20 shared-reel paylines, and the star/kind union
+      // ignores their overlap (both are rare enough to treat the sum as an upper bound).
       bonusOnScatter: pScatter3,
-      bonusOnKind4: anyLine4,
-      bonusOnKind5: anyLine5,
-      bonusOnEither: pScatter3 + anyLine4,
+      bonusOnKind4: anyLine4Estimate,
+      bonusOnKind5: anyLine5Estimate,
+      bonusOnEither: pScatter3 + anyLine4Estimate,
     },
     coinMode, ticketTotalBet, ticketCoinEV, ticketValue,
     buyBundle: {cost: CASINO_BUY_SPINS_COST, tickets: CASINO_BUY_SPINS, ev: bundleEV, rtp: bundleEV / CASINO_BUY_SPINS_COST},
@@ -201,9 +202,9 @@ function printReport(r) {
   console.log(`P(>=3 stars in view)      ${fmt(r.pScatter3, 6)}  -> ${fmt(r.scatterTicketsPerSpin, 4)} tickets/spin expected (star overlay 1/${HR_STAR_MODULUS}/cell)`);
   console.log(`P(>=2 stars in view)      ${fmt(r.pScatter2, 6)}`);
   console.log('\nTrigger audit (DIP-353): per-line exact, any-line = independence estimate over 20 lines');
-  console.log(`  P(line 3+ kind) ${fmt(r.triggers.pLine3, 6)}   any-line ${fmt(r.triggers.anyLine3, 5)}`);
-  console.log(`  P(line 4+ kind) ${fmt(r.triggers.pLine4, 6)}   any-line ${fmt(r.triggers.anyLine4, 5)}`);
-  console.log(`  P(line 5 kind)  ${fmt(r.triggers.pLine5, 8)}   any-line ${fmt(r.triggers.anyLine5, 7)}`);
+  console.log(`  P(line 3+ kind) ${fmt(r.triggers.pLine3, 6)}   any-line est. ${fmt(r.triggers.anyLine3Estimate, 5)}`);
+  console.log(`  P(line 4+ kind) ${fmt(r.triggers.pLine4, 6)}   any-line est. ${fmt(r.triggers.anyLine4Estimate, 5)}`);
+  console.log(`  P(line 5 kind)  ${fmt(r.triggers.pLine5, 8)}   any-line est. ${fmt(r.triggers.anyLine5Estimate, 7)}`);
   console.log(`  bonus on 3* scatter        ${fmt(r.triggers.bonusOnScatter, 6)}`);
   console.log(`  bonus on any 4+ kind       ${fmt(r.triggers.bonusOnKind4, 6)}`);
   console.log(`  bonus on any 5-kind        ${fmt(r.triggers.bonusOnKind5, 7)}`);
@@ -241,7 +242,7 @@ function selfCheck(r) {
   // round, and 5-kind hits are jackpot-rare — both findings must stay true or the
   // published numbers in docs/ARCADE.md are stale.
   ok(r.pScatter3 < 0.01, `P(>=3 stars) ${r.pScatter3} — scatter is no longer too rare to reject as the sole bonus trigger`);
-  ok(r.triggers.pLine5 > 0 && r.triggers.anyLine5 < 0.001, `5-kind frequency drifted: line ${r.triggers.pLine5}, any-line ${r.triggers.anyLine5}`);
+  ok(r.triggers.pLine5 > 0 && r.triggers.anyLine5Estimate < 0.001, `5-kind frequency drifted: line ${r.triggers.pLine5}, any-line estimate ${r.triggers.anyLine5Estimate}`);
   // The vault sizing is a reported finding, not an invariant: fail only if the
   // reference week's demand lands absurdly far from the allowance, or if the
   // Vault-surge multiplier drifts from doubling the base allowance.
