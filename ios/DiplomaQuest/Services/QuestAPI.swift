@@ -544,6 +544,18 @@ extension QuestAPI {
         let result: CasinoOfferClaimReceipt = try await request("casino/offer/claim", method: "POST", payload: ["kind": kind])
         await refresh(); return result
     }
+    // Arcade Evolution M2: the chest pick is cosmetic (the server decided the prizes at
+    // spin settle); a Scholar's chest then answers one review question server-side.
+    @discardableResult
+    func casinoBonusPick(choice: Int) async throws -> CasinoBonusPickReceipt {
+        let result: CasinoBonusPickReceipt = try await request("casino/bonus/pick", method: "POST", payload: ["choice": choice])
+        await refresh(); return result
+    }
+    @discardableResult
+    func casinoBonusAnswer(choice: Int) async throws -> CasinoBonusAnswerReceipt {
+        let result: CasinoBonusAnswerReceipt = try await request("casino/bonus/answer", method: "POST", payload: ["choice": choice])
+        await refresh(); return result
+    }
     @discardableResult
     func casinoBuy(item: String) async throws -> BuyReceipt {
         let result: BuyReceipt = try await request("casino/buy", method: "POST", payload: ["item": item])

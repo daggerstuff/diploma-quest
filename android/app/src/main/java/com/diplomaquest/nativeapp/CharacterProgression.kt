@@ -92,6 +92,8 @@ object CelebrationBeats {
         worldName: String,
         tickets: Int
     ) = CelebrationBeat("World crest earned!", listOf("$worldName crest", "+$tickets tickets"))
+
+    fun vaultJackpot(totalCoins: Int) = CelebrationBeat("VAULT JACKPOT!", listOf("+$totalCoins arcade coins", "The pot refills from unspent allowance"))
 }
 
 object CharacterProgression {

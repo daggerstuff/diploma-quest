@@ -721,6 +721,10 @@ struct CelebrationBeat: Identifiable, Equatable {
     static func crest(worldName: String, tickets: Int) -> CelebrationBeat {
         CelebrationBeat(title: "World crest earned!", parts: ["\(worldName) crest", "+\(tickets) tickets"])
     }
+
+    static func vaultJackpot(totalCoins: Int) -> CelebrationBeat {
+        CelebrationBeat(title: "VAULT JACKPOT!", parts: ["+\(totalCoins) arcade coins", "The pot refills from unspent allowance"])
+    }
 }
 struct TrailClaimReceipt: Decodable { let world: Int; let tile: Int; let tickets: Int; let crest: Bool }
 struct MysteryResponse: Decodable { let xp: Int; let coins: Int; let prize: String }

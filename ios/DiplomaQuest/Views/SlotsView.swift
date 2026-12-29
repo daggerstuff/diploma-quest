@@ -137,6 +137,7 @@ struct ArcadeView: View {
     private var arcadeCoins: Int { api.state.player?.arcadeCoins ?? 0 }
     private var studyCoins: Int { api.state.player?.studyCoins ?? 0 }
     private var tickets: Int { machine?.spins ?? 0 }
+    private var freeRespins: Int { machine?.freeRespins ?? 0 }
     private var totalBet: Int { betPerLine * lines }
     private var betOptions: [Int] { machine?.betOptions ?? [1, 2, 5, 10] }
     private var maxLines: Int { machine?.maxLines ?? 20 }
@@ -172,6 +173,7 @@ struct ArcadeView: View {
                         pigUpCrown
                         walletPanel
                         retentionPanel
+                        bonusPanel
                         machinePanel
                         if let boss = machine?.boss {
                             bossCard(boss)
@@ -244,6 +246,12 @@ struct ArcadeView: View {
             HStack(spacing: 10) {
                 MetricView(caption: "Study coins", number: "\(studyCoins)", icon: "banknote.fill")
                 MetricView(caption: "Weekly vault", number: "\(machine?.room ?? 0)/\(machine?.roomCap ?? 4000)", icon: "building.columns.fill")
+            }
+            HStack(spacing: 10) {
+                MetricView(caption: "Vault jackpot", number: "\(machine?.jackpot?.pool ?? 0)", icon: "bolt.fill")
+                if let respins = machine?.freeRespins, respins > 0 {
+                    MetricView(caption: "Free respins", number: "\(respins)", icon: "arrow.clockwise.circle.fill")
+                }
             }
             Text("Tickets come from studying and pay from the weekly vault. Arcade coins are play money — they never redeem for study coins.")
                 .font(.caption).foregroundStyle(.secondary)
@@ -344,9 +352,9 @@ struct ArcadeView: View {
 
     private func spin(mode: String) async {
         guard !busy, !spinning else { return }
-        if mode == "ticket", tickets < 1 { return }
+        if mode == "ticket", tickets < 1, freeRespins < 1 { return }
         if mode == "ticket", (machine?.room ?? 0) <= 0 { return }
-        if mode == "coins", arcadeCoins < totalBet { return }
+        if mode == "coins", arcadeCoins < totalBet, freeRespins < 1 { return }
         busy = true
         spinning = true
         settledReels = 0
@@ -377,7 +385,9 @@ struct ArcadeView: View {
             message = result.payout > 0
                 ? "Paid \(result.payout) arcade coins.\(result.ticketsWon > 0 ? " Plus \(result.ticketsWon) tickets." : "")"
                 : (result.ticketsWon > 0 ? "Scatter bonus — \(result.ticketsWon) tickets." : "No win this time.")
-            if let beat = CelebrationBeat.spin(result) { api.celebration = beat }
+            if let beat = (result.jackpotPaid ?? 0) > 0
+                ? CelebrationBeat.vaultJackpot(totalCoins: (result.jackpotPaid ?? 0) + result.payout)
+                : CelebrationBeat.spin(result) { api.celebration = beat }
         } catch let failure {
             error = failure.localizedDescription
         }
@@ -526,6 +536,124 @@ extension ArcadeView {
         busy = false
     }
 
+    // Arcade Evolution M2: the Vault Jackpot meter, comped respins and the bonus chest.
+    // The chest's prizes were fixed at spin settle — the pick is cosmetic, and a
+    // Scholar's chest swaps in one review question instead of a flat prize.
+    private var bonusPanel: some View {
+        let jackpot = machine?.jackpot?.pool ?? 0
+        let respins = machine?.freeRespins ?? 0
+        let bonus = machine?.bonus
+        let pending = bonus?.pending == true && bonus?.picked == false
+        let picked = bonus?.picked == true
+        let scholar = bonus?.scholar
+        return Group {
+            if jackpot > 0 || respins > 0 || bonus != nil {
+                QuestPanel {
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack(spacing: 10) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Vault jackpot · \(jackpot) coins")
+                                    .font(.subheadline.weight(.semibold))
+                                Text("Any 5-of-a-kind wins the pot — half of each unspent weekly allowance rolls in.")
+                                    .font(.caption).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                        }
+                        if respins > 0 {
+                            Text("+\(respins) free respin\(respins == 1 ? "" : "s") banked — the next spin\(respins == 1 ? "" : "s") cost nothing.")
+                                .font(.caption.weight(.semibold)).foregroundStyle(QuestTheme.mint)
+                        }
+                        if pending, let bonus {
+                            Text("Bonus chest — four of a kind cracked it open. Pick one:")
+                                .font(.caption.weight(.bold)).foregroundStyle(QuestTheme.gold)
+                            HStack(spacing: 8) {
+                                ForEach(0..<(bonus.options ?? 3), id: \.self) { choice in
+                                    Button("Chest \(choice + 1)") { Task { await pickBonus(choice) } }
+                                        .font(.caption.bold())
+                                        .foregroundStyle(QuestTheme.ink)
+                                        .frame(minHeight: QuestContrast.minimumTarget)
+                                        .padding(.horizontal, 14).padding(.vertical, 8)
+                                        .background(QuestTheme.gold, in: Capsule())
+                                        .disabled(busy || spinning)
+                                }
+                            }
+                        }
+                        if picked, let prize = bonus?.prize {
+                            Text("Chest prize: \(chestPrizeText(prize))")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                        if let scholar {
+                            Text("Scholar's Bonus")
+                                .font(.caption.weight(.bold)).foregroundStyle(QuestTheme.gold)
+                            Text(scholar.question).font(.subheadline.weight(.medium))
+                            Text("\(scholar.course) · \(scholar.module)")
+                                .font(.caption).foregroundStyle(.secondary)
+                            ForEach(Array(scholar.options.enumerated()), id: \.offset) { index, option in
+                                Button(option) { Task { await answerScholar(index) } }
+                                    .font(.subheadline)
+                                    .foregroundStyle(QuestTheme.fg)
+                                    .frame(maxWidth: .infinity, minHeight: QuestContrast.minimumTarget, alignment: .leading)
+                                    .padding(8)
+                                    .background(QuestTheme.ink.opacity(0.55), in: RoundedRectangle(cornerRadius: 10))
+                                    .disabled(busy || spinning)
+                            }
+                            Text("Correct doubles the chest's coin prize; wrong still pays the base. Counts toward today's review limit.")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func chestPrizeText(_ prize: CasinoBonusPrize) -> String {
+        switch prize.kind {
+        case "coins": return "+\(prize.coins ?? 0) arcade coins"
+        case "tickets": return "+\(prize.spins ?? 0) ticket\(prize.spins == 1 ? "" : "s")"
+        case "respins": return "+\(prize.count ?? 0) free respin\(prize.count == 1 ? "" : "s")"
+        case "scholar": return "the Scholar's question"
+        default: return "opened"
+        }
+    }
+
+    private func pickBonus(_ choice: Int) async {
+        guard !busy else { return }
+        busy = true
+        error = nil
+        do {
+            let receipt = try await api.casinoBonusPick(choice: choice)
+            if receipt.scholar != nil {
+                message = "Scholar's question — \(receipt.scholar?.course.isEmpty == false ? receipt.scholar!.course : (receipt.scholar?.module.isEmpty == false ? receipt.scholar!.module : "review set"))."
+            } else {
+                message = "Chest prize — \(receipt.prize.map(chestPrizeText) ?? "opened")."
+            }
+        } catch let failure {
+            error = failure.localizedDescription
+        }
+        busy = false
+    }
+
+    private func answerScholar(_ choice: Int) async {
+        guard !busy else { return }
+        busy = true
+        error = nil
+        do {
+            let receipt = try await api.casinoBonusAnswer(choice: choice)
+            if receipt.voided == true {
+                message = "That review set changed — the question is void."
+            } else if receipt.capped == true {
+                message = "Daily review limit reached — the chest pays its base +\(receipt.paid) coins."
+            } else {
+                message = receipt.correct
+                    ? "Correct! +\(receipt.paid) arcade coins."
+                    : "Not quite — the chest still pays +\(receipt.paid) coins."
+            }
+        } catch let failure {
+            error = failure.localizedDescription
+        }
+        busy = false
+    }
+
     private var machinePanel: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
@@ -555,16 +683,16 @@ extension ArcadeView {
                 .font(.caption).foregroundStyle(.secondary)
             HStack(spacing: 10) {
                 ActionButton(
-                    title: spinning ? "SPINNING…" : (machine?.room ?? 0) <= 0 ? "VAULT EMPTY" : "FREE SPIN ×\(tickets)",
+                    title: spinning ? "SPINNING…" : (machine?.room ?? 0) <= 0 ? "VAULT EMPTY" : tickets > 0 ? "FREE SPIN ×\(tickets)" : "FREE RESPIN ×\(freeRespins)",
                     symbol: "ticket.fill",
-                    disabled: busy || spinning || tickets < 1 || (machine?.room ?? 0) <= 0
+                    disabled: busy || spinning || (tickets < 1 && freeRespins < 1) || (machine?.room ?? 0) <= 0
                 ) {
                     Task { await spin(mode: "ticket") }
                 }
                 ActionButton(
                     title: spinning ? "SPINNING…" : "SPIN · \(totalBet)",
                     symbol: "arrow.triangle.2.circlepath",
-                    disabled: busy || spinning || arcadeCoins < totalBet
+                    disabled: busy || spinning || (arcadeCoins < totalBet && freeRespins < 1)
                 ) {
                     Task { await spin(mode: "coins") }
                 }
@@ -573,7 +701,7 @@ extension ArcadeView {
                 Text("Weekly vault empty — it refills Monday. Your tickets stay saved for it.")
                     .font(.caption).foregroundStyle(QuestTheme.gold)
             }
-            if arcadeCoins < totalBet {
+            if arcadeCoins < totalBet && freeRespins < 1 {
                 Text("Not enough arcade coins for that bet. Spin free with tickets or lower the bet.")
                     .font(.caption).foregroundStyle(QuestTheme.gold)
             }

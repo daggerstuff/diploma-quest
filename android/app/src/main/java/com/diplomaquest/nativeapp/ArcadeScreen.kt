@@ -136,8 +136,8 @@ fun ArcadeScreen(
     LaunchedEffect(foreground) { if (foreground) vm.refreshArcadeEntry() }
 
     val casino = vm.casino
-    val controlsBusy = vm.working || vm.arcadeVisitBusy
-    val spinningNow = vm.working && !vm.arcadeVisitBusy
+    val controlsBusy = vm.working || vm.arcadeActionBusy
+    val spinningNow = vm.working && !vm.arcadeActionBusy
     val paytable = casino.optJSONObject("paytable")
     val tickets = casino.optInt("spins")
     val room = casino.optInt("room")
@@ -147,6 +147,9 @@ fun ArcadeScreen(
     val boss = casino.optJSONObject("boss")
     val player = vm.state.optJSONObject("player")
     val arcadeCoins = player?.optInt("arcadeCoins") ?: casino.optJSONObject("wallet")?.optInt("arcadeCoins") ?: 0
+    val jackpotPool = casino.optJSONObject("jackpot")?.optInt("pool") ?: 0
+    val freeRespins = casino.optInt("freeRespins", 0)
+    val bonus = casino.optJSONObject("bonus")
 
     val last = vm.lastSpin
     val lastRound = casino.optJSONObject("lastRound")
@@ -171,8 +174,8 @@ fun ArcadeScreen(
     var wasWorking by remember { mutableStateOf(false) }
     val recent = remember { mutableStateListOf<Pair<String, Boolean>>() }
 
-    LaunchedEffect(vm.working, vm.arcadeVisitBusy) {
-        if (vm.working && !vm.arcadeVisitBusy) {
+    LaunchedEffect(vm.working, vm.arcadeActionBusy) {
+        if (vm.working && !vm.arcadeActionBusy) {
             wasWorking = true
             spinBaseline = vm.lastSpin
             reveal = 0
@@ -333,6 +336,7 @@ fun ArcadeScreen(
                 Stat("$tickets", "TICKETS", Modifier.weight(1f))
                 Stat("$arcadeCoins", "ARCADE", Modifier.weight(1f))
                 Stat("$room/$roomCap", "VAULT/WK", Modifier.weight(1f))
+                Stat("$jackpotPool", "JACKPOT", Modifier.weight(1f))
             }
             val gift = casino.optJSONObject("gift")
             val cache = casino.optJSONObject("cache")
@@ -408,6 +412,80 @@ fun ArcadeScreen(
                     }
                 }
             }
+            // M2: the Vault Jackpot meter, comped respins and the bonus chest. The chest's
+            // prizes were fixed at spin settle — the pick is cosmetic, and a Scholar's
+            // chest swaps in one review question instead of a flat prize.
+            val bonusPending = bonus?.optBoolean("pending") == true && !bonus.optBoolean("picked")
+            val bonusPicked = bonus?.optBoolean("picked") == true
+            val scholar = bonus?.optJSONObject("scholar")
+            if (jackpotPool > 0 || freeRespins > 0 || bonus != null) {
+                SurfacePanel(fever = fever) {
+                    Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("VAULT JACKPOT · $jackpotPool coins", color = ArcadePalette.goldBright, fontFamily = PixelFontFamily, fontSize = 10.sp, maxLines = 1)
+                                Text("Any 5-of-a-kind wins the pot — half of each unspent weekly allowance rolls in.", color = ArcadePalette.parchment.copy(alpha = 0.7f), fontSize = 9.sp)
+                            }
+                        }
+                        if (freeRespins > 0) {
+                            Text(
+                                "+$freeRespins free respin${if (freeRespins == 1) "" else "s"} banked — the next spin${if (freeRespins == 1) "" else "s"} cost nothing.",
+                                color = ArcadePalette.mint,
+                                fontSize = 10.sp
+                            )
+                        }
+                        if (bonusPending) {
+                            Text("BONUS CHEST — four of a kind cracked it open. Pick one:", color = ArcadePalette.goldBright, fontFamily = PixelFontFamily, fontSize = 9.sp)
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                val options = bonus?.optInt("options") ?: 3
+                                for (choice in 0 until options) {
+                                    Button(
+                                        onClick = { vm.pickArcadeBonus(choice) },
+                                        enabled = !controlsBusy,
+                                        shape = RoundedCornerShape(999.dp),
+                                        colors = ButtonDefaults.buttonColors(containerColor = ArcadePalette.gold, contentColor = ArcadePalette.ink),
+                                        modifier = Modifier.weight(1f).heightIn(min = 44.dp)
+                                    ) {
+                                        Text("CHEST ${choice + 1}", fontFamily = PixelFontFamily, fontSize = 10.sp, maxLines = 1)
+                                    }
+                                }
+                            }
+                        }
+                        if (bonusPicked) {
+                            val prize = bonus?.optJSONObject("prize")
+                            Text(
+                                when (prize?.optString("kind")) {
+                                    "coins" -> "Chest prize: +${prize.optInt("coins")} arcade coins"
+                                    "tickets" -> "Chest prize: +${prize.optInt("spins")} ticket${if (prize.optInt("spins") == 1) "" else "s"}"
+                                    "respins" -> "Chest prize: +${prize.optInt("count")} free respin${if (prize.optInt("count") == 1) "" else "s"}"
+                                    "scholar" -> "Chest prize: the Scholar's question"
+                                    else -> "Chest opened"
+                                },
+                                color = ArcadePalette.parchment,
+                                fontSize = 10.sp
+                            )
+                        }
+                        if (scholar != null) {
+                            Text("SCHOLAR'S BONUS", color = ArcadePalette.goldBright, fontFamily = PixelFontFamily, fontSize = 9.sp)
+                            Text(scholar.optString("question"), color = ArcadePalette.parchment, fontSize = 11.sp)
+                            Text("${scholar.optString("course")} · ${scholar.optString("module")}", color = ArcadePalette.parchment.copy(alpha = 0.7f), fontSize = 9.sp)
+                            scholar.optJSONArray("options")?.let { opts ->
+                                for (i in 0 until opts.length()) {
+                                    TextButton(
+                                        onClick = { vm.answerArcadeScholar(i) },
+                                        enabled = !controlsBusy,
+                                        modifier = Modifier.fillMaxWidth(),
+                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)
+                                    ) {
+                                        Text(opts.optString(i), color = ArcadePalette.parchment, fontSize = 11.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                                    }
+                                }
+                            }
+                            Text("Correct doubles the chest's coin prize; wrong still pays the base. Counts toward today's review limit.", color = ArcadePalette.parchment.copy(alpha = 0.7f), fontSize = 9.sp)
+                        }
+                    }
+                }
+            }
             MachineBoard(
                 reels = reels,
                 wins = wins,
@@ -443,8 +521,8 @@ fun ArcadeScreen(
                         fontSize = 10.sp
                     )
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        val ticketActive = !controlsBusy && tickets > 0 && room > 0 && vm.error.isEmpty()
-                        val coinActive = !controlsBusy && arcadeCoins >= totalBet && vm.error.isEmpty()
+                        val ticketActive = !controlsBusy && (tickets > 0 || freeRespins > 0) && room > 0 && vm.error.isEmpty()
+                        val coinActive = !controlsBusy && (arcadeCoins >= totalBet || freeRespins > 0) && vm.error.isEmpty()
                         val ticketShape = RoundedCornerShape(999.dp)
                         Button(
                             onClick = { vm.spinArcade("ticket") },
@@ -463,7 +541,8 @@ fun ArcadeScreen(
                                 when {
                                     spinningNow -> "SPINNING…"
                                     room <= 0 -> "VAULT EMPTY"
-                                    else -> "FREE SPIN x$tickets"
+                                    tickets > 0 -> "FREE SPIN x$tickets"
+                                    else -> "FREE RESPIN ×$freeRespins"
                                 },
                                 fontFamily = PixelFontFamily,
                                 fontSize = 11.sp,

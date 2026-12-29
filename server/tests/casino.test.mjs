@@ -67,7 +67,7 @@ test('Ellie Slots: tickets, coin bets, the weekly allowance and the edge cases',
   const coinSpin=await req('POST','casino/spin',{mode:'coins',betPerLine:1,lines:20,testStops:[2,2,2,2,2]},'player');
   assert.equal(coinSpin.status,201);
   assert.equal(coinSpin.body.totalBet,20);
-  assert.equal((await wallet()).arcadeCoins,walletBeforeCoin-20+coinSpin.body.payout,'coin spins pay the stake plus winnings');
+  assert.equal((await wallet()).arcadeCoins,walletBeforeCoin-20+coinSpin.body.payout+coinSpin.body.jackpotPaid,'coin spins pay the stake plus winnings and any jackpot');
   assert.equal((await state()).casino.weekCoins,0,'coin wins never touch the allowance');
 
   // Validation.

@@ -44,6 +44,8 @@ const {
   CASINO_WEEKLY_BONUS, CASINO_BUY_SPINS_COST, CASINO_BUY_SPINS,
   CASINO_VISIT_GIFT_COINS, CASINO_VISIT_WELCOME_COINS,
   CASINO_CACHE_RATE, CASINO_CACHE_CAP, CASINO_CACHE_MS, CASINO_OFFER_DEFS,
+  CASINO_JACKPOT_SEED, CASINO_JACKPOT_CAP, CASINO_JACKPOT_ROLLOVER,
+  CASINO_BONUS_TABLE, CASINO_SCHOLAR_MULT,
   TRAIL_REWARDS, DAILY_XP, DAILY_BATTLE_XP, REVIEW_DAILY_CAP, PRACTICE_DAILY_CAP,
   REVIEW_AFTER_DAYS, STUDY_COIN_WEEKLY_CAP, FUND_MILESTONE_SHARE, FUND_MYSTERY_SHARE,
 } = economy;
@@ -324,6 +326,61 @@ function buildReport() {
     };
   })();
 
+  // DIP-357/358/359: jackpot and bonus-chest EV deltas per spin. The jackpot is
+  // house-funded (pool = unspent-allowance rollover, outside week_coins); the
+  // chest pays coins/tickets/respins/scholar prizes. Trigger rates are the
+  // independence upper-bound estimates over the 20 shared-reel paylines (per-line
+  // numbers are exact; the any-line joint is not), so the cap guard is conservative.
+  // Chest prize EV converts tickets and respins at ticketValue coins each and
+  // assumes a 1-in-3 correct Scholar answer; the Scholar prize only enters the
+  // chest for a player with an eligible review question and budget left, so the
+  // eligible and ineligible means are reported separately.
+  const arcadeFeatures = (() => {
+    const {triggers, ticketValue} = slotsReport();
+    // The server draws three distinct prizes by sequential weighted sampling
+    // without replacement, then the player picks one uniformly at random (the
+    // prizes stay hidden until the pick). The chest's mean prize is therefore the
+    // expected average of the drawn options, not one weighted draw.
+    const meanPrize = (table) => {
+      const value = (e) => {
+        if (e.kind === 'coins') return e.coins;
+        if (e.kind === 'tickets') return e.spins * ticketValue;
+        if (e.kind === 'respins') return ticketValue;
+        // scholar: base coins always, doubled on a correct answer (~1/3 chance)
+        return e.coins * (1 + (CASINO_SCHOLAR_MULT - 1) / 3);
+      };
+      const k = Math.min(3, table.length);
+      const walk = (pool, drawnSum, drawnCount, prob) => {
+        if (drawnCount === k) return prob * (drawnSum / k);
+        const total = pool.reduce((s, e) => s + e.weight, 0);
+        let acc = 0;
+        for (let i = 0; i < pool.length; i++) {
+          const rest = pool.slice(0, i).concat(pool.slice(i + 1));
+          acc += walk(rest, drawnSum + value(pool[i]), drawnCount + 1, prob * (pool[i].weight / total));
+        }
+        return acc;
+      };
+      return walk(table, 0, 0, 1);
+    };
+    const chestMeanPrizeEligible = meanPrize(CASINO_BONUS_TABLE);
+    const chestMeanPrizeIneligible = meanPrize(CASINO_BONUS_TABLE.filter((e) => e.kind !== 'scholar'));
+    const chestP = triggers.bonusOnKind4;   // any 4+ kind opens the chest (upper bound)
+    const jackpotP = triggers.bonusOnKind5; // any 5-kind pays the pool (upper bound)
+    return {
+      chestTriggerPUpperBound: chestP,
+      chestMeanPrizeEligible,
+      chestMeanPrizeIneligible,
+      chestEVPerSpinEligible: chestP * chestMeanPrizeEligible,
+      chestEVPerSpinIneligible: chestP * chestMeanPrizeIneligible,
+      jackpotTriggerPUpperBound: jackpotP,
+      jackpotPoolSeed: CASINO_JACKPOT_SEED, jackpotPoolCap: CASINO_JACKPOT_CAP,
+      jackpotRolloverShare: CASINO_JACKPOT_ROLLOVER,
+      jackpotEVPerSpinAtSeedUpperBound: jackpotP * CASINO_JACKPOT_SEED,
+      jackpotEVPerSpinAtCapUpperBound: jackpotP * CASINO_JACKPOT_CAP,
+      minCoinBet: 20, // betPerLine 1 x HR_LINES 20
+    };
+  })();
+
   const fundSplit = {
     totalCents: FUND_CENTS,
     regularCents: FUND_CENTS - Math.round(FUND_CENTS * FUND_MILESTONE_SHARE) - Math.round(FUND_CENTS * FUND_MYSTERY_SHARE),
@@ -354,7 +411,7 @@ function buildReport() {
     horizonDays: horizon, weeksToGraduate,
     courseMinutes: minutesNeeded, breakevenHoursPerWeek: breakevenHours,
     activityRows: courseRows,
-    coinRows, fundSplit, studyCoinLiabilityCents, retention,
+    coinRows, fundSplit, studyCoinLiabilityCents, retention, arcadeFeatures,
     streakRows: [0.6, 0.7, 0.8, 0.9, 0.95].map((p) => streakSimulation(p)),
     tutor: tutorCost(),
     flags,
@@ -390,6 +447,10 @@ function printReport(r) {
   console.log('\nRetention pulses (arcade coins only; tickets stay study-earned):');
   console.log(`  house gift ${r.retention.giftPerWeek}/wk steady, ${r.retention.giftWelcomeWeek} welcome week, coin cache <=${r.retention.cachePerWeekMax}/wk, study offers <=${fmt(r.retention.offersPerWeekMax, 0)} vault coins/wk (incl. <=${r.retention.focusTicketsPerWeek} focus tickets)`);
   console.log(`  max arcade-coin faucet ${fmt(r.retention.arcadeCoinsPerWeekMax, 0)}/wk (welcome week) -> indirect vault pull ~${fmt(r.retention.indirectVaultCoinsPerWeek, 0)} coins/wk vs allowance ${r.retention.vaultAllowance} (${(r.retention.vaultPressure * 100).toFixed(1)}%)`);
+
+  console.log('\nArcade features (DIP-357/358/359; trigger rates are independence upper bounds):');
+  console.log(`  bonus chest trigger <=${(r.arcadeFeatures.chestTriggerPUpperBound * 100).toFixed(2)}%/spin; mean prize ~${fmt(r.arcadeFeatures.chestMeanPrizeEligible, 0)} coins-equiv eligible / ~${fmt(r.arcadeFeatures.chestMeanPrizeIneligible, 0)} ineligible -> EV ~${fmt(r.arcadeFeatures.chestEVPerSpinEligible, 2)} / ${fmt(r.arcadeFeatures.chestEVPerSpinIneligible, 2)} coins/spin`);
+  console.log(`  jackpot trigger <=${(r.arcadeFeatures.jackpotTriggerPUpperBound * 100).toFixed(3)}%/spin; EV/spin <=${fmt(r.arcadeFeatures.jackpotEVPerSpinAtSeedUpperBound, 3)} coins at seed ${r.arcadeFeatures.jackpotPoolSeed}, <=${fmt(r.arcadeFeatures.jackpotEVPerSpinAtCapUpperBound, 2)} at cap ${r.arcadeFeatures.jackpotPoolCap} (${(r.arcadeFeatures.jackpotEVPerSpinAtCapUpperBound / r.arcadeFeatures.minCoinBet * 100).toFixed(1)}% of min coin bet)`);
 
   console.log('\nStreak safety (simulation, 2000 learners x 365d, fixed seed):');
   console.log('  adherence  breaks/30d  repairs/30d  repair coins/30d  avg streak  avg shields');
@@ -427,6 +488,10 @@ function selfCheck(r) {
   // is leaking and the constants need re-auditing before they ship wider.
   ok(r.retention.vaultPressure < 0.25, `retention faucet pulls ${fmt(r.retention.vaultPressure * 100, 1)}% of the weekly vault — re-audit DIP-353 sizing`);
   ok(r.retention.arcadeCoinsPerWeekMax < CASINO_WEEKLY_BONUS, 'retention faucet exceeds the weekly coin allowance');
+  // DIP-357: at a full pool the jackpot must stay a spectacle, not a second RTP —
+  // its upper-bound EV stays under a quarter of the minimum coin bet.
+  ok(r.arcadeFeatures.jackpotEVPerSpinAtCapUpperBound < r.arcadeFeatures.minCoinBet * 0.25,
+    `jackpot EV upper bound at cap ${fmt(r.arcadeFeatures.jackpotEVPerSpinAtCapUpperBound, 2)} coins/spin >= 25% of min bet — re-audit pool cap`);
   if (failures.length) {
     console.error('economy-model self-check FAILED:');
     for (const f of failures.filter(Boolean)) console.error('  - ' + f);
