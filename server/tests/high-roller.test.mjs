@@ -65,7 +65,7 @@ test('the machine API owns the wallet and the ticket path',async t=>{
   assert.equal(spin.body.reels.length,5);
   assert.equal(spin.body.reels[0].length,3);
   assert.ok(Number.isInteger(spin.body.payout)&&spin.body.payout>=0);
-  assert.equal(spin.body.casino.wallet.arcadeCoins,100-20+spin.body.payout);
+  assert.equal(spin.body.casino.wallet.arcadeCoins,100-20+spin.body.payout+spin.body.jackpotPaid);
   assert.equal(spin.body.lines,20);
 
   const db2=new DatabaseSync(path.join(tmp,'quest.sqlite'));
@@ -77,7 +77,7 @@ test('the machine API owns the wallet and the ticket path',async t=>{
   const ticket=await req('POST','casino/spin',{mode:'ticket'},'player');
   assert.equal(ticket.status,201,'a ticket spin needs no coins');
   assert.equal(ticket.body.mode,'ticket');
-  assert.equal(ticket.body.casino.wallet.arcadeCoins,100-20+spin.body.payout+ticket.body.payout,'a ticket never charges the wallet');
+  assert.equal(ticket.body.casino.wallet.arcadeCoins,100-20+spin.body.payout+spin.body.jackpotPaid+ticket.body.payout+ticket.body.jackpotPaid,'a ticket never charges the wallet');
 });
 
 test('a wild-only run interrupted by a scatter pays as diamond',()=>{
