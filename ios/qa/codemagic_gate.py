@@ -239,6 +239,22 @@ def verdict(build, expected_sha="", contains=None):
     return "pass", "Codemagic reported finished"
 
 
+def failed_steps(build):
+    """The build actions that did not finish green, so a red gate names the step it died in.
+
+    A failed build otherwise answers "Codemagic reported failed" and nothing else, which is a
+    dead end for whoever has to fix it: the step is in the build's own `buildActions`, and the
+    gate is already holding the build when it reports.
+    """
+    steps = []
+    for action in (build or {}).get("buildActions") or []:
+        status = str(action.get("status") or "").lower()
+        if status in ("success", "skipped"):
+            continue
+        steps.append("%s: %s" % (action.get("name") or "an unnamed step", status or "no status"))
+    return steps
+
+
 def wait_for(
     token,
     build_id,
@@ -374,7 +390,7 @@ def main(argv=None, environ=None):
         build_id = start_build(token, app, arguments.workflow, branch)
         print("started %s on %s for %s" % (arguments.workflow, branch, build_id), flush=True)
         print("https://codemagic.io/app/%s/build/%s" % (app, build_id), flush=True)
-        state, reason, _ = wait_for(
+        state, reason, build = wait_for(
             token,
             build_id,
             expected_sha,
@@ -388,6 +404,8 @@ def main(argv=None, environ=None):
         print("::error::%s" % error, file=sys.stderr)
         return 1
     if state != "pass":
+        for step in failed_steps(build):
+            print("build %s: %s" % (build_id, step), flush=True)
         print("::error::iOS compile gate: %s" % reason, file=sys.stderr)
         return 1
     print("iOS compile gate: %s" % reason)

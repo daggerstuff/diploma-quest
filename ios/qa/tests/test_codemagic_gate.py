@@ -573,6 +573,47 @@ def test_the_gate_fails_when_the_build_fails(monkeypatch, capsys):
     assert "::error::" in capsys.readouterr().err
 
 
+def test_a_failed_build_names_the_step_it_died_in(monkeypatch, capsys):
+    gate = _gate()
+    build = {
+        "status": "failed",
+        "commit": SHA,
+        "buildActions": [
+            {"name": "Validate the generated project", "status": "success"},
+            {"name": "Build and test without signing", "status": "failure"},
+            {"name": "Verify bundled icon and privacy manifest", "status": "skipped"},
+        ],
+    }
+    monkeypatch.setattr(gate, "start_build", lambda *args: "build-7")
+    monkeypatch.setattr(gate, "build_of", lambda token, build_id: build)
+    assert gate.main([], environ={"CODEMAGIC_API_TOKEN": "token", "GITHUB_SHA": SHA}) == 1
+    printed = capsys.readouterr().out
+    assert "build build-7: Build and test without signing: failure" in printed
+    assert "Validate the generated project" not in printed
+    assert "Verify bundled icon" not in printed
+
+
+def test_a_green_build_names_no_step(monkeypatch, capsys):
+    gate = _gate()
+    build = {
+        "status": "finished",
+        "commit": SHA,
+        "buildActions": [{"name": "Build and test without signing", "status": "success"}],
+    }
+    monkeypatch.setattr(gate, "start_build", lambda *args: "build-8")
+    monkeypatch.setattr(gate, "build_of", lambda token, build_id: build)
+    assert gate.main([], environ={"CODEMAGIC_API_TOKEN": "token", "GITHUB_SHA": SHA}) == 0
+    assert "Build and test without signing" not in capsys.readouterr().out
+
+
+def test_a_build_that_names_no_actions_reports_none(monkeypatch, capsys):
+    gate = _gate()
+    monkeypatch.setattr(gate, "start_build", lambda *args: "build-9")
+    monkeypatch.setattr(gate, "build_of", lambda token, build_id: {"status": "failed", "commit": SHA})
+    assert gate.main([], environ={"CODEMAGIC_API_TOKEN": "token", "GITHUB_SHA": SHA}) == 1
+    assert "::error::" in capsys.readouterr().err
+
+
 def test_the_gate_fails_when_the_api_rejects_the_request(monkeypatch, capsys):
     gate = _gate()
     monkeypatch.setattr(
