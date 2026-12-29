@@ -108,7 +108,8 @@ internal fun eventEffectText(event: JSONObject): String {
     if (event.optInt("jackpotFloor", 0) > 0) parts += "jackpot floor ${event.optInt("jackpotFloor")}"
     val machine = event.optString("spotlightMachine")
     if (machine.isNotEmpty()) {
-        parts += "spotlight $machine" +
+        val machineName = event.optString("spotlightMachineName").ifEmpty { machine }
+        parts += "spotlight $machineName" +
             if (event.optInt("spotlightXp", 0) > 0) " +${event.optInt("spotlightXp")} XP" else ""
     }
     if (event.optInt("cacheMult", 1) > 1) parts += "coin cache ×${event.optInt("cacheMult")}"

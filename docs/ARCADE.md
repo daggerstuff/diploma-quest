@@ -93,8 +93,11 @@ gone; the server owns every outcome.
   window without touching the stored pool, `spotlight_machine` +
   `spotlight_xp` (0-100) marks one machine `featured` in the picker and pays
   bonus arcade XP per spin on it, and `cache_mult` (1-4) scales the Coin Cache
-  claim rate. `createEvent` validates every field (the spotlight machine must
-  exist; `spotlight_xp` requires a machine), windows are capped at 14 days,
+  rate — each hourly tick is priced by the event window covering the tick
+  instant, so a surge never boosts hours banked before it started and stops
+  paying exactly at `ends_at`. `createEvent` validates every field (the
+  spotlight machine must exist; `spotlight_xp` requires a machine; supplied
+  template values must be integers in range), windows are capped at 14 days,
   and one event window may not overlap another. The jackpot floor is applied
   at read/spin time via `jackpotPoolEffective` and is never stored, so it
   expires cleanly with the window; a jackpot hit during a floored window still

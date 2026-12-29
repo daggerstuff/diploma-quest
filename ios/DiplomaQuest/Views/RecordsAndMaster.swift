@@ -833,7 +833,7 @@ private struct EllieEventsPanel: View {
                     .keyboardType(.numberPad)
                     .textFieldStyle(.roundedBorder)
             }
-            let machines = api.state.casino?.machines ?? []
+            let machines = api.state.casino?.machines ?? api.state.casinoMachines ?? []
             HStack {
                 Picker("Spotlight", selection: $eventSpotlight) {
                     Text("None").tag("")
@@ -866,9 +866,10 @@ private struct EllieEventsPanel: View {
             let cacheMult = Int(eventCacheMult) ?? 0
             let canOpen =
                 !eventName.trimmingCharacters(in: .whitespaces).isEmpty && startHours >= 0 &&
-                (1...8760).contains(durationHours) && (1...5).contains(mult) && (0...100).contains(bonus) &&
+                (1...336).contains(durationHours) && (1...5).contains(mult) && (0...100).contains(bonus) &&
                 (1...3).contains(vaultMult) && (0...10000).contains(jackpotFloor) &&
-                (0...100).contains(spotlightXp) && (1...4).contains(cacheMult)
+                (0...100).contains(spotlightXp) && (spotlightXp == 0 || !eventSpotlight.isEmpty) &&
+                (1...4).contains(cacheMult)
             ActionButton(
                 title: "Open event",
                 symbol: "calendar.badge.plus",

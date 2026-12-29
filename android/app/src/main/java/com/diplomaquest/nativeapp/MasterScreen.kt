@@ -321,7 +321,11 @@ import java.io.File
                         vm.state
                             .optJSONObject("casino")
                             ?.optJSONArray("machines")
-                            ?.objects() ?: emptyList()
+                            ?.objects()
+                            ?: vm.state
+                                .optJSONArray("casinoMachines")
+                                ?.objects()
+                            ?: emptyList()
                     }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.weight(1f)) {
@@ -379,10 +383,11 @@ import java.io.File
                 Button(
                     enabled =
                         !vm.working && eventName.isNotBlank() &&
-                            (eventStartHours.toIntOrNull() ?: -1) >= 0 && (eventDurationHours.toIntOrNull() ?: 0) in 1..24 * 365 &&
+                            (eventStartHours.toIntOrNull() ?: -1) >= 0 && (eventDurationHours.toIntOrNull() ?: 0) in 1..336 &&
                             (eventMult.toIntOrNull() ?: 0) in 1..5 && (eventBonus.toIntOrNull() ?: -1) in 0..100 &&
                             (eventVaultMult.toIntOrNull() ?: 0) in 1..3 && (eventJackpotFloor.toIntOrNull() ?: -1) in 0..10000 &&
-                            (eventSpotlightXp.toIntOrNull() ?: -1) in 0..100 && (eventCacheMult.toIntOrNull() ?: 0) in 1..4,
+                            (eventSpotlightXp.toIntOrNull() ?: -1) in 0..100 && (eventSpotlightXp.toIntOrNull() == 0 || eventSpotlight.isNotEmpty()) &&
+                            (eventCacheMult.toIntOrNull() ?: 0) in 1..4,
                     onClick = {
                         val start =
                             java.time.Instant

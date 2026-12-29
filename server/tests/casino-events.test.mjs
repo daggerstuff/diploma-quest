@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
-import {startServer} from './testkit.mjs';
+import {startServer,waitFor} from './testkit.mjs';
 
 const CASINO_JACKPOT_CAP=10000;
 
@@ -38,8 +38,8 @@ test('arcade events: template validation, effects, stacking and expiry',async t=
 
   // ---- Validation: every template parameter is bounded server-side ----
   const bad=[
-    ['vault_mult',4],['vault_mult',0],['jackpot_floor',CASINO_JACKPOT_CAP+1],['jackpot_floor',-1],
-    ['spotlight_machine','not-a-machine'],['spotlight_xp',101],['cache_mult',5],['cache_mult',0],
+    ['vault_mult',4],['vault_mult',0],['vault_mult','2'],['jackpot_floor',CASINO_JACKPOT_CAP+1],['jackpot_floor',-1],
+    ['spotlight_machine','not-a-machine'],['spotlight_xp',101],['cache_mult',5],['cache_mult',0],['cache_mult',2.5],
   ];
   for(const [key,value] of bad){
     const r=await req('POST','events',{name:'Bad '+key,...inWindow(),[key]:value},'master');
@@ -56,14 +56,18 @@ test('arcade events: template validation, effects, stacking and expiry',async t=
   assert.equal((await casino()).roomCap,baseCap*2,'Vault Rush doubles the weekly vault');
   // casino_mult and vault_mult share the ticket-payout path and stack explicitly.
   await req('POST','events/end',{id:rush.body.event.id},'master');
+  // Stacking against powers is explicit too: vault_mult ×2 and the spin-cap
+  // surge ×2 must multiply into a 4× weekly allowance, not override each other.
+  await req('POST','powers',{kind:'spin-cap',hours:24},'master');
   const stacked=(await req('POST','events',{name:'Rush + chips',...inWindow(),vault_mult:2,casino_mult:2},'master'));
   assert.equal(stacked.status,201);
-  assert.equal((await casino()).roomCap,baseCap*2,'the vault boost survives alongside casino_mult');
+  assert.equal((await casino()).roomCap,baseCap*4,'vault_mult stacks with the spin-cap surge power');
   const chipSpin=await req('POST','casino/spin',{mode:'ticket',betPerLine:1,lines:20,testStops:[2,2,2,2,2]},'player');
   assert.equal(chipSpin.status,201);
   const raw=chipSpin.body.wins.reduce((sum,win)=>sum+win.payout,0);
   assert.equal(chipSpin.body.payout,raw*2,'casino_mult still doubles the chip payout during Vault Rush');
   await req('POST','events/end',{id:stacked.body.event.id},'master');
+  dbEdit(d=>d.prepare("DELETE FROM player_powers WHERE player_id=? AND kind='spin-cap'").run(playerId));
   assert.equal((await casino()).roomCap,baseCap,'ending the event restores the base vault');
 
   // ---- Jackpot Week: the floor lifts the meter and the payout, never the stored pool ----
@@ -74,7 +78,7 @@ test('arcade events: template validation, effects, stacking and expiry',async t=
   const hit=await req('POST','casino/spin',{mode:'ticket',betPerLine:1,lines:20,testStops:[0,0,0,0,0]},'player');
   assert.equal(hit.status,201);
   assert.equal(hit.body.jackpotPaid,floor,'a 5-kind pays the event floor');
-  const storedPool=dbRead(d=>d.prepare('SELECT jackpot FROM casino WHERE player_id=?').get(playerId).jackpot);
+  const storedPool=await waitFor(()=>dbRead(d=>d.prepare('SELECT jackpot FROM casino WHERE player_id=?').get(playerId)?.jackpot),'jackpot pool reset');
   assert.equal(storedPool,50,'the hit resets the stored pool to the seed even under the floor');
   await req('POST','events/end',{id:jp.body.event.id},'master');
   assert.equal((await casino()).jackpot.pool,50,'the floor is gone with the window');
@@ -99,14 +103,17 @@ test('arcade events: template validation, effects, stacking and expiry',async t=
   assert.equal((await casino()).level.xp-xpMid,2,'the unfeatured machine pays plain spin XP');
   await req('POST','events/end',{id:spot.body.event.id},'master');
 
-  // ---- Coin Cache Surge: each hourly tick pays the multiplied rate ----
+  // ---- Coin Cache Surge: each hourly tick pays the multiplier of its own window ----
   const surge=(await req('POST','events',{name:'Cache Surge',...inWindow(),cache_mult:4},'master'));
   assert.equal(surge.status,201);
   view=await casino();
   assert.equal(view.cache.rate,4,'the cache view reports the surged rate');
-  // Two whole hours banked before the visit: 2 ticks × 4 coins.
-  dbEdit(d=>d.prepare('UPDATE casino SET cache_anchor=? WHERE player_id=?').run(new Date(Date.now()-2*3600e3).toISOString(),playerId));
-  assert.equal((await casino()).cache.coins,8,'two elapsed hours pay 8 surged coins');
+  // Each tick is priced by the window covering the tick instant, so a surge that
+  // started now cannot retroactively boost hours banked before it. Backdate the
+  // start so the two elapsed hours genuinely sit inside the surge window.
+  dbEdit(d=>d.prepare('UPDATE game_events SET starts_at=? WHERE name=?').run(new Date(Date.now()-3*3600e3).toISOString(),'Cache Surge'));
+  dbEdit(d=>d.prepare('UPDATE casino SET cache_anchor=? WHERE player_id=?').run(new Date(Date.now()-2.5*3600e3).toISOString(),playerId));
+  assert.equal((await casino()).cache.coins,8,'two elapsed hours inside the surge pay 8 coins');
   const visit=await req('POST','casino/visit',{},'player');
   assert.equal(visit.status,201);
   assert.equal(visit.body.cacheCoins,8,'the visit settles the surged accrual');
@@ -117,4 +124,10 @@ test('arcade events: template validation, effects, stacking and expiry',async t=
   dbEdit(d=>d.prepare('UPDATE game_events SET starts_at=?,ends_at=? WHERE name=?').run(new Date(Date.now()-7200000).toISOString(),new Date(Date.now()-3600000).toISOString(),'Cache Surge'));
   assert.equal((await state()).event,null,'a ended event leaves the banner');
   assert.equal((await casino()).roomCap,baseCap,'and its effects');
+  // cache_mult cannot move roomCap, so prove the lapsed surge directly: two
+  // banked hours must accrue at the base rate, not the surged one.
+  dbEdit(d=>d.prepare('UPDATE casino SET cache_anchor=? WHERE player_id=?').run(new Date(Date.now()-2*3600e3).toISOString(),playerId));
+  const lapsed=await casino();
+  assert.equal(lapsed.cache.rate,1,'a lapsed surge reports the base rate');
+  assert.equal(lapsed.cache.coins,2,'and accrues 2 base coins, not 8 surged');
 });

@@ -165,6 +165,7 @@ struct AppState: Codable {
     var dailyBattle: DailyBattle?
     var event: GameEvent?
     var upcomingEvents: [GameEvent]?
+    var casinoMachines: [CasinoMachine]?
     var dailyBattleBoard: [DailyBattleBoardRow]?
     var schoolSnapshot: SchoolSnapshot?
     var verifiedSchoolSnapshot: SchoolSnapshot?
@@ -589,6 +590,7 @@ struct GameEvent: Codable, Identifiable {
     let vaultMult: Int?
     let jackpotFloor: Int?
     let spotlightMachine: String?
+    let spotlightMachineName: String?
     let spotlightXp: Int?
     let cacheMult: Int?
 
@@ -598,7 +600,8 @@ struct GameEvent: Codable, Identifiable {
         if (vaultMult ?? 1) > 1 { parts.append("vault ×\(vaultMult!)") }
         if (jackpotFloor ?? 0) > 0 { parts.append("jackpot floor \(jackpotFloor!)") }
         if let machine = spotlightMachine, !machine.isEmpty {
-            parts.append("spotlight \(machine)" + ((spotlightXp ?? 0) > 0 ? " +\(spotlightXp!) XP" : ""))
+            let label = spotlightMachineName.flatMap { $0.isEmpty ? nil : $0 } ?? machine
+            parts.append("spotlight \(label)" + ((spotlightXp ?? 0) > 0 ? " +\(spotlightXp!) XP" : ""))
         }
         if (cacheMult ?? 1) > 1 { parts.append("coin cache ×\(cacheMult!)") }
         if let cosmetic, !cosmetic.isEmpty { parts.append("limited cosmetic") }

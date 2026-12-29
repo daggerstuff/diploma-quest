@@ -462,8 +462,11 @@ function activeEvent(){return one('SELECT * FROM game_events WHERE starts_at<=? 
 // fields. Stacking is explicit multiplication where effects share a path —
 // casino_mult and vault_mult both apply to ticket-vault payouts; the jackpot
 // floor is a floor, never a multiplier, so it cannot double-dip a hit.
-function eventRowView(e){return e?{id:e.id,name:e.name,startsAt:e.starts_at,endsAt:e.ends_at,casinoMult:e.casino_mult,questBonus:e.quest_bonus,cosmetic:e.cosmetic||'',vaultMult:e.vault_mult||1,jackpotFloor:e.jackpot_floor||0,spotlightMachine:e.spotlight_machine||'',spotlightXp:e.spotlight_xp||0,cacheMult:e.cache_mult||1}:null}
+function eventRowView(e){const machine=e?.spotlight_machine?machineById(e.spotlight_machine):null;return e?{id:e.id,name:e.name,startsAt:e.starts_at,endsAt:e.ends_at,casinoMult:e.casino_mult,questBonus:e.quest_bonus,cosmetic:e.cosmetic||'',vaultMult:e.vault_mult||1,jackpotFloor:e.jackpot_floor||0,spotlightMachine:e.spotlight_machine||'',spotlightMachineName:machine?.name||'',spotlightXp:e.spotlight_xp||0,cacheMult:e.cache_mult||1}:null}
 function eventView(){return eventRowView(activeEvent())}
+// The Game Master authors spotlight events even with no player row, so bootstrap
+// carries the unlocked machine catalog separately from the player-scoped casino view.
+function machineCatalog(){return MACHINES.map(m=>machinePublic(m,false,''))}
 // Scheduled windows are invisible to players but the Game Master must see them to
 // cancel a mistaken schedule — the overlap guard would otherwise trap it.
 function upcomingEvents(){return all('SELECT * FROM game_events WHERE starts_at>? AND ends_at>? ORDER BY starts_at',now(),now()).map(eventRowView)}
@@ -484,17 +487,21 @@ function eventCreate(b){
     if(cosmetic&&!GEAR_ITEMS.some(g=>g.id===cosmetic))throw err(400,'Unknown cosmetic item');
     // M5 template parameters: bounded like every other event field, and the window
     // itself is capped so a typo cannot leave a faucet running for a season.
-    const vaultMult=Number.isInteger(b.vault_mult)?b.vault_mult:1;
-    if(vaultMult<1||vaultMult>3)throw err(400,'Vault multiplier must be 1–3');
-    const jackpotFloor=Number.isInteger(b.jackpot_floor)?b.jackpot_floor:0;
-    if(jackpotFloor<0||jackpotFloor>CASINO_JACKPOT_CAP)throw err(400,'Jackpot floor must be 0–'+CASINO_JACKPOT_CAP+' coins');
+    // Supplied-but-non-integer values are refused rather than silently defaulted:
+    // a malformed authoring request must not create different effects than asked.
+    const intField=(key,def,min,max,label)=>{
+      if(b[key]===undefined||b[key]===null)return def;
+      const v=b[key];
+      if(!Number.isInteger(v)||v<min||v>max)throw err(400,label+' must be an integer '+min+'–'+max);
+      return v;
+    };
+    const vaultMult=intField('vault_mult',1,1,3,'Vault multiplier');
+    const jackpotFloor=intField('jackpot_floor',0,0,CASINO_JACKPOT_CAP,'Jackpot floor');
     const spotlightMachine=String(b.spotlight_machine||'');
     if(spotlightMachine&&!machineById(spotlightMachine))throw err(400,'Unknown machine');
-    const spotlightXp=Number.isInteger(b.spotlight_xp)?b.spotlight_xp:0;
-    if(spotlightXp<0||spotlightXp>100)throw err(400,'Spotlight XP must be 0–100');
+    const spotlightXp=intField('spotlight_xp',0,0,100,'Spotlight XP');
     if(spotlightXp>0&&!spotlightMachine)throw err(400,'Spotlight XP needs a machine');
-    const cacheMult=Number.isInteger(b.cache_mult)?b.cache_mult:1;
-    if(cacheMult<1||cacheMult>4)throw err(400,'Cache multiplier must be 1–4');
+    const cacheMult=intField('cache_mult',1,1,4,'Cache multiplier');
     if(ends-starts>EVENT_MAX_MS)throw err(400,'An event window can be at most '+EVENT_MAX_DAYS+' days');
     const id=uid();
     run('INSERT INTO game_events(id,name,starts_at,ends_at,casino_mult,quest_bonus,cosmetic,vault_mult,jackpot_floor,spotlight_machine,spotlight_xp,cache_mult,created) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)',id,name,new Date(starts).toISOString(),new Date(ends).toISOString(),casinoMult,questBonus,cosmetic,vaultMult,jackpotFloor,spotlightMachine,spotlightXp,cacheMult,now());
@@ -1002,14 +1009,31 @@ function casinoGiftState(row,day=localDate()){
 // CASINO_CACHE_CAP unclaimed. Reads are pure: casinoView shows banked+accrued;
 // only casinoVisit writes the ledger credit and resets the anchor.
 function casinoCachePending(row){
-  // Coin Cache Surge (M5): each hourly tick pays rate × the event multiplier.
-  const rate=CASINO_CACHE_RATE*(activeEvent()?.cache_mult||1);
   const banked=Math.min(CASINO_CACHE_CAP,Math.max(0,row?.cache_bank|0));
   const anchor=Date.parse(row?.cache_anchor||'')||0;
-  const elapsed=anchor?Math.max(0,Date.now()-anchor):0;
-  const accrued=Math.min(CASINO_CACHE_CAP-banked,Math.floor(elapsed/CASINO_CACHE_MS)*rate);
+  const nowMs=Date.now();
+  const elapsed=anchor?Math.max(0,nowMs-anchor):0;
+  const ticks=anchor?Math.floor(elapsed/CASINO_CACHE_MS):0;
+  // Coin Cache Surge (M5): each hourly tick pays rate × the multiplier of the
+  // event window covering the tick instant, so accrual never outruns ends_at and
+  // a boost cannot reach back before the event started. Events never overlap.
+  let paid=ticks;
+  if(ticks>0){
+    const windows=all('SELECT starts_at,ends_at,cache_mult FROM game_events WHERE ends_at>starts_at AND ends_at>? AND starts_at<?',
+      new Date(anchor).toISOString(),new Date(nowMs).toISOString());
+    for(const ev of windows){
+      const mult=ev.cache_mult|0;
+      if(mult<=1)continue;
+      const s=Date.parse(ev.starts_at),e=Date.parse(ev.ends_at);
+      const lo=Math.max(1,Math.ceil((s-anchor)/CASINO_CACHE_MS));
+      const hi=Math.min(ticks+1,Math.ceil((e-anchor)/CASINO_CACHE_MS));
+      if(hi>lo)paid+=(hi-lo)*(mult-1);
+    }
+  }
+  const accrued=Math.min(CASINO_CACHE_CAP-banked,paid*CASINO_CACHE_RATE);
   const coins=banked+accrued;
   const into=elapsed%CASINO_CACHE_MS;
+  const rate=CASINO_CACHE_RATE*(activeEvent()?.cache_mult||1);
   return {coins,cap:CASINO_CACHE_CAP,rate,nextInMs:coins>=CASINO_CACHE_CAP?null:CASINO_CACHE_MS-into};
 }
 function casinoVisit(p){
@@ -1146,7 +1170,7 @@ function trailClaim(p,b){
     return {world,tile,tickets:spins,crest:!!reward.crest,trail:trailView(p.id),album:albumView(p.id)};
   });
 }
-  return {ledger,funding,regularEarn,arcadeEarn,focusPreset,payFocus,streakView,touchStreak,streakRepair,weeklyGoalView,weeklyGoalSet,weeklyGoalClaim,reviewSetsView,reviewSetSave,battleStart,battleAnswer,grantStreakShield,streakShieldCount,gearView,gearEquip,gearBuy,gearGrant,grantGear,powerActive,powersView,powerGrant,powerRevoke,POWER_KINDS,activity,studyDays,moduleStates,reviewQueue,moduleSummary,account,dailyQuestFor,dailyQuestProgress,dailyQuestView,casinoView,casinoSpin,casinoSelectMachine,casinoBuy,casinoGrantSpins,casinoVisit,casinoOfferClaim,casinoOffers,casinoBonusPick,casinoBonusAnswer,casinoJackpotSeed,bossFund,bossStrike,bossView,focusPlot,focusPlotsView,proofPortfolio,dailyBattleView,dailyBattleAnswer,dailyBattleBoard,eventView,eventCreate,eventEnd,activeEvent,upcomingEvents,DAILY_XP,REVIEW_AFTER_DAYS,REVIEW_DAILY_CAP,PRACTICE_DAILY_CAP,daysBetween,trailView,albumView,trailClaim,
+  return {ledger,funding,regularEarn,arcadeEarn,focusPreset,payFocus,streakView,touchStreak,streakRepair,weeklyGoalView,weeklyGoalSet,weeklyGoalClaim,reviewSetsView,reviewSetSave,battleStart,battleAnswer,grantStreakShield,streakShieldCount,gearView,gearEquip,gearBuy,gearGrant,grantGear,powerActive,powersView,powerGrant,powerRevoke,POWER_KINDS,activity,studyDays,moduleStates,reviewQueue,moduleSummary,account,dailyQuestFor,dailyQuestProgress,dailyQuestView,casinoView,casinoSpin,casinoSelectMachine,casinoBuy,casinoGrantSpins,casinoVisit,casinoOfferClaim,casinoOffers,casinoBonusPick,casinoBonusAnswer,casinoJackpotSeed,bossFund,bossStrike,bossView,focusPlot,focusPlotsView,proofPortfolio,dailyBattleView,dailyBattleAnswer,dailyBattleBoard,eventView,eventCreate,eventEnd,activeEvent,upcomingEvents,machineCatalog,DAILY_XP,REVIEW_AFTER_DAYS,REVIEW_DAILY_CAP,PRACTICE_DAILY_CAP,daysBetween,trailView,albumView,trailClaim,
     // Pure economy constants, exposed so scripts/economy-model.mjs and friends can model the
     // live rules instead of copying them. They are still defined once, here, next to the code
     // that enforces them.
