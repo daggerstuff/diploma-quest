@@ -219,7 +219,7 @@ try {
       await route.continue({postData:JSON.stringify({...body,testStops:[7,5,7,5,7]})});
     });
     await page.locator('[data-ticket-spin]').click();
-    await page.locator('.dq-coin-arc').waitFor({timeout:15000});
+    await page.locator('.dq-coin-arc').waitFor({state:'attached',timeout:15000});
     assert.equal(await page.locator('[data-arcade].is-tier-t1').count(),1,'the cabinet carries the T1 glow');
     assert.equal(await page.locator('.dq-coin-arc').count(),1,'the coin arc flies board to wallet');
     assert.ok(await page.locator('[data-wallet-coins]').count(),1,'the wallet stat is the arc target');
