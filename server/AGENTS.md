@@ -8,9 +8,9 @@ Node 24 server + SQLite ledger + dependency-free vanilla-JS/CSS web client; the 
 |------|----------|-------|
 | HTTP routing, auth | `server.mjs` | `route()`; API chain, then static dispatch to `http-static.mjs` |
 | Evidence intake/review | `evidence.mjs` + `pdf-guard.mjs` + `clamav.mjs` | magic-byte checks, bounded PDF structure, ClamAV, quota, pre-screen audit, SHA-256 verification |
-| SQLite schema (57 tables) | `schema.mjs` plus `coursework.mjs`, `usci-bridge.mjs`, `usci-source.mjs` | `CREATE TABLE IF NOT EXISTS` everywhere; `node:sqlite` `DatabaseSync`, guarded column migrations in `server.mjs` |
+| SQLite schema (58 tables) | `schema.mjs` plus `coursework.mjs`, `usci-bridge.mjs`, `usci-source.mjs` | `CREATE TABLE IF NOT EXISTS` everywhere; `node:sqlite` `DatabaseSync`, guarded column migrations in `server.mjs` |
 | Birthday policy | `birthday.mjs` | pure `birthdayStatus()`; injected instant |
-| Christmas Mode | `christmas.mjs` + `/api/christmas`, `/api/christmas/cracker` | pure `christmasStatus()` (Dec 1–Jan 6, America/New_York); daily cracker reward, 12-opened gear unlock; server-owned, never device clock |
+| New Year Mode | `newyear.mjs` + `/api/newyear`, `/api/newyear/promise` | pure `newYearStatus()` (Dec 26–Jan 7, America/New_York; `eve`/`celebration` phases, New York midnight target); daily self-improvement promise reward, 12-promise gear unlock; legacy `christmas_crackers` retained for old data |
 | PDF verdict | `pdf-guard.mjs` | bounded xref/stream reader; rejects active content (including compressed object streams), damaged and too-complex files |
 | Ellie study suite | `study.mjs` `ellieComplete()` + `/api/study/{ask,explain,quiz,quiz/score,chat,notes,notes/delete}` | server-side chat-completions proxy, daily cap, server-scored quizzes, saved notes, no key in any client |
 | Web screens | `public/app.js` | `render()` switch on `screen`; `esc()` for HTML |
@@ -29,7 +29,7 @@ Node 24 server + SQLite ledger + dependency-free vanilla-JS/CSS web client; the 
 | Daily quest | `economy.mjs` `dailyQuestFor`/`dailyQuestView` + `/api/daily/claim` | deterministic from player id + New York day, rotates every day; progress from existing activity rows; 20 XP, 0 coins |
 | Study trail + album | `worlds.mjs` + `economy.mjs` `trailView`/`albumView`/`trailClaim` + `/api/trail/claim` | ten-tile board per world derived from activity (practice/review/quiz/focus = 1 step, accepted course = 2), ticket rewards on reached tiles, tile 9 is the world crest; album = 7 crests + 28 verified-course stamps (`docs/TRAIL.md`) |
 | Focus sessions | `economy.mjs` presets/payout + `server.mjs` `/api/focus/{start,cancel,complete}` | server-owned clock, 30s tolerance, one active session (cancel releases it by token), two-session daily cap shared with the offline `/api/focus` path |
-| Browser tests | `tests/*.browser.mjs` (9 scripts: arcade, birthday, christmas, command-center, coursework, lock, notifications-a11y, phone-shell, workspace) | need `CHROME_PATH`; not in `npm test` |
+| Browser tests | `tests/*.browser.mjs` (9 scripts: arcade, birthday, newyear, command-center, coursework, lock, notifications-a11y, phone-shell, workspace) | need `CHROME_PATH`; not in `npm test` |
 | Curriculum | `curriculum.json` | 28 entries / 170 modules / 24 credits |
 | Countdown (public) | `countdown.mjs` + `countdown-art.mjs` | `/api/countdown` is public and server-owned (America/New_York); `renderLockIcon`/`renderCountdownWallpaper` feed the lock PWA icons via `scripts/build_lock_icons.mjs` |
 | iOS release metadata | `ios-release.mjs` + `app-release.mjs` | serves `/ipa/*` and `/apk/*` from `DQ_IPA_DIR`/`DQ_APK_DIR`; download origin must be configured, never guessed |

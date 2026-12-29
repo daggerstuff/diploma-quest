@@ -145,7 +145,7 @@ struct AppState: Codable {
     var claims: [RewardClaim]?
     var ledger: [LedgerEntry]?
     var birthday: BirthdayEvent?
-    var christmas: ChristmasStatus?
+    var newyear: NewYearStatus?
     var onboardingComplete: Bool?
     var casino: CasinoState?
     var dailyQuest: DailyQuest?
@@ -175,23 +175,24 @@ struct AppState: Codable {
 // The server owns the copy and the read/dismiss/clear state, so a note cleared on the
 // phone is gone from the laptop on its next sync. This client only renders what it is
 // handed and reports the player's taps back.
-struct ChristmasReward: Codable, Equatable {
+struct NewYearReward: Codable, Equatable {
     let xp: Int?
     let coins: Int?
     let label: String?
 }
 
-struct ChristmasCracker: Codable, Equatable {
+struct NewYearPromise: Codable, Equatable {
     let day: String?
     let available: Bool?
     let claimed: Bool?
-    let reward: ChristmasReward?
+    let prompt: String?
+    let reward: NewYearReward?
     let opened: Int?
     let goal: Int?
     let bonusUnlocked: Bool?
 }
 
-struct ChristmasStatus: Codable, Equatable {
+struct NewYearStatus: Codable, Equatable {
     let active: Bool?
     let season: String?
     let year: Int?
@@ -201,24 +202,28 @@ struct ChristmasStatus: Codable, Equatable {
     let startDate: String?
     let endDate: String?
     let daysLeft: Int?
-    let crackerGoal: Int?
+    let phase: String?
+    let target: String?
+    let targetAt: String?
+    let promiseGoal: Int?
     let greeting: String?
     let tagline: String?
     let ellieLine: String?
     let hints: [String]?
-    let cracker: ChristmasCracker?
+    let promise: NewYearPromise?
 }
 
-struct ChristmasMilestone: Codable, Equatable {
+struct NewYearMilestone: Codable, Equatable {
     let unlocked: [String]?
     let label: String?
 }
 
-struct ChristmasClaim: Codable, Equatable {
+struct NewYearClaim: Codable, Equatable {
     let ok: Bool?
-    let reward: ChristmasReward?
-    let milestone: ChristmasMilestone?
-    let christmas: ChristmasStatus?
+    let prompt: String?
+    let reward: NewYearReward?
+    let milestone: NewYearMilestone?
+    let newyear: NewYearStatus?
 }
 
 struct QuestNote: Codable, Identifiable, Equatable {

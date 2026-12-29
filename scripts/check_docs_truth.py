@@ -108,6 +108,10 @@ def version_parity(root_doc):
     if ios_build != widget_build:
         fail(f"iOS builds disagree: app {ios_build}, widget {widget_build}")
     build = int(ios_build)
+    shell = re.search(r"const CACHE='(dq-shell-v\d+)'", read("server/public/sw.js"))
+    lock = re.search(r"const CACHE = '(dq-lock-v\d+)'", read("server/public/lock/sw.js"))
+    if not shell or not lock:
+        fail("service worker cache names are missing from sw.js files")
     claims = [
         (root_doc, f"versionCode {code}, versionName {name}", "AGENTS.md Android version"),
         (root_doc, f"sideload build {name} (build {build})", "AGENTS.md iOS version"),
@@ -115,6 +119,7 @@ def version_parity(root_doc):
         (read("ios/AGENTS.md"), f"The current sideload build is `{name}` (build {build})", "ios/AGENTS.md version"),
         (read("README.md"), f"(currently {name} / code {code})", "README.md Android version"),
         (read("README.md"), f"(currently {name} / build {build})", "README.md iOS version"),
+        (read("server/public/AGENTS.md"), shell.group(1), "server/public/AGENTS.md shell cache"),
         (read("docs/RELEASE-NOTES.md"), f"Release notes for the {name} release", "docs/RELEASE-NOTES.md intro"),
         (read("docs/RELEASE-NOTES.md"), f"`{name}`, version code {code}", "docs/RELEASE-NOTES.md Android version"),
         (read("docs/RELEASE-NOTES.md"), f"`{name}` (build {build})", "docs/RELEASE-NOTES.md iOS version"),
@@ -122,14 +127,19 @@ def version_parity(root_doc):
     for text, needle, label in claims:
         if needle not in text:
             fail(f"{label} no longer states {needle!r}")
+    for label, text in (("AGENTS.md", root_doc), ("README.md", read("README.md")),
+                        ("android/AGENTS.md", read("android/AGENTS.md")),
+                        ("ios/AGENTS.md", read("ios/AGENTS.md"))):
+        for found in re.findall(r"versionCode\s+(\d+)", text):
+            if int(found) != code:
+                fail(f"{label} states a stale versionCode {found}")
+        for found in re.findall(r"versionName\s+(\d+\.\d+\.\d+)", text):
+            if found != name:
+                fail(f"{label} states a stale versionName {found}")
     notes = read("docs/RELEASE-NOTES.md")
     top = re.search(r"^## (\d+\.\d+\.\d+) —", notes, re.M)
     if not top or top.group(1) != name:
         fail(f"docs/RELEASE-NOTES.md top section is {top.group(1) if top else 'missing'}, expected {name}")
-    shell = re.search(r"const CACHE='(dq-shell-v\d+)'", read("server/public/sw.js"))
-    lock = re.search(r"const CACHE = '(dq-lock-v\d+)'", read("server/public/lock/sw.js"))
-    if not shell or not lock:
-        fail("service worker cache names are missing from sw.js files")
     top_notes = notes[:notes.find("\n## ", notes.find("\n## ") + 1)]
     for cache in (shell.group(1), lock.group(1)):
         if cache not in top_notes:
@@ -158,6 +168,8 @@ def deployment_parity():
     staging = read("deployment/STAGING.md")
     if "deployment_quest-data" not in staging:
         fail("deployment/STAGING.md no longer names the deployment_quest-data volume")
+    if re.search(r"(?<!deployment_)quest-data", staging):
+        fail("deployment/STAGING.md names the volume without the deployment_ prefix")
     gcp = read("deployment/gcp/README.md")
     provision = read("deployment/gcp/provision-host.sh")
     families = set(re.findall(r"ubuntu-(\d{4})-lts-amd64", gcp + "\n" + staging))
