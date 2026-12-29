@@ -94,9 +94,12 @@ function validateMachines(){
 validateMachines();
 
 // The picker payload: engine fields stay server-side; clients get identity,
-// lock state (filled in by economy.mjs) and the glyph map for rendering.
+// lock state (filled in by economy.mjs), the glyph map for rendering and the
+// payline/wild/scatter contract the celebration layer needs for honest
+// anticipation (docs/CELEBRATION.md). Paylines are static published math.
 export function machinePublic(m,locked,unlockHint){
   return {id:m.id,name:m.name,subtitle:m.subtitle,worldIndex:m.worldIndex,artKey:m.artKey,
     locked:!!locked,unlockHint:unlockHint||'',glyphs:m.glyphs||null,
-    betOptions:m.betOptions||HR_BET_OPTIONS,maxLines:m.lines||HR_LINES};
+    betOptions:m.betOptions||HR_BET_OPTIONS,maxLines:m.lines||HR_LINES,
+    paylines:m.paylines,wild:m.wild,scatter:m.scatter};
 }

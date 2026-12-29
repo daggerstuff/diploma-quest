@@ -16,6 +16,10 @@ enum ArcadeHaptics {
     static func stop() { selection.selectionChanged() }
     static func win() { notify.notificationOccurred(.success) }
     static func lose() { notify.notificationOccurred(.warning) }
+    static func anticipate() {
+        selection.selectionChanged()
+        impact.impactOccurred(intensity: 0.4)
+    }
     static func jackpot() {
         notify.notificationOccurred(.success)
         impact.impactOccurred(intensity: 1)
@@ -130,6 +134,14 @@ struct ArcadeView: View {
     @State private var busy = false
     @State private var spinning = false
     @State private var settledReels = 0
+    // Celebration layer: the settled receipt's tier drives the cabinet glow, the coin
+    // arc and the stinger; the nonce re-arms the one-shot overlay per spin.
+    @State private var winTier: ArcadeWinTier = .t0
+    @State private var fxNonce = 0
+    @State private var fxDate = Date()
+    @State private var fxAmount = 0
+    @State private var boardFrame: CGRect = .zero
+    @State private var walletFrame: CGRect = .zero
     @State private var error: String?
     @AppStorage("dq.arcade.turbo") private var turbo = false
 
@@ -141,39 +153,6 @@ struct ArcadeView: View {
     private var totalBet: Int { betPerLine * lines }
     private var betOptions: [Int] { machine?.betOptions ?? [1, 2, 5, 10] }
     private var maxLines: Int { machine?.maxLines ?? 20 }
-    private var feverMode: Bool {
-        if let spin = lastSpin { return spin.payout > 0 || spin.ticketsWon > 0 }
-        return (persistedRound?.payout ?? 0) > 0
-    }
-    private var revealDone: Bool { !spinning || settledReels >= 5 }
-    // Arcade Evolution M3: the active machine drives glyphs, name and paytable.
-    private var activeMachine: CasinoMachine? {
-        machine?.machines?.first { $0.id == machine?.machine }
-    }
-    private var machineGlyphs: [String: String]? { activeMachine?.glyphs }
-    private var machineName: String { activeMachine?.name ?? "ELLIE'S SLOTS" }
-    // A persisted round from another machine keeps its own symbols; don't render it
-    // under this machine's glyph set.
-    private var persistedRound: HighRollerRound? {
-        guard let round = machine?.lastRound else { return nil }
-        let roundMachine = round.machine ?? "ellies-slots"
-        let currentMachine = machine?.machine ?? "ellies-slots"
-        return roundMachine == currentMachine ? round : nil
-    }
-    private var reels: [[String?]] { lastSpin?.reels ?? persistedRound?.reels ?? [] }
-    private var winCells: Set<String> {
-        guard revealDone else { return [] }
-        let cells = (lastSpin?.wins ?? persistedRound?.wins ?? []).flatMap { $0.cells ?? [] }.filter { $0.count >= 2 }
-        return Set(cells.map { "\($0[0])-\($0[1])" })
-    }
-    private var previewPool: [String] {
-        guard let glyphs = machineGlyphs else {
-            return ["diamond", "seven", "bell", "cherry", "lemon", "orange", "a", "k", "q", "j", "ten", "wild", "star"]
-        }
-        let paying = glyphs.keys.filter { $0 != "wild" && $0 != "star" }.sorted()
-        return paying.isEmpty ? ["zero"] : paying
-    }
-
     var body: some View {
         if api.state.player == nil {
             VStack(spacing: 14) {
@@ -204,6 +183,24 @@ struct ArcadeView: View {
                         }
                     }
                     .padding(16)
+                }
+                .coordinateSpace(name: "arcade")
+                .onPreferenceChange(ArcadeFrameKey.self) { frames in
+                    if let board = frames["board"] { boardFrame = board }
+                    if let wallet = frames["wallet"] { walletFrame = wallet }
+                }
+                .overlay(alignment: .topLeading) {
+                    if fxNonce > 0 && boardFrame != .zero && walletFrame != .zero {
+                        CelebrationArc(
+                            tier: winTier,
+                            amount: fxAmount,
+                            start: fxDate,
+                            coinCount: fxCoinCount,
+                            from: CGPoint(x: boardFrame.midX, y: boardFrame.midY),
+                            to: CGPoint(x: walletFrame.midX, y: walletFrame.midY)
+                        )
+                        .allowsHitTesting(false)
+                    }
                 }
                 .questCanvas { PigUpRoomBackground(fever: feverMode) }
                 .navigationTitle("The Arcade")
@@ -275,6 +272,9 @@ struct ArcadeView: View {
             HStack(spacing: 10) {
                 MetricView(caption: "Tickets", number: "\(tickets)", icon: "ticket.fill")
                 MetricView(caption: "Arcade coins", number: "\(arcadeCoins)", icon: "circle.hexagongrid.fill")
+                    .background(GeometryReader { proxy in
+                        Color.clear.preference(key: ArcadeFrameKey.self, value: ["wallet": proxy.frame(in: .named("arcade"))])
+                    })
             }
             HStack(spacing: 10) {
                 MetricView(caption: "Study coins", number: "\(studyCoins)", icon: "banknote.fill")
@@ -395,6 +395,9 @@ struct ArcadeView: View {
         busy = true
         spinning = true
         settledReels = 0
+        fxNonce = 0
+        winTier = .t0
+        fxAmount = 0
         error = nil
         ArcadeHaptics.prepare()
         ArcadeHaptics.spin()
@@ -402,20 +405,7 @@ struct ArcadeView: View {
             let result = try await api.casinoSpin(mode: mode, betPerLine: betPerLine, lines: lines)
             if mode == "coins" { betPerLine = result.betPerLine; lines = result.lines }
             lastSpin = result
-            if reduceMotion {
-                settledReels = 5
-            } else {
-                for reel in 0..<5 {
-                    settledReels = reel + 1
-                    ArcadeHaptics.stop()
-                    try? await Task.sleep(for: .milliseconds(turbo ? (reel == 4 ? 120 : 60) : (reel == 4 ? 260 : 130)))
-                }
-            }
-            if result.payout > 0 || result.ticketsWon > 0 {
-                if result.payout >= 250 || result.ticketsWon > 0 { ArcadeHaptics.jackpot() } else { ArcadeHaptics.win() }
-            } else {
-                ArcadeHaptics.lose()
-            }
+            await settleSpin(result)
             let chipText = result.payout > 0 ? "WIN \(result.payout)" : (result.ticketsWon > 0 ? "+\(result.ticketsWon) TKT" : "NO WIN")
             recent.append(RecentChip(text: chipText, won: result.payout > 0 || result.ticketsWon > 0))
             if recent.count > 4 { recent.removeFirst(recent.count - 4) }
@@ -433,6 +423,8 @@ struct ArcadeView: View {
                 beat = CelebrationBeat.vaultJackpot(totalCoins: jackpot + result.payout)
             } else if let levelUp = result.levelUp {
                 beat = CelebrationBeat.arcadeLevel(level: levelUp.level, giftCoins: levelUp.gift)
+            } else if result.winTier == .t2 {
+                beat = CelebrationBeat.bigWin(payout: result.payout, totalBet: result.effectiveBet)
             } else {
                 beat = CelebrationBeat.spin(result, glyphs: machineGlyphs)
             }
@@ -482,6 +474,91 @@ struct ArcadeView: View {
 }
 
 extension ArcadeView {
+    private var feverMode: Bool {
+        if let spin = lastSpin { return spin.payout > 0 || spin.ticketsWon > 0 }
+        let round = persistedRound
+        return (round?.payout ?? 0) > 0 || (round?.ticketsWon ?? 0) > 0
+    }
+    private var revealDone: Bool { !spinning || settledReels >= 5 }
+    private var fxCoinCount: Int {
+        switch winTier {
+        case .t3: return 48
+        case .t2: return 24
+        case .t1: return 10
+        case .t0: return 0
+        }
+    }
+    // Arcade Evolution M3: the active machine drives glyphs, name and paytable.
+    private var activeMachine: CasinoMachine? {
+        machine?.machines?.first { $0.id == machine?.machine }
+    }
+    private var machineGlyphs: [String: String]? { activeMachine?.glyphs }
+    private var machineName: String { activeMachine?.name ?? "ELLIE'S SLOTS" }
+    // A persisted round from another machine keeps its own symbols; don't render it
+    // under this machine's glyph set.
+    private var persistedRound: HighRollerRound? {
+        guard let round = machine?.lastRound else { return nil }
+        let roundMachine = round.machine ?? "ellies-slots"
+        let currentMachine = machine?.machine ?? "ellies-slots"
+        return roundMachine == currentMachine ? round : nil
+    }
+    private var reels: [[String?]] { lastSpin?.reels ?? persistedRound?.reels ?? [] }
+    private var winCells: Set<String> {
+        guard revealDone else { return [] }
+        let cells = (lastSpin?.wins ?? persistedRound?.wins ?? []).flatMap { $0.cells ?? [] }.filter { $0.count >= 2 }
+        return Set(cells.map { "\($0[0])-\($0[1])" })
+    }
+    private var previewPool: [String] {
+        guard let glyphs = machineGlyphs else {
+            return ["diamond", "seven", "bell", "cherry", "lemon", "orange", "a", "k", "q", "j", "ten", "wild", "star"]
+        }
+        let paying = glyphs.keys.filter { $0 != "wild" && $0 != "star" }.sorted()
+        return paying.isEmpty ? ["zero"] : paying
+    }
+
+    // Reel reveal plus the celebration-layer settle: the last reel decelerates with an
+    // anticipation haptic only when the payline rule says it mattered; the settled
+    // receipt's win tier drives haptics and arms the one-shot coin-arc overlay.
+    private func settleSpin(_ result: CasinoSpinResult) async {
+        if reduceMotion {
+            settledReels = 5
+        } else {
+            let anticipate =
+                !turbo && result.lastReelMattered(
+                    paylines: activeMachine?.paylines,
+                    wild: activeMachine?.wild ?? "wild",
+                    scatter: activeMachine?.scatter ?? "star",
+                    lines: result.lines
+                )
+            for reel in 0..<5 {
+                if reel == 4 && anticipate { ArcadeHaptics.anticipate() }
+                settledReels = reel + 1
+                ArcadeHaptics.stop()
+                let beat =
+                    reel == 4
+                        ? (anticipate ? 300 : (turbo ? 60 : 130))
+                        : (turbo ? 40 : 90)
+                try? await Task.sleep(for: .milliseconds(beat))
+            }
+        }
+        winTier = result.winTier
+        fxAmount = result.payout + (result.jackpotPaid ?? 0)
+        if winTier != .t0 && !reduceMotion {
+            fxDate = Date()
+            fxNonce += 1
+        } else {
+            fxNonce = 0
+        }
+        switch result.winTier {
+        case .t3, .t2:
+            ArcadeHaptics.jackpot()
+        case .t1:
+            if result.ticketsWon > 0 { ArcadeHaptics.jackpot() } else { ArcadeHaptics.win() }
+        case .t0:
+            ArcadeHaptics.lose()
+        }
+    }
+
     // Arcade Evolution M1: the House Gift and Coin Cache settle through casino/visit on
     // arcade entry; Study Offers claim through casino/offer/claim. The gift is a bonus —
     // a failed visit stays silent rather than surfacing as an arcade error.
@@ -577,6 +654,9 @@ extension ArcadeView {
         do {
             _ = try await api.casinoSelectMachine(id)
             lastSpin = nil
+            fxNonce = 0
+            winTier = .t0
+            fxAmount = 0
         } catch let failure {
             error = failure.localizedDescription
         }
@@ -879,6 +959,9 @@ extension ArcadeView {
         }
         .padding(10)
         .frame(maxWidth: .infinity)
+        .background(GeometryReader { proxy in
+            Color.clear.preference(key: ArcadeFrameKey.self, value: ["board": proxy.frame(in: .named("arcade"))])
+        })
         .background(
             RoundedRectangle(cornerRadius: QuestTheme.cardRadius, style: .continuous)
                 .fill((feverMode ? PigUpPalette.feverDeep : PigUpPalette.roomDeep).opacity(0.92))
@@ -900,12 +983,14 @@ extension ArcadeView {
                 ? "Five reels, three rows. \(reels.flatMap { $0 }.compactMap { $0 }.joined(separator: ", "))."
                 : "Five reels, three rows, spinning."
         )
+        .task(id: fxNonce) {
+            guard fxNonce > 0 else { return }
+            try? await Task.sleep(for: .milliseconds(1600))
+            if !Task.isCancelled {
+                fxNonce = 0
+                winTier = .t0
+            }
+        }
     }
 
-}
-
-private struct RecentChip: Identifiable {
-    let id = UUID()
-    let text: String
-    let won: Bool
 }

@@ -14,6 +14,7 @@ export function createArcade(ctx){
   // arcade is still on screen and no other dialog is open.
   let spinBeatToken=0;
   let hrPreview=null,hrPending=null,hrReveal=5,hrSpinning=false,hrHistory=[],hrBet=null,hrLines=null;
+  // Ambient loops pause via the [data-paused] hook (visibilitychange below).
   function loadArcadeSound(){try{return localStorage.getItem('dq_arcade_sound')!=='off'}catch{return true}}
   function loadArcadeTurbo(){try{return localStorage.getItem('dq_arcade_turbo')==='on'}catch{return false}}
   function sleep(ms){return new Promise(r=>setTimeout(r,ms))}
@@ -91,7 +92,119 @@ export function createArcade(ctx){
       .map(([s,v])=>({value:v+'×',label:'5 × '+(g?.[s]||classic[s]||s)}));
   }
   function levelNote(r){return r?.levelUp?` · LV ${r.levelUp.level} (+${r.levelUp.gift})`:''}
+  // Celebration spec (docs/CELEBRATION.md): T3 jackpot, T2 big win (4-kind or
+  // ≥25× the coin bet), T1 any payout/scatter, T0 nothing. Precedence on one
+  // receipt: jackpot → level-up → chest/scholar → spin tier.
+  // A ticket receipt carries totalBet 0; its effective bet is the 20-line ticket
+  // spin (1 × 20), so the 25× threshold stays a real big win rather than 25 coins.
+  function effectiveBet(r,totalBet){
+    const bet=Number(r?.totalBet)>0?Number(r.totalBet):(Number(r?.betPerLine)||1)*(Number(r?.lines)||20);
+    return bet>0?bet:(Number(totalBet)>0?Number(totalBet):1);
+  }
+  function winTier(r,totalBet){
+    if(!r)return 'T0';
+    if((r.jackpotPaid??0)>0||(r.wins||[]).some(w=>w.count>=5))return 'T3';
+    if((r.wins||[]).some(w=>w.count>=4)||(r.payout??0)>=25*effectiveBet(r,totalBet))return 'T2';
+    if((r.payout??0)>0||(r.ticketsWon??0)>0)return 'T1';
+    return 'T0';
+  }
+  // Honest anticipation (docs/CELEBRATION.md): the last reel mattered when reels
+  // 0–3 of an active payline already agree on one paying symbol — wilds count as
+  // either — so reel 4 decides whether the line completes. The outcome is fixed
+  // server-side; this only slows the reveal. Scatter/jackpot receipts always
+  // qualify: their drama lives on the last reel too.
+  function lastReelMattered(r){
+    if(!r)return false;
+    if((r.jackpotPaid??0)>0||(r.scatters??0)>=3)return true;
+    const m=machineOf(ctx.model.casino),reels=r.reels,paylines=m?.paylines,wild=m?.wild||'wild',scatter=m?.scatter||'star';
+    if(!Array.isArray(paylines)||!Array.isArray(reels)||reels.length<4)return false;
+    const active=Math.min(r.lines||m?.maxLines||20,paylines.length);
+    for(let i=0;i<active;i++){
+      const pattern=paylines[i];if(!Array.isArray(pattern))continue;
+      let base=null,agree=true,seenWild=false;
+      for(let reel=0;reel<4;reel++){
+        const sym=reels[reel]?.[pattern[reel]];
+        if(sym===wild){seenWild=true;continue}
+        if(sym===scatter){agree=false;break}
+        if(sym==null){agree=false;break}
+        if(base===null)base=sym;
+        else if(sym!==base){agree=false;break}
+      }
+      if(agree&&(base!==null||seenWild))return true;
+    }
+    return false;
+  }
+  function countUp(el,to,dur=750,from=0){
+    if(!el)return;
+    const reduce=reducedMotion();
+    if(reduce){el.textContent=String(to);return}
+    const start=performance.now();
+    const tick=now=>{
+      const t=Math.min(1,(now-start)/dur),e=1-Math.pow(1-t,3);
+      el.textContent=String(Math.round(from+(to-from)*e));
+      if(t<1)requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }
+  // Coins arc from the board toward the wallet stat. The arc lives inside the
+  // board (board-local origin) so a responsive or conditional layout moves both
+  // ends together; T2+ fires a second wave and the particle budget scales per tier.
+  function coinArc(amount,tier){
+    const stage=document.querySelector('[data-arcade]');if(!stage)return;
+    const board=document.querySelector('[data-hr-board]');
+    const wallet=stage.querySelector('[data-wallet-coins]');
+    if(!board||!wallet)return;
+    const b=board.getBoundingClientRect(),w=wallet.getBoundingClientRect();
+    const dx=w.left+w.width/2-(b.left+b.width/2),dy=w.top+w.height/2-(b.top+b.height/2);
+    const count=tier==='T3'?48:tier==='T2'?24:10;
+    const waves=tier==='T3'||tier==='T2'?2:1,perWave=Math.ceil(count/waves);
+    const arc=document.createElement('div');arc.className='dq-coin-arc';arc.setAttribute('aria-hidden','true');
+    let made=0;
+    for(let wave=0;wave<waves;wave++){
+      for(let i=0;i<perWave&&made<count;i++,made++){
+        const c=document.createElement('span');
+        c.style.setProperty('--dx',`${dx+(i%3-1)*14}px`);
+        c.style.setProperty('--dy',`${dy-(i%4)*10}px`);
+        c.style.setProperty('--i',made);
+        c.style.setProperty('--delay',`${wave*220+i*28}ms`);
+        arc.append(c);
+      }
+    }
+    const label=document.createElement('strong');label.textContent='+'+amount;arc.append(label);
+    board.append(arc);setTimeout(()=>arc.remove(),1900);
+  }
+  // T3 presentation rides the shared celebration modal (full-stage overlay,
+  // scene wash, Ellie celebrate pose); the count-up animates the payout figure
+  // inside it. T2/T1 get the coin arc + cabinet glow + tier stinger.
+  function presentTier(r,totalBet,tier){
+    if(tier==='T0')return;
+    if(!reducedMotion()){
+      const total=(r.payout||0)+(r.jackpotPaid||0);
+      if(total>0)coinArc(total,tier);
+      else if((r.ticketsWon||0)>0)cellPop(`+${r.ticketsWon} TICKETS`,'plum');
+      // Win meter: the wallet stat counts from the pre-spin balance to the
+      // server's new one — the number shown is always the receipt's.
+      const walletEl=document.querySelector('[data-wallet-coins]');
+      if(walletEl&&total>0)countUp(walletEl,Number(walletEl.textContent.replace(/[^0-9]/g,''))||0,800,hrCoinFrom??0);
+    }
+    const stage=document.querySelector('[data-arcade]');
+    if(stage){stage.classList.add(`is-tier-${tier.toLowerCase()}`);setTimeout(()=>stage.classList.remove(`is-tier-${tier.toLowerCase()}`),1500)}
+    arcadeCue(tier==='T3'?'jackpot':tier==='T2'?'hit':r.payout>0?'payout':'stop');
+    if(tier==='T3'&&!reducedMotion()&&navigator.vibrate)navigator.vibrate([40,60,40,60,120,60,180]);
+  }
+  // Animate the first payout pop inside the celebration modal from 0 to the
+  // server's exact total — the modal's aria-label already announces it.
+  function meterInModal(total){
+    if(reducedMotion())return;
+    const pop=document.querySelector('#overlay .dq-payout-pop[data-beat="0"]');
+    if(!pop)return;
+    const m=pop.textContent.match(/\+?(\d+)/);if(!m)return;
+    pop.innerHTML=`+<span data-count>0</span> arcade coins`;
+    countUp(pop.querySelector('[data-count]'),Number(m[1]),950);
+  }
   async function selectMachine(id){
+    if(arcadeBusy)return;
+    if(visitPromise)await visitPromise;
     if(arcadeBusy)return;
     arcadeBusy=true;
     try{
@@ -154,25 +267,31 @@ export function createArcade(ctx){
   }
   // A 4-of-a-kind or better earns the jackpot beat: the same celebration treatment as the
   // daily session complete, with the spin's own payout and the matched symbol.
-  function celebrateSpin(r){
+  function celebrateSpin(r,totalBet){
     const big=(r.wins||[]).filter(w=>w.count>=4);
-    if(!big.length)return;
-    const best=big.reduce((a,b)=>(b.count>a.count||(b.count===a.count&&b.payout>a.payout)?b:a));
-    const glyphs=machineGlyphs(ctx.model.casino);
-    const label=glyphs?.[best.symbol]||{diamond:'diamond',seven:'seven',bell:'bell',cherry:'cherry',lemon:'lemon',orange:'orange',a:'ace',k:'king',q:'queen',j:'jack',ten:'ten'}[best.symbol]||best.symbol;
-    celebrate(best.count>=5?'JACKPOT!':'Four of a kind!',[`+${r.payout} arcade coins`,`${best.count}× ${label}`],'star');
-  }
-  function presentSpin(r){
-    const stage=document.querySelector('[data-arcade]');if(!stage)return;
-    if(!reducedMotion()){
-      const burstTotal=(r.payout||0)+(r.jackpotPaid||0);
-      if(burstTotal>0){coinBurst(burstTotal);cellPop(r.jackpotPaid?`JACKPOT ${r.jackpotPaid}`:`WIN ${r.payout}`,'gold')}
-      else if(r.ticketsWon>0){cellPop(`+${r.ticketsWon} TICKETS`,'plum')}
+    if(big.length){
+      const best=big.reduce((a,b)=>(b.count>a.count||(b.count===a.count&&b.payout>a.payout)?b:a));
+      const glyphs=machineGlyphs(ctx.model.casino);
+      const label=glyphs?.[best.symbol]||{diamond:'diamond',seven:'seven',bell:'bell',cherry:'cherry',lemon:'lemon',orange:'orange',a:'ace',k:'king',q:'queen',j:'jack',ten:'ten'}[best.symbol]||best.symbol;
+      celebrate(best.count>=5?'JACKPOT!':'Four of a kind!',[`+${r.payout} arcade coins`,`${best.count}× ${label}`],'star');
+      return;
     }
-    arcadeCue(r.jackpotPaid?'jackpot':r.ticketsWon>0?'jackpot':r.payout>0?'payout':'stop');
-    if((r.payout||0)<=0&&!(r.ticketsWon>0)&&!(r.jackpotPaid>0))return;
-    stage.classList.add('is-hr-win');setTimeout(()=>stage.classList.remove('is-hr-win'),1300);
+    // Payout-only T2: a 3-kind or small win that still clears 25× the bet earns
+    // the beat modal with the exact payout (docs/CELEBRATION.md).
+    if(winTier(r,totalBet)==='T2'){
+      const bet=effectiveBet(r,totalBet);
+      celebrate('BIG WIN!',[`+${r.payout} arcade coins`,`${Math.floor((r.payout||0)/bet)}× the ${bet}-coin bet`],'star');
+    }
   }
+  function presentSpin(r,totalBet){
+    const stage=document.querySelector('[data-arcade]');if(!stage)return;
+    const tier=winTier(r,totalBet);
+    if(tier!=='T0'&&!reducedMotion()){
+      if((r.payout||0)+(r.jackpotPaid||0)>0)cellPop(r.jackpotPaid?`JACKPOT ${r.jackpotPaid}`:`WIN ${r.payout}`,'gold');
+    }
+    presentTier(r,totalBet,tier);
+  }
+  let hrCoinFrom=null;
   const HR_ART={
     diamond:'<svg viewBox="0 0 16 16" shape-rendering="crispEdges"><path d="M8 1l6 6-6 8-6-8z" fill="#5dc9fa"/><path d="M8 1l2 6H6z" fill="#c8f4ff"/></svg>',
     seven:'<b class="dq-hr-letter">7</b>',
@@ -256,7 +375,7 @@ function highRollerMarkup(p){
     ${stage}
     <div class="dq-arcade-hud" role="group" aria-label="Arcade status">
       <div class="dq-arcade-stat">${icon('star')}<strong>${tickets}</strong><span>ticket${tickets===1?'':'s'} · earn more by studying</span></div>
-      <div class="dq-arcade-stat">${icon('sparkle')}<strong>${p.arcadeCoins}</strong><span>arcade coins</span></div>
+      <div class="dq-arcade-stat">${icon('sparkle')}<strong data-wallet-coins>${p.arcadeCoins}</strong><span>arcade coins</span></div>
       <div class="dq-arcade-stat">${icon('quests')}<strong>${c.room}/${c.roomCap}</strong><span title="Resets Monday 00:00 New York time">weekly allowance</span></div>
       <div class="dq-arcade-stat dq-jackpot-stat">${icon('trophy')}<strong>${c.jackpot?.pool??0}</strong><span title="Unspent allowance rolls in each week — any 5-of-a-kind wins it all">vault jackpot</span></div>
       <div class="dq-arcade-stat dq-level-stat">${icon('star')}<strong>LV ${c.level?.level??1}</strong><span title="Arcade XP from spins, chests, jackpots and study offers">${c.level?.intoLevel??0}/${c.level?.xpForLevel??200} XP</span></div>
@@ -299,6 +418,8 @@ async function spin(mode){
   if(mode==='ticket'&&vaultEmptyFor(ctx.model.casino,ctx.model.today)){notify('The weekly vault is empty — it refills Monday. Your tickets are saved for it.');return}
   arcadeBusy=true;hrSpinning=true;hrReveal=0;hrPending=null;hrLastLabel=mode==='ticket'?'FREE SPIN…':'Spinning…';
   const beatToken=++spinBeatToken;
+  const totalBetNow=(hrBet??ctx.model.casino?.betPerLine??1)*(hrLines??ctx.model.casino?.lines??20);
+  hrCoinFrom=ctx.model.player?.arcadeCoins??ctx.model.casino?.wallet?.arcadeCoins??null;
   const previewPool=machineSymbols(ctx.model.casino);
   hrPreview=Array.from({length:5},()=>Array.from({length:3},()=>previewPool[Math.floor(Math.random()*previewPool.length)]));
   render();
@@ -310,9 +431,13 @@ async function spin(mode){
     for(let i=0;i<5;i++){
       const col=result.reels?.[i]||[],reelEl=document.querySelector(`[data-hr-reel="${i}"]`);
       if(reelEl)reelEl.innerHTML=`<div class="dq-hr-strip is-settling">${col.map((sym,row)=>hrCell(sym,i,row)).join('')}</div>`;
+      // Honest anticipation: when the last reel decides the outcome the reveal
+      // decelerates and the anticipate cue plays — the board is already final.
+      const anticipate=i===4&&!arcadeTurbo&&!reducedMotion()&&lastReelMattered(result);
+      if(anticipate)arcadeCue('anticipate');
       hrReveal=i+1;
       arcadeCue('stop');
-      if(!reducedMotion())await new Promise(resolve=>setTimeout(resolve,arcadeTurbo?55:110));
+      if(!reducedMotion())await new Promise(resolve=>setTimeout(resolve,arcadeTurbo?55:anticipate?230:110));
     }
     hrBet=result.betPerLine;hrLines=result.lines;
     if(result.casino){
@@ -329,11 +454,17 @@ async function spin(mode){
     try{await refresh()}catch(e){notify(e.message)}
   }catch(e){notify(e.message);hrLastLabel='The machine jammed.'}
   finally{hrPreview=null;hrPending=null;hrReveal=5;arcadeBusy=false;hrSpinning=false;render()}
-  if(result)requestAnimationFrame(()=>{presentSpin(result);setTimeout(()=>{
+  if(result)requestAnimationFrame(()=>{presentSpin(result,totalBetNow);setTimeout(()=>{
     if(beatToken!==spinBeatToken||!document.querySelector('[data-arcade]')||document.querySelector('#overlay [data-quest-dialog]'))return;
-    if(result.jackpotPaid)celebrate('VAULT JACKPOT!',[`+${result.jackpotPaid+(result.payout||0)} arcade coins`,'The pot refills from unspent allowance'],'trophy');
+    if(result.jackpotPaid){
+      celebrate('VAULT JACKPOT!',[
+        `+${result.jackpotPaid+(result.payout||0)} arcade coins`,
+        result.levelUp?`ARCADE LEVEL ${result.levelUp.level} · +${result.levelUp.gift} coins`:'The pot refills from unspent allowance'
+      ],'trophy');
+      meterInModal(result.jackpotPaid+(result.payout||0));
+    }
     else if(result.levelUp)celebrate(`ARCADE LEVEL ${result.levelUp.level}`,[`+${result.levelUp.gift} arcade coins`,'The machine levels with you'],'star');
-    else celebrateSpin(result);
+    else celebrateSpin(result,totalBetNow);
   },reducedMotion()?0:650)});
 }
 async function arcadeBossStrike(){

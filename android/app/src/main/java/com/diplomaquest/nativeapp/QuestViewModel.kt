@@ -441,6 +441,10 @@ class QuestViewModel(
                             }
                         } ?: emptyList()
                     val jackpotPaid = receipt.optInt("jackpotPaid")
+                    val payout = receipt.optInt("payout")
+                    val ticketsWon = receipt.optInt("ticketsWon")
+                    val receiptBet = receipt.optInt("betPerLine", 1) * receipt.optInt("lines", 20)
+                    val tier = CelebrationBeats.spinTier(jackpotPaid, wins, payout, ticketsWon, receiptBet)
                     val glyphs =
                         casino.optJSONArray("machines")?.let { rows ->
                             (0 until rows.length())
@@ -450,18 +454,12 @@ class QuestViewModel(
                                 ?.let { g -> g.keys().asSequence().associateWith { k -> g.optString(k) } }
                         }
                     val levelUp = receipt.optJSONObject("levelUp")
-                    val totalCoins = jackpotPaid + receipt.optInt("payout")
                     val beat =
                         when {
-                            jackpotPaid > 0 && levelUp != null -> {
-                                CelebrationBeat(
-                                    "VAULT JACKPOT!",
-                                    listOf("+$totalCoins arcade coins", "Arcade level ${levelUp.optInt("level")} · +${levelUp.optInt("gift")} coins")
-                                )
-                            }
-
-                            jackpotPaid > 0 -> {
-                                CelebrationBeats.vaultJackpot(totalCoins)
+                            // T3 (jackpot or 5-kind) gets ArcadeScreen's own dismissible takeover
+                            // with the count-up total, so the generic beat stays quiet.
+                            tier == ArcadeWinTier.T3 -> {
+                                null
                             }
 
                             levelUp != null -> {
@@ -469,7 +467,13 @@ class QuestViewModel(
                             }
 
                             else -> {
-                                CelebrationBeats.spin(receipt.optInt("payout"), wins, glyphs)
+                                CelebrationBeats.spin(payout, wins, glyphs)
+                                    ?: if (tier == ArcadeWinTier.T2) {
+                                        val bet = receiptBet.coerceAtLeast(1)
+                                        CelebrationBeat("BIG WIN!", listOf("+$payout arcade coins", "${payout / bet}× the $bet-coin bet"))
+                                    } else {
+                                        null
+                                    }
                             }
                         }
                     if (beat != null) celebration = beat

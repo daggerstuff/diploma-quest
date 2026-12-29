@@ -23,9 +23,11 @@ struct HighRollerRound: Codable, Equatable {
     let payout: Int
     let scatters: Int
     // The unified casino round carries `mode`/`ticketsWon` instead of these two, so both decode
-    // as absent there; the High Roller payload still sends them.
+    // as absent there; the High Roller payload still sends them. Ticket wins still light the
+    // persisted fever fallback.
     let free: Bool?
     let freeSpinsAwarded: Int?
+    let ticketsWon: Int?
     let machine: String?
 }
 
@@ -47,6 +49,67 @@ struct CasinoSpinResult: Decodable {
     let casino: CasinoState
 }
 
+// Celebration tiers mirror the web and Android clients (docs/CELEBRATION.md): the
+// server receipt stays authoritative; the tier only chooses how loudly the machine
+// celebrates. T3 jackpot/5-kind, T2 4-kind or >=25x the total bet, T1 any win.
+enum ArcadeWinTier: String {
+    case t0, t1, t2, t3
+}
+
+extension CasinoSpinResult {
+    // A ticket receipt carries totalBet 0; its effective bet is the 20-line ticket
+    // spin (1 × 20), so the 25× threshold stays a real big win rather than 25 coins.
+    var effectiveBet: Int {
+        if totalBet > 0 { return totalBet }
+        return max(betPerLine * lines, 1)
+    }
+
+    var winTier: ArcadeWinTier {
+        if (jackpotPaid ?? 0) > 0 || wins.contains(where: { $0.count >= 5 }) { return .t3 }
+        if wins.contains(where: { $0.count >= 4 }) || payout >= 25 * effectiveBet { return .t2 }
+        if payout > 0 || ticketsWon > 0 { return .t1 }
+        return .t0
+    }
+
+    // Honest anticipation (docs/CELEBRATION.md): the last reel mattered when reels
+    // 0-3 of an active payline already agree on one paying symbol — wilds count as
+    // either — so reel 4 decides whether the line completes. The outcome is fixed
+    // server-side; this only slows the reveal. Scatter/jackpot receipts always
+    // qualify: their drama lives on the last reel too.
+    func lastReelMattered(paylines: [[Int]]?, wild: String, scatter: String, lines: Int) -> Bool {
+        if (jackpotPaid ?? 0) > 0 || scatters >= 3 { return true }
+        guard reels.count >= 4, let paylines, !paylines.isEmpty else { return false }
+        for pattern in paylines.prefix(min(lines, paylines.count)) where pattern.count == 5 {
+            var base: String?
+            var agree = true
+            var seenWild = false
+            for reel in 0..<4 {
+                let sym = reels[reel].indices.contains(pattern[reel]) ? reels[reel][pattern[reel]] : nil
+                if sym == wild {
+                    seenWild = true
+                    continue
+                }
+                if sym == scatter {
+                    agree = false
+                    break
+                }
+                guard let sym else {
+                    agree = false
+                    break
+                }
+                if base == nil {
+                    base = sym
+                } else if sym != base {
+                    agree = false
+                    break
+                }
+            }
+            if agree && (base != nil || seenWild) { return true }
+        }
+        return false
+    }
+}
+
 // Arcade Evolution M2 receipt extras: the chest pick/answer replies.
 struct CasinoBonusReceipt: Decodable {
     let pending: Bool?
@@ -65,6 +128,10 @@ struct CasinoMachine: Codable, Equatable, Identifiable {
     let locked: Bool
     let unlockHint: String?
     let glyphs: [String: String]?
+    // Payline/wild/scatter contract for honest anticipation (docs/CELEBRATION.md).
+    let paylines: [[Int]]?
+    let wild: String?
+    let scatter: String?
     let featured: Bool?
 }
 

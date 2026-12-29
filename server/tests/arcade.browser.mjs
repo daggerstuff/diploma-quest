@@ -202,6 +202,35 @@ try {
     await context.close();
     assert.deepEqual(errors,[]);
   }
+  // Celebration layer (docs/CELEBRATION.md): with motion allowed, a small win is T1 —
+  // the cabinet carries the tier glow, coins arc toward the wallet stat, and the wallet
+  // number counts up to the server's balance. The forced stops pay 40 on a 20-coin bet.
+  {
+    const context=await browser.newContext({viewport:{width:1440,height:900},timezoneId:'America/New_York',serviceWorkers:'block'});
+    const page=await context.newPage(); const errors=[];
+    page.on('pageerror',e=>errors.push(e.message));
+    await authenticate(page,'player');
+    await page.goto(base+'/?web=1');
+    await page.locator('[data-nav="arcade"]').waitFor();
+    await page.locator('[data-nav="arcade"]').click();
+    await page.locator('[data-arcade]').waitFor();
+    await page.route('**/api/casino/spin',async route=>{
+      const body=JSON.parse(route.request().postData()||'{}');
+      await route.continue({postData:JSON.stringify({...body,testStops:[7,5,7,5,7]})});
+    });
+    await page.locator('[data-ticket-spin]').click();
+    await page.locator('.dq-coin-arc').waitFor({state:'attached',timeout:15000});
+    assert.equal(await page.locator('[data-arcade].is-tier-t1').count(),1,'the cabinet carries the T1 glow');
+    assert.equal(await page.locator('.dq-coin-arc').count(),1,'the coin arc flies board to wallet');
+    assert.equal(await page.locator('[data-hr-board] .dq-coin-arc').count(),1,'the coin arc starts at the board-local origin');
+    assert.equal(await page.locator('.dq-coin-arc span').count(),10,'T1 flies the spec particle budget');
+    assert.ok(await page.locator('[data-wallet-coins]').count(),1,'the wallet stat is the arc target');
+    const wallet=(await request('state','player')).player.arcadeCoins;
+    await page.waitForFunction(expected=>document.querySelector('[data-wallet-coins]')?.textContent===String(expected),wallet,{timeout:5000});
+    assert.equal(await page.locator('.dq-celebration-modal').count(),0,'a T1 win stays on the machine — no takeover modal');
+    await context.close();
+    assert.deepEqual(errors,[]);
+  }
   const player=(await request('state','player')).player;
   assert.ok(player.studyCoins>0,'study coins ride bootstrap');
   assert.equal(Number.isInteger(player.arcadeCoins),true,'arcade coins ride bootstrap');

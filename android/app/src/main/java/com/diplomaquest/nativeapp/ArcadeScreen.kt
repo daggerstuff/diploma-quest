@@ -1,8 +1,10 @@
 package com.diplomaquest.nativeapp
 
 import android.graphics.BitmapFactory
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
@@ -10,6 +12,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
@@ -32,6 +35,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -48,11 +52,14 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.edit
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -101,6 +108,40 @@ private val hrCompactBoardHeight = 168.dp
 // Atlas order: 4 columns by 4 rows, matching high_roller_symbols.webp.
 private val hrSymbolIndex =
     listOf("diamond", "seven", "bell", "cherry", "lemon", "orange", "a", "k", "q", "j", "ten", "wild", "star")
+
+// The receipt's reel strips and the machine's payline contract feed the honest
+// anticipation check (docs/CELEBRATION.md): reels 0-3 of an active payline
+// agreeing means reel 4 decides whether the line completes.
+private fun spinWinsOf(wins: JSONArray?): List<SpinWin> =
+    wins?.let { rows ->
+        (0 until rows.length()).mapNotNull { i ->
+            rows.optJSONObject(i)?.let { win ->
+                SpinWin(win.optInt("count"), win.optString("symbol"), win.optInt("payout"))
+            }
+        }
+    } ?: emptyList()
+
+private fun reelBoardOf(reels: JSONArray?): List<List<String?>> =
+    reels?.let { rows ->
+        (0 until rows.length()).map { reel ->
+            val strip = rows.optJSONArray(reel)
+            if (strip == null) emptyList() else (0 until strip.length()).map { strip.optString(it).ifEmpty { null } }
+        }
+    } ?: emptyList()
+
+private fun paylineBoardOf(paylines: JSONArray?): List<List<Int>> =
+    paylines?.let { rows ->
+        (0 until rows.length()).mapNotNull { i ->
+            rows.optJSONArray(i)?.let { pattern ->
+                (0 until pattern.length()).map { pattern.optInt(it) }
+            }
+        }
+    } ?: emptyList()
+
+private data class T3Takeover(
+    val beat: CelebrationBeat,
+    val total: Int
+)
 
 @Composable
 fun ArcadeScreen(
@@ -197,12 +238,35 @@ fun ArcadeScreen(
     var spinBaseline by remember { mutableStateOf<JSONObject?>(null) }
     var wasWorking by remember { mutableStateOf(false) }
     val recent = remember { mutableStateListOf<Pair<String, Boolean>>() }
+    // Celebration layer: the settled receipt's tier drives the cabinet glow, the coin
+    // arc and the stinger; bounds feed the arc's board→wallet trajectory.
+    var winTier by remember { mutableStateOf(ArcadeWinTier.T0) }
+    var fxNonce by remember { mutableIntStateOf(0) }
+    var fxAmount by remember { mutableIntStateOf(0) }
+    var t3Takeover by remember { mutableStateOf<T3Takeover?>(null) }
+    var boardBounds by remember { mutableStateOf<Rect?>(null) }
+    var walletBounds by remember { mutableStateOf<Rect?>(null) }
+    var overlayOrigin by remember { mutableStateOf(Offset.Zero) }
+    var coinDisplay by remember { mutableIntStateOf(arcadeCoins) }
+    LaunchedEffect(arcadeCoins) {
+        if (arcadeCoins == coinDisplay) return@LaunchedEffect
+        if (reduceMotion) {
+            coinDisplay = arcadeCoins
+        } else {
+            val from = coinDisplay
+            animate(0f, 1f, animationSpec = tween(800)) { v, _ -> coinDisplay = from + ((arcadeCoins - from) * v).toInt() }
+            coinDisplay = arcadeCoins
+        }
+    }
 
     LaunchedEffect(vm.working, vm.arcadeActionBusy) {
         if (vm.working && !vm.arcadeActionBusy) {
             wasWorking = true
             spinBaseline = vm.lastSpin
             reveal = 0
+            winTier = ArcadeWinTier.T0
+            fxNonce = 0
+            t3Takeover = null
             feedback.play(ArcadeCue.SPIN)
         } else if (wasWorking && !vm.working) {
             wasWorking = false
@@ -210,6 +274,12 @@ fun ArcadeScreen(
             if (receipt != null && receipt !== spinBaseline) {
                 val won = receipt.optInt("payout")
                 val awarded = receipt.optInt("ticketsWon")
+                val jackpotPaid = receipt.optInt("jackpotPaid")
+                val spinWins = spinWinsOf(receipt.optJSONArray("wins"))
+                val scatters = receipt.optInt("scatters")
+                val receiptBet = receipt.optInt("betPerLine", 1) * receipt.optInt("lines", 20)
+                val tier =
+                    CelebrationBeats.spinTier(jackpotPaid, spinWins, won, awarded, receiptBet)
                 val label =
                     when {
                         won > 0 && awarded > 0 -> "WIN $won +$awarded TKT"
@@ -219,22 +289,65 @@ fun ArcadeScreen(
                     }
                 recent.add(0, label to (won > 0 || awarded > 0))
                 if (recent.size > 4) recent.removeAt(recent.lastIndex)
+                val machineEntry =
+                    machines?.let { rows ->
+                        (0 until rows.length())
+                            .mapNotNull { rows.optJSONObject(it) }
+                            .firstOrNull { it.optString("id") == machineId }
+                    }
+                val wildId = machineEntry?.optString("wild")?.takeIf { it.isNotEmpty() } ?: "wild"
+                val scatterId = machineEntry?.optString("scatter")?.takeIf { it.isNotEmpty() } ?: "star"
+                val anticipate =
+                    !turbo && !reduceMotion &&
+                        CelebrationBeats.lastReelMattered(
+                            jackpotPaid,
+                            scatters,
+                            reelBoardOf(receipt.optJSONArray("reels")),
+                            paylineBoardOf(machineEntry?.optJSONArray("paylines")),
+                            receipt.optInt("lines", 20),
+                            wildId,
+                            scatterId
+                        )
                 if (reduceMotion) {
                     reveal = 5
                 } else {
                     for (index in 1..5) {
+                        // Decelerate before showing the deciding reel, not after it is visible.
+                        if (index == 5 && anticipate) {
+                            feedback.play(ArcadeCue.ANTICIPATE)
+                            delay(if (turbo) 45 else 260)
+                        }
                         reveal = index
                         feedback.play(ArcadeCue.REEL_STOP)
                         delay(if (turbo) 45 else 90)
                     }
                 }
+                winTier = tier
+                if (tier != ArcadeWinTier.T0 && !reduceMotion) {
+                    fxAmount = won + jackpotPaid
+                    fxNonce++
+                }
+                if (tier == ArcadeWinTier.T3) {
+                    val levelUp = receipt.optJSONObject("levelUp")
+                    t3Takeover =
+                        CelebrationBeats
+                            .t3Takeover(
+                                jackpotPaid = jackpotPaid,
+                                payout = won,
+                                wins = spinWins,
+                                glyphs = machineGlyphs,
+                                levelUpLevel = levelUp?.optInt("level"),
+                                levelUpGift = levelUp?.optInt("gift")
+                            )?.let { T3Takeover(it, jackpotPaid + won) }
+                } else {
+                    t3Takeover = null
+                }
                 feedback.play(
-                    if (awarded > 0) {
-                        ArcadeCue.JACKPOT
-                    } else if (won > 0) {
-                        ArcadeCue.COINS
-                    } else {
-                        ArcadeCue.EMPTY_DIG
+                    when (tier) {
+                        ArcadeWinTier.T3 -> ArcadeCue.JACKPOT
+                        ArcadeWinTier.T2 -> ArcadeCue.BIG_WIN
+                        ArcadeWinTier.T1 -> if (won > 0) ArcadeCue.COINS else ArcadeCue.JACKPOT
+                        ArcadeWinTier.T0 -> ArcadeCue.EMPTY_DIG
                     }
                 )
             } else {
@@ -324,7 +437,12 @@ fun ArcadeScreen(
             BitmapFactory.decodeResource(context.resources, R.drawable.high_roller_symbols).asImageBitmap()
         }
 
-    Box(Modifier.fillMaxSize().pigUpRoom(fever)) {
+    Box(
+        Modifier
+            .fillMaxSize()
+            .pigUpRoom(fever)
+            .onGloballyPositioned { overlayOrigin = it.boundsInWindow().topLeft }
+    ) {
         Column(
             // The page scrolls in every window. A landscape phone is only ~411 dp tall and a
             // non-scrolling column clipped the deck, spin buttons included, to zero height;
@@ -370,7 +488,7 @@ fun ArcadeScreen(
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                 Stat("$tickets", "TICKETS", Modifier.weight(1f))
-                Stat("$arcadeCoins", "ARCADE", Modifier.weight(1f))
+                Stat("$coinDisplay", "ARCADE", Modifier.weight(1f).onGloballyPositioned { walletBounds = it.boundsInWindow() })
                 Stat("$room/$roomCap", "VAULT/WK", Modifier.weight(1f))
                 Stat("$jackpotPool", "JACKPOT", Modifier.weight(1f))
                 Stat("LV ${level?.optInt("level") ?: 1}", "ARCADE XP", Modifier.weight(1f))
@@ -564,11 +682,13 @@ fun ArcadeScreen(
                 previewPool = machineGlyphs?.keys?.filter { it != "wild" && it != "star" }?.ifEmpty { hrSymbolIndex } ?: hrSymbolIndex,
                 fallbackSymbol = machineGlyphs?.keys?.firstOrNull { it != "wild" && it != "star" } ?: "diamond",
                 modifier =
-                    if (compactWindow) {
-                        Modifier.fillMaxWidth().height(hrCompactBoardHeight)
-                    } else {
-                        Modifier.fillMaxWidth().aspectRatio(5f / 3f)
-                    }
+                    (
+                        if (compactWindow) {
+                            Modifier.fillMaxWidth().height(hrCompactBoardHeight)
+                        } else {
+                            Modifier.fillMaxWidth().aspectRatio(5f / 3f)
+                        }
+                    ).onGloballyPositioned { boardBounds = it.boundsInWindow() }
             )
             SurfacePanel(fever = fever) {
                 Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -696,6 +816,24 @@ fun ArcadeScreen(
             }
             boss?.let { BossCard(it, controlsBusy || tickets < 1 || room <= 0 || vm.error.isNotEmpty()) { vm.strikeBoss() } }
         }
+        CelebrationFx(
+            tier = winTier,
+            amount = fxAmount,
+            nonce = fxNonce,
+            board = boardBounds,
+            wallet = walletBounds,
+            origin = overlayOrigin,
+            onDone = { winTier = ArcadeWinTier.T0 }
+        )
+    }
+
+    t3Takeover?.let { takeover ->
+        T3TakeoverDialog(
+            beat = takeover.beat,
+            total = takeover.total,
+            reduceMotion = reduceMotion,
+            onDismiss = { t3Takeover = null }
+        )
     }
 
     if (shop) {
@@ -1089,6 +1227,162 @@ private fun MachineBoard(
                     }
                 }
                 if (!working && reveal >= 5) PaylineOverlay(wins, Modifier.matchParentSize())
+            }
+        }
+    }
+}
+
+// Celebration layer (docs/CELEBRATION.md): one shot per settled spin — a tier-tinted
+// glow swells behind the cabinet while coins arc from the board to the wallet stat.
+// T1/T2/T3 scale the coin count; reduced motion and turbo skip it entirely (the
+// caller never raises fxNonce then). Bounds arrive in window coordinates, so the
+// overlay converts through its own origin.
+@Composable
+private fun CelebrationFx(
+    tier: ArcadeWinTier,
+    amount: Int,
+    nonce: Int,
+    board: Rect?,
+    wallet: Rect?,
+    origin: Offset,
+    onDone: () -> Unit
+) {
+    if (tier == ArcadeWinTier.T0 || nonce == 0 || board == null || wallet == null) return
+    val progress = remember { Animatable(0f) }
+    LaunchedEffect(nonce) {
+        progress.snapTo(0f)
+        progress.animateTo(1f, tween(1400, easing = LinearEasing))
+        onDone()
+    }
+    val glowColor =
+        when (tier) {
+            ArcadeWinTier.T1 -> ArcadePalette.gold
+            ArcadeWinTier.T2 -> ArcadePalette.sky
+            ArcadeWinTier.T3 -> ArcadePalette.goldBright
+            ArcadeWinTier.T0 -> ArcadePalette.gold
+        }
+    val coinCount =
+        when (tier) {
+            ArcadeWinTier.T1 -> 10
+            ArcadeWinTier.T2 -> 24
+            ArcadeWinTier.T3 -> 48
+            ArcadeWinTier.T0 -> 0
+        }
+    Canvas(Modifier.fillMaxSize()) {
+        val p0 = Offset(board.center.x - origin.x, board.center.y - origin.y)
+        val p2 = Offset(wallet.center.x - origin.x, wallet.center.y - origin.y)
+        val t = progress.value.coerceIn(0f, 1f)
+        val glow = (1f - t) * if (tier == ArcadeWinTier.T3) 0.5f else 0.35f
+        if (glow > 0f) {
+            drawCircle(
+                Brush.radialGradient(
+                    listOf(glowColor.copy(alpha = glow), Color.Transparent),
+                    center = p0,
+                    radius = board.width * 0.85f
+                ),
+                radius = board.width * 0.85f,
+                center = p0
+            )
+        }
+        // Ticket-only T1 wins still render their particles: the gate is the tier's
+        // coin budget, not the monetary amount (docs/CELEBRATION.md).
+        if (coinCount <= 0) return@Canvas
+        val p1 = Offset((p0.x + p2.x) / 2f, minOf(p0.y, p2.y) - size.height * 0.18f)
+        val coinColor = if (tier == ArcadeWinTier.T2) ArcadePalette.sky else ArcadePalette.goldBright
+        val waves = if (tier == ArcadeWinTier.T2 || tier == ArcadeWinTier.T3) 2 else 1
+        val perWave = maxOf(1, coinCount / waves)
+        for (wave in 0 until waves) {
+            for (i in 0 until perWave) {
+                val index = wave * perWave + i
+                val delay = wave * 0.22f + i * 0.025f
+                val local = ((t - delay) / (1f - delay)).coerceIn(0f, 1f)
+                if (local <= 0f) continue
+                val u = 1f - local
+                val x = u * u * p0.x + 2f * u * local * p1.x + local * local * p2.x + ((index * 37) % 11 - 5) * 3f
+                val y = u * u * p0.y + 2f * u * local * p1.y + local * local * p2.y + ((index * 53) % 11 - 5) * 3f
+                val alpha = if (local > 0.82f) ((1f - local) / 0.18f).coerceIn(0f, 1f) else 1f
+                drawCircle(coinColor.copy(alpha = alpha), radius = board.width * 0.022f, center = Offset(x, y))
+            }
+        }
+    }
+}
+
+// T3 takeover (docs/CELEBRATION.md): a dismissible full-stage modal with Ellie,
+// the server's exact total counting up, and the settled banner preserved beneath.
+@Composable
+private fun T3TakeoverDialog(
+    beat: CelebrationBeat,
+    total: Int,
+    reduceMotion: Boolean,
+    onDismiss: () -> Unit
+) {
+    val count = remember { Animatable(if (reduceMotion) total.toFloat() else 0f) }
+    LaunchedEffect(total, reduceMotion) {
+        if (reduceMotion) {
+            count.snapTo(total.toFloat())
+        } else {
+            count.snapTo(0f)
+            count.animateTo(total.toFloat(), tween(900, easing = LinearEasing))
+        }
+    }
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.72f))
+                .clickable(onClick = onDismiss)
+                .padding(24.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            androidx.compose.material3.Surface(
+                color = ArcadePalette.roomDeep,
+                shape = RoundedCornerShape(22.dp),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .border(2.dp, ArcadePalette.goldBezel, RoundedCornerShape(22.dp))
+                        .clickable(onClick = {})
+            ) {
+                Column(
+                    Modifier.padding(20.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    EllieMascot(
+                        "celebrate",
+                        Modifier.size(120.dp),
+                        "Ellie celebrates: ${beat.title}",
+                        motionEnabled = !reduceMotion
+                    )
+                    Text(
+                        beat.title,
+                        color = ArcadePalette.mint,
+                        fontFamily = PixelFontFamily,
+                        fontSize = 12.sp,
+                        textAlign = TextAlign.Center
+                    )
+                    Text(
+                        "+${count.value.toInt()} arcade coins",
+                        color = ArcadePalette.goldBright,
+                        fontFamily = DisplayFontFamily,
+                        fontSize = 24.sp,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center
+                    )
+                    beat.parts.drop(1).forEach { part ->
+                        Text(
+                            part,
+                            color = ArcadePalette.gold,
+                            fontFamily = DisplayFontFamily,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                    Button(onClick = onDismiss, shape = pixelShape) {
+                        Text("Continue adventure", fontFamily = PixelFontFamily, fontSize = 10.sp)
+                    }
+                }
             }
         }
     }

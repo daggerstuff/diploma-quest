@@ -41,6 +41,10 @@ data class SpinWin(
     val payout: Int
 )
 
+// Celebration tiers mirror the web client (docs/CELEBRATION.md): the server receipt
+// stays authoritative; the tier only chooses how loudly the machine celebrates.
+enum class ArcadeWinTier { T0, T1, T2, T3 }
+
 object CelebrationBeats {
     private val SYMBOL_LABELS =
         mapOf(
@@ -74,6 +78,96 @@ object CelebrationBeats {
             if (best.count >= 5) "JACKPOT!" else "Four of a kind!",
             listOf("+$payout arcade coins", "${best.count}× $label")
         )
+    }
+
+    // T3: the Vault Jackpot or any 5-of-a-kind. T2: a 4-kind or ≥25× the total bet.
+    // T1: any payout or scatter tickets. T0: nothing to celebrate.
+    fun spinTier(
+        jackpotPaid: Int,
+        wins: List<SpinWin>,
+        payout: Int,
+        ticketsWon: Int,
+        totalBet: Int
+    ): ArcadeWinTier =
+        when {
+            jackpotPaid > 0 || wins.any { it.count >= 5 } -> ArcadeWinTier.T3
+            wins.any { it.count >= 4 } || payout >= 25 * totalBet.coerceAtLeast(1) -> ArcadeWinTier.T2
+            payout > 0 || ticketsWon > 0 -> ArcadeWinTier.T1
+            else -> ArcadeWinTier.T0
+        }
+
+    // The last reel mattered when reels 0-3 of an active payline already agree on
+    // one paying symbol — wilds count as either — so reel 4 decides whether the
+    // line completes (docs/CELEBRATION.md). The outcome is fixed server-side;
+    // this only slows the reveal, never engineers a near miss. Scatter and
+    // jackpot receipts always qualify.
+    fun lastReelMattered(
+        jackpotPaid: Int,
+        scatters: Int,
+        reels: List<List<String?>>,
+        paylines: List<List<Int>>,
+        lines: Int,
+        wild: String,
+        scatter: String
+    ): Boolean {
+        if (jackpotPaid > 0 || scatters >= 3) return true
+        if (reels.size < 4 || paylines.isEmpty()) return false
+        val active = minOf(lines, paylines.size)
+        for (i in 0 until active) {
+            val pattern = paylines[i]
+            if (pattern.size != 5) continue
+            var base: String? = null
+            var agree = true
+            var seenWild = false
+            for (reel in 0..3) {
+                val sym = reels[reel].getOrNull(pattern[reel])
+                if (sym == wild) {
+                    seenWild = true
+                    continue
+                }
+                if (sym == scatter) {
+                    agree = false
+                    break
+                }
+                if (sym == null) {
+                    agree = false
+                    break
+                }
+                if (base == null) {
+                    base = sym
+                } else if (sym != base) {
+                    agree = false
+                    break
+                }
+            }
+            if (agree && (base != null || seenWild)) return true
+        }
+        return false
+    }
+
+    // T3 takeover (docs/CELEBRATION.md): the Vault Jackpot or a 5-of-a-kind gets
+    // its own dismissible modal with the server's count-up total; a level-up rides
+    // along instead of being dropped.
+    fun t3Takeover(
+        jackpotPaid: Int,
+        payout: Int,
+        wins: List<SpinWin>,
+        glyphs: Map<String, String>? = null,
+        levelUpLevel: Int? = null,
+        levelUpGift: Int? = null
+    ): CelebrationBeat? {
+        val best = wins.filter { it.count >= 5 }.maxWithOrNull(compareBy<SpinWin>({ it.count }, { it.payout }))
+        if (jackpotPaid <= 0 && best == null) return null
+        val total = jackpotPaid + payout
+        val title = if (jackpotPaid > 0) "VAULT JACKPOT!" else "JACKPOT!"
+        val label = best?.let { glyphs?.get(it.symbol) ?: SYMBOL_LABELS[it.symbol] ?: it.symbol }
+        val parts = mutableListOf("+$total arcade coins")
+        when {
+            levelUpLevel != null && levelUpGift != null -> parts.add("Arcade level $levelUpLevel · +$levelUpGift coins")
+            best != null -> parts.add("${best.count}× $label")
+            else -> parts.add("The pot refills from unspent allowance")
+        }
+        return CelebrationBeat(title, parts)
     }
 
     fun worldUnseal(

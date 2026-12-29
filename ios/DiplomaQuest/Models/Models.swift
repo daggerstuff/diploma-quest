@@ -747,6 +747,11 @@ struct CelebrationBeat: Identifiable, Equatable {
         CelebrationBeat(title: "VAULT JACKPOT!", parts: ["+\(totalCoins) arcade coins", "The pot refills from unspent allowance"])
     }
 
+    static func bigWin(payout: Int, totalBet: Int) -> CelebrationBeat {
+        let bet = max(totalBet, 1)
+        return CelebrationBeat(title: "BIG WIN!", parts: ["+\(payout) arcade coins", "\(payout / bet)× the \(bet)-coin bet"])
+    }
+
     static func arcadeLevel(level: Int, giftCoins: Int) -> CelebrationBeat {
         CelebrationBeat(title: "ARCADE LEVEL \(level)", parts: ["+\(giftCoins) arcade coins", "The machine levels with you"])
     }
