@@ -211,31 +211,39 @@ struct ArcadeT3View: View {
 struct AmbientArcade: View {
     var body: some View {
         TimelineView(.animation(minimumInterval: 0.1)) { timeline in
-            Canvas { context, size in
-                let phase = timeline.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 9) / 9
-                let pulse = 0.5 + 0.5 * sin(phase * 2 * .pi)
-                let wash = CGRect(x: 0, y: 0, width: size.width, height: size.height * 0.35)
-                context.fill(
-                    Path(wash),
-                    with: .linearGradient(
-                        Gradient(colors: [QuestTheme.gold.opacity(0.10 * pulse), .clear]),
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
-                )
-                for i in 0..<14 {
-                    let local = (phase + Double(i) * 0.618).truncatingRemainder(dividingBy: 1)
-                    let alpha = sin(local * .pi) * 0.35
-                    guard alpha > 0 else { continue }
-                    let x = size.width * Double((i * 53) % 89 + 5) / 99
-                    let y = size.height * (1.05 - local * 1.1)
-                    let coin = CGRect(x: x - 3, y: y - 3, width: 6, height: 6)
-                    let tint = i % 3 == 0 ? QuestTheme.mint : PigUpPalette.goldBright
-                    context.fill(Path(ellipseIn: coin), with: .color(tint.opacity(alpha * 0.5)))
-                }
-            }
+            AmbientArcadeCanvas(date: timeline.date)
         }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
+    }
+}
+
+private struct AmbientArcadeCanvas: View {
+    let date: Date
+
+    var body: some View {
+        Canvas { context, size in
+            let phase = date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 9) / 9
+            let pulse = 0.5 + 0.5 * sin(phase * 2 * .pi)
+            let wash = CGRect(x: 0, y: 0, width: size.width, height: size.height * 0.35)
+            context.fill(
+                Path(wash),
+                with: .linearGradient(
+                    Gradient(colors: [QuestTheme.gold.opacity(0.10 * pulse), .clear]),
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+            )
+            for i in 0..<14 {
+                let local = (phase + Double(i) * 0.618).truncatingRemainder(dividingBy: 1)
+                let alpha = sin(local * .pi) * 0.35
+                guard alpha > 0 else { continue }
+                let x = size.width * Double((i * 53) % 89 + 5) / 99
+                let y = size.height * (1.05 - local * 1.1)
+                let coin = CGRect(x: x - 3, y: y - 3, width: 6, height: 6)
+                let tint = i % 3 == 0 ? QuestTheme.mint : PigUpPalette.goldBright
+                context.fill(Path(ellipseIn: coin), with: .color(tint.opacity(alpha * 0.5)))
+            }
+        }
     }
 }
