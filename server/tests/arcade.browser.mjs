@@ -183,7 +183,9 @@ try {
       await route.continue({postData:JSON.stringify({...body,testStops:stops})});
     });
     for(const [forced,title,parts] of [
-      [[64,9,13,64,13],'JACKPOT!',['+540 arcade coins','5× jack']],
+      // A 5-kind also pays the Vault Jackpot pool (50-coin seed on a fresh player),
+      // so the beat is the jackpot celebration, not the plain spin one.
+      [[64,9,13,64,13],'VAULT JACKPOT!',['+590 arcade coins','The pot refills from unspent allowance']],
       [[9,6,13,8,23],'Four of a kind!',['+200 arcade coins','4× jack']]
     ]){
       stops=forced;
