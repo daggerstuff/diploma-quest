@@ -70,6 +70,8 @@ import com.diplomaquest.nativeapp.ui.theme.PixelFontFamily
 import kotlinx.coroutines.delay
 import org.json.JSONArray
 import org.json.JSONObject
+import kotlin.math.PI
+import kotlin.math.sin
 
 private val pixelShape = RoundedCornerShape(14.dp)
 private val hrShape = RoundedCornerShape(12.dp)
@@ -407,6 +409,24 @@ fun ArcadeScreen(
             shownReceipt = receipt
         }
     }
+    // Win-meter count-up (docs/CELEBRATION.md): the banner's payout figure counts
+    // 0 → the server's exact payout over ~800 ms; reduced motion shows it settled.
+    var displayPayout by remember { mutableIntStateOf(0) }
+    var countUpFor by remember { mutableStateOf<JSONObject?>(null) }
+    LaunchedEffect(last, reduceMotion) {
+        if (last != null && last !== countUpFor) {
+            countUpFor = last
+            if (!reduceMotion && payout > 0) {
+                displayPayout = 0
+                animate(0f, payout.toFloat(), animationSpec = tween(800, easing = LinearEasing)) { v, _ -> displayPayout = v.toInt() }
+                displayPayout = payout
+            } else {
+                displayPayout = payout
+            }
+        } else if (last == null) {
+            displayPayout = payout
+        }
+    }
     val fever = payout > 0 || ticketsWon > 0
     val five = { symbol: String ->
         val mult = paytable?.optJSONObject(symbol)?.optInt("5", 0) ?: 0
@@ -427,7 +447,7 @@ fun ArcadeScreen(
     val result =
         when {
             spinningNow -> "SPINNING…"
-            payout > 0 -> "WIN $payout ARCADE"
+            payout > 0 -> "WIN $displayPayout ARCADE"
             ticketsWon > 0 -> "+$ticketsWon TICKETS"
             last != null -> "NO WIN THIS TIME"
             else -> "MATCH 3+ FROM THE LEFT ON ANY OF 20 LINES"
@@ -443,6 +463,9 @@ fun ArcadeScreen(
             .pigUpRoom(fever)
             .onGloballyPositioned { overlayOrigin = it.boundsInWindow().topLeft }
     ) {
+        if (foreground && !reduceMotion && !spinningNow) {
+            AmbientArcade()
+        }
         Column(
             // The page scrolls in every window. A landscape phone is only ~411 dp tall and a
             // non-scrolling column clipped the deck, spin buttons included, to zero height;
@@ -1384,6 +1407,39 @@ private fun T3TakeoverDialog(
                     }
                 }
             }
+        }
+    }
+}
+
+// Ambient life (docs/CELEBRATION.md): an idle neon wash and sparse drifting coins
+// behind the cabinet. The caller composes this only while the arcade is
+// foregrounded, motion is allowed and no spin is in flight, so a hidden or
+// reduced-motion client never pays for it.
+@Composable
+private fun AmbientArcade() {
+    val phase by rememberInfiniteTransition(label = "ambient").animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(9000, easing = LinearEasing), RepeatMode.Restart),
+        label = "ambient-phase"
+    )
+    Canvas(Modifier.fillMaxSize()) {
+        val pulse = 0.5f + 0.5f * sin(phase * 2f * PI.toFloat())
+        drawRect(
+            Brush.verticalGradient(
+                listOf(ArcadePalette.gold.copy(alpha = 0.10f * pulse), Color.Transparent),
+                startY = 0f,
+                endY = size.height * 0.35f
+            )
+        )
+        for (i in 0 until 14) {
+            val local = (phase + (i * 0.618f) % 1f) % 1f
+            val alpha = sin(local * PI.toFloat()).toFloat() * 0.35f
+            if (alpha <= 0f) continue
+            val x = size.width * (((i * 53) % 89) + 5) / 99f
+            val y = size.height * (1.05f - local * 1.1f)
+            val coin = if (i % 3 == 0) ArcadePalette.mint else ArcadePalette.goldBright
+            drawCircle(coin.copy(alpha = alpha * 0.5f), radius = size.minDimension * 0.006f, center = Offset(x, y))
         }
     }
 }

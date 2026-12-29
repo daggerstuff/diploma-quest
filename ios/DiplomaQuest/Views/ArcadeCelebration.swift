@@ -85,3 +85,98 @@ struct RecentChip: Identifiable {
     let text: String
     let won: Bool
 }
+
+// T3 takeover (docs/CELEBRATION.md): a dismissible full-stage cover with Ellie,
+// the server's exact total counting up, and an optional level-up line riding
+// along instead of being dropped. The vault flag picks the jackpot title.
+struct ArcadeT3Takeover: Identifiable {
+    let id = UUID()
+    let total: Int
+    let vault: Bool
+    let levelLine: String?
+}
+
+struct ArcadeT3View: View {
+    let takeover: ArcadeT3Takeover
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var shownTotal = 0
+
+    var body: some View {
+        ZStack {
+            Color.black.opacity(0.78).ignoresSafeArea()
+            VStack(spacing: 14) {
+                Image("EllieCelebrate")
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 150, height: 175)
+                    .accessibilityLabel("Ellie celebrates the jackpot")
+                Text((takeover.vault ? "VAULT JACKPOT!" : "JACKPOT!").uppercased())
+                    .font(QuestFont.pixel(12))
+                    .tracking(1.2)
+                    .foregroundStyle(PigUpPalette.goldBright)
+                Text("+\(shownTotal) arcade coins")
+                    .font(QuestFont.display(26, weight: .bold))
+                    .monospacedDigit()
+                    .foregroundStyle(QuestTheme.gold)
+                    .contentTransition(.numericText())
+                if let levelLine = takeover.levelLine {
+                    Text(levelLine)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+                Button("Continue adventure") { dismiss() }
+                    .buttonStyle(.borderedProminent)
+                    .tint(QuestTheme.violet)
+                    .foregroundStyle(QuestTheme.ink)
+                    .padding(.top, 6)
+            }
+            .padding(28)
+            .background(QuestTheme.card.opacity(0.95), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .padding(40)
+        }
+        .onAppear {
+            if reduceMotion {
+                shownTotal = takeover.total
+            } else {
+                withAnimation(.easeOut(duration: 0.9)) { shownTotal = takeover.total }
+            }
+        }
+    }
+}
+
+// Ambient life (docs/CELEBRATION.md): an idle neon wash and sparse drifting coins
+// behind the cabinet. The caller composes this only while the arcade is active,
+// motion is allowed and no spin is in flight, so a hidden or reduced-motion
+// client never pays for it.
+struct AmbientArcade: View {
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 0.1)) { timeline in
+            Canvas { context, size in
+                let phase = timeline.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 9) / 9
+                let pulse = 0.5 + 0.5 * sin(phase * 2 * .pi)
+                let wash = CGRect(x: 0, y: 0, width: size.width, height: size.height * 0.35)
+                context.fill(
+                    Path(wash),
+                    with: .linearGradient(
+                        Gradient(colors: [QuestTheme.gold.opacity(0.10 * pulse), .clear]),
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                )
+                for i in 0..<14 {
+                    let local = (phase + Double(i) * 0.618).truncatingRemainder(dividingBy: 1)
+                    let alpha = sin(local * .pi) * 0.35
+                    guard alpha > 0 else { continue }
+                    let x = size.width * Double((i * 53) % 89 + 5) / 99
+                    let y = size.height * (1.05 - local * 1.1)
+                    let coin = CGRect(x: x - 3, y: y - 3, width: 6, height: 6)
+                    let tint = i % 3 == 0 ? QuestTheme.mint : PigUpPalette.goldBright
+                    context.fill(Path(ellipseIn: coin), with: .color(tint.opacity(alpha * 0.5)))
+                }
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}

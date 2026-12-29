@@ -286,7 +286,7 @@ function powerGrant(p,b){
     if(!Number.isFinite(hours)||hours<1||hours>spec.maxHours)throw err(400,`Power duration must be 1–${spec.maxHours} hours`);
     const note=String(b.note||'').slice(0,120),id=uid(),expires=new Date(Date.now()+hours*3600e3).toISOString();
     run('INSERT INTO player_powers(id,player_id,kind,expires_at,note,created) VALUES(?,?,?,?,?,?)',id,p.id,kind,expires,note,now());
-    if(kind==='spin-cap')run('UPDATE casino SET week_cap=? WHERE player_id=? AND week=?',weeklyAllowance(p.id),p.id,weekId());
+    if(kind==='spin-cap')run('UPDATE casino SET week_cap=MAX(COALESCE(week_cap,0),?) WHERE player_id=? AND week=?',weeklyAllowance(p.id),p.id,weekId());
     return {ok:true,power:{id,kind,label:spec.label,detail:spec.detail,note,expiresAt:expires,created:now()},powers:powersView(p.id)};
   });
 }
@@ -295,7 +295,7 @@ function powerRevoke(p,b){
     const row=one('SELECT kind FROM player_powers WHERE id=? AND player_id=?',String(b.id||''),p.id);
     if(!row)throw err(404,'Power not found');
     run('DELETE FROM player_powers WHERE id=? AND player_id=?',String(b.id||''),p.id);
-    if(row.kind==='spin-cap')run('UPDATE casino SET week_cap=? WHERE player_id=? AND week=?',weeklyAllowance(p.id),p.id,weekId());
+    if(row.kind==='spin-cap')run('UPDATE casino SET week_cap=MAX(COALESCE(week_cap,0),?) WHERE player_id=? AND week=?',weeklyAllowance(p.id),p.id,weekId());
     return {ok:true,powers:powersView(p.id)};
   });
 }
@@ -343,9 +343,10 @@ function arcadeEarn(pid,wanted,detail='Review Battle coins'){
   const w=weekId(),row=one('SELECT * FROM casino WHERE player_id=?',pid);
   if(row)casinoRollWeek(pid,row,w);
   const used=row&&row.week===w?row.week_coins:0;
-  const grant=Math.min(Math.max(0,wanted),Math.max(0,weeklyAllowance(pid)-used));
+  const cap=casinoWeekCap(pid,row,w);
+  const grant=Math.min(Math.max(0,wanted),Math.max(0,cap-used));
   if(grant<=0)return 0;
-  if(row)run('UPDATE casino SET week=?,week_coins=?,week_cap=? WHERE player_id=?',w,used+grant,weeklyAllowance(pid),pid);
+  if(row)run('UPDATE casino SET week=?,week_coins=?,week_cap=? WHERE player_id=?',w,used+grant,cap,pid);
   else run('INSERT INTO casino(player_id,spins,synced_at,week,week_coins,week_cap) VALUES(?,?,?,?,?,?)',pid,CASINO_START,new Date().toISOString(),w,grant,weeklyAllowance(pid));
   ledger(pid,'casino',grant,0,detail);
   return grant;
@@ -667,6 +668,14 @@ function arcadeLevelView(row){
 // The weekly arcade allowance doubles while the Master's Vault-surge power is active,
 // and an active Vault Rush event multiplies it again — the two stack explicitly.
 function weeklyAllowance(pid){return Math.floor(CASINO_WEEKLY_BONUS*(powerActive(pid,'spin-cap')?CASINO_VAULT_SURGE_MULT:1)*(activeEvent()?.vault_mult||1))}
+// The week's vault cap is a high-water mark: a Vault Rush event or Vault-surge
+// power that ends mid-week must not shrink the room below what the player
+// already spun against — the cap only grows within a week, and casinoRollWeek
+// resets it at Monday rollover.
+function casinoWeekCap(pid,row,w){
+  const live=weeklyAllowance(pid);
+  return row&&row.week===w?Math.max(live,row.week_cap|0):live;
+}
 function casinoRow(pid){return one('SELECT * FROM casino WHERE player_id=?',pid)}
 function casinoEnsureRow(pid){let row=casinoRow(pid);if(!row){run('INSERT INTO casino(player_id,spins,synced_at,week,week_coins,week_cap) VALUES(?,?,?,?,?,?)',pid,CASINO_START,now(),weekId(),0,weeklyAllowance(pid));row=casinoRow(pid)}return row}
 // The stored jackpot column reads 0 both for "never seeded" and "just paid out";
@@ -818,7 +827,7 @@ function casinoView(pid,wallet=account(pid)){
   const row=casinoRow(pid),w=weekId();
   const weekCoins=row&&row.week===w?row.week_coins:0;
   let lastRound=null;try{lastRound=row?.last_round?JSON.parse(row.last_round):null}catch{lastRound=null}
-  const cap=weeklyAllowance(pid),day=localDate();
+  const cap=casinoWeekCap(pid,row,w),day=localDate();
   // World machines: the stored selection wins; unknown ids fall back to the
   // classic machine rather than locking the player out of their own wallet.
   const sel=machineById(row?.machine)||machineById(DEFAULT_MACHINE_ID);
@@ -862,10 +871,11 @@ const sel=machineById(requested);
 if(!sel)throw err(400,'Unknown machine');
 if(!machineUnlocked(p.id,sel,trailSteps(p.id)))throw err(409,'That machine is still locked — '+machineUnlockHint(sel));
 const tickets=Math.max(0,row.spins|0);
+const cap=casinoWeekCap(p.id,row,w);
 let betPerLine=1,lines=sel.lines||HR_LINES,totalBet=0;
 if(mode==='ticket'){
   if(tickets<1&&!comped)throw err(409,'No tickets — finish study blocks to earn more, or bet arcade coins');
-  if(weeklyAllowance(p.id)-weekCoins<=0)throw err(409,'The weekly arcade vault is empty — it refills Monday. Your tickets stay saved.');
+  if(cap-weekCoins<=0)throw err(409,'The weekly arcade vault is empty — it refills Monday. Your tickets stay saved.');
 }else{
   betPerLine=Number(b?.betPerLine??1);
   if(!(sel.betOptions||HR_BET_OPTIONS).includes(betPerLine))throw err(400,'Bet per line must be '+(sel.betOptions||HR_BET_OPTIONS).join(', '));
@@ -885,7 +895,7 @@ const scatters=round.scatters;
 const ticketsWon=scatters>=3?10:0;
 const eventMult=activeEvent()?.casino_mult||1;
 let payout=Math.floor(round.payout*eventMult);
-const room=Math.max(0,weeklyAllowance(p.id)-weekCoins);
+const room=Math.max(0,cap-weekCoins);
 let weekAfter=weekCoins;
 if(mode==='ticket'){
   payout=Math.min(payout,room);
@@ -916,7 +926,7 @@ const last={reels:round.reels,wins:round.wins,payout,scatters,mode,betPerLine,li
 const event=activeEvent();
 const spotlightXp=event&&event.spotlight_machine===sel.id?event.spotlight_xp|0:0;
 const xpResult=arcadeXpAdd(p.id,ARCADE_XP_SPIN+(jackpotPaid>0?ARCADE_XP_JACKPOT:0)+spotlightXp);
-run('UPDATE casino SET spins=?,synced_at=?,week=?,week_coins=?,week_cap=?,last_round=?,bonus=?,free_respins=?,machine=? WHERE player_id=?',spinsLeft,now(),w,weekAfter,weeklyAllowance(p.id),JSON.stringify(last),bonusJson,respinsLeft,sel.id,p.id);
+run('UPDATE casino SET spins=?,synced_at=?,week=?,week_coins=?,week_cap=?,last_round=?,bonus=?,free_respins=?,machine=? WHERE player_id=?',spinsLeft,now(),w,weekAfter,cap,JSON.stringify(last),bonusJson,respinsLeft,sel.id,p.id);
 const levelUp=xpResult.levelUps.length?{level:xpResult.level,gift:xpResult.gift,levels:xpResult.levelUps}:null;
 return {...round,mode,betPerLine,lines,totalBet,payout,ticketsWon,jackpotPaid,bonus:bonus?{pending:true,options:bonus.options.length}:null,machine:sel.id,tickets:spinsLeft,freeRespins:respinsLeft,levelUp,casino:casinoView(p.id)}})}
 // World Boss: a weekly Game Master-funded super encounter. Strikes cost one spin like any
@@ -945,11 +955,12 @@ if(!row){run('INSERT INTO casino(player_id,spins,synced_at,week,week_coins,week_
 casinoRollWeek(p.id,row,w);
 let spins=row.spins;
 if(spins<1)throw err(409,'No tickets — finish study blocks to earn more');
-if(weeklyAllowance(p.id)-(row.week===w?row.week_coins:0)<=0)throw err(409,'The weekly arcade vault is empty — the bounty waits for Monday');
+const cap=casinoWeekCap(p.id,row,w);
+if(cap-(row.week===w?row.week_coins:0)<=0)throw err(409,'The weekly arcade vault is empty — the bounty waits for Monday');
 spins-=1;
 const damage=WORLD_BOSS_DMG_LO+crypto.randomInt(WORLD_BOSS_DMG_HI-WORLD_BOSS_DMG_LO+1);
 const hp=Math.max(0,boss.hp-damage),slain=hp<=0;
-let weekCoins=row.week===w?row.week_coins:0,room=Math.max(0,weeklyAllowance(p.id)-weekCoins);
+let weekCoins=row.week===w?row.week_coins:0,room=Math.max(0,cap-weekCoins);
 // The bounty is the advertised reward: it is paid before this strike's chip so
 // incidental chip rolls can never clip it. Prior strikes' chips still count
 // against the shared weekly allowance.
@@ -957,7 +968,7 @@ let bountyPaid=0;
 if(slain){bountyPaid=Math.min(boss.bounty,room);weekCoins+=bountyPaid;room-=bountyPaid;run('UPDATE world_bosses SET hp=0,slain=1 WHERE player_id=? AND week=?',p.id,w);activity(p.id,'boss',`boss:${w}:${uid()}`,0,0,w)}
 else run('UPDATE world_bosses SET hp=? WHERE player_id=? AND week=?',hp,p.id,w);
 const chip=Math.min(room,(WORLD_BOSS_CHIP_LO+crypto.randomInt(WORLD_BOSS_CHIP_HI-WORLD_BOSS_CHIP_LO+1))*(activeEvent()?.casino_mult||1));weekCoins+=chip;
-run('UPDATE casino SET spins=?,synced_at=?,week=?,week_coins=?,week_cap=? WHERE player_id=?',spins,now(),w,weekCoins,weeklyAllowance(p.id),p.id);
+run('UPDATE casino SET spins=?,synced_at=?,week=?,week_coins=?,week_cap=? WHERE player_id=?',spins,now(),w,weekCoins,cap,p.id);
 const payout=chip+bountyPaid;
 if(payout>0)ledger(p.id,'casino',payout,0,'World Boss: '+(slain?'defeated '+boss.name:'struck '+boss.name)+' +'+payout+' coins');
 return {damage,hp,slain,bounty:bountyPaid,coins:payout,boss:bossView(p.id,w),casino:casinoView(p.id)}})}
@@ -1049,7 +1060,7 @@ return tx(()=>{
   const anchorMs=Date.parse(row.cache_anchor||'')||0;
   const settledMs=anchorMs?Math.floor(Math.max(0,Date.now()-anchorMs)/CASINO_CACHE_MS)*CASINO_CACHE_MS:0;
   const cacheAnchor=anchorMs?new Date(anchorMs+settledMs).toISOString():now();
-  run('UPDATE casino SET visit_day=?,welcomed=1,cache_anchor=?,cache_bank=0,synced_at=?,week_cap=? WHERE player_id=?',day,cacheAnchor,now(),weeklyAllowance(p.id),p.id);
+  run('UPDATE casino SET visit_day=?,welcomed=1,cache_anchor=?,cache_bank=0,synced_at=?,week_cap=? WHERE player_id=?',day,cacheAnchor,now(),casinoWeekCap(p.id,row,weekId()),p.id);
   return {gift:giftCoins,cacheCoins:cache.coins,coins:giftCoins+cache.coins,casino:casinoView(p.id)};
 })}
 // Study Offers: up to two deterministic per-day deals that pay arcade coins (and at
@@ -1130,9 +1141,10 @@ function trailSteps(pid){
   const steps=new Array(WORLDS.length).fill(0);
   const add=(courseId,n=1)=>{const i=worldIndexFor(courseMap.get(courseId));if(i>=0)steps[i]+=n};
   for(const row of all("SELECT kind,ref FROM activity WHERE player_id=? AND kind IN ('focus','module','quiz','course')",pid)){
-    // A review battle writes a synthetic `#review:<day>:battle` module row; the trail counts
-    // study actions, not battle refreshes, so that row walks nothing.
-    if(row.kind==='module'){if(!row.ref.endsWith(':battle'))add(row.ref.split('::')[0])}
+    // Casino/battle review refreshes (`#review:<day>:battle` / `:scholar`) are synthetic
+    // module rows; the trail counts study actions — including spaced-review practices,
+    // which carry a numeric suffix — so only those two sources walk nothing.
+    if(row.kind==='module'){if(!row.ref.match(/#review:[^:]+:(?:battle|scholar)$/))add(row.ref.split('::')[0])}
     else if(row.kind==='course')add(row.ref,2);
     else if(row.kind==='quiz'){const id=row.ref.split(':')[2];if(id)add(id.split('::')[0])}
     else if(row.kind==='focus'){const parts=row.ref.split(':');if(parts.length>=3&&parts[2])add(parts[2])}
