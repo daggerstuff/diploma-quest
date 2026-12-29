@@ -190,7 +190,7 @@ struct ArcadeView: View {
                     if let wallet = frames["wallet"] { walletFrame = wallet }
                 }
                 .overlay(alignment: .topLeading) {
-                    if fxNonce > 0, boardFrame != .zero, walletFrame != .zero {
+                    if fxNonce > 0 && boardFrame != .zero && walletFrame != .zero {
                         CelebrationArc(
                             tier: winTier,
                             amount: fxAmount,

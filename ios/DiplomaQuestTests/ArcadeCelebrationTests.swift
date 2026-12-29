@@ -47,7 +47,7 @@ final class ArcadeCelebrationTests: XCTestCase {
         let agreed = #"[["j","q","k"],["j","q","k"],["j","q","k"],["j","q","k"],["x","y","z"]]"#
         let wild = #"[["wild","q","k"],["j","q","k"],["wild","q","k"],["j","q","k"],["x","y","z"]]"#
         let split = #"[["j","q","k"],["b","x","k"],["j","q","k"],["j","q","k"],["x","y","z"]]"#
-        let scatter = #"[["star","q","k"],["star","q","k"],["star","q","k"],["star","q","k"],["x","y","z"]]"#
+        let scatter = #"[["star","q","k"],["star","x","k"],["star","q","k"],["star","x","k"],["x","y","z"]]"#
         XCTAssertTrue(try spin(reels: agreed).lastReelMattered(paylines: paylines, wild: "wild", scatter: "star", lines: 20))
         XCTAssertTrue(try spin(reels: wild).lastReelMattered(paylines: paylines, wild: "wild", scatter: "star", lines: 20))
         XCTAssertFalse(try spin(reels: split).lastReelMattered(paylines: paylines, wild: "wild", scatter: "star", lines: 20))
