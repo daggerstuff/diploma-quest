@@ -35,4 +35,4 @@ jobs:
         run: |
           set -euo pipefail
           git push --force git@ssh.bitbucket.org:greatrun/diploma-quest.git HEAD:refs/heads/master
-          git push --force git@ssh.bitbucket.org:greatrun/diploma-quest.git 'refs/tags/*:refs/tags/*'
+          git push --force --prune git@ssh.bitbucket.org:greatrun/diploma-quest.git 'refs/tags/*:refs/tags/*'
