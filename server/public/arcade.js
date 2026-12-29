@@ -519,7 +519,7 @@ function arcade(){
   // A reload has no local history, so the fever skin falls back to the persisted round; a ticket
   // win lights it too, matching the Android client's win condition.
   const machines=c.machines||[];
-  const pickerMarkup=machines.length>1?`<div class="dq-machine-picker" role="group" aria-label="Choose a machine">${machines.map(m=>`<button class="dq-machine ${m.id===(c.machine)?'is-active':''} ${m.locked?'is-locked':''}" data-machine="${esc(m.id)}" ${m.locked||arcadeBusy?'disabled':''} title="${esc(m.locked?m.unlockHint:m.subtitle||'')}"><strong>${esc(m.name)}</strong><span>${m.locked?'Locked — '+esc(m.unlockHint):esc(m.subtitle||'')}</span></button>`).join('')}</div>`:'';
+  const pickerMarkup=machines.length>1?`<div class="dq-machine-picker" role="group" aria-label="Choose a machine">${machines.map(m=>`<button class="dq-machine ${m.id===(c.machine)?'is-active':''} ${m.locked?'is-locked':''}" data-machine="${esc(m.id)}" ${m.locked||arcadeBusy?'disabled':''} title="${esc(m.locked?m.unlockHint:m.subtitle||'')}"><strong>${m.featured?'★ ':''}${esc(m.name)}</strong><span>${m.locked?'Locked — '+esc(m.unlockHint):esc(m.subtitle||'')}</span></button>`).join('')}</div>`:'';
   const lastWin=hrHistory.length?hrHistory[0]:{payout:c.lastRound?.payout??0,tickets:c.lastRound?.ticketsWon??0};
   const fever=(lastWin?.payout??0)>0||(lastWin?.tickets??0)>0;
   return `<div class="dq-arcade ${arcadeSound?'sound-on':'sound-off'} ${arcadeTurbo?'is-turbo':''} ${hrSpinning?'is-spinning':''} ${fever?'is-fever':''}" data-arcade>${world}

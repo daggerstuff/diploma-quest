@@ -107,7 +107,7 @@ CREATE INDEX IF NOT EXISTS idx_daily_battle_results_day ON daily_battle_results(
 -- Ellie seasonal events: server-owned windows the Game Master opens and closes.
 -- Clients render the active event; every effect (casino multiplier, quest bonus,
 -- cosmetic unlock) is applied server-side, never decided on the device.
-CREATE TABLE IF NOT EXISTS game_events(id TEXT PRIMARY KEY,name TEXT NOT NULL,starts_at TEXT NOT NULL,ends_at TEXT NOT NULL,casino_mult INTEGER NOT NULL DEFAULT 1,quest_bonus INTEGER NOT NULL DEFAULT 0,cosmetic TEXT NOT NULL DEFAULT '',created TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS game_events(id TEXT PRIMARY KEY,name TEXT NOT NULL,starts_at TEXT NOT NULL,ends_at TEXT NOT NULL,casino_mult INTEGER NOT NULL DEFAULT 1,quest_bonus INTEGER NOT NULL DEFAULT 0,cosmetic TEXT NOT NULL DEFAULT '',vault_mult INTEGER NOT NULL DEFAULT 1,jackpot_floor INTEGER NOT NULL DEFAULT 0,spotlight_machine TEXT NOT NULL DEFAULT '',spotlight_xp INTEGER NOT NULL DEFAULT 0,cache_mult INTEGER NOT NULL DEFAULT 1,created TEXT NOT NULL);
 -- Christmas Mode's daily cracker: one row per player per New York day. The reward is
 -- fixed server-side before it is shown, and the season year keeps the 12-opened goal
 -- tied to the same Christmas across the December/January boundary.

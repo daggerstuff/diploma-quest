@@ -453,9 +453,20 @@ function dailyBattleBoard(days=7){
 // Ellie seasonal events: the Game Master opens a server-owned window; clients only
 // render it. Effects hook the existing payout paths — casino chip grants multiply,
 // the daily quest pays its bonus, and the named gear item unlocks for everyone.
+// M5 caps the window so a scheduling typo cannot leave an event faucet running.
+const EVENT_MAX_DAYS=14,EVENT_MAX_MS=EVENT_MAX_DAYS*86400000;
 function activeEvent(){return one('SELECT * FROM game_events WHERE starts_at<=? AND ends_at>? ORDER BY starts_at DESC LIMIT 1',now(),now())}
-function eventRowView(e){return e?{id:e.id,name:e.name,startsAt:e.starts_at,endsAt:e.ends_at,casinoMult:e.casino_mult,questBonus:e.quest_bonus,cosmetic:e.cosmetic||''}:null}
+// Arcade Evolution M5 templates ride the same row: Vault Rush (vault_mult),
+// Jackpot Week (jackpot_floor), Machine Spotlight (spotlight_machine+spotlight_xp)
+// and Coin Cache Surge (cache_mult) layer on the original casino/quest/cosmetic
+// fields. Stacking is explicit multiplication where effects share a path —
+// casino_mult and vault_mult both apply to ticket-vault payouts; the jackpot
+// floor is a floor, never a multiplier, so it cannot double-dip a hit.
+function eventRowView(e){const machine=e?.spotlight_machine?machineById(e.spotlight_machine):null;return e?{id:e.id,name:e.name,startsAt:e.starts_at,endsAt:e.ends_at,casinoMult:e.casino_mult,questBonus:e.quest_bonus,cosmetic:e.cosmetic||'',vaultMult:e.vault_mult||1,jackpotFloor:e.jackpot_floor||0,spotlightMachine:e.spotlight_machine||'',spotlightMachineName:machine?.name||'',spotlightXp:e.spotlight_xp||0,cacheMult:e.cache_mult||1}:null}
 function eventView(){return eventRowView(activeEvent())}
+// The Game Master authors spotlight events even with no player row, so bootstrap
+// carries the unlocked machine catalog separately from the player-scoped casino view.
+function machineCatalog(){return MACHINES.map(m=>machinePublic(m,false,''))}
 // Scheduled windows are invisible to players but the Game Master must see them to
 // cancel a mistaken schedule — the overlap guard would otherwise trap it.
 function upcomingEvents(){return all('SELECT * FROM game_events WHERE starts_at>? AND ends_at>? ORDER BY starts_at',now(),now()).map(eventRowView)}
@@ -474,8 +485,26 @@ function eventCreate(b){
     if(casinoMult<1||casinoMult>5)throw err(400,'Casino multiplier must be 1–5');
     if(questBonus<0||questBonus>100)throw err(400,'Quest bonus must be 0–100 XP');
     if(cosmetic&&!GEAR_ITEMS.some(g=>g.id===cosmetic))throw err(400,'Unknown cosmetic item');
+    // M5 template parameters: bounded like every other event field, and the window
+    // itself is capped so a typo cannot leave a faucet running for a season.
+    // Supplied-but-non-integer values are refused rather than silently defaulted:
+    // a malformed authoring request must not create different effects than asked.
+    const intField=(key,def,min,max,label)=>{
+      if(b[key]===undefined||b[key]===null)return def;
+      const v=b[key];
+      if(!Number.isInteger(v)||v<min||v>max)throw err(400,label+' must be an integer '+min+'–'+max);
+      return v;
+    };
+    const vaultMult=intField('vault_mult',1,1,3,'Vault multiplier');
+    const jackpotFloor=intField('jackpot_floor',0,0,CASINO_JACKPOT_CAP,'Jackpot floor');
+    const spotlightMachine=String(b.spotlight_machine||'');
+    if(spotlightMachine&&!machineById(spotlightMachine))throw err(400,'Unknown machine');
+    const spotlightXp=intField('spotlight_xp',0,0,100,'Spotlight XP');
+    if(spotlightXp>0&&!spotlightMachine)throw err(400,'Spotlight XP needs a machine');
+    const cacheMult=intField('cache_mult',1,1,4,'Cache multiplier');
+    if(ends-starts>EVENT_MAX_MS)throw err(400,'An event window can be at most '+EVENT_MAX_DAYS+' days');
     const id=uid();
-    run('INSERT INTO game_events(id,name,starts_at,ends_at,casino_mult,quest_bonus,cosmetic,created) VALUES(?,?,?,?,?,?,?,?)',id,name,new Date(starts).toISOString(),new Date(ends).toISOString(),casinoMult,questBonus,cosmetic,now());
+    run('INSERT INTO game_events(id,name,starts_at,ends_at,casino_mult,quest_bonus,cosmetic,vault_mult,jackpot_floor,spotlight_machine,spotlight_xp,cache_mult,created) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)',id,name,new Date(starts).toISOString(),new Date(ends).toISOString(),casinoMult,questBonus,cosmetic,vaultMult,jackpotFloor,spotlightMachine,spotlightXp,cacheMult,now());
     return {ok:true,event:eventRowView(one('SELECT * FROM game_events WHERE id=?',id))};
   });
 }
@@ -635,13 +664,21 @@ function arcadeLevelView(row){
   const xp=row?row.xp|0:0,level=row?Math.max(1,row.level|0):1,into=xp%ARCADE_LEVEL_XP;
   return {level,xp,xpForLevel:ARCADE_LEVEL_XP,intoLevel:into,needed:ARCADE_LEVEL_XP-into};
 }
-// The weekly arcade allowance doubles while the Master's Vault-surge power is active.
-function weeklyAllowance(pid){return CASINO_WEEKLY_BONUS*(powerActive(pid,'spin-cap')?CASINO_VAULT_SURGE_MULT:1)}
+// The weekly arcade allowance doubles while the Master's Vault-surge power is active,
+// and an active Vault Rush event multiplies it again — the two stack explicitly.
+function weeklyAllowance(pid){return Math.floor(CASINO_WEEKLY_BONUS*(powerActive(pid,'spin-cap')?CASINO_VAULT_SURGE_MULT:1)*(activeEvent()?.vault_mult||1))}
 function casinoRow(pid){return one('SELECT * FROM casino WHERE player_id=?',pid)}
 function casinoEnsureRow(pid){let row=casinoRow(pid);if(!row){run('INSERT INTO casino(player_id,spins,synced_at,week,week_coins,week_cap) VALUES(?,?,?,?,?,?)',pid,CASINO_START,now(),weekId(),0,weeklyAllowance(pid));row=casinoRow(pid)}return row}
 // The stored jackpot column reads 0 both for "never seeded" and "just paid out";
 // the seed floor is applied at read/payout time so the meter never shows empty.
 function jackpotPool(row){return Math.max(CASINO_JACKPOT_SEED,row?.jackpot|0)}
+// Jackpot Week (M5): an event floor lifts what the meter shows and what a 5-kind
+// pays, capped at the same pool cap. It is a floor on the prize, not a multiplier —
+// it cannot stack with itself or inflate the stored rollover pool.
+function jackpotPoolEffective(row){
+  const floor=activeEvent()?.jackpot_floor|0;
+  return floor>0?Math.min(CASINO_JACKPOT_CAP,Math.max(jackpotPool(row),floor)):jackpotPool(row);
+}
 // Week rollover, run inside tx on the first casino write of a new week: half of
 // the allowance the vault left unspent joins the pool (capped). Lazy by design —
 // a player who never opens the arcade banks nothing and loses nothing.
@@ -789,8 +826,9 @@ function casinoView(pid,wallet=account(pid)){
   // not match the active selection so it never renders under the wrong glyphs.
   if(lastRound&&(lastRound.machine||DEFAULT_MACHINE_ID)!==sel.id)lastRound=null;
   const steps=trailSteps(pid);
-  const machines=MACHINES.map(m=>machinePublic(m,!machineUnlocked(pid,m,steps),machineUnlockHint(m)));
-  return {spins:row?Math.max(0,row.spins|0):CASINO_START,weekCoins,week:w,room:Math.max(0,cap-weekCoins),roomCap:cap,paytable:sel.paytable,betOptions:sel.betOptions||HR_BET_OPTIONS,maxLines:sel.lines||HR_LINES,betPerLine:1,lines:sel.lines||HR_LINES,lastRound,boss:bossView(pid,w),gift:casinoGiftState(row,day),cache:casinoCachePending(row),offers:casinoOffers(pid,day),jackpot:{pool:jackpotPool(row),cap:CASINO_JACKPOT_CAP,seed:CASINO_JACKPOT_SEED},freeRespins:row?Math.max(0,row.free_respins|0):0,bonus:casinoBonusView(row),machine:sel.id,machines,level:arcadeLevelView(row),wallet:{studyCoins:wallet.studyCoins,arcadeCoins:wallet.arcadeCoins,coins:wallet.coins}};
+  const event=activeEvent();
+  const machines=MACHINES.map(m=>({...machinePublic(m,!machineUnlocked(pid,m,steps),machineUnlockHint(m)),featured:event?.spotlight_machine===m.id}));
+  return {spins:row?Math.max(0,row.spins|0):CASINO_START,weekCoins,week:w,room:Math.max(0,cap-weekCoins),roomCap:cap,paytable:sel.paytable,betOptions:sel.betOptions||HR_BET_OPTIONS,maxLines:sel.lines||HR_LINES,betPerLine:1,lines:sel.lines||HR_LINES,lastRound,boss:bossView(pid,w),gift:casinoGiftState(row,day),cache:casinoCachePending(row),offers:casinoOffers(pid,day),jackpot:{pool:jackpotPoolEffective(row),cap:CASINO_JACKPOT_CAP,seed:CASINO_JACKPOT_SEED},freeRespins:row?Math.max(0,row.free_respins|0):0,bonus:casinoBonusView(row),machine:sel.id,machines,level:arcadeLevelView(row),event:eventRowView(event),wallet:{studyCoins:wallet.studyCoins,arcadeCoins:wallet.arcadeCoins,coins:wallet.coins}};
 }
 // The picker posts here; spins may also carry `machine` to switch-and-spin. A
 // locked or unknown machine is refused with 409/400 and spends nothing.
@@ -857,7 +895,7 @@ if(mode==='ticket'){
 // wallet. It pays on both spin modes and never touches week_coins — the pool
 // is the rollover fund, not the weekly vault.
 const jackpotHit=round.wins.some(win=>win.count===5);
-const jackpotPaid=jackpotHit?jackpotPool(row):0;
+const jackpotPaid=jackpotHit?jackpotPoolEffective(row):0;
 if(jackpotHit)run('UPDATE casino SET jackpot=? WHERE player_id=?',CASINO_JACKPOT_SEED,p.id);
 // Bonus chest: any 4+-of-a-kind opens one pick-1-of-3 round. Only one chest can
 // wait at a time; a pending pick does not block spins, just new chests.
@@ -873,8 +911,11 @@ activity(p.id,'casino',`spin:${w}:${serverSeedHash.slice(0,10)}`,0,0,w);
 const spinsLeft=tickets+ticketsWon-(mode==='ticket'&&!comped?1:0);
 const respinsLeft=Math.max(0,(row.free_respins|0)-(comped?1:0));
 const last={reels:round.reels,wins:round.wins,payout,scatters,mode,betPerLine,lines,ticketsWon,jackpot:jackpotPaid,bonus:!!bonus,machine:sel.id,serverSeedHash,nonce,at:now()};
-// Arcade XP: every spin pays participation XP; a jackpot adds the big bonus.
-const xpResult=arcadeXpAdd(p.id,ARCADE_XP_SPIN+(jackpotPaid>0?ARCADE_XP_JACKPOT:0));
+// Arcade XP: every spin pays participation XP; a jackpot adds the big bonus, and a
+// Machine Spotlight event adds its bonus only on the featured machine.
+const event=activeEvent();
+const spotlightXp=event&&event.spotlight_machine===sel.id?event.spotlight_xp|0:0;
+const xpResult=arcadeXpAdd(p.id,ARCADE_XP_SPIN+(jackpotPaid>0?ARCADE_XP_JACKPOT:0)+spotlightXp);
 run('UPDATE casino SET spins=?,synced_at=?,week=?,week_coins=?,week_cap=?,last_round=?,bonus=?,free_respins=?,machine=? WHERE player_id=?',spinsLeft,now(),w,weekAfter,weeklyAllowance(p.id),JSON.stringify(last),bonusJson,respinsLeft,sel.id,p.id);
 const levelUp=xpResult.levelUps.length?{level:xpResult.level,gift:xpResult.gift,levels:xpResult.levelUps}:null;
 return {...round,mode,betPerLine,lines,totalBet,payout,ticketsWon,jackpotPaid,bonus:bonus?{pending:true,options:bonus.options.length}:null,machine:sel.id,tickets:spinsLeft,freeRespins:respinsLeft,levelUp,casino:casinoView(p.id)}})}
@@ -970,11 +1011,30 @@ function casinoGiftState(row,day=localDate()){
 function casinoCachePending(row){
   const banked=Math.min(CASINO_CACHE_CAP,Math.max(0,row?.cache_bank|0));
   const anchor=Date.parse(row?.cache_anchor||'')||0;
-  const elapsed=anchor?Math.max(0,Date.now()-anchor):0;
-  const accrued=Math.min(CASINO_CACHE_CAP-banked,Math.floor(elapsed/CASINO_CACHE_MS)*CASINO_CACHE_RATE);
+  const nowMs=Date.now();
+  const elapsed=anchor?Math.max(0,nowMs-anchor):0;
+  const ticks=anchor?Math.floor(elapsed/CASINO_CACHE_MS):0;
+  // Coin Cache Surge (M5): each hourly tick pays rate × the multiplier of the
+  // event window covering the tick instant, so accrual never outruns ends_at and
+  // a boost cannot reach back before the event started. Events never overlap.
+  let paid=ticks;
+  if(ticks>0){
+    const windows=all('SELECT starts_at,ends_at,cache_mult FROM game_events WHERE ends_at>starts_at AND ends_at>? AND starts_at<?',
+      new Date(anchor).toISOString(),new Date(nowMs).toISOString());
+    for(const ev of windows){
+      const mult=ev.cache_mult|0;
+      if(mult<=1)continue;
+      const s=Date.parse(ev.starts_at),e=Date.parse(ev.ends_at);
+      const lo=Math.max(1,Math.ceil((s-anchor)/CASINO_CACHE_MS));
+      const hi=Math.min(ticks+1,Math.ceil((e-anchor)/CASINO_CACHE_MS));
+      if(hi>lo)paid+=(hi-lo)*(mult-1);
+    }
+  }
+  const accrued=Math.min(CASINO_CACHE_CAP-banked,paid*CASINO_CACHE_RATE);
   const coins=banked+accrued;
   const into=elapsed%CASINO_CACHE_MS;
-  return {coins,cap:CASINO_CACHE_CAP,rate:CASINO_CACHE_RATE,nextInMs:coins>=CASINO_CACHE_CAP?null:CASINO_CACHE_MS-into};
+  const rate=CASINO_CACHE_RATE*(activeEvent()?.cache_mult||1);
+  return {coins,cap:CASINO_CACHE_CAP,rate,nextInMs:coins>=CASINO_CACHE_CAP?null:CASINO_CACHE_MS-into};
 }
 function casinoVisit(p){
 return tx(()=>{
@@ -1110,7 +1170,7 @@ function trailClaim(p,b){
     return {world,tile,tickets:spins,crest:!!reward.crest,trail:trailView(p.id),album:albumView(p.id)};
   });
 }
-  return {ledger,funding,regularEarn,arcadeEarn,focusPreset,payFocus,streakView,touchStreak,streakRepair,weeklyGoalView,weeklyGoalSet,weeklyGoalClaim,reviewSetsView,reviewSetSave,battleStart,battleAnswer,grantStreakShield,streakShieldCount,gearView,gearEquip,gearBuy,gearGrant,grantGear,powerActive,powersView,powerGrant,powerRevoke,POWER_KINDS,activity,studyDays,moduleStates,reviewQueue,moduleSummary,account,dailyQuestFor,dailyQuestProgress,dailyQuestView,casinoView,casinoSpin,casinoSelectMachine,casinoBuy,casinoGrantSpins,casinoVisit,casinoOfferClaim,casinoOffers,casinoBonusPick,casinoBonusAnswer,casinoJackpotSeed,bossFund,bossStrike,bossView,focusPlot,focusPlotsView,proofPortfolio,dailyBattleView,dailyBattleAnswer,dailyBattleBoard,eventView,eventCreate,eventEnd,activeEvent,upcomingEvents,DAILY_XP,REVIEW_AFTER_DAYS,REVIEW_DAILY_CAP,PRACTICE_DAILY_CAP,daysBetween,trailView,albumView,trailClaim,
+  return {ledger,funding,regularEarn,arcadeEarn,focusPreset,payFocus,streakView,touchStreak,streakRepair,weeklyGoalView,weeklyGoalSet,weeklyGoalClaim,reviewSetsView,reviewSetSave,battleStart,battleAnswer,grantStreakShield,streakShieldCount,gearView,gearEquip,gearBuy,gearGrant,grantGear,powerActive,powersView,powerGrant,powerRevoke,POWER_KINDS,activity,studyDays,moduleStates,reviewQueue,moduleSummary,account,dailyQuestFor,dailyQuestProgress,dailyQuestView,casinoView,casinoSpin,casinoSelectMachine,casinoBuy,casinoGrantSpins,casinoVisit,casinoOfferClaim,casinoOffers,casinoBonusPick,casinoBonusAnswer,casinoJackpotSeed,bossFund,bossStrike,bossView,focusPlot,focusPlotsView,proofPortfolio,dailyBattleView,dailyBattleAnswer,dailyBattleBoard,eventView,eventCreate,eventEnd,activeEvent,upcomingEvents,machineCatalog,DAILY_XP,REVIEW_AFTER_DAYS,REVIEW_DAILY_CAP,PRACTICE_DAILY_CAP,daysBetween,trailView,albumView,trailClaim,
     // Pure economy constants, exposed so scripts/economy-model.mjs and friends can model the
     // live rules instead of copying them. They are still defined once, here, next to the code
     // that enforces them.

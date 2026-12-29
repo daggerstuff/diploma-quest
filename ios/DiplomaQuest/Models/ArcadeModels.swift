@@ -132,6 +132,7 @@ struct CasinoMachine: Codable, Equatable, Identifiable {
     let paylines: [[Int]]?
     let wild: String?
     let scatter: String?
+    let featured: Bool?
 }
 
 struct CasinoLevel: Codable, Equatable {

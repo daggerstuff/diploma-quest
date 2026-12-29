@@ -165,6 +165,7 @@ struct AppState: Codable {
     var dailyBattle: DailyBattle?
     var event: GameEvent?
     var upcomingEvents: [GameEvent]?
+    var casinoMachines: [CasinoMachine]?
     var dailyBattleBoard: [DailyBattleBoardRow]?
     var schoolSnapshot: SchoolSnapshot?
     var verifiedSchoolSnapshot: SchoolSnapshot?
@@ -586,6 +587,26 @@ struct GameEvent: Codable, Identifiable {
     let casinoMult: Int?
     let questBonus: Int?
     let cosmetic: String?
+    let vaultMult: Int?
+    let jackpotFloor: Int?
+    let spotlightMachine: String?
+    let spotlightMachineName: String?
+    let spotlightXp: Int?
+    let cacheMult: Int?
+
+    /// One-line summary of the event's effects, shared by the player banner and the master panel.
+    var effectText: String {
+        var parts = ["Casino ×\(casinoMult ?? 1)", "daily quest +\(questBonus ?? 0) XP"]
+        if (vaultMult ?? 1) > 1 { parts.append("vault ×\(vaultMult!)") }
+        if (jackpotFloor ?? 0) > 0 { parts.append("jackpot floor \(jackpotFloor!)") }
+        if let machine = spotlightMachine, !machine.isEmpty {
+            let label = spotlightMachineName.flatMap { $0.isEmpty ? nil : $0 } ?? machine
+            parts.append("spotlight \(label)" + ((spotlightXp ?? 0) > 0 ? " +\(spotlightXp!) XP" : ""))
+        }
+        if (cacheMult ?? 1) > 1 { parts.append("coin cache ×\(cacheMult!)") }
+        if let cosmetic, !cosmetic.isEmpty { parts.append("limited cosmetic") }
+        return parts.joined(separator: " · ")
+    }
 }
 
 struct DailyBattleBoardRow: Codable, Identifiable {
