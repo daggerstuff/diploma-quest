@@ -144,7 +144,8 @@ def deployment_parity():
     if missing:
         fail(f"deployment/.env.example omits compose variables: {missing}")
     caddy = read("deployment/Caddyfile")
-    if "{$DQ_LOCK_DOMAIN" in caddy:
+    caddy_code = "\n".join(line.split("#", 1)[0] for line in caddy.splitlines())
+    if "{$DQ_LOCK_DOMAIN" in caddy_code or "lock.pixelthis.app" in caddy_code:
         fail("deployment/Caddyfile must not serve a lock site block (lock.pixelthis.app is a Cloudflare Worker)")
     readme = read("deployment/README.md")
     lowered = readme.lower()

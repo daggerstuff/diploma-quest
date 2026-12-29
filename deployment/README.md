@@ -24,7 +24,8 @@ quest.pixelthis.app  --A-->  35.223.196.227 (diploma-quest-vm, DNS only)
 
 - `compose.yaml` runs three services: `api`, `caddy` and the `clamav` evidence-scanning
   sidecar. Every image is pinned by digest (Dependabot bumps the pins weekly); the
-  application code is bind-mounted read-only. Only `api` joins `clamnet`, and an upload is
+  application code is bind-mounted read-only. `clamnet` is a private bridge shared
+  by `api` and `clamav` only (Caddy stays on the default bridge), and an upload is
   refused when clamd cannot answer, so a broken scanner never becomes an unscanned upload.
 - `Caddyfile` terminates TLS itself and renews through Let's Encrypt HTTP-01,
   which needs inbound TCP 80/443 (the `http-server`/`https-server` tags are set

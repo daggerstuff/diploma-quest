@@ -53,8 +53,8 @@ services:
     expose: ["3000"]
     ports:
       - "127.0.0.1:3000:3000"
-    # The default bridge carries Caddy and the internet; `clamnet` carries the scanner and
-    # nothing else, so the API is the only service that can open a socket to it.
+    # The default bridge carries Caddy and the internet; `clamnet` carries only the API and
+    # the scanner, so nothing else on the host can open a socket to clamd.
     networks:
       - default
       - clamnet
@@ -109,10 +109,10 @@ services:
       - SETUID
     security_opt:
       - no-new-privileges:true
-    # Only the API joins `clamnet`; Caddy and anything else on the default bridge cannot reach
-    # the scanner, and no port is published on the host. Inbound is API-only, but freshclam
-    # keeps outbound internet for signature updates, so a compromised scanner could still
-    # exfiltrate the bytes it scans - an accepted residual, recorded in docs/PILOT_READINESS.md.
+    # Only `api` and `clamav` share `clamnet`; Caddy and anything else on the default bridge
+    # cannot reach the scanner, and no port is published on the host. Inbound is API-only,
+    # but freshclam keeps outbound internet for signature updates, so a compromised scanner
+    # could still exfiltrate the bytes it scans - an accepted residual, recorded in docs/PILOT_READINESS.md.
     networks: [clamnet]
     expose: ["3310"]
     mem_limit: 2g

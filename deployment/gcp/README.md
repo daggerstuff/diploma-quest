@@ -139,8 +139,8 @@ sudo bash deployment/gcp/register-runner.sh "$REGISTRATION_TOKEN" android
 ## Another host
 
 The runner roles are host-independent: the layout under `/opt/dq` is the contract, and the
-registration name is not. Use the same Ubuntu 26.04 LTS image family
-(`ubuntu-2604-lts-amd64`) and the same `deployment/compose.yaml` / `Caddyfile` /
+registration name is not. Use Ubuntu 26.04 LTS (the `ubuntu-2604-lts-amd64` image family on
+GCE) and the same `deployment/compose.yaml` / `Caddyfile` /
 `deployment/.env.example` contract as production. `register-runner.sh` defaults to
 `dq-<role>-gcp` for the original VM; on any other host pass `RUNNER_NAME=dq-deploy-<host>`
 (and `DQ_RUNNER_HOME` if the runner should live elsewhere). `dq-ops.py` reads `DQ_DOMAIN`
