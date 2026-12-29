@@ -31,8 +31,10 @@ services:
       # First-run setup token. When set, POST /api/setup requires it from anywhere; when
       # empty, only a loopback request (never one through Caddy) may initialize the master.
       DQ_SETUP_TOKEN: ${DQ_SETUP_TOKEN:-}
-      # The lock wallpaper link host advertised on /api/bootstrap; must match the host
-      # Caddy serves the lock vhost on, so a renamed deployment does not strand the link.
+      # The wallpaper link host advertised on /api/bootstrap and reported by dq-ops.py
+      # lock_host for public health. lock.pixelthis.app is a Cloudflare Workers custom
+      # domain (quest-to-the-cap), not a Caddy vhost here; keep the default so a renamed
+      # deployment does not strand the link.
       DQ_LOCK_DOMAIN: ${DQ_LOCK_DOMAIN:-lock.pixelthis.app}
       # Per-learner evidence byte cap (100 MB); override in deployment.env if needed.
       DQ_EVIDENCE_QUOTA_BYTES: ${DQ_EVIDENCE_QUOTA_BYTES:-104857600}
@@ -51,8 +53,8 @@ services:
     expose: ["3000"]
     ports:
       - "127.0.0.1:3000:3000"
-    # The default bridge carries Caddy and the internet; `clamnet` carries the scanner and
-    # nothing else, so the API is the only service that can open a socket to it.
+    # The default bridge carries Caddy and the internet; `clamnet` carries only the API and
+    # the scanner, so no other Compose service can open a socket to clamd.
     networks:
       - default
       - clamnet
@@ -107,10 +109,10 @@ services:
       - SETUID
     security_opt:
       - no-new-privileges:true
-    # Only the API joins `clamnet`; Caddy and anything else on the default bridge cannot reach
-    # the scanner, and no port is published on the host. Inbound is API-only, but freshclam
-    # keeps outbound internet for signature updates, so a compromised scanner could still
-    # exfiltrate the bytes it scans - an accepted residual, recorded in docs/PILOT_READINESS.md.
+    # Only `api` and `clamav` share `clamnet`; Caddy and anything else on the default bridge
+    # cannot reach the scanner, and no port is published on the host. Inbound is API-only,
+    # but freshclam keeps outbound internet for signature updates, so a compromised scanner
+    # could still exfiltrate the bytes it scans - an accepted residual, recorded in docs/PILOT_READINESS.md.
     networks: [clamnet]
     expose: ["3310"]
     mem_limit: 2g
@@ -134,8 +136,6 @@ services:
       - caddy-config:/config
     environment:
       DQ_DOMAIN: ${DQ_DOMAIN:?Set DQ_DOMAIN in the deployment environment file}
-      # The lock surface hostname; the default keeps the deployed lock.pixelthis.app working.
-      DQ_LOCK_DOMAIN: ${DQ_LOCK_DOMAIN:-lock.pixelthis.app}
       # Stamped onto every proxied request; the API trusts X-Forwarded-For only with it.
       DQ_PROXY_SECRET: ${DQ_PROXY_SECRET:-}
     depends_on: [api]

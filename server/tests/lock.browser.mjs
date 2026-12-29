@@ -86,9 +86,30 @@ try {
   await context.setOffline(false);
   await context.close();
 
-  // A saved payload stores christmas as a boolean; a failed live refresh must restore the skin.
+  // A saved payload stores newyear as a boolean; a failed live refresh must restore the skin.
   const savedContext=await browser.newContext({viewport:{width:390,height:844},timezoneId:'America/New_York'});
   await savedContext.addInitScript(()=>{
+    localStorage.setItem('dq_lock_countdown',JSON.stringify({
+      title:'GRADUATION DAY',
+      target:'2027-05-15T13:00:00.000Z',
+      dateLabel:'MAY 15, 2027 · 9:00 AM EDT',
+      timeZone:'America/New_York',
+      newyear:true,
+      savedAt:Date.now()
+    }));
+  });
+  const savedPage=await savedContext.newPage();
+  await savedPage.route('**/api/countdown',route=>route.abort());
+  await savedPage.goto(base+'/lock/',{waitUntil:'domcontentloaded'});
+  await savedPage.waitForFunction(()=>document.querySelector('[data-days]').textContent!=='---');
+  assert.equal(await savedPage.evaluate(()=>document.documentElement.dataset.season),'newyear','offline replay keeps a saved boolean New Year status');
+  assert.equal(await savedPage.locator('.lock-mark').getAttribute('src'),'/art/ellie-newyear-welcome.webp','offline replay keeps the New Year lock mark');
+  await savedContext.close();
+
+  // A payload cached by dq-lock-v4 stores the season under `christmas`; the first offline
+  // boot after the cache bump must still read it as the New Year skin.
+  const legacyContext=await browser.newContext({viewport:{width:390,height:844},timezoneId:'America/New_York'});
+  await legacyContext.addInitScript(()=>{
     localStorage.setItem('dq_lock_countdown',JSON.stringify({
       title:'GRADUATION DAY',
       target:'2027-05-15T13:00:00.000Z',
@@ -98,13 +119,13 @@ try {
       savedAt:Date.now()
     }));
   });
-  const savedPage=await savedContext.newPage();
-  await savedPage.route('**/api/countdown',route=>route.abort());
-  await savedPage.goto(base+'/lock/',{waitUntil:'domcontentloaded'});
-  await savedPage.waitForFunction(()=>document.querySelector('[data-days]').textContent!=='---');
-  assert.equal(await savedPage.evaluate(()=>document.documentElement.dataset.season),'christmas','offline replay keeps a saved boolean Christmas status');
-  assert.equal(await savedPage.locator('.lock-mark').getAttribute('src'),'/art/ellie-christmas-welcome.webp','offline replay keeps the Santa-hat lock mark');
-  await savedContext.close();
+  const legacyPage=await legacyContext.newPage();
+  await legacyPage.route('**/api/countdown',route=>route.abort());
+  await legacyPage.goto(base+'/lock/',{waitUntil:'domcontentloaded'});
+  await legacyPage.waitForFunction(()=>document.querySelector('[data-days]').textContent!=='---');
+  assert.equal(await legacyPage.evaluate(()=>document.documentElement.dataset.season),'newyear','a payload cached before the rename still restores the seasonal skin');
+  assert.equal(await legacyPage.locator('.lock-mark').getAttribute('src'),'/art/ellie-newyear-welcome.webp','the legacy cached payload keeps the New Year lock mark');
+  await legacyContext.close();
 
   // With a real clock the seconds move on their own, which is the whole point of the surface.
   const live=await browser.newContext({viewport:{width:390,height:844},timezoneId:'America/New_York'});

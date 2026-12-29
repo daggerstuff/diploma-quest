@@ -26,9 +26,9 @@ The **Android debug APK** workflow remains a diagnostic build. **Signed release 
 
 The birthday event is gated by server time in America/New_York, never the device clock. The original reveal is limited to November 16, 2026; later birthdays use annual copy. Views and dismissals persist across web and Android. Game Master preview does not change player state.
 
-## Christmas Mode
+## New Year Mode
 
-Christmas Mode is server-owned and runs December 1 through January 6 in America/New_York. Bootstrap and `/api/christmas` expose the active season, seasonal copy and the player's daily **Ellie's Christmas Cracker** state. The web, Android and iOS clients apply the seasonal snow pattern, evergreen/berry accents and Santa-hat Ellie art, and change the greeting and page copy while the season is on. One cracker per New York day gives a deterministic XP and arcade-coin surprise; opening 12 in a season unlocks the Christmas Spirit title and Frosted Holly frame. The seasonal art and snow tile live in `server/public/art/`, Android `drawable-nodpi/` and the iOS asset catalog.
+New Year Mode is server-owned and runs December 26 through January 7 in America/New_York, with a New Year's Eve countdown before January 1 and a celebration phase after it. Bootstrap, `/api/newyear` and `/api/countdown` expose the active season, phase, countdown target, self-improvement copy and the player's daily **Ellie's New Year's Promise** state. The web, lock PWA, Android and iOS clients apply the seasonal confetti/starlight pattern, midnight-indigo/gold accents and New Year headband Ellie art, and change the greeting and page copy while the season is on. One promise per New York day gives a deterministic XP and arcade-coin reward with a self-improvement prompt; opening 12 in a season unlocks the New Year's Resolve title and Midnight Fireworks frame. The seasonal art and pattern tile live in `server/public/art/`, Android `drawable-nodpi/` and the iOS asset catalog.
 
 ## Launch status
 
@@ -49,5 +49,5 @@ Remaining before calling this done:
 
 ### Important limitations
 
-The app is live: the signed Android release (currently 0.5.2 / code 20) is publicly installable from `https://quest.pixelthis.app`, the iOS client ships as an unsigned sideload build (currently 0.5.2 / build 9) from `/ios`, and the server runs on GCP behind Caddy with automatic in-app update notices. Remaining caveats: physical-device installation and cross-version upgrade acceptance are still unobserved, and USCI has no confirmed supported synchronization API — all school-record verification is manual. Be careful with evidence and student data.
+The app is live: the signed Android release (currently 0.6.0 / code 21) is publicly installable from `https://quest.pixelthis.app`, the iOS client ships as an unsigned sideload build (currently 0.6.0 / build 10) from `/ios`, and the server runs on GCP behind Caddy with automatic in-app update notices. Remaining caveats: physical-device installation and cross-version upgrade acceptance are still unobserved, and USCI has no confirmed supported synchronization API — all school-record verification is manual. Be careful with evidence and student data.
 

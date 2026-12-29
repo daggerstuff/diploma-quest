@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import {spinRound,HR_BET_OPTIONS,HR_LINES,HR_STRIP_LENGTH} from './high-roller.mjs';
-import {christmasStatus} from './christmas.mjs';
+import {newYearStatus} from './newyear.mjs';
 import {WORLDS,worldIndexFor} from './worlds.mjs';
 import {MACHINES,machineById,machinePublic,DEFAULT_MACHINE_ID} from './machines.mjs';
 
@@ -202,8 +202,8 @@ const GEAR_ITEMS=[
   {id:'frame-gilded',kind:'frame',label:'Gilded',desc:'Have ten courses evidence-verified.',rule:{verified:10}},
   {id:'frame-ember',kind:'frame',label:'Ember border',desc:'Hold a 14-day study streak.',rule:{streak:14}},
   {id:'frame-hoard',kind:'frame',label:"Dragon's Hoard",desc:'Reach 20 verified credits.',rule:{credits:20}},
-  {id:'title-festive',kind:'title',label:'Christmas Spirit',desc:'Open 12 Christmas crackers in one season.',rule:{christmas:12}},
-  {id:'frame-frost',kind:'frame',label:'Frosted Holly',desc:'Open 12 Christmas crackers in one season.',rule:{christmas:12}},
+  {id:'title-resolve',kind:'title',label:"New Year's Resolve",desc:'Open 12 New Year promises in one season.',rule:{newyear:12}},
+  {id:'frame-fireworks',kind:'frame',label:'Midnight Fireworks',desc:'Open 12 New Year promises in one season.',rule:{newyear:12}},
   {id:'title-highroller',kind:'title',label:'High Roller',desc:'Bought with arcade coins at Ellie\'s Slots.',price:600},
   {id:'frame-neon',kind:'frame',label:'Neon Cabinet',desc:'Bought with arcade coins at Ellie\'s Slots.',price:900},
   {id:'title-vaultkeeper',kind:'title',label:'Vault Keeper',desc:'Bought with arcade coins at Ellie\'s Slots.',price:1500},
@@ -212,9 +212,9 @@ const GEAR_ITEMS=[
   {id:'title-highscore',kind:'title',label:'High Score',desc:'Reach arcade level 10 at the slots.',rule:{arcadeLevel:10}},
 ];
 function gearContext(pid){
-  const a=account(pid),status=christmasStatus({instant:new Date(now())});
-  const christmas=status.active?one('SELECT COUNT(*) n FROM christmas_crackers WHERE player_id=? AND year=?',pid,status.year).n:0;
-  return {streak:one('SELECT best FROM study_streaks WHERE player_id=?',pid)?.best||0,verified:a.verified.length,credits:a.credits,mastered:moduleSummary(moduleStates(pid)).mastered,christmas,arcadeLevel:casinoRow(pid)?.level||1};
+  const a=account(pid),status=newYearStatus({instant:new Date(now())});
+  const newyear=status.active?one('SELECT COUNT(*) n FROM newyear_promises WHERE player_id=? AND year=?',pid,status.year).n:0;
+  return {streak:one('SELECT best FROM study_streaks WHERE player_id=?',pid)?.best||0,verified:a.verified.length,credits:a.credits,mastered:moduleSummary(moduleStates(pid)).mastered,newyear,arcadeLevel:casinoRow(pid)?.level||1};
 }
 function gearView(pid){
   const ctx=gearContext(pid),granted=new Set(all('SELECT item FROM player_gear WHERE player_id=?',pid).map(r=>r.item)),event=activeEvent();
@@ -262,7 +262,7 @@ function gearBuy(p,b){
     return {ok:true,gear:gearView(p.id),arcadeCoins:account(p.id).arcadeCoins};
   });
 }
-function grantGear(pid,item,source='christmas'){
+function grantGear(pid,item,source='newyear'){
   if(!GEAR_ITEMS.some(g=>g.id===item))throw err(400,'Unknown gear item');
   run('INSERT OR IGNORE INTO player_gear(id,player_id,item,source,created) VALUES(?,?,?,?,?)',uid(),pid,item,source,now());
 }

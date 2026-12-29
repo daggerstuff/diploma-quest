@@ -44,7 +44,7 @@ import com.diplomaquest.nativeapp.ui.theme.DisplayFontFamily
 import com.diplomaquest.nativeapp.ui.theme.EllieClues
 import com.diplomaquest.nativeapp.ui.theme.EllieMascot
 import com.diplomaquest.nativeapp.ui.theme.Header
-import com.diplomaquest.nativeapp.ui.theme.LocalChristmasMode
+import com.diplomaquest.nativeapp.ui.theme.LocalNewYearMode
 import com.diplomaquest.nativeapp.ui.theme.PixelFontFamily
 import com.diplomaquest.nativeapp.ui.theme.QuestCard
 import com.diplomaquest.nativeapp.ui.theme.QuestColors
@@ -59,7 +59,7 @@ import kotlin.math.roundToInt
 
 private fun seasonalHints(vm: QuestViewModel): JSONArray {
     val merged = JSONArray()
-    vm.state.optJSONObject("christmas")?.optJSONArray("hints")?.let { arr ->
+    vm.state.optJSONObject("newyear")?.optJSONArray("hints")?.let { arr ->
         for (i in 0 until arr.length()) merged.put(arr.optString(i))
     }
     vm.birthday.optJSONArray("hints")?.let { arr ->
@@ -73,15 +73,16 @@ private fun seasonalHints(vm: QuestViewModel): JSONArray {
     val xp = player.int("xp")
     val coins = player.int("coins")
     val credits = player?.optDouble("credits", 0.0) ?: 0.0
-    val christmas = LocalChristmasMode.current
-    val christmasStatus = remember(vm.state) { vm.state.optJSONObject("christmas") }
+    val newyear = LocalNewYearMode.current
+    val newyearStatus = remember(vm.state) { vm.state.optJSONObject("newyear") }
+    val newyearGreeting = newyearStatus?.optString("greeting")?.ifBlank { null } ?: "New Year's Eve, Tay!"
     val hints = remember(vm.state, vm.birthday) { seasonalHints(vm) }
     var hintIndex by rememberSaveable { mutableIntStateOf(0) }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        item { Header("COMMAND CENTER", if (christmas) "Merry Christmas, Tay. One quiet step today." else "Your next chapter starts here.") }
+        item { Header("COMMAND CENTER", if (newyear) "$newyearGreeting One small promise for the year ahead." else "Your next chapter starts here.") }
         item { LockCountdownCard(credits) }
-        if (christmasStatus?.optBoolean("active") == true) {
-            item { ChristmasCrackerCard(vm) }
+        if (newyearStatus?.optBoolean("active") == true) {
+            item { NewYearPromiseCard(vm) }
         }
         if (vm.master || vm.state.optBoolean("onboardingComplete")) {
             item { EllieCompanionCard(vm) }
@@ -109,7 +110,7 @@ private fun seasonalHints(vm: QuestViewModel): JSONArray {
                     "frame-gilded" -> QuestColors.Gold
                     "frame-ember" -> Color(0xFFFF8A3C)
                     "frame-hoard" -> Color(0xFFC77DFF)
-                    "frame-frost" -> QuestColors.ChristmasFrost
+                    "frame-fireworks" -> QuestColors.NewYearSky
                     else -> QuestColors.GlassLine
                 }
             QuestCard {
@@ -142,8 +143,8 @@ private fun seasonalHints(vm: QuestViewModel): JSONArray {
         }
         item {
             QuestCard {
-                Text(if (christmas) "MERRY CHRISTMAS, TAY" else "MISSION BRIEF", color = QuestColors.Gold, fontWeight = FontWeight.Black)
-                Text(if (christmas) "A quiet Christmas chapter awaits. One small lesson tonight is enough; the snow will still be there tomorrow." else "Finish 4 study days — focus, practice or a quiz — to unlock the weekly Mystery Vault.")
+                Text(if (newyear) "A FRESH YEAR, TAY" else "MISSION BRIEF", color = QuestColors.Gold, fontWeight = FontWeight.Black)
+                Text(if (newyear) "One small promise for the year ahead. Choose a step that makes tomorrow a little easier; the new year can wait for the rest." else "Finish 4 study days — focus, practice or a quiz — to unlock the weekly Mystery Vault.")
                 Text("Finished sessions and module practice also load Ellie's fortune machine with spins on the Quest Board.", color = QuestColors.Muted)
                 Text("Practice in your course worlds. Academic credits require reviewed evidence from USCI.", color = QuestColors.Muted)
             }
@@ -155,32 +156,55 @@ private fun seasonalHints(vm: QuestViewModel): JSONArray {
 }
 
 @Composable
-private fun ChristmasCrackerCard(vm: QuestViewModel) {
-    val christmas = remember(vm.state) { vm.state.optJSONObject("christmas") } ?: return
-    if (!christmas.optBoolean("active")) return
-    val cracker = christmas.optJSONObject("cracker")
+private fun NewYearPromiseCard(vm: QuestViewModel) {
+    val newyear = remember(vm.state) { vm.state.optJSONObject("newyear") } ?: return
+    if (!newyear.optBoolean("active")) return
+    val promise = newyear.optJSONObject("promise")
+    val phase = newyear.optString("phase")
+    val targetAt = newyear.optString("targetAt")
     QuestCard {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            EllieMascot("welcome", Modifier.size(76.dp), "Ellie in a Santa hat, your Christmas guide")
+            EllieMascot("welcome", Modifier.size(76.dp), "Ellie with a New Year star headband, your New Year guide")
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("ELLIE'S CHRISTMAS CRACKER", fontFamily = PixelFontFamily, fontSize = 10.sp, color = QuestColors.ChristmasFrost)
-                Text(christmas.optString("greeting", "Merry Christmas, Tay!"), fontWeight = FontWeight.Bold, fontSize = 19.sp)
-                Text(christmas.optString("tagline", "A quiet Christmas chapter awaits."), color = QuestColors.Muted, fontSize = 13.sp)
+                Text("ELLIE'S NEW YEAR'S PROMISE", fontFamily = PixelFontFamily, fontSize = 10.sp, color = QuestColors.NewYearSky)
+                Text(newyear.optString("greeting", "New Year's Eve, Tay!"), fontWeight = FontWeight.Bold, fontSize = 19.sp)
+                Text(newyear.optString("tagline", "One small promise for the year ahead."), color = QuestColors.Muted, fontSize = 13.sp)
             }
         }
-        if (cracker == null) {
-            Text("Christmas Mode is on for this season. The daily cracker belongs to the player account.", color = QuestColors.Muted, fontSize = 12.sp)
+        if (phase == "eve" && targetAt.isNotBlank()) {
+            val targetMs = remember(targetAt) { runCatching { Instant.parse(targetAt).toEpochMilli() }.getOrNull() }
+            var nowMs by remember { mutableStateOf(System.currentTimeMillis()) }
+            LaunchedEffect(targetMs) {
+                if (targetMs != null) {
+                    while (true) {
+                        nowMs = System.currentTimeMillis()
+                        if (nowMs >= targetMs) break
+                        delay(1_000)
+                    }
+                }
+            }
+            val remaining = ((targetMs ?: nowMs) - nowMs).coerceAtLeast(0L)
+            val days = remaining / 86_400_000L
+            val hours = (remaining / 3_600_000L) % 24
+            val minutes = (remaining / 60_000L) % 60
+            val seconds = (remaining / 1_000L) % 60
+            val clock = if (remaining > 0) "${days}d ${String.format(Locale.US, "%02d:%02d:%02d", hours, minutes, seconds)}" else "The new year is here"
+            Text("COUNTDOWN TO MIDNIGHT · $clock", fontFamily = PixelFontFamily, fontSize = 9.sp, color = QuestColors.NewYearSky)
+        }
+        if (promise == null) {
+            Text("New Year Mode is on for this season. The daily promise belongs to the player account.", color = QuestColors.Muted, fontSize = 12.sp)
             return@QuestCard
         }
-        val opened = cracker.optInt("opened", 0)
-        val goal = cracker.optInt("goal", 12).coerceAtLeast(1)
-        val claimed = cracker.optBoolean("claimed", false)
-        val reward = cracker.optJSONObject("reward")
+        val opened = promise.optInt("opened", 0)
+        val goal = promise.optInt("goal", 12).coerceAtLeast(1)
+        val claimed = promise.optBoolean("claimed", false)
+        val reward = promise.optJSONObject("reward")
+        val prompt = promise.optString("prompt").ifBlank { "Pick one small step toward the year you want." }
         val fraction = (opened.toFloat() / goal).coerceIn(0f, 1f)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Text("$opened / $goal crackers", fontFamily = PixelFontFamily, fontSize = 9.sp, color = QuestColors.ChristmasFrost)
-            if (cracker.optBoolean("bonusUnlocked", false)) {
-                Text("Christmas Spirit + Frosted Holly", color = QuestColors.Mint, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            Text("$opened / $goal promises", fontFamily = PixelFontFamily, fontSize = 9.sp, color = QuestColors.NewYearSky)
+            if (promise.optBoolean("bonusUnlocked", false)) {
+                Text("New Year's Resolve + Midnight Fireworks", color = QuestColors.Mint, fontSize = 11.sp, fontWeight = FontWeight.Bold)
             }
         }
         Box(
@@ -195,11 +219,12 @@ private fun ChristmasCrackerCard(vm: QuestViewModel) {
                 Modifier
                     .fillMaxHeight()
                     .fillMaxWidth(fraction)
-                    .background(Brush.horizontalGradient(listOf(QuestColors.ChristmasPine, QuestColors.Gold)))
+                    .background(Brush.horizontalGradient(listOf(QuestColors.NewYearSky, QuestColors.Gold)))
             )
         }
+        Text("Today's promise: $prompt", color = QuestColors.Cream, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
         if (claimed) {
-            val label = reward?.optString("label")?.ifBlank { "A small Christmas surprise" } ?: "A small Christmas surprise"
+            val label = reward?.optString("label")?.ifBlank { "A small New Year surprise" } ?: "A small New Year surprise"
             val xp = reward?.optInt("xp", 0) ?: 0
             val coins = reward?.optInt("coins", 0) ?: 0
             val bits =
@@ -207,14 +232,14 @@ private fun ChristmasCrackerCard(vm: QuestViewModel) {
                     if (xp > 0) add("+$xp XP")
                     if (coins > 0) add("+$coins arcade coins")
                 }.joinToString(" · ")
-            Text("Today's cracker is open: $label" + if (bits.isNotBlank()) " · $bits" else "", color = QuestColors.Gold, fontSize = 13.sp)
+            Text("Today's promise is open: $label" + if (bits.isNotBlank()) " · $bits" else "", color = QuestColors.Gold, fontSize = 13.sp)
         } else {
-            Text("One cracker each day of Christmas Mode. Pull today's open for a small surprise.", color = QuestColors.Muted, fontSize = 13.sp)
-            Button(enabled = !vm.working, onClick = vm::claimChristmasCracker, modifier = Modifier.fillMaxWidth()) { Text("Pull today's cracker") }
+            Text("One promise each day of New Year Mode. Make today's promise for a small reward and a clearer step into the year.", color = QuestColors.Muted, fontSize = 13.sp)
+            Button(enabled = !vm.working, onClick = vm::claimNewYearPromise, modifier = Modifier.fillMaxWidth()) { Text("Make today's promise") }
         }
-        if (!cracker.optBoolean("bonusUnlocked", false)) {
+        if (!promise.optBoolean("bonusUnlocked", false)) {
             val remaining = (goal - opened).coerceAtLeast(0)
-            Text("Open $remaining more cracker${if (remaining == 1) "" else "s"} for the Christmas Spirit title and Frosted Holly frame.", color = QuestColors.Muted, fontSize = 12.sp)
+            Text("Open $remaining more promise${if (remaining == 1) "" else "s"} for the New Year's Resolve title and Midnight Fireworks frame.", color = QuestColors.Muted, fontSize = 12.sp)
         }
     }
 }
@@ -340,10 +365,10 @@ internal fun EllieCompanionCard(vm: QuestViewModel) {
                 modifier = Modifier.size(64.dp),
                 contentDescription = "Ellie the elephant, your quest companion"
             )
-            val christmas = LocalChristmasMode.current
+            val newyear = LocalNewYearMode.current
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
-                    if (christmas) "ELLIE'S CHRISTMAS NOOK" else "ELLIE COMPANION",
+                    if (newyear) "ELLIE'S NEW YEAR NOOK" else "ELLIE COMPANION",
                     fontFamily = PixelFontFamily,
                     fontSize = 10.sp,
                     color = QuestColors.Gold
@@ -351,8 +376,8 @@ internal fun EllieCompanionCard(vm: QuestViewModel) {
                 Text(
                     if (vm.companionMessage.isNotBlank()) {
                         vm.companionMessage
-                    } else if (christmas) {
-                        "Merry Christmas! I'm ready for a cozy adventure whenever you are."
+                    } else if (newyear) {
+                        "Happy New Year! I'm ready for one small step whenever you are."
                     } else {
                         "I'm ready for today's adventure! Tap to talk with me."
                     },
@@ -803,7 +828,7 @@ private fun openHttps(
     openCoursework: () -> Unit
 ) {
     var hintIndex by rememberSaveable { mutableIntStateOf(0) }
-    val christmas = LocalChristmasMode.current
+    val newyear = LocalNewYearMode.current
     val hints = remember(vm.state, vm.birthday) { seasonalHints(vm) }
     val courses = remember(vm.state) { vm.state.optJSONArray("curriculum").objects() }
     val activities = remember(vm.state) { vm.state.optJSONArray("activities").objects() }
@@ -874,16 +899,16 @@ private fun openHttps(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        item { Header("QUEST BOARD", if (christmas) "A cozy Christmas adventure, one lesson at a time." else "One meaningful study session at a time.") }
-        if (christmas) {
+        item { Header("QUEST BOARD", if (newyear) "A fresh start, one small lesson at a time." else "One meaningful study session at a time.") }
+        if (newyear) {
             item {
                 QuestCard {
-                    Text("CHRISTMAS MODE", color = QuestColors.ChristmasFrost, fontFamily = PixelFontFamily, fontSize = 10.sp)
+                    Text("NEW YEAR MODE", color = QuestColors.NewYearSky, fontFamily = PixelFontFamily, fontSize = 10.sp)
                     Text(
                         vm.state
-                            .optJSONObject("christmas")
+                            .optJSONObject("newyear")
                             ?.optString("tagline")
-                            ?.ifBlank { "A quiet Christmas chapter awaits." } ?: "A quiet Christmas chapter awaits.",
+                            ?.ifBlank { "One small promise for the year ahead." } ?: "One small promise for the year ahead.",
                         color = QuestColors.Cream
                     )
                 }

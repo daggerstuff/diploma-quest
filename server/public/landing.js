@@ -1,18 +1,18 @@
 import {icon} from '/icons.js';
 const mark=document.getElementById('landing-emblem');
 if(mark)mark.innerHTML=icon('elephantbow');
-function paintLandingChristmas(){
+function paintLandingNewYear(){
   if(document.getElementById('install-page'))return;
-  document.documentElement.dataset.season='christmas';
+  document.documentElement.dataset.season='newyear';
   if(mark)mark.innerHTML=icon('elephantbow');
-  const layer=document.createElement('div');layer.className='dq-snow-layer';layer.setAttribute('aria-hidden','true');document.body.prepend(layer);
-  const eyebrow=document.querySelector('.landing-art .eyebrow');if(eyebrow)eyebrow.textContent='A MERRY CHRISTMAS ADVENTURE';
-  const caption=document.querySelector('.landing-art-caption');if(caption)caption.textContent='A LITTLE PROGRESS. A BRIGHT CHRISTMAS.';
-  const title=document.getElementById('entry-title');if(title)title.innerHTML='A COZY CHRISTMAS<br>CHAPTER AWAITS.';
-  const sub=document.querySelector('.landing-sub');if(sub)sub.textContent='Meet Ellie, your study-adventure guide — wearing her Santa hat for the season. Explore your chapters, celebrate genuine progress, and earn rewards as you work toward graduation.';
-  const ellie=document.getElementById('landing-ellie');if(ellie)ellie.setAttribute('aria-label','Ellie the elephant in a Santa hat, your friendly quest guide');
+  const layer=document.createElement('div');layer.className='dq-newyear-layer';layer.setAttribute('aria-hidden','true');document.body.prepend(layer);
+  const eyebrow=document.querySelector('.landing-art .eyebrow');if(eyebrow)eyebrow.textContent='A FRESH YEAR, ONE SMALL STEP';
+  const caption=document.querySelector('.landing-art-caption');if(caption)caption.textContent='A LITTLE PROGRESS. A BRIGHTER NEW YEAR.';
+  const title=document.getElementById('entry-title');if(title)title.innerHTML='A NEW YEAR.<br>ONE BETTER STEP.';
+  const sub=document.querySelector('.landing-sub');if(sub)sub.textContent='Meet Ellie, your study-adventure guide — ready for the new year with a star headband and confetti. Explore your chapters, celebrate genuine progress, and earn rewards as you work toward graduation.';
+  const ellie=document.getElementById('landing-ellie');if(ellie)ellie.setAttribute('aria-label','Ellie the elephant with a New Year star headband, your friendly quest guide');
 }
-fetch('/api/bootstrap',{headers:{Accept:'application/json'}}).then(r=>r.json()).then(b=>{if(b.christmas?.active===true&&!document.getElementById('install-page'))paintLandingChristmas()}).catch(()=>{});
+fetch('/api/bootstrap',{headers:{Accept:'application/json'}}).then(r=>r.json()).then(b=>{if(b.newyear?.active===true&&!document.getElementById('install-page'))paintLandingNewYear()}).catch(()=>{});
 const ios=document.getElementById('badge-art-ios'),android=document.getElementById('badge-art-play');
 if(ios)ios.innerHTML=icon('apple');
 if(android)android.innerHTML=icon('playstore');

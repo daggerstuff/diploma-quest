@@ -37,11 +37,13 @@ mismatched builds are withdrawn instead of advertised. Runbook: `docs/IOS_SIDELO
 
 # Lock screen countdown
 
-`lock.pixelthis.app` is a live surface, not a wallpaper download. The target date lives on the
-server (`/api/countdown`), and four clients read it: the installable `/lock/` page (ticks every
-second, survives offline through a service worker), the Android `Quest countdown` widget
-(re-renders at local midnight from an AlarmManager wake plus a WorkManager sync), the iOS
-WidgetKit widget, and an iOS Live Activity with a Dynamic Island card. Changing
+`lock.pixelthis.app` is a Cloudflare Workers custom domain for the static `quest-to-the-cap`
+landing and wallpaper-export page (the submodule), not the API host. The target date lives on
+the server (`/api/countdown` on `quest.pixelthis.app`), and four clients read it: the
+installable `/lock/` page on the quest host (ticks every second, survives offline through a
+service worker), the Android `Quest countdown` widget (re-renders at local midnight from an
+AlarmManager wake plus a WorkManager sync), the iOS WidgetKit widget, and an iOS Live Activity
+with a Dynamic Island card. Changing
 `DQ_COUNTDOWN_TARGET`/`DQ_COUNTDOWN_TITLE`/`DQ_COUNTDOWN_TIME_ZONE` and recreating the api container
 (`docker compose up -d api`, not `restart`, which keeps the old environment) moves
 every surface at once; no client release is involved. `/api/countdown.png` still renders the
