@@ -1,0 +1,35 @@
+name: Bitbucket mirror
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: bitbucket-mirror-master
+  cancel-in-progress: true
+jobs:
+  mirror:
+    if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: master
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Install the Bitbucket mirror key
+        env:
+          BITBUCKET_SSH_KEY: ${{ secrets.BITBUCKET_SSH_KEY }}
+        run: |
+          set -euo pipefail
+          install -d -m 700 "$HOME/.ssh"
+          printf '%s\n' "$BITBUCKET_SSH_KEY" > "$HOME/.ssh/bitbucket_mirror"
+          chmod 600 "$HOME/.ssh/bitbucket_mirror"
+          printf '%s\n' 'ssh.bitbucket.org ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIIazEu89wgQZ4bqs3d63QSMzYVa0MuJ2e2gKTKqu+UUO' >> "$HOME/.ssh/known_hosts"
+      - name: Push master to Bitbucket
+        env:
+          GIT_SSH_COMMAND: ssh -i ~/.ssh/bitbucket_mirror -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes
+        run: |
+          set -euo pipefail
+          git push --force git@ssh.bitbucket.org:greatrun/diploma-quest.git HEAD:refs/heads/master
