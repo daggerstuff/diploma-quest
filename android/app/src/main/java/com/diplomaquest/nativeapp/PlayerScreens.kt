@@ -912,8 +912,7 @@ private fun openHttps(
                     Text("ELLIE EVENT", color = QuestColors.Gold, fontSize = 13.sp, fontWeight = FontWeight.Black)
                     Text("${event.string("name")} — ends ${powerExpiryLabel(event.string("endsAt"))}", fontWeight = FontWeight.Bold)
                     Text(
-                        "Casino ×${event.int("casinoMult")} · daily quest +${event.int("questBonus")} XP" +
-                            if (event.string("cosmetic").isNotEmpty()) " · limited cosmetic unlocked" else "",
+                        eventEffectText(event),
                         color = QuestColors.Muted,
                         fontSize = 12.sp
                     )

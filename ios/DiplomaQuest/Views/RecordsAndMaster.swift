@@ -770,16 +770,21 @@ private struct EllieEventsPanel: View {
     @State private var eventMult = "1"
     @State private var eventBonus = "0"
     @State private var eventCosmetic = ""
+    @State private var eventVaultMult = "1"
+    @State private var eventJackpotFloor = "0"
+    @State private var eventSpotlight = ""
+    @State private var eventSpotlightXp = "0"
+    @State private var eventCacheMult = "1"
     @State private var error: String?
     @State private var success: String?
     var body: some View {
         QuestPanel {
             Text("ELLIE EVENTS").font(.caption.bold()).foregroundStyle(QuestTheme.gold)
-            Text("Server-owned windows every client renders. Effects: casino multiplier, daily-quest bonus XP and one cosmetic unlock.")
+            Text("Server-owned windows every client renders: casino and vault multipliers, a jackpot floor, a machine spotlight, the coin cache and one cosmetic unlock.")
                 .font(.footnote).foregroundStyle(.secondary)
             if let event = api.state.event {
                 Text("Active: \(event.name) — ends \(powerExpiryLabel(event.endsAt))").font(.subheadline.bold())
-                Text("Casino ×\(event.casinoMult ?? 1) · quest +\(event.questBonus ?? 0) XP" + (event.cosmetic?.isEmpty == false ? " · \(event.cosmetic!)" : ""))
+                Text(event.effectText)
                     .font(.caption).foregroundStyle(.secondary)
                 ActionButton(title: "End event now", symbol: "stop.fill", disabled: api.busy) {
                     Task {
@@ -793,6 +798,8 @@ private struct EllieEventsPanel: View {
             ForEach(api.state.upcomingEvents ?? []) { scheduled in
                 Text("Scheduled: \(scheduled.name) — \(powerExpiryLabel(scheduled.startsAt ?? scheduled.endsAt)) → \(powerExpiryLabel(scheduled.endsAt))")
                     .font(.caption).foregroundStyle(.secondary)
+                Text(scheduled.effectText)
+                    .font(.caption2).foregroundStyle(.secondary)
                 ActionButton(title: "Cancel scheduled event", symbol: "xmark.circle", disabled: api.busy) {
                     Task {
                         do { try await api.submit("events/end", ["id": scheduled.id]); success = "Scheduled event cancelled" }
@@ -818,6 +825,30 @@ private struct EllieEventsPanel: View {
                     .keyboardType(.numberPad)
                     .textFieldStyle(.roundedBorder)
             }
+            HStack {
+                TextField("Vault ×", text: $eventVaultMult)
+                    .keyboardType(.numberPad)
+                    .textFieldStyle(.roundedBorder)
+                TextField("Jackpot floor", text: $eventJackpotFloor)
+                    .keyboardType(.numberPad)
+                    .textFieldStyle(.roundedBorder)
+            }
+            let machines = api.state.casino?.machines ?? api.state.casinoMachines ?? []
+            HStack {
+                Picker("Spotlight", selection: $eventSpotlight) {
+                    Text("None").tag("")
+                    ForEach(machines) { machine in
+                        Text(machine.name).tag(machine.id)
+                    }
+                }
+                .font(.footnote)
+                TextField("Spot +XP", text: $eventSpotlightXp)
+                    .keyboardType(.numberPad)
+                    .textFieldStyle(.roundedBorder)
+            }
+            TextField("Coin cache ×", text: $eventCacheMult)
+                .keyboardType(.numberPad)
+                .textFieldStyle(.roundedBorder)
             let gearItems = api.state.gear?.items ?? []
             Picker("Cosmetic", selection: $eventCosmetic) {
                 Text("None").tag("")
@@ -829,10 +860,20 @@ private struct EllieEventsPanel: View {
             let durationHours = Int(eventDurationHours) ?? 0
             let mult = Int(eventMult) ?? 0
             let bonus = Int(eventBonus) ?? -1
+            let vaultMult = Int(eventVaultMult) ?? 0
+            let jackpotFloor = Int(eventJackpotFloor) ?? -1
+            let spotlightXp = Int(eventSpotlightXp) ?? -1
+            let cacheMult = Int(eventCacheMult) ?? 0
+            let canOpen =
+                !eventName.trimmingCharacters(in: .whitespaces).isEmpty && startHours >= 0 &&
+                (1...336).contains(durationHours) && (1...5).contains(mult) && (0...100).contains(bonus) &&
+                (1...3).contains(vaultMult) && (0...10000).contains(jackpotFloor) &&
+                (0...100).contains(spotlightXp) && (spotlightXp == 0 || !eventSpotlight.isEmpty) &&
+                (1...4).contains(cacheMult)
             ActionButton(
                 title: "Open event",
                 symbol: "calendar.badge.plus",
-                disabled: api.busy || eventName.trimmingCharacters(in: .whitespaces).isEmpty || startHours < 0 || !(1...8760).contains(durationHours) || !(1...5).contains(mult) || !(0...100).contains(bonus)
+                disabled: api.busy || !canOpen
             ) {
                 Task {
                     let start = Date().addingTimeInterval(Double(startHours) * 3600)
@@ -844,7 +885,12 @@ private struct EllieEventsPanel: View {
                             "ends_at": end.ISO8601Format(),
                             "casino_mult": mult,
                             "quest_bonus": bonus,
-                            "cosmetic": eventCosmetic
+                            "cosmetic": eventCosmetic,
+                            "vault_mult": vaultMult,
+                            "jackpot_floor": jackpotFloor,
+                            "spotlight_machine": eventSpotlight,
+                            "spotlight_xp": spotlightXp,
+                            "cache_mult": cacheMult
                         ])
                         success = "Event opened — clients pick it up on the next sync"
                     } catch let failure { error = failure.localizedDescription }

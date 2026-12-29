@@ -98,3 +98,21 @@ internal fun notificationAge(
     val format = DateTimeFormatter.ofPattern("MMM d", Locale.US)
     return format.withZone(ZoneId.systemDefault()).format(Instant.ofEpochMilli(then))
 }
+
+/** One-line summary of an Ellie event's effects, shared by the player card and the master panel. */
+internal fun eventEffectText(event: JSONObject): String {
+    val parts = mutableListOf<String>()
+    parts += "Casino ×${event.optInt("casinoMult", 1)}"
+    parts += "daily quest +${event.optInt("questBonus", 0)} XP"
+    if (event.optInt("vaultMult", 1) > 1) parts += "vault ×${event.optInt("vaultMult")}"
+    if (event.optInt("jackpotFloor", 0) > 0) parts += "jackpot floor ${event.optInt("jackpotFloor")}"
+    val machine = event.optString("spotlightMachine")
+    if (machine.isNotEmpty()) {
+        val machineName = event.optString("spotlightMachineName").ifEmpty { machine }
+        parts += "spotlight $machineName" +
+            if (event.optInt("spotlightXp", 0) > 0) " +${event.optInt("spotlightXp")} XP" else ""
+    }
+    if (event.optInt("cacheMult", 1) > 1) parts += "coin cache ×${event.optInt("cacheMult")}"
+    if (event.optString("cosmetic").isNotEmpty()) parts += "limited cosmetic"
+    return parts.joinToString(" · ")
+}

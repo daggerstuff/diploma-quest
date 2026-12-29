@@ -874,7 +874,7 @@ private struct EventBannerView: View {
         QuestPanel {
             Text("ELLIE EVENT").font(.caption.bold()).tracking(1.5).foregroundStyle(QuestTheme.gold)
             Text("\(event.name) — ends \(powerExpiryLabel(event.endsAt))").font(.subheadline.bold())
-            Text("Casino ×\(event.casinoMult ?? 1) · daily quest +\(event.questBonus ?? 0) XP" + (event.cosmetic?.isEmpty == false ? " · limited cosmetic unlocked" : ""))
+            Text(event.effectText)
                 .font(.caption).foregroundStyle(.secondary)
         }
         .accessibilityElement(children: .combine)
