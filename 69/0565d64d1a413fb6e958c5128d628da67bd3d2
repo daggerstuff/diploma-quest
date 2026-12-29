@@ -1,0 +1,44 @@
+android/app/src/main/java/com/diplomaquest/nativeapp/ArcadeScreen.kt
+  h_07d84030f79d30 148-150,337,409-482
+android/app/src/main/java/com/diplomaquest/nativeapp/CharacterProgression.kt
+  h_07d84030f79d30 95-97
+android/app/src/main/java/com/diplomaquest/nativeapp/QuestViewModel.kt
+  h_07d84030f79d30 443-449,571-636
+docs/ARCADE.md
+  h_07d84030f79d30 39-57,98-101,119-122,129-130
+ios/DiplomaQuest/Models/Models.swift
+  h_07d84030f79d30 548,618-661,679-681,899-902
+ios/DiplomaQuest/Services/QuestAPI.swift
+  h_07d84030f79d30 415-425
+ios/DiplomaQuest/Views/SlotsView.swift
+  h_07d84030f79d30 176,250-255,322-432,602-604
+scripts/economy-model.mjs
+  h_07d84030f79d30 47-48,321-350,381,418-421,458-461
+server/economy.mjs
+  h_07d84030f79d30 335-336,568-587,592-710,716,723-724,726-729,734,742,761-773,775,777-781,805,850,883,1000,1009
+server/public/arcade.js
+  h_07d84030f79d30 77-107,132-133,136-137,212,271-272,281-282,314,317-324,335,337,353-354
+server/public/style.css
+  h_07d84030f79d30 1401-1410
+server/schema.mjs
+  h_07d84030f79d30 50-53
+server/server.mjs
+  h_07d84030f79d30 99,412,740-742
+server/tests/casino-m2.test.mjs
+  h_07d84030f79d30 1-121
+server/tests/casino.test.mjs
+  h_07d84030f79d30 70
+server/tests/session-novelty.test.mjs
+  h_07d84030f79d30 137
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "690565d64d1a413fb6e958c5128d628da67bd3d2",
+  "prompts": {},
+  "humans": {
+    "h_07d84030f79d30": {
+      "author": "Dagger <dagger@pixelated.love>"
+    }
+  }
+}
