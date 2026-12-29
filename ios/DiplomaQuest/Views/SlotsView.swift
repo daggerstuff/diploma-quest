@@ -412,40 +412,7 @@ struct ArcadeView: View {
             let result = try await api.casinoSpin(mode: mode, betPerLine: betPerLine, lines: lines)
             if mode == "coins" { betPerLine = result.betPerLine; lines = result.lines }
             lastSpin = result
-            if reduceMotion {
-                settledReels = 5
-            } else {
-                let anticipate =
-                    !turbo && result.lastReelMattered(
-                        paylines: activeMachine?.paylines,
-                        wild: activeMachine?.wild ?? "wild",
-                        lines: result.lines
-                    )
-                for reel in 0..<5 {
-                    if reel == 4 && anticipate { ArcadeHaptics.anticipate() }
-                    settledReels = reel + 1
-                    ArcadeHaptics.stop()
-                    let beat =
-                        reel == 4
-                            ? (anticipate ? 300 : (turbo ? 60 : 130))
-                            : (turbo ? 40 : 90)
-                    try? await Task.sleep(for: .milliseconds(beat))
-                }
-            }
-            winTier = result.winTier
-            fxAmount = result.payout + (result.jackpotPaid ?? 0)
-            if winTier != .t0 && !reduceMotion {
-                fxDate = Date()
-                fxNonce += 1
-            }
-            switch result.winTier {
-            case .t3, .t2:
-                ArcadeHaptics.jackpot()
-            case .t1:
-                if result.ticketsWon > 0 { ArcadeHaptics.jackpot() } else { ArcadeHaptics.win() }
-            case .t0:
-                ArcadeHaptics.lose()
-            }
+            await settleSpin(result)
             let chipText = result.payout > 0 ? "WIN \(result.payout)" : (result.ticketsWon > 0 ? "+\(result.ticketsWon) TKT" : "NO WIN")
             recent.append(RecentChip(text: chipText, won: result.payout > 0 || result.ticketsWon > 0))
             if recent.count > 4 { recent.removeFirst(recent.count - 4) }
@@ -512,6 +479,46 @@ struct ArcadeView: View {
 }
 
 extension ArcadeView {
+    // Reel reveal plus the celebration-layer settle: the last reel decelerates with an
+    // anticipation haptic only when the payline rule says it mattered; the settled
+    // receipt's win tier drives haptics and arms the one-shot coin-arc overlay.
+    private func settleSpin(_ result: CasinoSpinResult) async {
+        if reduceMotion {
+            settledReels = 5
+        } else {
+            let anticipate =
+                !turbo && result.lastReelMattered(
+                    paylines: activeMachine?.paylines,
+                    wild: activeMachine?.wild ?? "wild",
+                    lines: result.lines
+                )
+            for reel in 0..<5 {
+                if reel == 4 && anticipate { ArcadeHaptics.anticipate() }
+                settledReels = reel + 1
+                ArcadeHaptics.stop()
+                let beat =
+                    reel == 4
+                        ? (anticipate ? 300 : (turbo ? 60 : 130))
+                        : (turbo ? 40 : 90)
+                try? await Task.sleep(for: .milliseconds(beat))
+            }
+        }
+        winTier = result.winTier
+        fxAmount = result.payout + (result.jackpotPaid ?? 0)
+        if winTier != .t0 && !reduceMotion {
+            fxDate = Date()
+            fxNonce += 1
+        }
+        switch result.winTier {
+        case .t3, .t2:
+            ArcadeHaptics.jackpot()
+        case .t1:
+            if result.ticketsWon > 0 { ArcadeHaptics.jackpot() } else { ArcadeHaptics.win() }
+        case .t0:
+            ArcadeHaptics.lose()
+        }
+    }
+
     // Arcade Evolution M1: the House Gift and Coin Cache settle through casino/visit on
     // arcade entry; Study Offers claim through casino/offer/claim. The gift is a bonus —
     // a failed visit stays silent rather than surfacing as an arcade error.
@@ -955,67 +962,4 @@ private struct RecentChip: Identifiable {
     let id = UUID()
     let text: String
     let won: Bool
-}
-
-// Celebration layer (docs/CELEBRATION.md): one shot per settled spin — a tier-tinted
-// glow swells behind the cabinet while coins arc up toward the wallet metrics. T1/T2/T3
-// scale the coin count; the caller never shows it under Reduce Motion.
-private struct CelebrationArc: View {
-    let tier: ArcadeWinTier
-    let amount: Int
-    let start: Date
-    let coinCount: Int
-
-    private var glowColor: Color {
-        switch tier {
-        case .t1: return PigUpPalette.goldBezel
-        case .t2: return Color(red: 0.49, green: 0.98, blue: 1.0)
-        case .t3: return PigUpPalette.goldBright
-        case .t0: return PigUpPalette.goldBezel
-        }
-    }
-
-    var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { timeline in
-            let t = min(max(timeline.date.timeIntervalSince(start) / 1.4, 0), 1)
-            Canvas { context, size in
-                let boardCenter = CGPoint(x: size.width / 2, y: size.height * 0.45)
-                let glow = (1 - t) * (tier == .t3 ? 0.5 : 0.35)
-                if glow > 0 {
-                    let radius = size.width * 0.85
-                    let rect = CGRect(
-                        x: boardCenter.x - radius,
-                        y: boardCenter.y - radius,
-                        width: radius * 2,
-                        height: radius * 2
-                    )
-                    context.fill(
-                        Path(ellipseIn: rect),
-                        with: .radialGradient(
-                            Gradient(colors: [glowColor.opacity(glow), .clear]),
-                            center: boardCenter,
-                            startRadius: 0,
-                            endRadius: radius
-                        )
-                    )
-                }
-                guard amount > 0 else { return }
-                // Coins leave the board center and arc up toward the wallet metrics.
-                let target = CGPoint(x: size.width / 2, y: -size.height * 0.35)
-                let control = CGPoint(x: (boardCenter.x + target.x) / 2, y: min(boardCenter.y, target.y) - size.height * 0.3)
-                for i in 0..<coinCount {
-                    let delay = Double(i) * 0.04
-                    let local = min(max((t - delay) / (1 - delay), 0), 1)
-                    guard local > 0 else { continue }
-                    let u = 1 - local
-                    let jitter = CGFloat((i * 37) % 11 - 5) * 1.5
-                    let x = u * u * boardCenter.x + 2 * u * local * control.x + local * local * target.x + jitter
-                    let y = u * u * boardCenter.y + 2 * u * local * control.y + local * local * target.y + CGFloat((i * 53) % 11 - 5) * 1.5
-                    let alpha = local > 0.82 ? max((1 - local) / 0.18, 0) : 1.0
-                    let coin = CGRect(x: x - size.width * 0.02, y: y - size.width * 0.02, width: size.width * 0.04, height: size.width * 0.04)
-                    context.fill(Path(ellipseIn: coin), with: .color(glowColor.opacity(alpha)))
-                }
-            }
-        }
-    }
 }
