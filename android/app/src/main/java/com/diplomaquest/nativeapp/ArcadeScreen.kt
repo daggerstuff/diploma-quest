@@ -411,14 +411,14 @@ fun ArcadeScreen(
     }
     // Win-meter count-up (docs/CELEBRATION.md): the banner's payout figure counts
     // 0 → the server's exact payout over ~800 ms; reduced motion shows it settled.
-    var displayPayout by remember { mutableIntStateOf(0) }
-    var countUpFor by remember { mutableStateOf<JSONObject?>(null) }
-    LaunchedEffect(last, reduceMotion) {
-        if (last != null && last !== countUpFor) {
+    var displayPayout by remember { mutableIntStateOf(payout) }
+    var countUpFor by remember { mutableStateOf(last) }
+    LaunchedEffect(last, payout, reduceMotion, spinningNow) {
+        if (last != null && !spinningNow && (last !== countUpFor || reduceMotion)) {
             countUpFor = last
             if (!reduceMotion && payout > 0) {
                 displayPayout = 0
-                animate(0f, payout.toFloat(), animationSpec = tween(800, easing = LinearEasing)) { v, _ -> displayPayout = v.toInt() }
+                animate(0f, payout.toFloat(), animationSpec = tween(800)) { v, _ -> displayPayout = v.toInt() }
                 displayPayout = payout
             } else {
                 displayPayout = payout

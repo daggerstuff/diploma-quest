@@ -91,8 +91,8 @@ gone; the server owns every outcome.
   scales the weekly ticket-spin allowance — this is the Vault Rush template.
   The week's cap is a high-water mark: a boost that ends mid-week keeps the
   room it already granted until Monday rollover, so a lapsed event or power
-  can never strand coins the player already spun against —
-  `jackpot_floor` (0-10,000) raises the displayed/effective jackpot pool for the
+  can never strand coins the player already spun against. `jackpot_floor`
+  (0-10,000) raises the displayed/effective jackpot pool for the
   window without touching the stored pool, `spotlight_machine` +
   `spotlight_xp` (0-100) marks one machine `featured` in the picker and pays
   bonus arcade XP per spin on it, and `cache_mult` (1-4) scales the Coin Cache

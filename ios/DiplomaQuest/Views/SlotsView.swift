@@ -406,13 +406,14 @@ extension ArcadeView {
             if mode == "coins" { betPerLine = result.betPerLine; lines = result.lines }
             lastSpin = result
             await settleSpin(result)
-            let chipText = result.payout > 0 ? "WIN \(result.payout)" : (result.ticketsWon > 0 ? "+\(result.ticketsWon) TKT" : "NO WIN")
-            recent.append(RecentChip(text: chipText, won: result.payout > 0 || result.ticketsWon > 0))
+            let totalPayout = result.payout + (result.jackpotPaid ?? 0)
+            let chipText = totalPayout > 0 ? "WIN \(totalPayout)" : (result.ticketsWon > 0 ? "+\(result.ticketsWon) TKT" : "NO WIN")
+            recent.append(RecentChip(text: chipText, won: totalPayout > 0 || result.ticketsWon > 0))
             if recent.count > 4 { recent.removeFirst(recent.count - 4) }
-            payoutBanner = result.payout > 0 ? (result.payout, result.ticketsWon) : nil
-            if result.payout > 0 {
+            payoutBanner = totalPayout > 0 ? (totalPayout, result.ticketsWon) : nil
+            if totalPayout > 0 {
                 displayPayout = 0
-                let target = result.payout
+                let target = totalPayout
                 Task { @MainActor in
                     try? await Task.sleep(nanoseconds: 50_000_000)
                     if reduceMotion {
@@ -422,8 +423,8 @@ extension ArcadeView {
                     }
                 }
             }
-            message = result.payout > 0
-                ? "Paid \(result.payout) arcade coins.\(result.ticketsWon > 0 ? " Plus \(result.ticketsWon) tickets." : "")"
+            message = totalPayout > 0
+                ? "Paid \(totalPayout) arcade coins.\(result.ticketsWon > 0 ? " Plus \(result.ticketsWon) tickets." : "")"
                 : (result.ticketsWon > 0 ? "Scatter bonus — \(result.ticketsWon) tickets." : "No win this time.")
             let jackpot = result.jackpotPaid ?? 0
             if result.winTier == .t3 {
