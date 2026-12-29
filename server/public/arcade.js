@@ -75,10 +75,32 @@ export function createArcade(ctx){
       adoptCasino(r);
       const coins=r.reward?.coins?`+${r.reward.coins} arcade coins`:'';
       const tickets=r.reward?.tickets?`+${r.reward.tickets} tickets`:'';
-      notify(`Study offer complete — ${[coins,tickets].filter(Boolean).join(' · ')||'reward claimed'}`);
+      notify(`Study offer complete — ${[coins,tickets].filter(Boolean).join(' · ')||'reward claimed'}${levelNote(r)}`);
       try{await refresh()}catch(e){notify(e.message)}
     }catch(e){notify(e.message)}
     finally{arcadeBusy=false;if(document.querySelector('[data-arcade]'))render()}
+  }
+  // World machines (M3): the selected machine's glyph map drives symbol art; machines
+  // without glyphs keep the classic SVG set. The picker posts to casino/machine.
+  function machineOf(c){return (c?.machines||[]).find(m=>m.id===(c?.machine||'ellies-slots'))||(c?.machines||[])[0]||null}
+  function machineGlyphs(c){return machineOf(c)?.glyphs||null}
+  function machineSymbols(c){const g=machineGlyphs(c);if(g)return Object.keys(g);return ['diamond','seven','bell','cherry','lemon','orange','a','k','q','j','ten','wild','star']}
+  function topPays(c,count){
+    const pt=c?.paytable||{},g=machineGlyphs(c),classic={diamond:'Diamond',seven:'Seven',bell:'Bell',cherry:'Cherry',lemon:'Lemon',orange:'Orange',a:'Ace',k:'King',q:'Queen',j:'Jack',ten:'Ten'};
+    return Object.entries(pt).map(([s,r])=>[s,r?.['5']||0]).filter(([,v])=>v>0).sort((a,b)=>b[1]-a[1]).slice(0,count)
+      .map(([s,v])=>({value:v+'×',label:'5 × '+(g?.[s]||classic[s]||s)}));
+  }
+  function levelNote(r){return r?.levelUp?` · LV ${r.levelUp.level} (+${r.levelUp.gift})`:''}
+  async function selectMachine(id){
+    if(arcadeBusy)return;
+    arcadeBusy=true;
+    try{
+      const r=await api('casino/machine',{machine:id});
+      adoptCasino(r);
+      const name=r.casino?.machines?.find(m=>m.id===id)?.name||id;
+      notify(`Now playing ${name}`);
+    }catch(e){notify(e.message)}
+    finally{arcadeBusy=false;render()}
   }
   function prizeLabel(prize){
     if(!prize)return '';
@@ -94,8 +116,8 @@ export function createArcade(ctx){
     try{
       const r=await api('casino/bonus/pick',{choice});
       adoptCasino(r);
-      if(r.scholar)notify(`Scholar's question — ${r.scholar.module||r.scholar.course||'review set'}`);
-      else notify(`Chest prize — ${prizeLabel(r.prize)}`);
+      if(r.scholar)notify(`Scholar's question — ${r.scholar.module||r.scholar.course||'review set'}${levelNote(r)}`);
+      else notify(`Chest prize — ${prizeLabel(r.prize)}${levelNote(r)}`);
       try{await refresh()}catch(e){notify(e.message)}
     }catch(e){notify(e.message)}
     finally{arcadeBusy=false;render()}
@@ -106,7 +128,7 @@ export function createArcade(ctx){
     try{
       const r=await api('casino/bonus/answer',{choice});
       adoptCasino(r);
-      notify(r.correct?`Correct! +${r.paid} arcade coins`:`Not quite — the chest still pays +${r.paid} coins`);
+      notify((r.correct?`Correct! +${r.paid} arcade coins`:`Not quite — the chest still pays +${r.paid} coins`)+levelNote(r));
       try{await refresh()}catch(e){notify(e.message)}
     }catch(e){notify(e.message)}
     finally{arcadeBusy=false;render()}
@@ -129,7 +151,8 @@ export function createArcade(ctx){
     const big=(r.wins||[]).filter(w=>w.count>=4);
     if(!big.length)return;
     const best=big.reduce((a,b)=>(b.count>a.count||(b.count===a.count&&b.payout>a.payout)?b:a));
-    const label={diamond:'diamond',seven:'seven',bell:'bell',cherry:'cherry',lemon:'lemon',orange:'orange',a:'ace',k:'king',q:'queen',j:'jack',ten:'ten'}[best.symbol]||best.symbol;
+    const glyphs=machineGlyphs(ctx.model.casino);
+    const label=glyphs?.[best.symbol]||{diamond:'diamond',seven:'seven',bell:'bell',cherry:'cherry',lemon:'lemon',orange:'orange',a:'ace',k:'king',q:'queen',j:'jack',ten:'ten'}[best.symbol]||best.symbol;
     celebrate(best.count>=5?'JACKPOT!':'Four of a kind!',[`+${r.payout} arcade coins`,`${best.count}× ${label}`],'star');
   }
   function presentSpin(r){
@@ -178,15 +201,25 @@ export function createArcade(ctx){
       </div>
     </div>`;
   }
-  function hrSymbol(name){if(!name)return '<span class="dq-hr-blank" aria-hidden="true"></span>';return `<span class="dq-hr-symbol" data-symbol="${esc(name)}">${HR_ART[name]||'?'}</span>`}
+  function hrSymbol(name){
+    if(!name)return '<span class="dq-hr-blank" aria-hidden="true"></span>';
+    const g=machineGlyphs(ctx.model.casino);
+    if(g&&g[name])return `<span class="dq-hr-symbol dq-hr-glyph" data-symbol="${esc(name)}">${esc(g[name])}</span>`;
+    return `<span class="dq-hr-symbol" data-symbol="${esc(name)}">${HR_ART[name]||'?'}</span>`;
+  }
   function hrCell(sym,reel,row,win=false,hidden=false){return `<div class="dq-hr-cell ${win?'is-win':''}" role="gridcell" aria-label="${esc(sym||'blank')}" data-hr-cell="${reel}-${row}"${hidden?' aria-hidden="true"':''}>${hrSymbol(sym)}</div>`}
 function highRollerMarkup(p){
   const c=ctx.model.casino||{spins:0,room:4000,roomCap:4000,weekCoins:0,paytable:{},betOptions:[1,2,5,10],betPerLine:1,lines:20,maxLines:20,lastRound:null,boss:null,wallet:{arcadeCoins:p.arcadeCoins||0}};
   const bet=hrBet??c.betPerLine??1, lines=hrLines??c.lines??20;
-  const totalBet=bet*lines, tickets=c.spins??0, last=c.lastRound;
+  const totalBet=bet*lines, tickets=c.spins??0;
+  const machine=machineOf(c),glyphs=machine?.glyphs||null;
+  // A persisted round from another machine keeps its own symbols; don't render it
+  // under this machine's glyph set.
+  const last=c.lastRound?.machine&&c.lastRound.machine!==c.machine?null:c.lastRound;
   // The idle board is an attract layout, never a winning one: each reel shows three different
-  // symbols and no reel repeats the first reel's symbols, so no payline reads as a near-miss.
-  const fallback=[['cherry','a','lemon'],['bell','k','orange'],['seven','q','cherry'],['a','lemon','bell'],['orange','cherry','k']];
+  // paying symbols and no reel repeats the first reel's symbols, so no payline reads as a near-miss.
+  const paying=machineSymbols(c).filter(s=>s!=='wild'&&s!=='star');
+  const fallback=[0,1,2,3,4].map(r=>[paying[(r*3)%paying.length],paying[(r*3+5)%paying.length],paying[(r*3+9)%paying.length]]);
   const vaultEmpty=vaultEmptyFor(c,ctx.model.today);
   const winCells=hrSpinning?new Set():(new Set((last?.wins||[]).flatMap(win=>win.cells.map(([reel,row])=>`${reel}-${row}`))));
   const settledReel=reel=>!hrSpinning||(hrPending&&reel<hrReveal);
@@ -198,24 +231,26 @@ function highRollerMarkup(p){
   }).join('');
   const overlay=hrSpinning?'':(last?.wins||[]).map(win=>`<polyline points="${win.cells.map(([reel,row])=>`${(reel+.5)*20},${(row+.5)*33.333}`).join(' ')}"/>`).join('');
   const recent=hrHistory.slice(0,4).map(h=>`<span class="dq-hr-history-chip ${(h.payout>0||h.tickets>0)?'is-win':''}"><b>${h.payout>0?'WIN '+h.payout:h.tickets>0?'+'+h.tickets+' TKT':'NO WIN'}</b><small>${esc(h.detail)}</small></span>`).join('');
+  const pays=topPays(c,3);
   const stage=pigupStageMarkup({
-    title:"ELLIE'S SLOTS",
+    title:(machine?.name||"ELLIE'S SLOTS").toUpperCase(),
     badge:tickets>0?`${tickets} TICKET${tickets===1?'':'S'} READY`:'EARN TICKETS BY STUDYING',
-    grand:{value:'1000×',label:'5 × Diamond'},
-    major:{value:'500×',label:'5 × Seven'},
-    minor:{value:'250×',label:'5 × Bell'},
-    mini:{value:'10',label:'3+ ★ · Tickets'},
+    grand:pays[0]||{value:'1000×',label:'5 × Top symbol'},
+    major:pays[1]||{value:'500×',label:'5 × Second'},
+    minor:pays[2]||{value:'250×',label:'5 × Third'},
+    mini:{value:'10',label:`3+ ${glyphs?.star||'★'} · Tickets`},
     elliePose:last?.payout>0?'celebrate':'welcome'
   });
   const coinUnpayable=(p.arcadeCoins??0)<totalBet;
   const coinSpinDisabled=arcadeBusy||coinUnpayable;
-  return `<div class="dq-hr ${hrSpinning?'is-spinning':''}" aria-label="Ellie's Slots">
+  return `<div class="dq-hr ${hrSpinning?'is-spinning':''}" aria-label="${esc(machine?.name||"Ellie's Slots")}">
     ${stage}
     <div class="dq-arcade-hud" role="group" aria-label="Arcade status">
       <div class="dq-arcade-stat">${icon('star')}<strong>${tickets}</strong><span>ticket${tickets===1?'':'s'} · earn more by studying</span></div>
       <div class="dq-arcade-stat">${icon('sparkle')}<strong>${p.arcadeCoins}</strong><span>arcade coins</span></div>
       <div class="dq-arcade-stat">${icon('quests')}<strong>${c.room}/${c.roomCap}</strong><span title="Resets Monday 00:00 New York time">weekly allowance</span></div>
       <div class="dq-arcade-stat dq-jackpot-stat">${icon('trophy')}<strong>${c.jackpot?.pool??0}</strong><span title="Unspent allowance rolls in each week — any 5-of-a-kind wins it all">vault jackpot</span></div>
+      <div class="dq-arcade-stat dq-level-stat">${icon('star')}<strong>LV ${c.level?.level??1}</strong><span title="Arcade XP from spins, chests, jackpots and study offers">${c.level?.intoLevel??0}/${c.level?.xpForLevel??200} XP</span></div>
     </div>
     <div class="dq-cabinet-bezel">
       <div class="dq-hr-board" role="grid" aria-label="Five reels, three rows" aria-rowcount="3" aria-colcount="5" aria-busy="${arcadeBusy}" data-hr-board>
@@ -240,7 +275,7 @@ function highRollerMarkup(p){
       ${vaultEmpty?`<p class="dq-vault-empty" role="status">Weekly vault empty — it refills Monday. ${tickets>0?`Your ${tickets} ticket${tickets===1?'':'s'} stay saved for it.`:'Finish study blocks to earn tickets for next week.'}</p>`:''}
       <p class="dq-arcade-result dq-slot-banner ${last?.payout>0?'is-win':''}" data-hr-result aria-live="polite">${esc(hrLastLabel)}</p>
       ${recent?`<div class="dq-hr-history" aria-label="Recent spins">${recent}</div>`:''}
-      <details class="dq-hr-paytable"><summary>Paytable &amp; rules</summary><p>Match 3+ from the left on any of the 20 lines. WILD pays as the best symbol on the line. Three or more stars anywhere award 10 tickets. Ticket spins pay from the weekly allowance; coin spins pay the full paytable and cost ${totalBet} arcade coins per spin.</p></details>
+      <details class="dq-hr-paytable"><summary>Paytable &amp; rules</summary><p>Match 3+ from the left on any of the ${c.maxLines||20} lines. WILD pays as the best symbol on the line. Three or more ${glyphs?.star?esc(glyphs.star):'stars'} anywhere award 10 tickets. Ticket spins pay from the weekly allowance; coin spins pay the full paytable and cost ${totalBet} arcade coins per spin.</p></details>
     </div>
   </div>`;
 }
@@ -254,8 +289,8 @@ async function spin(mode){
   if(mode==='ticket'&&vaultEmptyFor(ctx.model.casino,ctx.model.today)){notify('The weekly vault is empty — it refills Monday. Your tickets are saved for it.');return}
   arcadeBusy=true;hrSpinning=true;hrReveal=0;hrPending=null;hrLastLabel=mode==='ticket'?'FREE SPIN…':'Spinning…';
   const beatToken=++spinBeatToken;
-  const symbols=['diamond','seven','bell','cherry','lemon','orange','a','k','q','j','ten','wild','star'];
-  hrPreview=Array.from({length:5},()=>Array.from({length:3},()=>symbols[Math.floor(Math.random()*symbols.length)]));
+  const previewPool=machineSymbols(ctx.model.casino);
+  hrPreview=Array.from({length:5},()=>Array.from({length:3},()=>previewPool[Math.floor(Math.random()*previewPool.length)]));
   render();
   if(!reducedMotion())await new Promise(resolve=>setTimeout(resolve,arcadeTurbo?240:800));
   let result=null;
@@ -287,6 +322,7 @@ async function spin(mode){
   if(result)requestAnimationFrame(()=>{presentSpin(result);setTimeout(()=>{
     if(beatToken!==spinBeatToken||!document.querySelector('[data-arcade]')||document.querySelector('#overlay [data-quest-dialog]'))return;
     if(result.jackpotPaid)celebrate('VAULT JACKPOT!',[`+${result.jackpotPaid+(result.payout||0)} arcade coins`,'The pot refills from unspent allowance'],'trophy');
+    else if(result.levelUp)celebrate(`ARCADE LEVEL ${result.levelUp.level}`,[`+${result.levelUp.gift} arcade coins`,'The machine levels with you'],'star');
     else celebrateSpin(result);
   },reducedMotion()?0:650)});
 }
@@ -341,9 +377,12 @@ function arcade(){
   }).join('')}</div>`:'';
   // A reload has no local history, so the fever skin falls back to the persisted round; a ticket
   // win lights it too, matching the Android client's win condition.
+  const machines=c.machines||[];
+  const pickerMarkup=machines.length>1?`<div class="dq-machine-picker" role="group" aria-label="Choose a machine">${machines.map(m=>`<button class="dq-machine ${m.id===(c.machine)?'is-active':''} ${m.locked?'is-locked':''}" data-machine="${esc(m.id)}" ${m.locked||arcadeBusy?'disabled':''} title="${esc(m.locked?m.unlockHint:m.subtitle||'')}"><strong>${esc(m.name)}</strong><span>${m.locked?'Locked — '+esc(m.unlockHint):esc(m.subtitle||'')}</span></button>`).join('')}</div>`:'';
   const lastWin=hrHistory.length?hrHistory[0]:{payout:c.lastRound?.payout??0,tickets:c.lastRound?.ticketsWon??0};
   const fever=(lastWin?.payout??0)>0||(lastWin?.tickets??0)>0;
   return `<div class="dq-arcade ${arcadeSound?'sound-on':'sound-off'} ${arcadeTurbo?'is-turbo':''} ${hrSpinning?'is-spinning':''} ${fever?'is-fever':''}" data-arcade>${world}
+    ${pickerMarkup}
     <div class="dq-arcade-tools"><button class="btn small" data-arcade-turbo aria-pressed="${arcadeTurbo}">${arcadeTurbo?'Turbo on':'Turbo off'}</button><button class="btn small" data-arcade-sound aria-pressed="${arcadeSound}">${arcadeSound?'Sound on':'Sound off'}</button>${giftChip}${cacheChip}${respinChip}${(p.arcadeCoins??0)>=100?`<button class="btn small" data-buy="spins" ${arcadeBusy?'disabled':''}>+5 tickets · 100 arcade</button>`:''}</div>
     ${offersMarkup}
     ${bonusMarkup}
@@ -362,6 +401,7 @@ function arcade(){
     if(b.dataset.buy){arcadeBuy(b.dataset.buy);return true}
     if(b.dataset.arcadeVisit!==undefined){visitArcade();return true}
     if(b.dataset.offerClaim!==undefined){claimOffer(b.dataset.offerClaim);return true}
+    if(b.dataset.machine!==undefined){selectMachine(b.dataset.machine);return true}
     if(b.dataset.bonusPick!==undefined){pickBonus(Number(b.dataset.bonusPick));return true}
     if(b.dataset.scholarChoice!==undefined){answerScholar(Number(b.dataset.scholarChoice));return true}
     if(b.dataset.arcadeTurbo!==undefined){arcadeTurbo=!arcadeTurbo;try{localStorage.setItem('dq_arcade_turbo',arcadeTurbo?'on':'off')}catch{};render();return true}

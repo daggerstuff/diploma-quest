@@ -441,11 +441,21 @@ class QuestViewModel(
                             }
                         } ?: emptyList()
                     val jackpotPaid = receipt.optInt("jackpotPaid")
+                    val glyphs =
+                        casino.optJSONArray("machines")?.let { rows ->
+                            (0 until rows.length())
+                                .mapNotNull { rows.optJSONObject(it) }
+                                .firstOrNull { it.optString("id") == receipt.optString("machine") }
+                                ?.optJSONObject("glyphs")
+                                ?.let { g -> g.keys().asSequence().associateWith { k -> g.optString(k) } }
+                        }
+                    val levelUp = receipt.optJSONObject("levelUp")
                     celebration =
-                        if (jackpotPaid > 0) {
-                            CelebrationBeats.vaultJackpot(jackpotPaid + receipt.optInt("payout"))
-                        } else {
-                            CelebrationBeats.spin(receipt.optInt("payout"), wins)
+                        when {
+                            jackpotPaid > 0 -> CelebrationBeats.vaultJackpot(jackpotPaid + receipt.optInt("payout"))
+                            levelUp != null ->
+                                CelebrationBeats.arcadeLevel(levelUp.optInt("level"), levelUp.optInt("gift"))
+                            else -> CelebrationBeats.spin(receipt.optInt("payout"), wins, glyphs)
                         }
                 }
                 applyCasinoReceipt(receipt)
@@ -454,6 +464,26 @@ class QuestViewModel(
                 // The bet is on the server once the action answered 2xx; a failed bootstrap
                 // must never read as a lost spin, or the player would spin the same wager twice.
                 error = if (recorded) "Spin saved. Sync arcade to refresh your wallet." else e.message ?: "Spin failed"
+            } finally {
+                working = false
+            }
+        }
+    }
+
+    // Arcade Evolution M3: the machine picker posts casino/machine; the receipt
+    // carries casino+wallet like a spin so applyCasinoReceipt merges it identically.
+    fun selectArcadeMachine(machine: String) {
+        viewModelScope.launch {
+            if (working) return@launch
+            working = true
+            error = ""
+            try {
+                val receipt = api.action("casino/machine", payload("machine" to machine))
+                applyCasinoReceipt(receipt)
+                acceptSnapshot(api.call("bootstrap"))
+                toast = "Machine selected"
+            } catch (e: Exception) {
+                error = e.message ?: "Machine switch failed"
             } finally {
                 working = false
             }

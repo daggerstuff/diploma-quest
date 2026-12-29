@@ -46,6 +46,8 @@ const {
   CASINO_CACHE_RATE, CASINO_CACHE_CAP, CASINO_CACHE_MS, CASINO_OFFER_DEFS,
   CASINO_JACKPOT_SEED, CASINO_JACKPOT_CAP, CASINO_JACKPOT_ROLLOVER,
   CASINO_BONUS_TABLE, CASINO_SCHOLAR_MULT,
+  ARCADE_XP_SPIN, ARCADE_XP_CHEST, ARCADE_XP_SCHOLAR, ARCADE_XP_JACKPOT, ARCADE_XP_OFFER,
+  ARCADE_LEVEL_XP, ARCADE_LEVEL_GIFT_COINS,
   TRAIL_REWARDS, DAILY_XP, DAILY_BATTLE_XP, REVIEW_DAILY_CAP, PRACTICE_DAILY_CAP,
   REVIEW_AFTER_DAYS, STUDY_COIN_WEEKLY_CAP, FUND_MILESTONE_SHARE, FUND_MYSTERY_SHARE,
 } = economy;
@@ -353,6 +355,16 @@ function buildReport() {
       jackpotEVPerSpinAtSeed: jackpotP * CASINO_JACKPOT_SEED,
       jackpotEVPerSpinAtCap: jackpotP * CASINO_JACKPOT_CAP,
       minCoinBet: 20, // betPerLine 1 x HR_LINES 20
+      // Arcade level (DIP-362): flat coin gift per level crossed. Level-scaled
+      // gifts would grow quadratically against linear XP; the flat gift keeps
+      // the faucet bounded at gift/xpPerLevel coins per XP forever.
+      levelXp: ARCADE_LEVEL_XP,
+      levelGiftCoins: ARCADE_LEVEL_GIFT_COINS,
+      giftCoinsPerXp: ARCADE_LEVEL_GIFT_COINS / ARCADE_LEVEL_XP,
+      // Expected XP per spin: participation plus rare chest/jackpot bonuses.
+      xpPerSpinTypical: ARCADE_XP_SPIN + chestP * ARCADE_XP_CHEST + jackpotP * ARCADE_XP_JACKPOT,
+      spinsPerLevelTypical: ARCADE_LEVEL_XP / (ARCADE_XP_SPIN + chestP * ARCADE_XP_CHEST + jackpotP * ARCADE_XP_JACKPOT),
+      giftCoinsPerSpinTypical: (ARCADE_LEVEL_GIFT_COINS / ARCADE_LEVEL_XP) * (ARCADE_XP_SPIN + chestP * ARCADE_XP_CHEST + jackpotP * ARCADE_XP_JACKPOT),
     };
   })();
 
@@ -426,6 +438,7 @@ function printReport(r) {
   console.log('\nArcade features (DIP-357/358/359):');
   console.log(`  bonus chest trigger ${(r.arcadeFeatures.chestTriggerP * 100).toFixed(2)}%/spin, mean prize ~${fmt(r.arcadeFeatures.chestEVPerSpinCoins / Math.max(r.arcadeFeatures.chestTriggerP, 1e-9), 0)} coins-equiv -> EV ~${fmt(r.arcadeFeatures.chestEVPerSpinCoins, 2)} coins/spin`);
   console.log(`  jackpot trigger ${(r.arcadeFeatures.jackpotTriggerP * 100).toFixed(3)}%/spin; EV/spin ${fmt(r.arcadeFeatures.jackpotEVPerSpinAtSeed, 3)} coins at seed ${r.arcadeFeatures.jackpotPoolSeed}, ${fmt(r.arcadeFeatures.jackpotEVPerSpinAtCap, 2)} at cap ${r.arcadeFeatures.jackpotPoolCap} (${(r.arcadeFeatures.jackpotEVPerSpinAtCap / r.arcadeFeatures.minCoinBet * 100).toFixed(1)}% of min coin bet)`);
+  console.log(`  arcade level: ${r.arcadeFeatures.levelXp} XP/level, +${r.arcadeFeatures.levelGiftCoins} coins per level -> ~${fmt(r.arcadeFeatures.spinsPerLevelTypical, 0)} spins/level, gift faucet ${fmt(r.arcadeFeatures.giftCoinsPerSpinTypical, 3)} coins/spin (${(r.arcadeFeatures.giftCoinsPerSpinTypical / r.arcadeFeatures.minCoinBet * 100).toFixed(1)}% of min bet)`);
 
   console.log('\nStreak safety (simulation, 2000 learners x 365d, fixed seed):');
   console.log('  adherence  breaks/30d  repairs/30d  repair coins/30d  avg streak  avg shields');
@@ -467,6 +480,11 @@ function selfCheck(r) {
   // its worst-case EV stays under a quarter of the minimum coin bet.
   ok(r.arcadeFeatures.jackpotEVPerSpinAtCap < r.arcadeFeatures.minCoinBet * 0.25,
     `jackpot EV at cap ${fmt(r.arcadeFeatures.jackpotEVPerSpinAtCap, 2)} coins/spin >= 25% of min bet — re-audit pool cap`);
+  // DIP-362: the level gift must stay a rounding error against the coin-mode house
+  // edge (~10% of the 20-coin min bet ≈ 2 coins/spin). The flat gift is bounded;
+  // a level-scaled gift would breach this as levels climb.
+  ok(r.arcadeFeatures.giftCoinsPerSpinTypical < r.arcadeFeatures.minCoinBet * 0.1,
+    `arcade level gift ${fmt(r.arcadeFeatures.giftCoinsPerSpinTypical, 3)} coins/spin >= 10% of min bet — re-audit DIP-362 sizing`);
   if (failures.length) {
     console.error('economy-model self-check FAILED:');
     for (const f of failures.filter(Boolean)) console.error('  - ' + f);

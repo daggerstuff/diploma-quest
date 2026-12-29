@@ -694,14 +694,14 @@ struct CelebrationBeat: Identifiable, Equatable {
         CelebrationBeat(title: "Timed session complete!", parts: ["+\(xp) XP", "+\(coins) study coins", "+\(tickets) tickets"])
     }
 
-    static func spin(_ result: CasinoSpinResult) -> CelebrationBeat? {
+    static func spin(_ result: CasinoSpinResult, glyphs: [String: String]? = nil) -> CelebrationBeat? {
         let big = result.wins.filter { $0.count >= 4 }
         guard let best = big.max(by: { ($0.count, $0.payout) < ($1.count, $1.payout) }) else { return nil }
         let labels = [
             "diamond": "diamond", "seven": "seven", "bell": "bell", "cherry": "cherry", "lemon": "lemon",
             "orange": "orange", "a": "ace", "k": "king", "q": "queen", "j": "jack", "ten": "ten"
         ]
-        let label = labels[best.symbol] ?? best.symbol
+        let label = glyphs?[best.symbol] ?? labels[best.symbol] ?? best.symbol
         return CelebrationBeat(
             title: best.count >= 5 ? "JACKPOT!" : "Four of a kind!",
             parts: ["+\(result.payout) arcade coins", "\(best.count)× \(label)"]
@@ -724,6 +724,10 @@ struct CelebrationBeat: Identifiable, Equatable {
 
     static func vaultJackpot(totalCoins: Int) -> CelebrationBeat {
         CelebrationBeat(title: "VAULT JACKPOT!", parts: ["+\(totalCoins) arcade coins", "The pot refills from unspent allowance"])
+    }
+
+    static func arcadeLevel(level: Int, giftCoins: Int) -> CelebrationBeat {
+        CelebrationBeat(title: "ARCADE LEVEL \(level)", parts: ["+\(giftCoins) arcade coins", "The machine levels with you"])
     }
 }
 struct TrailClaimReceipt: Decodable { let world: Int; let tile: Int; let tickets: Int; let crest: Bool }

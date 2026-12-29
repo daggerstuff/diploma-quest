@@ -142,11 +142,31 @@ struct ArcadeView: View {
     private var maxLines: Int { machine?.maxLines ?? 20 }
     private var feverMode: Bool { (lastSpin?.payout ?? 0) > 0 || (lastSpin?.ticketsWon ?? 0) > 0 }
     private var revealDone: Bool { !spinning || settledReels >= 5 }
-    private var reels: [[String?]] { lastSpin?.reels ?? machine?.lastRound?.reels ?? [] }
+    // Arcade Evolution M3: the active machine drives glyphs, name and paytable.
+    private var activeMachine: CasinoMachine? {
+        machine?.machines?.first { $0.id == machine?.machine }
+    }
+    private var machineGlyphs: [String: String]? { activeMachine?.glyphs }
+    private var machineName: String { activeMachine?.name ?? "ELLIE'S SLOTS" }
+    // A persisted round from another machine keeps its own symbols; don't render it
+    // under this machine's glyph set.
+    private var persistedRound: HighRollerRound? {
+        guard let round = machine?.lastRound else { return nil }
+        if let id = round.machine, let current = machine?.machine, id != current { return nil }
+        return round
+    }
+    private var reels: [[String?]] { lastSpin?.reels ?? persistedRound?.reels ?? [] }
     private var winCells: Set<String> {
         guard revealDone else { return [] }
-        let cells = (lastSpin?.wins ?? machine?.lastRound?.wins ?? []).flatMap { $0.cells ?? [] }.filter { $0.count >= 2 }
+        let cells = (lastSpin?.wins ?? persistedRound?.wins ?? []).flatMap { $0.cells ?? [] }.filter { $0.count >= 2 }
         return Set(cells.map { "\($0[0])-\($0[1])" })
+    }
+    private var previewPool: [String] {
+        guard let glyphs = machineGlyphs else {
+            return ["diamond", "seven", "bell", "cherry", "lemon", "orange", "a", "k", "q", "j", "ten", "wild", "star"]
+        }
+        let paying = glyphs.keys.filter { $0 != "wild" && $0 != "star" }.sorted()
+        return paying.isEmpty ? ["zero"] : paying
     }
 
     var body: some View {
@@ -199,6 +219,15 @@ struct ArcadeView: View {
         return "—"
     }
 
+    // Tier plaques follow the active machine's top three paytable symbols.
+    private var tierSymbols: [String] {
+        let ranked = (machine?.paytable ?? [:])
+            .filter { $0.key != "wild" && $0.key != "star" }
+            .sorted { ($0.value["5"] ?? 0) > ($1.value["5"] ?? 0) }
+            .map(\.key)
+        return ranked.count >= 3 ? Array(ranked.prefix(3)) : ["diamond", "seven", "bell"]
+    }
+
     private var pigUpCrown: some View {
         VStack(spacing: 8) {
             HStack(spacing: 8) {
@@ -211,8 +240,8 @@ struct ArcadeView: View {
                 )
                 PigUpTierPlaque(
                     tier: "MAJOR",
-                    value: payFive("diamond"),
-                    subtitle: "5 of a Kind · Diamond",
+                    value: payFive(tierSymbols[0]),
+                    subtitle: "5 of a Kind · \(machineGlyphs?[tierSymbols[0]] ?? tierSymbols[0].capitalized)",
                     top: PigUpPalette.majorTop,
                     bottom: PigUpPalette.majorBottom
                 )
@@ -220,15 +249,15 @@ struct ArcadeView: View {
             HStack(spacing: 8) {
                 PigUpTierPlaque(
                     tier: "MINOR",
-                    value: payFive("seven"),
-                    subtitle: "5 of a Kind · Seven",
+                    value: payFive(tierSymbols[1]),
+                    subtitle: "5 of a Kind · \(machineGlyphs?[tierSymbols[1]] ?? tierSymbols[1].capitalized)",
                     top: PigUpPalette.minorTop,
                     bottom: PigUpPalette.minorBottom
                 )
                 PigUpTierPlaque(
                     tier: "MINI",
                     value: "10",
-                    subtitle: "3+ Stars",
+                    subtitle: "3+ \(machineGlyphs?["star"] ?? "Stars")",
                     top: PigUpPalette.miniTop,
                     bottom: PigUpPalette.miniBottom
                 )
@@ -248,6 +277,7 @@ struct ArcadeView: View {
             }
             HStack(spacing: 10) {
                 MetricView(caption: "Vault jackpot", number: "\(machine?.jackpot?.pool ?? 0)", icon: "bolt.fill")
+                MetricView(caption: "Arcade level", number: "LV \(machine?.level?.level ?? 1)", icon: "star.fill")
                 if let respins = machine?.freeRespins, respins > 0 {
                     MetricView(caption: "Free respins", number: "\(respins)", icon: "arrow.clockwise.circle.fill")
                 }
@@ -262,9 +292,8 @@ struct ArcadeView: View {
         return Group {
             if spinning && !settled && !reduceMotion {
                 TimelineView(.animation(minimumInterval: turbo ? 0.05 : 0.09)) { context in
-                    let symbols = ["diamond", "seven", "bell", "cherry", "lemon", "orange", "wild", "star"]
-                    let tick = Int(context.date.timeIntervalSinceReferenceDate * (turbo ? 16 : 11) + Double(reel * 3 + row)) % symbols.count
-                    symbolArt(symbols[tick])
+                    let tick = Int(context.date.timeIntervalSinceReferenceDate * (turbo ? 16 : 11) + Double(reel * 3 + row)) % previewPool.count
+                    symbolArt(previewPool[tick])
                 }
             } else {
                 symbolArt(symbol)
@@ -277,7 +306,11 @@ struct ArcadeView: View {
 
     @ViewBuilder
     private func symbolArt(_ symbol: String?) -> some View {
-        if let icon = symbolIcon(symbol) {
+        if let symbol, let glyph = machineGlyphs?[symbol] {
+            Text(glyph)
+                .font(QuestFont.pixel(symbol == "pi" ? 14 : 16))
+                .foregroundStyle(symbol == "wild" || symbol == "pi" ? QuestTheme.sky : QuestTheme.gold)
+        } else if let icon = symbolIcon(symbol) {
             Image(systemName: icon)
                 .font(.system(size: 22))
                 .foregroundStyle(symbolTint(symbol))
@@ -384,9 +417,13 @@ struct ArcadeView: View {
             message = result.payout > 0
                 ? "Paid \(result.payout) arcade coins.\(result.ticketsWon > 0 ? " Plus \(result.ticketsWon) tickets." : "")"
                 : (result.ticketsWon > 0 ? "Scatter bonus — \(result.ticketsWon) tickets." : "No win this time.")
-            if let beat = (result.jackpotPaid ?? 0) > 0
-                ? CelebrationBeat.vaultJackpot(totalCoins: (result.jackpotPaid ?? 0) + result.payout)
-                : CelebrationBeat.spin(result) { api.celebration = beat }
+            if let beat = (result.levelUp != nil)
+                ? CelebrationBeat.arcadeLevel(level: result.levelUp!.level, giftCoins: result.levelUp!.gift)
+                : (result.jackpotPaid ?? 0) > 0
+                    ? CelebrationBeat.vaultJackpot(totalCoins: (result.jackpotPaid ?? 0) + result.payout)
+                    : CelebrationBeat.spin(result, glyphs: machineGlyphs) {
+                api.celebration = beat
+            }
         } catch let failure {
             error = failure.localizedDescription
         }
@@ -514,6 +551,20 @@ extension ArcadeView {
         } catch {
             // Silent: the gift is a bonus and must never block the machine.
         }
+    }
+
+    // Arcade Evolution M3: the picker posts casino/machine; the server refuses a
+    // locked machine with 409 before anything spends, so a failed switch is free.
+    private func selectMachine(_ id: String) async {
+        guard !busy else { return }
+        busy = true
+        error = nil
+        do {
+            _ = try await api.casinoSelectMachine(id)
+        } catch let failure {
+            error = failure.localizedDescription
+        }
+        busy = false
     }
 
     private func claimOffer(_ kind: String) async {
@@ -647,11 +698,11 @@ extension ArcadeView {
     private var machinePanel: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text("ELLIE'S SLOTS")
+                Text(machineName)
                     .font(QuestFont.display(14, weight: .bold))
                     .foregroundStyle(PigUpPalette.goldBright)
                 Spacer()
-                Text("5 × 3 · 20 LINES")
+                Text("5 × 3 · \(maxLines) LINES")
                     .font(QuestFont.pixel(8))
                     .foregroundStyle(PigUpPalette.goldInk)
                     .padding(.horizontal, 8)
@@ -659,6 +710,38 @@ extension ArcadeView {
                     .background(PigUpPalette.goldBezel, in: Capsule())
             }
             QuestProgress(value: Double(machine?.room ?? 0), total: Double(max(1, machine?.roomCap ?? 4000)), height: 8)
+            if let machines = machine?.machines, machines.count > 1 {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(machines) { option in
+                            Button {
+                                Task { await selectMachine(option.id) }
+                            } label: {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(option.name)
+                                        .font(.caption.weight(.bold))
+                                        .foregroundStyle(option.locked ? .secondary : PigUpPalette.goldBright)
+                                    Text(option.locked ? "Locked — \(option.unlockHint ?? "")" : (option.subtitle ?? ""))
+                                        .font(.caption2)
+                                        .foregroundStyle(.secondary)
+                                        .lineLimit(2)
+                                }
+                                .padding(.horizontal, 10).padding(.vertical, 6)
+                                .background(
+                                    option.id == machine?.machine ? QuestTheme.gold.opacity(0.18) : QuestTheme.ink.opacity(0.4),
+                                    in: RoundedRectangle(cornerRadius: 10)
+                                )
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 10)
+                                        .stroke(option.id == machine?.machine ? QuestTheme.gold : .clear, lineWidth: 1.5)
+                                )
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(option.locked || busy || spinning)
+                        }
+                    }
+                }
+            }
             machineGrid
             Picker("Bet per line", selection: $betPerLine) {
                 ForEach(betOptions, id: \.self) { option in
@@ -719,7 +802,7 @@ extension ArcadeView {
             DisclosureGroup("Paytable & rules") {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("Match 3+ of a kind from the left on any active line. WILD substitutes for every paying symbol.")
-                    Text("Three or more stars anywhere in view award 10 tickets.")
+                    Text("Three or more \(machineGlyphs?["star"] ?? "stars") anywhere in view award 10 tickets.")
                     Text("Ticket winnings pay from the weekly vault (\(machine?.roomCap ?? 4000) coins). Coin winnings pay without limit.")
                 }
                 .font(.caption).foregroundStyle(.secondary)
@@ -755,7 +838,7 @@ extension ArcadeView {
                 }
             }
             Canvas { context, size in
-                for win in revealDone ? (lastSpin?.wins ?? machine?.lastRound?.wins ?? []) : [] {
+                for win in revealDone ? (lastSpin?.wins ?? persistedRound?.wins ?? []) : [] {
                     guard let cells = win.cells, cells.count >= 3 else { continue }
                     var path = Path()
                     for (index, cell) in cells.enumerated() where cell.count == 2 {

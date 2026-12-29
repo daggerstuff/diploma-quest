@@ -148,9 +148,32 @@ fun ArcadeScreen(
     val jackpotPool = casino.optJSONObject("jackpot")?.optInt("pool") ?: 0
     val freeRespins = casino.optInt("freeRespins", 0)
     val bonus = casino.optJSONObject("bonus")
+    val machines = casino.optJSONArray("machines")
+    val machineId = casino.optString("machine")
+    val level = casino.optJSONObject("level")
+    val machineGlyphs =
+        machines?.let { rows ->
+            (0 until rows.length())
+                .mapNotNull { rows.optJSONObject(it) }
+                .firstOrNull { it.optString("id") == machineId }
+                ?.optJSONObject("glyphs")
+                ?.let { g -> g.keys().asSequence().associateWith { k -> g.optString(k) } }
+        }
+    val machineName =
+        machines?.let { rows ->
+            (0 until rows.length())
+                .mapNotNull { rows.optJSONObject(it) }
+                .firstOrNull { it.optString("id") == machineId }
+                ?.optString("name")
+        }?.takeIf { it.isNotEmpty() } ?: "ELLIE'S SLOTS"
 
     val last = vm.lastSpin
-    val lastRound = casino.optJSONObject("lastRound")
+    val rawLastRound = casino.optJSONObject("lastRound")
+    // A persisted round from another machine keeps its own symbols; don't render it
+    // under this machine's glyph set.
+    val lastRoundMachine = rawLastRound?.optString("machine") ?: ""
+    val lastRound =
+        if (lastRoundMachine.isNotEmpty() && lastRoundMachine != casino.optString("machine")) null else rawLastRound
     val reels = last?.optJSONArray("reels") ?: lastRound?.optJSONArray("reels") ?: JSONArray()
     val wins = last?.optJSONArray("wins") ?: lastRound?.optJSONArray("wins") ?: JSONArray()
     val payout = last?.optInt("payout") ?: lastRound?.optInt("payout") ?: 0
@@ -273,6 +296,15 @@ fun ArcadeScreen(
         val mult = paytable?.optJSONObject(symbol)?.optInt("5", 0) ?: 0
         if (mult > 0) "$mult×" else "—"
     }
+    // Tier plaques follow the active machine's top three paytable symbols.
+    val tierSymbols =
+        paytable?.let { pt ->
+            pt.keys().asSequence()
+                .filter { it != "wild" && it != "star" }
+                .sortedByDescending { pt.optJSONObject(it)?.optInt("5", 0) ?: 0 }
+                .take(3)
+                .toList()
+        }?.takeIf { it.size >= 3 } ?: listOf("diamond", "seven", "bell")
     val result =
         when {
             vm.working -> "SPINNING…"
@@ -312,20 +344,20 @@ fun ArcadeScreen(
             }
             if (!compactWindow) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    HrTierPlaque("GRAND", five("diamond"), ArcadePalette.grandTop, ArcadePalette.grandBottom, Modifier.weight(1f))
-                    HrTierPlaque("MAJOR", five("seven"), ArcadePalette.majorTop, ArcadePalette.majorBottom, Modifier.weight(1f))
-                    HrTierPlaque("MINOR", five("bell"), ArcadePalette.minorTop, ArcadePalette.minorBottom, Modifier.weight(1f))
+                    HrTierPlaque("GRAND", five(tierSymbols[0]), ArcadePalette.grandTop, ArcadePalette.grandBottom, Modifier.weight(1f))
+                    HrTierPlaque("MAJOR", five(tierSymbols[1]), ArcadePalette.majorTop, ArcadePalette.majorBottom, Modifier.weight(1f))
+                    HrTierPlaque("MINOR", five(tierSymbols[2]), ArcadePalette.minorTop, ArcadePalette.minorBottom, Modifier.weight(1f))
                     HrTierPlaque("MINI", "10", ArcadePalette.miniTop, ArcadePalette.miniBottom, Modifier.weight(1f))
                 }
             }
             Text(
-                "ELLIE'S SLOTS",
+                machineName.uppercase(),
                 color = ArcadePalette.goldBright,
                 fontFamily = PixelFontFamily,
                 fontSize = 12.sp
             )
             Text(
-                "5 REELS · 3 ROWS · 20 LINES",
+                "5 REELS · 3 ROWS · $maxLines LINES",
                 color = ArcadePalette.mint,
                 fontFamily = PixelFontFamily,
                 fontSize = 8.sp
@@ -335,6 +367,36 @@ fun ArcadeScreen(
                 Stat("$arcadeCoins", "ARCADE", Modifier.weight(1f))
                 Stat("$room/$roomCap", "VAULT/WK", Modifier.weight(1f))
                 Stat("$jackpotPool", "JACKPOT", Modifier.weight(1f))
+                Stat("LV ${level?.optInt("level") ?: 1}", "ARCADE XP", Modifier.weight(1f))
+            }
+            if (machines != null && machines.length() > 1) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    for (i in 0 until machines.length()) {
+                        val m = machines.optJSONObject(i) ?: continue
+                        val id = m.optString("id")
+                        val locked = m.optBoolean("locked")
+                        val active = id == machineId
+                        androidx.compose.material3.Surface(
+                            onClick = { if (!locked) vm.selectArcadeMachine(id) },
+                            enabled = !locked && !vm.working,
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (active) ArcadePalette.gold.copy(alpha = 0.25f) else ArcadePalette.panel,
+                            border = androidx.compose.foundation.BorderStroke(2.dp, if (active) ArcadePalette.goldBright else ArcadePalette.goldBezel.copy(alpha = 0.5f)),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Column(Modifier.padding(horizontal = 8.dp, vertical = 6.dp)) {
+                                Text(m.optString("name"), color = ArcadePalette.goldBright, fontFamily = PixelFontFamily, fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(
+                                    if (locked) "Locked — ${m.optString("unlockHint")}" else m.optString("subtitle"),
+                                    color = ArcadePalette.parchment.copy(alpha = if (locked) 0.5f else 0.75f),
+                                    fontSize = 8.sp,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
             }
             val gift = casino.optJSONObject("gift")
             val cache = casino.optJSONObject("cache")
@@ -492,6 +554,9 @@ fun ArcadeScreen(
                 roll = { if (reduceMotion) 0f else roll },
                 atlas = atlas,
                 fever = fever,
+                glyphs = machineGlyphs,
+                previewPool = machineGlyphs?.keys?.filter { it != "wild" && it != "star" }?.ifEmpty { hrSymbolIndex } ?: hrSymbolIndex,
+                fallbackSymbol = machineGlyphs?.keys?.firstOrNull { it != "wild" && it != "star" } ?: "diamond",
                 modifier =
                     if (compactWindow) {
                         Modifier.fillMaxWidth().height(hrCompactBoardHeight)
@@ -896,8 +961,19 @@ private fun PaylineOverlay(
 @Composable
 private fun MachineSymbol(
     name: String,
-    atlas: ImageBitmap
+    atlas: ImageBitmap,
+    glyph: String? = null
 ) {
+    if (glyph != null) {
+        Text(
+            glyph,
+            color = if (name == "wild" || name == "pi") ArcadePalette.goldBright else ArcadePalette.parchment,
+            fontFamily = PixelFontFamily,
+            fontSize = 22.sp,
+            maxLines = 1
+        )
+        return
+    }
     val index = hrSymbolIndex.indexOf(name).coerceAtLeast(0)
     Canvas(Modifier.fillMaxSize()) {
         val cellW = atlas.width / 4
@@ -927,6 +1003,9 @@ private fun MachineBoard(
     roll: () -> Float,
     atlas: ImageBitmap,
     fever: Boolean,
+    glyphs: Map<String, String>? = null,
+    previewPool: List<String> = hrSymbolIndex,
+    fallbackSymbol: String = "diamond",
     modifier: Modifier
 ) {
     BoxWithConstraints(modifier) {
@@ -957,10 +1036,10 @@ private fun MachineBoard(
                         val resultSymbols =
                             (0 until 3).map {
                                 column?.optString(it)?.takeIf { name -> name.isNotEmpty() && name != "null" }
-                                    ?: "diamond"
+                                    ?: fallbackSymbol
                             }
                         val previewBase =
-                            List(3) { row -> hrSymbolIndex[(reel * 3 + row) % hrSymbolIndex.size] }
+                            List(3) { row -> previewPool[(reel * 3 + row) % previewPool.size.coerceAtLeast(1)] }
                         val symbols = if (settled) resultSymbols else previewBase + previewBase
                         Column(
                             Modifier
@@ -995,7 +1074,7 @@ private fun MachineBoard(
                                             ).clearAndSetSemantics { contentDescription = "Reel ${reel + 1}, $symbol" },
                                         contentAlignment = Alignment.Center
                                     ) {
-                                        MachineSymbol(symbol, atlas)
+                                        MachineSymbol(symbol, atlas, glyphs?.get(symbol))
                                     }
                                 }
                             }
