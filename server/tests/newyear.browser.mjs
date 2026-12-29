@@ -65,7 +65,7 @@ try{
   assert.equal(state.season,'newyear','the root carries the seasonal skin');
   assert.equal(state.layer,true,'the New Year pattern layer is mounted');
   assert.equal(state.card,true,'the New Year promise card is present');
-  assert.ok(state.zLayer>state.zApp&&state.zLayer<state.zOverlay,'the pattern paints above the app and below overlays');
+  assert.ok(state.zLayer<state.zApp&&state.zApp<state.zOverlay,'the pattern paints behind the app content and below overlays');
   assert.match(state.cardBg,/newyear-pattern\.webp/,'the promise card keeps its seasonal background inside .dq-page-content');
   assert.ok(state.ellie.includes('ellie-newyear-welcome.webp'),'the hero Ellie uses the New Year art');
   assert.equal(state.side,'/art/ellie-newyear-welcome.webp','the side banner uses the New Year art');
