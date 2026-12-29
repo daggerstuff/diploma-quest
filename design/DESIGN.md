@@ -224,31 +224,34 @@ voice in empty states and errors; never genericize into "User" or "learner".
 The birthday event and concealed easter egg carry names that never move into
 onboarding or user-facing labels.
 
-## 10. Seasonal modes — Christmas Mode
+## 10. Seasonal modes — New Year Mode
 
-Christmas Mode is a server-owned seasonal skin, not a client-side theme toggle.
-`server/christmas.mjs` evaluates the season in `America/New_York` from December 1
-through January 6; January dates belong to the December season year. Bootstrap,
-`/api/christmas` and `/api/countdown` carry the active status, greeting, tagline,
-hints and days left. The device clock never decides whether the season is on.
+New Year Mode is a server-owned seasonal skin, not a client-side theme toggle.
+`server/newyear.mjs` evaluates the season in `America/New_York` from December 26
+through January 7; January dates belong to the December season year. The season is
+an `eve` countdown before January 1 and a `celebration` after it, targeting New York
+midnight on January 1. Bootstrap, `/api/newyear` and `/api/countdown` carry the
+active status, phase, countdown target, greeting, tagline, hints and days left. The
+device clock never decides whether the season is on.
 
-**Ellie's Christmas Cracker** is the seasonal feature. The player opens one cracker
-per New York day for a deterministic XP and arcade-coin surprise (Christmas Day is
-the larger fixed gift). The reward is stored before it is shown, the weekly arcade
-allowance is respected, and study coins are never minted. Opening 12 crackers in a
-season unlocks the permanent **Christmas Spirit** title and **Frosted Holly** frame.
-The Game Master sees the active season but never gets a player cracker.
+**Ellie's New Year's Promise** is the seasonal feature. The player makes one promise
+per New York day: a deterministic self-improvement prompt plus XP and arcade-coin
+reward (New Year's Day is the larger fixed gift). The reward is stored before it is
+shown, the weekly arcade allowance is respected, and study coins are never minted.
+Opening 12 promises in a season unlocks the permanent **New Year's Resolve** title
+and **Midnight Fireworks** frame. The Game Master sees the active season but never
+gets a player promise.
 
-**Visual contract.** The Christmas layer keeps the same OLED room, glass cards,
-gold signal and pixel craft, adding a subtle generated snow-pattern tile on the
-room, scene art and cards; evergreen and berry accents on the hero scene and
-seasonal card; and six Santa-hat Ellie poses derived from the canonical art with
-her gold bow kept visible where the pose allows. Web and Android share the six
-Christmas WebPs and `snow-pattern.webp` byte-for-byte; iOS carries the welcome
-pose and snow tile in its asset catalog. Copy stays warm and personal ("Merry
-Christmas, Tay!", "A quiet Christmas chapter awaits.") without changing the USCI
-disclaimer or any reward truth. Snow drift is disabled under
-`prefers-reduced-motion: reduce`.
+**Visual contract.** The New Year layer keeps the same OLED room, glass cards, gold
+signal and pixel craft, adding a subtle generated confetti/starlight pattern tile on
+the room, scene art and cards; midnight-indigo, gold, sky and plum accents on the
+hero scene and seasonal card; and six New Year Ellie poses derived from the canonical
+art that preserve each pose and her gold bow while adding a star headband and
+confetti. Web and Android share the six New Year WebPs and `newyear-pattern.webp`
+byte-for-byte; iOS carries the welcome pose and pattern in its asset catalog. Copy
+stays warm and personal ("New Year's Eve, Tay!", "One small promise for the year
+ahead.") without changing the USCI disclaimer or any reward truth. Pattern drift is
+disabled under `prefers-reduced-motion: reduce`.
 
 ## 11. Hard rules
 
@@ -283,7 +286,7 @@ disclaimer or any reward truth. Snow drift is disabled under
 | iOS `AmbientRoom`, `QuestTheme`, `LockCountdownCard` | [Theme.swift](../ios/DiplomaQuest/Views/Theme.swift) |
 | Product truths & copy rules | [PRODUCT.md](../PRODUCT.md) |
 | Compiled token bindings | [design/tokens.css](tokens.css) |
-| Christmas policy & cracker reward | [server/christmas.mjs](../server/christmas.mjs) |
-| Christmas web skin & card | [server/public/christmas.js](../server/public/christmas.js), [server/public/style.css](../server/public/style.css) |
-| Christmas Android theme | [Theme.kt](../android/app/src/main/java/com/diplomaquest/nativeapp/ui/theme/Theme.kt), [PlayerScreens.kt](../android/app/src/main/java/com/diplomaquest/nativeapp/PlayerScreens.kt) |
-| Christmas iOS card & snow room | [ChristmasView.swift](../ios/DiplomaQuest/Views/ChristmasView.swift), [Theme.swift](../ios/DiplomaQuest/Views/Theme.swift) |
+| New Year policy & promise reward | [server/newyear.mjs](../server/newyear.mjs) |
+| New Year web skin & card | [server/public/newyear.js](../server/public/newyear.js), [server/public/style.css](../server/public/style.css) |
+| New Year Android theme | [Theme.kt](../android/app/src/main/java/com/diplomaquest/nativeapp/ui/theme/Theme.kt), [PlayerScreens.kt](../android/app/src/main/java/com/diplomaquest/nativeapp/PlayerScreens.kt) |
+| New Year iOS card & pattern room | [NewYearView.swift](../ios/DiplomaQuest/Views/NewYearView.swift), [Theme.swift](../ios/DiplomaQuest/Views/Theme.swift) |

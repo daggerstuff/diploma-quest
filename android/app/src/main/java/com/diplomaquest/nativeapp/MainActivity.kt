@@ -49,13 +49,13 @@ import com.diplomaquest.nativeapp.ui.theme.DisplayFontFamily
 import com.diplomaquest.nativeapp.ui.theme.EllieClues
 import com.diplomaquest.nativeapp.ui.theme.EllieMascot
 import com.diplomaquest.nativeapp.ui.theme.Header
-import com.diplomaquest.nativeapp.ui.theme.LocalChristmasMode
+import com.diplomaquest.nativeapp.ui.theme.LocalNewYearMode
 import com.diplomaquest.nativeapp.ui.theme.PixelFontFamily
 import com.diplomaquest.nativeapp.ui.theme.QuestCard
 import com.diplomaquest.nativeapp.ui.theme.QuestColors
 import com.diplomaquest.nativeapp.ui.theme.StatCard
-import com.diplomaquest.nativeapp.ui.theme.christmasSnow
 import com.diplomaquest.nativeapp.ui.theme.lockAmbientRoom
+import com.diplomaquest.nativeapp.ui.theme.newYearPattern
 import kotlinx.coroutines.delay
 import org.json.JSONObject
 
@@ -82,8 +82,8 @@ class MainActivity : ComponentActivity() {
         setContent {
             val vm: QuestViewModel = viewModel()
             DiplomaQuestTheme {
-                val christmas = vm.state.optJSONObject("christmas")?.optBoolean("active") == true
-                CompositionLocalProvider(LocalChristmasMode provides christmas) {
+                val newyear = vm.state.optJSONObject("newyear")?.optBoolean("active") == true
+                CompositionLocalProvider(LocalNewYearMode provides newyear) {
                     QuestApp(vm)
                 }
             }
@@ -128,7 +128,7 @@ class MainActivity : ComponentActivity() {
     LaunchedEffect(vm, pollingLifecycle) {
         pollingLifecycle.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (true) {
-                vm.checkChristmas()
+                vm.checkNewYear()
                 delay(60_000)
             }
         }
@@ -153,7 +153,7 @@ class MainActivity : ComponentActivity() {
             androidx.lifecycle.LifecycleEventObserver { _, lifecycleEvent ->
                 if (lifecycleEvent == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
                     vm.checkBirthday()
-                    vm.checkChristmas()
+                    vm.checkNewYear()
                     vm.checkForUpdate()
                 }
                 // A draft must not be lost to a task kill: leaving the foreground flushes it.
@@ -184,14 +184,14 @@ class MainActivity : ComponentActivity() {
     var tourStep by remember { mutableIntStateOf(0) }
     var tourClosedLocally by remember { mutableStateOf(false) }
     var selectedIntroAvatar by remember { mutableStateOf("🐘") }
-    val christmas = LocalChristmasMode.current
-    val snow = if (christmas) Modifier.christmasSnow(0.14f) else Modifier
+    val newyear = LocalNewYearMode.current
+    val pattern = if (newyear) Modifier.newYearPattern(0.14f) else Modifier
     Column(
         Modifier
             .fillMaxSize()
             .background(Brush.verticalGradient(listOf(roomTop, bg, QuestColors.InkOled)))
-            .lockAmbientRoom(christmas)
-            .then(snow)
+            .lockAmbientRoom(newyear)
+            .then(pattern)
             .safeDrawingPadding()
     ) {
         if (vm.configured || showServerSettings) {

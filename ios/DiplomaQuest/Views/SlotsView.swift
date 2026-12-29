@@ -27,7 +27,7 @@ enum ArcadeHaptics {
 }
 
 struct PigUpRoomBackground: View {
-    @Environment(\.questChristmas) private var christmas
+    @Environment(\.questNewYear) private var newyear
     let fever: Bool
 
     var body: some View {
@@ -48,11 +48,11 @@ struct PigUpRoomBackground: View {
                 startRadius: 10,
                 endRadius: 420
             )
-            if christmas {
-                RadialGradient(colors: [QuestTheme.christmasPine.opacity(0.30), .clear], center: UnitPoint(x: 0.92, y: 0.12), startRadius: 0, endRadius: 360)
-                RadialGradient(colors: [QuestTheme.christmasBerry.opacity(0.18), .clear], center: UnitPoint(x: 0.06, y: 0.86), startRadius: 0, endRadius: 420)
+            if newyear {
+                RadialGradient(colors: [QuestTheme.newYearIndigo.opacity(0.30), .clear], center: UnitPoint(x: 0.92, y: 0.12), startRadius: 0, endRadius: 360)
+                RadialGradient(colors: [QuestTheme.newYearPlum.opacity(0.18), .clear], center: UnitPoint(x: 0.06, y: 0.86), startRadius: 0, endRadius: 420)
                 Rectangle()
-                    .fill(ImagePaint(image: Image("SnowPattern"), scale: 0.5))
+                    .fill(ImagePaint(image: Image("NewYearPattern"), scale: 0.5))
                     .opacity(0.16)
                     .blendMode(.screen)
                     .allowsHitTesting(false)

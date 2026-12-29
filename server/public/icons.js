@@ -24,7 +24,7 @@ const ICONS = {
   heart: svg(16, `<path d="M5 3h2v2h2V3h2v2h2v4h-2v2h-2v2H9v-2H7v-2H5V5z" fill="${P.rose}" transform="translate(0,1)"/>`),
   bell: svg(16, `<rect x="7" y="1" width="2" height="2" fill="${P.gold2}"/><path d="M4 6h8v1h2v6H2V7h2V6z" fill="${P.gold}"/><rect x="2" y="11" width="12" height="2" fill="${P.gold2}"/><rect x="7" y="13" width="2" height="2" fill="${P.gold}"/>`),
   sparkle: svg(16, `<path d="M8 1l2 5 5 2-5 2-2 5-2-5-5-2 5-2z" fill="${P.gold}"/>`),
-  snowflake: svg(16, `<path d="M7 1h2v3h3v2H9v4h3v2H9v3H7v-3H4v-2h3V6H4V4h3z" fill="${P.sky}"/><rect x="7" y="7" width="2" height="2" fill="${P.cream}"/>`),
+  firework: svg(16, `<path d="M8 1l1 4 4 1-4 1-1 4-1-4-4-1 4-1z" fill="${P.gold}"/><rect x="1" y="1" width="2" height="2" fill="${P.sky}"/><rect x="13" y="1" width="2" height="2" fill="${P.rose}"/><rect x="1" y="13" width="2" height="2" fill="${P.rose}"/><rect x="13" y="13" width="2" height="2" fill="${P.sky}"/>`),
   gift: svg(16, `<rect x="2" y="5" width="12" height="9" fill="${P.gold}"/><rect x="1" y="4" width="14" height="3" fill="${P.gold2}"/><rect x="7" y="4" width="2" height="10" fill="${P.rose}"/><path d="M8 4C6 1 3 2 4 4h4zM8 4c2-3 5-2 4 0H8z" fill="${P.rose}"/>`),
   up: svg(16, `<path d="M8 1l5 5h-3v8H6V6H3z" fill="${P.grass}"/>`),
   check: svg(16, `<path d="M2 8l2-2 3 3 5-6 2 2-7 8z" fill="${P.slate}"/>`),
@@ -57,7 +57,7 @@ const ICONS = {
 };
 export function icon(name, cls=''){
  if(['elephant','elephantbow','elephantwave','elliehero'].includes(name)){
-  const src=typeof document!=='undefined'&&document.documentElement.dataset.season==='christmas'?'/art/ellie-christmas-welcome.webp':'/art/ellie-welcome.webp';
+  const src=typeof document!=='undefined'&&document.documentElement.dataset.season==='newyear'?'/art/ellie-newyear-welcome.webp':'/art/ellie-welcome.webp';
   return `<img class="pixel-icon ${cls}" src="${src}" alt="Ellie, your quest guide">`;
  }
  return (ICONS[name]||ICONS.sparkle).replace('class="pixel-icon ', `class="pixel-icon ${cls} `); }

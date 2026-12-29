@@ -73,11 +73,11 @@ function markSynced(label) {
   nodes.stateText.textContent = label;
 }
 
-function paintChristmas(active) {
-  if (active) document.documentElement.dataset.season = 'christmas';
+function paintNewYear(active) {
+  if (active) document.documentElement.dataset.season = 'newyear';
   else delete document.documentElement.dataset.season;
-  if (nodes.mark) nodes.mark.src = active ? '/art/ellie-christmas-welcome.webp' : '/art/ellie-welcome.webp';
-  if (nodes.brandEyebrow) nodes.brandEyebrow.textContent = active ? 'DIPLOMA QUEST · CHRISTMAS' : 'DIPLOMA QUEST';
+  if (nodes.mark) nodes.mark.src = active ? '/art/ellie-newyear-welcome.webp' : '/art/ellie-welcome.webp';
+  if (nodes.brandEyebrow) nodes.brandEyebrow.textContent = active ? 'DIPLOMA QUEST · NEW YEAR' : 'DIPLOMA QUEST';
 }
 
 function adopt(next, {persist = true} = {}) {
@@ -86,9 +86,9 @@ function adopt(next, {persist = true} = {}) {
     target: next.target,
     dateLabel: String(next.dateLabel || ''),
     timeZone: String(next.timeZone || timeZone),
-    christmas: typeof next.christmas === 'boolean' ? next.christmas : next.christmas?.active === true
+    newyear: typeof next.newyear === 'boolean' ? next.newyear : next.newyear?.active === true
   };
-  paintChristmas(payload.christmas);
+  paintNewYear(payload.newyear);
   timeZone = payload.timeZone;
   targetMs = Date.parse(payload.target);
   if (!Number.isFinite(targetMs)) throw new Error('Countdown payload has no usable target');

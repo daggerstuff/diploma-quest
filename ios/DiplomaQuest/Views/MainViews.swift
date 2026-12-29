@@ -46,7 +46,7 @@ struct RootView: View {
         .task {
             while !Task.isCancelled {
                 do { try await Task.sleep(for: .seconds(60)) } catch { break }
-                await api.refreshChristmas()
+                await api.refreshNewYear()
             }
         }
         .onChange(of: scenePhase) { _, phase in
@@ -57,7 +57,7 @@ struct RootView: View {
             if phase == .active {
                 Task {
                     await api.refresh()
-                    await api.refreshChristmas()
+                    await api.refreshNewYear()
                     await api.refreshBirthday()
                     await api.syncNotifications()
                 }
@@ -69,7 +69,7 @@ struct RootView: View {
         .sheet(item: $api.celebration) { beat in
             CelebrationView(beat: beat) { api.celebration = nil }
         }
-        .environment(\.questChristmas, api.state.christmas?.active == true)
+        .environment(\.questNewYear, api.state.newyear?.active == true)
     }
 
     private var signedInTabs: some View {
@@ -108,14 +108,14 @@ struct DashboardView: View {
     // note's own action (DIP-188).
     @State private var showRecords = false
     @State private var showCoursework = false
-    private var christmas: Bool { api.state.christmas?.active == true }
+    private var newyear: Bool { api.state.newyear?.active == true }
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
-                    PageHeader(eyebrow: christmas ? "A cozy Christmas chapter" : "Your adventure awaits", title: christmas ? "Christmas Command Center" : "Command Center")
+                    PageHeader(eyebrow: newyear ? "A fresh year, one small step" : "Your adventure awaits", title: newyear ? "New Year Command Center" : "Command Center")
                     LockCountdownCard()
-                    if christmas { ChristmasCrackerCard() }
+                    if newyear { NewYearPromiseCard() }
                     if let update, !updateDismissed {
                         QuestPanel {
                             HStack {
@@ -233,14 +233,14 @@ struct DashboardView: View {
 struct ElliesClueStrip: View {
     @EnvironmentObject private var api: QuestAPI
     @State private var index = 0
-    private var christmas: Bool { api.state.christmas?.active == true }
+    private var newyear: Bool { api.state.newyear?.active == true }
     private var hints: [String] {
-        christmas ? (api.state.christmas?.hints ?? []) : (api.state.birthday?.hints ?? [])
+        newyear ? (api.state.newyear?.hints ?? []) : (api.state.birthday?.hints ?? [])
     }
     var body: some View {
         if !hints.isEmpty {
             QuestPanel {
-                Text(christmas ? "ELLIE'S CHRISTMAS CLUES" : "ELLIE'S CLUES").font(.caption.bold()).tracking(1.5).foregroundStyle(QuestTheme.gold)
+                Text(newyear ? "ELLIE'S NEW YEAR CLUES" : "ELLIE'S CLUES").font(.caption.bold()).tracking(1.5).foregroundStyle(QuestTheme.gold)
                 Text(hints[index % hints.count]).font(.subheadline)
                 HStack {
                     Button("Another thought from Ellie") { index += 1 }.font(.caption)

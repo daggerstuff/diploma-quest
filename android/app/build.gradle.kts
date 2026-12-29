@@ -11,8 +11,8 @@ android {
         applicationId = "com.diplomaquest.nativeapp"
         minSdk = 26
         targetSdk = 37
-        versionCode = 20
-        versionName = "0.5.2"
+        versionCode = 21
+        versionName = "0.6.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     buildTypes {

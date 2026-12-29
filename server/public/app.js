@@ -1,7 +1,7 @@
 import {parseSchedule} from './usci-schedule.js';
 import {computeProgressSummary} from './usci-verify.js';
 import {createBirthdayController} from './birthday.js';
-import {applyChristmasMode,sceneFor,renderChristmasCard} from './christmas.js';
+import {applyNewYearMode,sceneFor,renderNewYearCard,startNewYearCountdown} from './newyear.js';
 import {renderIntro,introSlides} from './intro.js';
 import {createNotificationCenter} from './notifications.js';
 import {icon,CRESTS,WORLDCREST,AVATARS} from './icons.js';
@@ -178,35 +178,35 @@ function syncBirthday(){birthday.update(model?.birthday,model?.user?.role==='pla
 async function checkBirthday(){if(!model?.authenticated)return;const revision=birthday.revision;try{const status=await api('birthday');if(revision===birthday.revision){const hintsChanged=JSON.stringify(model.birthday?.hints)!==JSON.stringify(status.hints);model.birthday=status;if(hintsChanged)render();else syncBirthday()}}catch{if(revision===birthday.revision){model.birthday={eligible:false,hints:model.birthday?.hints};syncBirthday()}}}
 setInterval(checkBirthday,30000);
 let dirtyForm=false;
-let christmasPollTicket=0;
-async function checkChristmas(){
+let newYearPollTicket=0;
+async function checkNewYear(){
   if(!model)return;
-  const ticket=++christmasPollTicket;
+  const ticket=++newYearPollTicket;
   try{
-    const next=model.authenticated?await api('christmas'):(await api('bootstrap')).christmas;
-    if(ticket!==christmasPollTicket||!model||!next)return;
-    if(JSON.stringify(next)!==JSON.stringify(model.christmas)){
-      model.christmas=next;
-      applyChristmasMode(next.active===true);
+    const next=model.authenticated?await api('newyear'):(await api('bootstrap')).newyear;
+    if(ticket!==newYearPollTicket||!model||!next)return;
+    if(JSON.stringify(next)!==JSON.stringify(model.newyear)){
+      model.newyear=next;
+      applyNewYearMode(next.active===true);
       if(!dirtyForm)render();
     }
   }catch{}
 }
-setInterval(checkChristmas,60000);
+setInterval(checkNewYear,60000);
 // The event banner's remaining-time chip ticks locally between syncs; the window
 // itself stays server-owned (model.event.endsAt), this only re-labels the span.
 setInterval(()=>{if(!model?.event)return;document.querySelectorAll('[data-event-left]').forEach(node=>{node.textContent=eventRemainingLabel()})},30000);
 document.addEventListener('visibilitychange',()=>{
   if(document.hidden)return;
   checkBirthday();
-  checkChristmas();
+  checkNewYear();
   // Returning from the USCI portal is the only "sync" this app can do without a
   // connection: re-read the school copy and the lesson's saved state. A draft the
   // person is still editing is never re-rendered underneath them.
   if(screen==='map'&&selectedCourse&&model.user?.role==='player')loadWorkspace(selectedCourse);
   if(screen==='coursework'&&!draftEdit)refreshDraftList().then(()=>{if(screen==='coursework'&&!draftEdit)render()});
 });
-window.addEventListener('focus',()=>{checkBirthday();checkChristmas()});
+window.addEventListener('focus',()=>{checkBirthday();checkNewYear()});
 // A connectivity change must not replace a form the person is still filling in, so a
 // dirty screen keeps its DOM and only the status moves; the next deliberate action
 // fetches state. A clean screen is rebuilt as before.
@@ -215,7 +215,7 @@ window.addEventListener('online',()=>{const keep=dirtyForm;if(model?.offline){mo
 window.addEventListener('offline',()=>{if(model?.authenticated&&!model.offline){model={...model,offline:true};notifications.setOffline(true);if(dirtyForm)notify('You are offline. What you have typed stays on this screen.');else render()}});
 let firstBootstrap=true;
 async function refresh(keepDraft=false){
-  christmasPollTicket++;
+  newYearPollTicket++;
   const prevCredits=model?.player?.credits,prevUserId=model?.user?.id;
   try{
     model=await api('bootstrap');
@@ -255,7 +255,7 @@ async function refresh(keepDraft=false){
     if(user?.id)notifications.setUser(user.id);
     const restored=user?.id?notifications.restore():false;
     if(restored){
-      model={authenticated:true,offline:true,user,player:null,onboardingComplete:true,birthday:{eligible:false,hints:[]},christmas:model?.christmas,notifications:{items:[],unread:0},release:model?.release};
+      model={authenticated:true,offline:true,user,player:null,onboardingComplete:true,birthday:{eligible:false,hints:[]},newyear:model?.newyear,notifications:{items:[],unread:0},release:model?.release};
       notifications.mount();
       if(!keepDraft)render();
       return;
@@ -320,7 +320,7 @@ function rpgPanel({title,iconName='star',content,variant='',footer=''}) {
 const ELLIE_STATES=Object.freeze({welcome:'welcome',guide:'guide',thinking:'thinking',celebrate:'celebrate',encourage:'encourage'});
 function ellieGuide(message, {title='Ellie',variant='',mood='welcome',showHint=false}={}) {
   const state=ELLIE_STATES[mood]||ELLIE_STATES.welcome;
-  const aria=model?.christmas?.active?'Ellie, the grey elephant guide with gold bow, teal cape, purple spellbook, star wand and a red Santa hat':'Ellie, the original grey elephant guide with gold bow, teal cape, purple spellbook and star wand';
+  const aria=model?.newyear?.active?'Ellie, the grey elephant guide with gold bow, teal cape, purple spellbook, star wand and a New Year\'s Eve star headband':'Ellie, the original grey elephant guide with gold bow, teal cape, purple spellbook and star wand';
   return `<div class="dq-ellie-guide ${variant}" data-ellie-state="${state}">
     <div class="dq-ellie-portrait">
       <div class="dq-ellie-character" role="img" aria-label="${aria}"></div>
@@ -335,18 +335,18 @@ let ellieHintIndex=0;
 function availableEllieHints(){
   if(model?.user?.role!=='player'||!model.onboardingComplete)return [];
   const hints=[];
-  if(model.christmas?.active&&Array.isArray(model.christmas.hints))hints.push(...model.christmas.hints);
+  if(model.newyear?.active&&Array.isArray(model.newyear.hints))hints.push(...model.newyear.hints);
   if(Array.isArray(model.birthday?.hints))hints.push(...model.birthday.hints);
   return hints;
 }
 function commandCenterScene(p) {
-  const hints=availableEllieHints(),christmas=model?.christmas?.active===true,master=model?.user?.role==='master';
+  const hints=availableEllieHints(),newyear=model?.newyear?.active===true,master=model?.user?.role==='master';
   // The scene's one primary action follows the signed-in role: the player starts a session,
   // the Game Master lands on the screen where evidence is reviewed.
   const primary=master
     ?{nav:'master',icon:'master',label:'Review evidence',hint:'Open the Game Master screen'}
-    :{nav:'quests',icon:'scroll',label:christmas?'Start Christmas Study Session':'Start Study Session',hint:christmas?'One cozy lesson at a time':'Continue your adventure'};
-  const fallback=christmas?(model.christmas.ellieLine||`Merry Christmas, ${p.name}! A quiet Christmas chapter awaits.`):`Welcome back, ${p.name}! Every chapter begins with one lesson. Ready for your next adventure?`;
+    :{nav:'quests',icon:'scroll',label:newyear?'Start New Year Study Session':'Start Study Session',hint:newyear?'One small step into the year ahead':'Continue your adventure'};
+  const fallback=newyear?(model.newyear.ellieLine||`Happy New Year, ${p.name}! One small promise for the year ahead.`):`Welcome back, ${p.name}! Every chapter begins with one lesson. Ready for your next adventure?`;
   return `<section class="dq-command-scene" aria-labelledby="dq-command-title">
     <div class="dq-command-scenery" aria-hidden="true"><div class="dq-scenery-depth dq-depth-far"></div><div class="dq-scenery-depth dq-depth-near"></div><div class="dq-lantern-glow"></div><div class="dq-scene-dust dq-scene-dust-a"></div><div class="dq-scene-dust dq-scene-dust-b"></div></div>
     <div class="dq-command-heading"><span>DIPLOMA QUEST</span><h1 id="dq-command-title">Command Center</h1></div>
@@ -357,7 +357,7 @@ function commandCenterScene(p) {
   </section>`;
 }
 function sceneHeader(){
- const current=sceneFor(screen,PAGE_SCENES,model?.christmas)||PAGE_SCENES.dashboard;
+ const current=sceneFor(screen,PAGE_SCENES,model?.newyear)||PAGE_SCENES.dashboard;
  if(screen==='dashboard'&&model.player)return commandCenterScene(model.player);
  if(screen==='arcade')return '';
  const hints=availableEllieHints();
@@ -399,7 +399,7 @@ function shell(content){
        <button type="button" class="nav nav-more-toggle" data-nav-more aria-expanded="false" aria-controls="nav-more" title="More destinations">${icon('sparkle')}<span class="nav-label"><span class="nav-wide">More</span><span class="nav-compact">More</span></span></button>
      </div>
      <div class="nav-more" id="nav-more" hidden>${overflow.filter(([id])=>id!=='profile').map(([id,label])=>`<button type="button" class="nav-more-item" data-nav="${id}" ${screen===id?'aria-current="page"':''}>${icon(icons[id])}<span>${label}</span></button>`).join('')}</div>
-     <div class="dq-side-banner" aria-hidden="true"><img src="${model?.christmas?.active?'/art/ellie-christmas-welcome.webp':'/art/ellie-welcome.webp'}" alt="" width="64" height="64"><span class="dq-side-banner-label">${icon(model?.christmas?.active?'snowflake':'sparkle')} ${model?.christmas?.active?"Ellie's Christmas nook":"Ellie's study nook"}</span></div>
+     <div class="dq-side-banner" aria-hidden="true"><img src="${model?.newyear?.active?'/art/ellie-newyear-welcome.webp':'/art/ellie-welcome.webp'}" alt="" width="64" height="64"><span class="dq-side-banner-label">${icon(model?.newyear?.active?'sparkle':'sparkle')} ${model?.newyear?.active?"Ellie's New Year nook":"Ellie's study nook"}</span></div>
      <div class="spacer"></div>
      <div class="sidefoot"><button class="btn small" data-intro-replay>Ellie's walkthrough</button>
        <p>Private progress. School credits require evidence review.</p>
@@ -422,7 +422,7 @@ function authScreen(){
   // A deployed server advertises that first-run setup needs the operator token; a local
   // loopback setup does not, so the field only appears when it will be checked.
   const setupTokenField=!init&&model.setupRequiresToken?`<label class="field">Operator setup token<input name="token" type="password" required autocomplete="off"><span class="field-help">From DQ_SETUP_TOKEN in the deployment environment. Asked once, on the first run.</span></label>`:"";
-  app.innerHTML=`<div class="welcome-layout"><section class="welcome-explain"><div class="welcome-guide">${icon("elliehero","guide-elephant")}<div class="welcome-guide-bubble">${model?.christmas?.active?"Merry Christmas! I'm Ellie. I'll keep your quest on track.":"Hi! I'm Ellie. I'll keep your quest on track."}</div></div><div class="eyebrow brand-row">${icon("emblem")} DIPLOMA QUEST${model?.christmas?.active?' · CHRISTMAS MODE':''}</div><h1>A little progress.<br><span>A big adventure.</span></h1><p>Your personal companion to finishing your high school diploma. Do your real classes in the school portal, then track your effort, build momentum, and earn optional rewards here.</p><div class="intro-benefits"><div><b>01</b> Pick something to study</div><div><b>02</b> Record your study time or practice</div><div><b>03</b> Watch your progress grow</div></div><p class="muted small">No school password needed. No pressure to learn everything today.</p></section><section class="panel auth auth-friendly"><div class="eyebrow">${!init?"GAME MASTER SETUP":joining?"WELCOME, NEW ADVENTURER":"WELCOME BACK"}</div><h2>${!init?"Set up Game Master":joining?"Join your quest":"Sign in"}</h2><p class="muted">${!init?"Create the account that manages rewards.":joining?"This takes about a minute. We will show you around afterwards.":"Your progress will be right where you left it."}</p>${init?`<div class="auth-switch"><button type="button" class="${!joining?"selected":""}" data-auth-mode="login" aria-pressed="${!joining}">Sign in</button><button type="button" class="${joining?"selected":""}" data-auth-mode="register" aria-pressed="${joining}">I am new</button></div>`:""}<form data-form="${formType}" class="friendly-form">${setupTokenField}${fields}<label class="field">${joining?"Choose a username":"Username"}<input name="username" required minlength="3" maxlength="30" pattern="[A-Za-z0-9_.\\-]{3,30}" autocomplete="username" placeholder="3–30 letters, numbers, . _ or -"></label><label class="field">${joining||!init?"Create a password":"Password"}<span class="password-control"><input name="password" type="password" required minlength="12" maxlength="256" autocomplete="${joining||!init?"new-password":"current-password"}" placeholder="${joining||!init?"At least 12 characters":"Your password"}"><button type="button" data-show-password class="show-password">Show</button></span>${joining||!init?`<span class="field-help">A phrase with 12 or more characters works well.</span>`:""}</label>${consentField}<p class="form-feedback" role="alert" aria-live="polite" hidden></p><button class="btn primary auth-submit" type="submit">${!init?"Create account":joining?"Create my account":"Sign in"}</button></form><p class="auth-footnote">Independent of USCI. Actual school credits are reviewed separately.</p>${versionChip()}</section></div>`;
+  app.innerHTML=`<div class="welcome-layout"><section class="welcome-explain"><div class="welcome-guide">${icon("elliehero","guide-elephant")}<div class="welcome-guide-bubble">${model?.newyear?.active?"Happy New Year! I'm Ellie. I'll keep your quest on track.":"Hi! I'm Ellie. I'll keep your quest on track."}</div></div><div class="eyebrow brand-row">${icon("emblem")} DIPLOMA QUEST${model?.newyear?.active?' · NEW YEAR MODE':''}</div><h1>A little progress.<br><span>A big adventure.</span></h1><p>Your personal companion to finishing your high school diploma. Do your real classes in the school portal, then track your effort, build momentum, and earn optional rewards here.</p><div class="intro-benefits"><div><b>01</b> Pick something to study</div><div><b>02</b> Record your study time or practice</div><div><b>03</b> Watch your progress grow</div></div><p class="muted small">No school password needed. No pressure to learn everything today.</p></section><section class="panel auth auth-friendly"><div class="eyebrow">${!init?"GAME MASTER SETUP":joining?"WELCOME, NEW ADVENTURER":"WELCOME BACK"}</div><h2>${!init?"Set up Game Master":joining?"Join your quest":"Sign in"}</h2><p class="muted">${!init?"Create the account that manages rewards.":joining?"This takes about a minute. We will show you around afterwards.":"Your progress will be right where you left it."}</p>${init?`<div class="auth-switch"><button type="button" class="${!joining?"selected":""}" data-auth-mode="login" aria-pressed="${!joining}">Sign in</button><button type="button" class="${joining?"selected":""}" data-auth-mode="register" aria-pressed="${joining}">I am new</button></div>`:""}<form data-form="${formType}" class="friendly-form">${setupTokenField}${fields}<label class="field">${joining?"Choose a username":"Username"}<input name="username" required minlength="3" maxlength="30" pattern="[A-Za-z0-9_.\\-]{3,30}" autocomplete="username" placeholder="3–30 letters, numbers, . _ or -"></label><label class="field">${joining||!init?"Create a password":"Password"}<span class="password-control"><input name="password" type="password" required minlength="12" maxlength="256" autocomplete="${joining||!init?"new-password":"current-password"}" placeholder="${joining||!init?"At least 12 characters":"Your password"}"><button type="button" data-show-password class="show-password">Show</button></span>${joining||!init?`<span class="field-help">A phrase with 12 or more characters works well.</span>`:""}</label>${consentField}<p class="form-feedback" role="alert" aria-live="polite" hidden></p><button class="btn primary auth-submit" type="submit">${!init?"Create account":joining?"Create my account":"Sign in"}</button></form><p class="auth-footnote">Independent of USCI. Actual school credits are reviewed separately.</p>${versionChip()}</section></div>`;
 }
 // The second step of a two-step sign-in: the password was right and no session exists yet.
 function mfaChallengeScreen(){
@@ -478,7 +478,7 @@ function dashboard(){
  return `<div class="dq-command-panels">
   ${eventBanner()}
   ${lockCard(p)}
-  ${renderChristmasCard(model.christmas,{esc,icon})}
+  ${renderNewYearCard(model.newyear,{esc,icon})}
  ${rpgPanel({title:'Your Progress',iconName:'trophy',variant:'dq-progress-panel',content:progressContent,footer:'<button class="dq-text-action" data-nav="profile">View your profile →</button>'})}
  ${rpgPanel({title:'Recent Progress',iconName:'scroll',variant:'dq-recent-panel',content:recentContent,footer:'<button class="dq-text-action" data-nav="map">Explore your chapters →</button>'})}
  ${rpgPanel({title:'Your Rewards',iconName:'shop',variant:'dq-reward-panel',content:rewardContent,footer:'<button class="dq-text-action" data-nav="shop">Open Reward Vault →</button>'})}
@@ -664,7 +664,7 @@ function nextStepLine(){
 function quests(){
   const p=model.player;
   if(!p)return '<div class="notice">A player must register first.</div>';
-  const christmas=model?.christmas?.active===true;
+  const newyear=model?.newyear?.active===true;
   const today=model.today;
   const studied=model.activities.filter(a=>a.kind==='focus'&&a.ref.startsWith(today)).length;
   const days=new Set(model.weeklyDays||[]);
@@ -673,8 +673,8 @@ function quests(){
   return `<div class="quest-quiet">
     ${nextStepLine()}
     ${eventBanner()}
-    ${christmas?`<div class="notice dq-christmas-notice" role="status"><b>${icon('snowflake')} Christmas Mode is on</b> — ${esc(model.christmas.tagline||'A quiet Christmas chapter awaits.')}${model.christmas.daysLeft?` · ${model.christmas.daysLeft} day${model.christmas.daysLeft===1?'':'s'} left`:''}</div>`:''}
-    <div class="quest-welcome"><div><span class="eyebrow">${christmas?'A COZY CHRISTMAS STEP':'YOUR NEXT STEP'}</span><h2>${christmas?'A little progress today is a gift.':'A little progress today is enough.'}</h2><p>${christmas?'Choose a real lesson from your school portal, then come back and record it by the fire. No rush tonight.':"Choose a real lesson from your school portal. When you've finished studying, record your session here."}</p></div></div>
+    ${newyear?`<div class="notice dq-newyear-notice" role="status"><b>${icon('sparkle')} New Year Mode is on</b> — ${esc(model.newyear.tagline||'One small promise for the year ahead.')}${model.newyear.daysLeft?` · ${model.newyear.daysLeft} day${model.newyear.daysLeft===1?'':'s'} left`:''}</div>`:''}
+    <div class="quest-welcome"><div><span class="eyebrow">${newyear?'A FRESH STEP FOR THE NEW YEAR':'YOUR NEXT STEP'}</span><h2>${newyear?'One small promise for the year ahead.':'A little progress today is enough.'}</h2><p>${newyear?'Choose a real lesson from your school portal, then come back and record it. Small steps count double at the start of a year.':"Choose a real lesson from your school portal. When you've finished studying, record your session here."}</p></div></div>
     ${!p.regularFunded?'<div class="notice warnNotice"><b>This week is not funded yet.</b> XP still counts, but coins will be zero until the Game Master funds the week.</div>':''}
     ${dailyQuestCard()}
     ${weeklyGoalCard()}
@@ -1450,7 +1450,7 @@ function layoutArcade(){
 arcadeWide.addEventListener('change',layoutArcade);
 function renderContent(){if(!model){app.innerHTML=`<div class="boot">${icon('elliehero')}<br>Loading...</div>`;return}if(!model.authenticated){authScreen();return}if(model.offline){shell(offlineScreen());return}if(model.user?.role==='player'&&pickAvatar){renderAvatarPicker();return}
 if(model.user?.role==='player'&&(!model.onboardingComplete||introReplay)){screen='quests';shell(quests());renderIntro(app,esc,introPage);return}shell(({dashboard,quests,arcade:arcadeUI.render,map:chapterMap,shop,import:imports,profile:profileScreen,master,users:usersScreen,coursework:courseworkScreen})[screen]());if(screen==='arcade')arcadeUI.maybeVisit()}
-function render(){applyChristmasMode(model?.christmas?.active===true);renderContent();layoutArcade();syncBirthday();startFocusTicker();notifications.renderBadge();paintLock();dirtyForm=false}
+function render(){applyNewYearMode(model?.newyear?.active===true);renderContent();layoutArcade();syncBirthday();startFocusTicker();startNewYearCountdown();notifications.renderBadge();paintLock();dirtyForm=false}
 app.addEventListener('change',e=>{const sel=e.target.closest?.('[data-focus-course]');if(!sel)return;focusCourse=sel.value;render()});
 // Typing marks the draft dirty and schedules a save; nothing here ever submits it anywhere.
 app.addEventListener('input',e=>{
@@ -1467,7 +1467,7 @@ app.addEventListener('input',e=>{
 document.addEventListener('click',e=>{const panel=document.getElementById('nav-more');if(!panel||panel.hidden)return;if(e.target.closest('#nav-more')||e.target.closest('[data-nav-more]'))return;panel.hidden=true;document.querySelector('[data-nav-more]')?.setAttribute('aria-expanded','false')});
 app.addEventListener('toggle',e=>{const fold=e.target.closest?.('details[data-fold]');if(!fold)return;if(fold.open)openFolds.add(fold.dataset.fold);else openFolds.delete(fold.dataset.fold)},{capture:true});
 document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;const panel=document.getElementById('nav-more');if(!panel||panel.hidden)return;panel.hidden=true;document.querySelector('[data-nav-more]')?.setAttribute('aria-expanded','false')});
-app.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.christmasCracker!==undefined){b.disabled=true;try{const r=await api('christmas/cracker',{});await refresh();const reward=r.reward||{},bits=[];if(reward.xp)bits.push(`+${reward.xp} XP`);if(reward.coins)bits.push(`+${reward.coins} arcade coins`);const milestone=r.milestone?.unlocked?.length?`<p><b>${esc(r.milestone.label||'Seasonal gear unlocked')}</b> — equip it in your Profile.</p>`:'';popup('Christmas cracker!',`<p>${esc(reward.label||'A small Christmas surprise')}</p><p><b>${esc(bits.join(' · '))}</b></p>${milestone}`,'gift')}catch(ex){b.disabled=false;notify(ex.message)}return}if(b.dataset.navMore!==undefined){const panel=document.getElementById('nav-more');if(panel){const open=panel.hidden;panel.hidden=!open;b.setAttribute('aria-expanded',String(open))}return}if(b.dataset.eventPreview!==undefined){try{await birthday.preview()}catch(ex){notify(ex.message)}return}if(b.dataset.authMode){authMode=b.dataset.authMode;authScreen();return}if(b.dataset.showPassword!==undefined){const input=b.parentElement.querySelector('input');input.type=input.type==='password'?'text':'password';b.textContent=input.type==='password'?'Show':'Hide';return}if(b.dataset.offlineRetry!==undefined){refresh().catch(e=>notify(e.message));return}
+app.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.newyearPromise!==undefined){b.disabled=true;try{const r=await api('newyear/promise',{});await refresh();const reward=r.reward||{},bits=[];if(reward.xp)bits.push(`+${reward.xp} XP`);if(reward.coins)bits.push(`+${reward.coins} arcade coins`);const milestone=r.milestone?.unlocked?.length?`<p><b>${esc(r.milestone.label||'Seasonal gear unlocked')}</b> — equip it in your Profile.</p>`:'';popup("New Year's promise!",`<p>${esc(r.prompt||'One small step toward the year ahead.')}</p><p>${esc(reward.label||'A small New Year surprise')}</p><p><b>${esc(bits.join(' · '))}</b></p>${milestone}`,'sparkle')}catch(ex){b.disabled=false;notify(ex.message)}return}if(b.dataset.navMore!==undefined){const panel=document.getElementById('nav-more');if(panel){const open=panel.hidden;panel.hidden=!open;b.setAttribute('aria-expanded',String(open))}return}if(b.dataset.eventPreview!==undefined){try{await birthday.preview()}catch(ex){notify(ex.message)}return}if(b.dataset.authMode){authMode=b.dataset.authMode;authScreen();return}if(b.dataset.showPassword!==undefined){const input=b.parentElement.querySelector('input');input.type=input.type==='password'?'text':'password';b.textContent=input.type==='password'?'Show':'Hide';return}if(b.dataset.offlineRetry!==undefined){refresh().catch(e=>notify(e.message));return}
 if(b.dataset.draftNew!==undefined){draftNew=true;draftReturnCourse=null;render();return}
 if(b.dataset.draftCancel!==undefined){draftNew=false;render();return}
 if(b.dataset.draftCreate!==undefined){const ref=document.querySelector('[data-new-ref]')?.value.trim()||'',title=document.querySelector('[data-new-title]')?.value.trim()||'';if(!ref)return notify('Give the draft an assignment reference.');try{const r=await api('drafts',{source:'usci',assignment_ref:ref,title,body:''});draftNew=false;draftReturnCourse=null;draftEdit={id:r.draft.id,assignment_ref:r.draft.assignment_ref,title:r.draft.title,body:'',revision:r.draft.revision,dirty:false,saving:false};render()}catch(ex){notify(ex.message)}return}
