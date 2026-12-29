@@ -523,6 +523,8 @@ class QuestViewModel(
         viewModelScope.launch {
             if (working || arcadeVisitBusy || !retentionPending()) return@launch
             arcadeVisitBusy = true
+            working = true
+            error = ""
             try {
                 val receipt = api.action("casino/visit", JSONObject())
                 applyCasinoReceipt(receipt)
@@ -541,6 +543,7 @@ class QuestViewModel(
                 if (e is ApiError && e.status == 401) invalidateSession()
                 // Silent: the gift is a bonus and must never block the machine.
             } finally {
+                working = false
                 arcadeVisitBusy = false
             }
         }

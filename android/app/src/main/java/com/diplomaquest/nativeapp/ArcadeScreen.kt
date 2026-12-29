@@ -137,6 +137,7 @@ fun ArcadeScreen(
 
     val casino = vm.casino
     val controlsBusy = vm.working || vm.arcadeVisitBusy
+    val spinningNow = vm.working && !vm.arcadeVisitBusy
     val paytable = casino.optJSONObject("paytable")
     val tickets = casino.optInt("spins")
     val room = casino.optInt("room")
@@ -170,13 +171,13 @@ fun ArcadeScreen(
     var wasWorking by remember { mutableStateOf(false) }
     val recent = remember { mutableStateListOf<Pair<String, Boolean>>() }
 
-    LaunchedEffect(vm.working) {
-        if (vm.working) {
+    LaunchedEffect(vm.working, vm.arcadeVisitBusy) {
+        if (vm.working && !vm.arcadeVisitBusy) {
             wasWorking = true
             spinBaseline = vm.lastSpin
             reveal = 0
             feedback.play(ArcadeCue.SPIN)
-        } else if (wasWorking) {
+        } else if (wasWorking && !vm.working) {
             wasWorking = false
             val receipt = vm.lastSpin
             if (receipt != null && receipt !== spinBaseline) {
@@ -273,7 +274,7 @@ fun ArcadeScreen(
     }
     val result =
         when {
-            vm.working -> "SPINNING…"
+            spinningNow -> "SPINNING…"
             payout > 0 -> "WIN $payout ARCADE"
             ticketsWon > 0 -> "+$ticketsWon TICKETS"
             last != null -> "NO WIN THIS TIME"
@@ -410,7 +411,7 @@ fun ArcadeScreen(
             MachineBoard(
                 reels = reels,
                 wins = wins,
-                working = vm.working,
+                working = spinningNow,
                 reveal = reveal,
                 roll = { if (reduceMotion) 0f else roll },
                 atlas = atlas,
@@ -460,7 +461,7 @@ fun ArcadeScreen(
                         ) {
                             Text(
                                 when {
-                                    vm.working -> "SPINNING…"
+                                    spinningNow -> "SPINNING…"
                                     room <= 0 -> "VAULT EMPTY"
                                     else -> "FREE SPIN x$tickets"
                                 },
@@ -496,7 +497,7 @@ fun ArcadeScreen(
                                         }
                                     )
                         ) {
-                            Text(if (vm.working) "SPINNING…" else "SPIN · $totalBet", fontFamily = PixelFontFamily, fontSize = 11.sp, maxLines = 1)
+                            Text(if (spinningNow) "SPINNING…" else "SPIN · $totalBet", fontFamily = PixelFontFamily, fontSize = 11.sp, maxLines = 1)
                         }
                     }
                     Row(
