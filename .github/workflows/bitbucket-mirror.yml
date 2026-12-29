@@ -6,7 +6,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: bitbucket-mirror-${{ github.ref }}
+  group: bitbucket-mirror-master
   cancel-in-progress: true
 jobs:
   mirror:
