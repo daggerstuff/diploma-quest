@@ -38,7 +38,7 @@ win tier's board treatment but the modal announces the level.
   floating particles run only while the arcade surface is visible and the
   document/app is foregrounded; `document.hidden` / lifecycle STOP ends
   them, resume restarts. Fully disabled under reduced motion.
-- **Audio map.** Synthesized WebAudio/`MediaPlayer` cues only, self-hosted,
+- **Audio map.** Synthesized WebAudio/`SoundPool` cues only, self-hosted,
   no assets: `anticipate`, `lever`, `stop`, `stop_alt`, `payout` (T1),
   `hit` (T2), `jackpot` (T3 swell). Implemented on web (`arcadeCue`) and
   Android (`ArcadeSynth`), each toggleable via its existing sound setting;

@@ -57,4 +57,10 @@ final class ArcadeCelebrationTests: XCTestCase {
         XCTAssertTrue(try spin(scatters: 3, reels: split).lastReelMattered(paylines: paylines, wild: "wild", scatter: "star", lines: 20))
         XCTAssertTrue(try spin(jackpotPaid: 50, reels: split).lastReelMattered(paylines: paylines, wild: "wild", scatter: "star", lines: 20))
     }
+
+    func testPersistedRoundDecodesTicketWinsForTheFeverFallback() throws {
+        let json = #"{"reels":[],"wins":[],"payout":0,"scatters":3,"ticketsWon":10,"machine":"ellies-slots"}"#
+        let round = try JSONDecoder().decode(HighRollerRound.self, from: Data(json.utf8))
+        XCTAssertEqual(round.ticketsWon, 10)
+    }
 }

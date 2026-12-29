@@ -476,7 +476,8 @@ struct ArcadeView: View {
 extension ArcadeView {
     private var feverMode: Bool {
         if let spin = lastSpin { return spin.payout > 0 || spin.ticketsWon > 0 }
-        return (persistedRound?.payout ?? 0) > 0
+        let round = persistedRound
+        return (round?.payout ?? 0) > 0 || (round?.ticketsWon ?? 0) > 0
     }
     private var revealDone: Bool { !spinning || settledReels >= 5 }
     private var fxCoinCount: Int {

@@ -23,9 +23,11 @@ struct HighRollerRound: Codable, Equatable {
     let payout: Int
     let scatters: Int
     // The unified casino round carries `mode`/`ticketsWon` instead of these two, so both decode
-    // as absent there; the High Roller payload still sends them.
+    // as absent there; the High Roller payload still sends them. Ticket wins still light the
+    // persisted fever fallback.
     let free: Bool?
     let freeSpinsAwarded: Int?
+    let ticketsWon: Int?
     let machine: String?
 }
 
