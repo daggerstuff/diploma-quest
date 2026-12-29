@@ -96,7 +96,11 @@ if(!weeklyGoalColumns.includes('paid_coins')){
 db.exec(`UPDATE players SET legacy_deficit=COALESCE((SELECT MAX(0,-COALESCE(SUM(CASE WHEN kind IN ('earn','mystery','birthday_gift','redeem') THEN coins END),0)) FROM ledger WHERE ledger.player_id=players.id),0) WHERE legacy_deficit IS NULL`);
 // The arcade long arc (trap digs, raid gambling, camp cycles) adds columns to live databases too.
 const casinoColumns=db.prepare('PRAGMA table_info(casino)').all().map(column=>column.name);
-for(const [name,ddl] of [['raid_trap','INTEGER NOT NULL DEFAULT -1'],['raid_id',"TEXT NOT NULL DEFAULT ''"],['raid_bank','INTEGER NOT NULL DEFAULT 0'],['cycles','INTEGER NOT NULL DEFAULT 0'],['last_round',"TEXT NOT NULL DEFAULT ''"],['visit_day',"TEXT NOT NULL DEFAULT ''"],['welcomed','INTEGER NOT NULL DEFAULT 0'],['cache_anchor',"TEXT NOT NULL DEFAULT ''"],['cache_bank','INTEGER NOT NULL DEFAULT 0']])if(!casinoColumns.includes(name))db.exec(`ALTER TABLE casino ADD COLUMN ${name} ${ddl}`);
+const hadWelcomed=casinoColumns.includes('welcomed');
+for(const [name,ddl] of [['raid_trap','INTEGER NOT NULL DEFAULT -1'],['raid_id',"TEXT NOT NULL DEFAULT ''"],['raid_bank','INTEGER NOT NULL DEFAULT 0'],['cycles','INTEGER NOT NULL DEFAULT 0'],['last_round',"TEXT NOT NULL DEFAULT ''"],['visit_day',"TEXT NOT NULL DEFAULT ''"],['welcomed','INTEGER NOT NULL DEFAULT 0'],['cache_anchor',"TEXT NOT NULL DEFAULT ''"],['cache_bank','INTEGER NOT NULL DEFAULT 0'],['offer_day',"TEXT NOT NULL DEFAULT ''"],['offer_picks',"TEXT NOT NULL DEFAULT ''"]])if(!casinoColumns.includes(name))db.exec(`ALTER TABLE casino ADD COLUMN ${name} ${ddl}`);
+// Rows created before the M1 welcome gift belong to returning players when they already
+// carry round history; only a genuinely fresh row pays the welcome amount.
+if(!hadWelcomed)db.exec("UPDATE casino SET welcomed=1 WHERE last_round<>'' OR week_coins>0");
 // The retired High Roller cabinet kept its own ticket balance; fold any leftover free spins into
 // the unified machine once, then zero the source so a restart cannot credit them twice.
 const hrColumns=db.prepare('PRAGMA table_info(high_roller)').all().map(column=>column.name);

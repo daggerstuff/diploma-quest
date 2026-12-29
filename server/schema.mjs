@@ -47,7 +47,9 @@ last_round TEXT NOT NULL DEFAULT '',
 visit_day TEXT NOT NULL DEFAULT '',
 welcomed INTEGER NOT NULL DEFAULT 0,
 cache_anchor TEXT NOT NULL DEFAULT '',
-cache_bank INTEGER NOT NULL DEFAULT 0);
+cache_bank INTEGER NOT NULL DEFAULT 0,
+offer_day TEXT NOT NULL DEFAULT '',
+offer_picks TEXT NOT NULL DEFAULT '');
 CREATE TABLE IF NOT EXISTS high_roller(
 player_id TEXT PRIMARY KEY REFERENCES players(id),
 free_spins INTEGER NOT NULL DEFAULT 0,

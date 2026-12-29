@@ -73,9 +73,9 @@ breaks.
 | 5-ticket bundle (100 coins) return | 90.7% |
 | P(≥3 stars → 10 tickets) per spin | 0.151% |
 | P(≥2 stars) per spin | 2.240% |
-| P(any 4+ kind on a line, ~20 lines) | ~0.46% |
-| P(any 5-kind on a line, ~20 lines) | ~0.042% |
-| Bonus-trigger ceiling (3* stars or any 4+ kind) | ~0.61% |
+| P(any 4+ kind across 20 lines, independence estimate) | ~0.46% |
+| P(any 5-kind across 20 lines, independence estimate) | ~0.042% |
+| Bonus-trigger ceiling estimate (3+ stars or any 4+ kind) | ~0.61% |
 | World Boss net EV per kill | −87.5 coins (55.8 back vs ~143 ticket cost) |
 | Reference-week vault demand | ~4,247 coins vs 4,000 allowance |
 
@@ -85,15 +85,18 @@ at the scatter-inclusive 18.15-coin ticket value demands ~4,247 coins — about
 6.2% over the 4,000-coin weekly allowance, so the vault can empty late in a
 heavy week. Both are measurements, not tuning changes.
 
-The trigger-audit rows come from the same exact enumeration
-(`scripts/check_slots_ev.mjs`, DIP-353): the star scatter alone fires on
-~0.15% of spins — far too rare to carry a bonus round — while "3+ stars or
-any 4-of-a-kind" lands near ~0.6%, roughly one bonus per 165 spins. That is
-the measured ceiling any future bonus-round trigger must respect.
-`scripts/economy-model.mjs` sizes the retention faucet: even at the
-worst-case ceiling (daily gift, hourly cache claims, every coin offer claimed
-daily) the indirect vault pull through coin→ticket bundles is ~883 coins/week,
-~22% of the allowance — inside the model's 25% guard.
+The per-line trigger rows come from the exact line enumeration
+(`scripts/check_slots_ev.mjs`, DIP-353); the any-line rows are independence
+estimates over the 20 shared-reel paylines (an upper-ish bound for sizing only,
+not payout math). The star scatter alone fires on ~0.15% of spins — far too
+rare to carry a bonus round — while the estimated "3+ stars or any 4+ kind"
+ceiling lands near ~0.6%, roughly one bonus per 165 spins. That estimated
+ceiling is what any future bonus-round trigger must respect.
+`scripts/economy-model.mjs` sizes the retention faucet: even in the welcome
+week at the worst-case ceiling (welcome plus daily gift, hourly cache claims,
+every offer claimed daily including the focus offer's tickets) the indirect
+vault pull is ~915 coins/week, ~23% of the allowance — inside the model's 25%
+guard.
 
 ## Testing
 

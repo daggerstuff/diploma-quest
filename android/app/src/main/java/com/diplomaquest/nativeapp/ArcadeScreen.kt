@@ -133,7 +133,7 @@ fun ArcadeScreen(
         }
     val reduceMotion = calm || animatorScaleOff
     val feedback = rememberArcadeFeedback(sound, haptics, foreground)
-    LaunchedEffect(foreground) { if (foreground) vm.refresh() }
+    LaunchedEffect(foreground) { if (foreground) vm.refreshArcadeEntry() }
 
     val casino = vm.casino
     val paytable = casino.optJSONObject("paytable")
@@ -154,8 +154,8 @@ fun ArcadeScreen(
     val ticketsWon = last?.optInt("ticketsWon") ?: lastRound?.optInt("ticketsWon") ?: 0
 
     // The House Gift and Coin Cache settle on arcade entry — the same log-in pulse the
-    // web client fires. maybeVisitArcade re-checks the live casino block, so a claimed
-    // gift or empty cache costs nothing.
+    // web client fires. refreshArcadeEntry serializes the entry refresh before the visit;
+    // this effect also catches a gift or cache balance that arrives while the screen stays open.
     LaunchedEffect(foreground, casino.optJSONObject("gift")?.optBoolean("available"), casino.optJSONObject("cache")?.optInt("coins")) {
         if (foreground) vm.maybeVisitArcade()
     }
@@ -353,7 +353,7 @@ fun ArcadeScreen(
                                         fontSize = 11.sp
                                     )
                                     if (cacheCoins > 0) {
-                                        Text("Coin cache pays out on visit — it refills while you study.", color = ArcadePalette.parchment.copy(alpha = 0.7f), fontSize = 9.sp)
+                                        Text("Coin cache pays out on visit — it refills hourly.", color = ArcadePalette.parchment.copy(alpha = 0.7f), fontSize = 9.sp)
                                     }
                                 }
                                 Button(
