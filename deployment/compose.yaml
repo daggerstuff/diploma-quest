@@ -54,7 +54,7 @@ services:
     ports:
       - "127.0.0.1:3000:3000"
     # The default bridge carries Caddy and the internet; `clamnet` carries only the API and
-    # the scanner, so nothing else on the host can open a socket to clamd.
+    # the scanner, so no other Compose service can open a socket to clamd.
     networks:
       - default
       - clamnet
