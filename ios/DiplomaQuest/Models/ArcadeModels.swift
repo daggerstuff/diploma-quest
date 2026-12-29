@@ -26,6 +26,7 @@ struct HighRollerRound: Codable, Equatable {
     // as absent there; the High Roller payload still sends them.
     let free: Bool?
     let freeSpinsAwarded: Int?
+    let machine: String?
 }
 
 struct CasinoSpinResult: Decodable {
@@ -40,6 +41,48 @@ struct CasinoSpinResult: Decodable {
     let ticketsWon: Int
     let tickets: Int
     let jackpotPaid: Int?
+    let machine: String?
+    let levelUp: CasinoLevelUp?
+    let bonus: CasinoBonusReceipt?
+    let casino: CasinoState
+}
+
+// Arcade Evolution M2 receipt extras: the chest pick/answer replies.
+struct CasinoBonusReceipt: Decodable {
+    let pending: Bool?
+    let picked: Bool?
+    let prize: CasinoBonusPrize?
+    let scholar: CasinoScholar?
+}
+
+// Arcade Evolution M3: world machines, the arcade level and the machine picker.
+// `glyphs` maps symbol ids to display glyphs for reskinned machines; classic
+// leaves it nil and the reel atlas draws the art.
+struct CasinoMachine: Codable, Equatable, Identifiable {
+    let id: String
+    let name: String
+    let subtitle: String?
+    let locked: Bool
+    let unlockHint: String?
+    let glyphs: [String: String]?
+}
+
+struct CasinoLevel: Codable, Equatable {
+    let level: Int
+    let xp: Int
+    let xpForLevel: Int
+    let intoLevel: Int
+    let needed: Int?
+}
+
+struct CasinoLevelUp: Codable, Equatable {
+    let level: Int
+    let gift: Int
+    let levels: [Int]?
+}
+
+struct CasinoMachineReceipt: Codable {
+    let machine: String
     let casino: CasinoState
 }
 
@@ -153,6 +196,9 @@ struct CasinoState: Codable {
     let jackpot: CasinoJackpot?
     let freeRespins: Int?
     let bonus: CasinoBonus?
+    let machine: String?
+    let machines: [CasinoMachine]?
+    let level: CasinoLevel?
 }
 
 struct BossState: Codable {

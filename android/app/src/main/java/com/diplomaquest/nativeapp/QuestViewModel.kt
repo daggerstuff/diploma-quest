@@ -441,11 +441,38 @@ class QuestViewModel(
                             }
                         } ?: emptyList()
                     val jackpotPaid = receipt.optInt("jackpotPaid")
-                    if (jackpotPaid > 0) {
-                        celebration = CelebrationBeats.vaultJackpot(jackpotPaid + receipt.optInt("payout"))
-                    } else {
-                        CelebrationBeats.spin(receipt.optInt("payout"), wins)?.let { celebration = it }
-                    }
+                    val glyphs =
+                        casino.optJSONArray("machines")?.let { rows ->
+                            (0 until rows.length())
+                                .mapNotNull { rows.optJSONObject(it) }
+                                .firstOrNull { it.optString("id") == receipt.optString("machine") }
+                                ?.optJSONObject("glyphs")
+                                ?.let { g -> g.keys().asSequence().associateWith { k -> g.optString(k) } }
+                        }
+                    val levelUp = receipt.optJSONObject("levelUp")
+                    val totalCoins = jackpotPaid + receipt.optInt("payout")
+                    val beat =
+                        when {
+                            jackpotPaid > 0 && levelUp != null -> {
+                                CelebrationBeat(
+                                    "VAULT JACKPOT!",
+                                    listOf("+$totalCoins arcade coins", "Arcade level ${levelUp.optInt("level")} · +${levelUp.optInt("gift")} coins")
+                                )
+                            }
+
+                            jackpotPaid > 0 -> {
+                                CelebrationBeats.vaultJackpot(totalCoins)
+                            }
+
+                            levelUp != null -> {
+                                CelebrationBeats.arcadeLevel(levelUp.optInt("level"), levelUp.optInt("gift"))
+                            }
+
+                            else -> {
+                                CelebrationBeats.spin(receipt.optInt("payout"), wins, glyphs)
+                            }
+                        }
+                    if (beat != null) celebration = beat
                 }
                 applyCasinoReceipt(receipt)
                 acceptSnapshot(api.call("bootstrap"))
@@ -455,6 +482,29 @@ class QuestViewModel(
                 error = if (recorded) "Spin saved. Sync arcade to refresh your wallet." else e.message ?: "Spin failed"
             } finally {
                 working = false
+            }
+        }
+    }
+
+    // Arcade Evolution M3: the machine picker posts casino/machine; the receipt
+    // carries casino+wallet like a spin so applyCasinoReceipt merges it identically.
+    fun selectArcadeMachine(machine: String) {
+        viewModelScope.launch {
+            if (working || arcadeActionBusy) return@launch
+            arcadeActionBusy = true
+            working = true
+            error = ""
+            try {
+                val receipt = api.action("casino/machine", payload("machine" to machine))
+                applyCasinoReceipt(receipt)
+                lastSpin = null
+                acceptSnapshot(api.call("bootstrap"))
+                toast = "Machine selected"
+            } catch (e: Exception) {
+                error = e.message ?: "Machine switch failed"
+            } finally {
+                working = false
+                arcadeActionBusy = false
             }
         }
     }

@@ -556,6 +556,13 @@ extension QuestAPI {
         let result: CasinoBonusAnswerReceipt = try await request("casino/bonus/answer", method: "POST", payload: ["choice": choice])
         await refresh(); return result
     }
+    // Arcade Evolution M3: the machine picker. The server refuses a locked or unknown
+    // machine with 409/400 and spends nothing, so a failed switch never costs a spin.
+    @discardableResult
+    func casinoSelectMachine(_ machine: String) async throws -> CasinoMachineReceipt {
+        let result: CasinoMachineReceipt = try await request("casino/machine", method: "POST", payload: ["machine": machine])
+        await refresh(); return result
+    }
     @discardableResult
     func casinoBuy(item: String) async throws -> BuyReceipt {
         let result: BuyReceipt = try await request("casino/buy", method: "POST", payload: ["item": item])

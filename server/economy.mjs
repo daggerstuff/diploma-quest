@@ -1,7 +1,8 @@
 import crypto from 'node:crypto';
-import {spinRound,HR_BET_OPTIONS,HR_LINES,HR_PAYTABLE,HR_STRIP_LENGTH} from './high-roller.mjs';
+import {spinRound,HR_BET_OPTIONS,HR_LINES,HR_STRIP_LENGTH} from './high-roller.mjs';
 import {christmasStatus} from './christmas.mjs';
 import {WORLDS,worldIndexFor} from './worlds.mjs';
+import {MACHINES,machineById,machinePublic,DEFAULT_MACHINE_ID} from './machines.mjs';
 
 // The wallet, streak, daily-quest and arcade domain. It owns no HTTP and no evidence code; the
 // server passes the database helpers, clock helpers and the curriculum map in once, so the
@@ -206,11 +207,14 @@ const GEAR_ITEMS=[
   {id:'title-highroller',kind:'title',label:'High Roller',desc:'Bought with arcade coins at Ellie\'s Slots.',price:600},
   {id:'frame-neon',kind:'frame',label:'Neon Cabinet',desc:'Bought with arcade coins at Ellie\'s Slots.',price:900},
   {id:'title-vaultkeeper',kind:'title',label:'Vault Keeper',desc:'Bought with arcade coins at Ellie\'s Slots.',price:1500},
+  {id:'frame-arcade',kind:'frame',label:'Arcade marquee',desc:'Reach arcade level 3 at the slots.',rule:{arcadeLevel:3}},
+  {id:'title-forge',kind:'title',label:'Forge Touched',desc:'Reach arcade level 5 at the slots.',rule:{arcadeLevel:5}},
+  {id:'title-highscore',kind:'title',label:'High Score',desc:'Reach arcade level 10 at the slots.',rule:{arcadeLevel:10}},
 ];
 function gearContext(pid){
   const a=account(pid),status=christmasStatus({instant:new Date(now())});
   const christmas=status.active?one('SELECT COUNT(*) n FROM christmas_crackers WHERE player_id=? AND year=?',pid,status.year).n:0;
-  return {streak:one('SELECT best FROM study_streaks WHERE player_id=?',pid)?.best||0,verified:a.verified.length,credits:a.credits,mastered:moduleSummary(moduleStates(pid)).mastered,christmas};
+  return {streak:one('SELECT best FROM study_streaks WHERE player_id=?',pid)?.best||0,verified:a.verified.length,credits:a.credits,mastered:moduleSummary(moduleStates(pid)).mastered,christmas,arcadeLevel:casinoRow(pid)?.level||1};
 }
 function gearView(pid){
   const ctx=gearContext(pid),granted=new Set(all('SELECT item FROM player_gear WHERE player_id=?',pid).map(r=>r.item)),event=activeEvent();
@@ -589,6 +593,48 @@ const CASINO_BONUS_TABLE=[
 // Correct pays the base prize doubled; wrong still pays the base. It shares the
 // REVIEW_DAILY_CAP budget with battles so it cannot be farmed into free reps.
 const CASINO_SCHOLAR_MULT=2;
+
+// ── World machines + arcade level (Arcade Evolution M3) ─────────────────────
+// Machines unlock through study: a world-steps machine opens once the player has
+// moved that world's trail. trailSteps is derived from the activity ledger, so a
+// client can never claim an unlock it did not earn.
+function machineUnlocked(pid,m,steps){
+  if(!m.unlock)return true;
+  if(m.unlock.type==='world-steps')return (steps?.[m.unlock.world]||0)>=m.unlock.steps;
+  return false;
+}
+function machineUnlockHint(m){
+  if(m.unlock?.type==='world-steps'){
+    const w=WORLDS[m.unlock.world];
+    return `Study in ${w?.name||'that world'} to move its trail ${m.unlock.steps} tile${m.unlock.steps===1?'':'s'}`;
+  }
+  return '';
+}
+// Arcade XP: participation, not outcome — a losing spin still levels, matching the
+// casino convention and honest here because tickets are already paid by study.
+const ARCADE_XP_SPIN=2,ARCADE_XP_CHEST=20,ARCADE_XP_SCHOLAR=10,ARCADE_XP_JACKPOT=100,ARCADE_XP_OFFER=15;
+const ARCADE_LEVEL_XP=200;
+// Flat per-level gift: a level-scaled gift would grow quadratically against linear
+// XP and eventually out-earn the coin-mode house edge (see economy-model.mjs).
+const ARCADE_LEVEL_GIFT_COINS=25;
+function arcadeLevelOf(xp){return 1+Math.floor(xp/ARCADE_LEVEL_XP)}
+function arcadeLevelGift(){return ARCADE_LEVEL_GIFT_COINS}
+// Awards XP inside the caller's tx and pays each crossed level's coin milestone
+// exactly once (the casino.level column only ever moves up).
+function arcadeXpAdd(pid,amount){
+  if(!amount||amount<=0)return {xp:0,level:1,levelUps:[],gift:0};
+  run('UPDATE casino SET xp=xp+? WHERE player_id=?',amount,pid);
+  const row=casinoRow(pid),xp=row?.xp|0,newLevel=arcadeLevelOf(xp),oldLevel=Math.max(1,row?.level|0);
+  if(newLevel<=oldLevel)return {xp,level:oldLevel,levelUps:[],gift:0};
+  let gift=0;for(let l=oldLevel+1;l<=newLevel;l++)gift+=arcadeLevelGift(l);
+  if(gift>0)ledger(pid,'casino',gift,0,'Arcade level '+newLevel+' milestone +'+gift+' arcade coins');
+  run('UPDATE casino SET level=? WHERE player_id=?',newLevel,pid);
+  return {xp,level:newLevel,levelUps:Array.from({length:newLevel-oldLevel},(_,i)=>oldLevel+1+i),gift};
+}
+function arcadeLevelView(row){
+  const xp=row?row.xp|0:0,level=row?Math.max(1,row.level|0):1,into=xp%ARCADE_LEVEL_XP;
+  return {level,xp,xpForLevel:ARCADE_LEVEL_XP,intoLevel:into,needed:ARCADE_LEVEL_XP-into};
+}
 // The weekly arcade allowance doubles while the Master's Vault-surge power is active.
 function weeklyAllowance(pid){return CASINO_WEEKLY_BONUS*(powerActive(pid,'spin-cap')?CASINO_VAULT_SURGE_MULT:1)}
 function casinoRow(pid){return one('SELECT * FROM casino WHERE player_id=?',pid)}
@@ -674,8 +720,10 @@ function casinoBonusPick(p,b){
     if(prize.kind==='tickets')run('UPDATE casino SET spins=spins+? WHERE player_id=?',prize.spins,p.id);
     if(prize.kind==='respins')run('UPDATE casino SET free_respins=free_respins+? WHERE player_id=?',prize.count,p.id);
     run('UPDATE casino SET bonus=?,synced_at=? WHERE player_id=?',JSON.stringify(bonus),now(),p.id);
+    const xpResult=arcadeXpAdd(p.id,ARCADE_XP_CHEST);
     const out={prize:bonus.prize,casino:casinoView(p.id)};
     if(bonus.scholar)out.scholar={question:bonus.scholar.question,options:bonus.scholar.options,module:bonus.scholar.module,course:bonus.scholar.course};
+    if(xpResult.levelUps.length)out.levelUp={level:xpResult.level,gift:xpResult.gift,levels:xpResult.levelUps};
     return out;
   });
 }
@@ -711,7 +759,10 @@ function casinoBonusAnswer(p,b){
     // Same spaced-review refresh a battle writes, so the question counts as review.
     if(one("SELECT 1 FROM activity WHERE player_id=? AND kind='module' AND ref=?",p.id,`${set.course_id}::${set.module_index}`))
       run('INSERT OR IGNORE INTO activity(id,player_id,kind,ref,xp,coins,week,created) VALUES(?,?,?,?,0,0,?,?)',uid(),p.id,'module',`${set.course_id}::${set.module_index}#review:${day}:scholar`,weekId(),now());
-    return settle({correct,paid},{correct,paid});
+    const xpResult=arcadeXpAdd(p.id,ARCADE_XP_SCHOLAR);
+    const out=settle({correct,paid},{correct,paid});
+    if(xpResult.levelUps.length)out.levelUp={level:xpResult.level,gift:xpResult.gift,levels:xpResult.levelUps};
+    return out;
   });
 }
 // Game Master funding path for the pot (mirrors bossFund): seeds the caller's own
@@ -731,7 +782,27 @@ function casinoView(pid,wallet=account(pid)){
   const weekCoins=row&&row.week===w?row.week_coins:0;
   let lastRound=null;try{lastRound=row?.last_round?JSON.parse(row.last_round):null}catch{lastRound=null}
   const cap=weeklyAllowance(pid),day=localDate();
-  return {spins:row?Math.max(0,row.spins|0):CASINO_START,weekCoins,week:w,room:Math.max(0,cap-weekCoins),roomCap:cap,paytable:HR_PAYTABLE,betOptions:HR_BET_OPTIONS,maxLines:HR_LINES,betPerLine:1,lines:HR_LINES,lastRound,boss:bossView(pid,w),gift:casinoGiftState(row,day),cache:casinoCachePending(row),offers:casinoOffers(pid,day),jackpot:{pool:jackpotPool(row),cap:CASINO_JACKPOT_CAP,seed:CASINO_JACKPOT_SEED},freeRespins:row?Math.max(0,row.free_respins|0):0,bonus:casinoBonusView(row),wallet:{studyCoins:wallet.studyCoins,arcadeCoins:wallet.arcadeCoins,coins:wallet.coins}};
+  // World machines: the stored selection wins; unknown ids fall back to the
+  // classic machine rather than locking the player out of their own wallet.
+  const sel=machineById(row?.machine)||machineById(DEFAULT_MACHINE_ID);
+  // Untagged legacy rounds belong to the classic machine; hide a round that does
+  // not match the active selection so it never renders under the wrong glyphs.
+  if(lastRound&&(lastRound.machine||DEFAULT_MACHINE_ID)!==sel.id)lastRound=null;
+  const steps=trailSteps(pid);
+  const machines=MACHINES.map(m=>machinePublic(m,!machineUnlocked(pid,m,steps),machineUnlockHint(m)));
+  return {spins:row?Math.max(0,row.spins|0):CASINO_START,weekCoins,week:w,room:Math.max(0,cap-weekCoins),roomCap:cap,paytable:sel.paytable,betOptions:sel.betOptions||HR_BET_OPTIONS,maxLines:sel.lines||HR_LINES,betPerLine:1,lines:sel.lines||HR_LINES,lastRound,boss:bossView(pid,w),gift:casinoGiftState(row,day),cache:casinoCachePending(row),offers:casinoOffers(pid,day),jackpot:{pool:jackpotPool(row),cap:CASINO_JACKPOT_CAP,seed:CASINO_JACKPOT_SEED},freeRespins:row?Math.max(0,row.free_respins|0):0,bonus:casinoBonusView(row),machine:sel.id,machines,level:arcadeLevelView(row),wallet:{studyCoins:wallet.studyCoins,arcadeCoins:wallet.arcadeCoins,coins:wallet.coins}};
+}
+// The picker posts here; spins may also carry `machine` to switch-and-spin. A
+// locked or unknown machine is refused with 409/400 and spends nothing.
+function casinoSelectMachine(p,b){
+  const id=String(b?.machine||''),m=machineById(id);
+  if(!m)throw err(400,'Unknown machine');
+  return tx(()=>{
+    casinoEnsureRow(p.id);
+    if(!machineUnlocked(p.id,m,trailSteps(p.id)))throw err(409,'That machine is still locked — '+machineUnlockHint(m));
+    run('UPDATE casino SET machine=?,synced_at=? WHERE player_id=?',id,now(),p.id);
+    return {machine:id,casino:casinoView(p.id)};
+  });
 }
 function casinoSpin(p,b){
 return tx(()=>{
@@ -746,16 +817,22 @@ const wallet=account(p.id);
 // draw from the weekly vault room; coin-mode wins stay uncapped as usual.
 const comped=(row.free_respins|0)>0;
 const mode=b?.mode==='coins'?'coins':'ticket';
+// World machines: an explicit `machine` in the body switches-and-spins; otherwise
+// the stored selection plays. Locked machines are refused before anything spends.
+const requested=typeof b?.machine==='string'&&b.machine?b.machine:(row.machine||DEFAULT_MACHINE_ID);
+const sel=machineById(requested);
+if(!sel)throw err(400,'Unknown machine');
+if(!machineUnlocked(p.id,sel,trailSteps(p.id)))throw err(409,'That machine is still locked — '+machineUnlockHint(sel));
 const tickets=Math.max(0,row.spins|0);
-let betPerLine=1,lines=HR_LINES,totalBet=0;
+let betPerLine=1,lines=sel.lines||HR_LINES,totalBet=0;
 if(mode==='ticket'){
   if(tickets<1&&!comped)throw err(409,'No tickets — finish study blocks to earn more, or bet arcade coins');
   if(weeklyAllowance(p.id)-weekCoins<=0)throw err(409,'The weekly arcade vault is empty — it refills Monday. Your tickets stay saved.');
 }else{
   betPerLine=Number(b?.betPerLine??1);
-  if(!HR_BET_OPTIONS.includes(betPerLine))throw err(400,'Bet per line must be 1, 2, 5 or 10');
-  lines=Number(b?.lines??HR_LINES);
-  if(!Number.isInteger(lines)||lines<1||lines>HR_LINES)throw err(400,`Lines must be between 1 and ${HR_LINES}`);
+  if(!(sel.betOptions||HR_BET_OPTIONS).includes(betPerLine))throw err(400,'Bet per line must be '+(sel.betOptions||HR_BET_OPTIONS).join(', '));
+  lines=Number(b?.lines??sel.lines??HR_LINES);
+  if(!Number.isInteger(lines)||lines<1||lines>(sel.lines||HR_LINES))throw err(400,`Lines must be between 1 and ${sel.lines||HR_LINES}`);
   totalBet=betPerLine*lines;
   if(!comped&&wallet.arcadeCoins<totalBet)throw err(409,'Not enough arcade coins for that bet');
 }
@@ -763,8 +840,8 @@ const serverSeed=crypto.randomBytes(16).toString('hex');
 const serverSeedHash=crypto.createHash('sha256').update(serverSeed).digest('hex');
 const clientSeed=typeof b?.clientSeed==='string'&&/^[0-9a-f]{8,64}$/i.test(b.clientSeed)?b.clientSeed:crypto.randomBytes(8).toString('hex');
 const nonce=crypto.randomInt(1,1e9);
-const testStops=CASINO_TEST&&Array.isArray(b?.testStops)&&b.testStops.length===5&&b.testStops.every(n=>Number.isInteger(n)&&n>=0&&n<HR_STRIP_LENGTH)?b.testStops:undefined;
-const round=spinRound({serverSeed,clientSeed,nonce,betPerLine,lines,stops:testStops});
+const testStops=CASINO_TEST&&Array.isArray(b?.testStops)&&b.testStops.length===5&&b.testStops.every(n=>Number.isInteger(n)&&n>=0&&n<(sel.stripLength||HR_STRIP_LENGTH))?b.testStops:undefined;
+const round=spinRound({serverSeed,clientSeed,nonce,betPerLine,lines,stops:testStops,machine:sel});
 if(CASINO_TEST&&b?.forceScatters===true){round.reels[0]=['star','star','star'];round.scatters=3}
 const scatters=round.scatters;
 const ticketsWon=scatters>=3?10:0;
@@ -789,15 +866,18 @@ const bonusPending=!!pendingParsed&&((pendingParsed.picked??-1)<0||(pendingParse
 const bonusOpened=!bonusPending&&round.wins.some(win=>win.count>=CASINO_BONUS_MIN_COUNT);
 const bonus=bonusOpened?{at:now(),options:casinoBonusOptions(p.id),picked:-1,prize:null,scholar:null}:null;
 const bonusJson=bonus?JSON.stringify(bonus):(row.bonus||'');
-if(totalBet>0&&!comped)ledger(p.id,'casino',-totalBet,0,`Ellie Slots: ${lines} line${lines===1?'':'s'} at ${betPerLine} — bet`);
-if(payout>0)ledger(p.id,'casino',payout,0,`Ellie Slots: ${round.wins.length?round.wins.length+' winning line'+(round.wins.length===1?'':'s'):'scatter'}${mode==='ticket'?' (ticket)':''} +${payout} coins`);
+if(totalBet>0&&!comped)ledger(p.id,'casino',-totalBet,0,`${sel.name}: ${lines} line${lines===1?'':'s'} at ${betPerLine} — bet`);
+if(payout>0)ledger(p.id,'casino',payout,0,`${sel.name}: ${round.wins.length?round.wins.length+' winning line'+(round.wins.length===1?'':'s'):'scatter'}${mode==='ticket'?' (ticket)':''} +${payout} coins`);
 if(jackpotPaid>0)ledger(p.id,'casino',jackpotPaid,0,'Vault Jackpot! +'+jackpotPaid+' arcade coins');
 activity(p.id,'casino',`spin:${w}:${serverSeedHash.slice(0,10)}`,0,0,w);
 const spinsLeft=tickets+ticketsWon-(mode==='ticket'&&!comped?1:0);
 const respinsLeft=Math.max(0,(row.free_respins|0)-(comped?1:0));
-const last={reels:round.reels,wins:round.wins,payout,scatters,mode,betPerLine,lines,ticketsWon,jackpot:jackpotPaid,bonus:!!bonus,serverSeedHash,nonce,at:now()};
-run('UPDATE casino SET spins=?,synced_at=?,week=?,week_coins=?,week_cap=?,last_round=?,bonus=?,free_respins=? WHERE player_id=?',spinsLeft,now(),w,weekAfter,weeklyAllowance(p.id),JSON.stringify(last),bonusJson,respinsLeft,p.id);
-return {...round,mode,betPerLine,lines,totalBet,payout,ticketsWon,jackpotPaid,bonus:bonus?{pending:true,options:bonus.options.length}:null,tickets:spinsLeft,freeRespins:respinsLeft,casino:casinoView(p.id)}})}
+const last={reels:round.reels,wins:round.wins,payout,scatters,mode,betPerLine,lines,ticketsWon,jackpot:jackpotPaid,bonus:!!bonus,machine:sel.id,serverSeedHash,nonce,at:now()};
+// Arcade XP: every spin pays participation XP; a jackpot adds the big bonus.
+const xpResult=arcadeXpAdd(p.id,ARCADE_XP_SPIN+(jackpotPaid>0?ARCADE_XP_JACKPOT:0));
+run('UPDATE casino SET spins=?,synced_at=?,week=?,week_coins=?,week_cap=?,last_round=?,bonus=?,free_respins=?,machine=? WHERE player_id=?',spinsLeft,now(),w,weekAfter,weeklyAllowance(p.id),JSON.stringify(last),bonusJson,respinsLeft,sel.id,p.id);
+const levelUp=xpResult.levelUps.length?{level:xpResult.level,gift:xpResult.gift,levels:xpResult.levelUps}:null;
+return {...round,mode,betPerLine,lines,totalBet,payout,ticketsWon,jackpotPaid,bonus:bonus?{pending:true,options:bonus.options.length}:null,machine:sel.id,tickets:spinsLeft,freeRespins:respinsLeft,levelUp,casino:casinoView(p.id)}})}
 // World Boss: a weekly Game Master-funded super encounter. Strikes cost one spin like any
 // machine pull; HP and bounty are fixed by the weekly fund. Everything settles in the arcade wallet.
 const WORLD_BOSS_NAMES=['Mola Molar','The Finalizer','Dean Worm','Professor Plaque','The Stackmole','Registrar Rex','The Citation Kraken','Deadline Behemoth'];
@@ -972,7 +1052,10 @@ function casinoOfferClaim(p,b){
     activity(p.id,'offer',ref,0,0,weekId());
     if(def.reward.tickets)casinoGrantSpins(p.id,def.reward.tickets);
     if(def.reward.coins)ledger(p.id,'casino',def.reward.coins,0,'Study Offer: '+def.label+' +'+def.reward.coins+' arcade coins');
-    return {kind,reward:def.reward,casino:casinoView(p.id)};
+    const xpResult=arcadeXpAdd(p.id,ARCADE_XP_OFFER);
+    const out={kind,reward:def.reward,casino:casinoView(p.id)};
+    if(xpResult.levelUps.length)out.levelUp={level:xpResult.level,gift:xpResult.gift,levels:xpResult.levelUps};
+    return out;
   });
 }
 // ── The study trail ─────────────────────────────────────────────────────────
@@ -1027,7 +1110,7 @@ function trailClaim(p,b){
     return {world,tile,tickets:spins,crest:!!reward.crest,trail:trailView(p.id),album:albumView(p.id)};
   });
 }
-  return {ledger,funding,regularEarn,arcadeEarn,focusPreset,payFocus,streakView,touchStreak,streakRepair,weeklyGoalView,weeklyGoalSet,weeklyGoalClaim,reviewSetsView,reviewSetSave,battleStart,battleAnswer,grantStreakShield,streakShieldCount,gearView,gearEquip,gearBuy,gearGrant,grantGear,powerActive,powersView,powerGrant,powerRevoke,POWER_KINDS,activity,studyDays,moduleStates,reviewQueue,moduleSummary,account,dailyQuestFor,dailyQuestProgress,dailyQuestView,casinoView,casinoSpin,casinoBuy,casinoGrantSpins,casinoVisit,casinoOfferClaim,casinoOffers,casinoBonusPick,casinoBonusAnswer,casinoJackpotSeed,bossFund,bossStrike,bossView,focusPlot,focusPlotsView,proofPortfolio,dailyBattleView,dailyBattleAnswer,dailyBattleBoard,eventView,eventCreate,eventEnd,activeEvent,upcomingEvents,DAILY_XP,REVIEW_AFTER_DAYS,REVIEW_DAILY_CAP,PRACTICE_DAILY_CAP,daysBetween,trailView,albumView,trailClaim,
+  return {ledger,funding,regularEarn,arcadeEarn,focusPreset,payFocus,streakView,touchStreak,streakRepair,weeklyGoalView,weeklyGoalSet,weeklyGoalClaim,reviewSetsView,reviewSetSave,battleStart,battleAnswer,grantStreakShield,streakShieldCount,gearView,gearEquip,gearBuy,gearGrant,grantGear,powerActive,powersView,powerGrant,powerRevoke,POWER_KINDS,activity,studyDays,moduleStates,reviewQueue,moduleSummary,account,dailyQuestFor,dailyQuestProgress,dailyQuestView,casinoView,casinoSpin,casinoSelectMachine,casinoBuy,casinoGrantSpins,casinoVisit,casinoOfferClaim,casinoOffers,casinoBonusPick,casinoBonusAnswer,casinoJackpotSeed,bossFund,bossStrike,bossView,focusPlot,focusPlotsView,proofPortfolio,dailyBattleView,dailyBattleAnswer,dailyBattleBoard,eventView,eventCreate,eventEnd,activeEvent,upcomingEvents,DAILY_XP,REVIEW_AFTER_DAYS,REVIEW_DAILY_CAP,PRACTICE_DAILY_CAP,daysBetween,trailView,albumView,trailClaim,
     // Pure economy constants, exposed so scripts/economy-model.mjs and friends can model the
     // live rules instead of copying them. They are still defined once, here, next to the code
     // that enforces them.
@@ -1037,6 +1120,7 @@ function trailClaim(p,b){
     CASINO_START,CASINO_WEEKLY_BONUS,CASINO_BUY_SPINS_COST,CASINO_BUY_SPINS,CASINO_VAULT_SURGE_MULT,
     CASINO_VISIT_GIFT_COINS,CASINO_VISIT_WELCOME_COINS,CASINO_CACHE_RATE,CASINO_CACHE_CAP,CASINO_CACHE_MS,CASINO_OFFER_DEFS,
     CASINO_JACKPOT_SEED,CASINO_JACKPOT_CAP,CASINO_JACKPOT_ROLLOVER,CASINO_BONUS_MIN_COUNT,CASINO_BONUS_TABLE,CASINO_SCHOLAR_MULT,
+    ARCADE_XP_SPIN,ARCADE_XP_CHEST,ARCADE_XP_SCHOLAR,ARCADE_XP_JACKPOT,ARCADE_XP_OFFER,ARCADE_LEVEL_XP,ARCADE_LEVEL_GIFT_COINS,
     FUND_MILESTONE_SHARE,FUND_MYSTERY_SHARE,
     WORLD_BOSS_HP,WORLD_BOSS_BOUNTY,WORLD_BOSS_DMG_LO,WORLD_BOSS_DMG_HI,WORLD_BOSS_CHIP_LO,WORLD_BOSS_CHIP_HI,
     TRAIL_LENGTH,TRAIL_REWARDS,DAILY_BATTLE_SIZE,DAILY_BATTLE_XP,STUDY_COIN_WEEKLY_CAP};

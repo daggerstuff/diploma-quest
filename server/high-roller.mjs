@@ -40,6 +40,7 @@ function buildReel(symbols){
   symbols.forEach((symbol,index)=>{reel[Math.floor(index*step)]=symbol});
   return reel;
 }
+export {buildReel};
 const CORE=['ten','ten','ten','j','j','j','q','q','q','k','k','k','a','a','a','orange','orange','orange','lemon','lemon','lemon','cherry','cherry','cherry','bell','bell','bell','seven','seven','seven','diamond','diamond','diamond'];
 export const HR_BASE_REELS=[
   buildReel(['wild',...CORE]),
@@ -54,51 +55,59 @@ export const HR_STAR_MODULUS=64;
 function hash(serverSeed,clientSeed,nonce,reel,row=0){
   return crypto.createHash('sha256').update(`${serverSeed}|${clientSeed}|${nonce}|${reel}|${row}`).digest().readUInt32BE(0);
 }
-function stopAt(serverSeed,clientSeed,nonce,reel){
-  return hash(serverSeed,clientSeed,nonce,reel)%HR_STRIP_LENGTH;
-}
+// The default machine's engine config. World machines (server/machines.mjs) carry
+// the same fields with themed symbols; spinRound stays pure either way.
+export const CLASSIC_MACHINE={
+  id:'ellies-slots',reels:HR_BASE_REELS,paylines:HR_PAYLINES,paytable:HR_PAYTABLE,
+  stripLength:HR_STRIP_LENGTH,lines:HR_LINES,scatter:'star',scatterModulus:HR_STAR_MODULUS,
+  wild:'wild',wildOnlyPays:'diamond',betOptions:HR_BET_OPTIONS
+};
 
-export function evaluateLine(symbols){
+export function evaluateLine(symbols,machine=CLASSIC_MACHINE){
+  const wild=machine.wild,scatter=machine.scatter;
   // A payline starts at reel 1. A leading scatter or blank breaks it; a leading wild
-  // takes its identity from the first real symbol, and a wild-only run pays as diamond.
+  // takes its identity from the first real symbol, and a wild-only run pays as the
+  // machine's top symbol.
   const first=symbols[0];
-  if(first==='star'||first===null)return null;
+  if(first===scatter||first===null)return null;
   let wilds=0;
-  while(wilds<symbols.length&&symbols[wilds]==='wild')wilds++;
+  while(wilds<symbols.length&&symbols[wilds]===wild)wilds++;
   let effective;
-  if(wilds>=symbols.length)effective='diamond';
-  else if(first==='wild'){
+  if(wilds>=symbols.length)effective=machine.wildOnlyPays;
+  else if(first===wild){
     const next=symbols[wilds];
-    if(next==='star'||next===null)effective='diamond';
+    if(next===scatter||next===null)effective=machine.wildOnlyPays;
     else effective=next;
   }else effective=first;
   let count=0;
   for(const symbol of symbols){
-    if(symbol===effective||symbol==='wild')count++;
+    if(symbol===effective||symbol===wild)count++;
     else break;
   }
   if(count<3)return null;
-  const multiplier=HR_PAYTABLE[effective]?.[count];
+  const multiplier=machine.paytable[effective]?.[count];
   return multiplier?{symbol:effective,count,multiplier}:null;
 }
 
 // stops is test-only: DQ_CASINO_TEST passes explicit stop positions so integration tests can
 // choose the exact reels instead of hunting for a lucky seed.
-export function spinRound({serverSeed,clientSeed,nonce,betPerLine,lines,stops}){
+export function spinRound({serverSeed,clientSeed,nonce,betPerLine,lines,stops,machine}){
+  const m=machine||CLASSIC_MACHINE;
+  const strip=m.stripLength||HR_STRIP_LENGTH;
   const forced=Array.isArray(stops)&&stops.length===HR_REELS;
-  const resolved=forced?stops:Array.from({length:HR_REELS},(_,reel)=>stopAt(serverSeed,clientSeed,nonce,reel));
+  const resolved=forced?stops:Array.from({length:HR_REELS},(_,reel)=>hash(serverSeed,clientSeed,nonce,reel)%strip);
   const reels=resolved.map((position,reel)=>Array.from({length:HR_ROWS},(_,row)=>{
-    if(!forced&&hash(serverSeed,clientSeed,nonce,reel,row+1)%HR_STAR_MODULUS===0)return 'star';
-    return HR_BASE_REELS[reel][(position+row)%HR_STRIP_LENGTH];
+    if(!forced&&hash(serverSeed,clientSeed,nonce,reel,row+1)%(m.scatterModulus||HR_STAR_MODULUS)===0)return m.scatter;
+    return m.reels[reel][(position+row)%strip];
   }));
-  const active=lines??HR_LINES;
+  const active=lines??m.lines??HR_LINES;
   const totalBet=betPerLine*active;
   const wins=[];
   let payout=0;
   for(let index=0;index<active;index++){
-    const pattern=HR_PAYLINES[index];
+    const pattern=m.paylines[index];
     const symbols=pattern.map((row,reel)=>reels[reel][row]);
-    const win=evaluateLine(symbols);
+    const win=evaluateLine(symbols,m);
     if(!win)continue;
     const multiplier=win.multiplier;
     const coins=multiplier*totalBet;
@@ -106,6 +115,6 @@ export function spinRound({serverSeed,clientSeed,nonce,betPerLine,lines,stops}){
     payout+=coins;
   }
   let scatters=0;
-  for(const reel of reels)for(const symbol of reel)if(symbol==='star')scatters++;
+  for(const reel of reels)for(const symbol of reel)if(symbol===m.scatter)scatters++;
   return {reels,stops:resolved,wins,payout,scatters};
 }

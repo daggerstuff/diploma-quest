@@ -62,6 +62,27 @@ gone; the server owns every outcome.
   question on the version hash and settles it with no payout; if the daily
   review budget is spent after selection the question settles for the base
   prize only.
+- **World machines (DIP-360/361).** The reel engine is parameterized per
+  machine (`server/machines.mjs`): themed symbol ids, a paytable over the same
+  ranks, and a glyph map for reskinned art. Every machine is a reskin over the
+  proven 5x3 math — the classic machine's engine config is byte-identical, and
+  `scripts/check_slots_ev.mjs` enumerates every registered machine's engine
+  config, asserting each EV matches the classic machine. Machines unlock
+  through study: the Number Forge (Mathematics world) opens once the player
+  has a Mathematics trail step, and `casinoView` lists every machine with its
+  lock state and unlock hint. `POST /api/casino/machine` switches the stored
+  selection; a spin body may also carry `machine` to switch-and-spin. A locked
+  or unknown machine is refused with 409/400 before anything spends, and a
+  persisted `last_round` keeps its own machine id so a stale board never
+  renders under the wrong glyphs (untagged legacy rounds belong to the classic
+  machine).
+- **Arcade level (DIP-362).** Spins, chests, Scholar's answers, jackpots and
+  study-offer claims award XP (`server/economy.mjs` `arcadeXpAdd`): 2 per
+  spin, 20 chest, 10 scholar, 100 jackpot, 15 offer. Each crossed level pays
+  a flat 25-coin gift once — flat rather than level-scaled so the faucet stays
+  linear against linear XP (~0.27 coins/spin typical, ~1.3% of the minimum
+  coin bet). `casinoView` exposes `level` ({level, xp, xpForLevel,
+  intoLevel, needed}); spin receipts carry `levelUp` when a boundary crossed.
 - A **World Boss** can be funded by the Game Master; striking it costs one
   ticket per hit (3-5 damage, 40-coin bounty, a fixed 30 HP). A strike is refused
   while the weekly vault is empty, so a ticket is never spent on a 0-coin hit.
@@ -106,6 +127,7 @@ breaks.
 | Bonus chest mean prize | ~58 coins-equiv eligible / ~50 ineligible → EV ≤0.27 / 0.23 coins/spin |
 | Jackpot trigger estimate (any 5-kind, independence upper bound) | ≤0.042%/spin |
 | Jackpot EV/spin (upper bound) | ≤0.021 coins at seed 50; ≤4.19 at cap 10,000 (20.9% of min coin bet) |
+| Arcade level | 200 XP/level, +25 coins per level → ~93 spins/level, ~0.27 coins/spin gift (1.3% of min bet) |
 | World Boss net EV per kill | −87.5 coins (55.8 back vs ~143 ticket cost) |
 | Reference-week vault demand | ~4,247 coins vs 4,000 allowance |
 
@@ -130,7 +152,10 @@ guard. The same script's arcade-features block prices the M2 additions using
 the independence upper-bound trigger rates: the chest adds ≤~0.27 coins/spin
 of EV for an eligible player (≤~0.23 when the Scholar prize is unavailable)
 and the jackpot's worst case (cap-funded pool paying on every coin spin) stays
-under a 25%-of-minimum-bet guard.
+under a 25%-of-minimum-bet guard. The arcade-level gift is flat per level (not
+level-scaled) so its faucet stays linear against linear XP; the model includes
+the Scholar-answer XP (its 25% chest-prize share) and guards the gift under
+10% of the minimum coin bet.
 
 ## Testing
 
@@ -138,7 +163,9 @@ under a 25%-of-minimum-bet guard.
   accounting, scatter payouts and the weekly reset; `casino-retention.test.mjs`
   owns the visit gift, cache accrual/cap and offer-claim cases;
   `casino-m2.test.mjs` owns the jackpot rollover/payout, chest pick and
-  Scholar's answer paths;
+  Scholar's answer paths; `casino-m3.test.mjs` owns the machine registry view,
+  locked-machine refusal, forge reels, selection persistence and the XP
+  level-up gift;
   `world-boss.test.mjs` owns the boss cases; browser coverage lives in
   `server/tests/arcade.browser.mjs`.
 - `ArcadeRevealTest` pins the banner-reveal geometry used by the calm path on

@@ -65,10 +65,11 @@ object CelebrationBeats {
 
     fun spin(
         payout: Int,
-        wins: List<SpinWin>
+        wins: List<SpinWin>,
+        glyphs: Map<String, String>? = null
     ): CelebrationBeat? {
         val best = wins.filter { it.count >= 4 }.maxWithOrNull(compareBy<SpinWin>({ it.count }, { it.payout })) ?: return null
-        val label = SYMBOL_LABELS[best.symbol] ?: best.symbol
+        val label = glyphs?.get(best.symbol) ?: SYMBOL_LABELS[best.symbol] ?: best.symbol
         return CelebrationBeat(
             if (best.count >= 5) "JACKPOT!" else "Four of a kind!",
             listOf("+$payout arcade coins", "${best.count}× $label")
@@ -94,6 +95,11 @@ object CelebrationBeats {
     ) = CelebrationBeat("World crest earned!", listOf("$worldName crest", "+$tickets tickets"))
 
     fun vaultJackpot(totalCoins: Int) = CelebrationBeat("VAULT JACKPOT!", listOf("+$totalCoins arcade coins", "The pot refills from unspent allowance"))
+
+    fun arcadeLevel(
+        level: Int,
+        giftCoins: Int
+    ) = CelebrationBeat("ARCADE LEVEL $level", listOf("+$giftCoins arcade coins", "The machine levels with you"))
 }
 
 object CharacterProgression {
