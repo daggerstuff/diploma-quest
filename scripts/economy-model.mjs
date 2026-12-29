@@ -337,16 +337,30 @@ function buildReport() {
   // eligible and ineligible means are reported separately.
   const arcadeFeatures = (() => {
     const {triggers, ticketValue} = slotsReport();
+    // The server draws three distinct prizes by sequential weighted sampling
+    // without replacement, then the player picks one uniformly at random (the
+    // prizes stay hidden until the pick). The chest's mean prize is therefore the
+    // expected average of the drawn options, not one weighted draw.
     const meanPrize = (table) => {
-      const total = table.reduce((s, e) => s + e.weight, 0);
-      return table.reduce((s, e) => {
-        const w = e.weight / total;
-        if (e.kind === 'coins') return s + w * e.coins;
-        if (e.kind === 'tickets') return s + w * e.spins * ticketValue;
-        if (e.kind === 'respins') return s + w * ticketValue;
+      const value = (e) => {
+        if (e.kind === 'coins') return e.coins;
+        if (e.kind === 'tickets') return e.spins * ticketValue;
+        if (e.kind === 'respins') return ticketValue;
         // scholar: base coins always, doubled on a correct answer (~1/3 chance)
-        return s + w * e.coins * (1 + (CASINO_SCHOLAR_MULT - 1) / 3);
-      }, 0);
+        return e.coins * (1 + (CASINO_SCHOLAR_MULT - 1) / 3);
+      };
+      const k = Math.min(3, table.length);
+      const walk = (pool, drawnSum, drawnCount, prob) => {
+        if (drawnCount === k) return prob * (drawnSum / k);
+        const total = pool.reduce((s, e) => s + e.weight, 0);
+        let acc = 0;
+        for (let i = 0; i < pool.length; i++) {
+          const rest = pool.slice(0, i).concat(pool.slice(i + 1));
+          acc += walk(rest, drawnSum + value(pool[i]), drawnCount + 1, prob * (pool[i].weight / total));
+        }
+        return acc;
+      };
+      return walk(table, 0, 0, 1);
     };
     const chestMeanPrizeEligible = meanPrize(CASINO_BONUS_TABLE);
     const chestMeanPrizeIneligible = meanPrize(CASINO_BONUS_TABLE.filter((e) => e.kind !== 'scholar'));

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import {DatabaseSync} from 'node:sqlite';
-import {startServer} from './testkit.mjs';
+import {startServer,waitFor} from './testkit.mjs';
 
 // Arcade Evolution M2 (DIP-357/358/359): the Vault Jackpot rollover pool, the
 // pick-1-of-3 bonus chest on 4+-of-a-kind, and the Scholar's review question.
@@ -63,9 +63,9 @@ test('arcade M2: jackpot rollover, bonus chest picks and the Scholar\'s question
   // Vault surge updates the persisted weekly cap; the ended week's cap drives rollover.
   const power=await req('POST','powers',{kind:'spin-cap',hours:24},'master');
   assert.equal(power.status,201);
-  assert.equal(dbRead(d=>d.prepare('SELECT week_cap FROM casino WHERE player_id=?').get(playerId)).week_cap,8000,'granting spin-cap updates the persisted weekly cap');
+  assert.equal(await waitFor(()=>{const cap=dbRead(d=>d.prepare('SELECT week_cap FROM casino WHERE player_id=?').get(playerId)).week_cap;return cap===8000?cap:0},'week_cap 8000 after spin-cap grant'),8000,'granting spin-cap updates the persisted weekly cap');
   await req('POST','powers/revoke',{id:power.body.power.id},'master');
-  assert.equal(dbRead(d=>d.prepare('SELECT week_cap FROM casino WHERE player_id=?').get(playerId)).week_cap,4000,'revoking spin-cap restores the persisted cap');
+  assert.equal(await waitFor(()=>{const cap=dbRead(d=>d.prepare('SELECT week_cap FROM casino WHERE player_id=?').get(playerId)).week_cap;return cap===4000?cap:0},'week_cap 4000 after spin-cap revoke'),4000,'revoking spin-cap restores the persisted cap');
   dbEdit(d=>d.prepare("UPDATE casino SET week='2020-01-01',week_coins=0,week_cap=8000,jackpot=0 WHERE player_id=?").run(playerId));
   await req('POST','casino/visit',{},'player');
   assert.equal((await casino()).jackpot.pool,4050,'rollover uses the ended week cap (50 seed + 50% of 8000)');
