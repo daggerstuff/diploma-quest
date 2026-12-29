@@ -1388,6 +1388,16 @@ img.guide-elephant{width:84px;height:100px}
 .dq-arcade-stat strong{font-family:var(--font-pixel);font-size:11px;color:var(--gold)}
 .dq-arcade-stat span{font-size:13px;color:var(--cream-dim)}
 .dq-arcade-tools{display:flex;flex-wrap:wrap;gap:8px;margin-left:auto}
+.dq-cache-chip{display:inline-flex;align-items:center;gap:5px;padding:6px 10px;border:3px solid var(--gold-deep);background:var(--ink-4);color:var(--gold);font-size:12px;min-height:44px}
+.dq-cache-chip svg{width:16px;height:16px;image-rendering:pixelated}
+.dq-offers{display:grid;gap:8px;width:100%}
+.dq-offer{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:10px 12px;border:3px solid #4a3a78;background:#171233}
+.dq-offer.is-ready{border-color:var(--gold)}
+.dq-offer.is-claimed{opacity:.55}
+.dq-offer-text{display:flex;flex-direction:column;gap:2px;flex:1 1 180px;min-width:0}
+.dq-offer-side{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.dq-offer-reward{font-family:var(--font-pixel);font-size:9px;color:var(--gold);letter-spacing:.04em}
+.dq-offer-state{min-width:64px;text-align:right}
 .dq-arcade-floor{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,.9fr);gap:16px;align-items:start}
 .dq-arcade-side{display:flex;flex-direction:column;gap:16px;min-width:0}
 @keyframes dq-neon{0%,100%{box-shadow:0 0 0 #ffd46c00}50%{box-shadow:0 0 14px #ffd46c66}}

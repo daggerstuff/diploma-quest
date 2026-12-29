@@ -27,7 +27,15 @@ gone; the server owns every outcome.
   the machine — the same ~85% return as a coin spin, so the bundle is a sink
   rather than a way to print coins.
 - The weekly allowance refills every week (America/New_York). Spins themselves
-  no longer regenerate on a timer.
+  still never regenerate on a timer — tickets stay study-earned only.
+- **Log-in pulses (arcade coins only).** Opening the machine settles a once-per
+  New York day **House Gift** (50 coins the first visit, 15 after) plus a
+  **Coin Cache** trickle (1 coin per hour unclaimed, capped at 12 per claim),
+  through `POST /api/casino/visit`. Up to two **Study Offers** per day pay
+  arcade coins — and at most one offer pays tickets — for study actions the
+  player can still do that day (`POST /api/casino/offer/claim`); generation is
+  deterministic from player id + day and progress is derived from real
+  activity rows, so no client can mint an offer or claim one twice.
 - A **World Boss** can be funded by the Game Master; striking it costs one
   ticket per hit (3-5 damage, 40-coin bounty, a fixed 30 HP). A strike is refused
   while the weekly vault is empty, so a ticket is never spent on a 0-coin hit.
@@ -64,6 +72,10 @@ breaks.
 | Ticket value incl. scatter awards | 18.15 coins |
 | 5-ticket bundle (100 coins) return | 90.7% |
 | P(≥3 stars → 10 tickets) per spin | 0.151% |
+| P(≥2 stars) per spin | 2.240% |
+| P(any 4+ kind on a line, ~20 lines) | ~0.46% |
+| P(any 5-kind on a line, ~20 lines) | ~0.042% |
+| Bonus-trigger ceiling (3* stars or any 4+ kind) | ~0.61% |
 | World Boss net EV per kill | −87.5 coins (55.8 back vs ~143 ticket cost) |
 | Reference-week vault demand | ~4,247 coins vs 4,000 allowance |
 
@@ -73,11 +85,23 @@ at the scatter-inclusive 18.15-coin ticket value demands ~4,247 coins — about
 6.2% over the 4,000-coin weekly allowance, so the vault can empty late in a
 heavy week. Both are measurements, not tuning changes.
 
+The trigger-audit rows come from the same exact enumeration
+(`scripts/check_slots_ev.mjs`, DIP-353): the star scatter alone fires on
+~0.15% of spins — far too rare to carry a bonus round — while "3+ stars or
+any 4-of-a-kind" lands near ~0.6%, roughly one bonus per 165 spins. That is
+the measured ceiling any future bonus-round trigger must respect.
+`scripts/economy-model.mjs` sizes the retention faucet: even at the
+worst-case ceiling (daily gift, hourly cache claims, every coin offer claimed
+daily) the indirect vault pull through coin→ticket bundles is ~883 coins/week,
+~22% of the allowance — inside the model's 25% guard.
+
 ## Testing
 
 - `server/tests/casino.test.mjs` covers the allowance cap, ticket vs coin
-  accounting, scatter payouts and the weekly reset; `world-boss.test.mjs` owns
-  the boss cases; browser coverage lives in `server/tests/arcade.browser.mjs`.
+  accounting, scatter payouts and the weekly reset; `casino-retention.test.mjs`
+  owns the visit gift, cache accrual/cap and offer-claim cases;
+  `world-boss.test.mjs` owns the boss cases; browser coverage lives in
+  `server/tests/arcade.browser.mjs`.
 - `ArcadeRevealTest` pins the banner-reveal geometry used by the calm path on
   short stacked windows; `CasinoJourneyTest` drives the journey end to end on
   the emulator profiles (calm, maximum text, 320 dp, landscape, short stacked

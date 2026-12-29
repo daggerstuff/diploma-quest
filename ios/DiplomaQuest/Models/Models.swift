@@ -570,6 +570,50 @@ struct ConsentCategory: Codable, Identifiable, Equatable {
     var id: String { key }
 }
 
+// Arcade Evolution M1: the House Gift, Coin Cache and Study Offers ride the casino
+// block. All optional so an older server payload still decodes.
+struct CasinoGift: Codable, Equatable {
+    let available: Bool
+    let amount: Int
+    let first: Bool
+}
+
+struct CasinoCache: Codable, Equatable {
+    let coins: Int
+    let cap: Int
+    let rate: Int
+    let nextInMs: Int?
+}
+
+struct CasinoOfferReward: Codable, Equatable {
+    let coins: Int?
+    let tickets: Int?
+}
+
+struct CasinoOffer: Codable, Equatable, Identifiable {
+    let kind: String
+    let label: String
+    let detail: String
+    let reward: CasinoOfferReward
+    let progress: Int
+    let claimed: Bool
+    let day: String
+    var id: String { kind }
+}
+
+struct CasinoVisitReceipt: Codable {
+    let gift: Int
+    let cacheCoins: Int
+    let coins: Int
+    let casino: CasinoState
+}
+
+struct CasinoOfferClaimReceipt: Codable {
+    let kind: String
+    let reward: CasinoOfferReward
+    let casino: CasinoState
+}
+
 struct CasinoState: Codable {
     let spins: Int
     let weekCoins: Int
@@ -584,6 +628,9 @@ struct CasinoState: Codable {
     let lastRound: HighRollerRound?
     let boss: BossState?
     let wallet: CasinoWallet?
+    let gift: CasinoGift?
+    let cache: CasinoCache?
+    let offers: [CasinoOffer]?
 }
 
 struct BossState: Codable {

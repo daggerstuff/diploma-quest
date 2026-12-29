@@ -399,6 +399,18 @@ final class QuestAPI: ObservableObject {
     func saveBirthdayWish(_ wish: String) async throws { try await submit("birthday/wish", ["wish": wish]) }
     func adminBirthdayPreview() async throws -> BirthdayEvent { try await request("admin/birthday-preview") }
 
+    // Arcade Evolution M1: the visit settles the House Gift and Coin Cache; offer claims
+    // pay study-gated arcade coins (and at most one ticket grant). Both re-read bootstrap.
+    @discardableResult
+    func casinoVisit() async throws -> CasinoVisitReceipt {
+        let result: CasinoVisitReceipt = try await request("casino/visit", method: "POST", payload: [:])
+        await refresh(); return result
+    }
+    @discardableResult
+    func casinoOfferClaim(kind: String) async throws -> CasinoOfferClaimReceipt {
+        let result: CasinoOfferClaimReceipt = try await request("casino/offer/claim", method: "POST", payload: ["kind": kind])
+        await refresh(); return result
+    }
     @discardableResult
     func casinoBuy(item: String) async throws -> BuyReceipt {
         let result: BuyReceipt = try await request("casino/buy", method: "POST", payload: ["item": item])

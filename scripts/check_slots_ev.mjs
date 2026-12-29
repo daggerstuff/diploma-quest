@@ -26,6 +26,8 @@
 //   weekly vault, capped at CASINO_WEEKLY_BONUS coins per week.
 // - Scatter stars award 10 tickets (not coins) in both modes; the ticket value is
 //   solved self-consistently as V = coinEV / (1 - 10*P(>=3 stars)).
+import path from 'node:path';
+import {fileURLToPath} from 'node:url';
 import {
   HR_REELS, HR_ROWS, HR_STRIP_LENGTH, HR_LINES, HR_BET_OPTIONS,
   HR_PAYTABLE, HR_PAYLINES, HR_BASE_REELS, HR_STAR_MODULUS, evaluateLine,
@@ -64,15 +66,19 @@ function reelOutcomes(reel) {
 
 const REEL_OUTCOMES = Array.from({ length: HR_REELS }, (_, reel) => reelOutcomes(reel));
 
-// Exact E[line multiplier]: every payline sees the same per-reel marginals, so one
-// enumeration serves all HR_LINES lines.
-function expectedLineMultiplier() {
-  let total = 0;
+// Exact E[line multiplier] plus the full win-count histogram: every payline sees
+// the same per-reel marginals, so one enumeration serves all HR_LINES lines and
+// the DIP-353 trigger audit (how rare are 4+/5-kind hits and star scatters?).
+function enumerateLine() {
+  let eLine = 0;
+  const hist = new Map(); // win count (0 = no win) -> probability
   const combo = new Array(HR_REELS);
   const walk = (reel, prob) => {
     if (reel === HR_REELS) {
       const win = evaluateLine(combo);
-      total += prob * (win ? win.multiplier : 0);
+      const count = win ? win.count : 0;
+      hist.set(count, (hist.get(count) || 0) + prob);
+      if (win) eLine += prob * win.multiplier;
       return;
     }
     for (const [symbol, p] of REEL_OUTCOMES[reel]) {
@@ -81,7 +87,7 @@ function expectedLineMultiplier() {
     }
   };
   walk(0, 1);
-  return total;
+  return { eLine, hist };
 }
 
 function binomialTail(n, p, k) {
@@ -96,8 +102,16 @@ function binomialTail(n, p, k) {
 }
 
 export function slotsReport() {
-  const eLine = expectedLineMultiplier();
+  const { eLine, hist } = enumerateLine();
+  const pLine = (k) => [...hist.entries()].filter(([count]) => count >= k).reduce((s, [, p]) => s + p, 0);
+  const pLine3 = pLine(3), pLine4 = pLine(4), pLine5 = hist.get(5) || 0;
+  // Lines share reels, so the joint is not independent; the any-line figure is the
+  // independence estimate 1-(1-p)^20 — an upper-ish bound used only to size how
+  // rare a bonus trigger would be, not for payout math.
+  const anyLine = (p) => 1 - (1 - p) ** HR_LINES;
+  const anyLine3 = anyLine(pLine3), anyLine4 = anyLine(pLine4), anyLine5 = anyLine(pLine5);
   const pScatter3 = binomialTail(CELLS, STAR_P, 3);
+  const pScatter2 = binomialTail(CELLS, STAR_P, 2);
   const scatterTicketsPerSpin = 10 * pScatter3;
 
   // A ticket's value in arcade coins: each ticket-mode spin returns coinEV plus
@@ -158,7 +172,16 @@ export function slotsReport() {
   })();
 
   return {
-    eLine, pScatter3, scatterTicketsPerSpin,
+    eLine, pScatter3, pScatter2, scatterTicketsPerSpin,
+    triggers: {
+      pLine3, pLine4, pLine5, anyLine3, anyLine4, anyLine5,
+      // Candidate bonus triggers, union bounds (overlap between star and kind hits ignored —
+      // both are rare enough that the sum is within noise of the true union).
+      bonusOnScatter: pScatter3,
+      bonusOnKind4: anyLine4,
+      bonusOnKind5: anyLine5,
+      bonusOnEither: pScatter3 + anyLine4,
+    },
     coinMode, ticketTotalBet, ticketCoinEV, ticketValue,
     buyBundle: {cost: CASINO_BUY_SPINS_COST, tickets: CASINO_BUY_SPINS, ev: bundleEV, rtp: bundleEV / CASINO_BUY_SPINS_COST},
     boss, week,
@@ -176,6 +199,15 @@ function printReport(r) {
   console.log('Rerun: node scripts/check_slots_ev.mjs\n');
   console.log(`E[line multiplier]        ${fmt(r.eLine, 6)}`);
   console.log(`P(>=3 stars in view)      ${fmt(r.pScatter3, 6)}  -> ${fmt(r.scatterTicketsPerSpin, 4)} tickets/spin expected (star overlay 1/${HR_STAR_MODULUS}/cell)`);
+  console.log(`P(>=2 stars in view)      ${fmt(r.pScatter2, 6)}`);
+  console.log('\nTrigger audit (DIP-353): per-line exact, any-line = independence estimate over 20 lines');
+  console.log(`  P(line 3+ kind) ${fmt(r.triggers.pLine3, 6)}   any-line ${fmt(r.triggers.anyLine3, 5)}`);
+  console.log(`  P(line 4+ kind) ${fmt(r.triggers.pLine4, 6)}   any-line ${fmt(r.triggers.anyLine4, 5)}`);
+  console.log(`  P(line 5 kind)  ${fmt(r.triggers.pLine5, 8)}   any-line ${fmt(r.triggers.anyLine5, 7)}`);
+  console.log(`  bonus on 3* scatter        ${fmt(r.triggers.bonusOnScatter, 6)}`);
+  console.log(`  bonus on any 4+ kind       ${fmt(r.triggers.bonusOnKind4, 6)}`);
+  console.log(`  bonus on any 5-kind        ${fmt(r.triggers.bonusOnKind5, 7)}`);
+  console.log(`  bonus on 3* or any 4+      ${fmt(r.triggers.bonusOnEither, 6)}`);
   console.log('\nCoin spins (bet per line x 20 lines; RTP = E[line] x active lines, so fewer lines pay worse):');
   for (const m of Object.values(r.coinMode)) {
     console.log(`  bet ${String(m.betPerLine).padStart(2)}  total bet ${String(m.totalBet).padStart(3)}  EV/spin ${fmt(m.evPerSpin, 2).padStart(10)}  RTP ${(m.rtp * 100).toFixed(2)}%`);
@@ -205,6 +237,11 @@ function selfCheck(r) {
   ok(r.ticketCoinEV > 10 && r.ticketCoinEV < 30,
     `ticket EV ${r.ticketCoinEV} drifted far from the ~17-coin sizing claim in economy.mjs`);
   ok(r.pScatter3 > 0 && r.pScatter3 < 0.05, `P(>=3 stars) ${r.pScatter3} implausible`);
+  // DIP-353 audit invariants: the scatter alone is far too rare to carry a bonus
+  // round, and 5-kind hits are jackpot-rare — both findings must stay true or the
+  // published numbers in docs/ARCADE.md are stale.
+  ok(r.pScatter3 < 0.01, `P(>=3 stars) ${r.pScatter3} — scatter is no longer too rare to reject as the sole bonus trigger`);
+  ok(r.triggers.pLine5 > 0 && r.triggers.anyLine5 < 0.001, `5-kind frequency drifted: line ${r.triggers.pLine5}, any-line ${r.triggers.anyLine5}`);
   // The vault sizing is a reported finding, not an invariant: fail only if the
   // reference week's demand lands absurdly far from the allowance, or if the
   // Vault-surge multiplier drifts from doubling the base allowance.
@@ -220,6 +257,11 @@ function selfCheck(r) {
   console.log('slots EV self-check: OK');
 }
 
-const isSelfCheck = process.argv.includes('--self-check');
-const report = slotsReport();
-if (isSelfCheck) selfCheck(report); else printReport(report);
+// Only print/self-check when run directly — economy-model.mjs imports slotsReport()
+// for the ticket value and must not inherit this script's CLI side effects.
+const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+if (isMain) {
+  const isSelfCheck = process.argv.includes('--self-check');
+  const report = slotsReport();
+  if (isSelfCheck) selfCheck(report); else printReport(report);
+}

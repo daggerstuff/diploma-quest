@@ -38,6 +38,42 @@ export function createArcade(ctx){
     const wallet=receipt.casino.wallet;
     if(wallet&&ctx.model.player){ctx.model.player.studyCoins=wallet.studyCoins;ctx.model.player.arcadeCoins=wallet.arcadeCoins;ctx.model.player.coins=wallet.coins}
   }
+  // The House Gift and Coin Cache settle through POST /api/casino/visit. app.js calls
+  // maybeVisit once per arcade-screen entry; the server payload decides whether there is
+  // anything to collect, so a same-day revisit costs one cheap read and no reward.
+  let visitInflight=false;
+  async function visitArcade(){
+    if(visitInflight)return;
+    visitInflight=true;
+    try{
+      const r=await api('casino/visit',{});
+      adoptCasino(r);
+      if(r.coins>0){
+        const parts=[r.gift>0?`House gift +${r.gift}`:null,r.cacheCoins>0?`coin cache +${r.cacheCoins}`:null].filter(Boolean).join(' · ');
+        notify(parts+' arcade coins');
+        render();
+      }
+    }catch(e){/* the gift is a bonus — a failed claim must never block the machine */}
+    finally{visitInflight=false}
+  }
+  async function maybeVisit(){
+    const c=ctx.model.casino;
+    if(!c||visitInflight)return;
+    if(c.gift?.available||(c.cache?.coins??0)>0)await visitArcade();
+  }
+  async function claimOffer(kind){
+    if(arcadeBusy)return;
+    arcadeBusy=true;
+    try{
+      const r=await api('casino/offer/claim',{kind});
+      adoptCasino(r);
+      const coins=r.reward?.coins?`+${r.reward.coins} arcade coins`:'';
+      const tickets=r.reward?.tickets?`+${r.reward.tickets} tickets`:'';
+      notify(`Study offer complete — ${[coins,tickets].filter(Boolean).join(' · ')||'reward claimed'}`);
+      try{await refresh()}catch(e){notify(e.message)}
+    }catch(e){notify(e.message)}
+    finally{arcadeBusy=false;render()}
+  }
   function cellPop(text,tone='gold'){
     const board=document.querySelector('[data-hr-board]');if(!board)return;
     const pop=document.createElement('div');pop.className=`dq-cell-pop is-${tone}`;pop.setAttribute('aria-hidden','true');
@@ -240,12 +276,21 @@ function arcade(){
   const bossMarkup=boss?`<section class="dq-boss ${boss.slain?'is-slain':''}" aria-label="World Boss"><span class="eyebrow">WORLD BOSS${boss.slain?' · SLAIN':''}</span><p class="dq-boss-name"><strong>${esc(boss.name)}</strong><span>${boss.hp}/${boss.maxHp} HP · ${boss.bounty}-coin bounty</span></p>${boss.slain?'<p class="muted small">Defeated this week — the Game Master can fund a new one.</p>':`<button class="btn small gold" data-boss-strike ${(c.spins??0)<1||(c.room??0)<=0||arcadeBusy?'disabled':''}>Strike · 1 ticket</button>`}</section>`:'';
   const world=`<div class="dq-arcade-world" aria-hidden="true"><div class="dq-arcade-sky"></div><div class="dq-arcade-far"></div><div class="dq-arcade-near"></div><div class="dq-arcade-fog"></div>${Array.from({length:10},(_,i)=>`<span class="dq-firefly" style="--i:${i}"></span>`).join('')}</div>`;
   const meterPct=Math.max(0,Math.min(100,c.roomCap?c.room/c.roomCap*100:0));
+  const gift=c.gift,cache=c.cache,offers=c.offers||[];
+  const giftChip=gift?.available?`<button class="btn small gold" data-arcade-visit ${arcadeBusy?'disabled':''}>${gift.first?'Welcome gift':'House gift'} +${gift.amount}</button>`:'';
+  const cacheChip=(cache?.coins??0)>0?`<span class="dq-cache-chip" title="Arcade coins trickle in while you study — collect them here">${icon('sparkle')}+${cache.coins} cache</span>`:'';
+  const offersMarkup=offers.length?`<div class="dq-offers" aria-label="Study offers">${offers.map(o=>{
+    const reward=[o.reward?.coins?`+${o.reward.coins} coins`:null,o.reward?.tickets?`+${o.reward.tickets} tickets`:null].filter(Boolean).join(' · ');
+    const state=o.claimed?'Claimed':o.progress?'Ready to claim':'In progress';
+    return `<div class="dq-offer ${o.claimed?'is-claimed':o.progress?'is-ready':''}"><div class="dq-offer-text"><strong>${esc(o.label)}</strong><span class="muted small">${esc(o.detail)}</span></div><div class="dq-offer-side"><span class="dq-offer-reward">${esc(reward)}</span><button class="btn small ${o.progress&&!o.claimed?'primary':''}" data-offer-claim="${esc(o.kind)}" ${!o.progress||o.claimed||arcadeBusy?'disabled':''}>${o.claimed?'Done':o.progress?'Claim':'Study'}</button><span class="dq-offer-state muted small">${state}</span></div></div>`;
+  }).join('')}</div>`:'';
   // A reload has no local history, so the fever skin falls back to the persisted round; a ticket
   // win lights it too, matching the Android client's win condition.
   const lastWin=hrHistory.length?hrHistory[0]:{payout:c.lastRound?.payout??0,tickets:c.lastRound?.ticketsWon??0};
   const fever=(lastWin?.payout??0)>0||(lastWin?.tickets??0)>0;
   return `<div class="dq-arcade ${arcadeSound?'sound-on':'sound-off'} ${arcadeTurbo?'is-turbo':''} ${hrSpinning?'is-spinning':''} ${fever?'is-fever':''}" data-arcade>${world}
-    <div class="dq-arcade-tools"><button class="btn small" data-arcade-turbo aria-pressed="${arcadeTurbo}">${arcadeTurbo?'Turbo on':'Turbo off'}</button><button class="btn small" data-arcade-sound aria-pressed="${arcadeSound}">${arcadeSound?'Sound on':'Sound off'}</button>${(p.arcadeCoins??0)>=100?`<button class="btn small" data-buy="spins" ${arcadeBusy?'disabled':''}>+5 tickets · 100 arcade</button>`:''}</div>
+    <div class="dq-arcade-tools"><button class="btn small" data-arcade-turbo aria-pressed="${arcadeTurbo}">${arcadeTurbo?'Turbo on':'Turbo off'}</button><button class="btn small" data-arcade-sound aria-pressed="${arcadeSound}">${arcadeSound?'Sound on':'Sound off'}</button>${giftChip}${cacheChip}${(p.arcadeCoins??0)>=100?`<button class="btn small" data-buy="spins" ${arcadeBusy?'disabled':''}>+5 tickets · 100 arcade</button>`:''}</div>
+    ${offersMarkup}
     ${highRollerMarkup(p)}
     <div class="dq-arcade-meter" role="progressbar" aria-label="Weekly allowance remaining" aria-valuemin="0" aria-valuemax="${c.roomCap}" aria-valuenow="${c.room}"><span>WEEKLY ALLOWANCE</span><strong>${c.room}/${c.roomCap}</strong><i style="--meter:${meterPct}%"></i></div>
     ${bossMarkup}
@@ -259,6 +304,8 @@ function arcade(){
     if(b.dataset.hrLines!==undefined){hrLines=Number(b.dataset.hrLines);render();return true}
     if(b.dataset.bossStrike!==undefined){arcadeBossStrike();return true}
     if(b.dataset.buy){arcadeBuy(b.dataset.buy);return true}
+    if(b.dataset.arcadeVisit!==undefined){visitArcade();return true}
+    if(b.dataset.offerClaim!==undefined){claimOffer(b.dataset.offerClaim);return true}
     if(b.dataset.arcadeTurbo!==undefined){arcadeTurbo=!arcadeTurbo;try{localStorage.setItem('dq_arcade_turbo',arcadeTurbo?'on':'off')}catch{};render();return true}
     if(b.dataset.arcadeSound!==undefined){arcadeSound=!arcadeSound;try{localStorage.setItem('dq_arcade_sound',arcadeSound?'on':'off')}catch{};render();return true}
     return false;
@@ -266,5 +313,5 @@ function arcade(){
   function bind(root){
     document.addEventListener('visibilitychange',()=>{document.querySelectorAll('[data-arcade]').forEach(el=>el.toggleAttribute('data-paused',document.hidden));if(document.hidden&&arcadeAudio?.suspend)arcadeAudio.suspend().catch(()=>{});else if(!document.hidden&&arcadeAudio?.resume)arcadeAudio.resume().catch(()=>{})});
   }
-  return {render:arcade,handleClick,bind};
+  return {render:arcade,handleClick,bind,maybeVisit};
 }

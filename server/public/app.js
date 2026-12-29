@@ -1428,7 +1428,7 @@ function layoutArcade(){
 }
 arcadeWide.addEventListener('change',layoutArcade);
 function renderContent(){if(!model){app.innerHTML=`<div class="boot">${icon('elliehero')}<br>Loading...</div>`;return}if(!model.authenticated){authScreen();return}if(model.offline){shell(offlineScreen());return}if(model.user?.role==='player'&&pickAvatar){renderAvatarPicker();return}
-if(model.user?.role==='player'&&(!model.onboardingComplete||introReplay)){screen='quests';shell(quests());renderIntro(app,esc,introPage);return}shell(({dashboard,quests,arcade:arcadeUI.render,map:chapterMap,shop,import:imports,profile:profileScreen,master,users:usersScreen,coursework:courseworkScreen})[screen]())}
+if(model.user?.role==='player'&&(!model.onboardingComplete||introReplay)){screen='quests';shell(quests());renderIntro(app,esc,introPage);return}shell(({dashboard,quests,arcade:arcadeUI.render,map:chapterMap,shop,import:imports,profile:profileScreen,master,users:usersScreen,coursework:courseworkScreen})[screen]());if(screen==='arcade')arcadeUI.maybeVisit()}
 function render(){applyChristmasMode(model?.christmas?.active===true);renderContent();layoutArcade();syncBirthday();startFocusTicker();notifications.renderBadge();paintLock();dirtyForm=false}
 app.addEventListener('change',e=>{const sel=e.target.closest?.('[data-focus-course]');if(!sel)return;focusCourse=sel.value;render()});
 // Typing marks the draft dirty and schedules a save; nothing here ever submits it anywhere.

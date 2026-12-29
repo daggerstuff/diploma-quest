@@ -153,6 +153,13 @@ fun ArcadeScreen(
     val payout = last?.optInt("payout") ?: lastRound?.optInt("payout") ?: 0
     val ticketsWon = last?.optInt("ticketsWon") ?: lastRound?.optInt("ticketsWon") ?: 0
 
+    // The House Gift and Coin Cache settle on arcade entry — the same log-in pulse the
+    // web client fires. maybeVisitArcade re-checks the live casino block, so a claimed
+    // gift or empty cache costs nothing.
+    LaunchedEffect(foreground, casino.optJSONObject("gift")?.optBoolean("available"), casino.optJSONObject("cache")?.optInt("coins")) {
+        if (foreground) vm.maybeVisitArcade()
+    }
+
     var bet by remember { mutableIntStateOf(1) }
     var lines by remember { mutableIntStateOf(20) }
     val totalBet = bet * lines
@@ -324,6 +331,76 @@ fun ArcadeScreen(
                 Stat("$tickets", "TICKETS", Modifier.weight(1f))
                 Stat("$arcadeCoins", "ARCADE", Modifier.weight(1f))
                 Stat("$room/$roomCap", "VAULT/WK", Modifier.weight(1f))
+            }
+            val gift = casino.optJSONObject("gift")
+            val cache = casino.optJSONObject("cache")
+            val offers = casino.optJSONArray("offers")
+            val giftAvailable = gift?.optBoolean("available") == true
+            val cacheCoins = cache?.optInt("coins") ?: 0
+            if (giftAvailable || cacheCoins > 0 || (offers?.length() ?: 0) > 0) {
+                SurfacePanel(fever = fever) {
+                    Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        if (giftAvailable || cacheCoins > 0) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        when {
+                                            giftAvailable && gift?.optBoolean("first") == true -> "Welcome to the arcade — ${gift.optInt("amount")} coins inside"
+                                            giftAvailable -> "House gift — ${gift?.optInt("amount") ?: 0} coins inside"
+                                            else -> "+$cacheCoins coins trickled into the cache"
+                                        },
+                                        color = ArcadePalette.parchment,
+                                        fontSize = 11.sp
+                                    )
+                                    if (cacheCoins > 0) {
+                                        Text("Coin cache pays out on visit — it refills while you study.", color = ArcadePalette.parchment.copy(alpha = 0.7f), fontSize = 9.sp)
+                                    }
+                                }
+                                Button(
+                                    onClick = { vm.maybeVisitArcade() },
+                                    enabled = !vm.working,
+                                    shape = RoundedCornerShape(999.dp),
+                                    colors = ButtonDefaults.buttonColors(containerColor = ArcadePalette.gold, contentColor = ArcadePalette.ink),
+                                    modifier = Modifier.heightIn(min = 44.dp)
+                                ) {
+                                    Text("COLLECT", fontFamily = PixelFontFamily, fontSize = 10.sp, maxLines = 1)
+                                }
+                            }
+                        }
+                        if (offers != null) {
+                            for (i in 0 until offers.length()) {
+                                val offer = offers.optJSONObject(i) ?: continue
+                                val kind = offer.optString("kind")
+                                val reward = offer.optJSONObject("reward")
+                                val rewardText =
+                                    listOfNotNull(
+                                        reward?.takeIf { it.has("coins") }?.let { "+${it.optInt("coins")} coins" },
+                                        reward?.takeIf { it.has("tickets") }?.let { "+${it.optInt("tickets")} tickets" }
+                                    ).joinToString(" · ")
+                                val claimed = offer.optBoolean("claimed")
+                                val ready = offer.optInt("progress") == 1 && !claimed
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text(offer.optString("label"), color = ArcadePalette.goldBright, fontFamily = PixelFontFamily, fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text("${offer.optString("detail")} · $rewardText", color = ArcadePalette.parchment.copy(alpha = 0.75f), fontSize = 9.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                    }
+                                    TextButton(
+                                        onClick = { vm.claimArcadeOffer(kind) },
+                                        enabled = ready && !vm.working,
+                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                                    ) {
+                                        Text(
+                                            if (claimed) "DONE" else if (ready) "CLAIM" else "STUDY",
+                                            fontFamily = PixelFontFamily,
+                                            fontSize = 9.sp,
+                                            color = if (ready) ArcadePalette.goldBright else ArcadePalette.parchment.copy(alpha = 0.6f)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
             }
             MachineBoard(
                 reels = reels,
