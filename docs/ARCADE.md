@@ -39,22 +39,29 @@ gone; the server owns every outcome.
 - **Vault Jackpot (DIP-357).** Any 5-of-a-kind on a line (~0.042% of spins)
   pays the whole pool. The pool seeds at 50 coins, is capped at 10,000, and
   grows by 50% of whatever weekly allowance went unspent at each week
-  rollover — unclaimed study value becomes the pot instead of evaporating.
-  It pays arcade coins on both spin modes, outside `week_coins`, and the Game
-  Master can seed it for testing via `POST /api/casino/jackpot/seed`.
+  rollover — the cap that applied to the ended week is persisted on the row,
+  so a mid-week Vault-surge grant or expiry does not rewrite history. It pays
+  arcade coins on both spin modes, outside `week_coins`, and the Game Master
+  can seed it for testing via `POST /api/casino/jackpot/seed`.
 - **Bonus chest (DIP-358).** Any 4-of-a-kind (~0.46% of spins, ~1 per 217)
   opens a chest of three server-decided prizes — coins, tickets, banked free
-  respins, or the Scholar's question. The pick is cosmetic; `casinoView`
-  never exposes the hidden prizes, only the option count. `POST
-  /api/casino/bonus/pick` claims one; free respins replay the next spin with
-  no cost (coin bets are not debited, ticket spins do not consume a spin).
+  respins, or the Scholar's question. Only one chest waits at a time: a
+  4+-kind spin while a chest or an unanswered Scholar's question is pending
+  does not open a new one. The three prizes stay hidden until the pick
+  (`casinoView` exposes only the option count before the pick); picking one
+  reveals and claims that option via `POST /api/casino/bonus/pick`. Free
+  respins replay the next spin with no cost (coin bets are not debited, ticket
+  spins do not consume a spin).
 - **Scholar's Bonus (DIP-359).** Picking the Scholar's chest deals one review
   question from the player's `review_sets`, preferring modules already due in
   the spaced queue. `POST /api/casino/bonus/answer` scores it server-side —
   correct pays the chest's base coins ×2 (`CASINO_SCHOLAR_MULT`), wrong pays
   the base; it shares the 3/day review budget with battles via the `scholar`
-  activity kind and refreshes the module's spaced-review marker, and a changed
-  review set voids the question on the version hash.
+  activity kind and refreshes the module's spaced-review marker when the
+  module has prior practice. A changed (or deleted) review set voids the
+  question on the version hash and settles it with no payout; if the daily
+  review budget is spent after selection the question settles for the base
+  prize only.
 - A **World Boss** can be funded by the Game Master; striking it costs one
   ticket per hit (3-5 damage, 40-coin bounty, a fixed 30 HP). A strike is refused
   while the weekly vault is empty, so a ticket is never spent on a 0-coin hit.
@@ -95,10 +102,10 @@ breaks.
 | P(any 4+ kind across 20 lines, independence estimate) | ~0.46% |
 | P(any 5-kind across 20 lines, independence estimate) | ~0.042% |
 | Bonus-trigger ceiling estimate (3+ stars or any 4+ kind) | ~0.61% |
-| Bonus chest trigger estimate (any 4+ kind) | ~0.46%/spin |
-| Bonus chest mean prize | ~58 coins-equiv → EV ~0.27 coins/spin |
-| Jackpot trigger estimate (any 5-kind) | ~0.042%/spin |
-| Jackpot EV/spin | 0.021 coins at seed 50; 4.19 at cap 10,000 (20.9% of min coin bet) |
+| Bonus chest trigger estimate (any 4+ kind, independence upper bound) | ≤0.46%/spin |
+| Bonus chest mean prize | ~58 coins-equiv eligible / ~51 ineligible → EV ≤0.27 / 0.23 coins/spin |
+| Jackpot trigger estimate (any 5-kind, independence upper bound) | ≤0.042%/spin |
+| Jackpot EV/spin (upper bound) | ≤0.021 coins at seed 50; ≤4.19 at cap 10,000 (20.9% of min coin bet) |
 | World Boss net EV per kill | −87.5 coins (55.8 back vs ~143 ticket cost) |
 | Reference-week vault demand | ~4,247 coins vs 4,000 allowance |
 
@@ -119,9 +126,11 @@ ceiling is what any future bonus-round trigger must respect.
 week at the worst-case ceiling (welcome plus daily gift, hourly cache claims,
 every offer claimed daily including the focus offer's tickets) the indirect
 vault pull is ~915 coins/week, ~23% of the allowance — inside the model's 25%
-guard. The same script's arcade-features block prices the M2 additions: the
-chest adds ~0.27 coins/spin of EV and the jackpot's worst case (cap-funded
-pool paying on every coin spin) stays under a 25%-of-minimum-bet guard.
+guard. The same script's arcade-features block prices the M2 additions using
+the independence upper-bound trigger rates: the chest adds ≤~0.27 coins/spin
+of EV for an eligible player (≤~0.23 when the Scholar prize is unavailable)
+and the jackpot's worst case (cap-funded pool paying on every coin spin) stays
+under a 25%-of-minimum-bet guard.
 
 ## Testing
 

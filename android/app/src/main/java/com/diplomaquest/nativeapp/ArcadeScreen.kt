@@ -136,8 +136,8 @@ fun ArcadeScreen(
     LaunchedEffect(foreground) { if (foreground) vm.refreshArcadeEntry() }
 
     val casino = vm.casino
-    val controlsBusy = vm.working || vm.arcadeVisitBusy
-    val spinningNow = vm.working && !vm.arcadeVisitBusy
+    val controlsBusy = vm.working || vm.arcadeActionBusy
+    val spinningNow = vm.working && !vm.arcadeActionBusy
     val paytable = casino.optJSONObject("paytable")
     val tickets = casino.optInt("spins")
     val room = casino.optInt("room")
@@ -174,8 +174,8 @@ fun ArcadeScreen(
     var wasWorking by remember { mutableStateOf(false) }
     val recent = remember { mutableStateListOf<Pair<String, Boolean>>() }
 
-    LaunchedEffect(vm.working, vm.arcadeVisitBusy) {
-        if (vm.working && !vm.arcadeVisitBusy) {
+    LaunchedEffect(vm.working, vm.arcadeActionBusy) {
+        if (vm.working && !vm.arcadeActionBusy) {
             wasWorking = true
             spinBaseline = vm.lastSpin
             reveal = 0
@@ -441,7 +441,7 @@ fun ArcadeScreen(
                                 for (choice in 0 until options) {
                                     Button(
                                         onClick = { vm.pickArcadeBonus(choice) },
-                                        enabled = !vm.working,
+                                        enabled = !controlsBusy,
                                         shape = RoundedCornerShape(999.dp),
                                         colors = ButtonDefaults.buttonColors(containerColor = ArcadePalette.gold, contentColor = ArcadePalette.ink),
                                         modifier = Modifier.weight(1f).heightIn(min = 44.dp)
@@ -473,7 +473,7 @@ fun ArcadeScreen(
                                 for (i in 0 until opts.length()) {
                                     TextButton(
                                         onClick = { vm.answerArcadeScholar(i) },
-                                        enabled = !vm.working,
+                                        enabled = !controlsBusy,
                                         modifier = Modifier.fillMaxWidth(),
                                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)
                                     ) {
@@ -521,8 +521,8 @@ fun ArcadeScreen(
                         fontSize = 10.sp
                     )
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        val ticketActive = !controlsBusy && tickets > 0 && room > 0 && vm.error.isEmpty()
-                        val coinActive = !controlsBusy && arcadeCoins >= totalBet && vm.error.isEmpty()
+                        val ticketActive = !controlsBusy && (tickets > 0 || freeRespins > 0) && room > 0 && vm.error.isEmpty()
+                        val coinActive = !controlsBusy && (arcadeCoins >= totalBet || freeRespins > 0) && vm.error.isEmpty()
                         val ticketShape = RoundedCornerShape(999.dp)
                         Button(
                             onClick = { vm.spinArcade("ticket") },
@@ -541,7 +541,8 @@ fun ArcadeScreen(
                                 when {
                                     spinningNow -> "SPINNING…"
                                     room <= 0 -> "VAULT EMPTY"
-                                    else -> "FREE SPIN x$tickets"
+                                    tickets > 0 -> "FREE SPIN x$tickets"
+                                    else -> "FREE RESPIN ×$freeRespins"
                                 },
                                 fontFamily = PixelFontFamily,
                                 fontSize = 11.sp,

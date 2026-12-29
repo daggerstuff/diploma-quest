@@ -127,6 +127,8 @@ struct CasinoBonusPickReceipt: Codable {
 struct CasinoBonusAnswerReceipt: Codable {
     let correct: Bool
     let paid: Int
+    let voided: Bool?
+    let capped: Bool?
     let prize: CasinoBonusPrize?
     let casino: CasinoState
 }

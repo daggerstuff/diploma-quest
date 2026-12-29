@@ -416,7 +416,7 @@ class QuestViewModel(
         lines: Int = 20
     ) {
         viewModelScope.launch {
-            if (working || arcadeVisitBusy) return@launch
+            if (working || arcadeActionBusy) return@launch
             val generation = sessionGeneration
             working = true
             error = ""
@@ -441,12 +441,11 @@ class QuestViewModel(
                             }
                         } ?: emptyList()
                     val jackpotPaid = receipt.optInt("jackpotPaid")
-                    celebration =
-                        if (jackpotPaid > 0) {
-                            CelebrationBeats.vaultJackpot(jackpotPaid + receipt.optInt("payout"))
-                        } else {
-                            CelebrationBeats.spin(receipt.optInt("payout"), wins)
-                        }
+                    if (jackpotPaid > 0) {
+                        celebration = CelebrationBeats.vaultJackpot(jackpotPaid + receipt.optInt("payout"))
+                    } else {
+                        CelebrationBeats.spin(receipt.optInt("payout"), wins)?.let { celebration = it }
+                    }
                 }
                 applyCasinoReceipt(receipt)
                 acceptSnapshot(api.call("bootstrap"))
@@ -507,7 +506,7 @@ class QuestViewModel(
     // Study Offers claim through casino/offer/claim. Both return the same casino+wallet
     // receipt shape as a spin, so applyCasinoReceipt merges them identically. The gift is
     // a bonus — failures stay silent rather than surfacing as arcade errors.
-    var arcadeVisitBusy by androidx.compose.runtime.mutableStateOf(false)
+    var arcadeActionBusy by androidx.compose.runtime.mutableStateOf(false)
         private set
 
     private fun retentionPending(): Boolean {
@@ -525,10 +524,10 @@ class QuestViewModel(
     }
 
     fun maybeVisitArcade() {
-        if (working || arcadeVisitBusy || !retentionPending()) return
+        if (working || arcadeActionBusy || !retentionPending()) return
         viewModelScope.launch {
-            if (working || arcadeVisitBusy || !retentionPending()) return@launch
-            arcadeVisitBusy = true
+            if (working || arcadeActionBusy || !retentionPending()) return@launch
+            arcadeActionBusy = true
             working = true
             error = ""
             try {
@@ -550,14 +549,14 @@ class QuestViewModel(
                 // Silent: the gift is a bonus and must never block the machine.
             } finally {
                 working = false
-                arcadeVisitBusy = false
+                arcadeActionBusy = false
             }
         }
     }
 
     fun claimArcadeOffer(kind: String) {
         viewModelScope.launch {
-            if (working || arcadeVisitBusy) return@launch
+            if (working || arcadeActionBusy) return@launch
             working = true
             error = ""
             var recorded = false
@@ -591,7 +590,8 @@ class QuestViewModel(
     // answered through casino/bonus/answer; both return the casino+wallet receipt.
     fun pickArcadeBonus(choice: Int) {
         viewModelScope.launch {
-            if (working) return@launch
+            if (working || arcadeActionBusy) return@launch
+            arcadeActionBusy = true
             working = true
             error = ""
             var recorded = false
@@ -611,13 +611,15 @@ class QuestViewModel(
                 error = if (recorded) "Pick saved. Sync arcade to refresh." else e.message ?: "Pick failed"
             } finally {
                 working = false
+                arcadeActionBusy = false
             }
         }
     }
 
     fun answerArcadeScholar(choice: Int) {
         viewModelScope.launch {
-            if (working) return@launch
+            if (working || arcadeActionBusy) return@launch
+            arcadeActionBusy = true
             working = true
             error = ""
             var recorded = false
@@ -628,15 +630,17 @@ class QuestViewModel(
                 acceptSnapshot(api.call("bootstrap"))
                 val paid = receipt.optInt("paid")
                 toast =
-                    if (receipt.optBoolean("correct")) {
-                        "Correct! +$paid arcade coins"
-                    } else {
-                        "Not quite — the chest still pays +$paid coins"
+                    when {
+                        receipt.optBoolean("voided") -> "That review set changed — the question is void"
+                        receipt.optBoolean("capped") -> "Daily review limit reached — the chest pays its base +$paid coins"
+                        receipt.optBoolean("correct") -> "Correct! +$paid arcade coins"
+                        else -> "Not quite — the chest still pays +$paid coins"
                     }
             } catch (e: Exception) {
                 error = if (recorded) "Answer saved. Sync arcade to refresh." else e.message ?: "Answer failed"
             } finally {
                 working = false
+                arcadeActionBusy = false
             }
         }
     }
@@ -654,7 +658,7 @@ class QuestViewModel(
 
     fun buyArcade(item: String) {
         viewModelScope.launch {
-            if (working || arcadeVisitBusy) return@launch
+            if (working || arcadeActionBusy) return@launch
             working = true
             error = ""
             var recorded = false
@@ -712,7 +716,7 @@ class QuestViewModel(
 
     fun strikeBoss() {
         viewModelScope.launch {
-            if (working || arcadeVisitBusy) return@launch
+            if (working || arcadeActionBusy) return@launch
             working = true
             error = ""
             var recorded = false

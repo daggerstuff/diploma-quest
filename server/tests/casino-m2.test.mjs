@@ -56,6 +56,19 @@ test('arcade M2: jackpot rollover, bonus chest picks and the Scholar\'s question
   dbEdit(d=>d.prepare("UPDATE casino SET week='2020-01-01',week_coins=0,jackpot=9999 WHERE player_id=?").run(playerId));
   await req('POST','casino/visit',{},'player');
   assert.equal((await casino()).jackpot.pool,10000,'the pot caps at CASINO_JACKPOT_CAP');
+  // A carried/legacy row with no week marker starts the current week without minting rollover.
+  dbEdit(d=>d.prepare("UPDATE casino SET week='',week_coins=0,jackpot=0,week_cap=0 WHERE player_id=?").run(playerId));
+  await req('POST','casino/visit',{},'player');
+  assert.equal((await casino()).jackpot.pool,50,'an empty week marker does not mint a historical rollover');
+  // Vault surge updates the persisted weekly cap; the ended week's cap drives rollover.
+  const power=await req('POST','powers',{kind:'spin-cap',hours:24},'master');
+  assert.equal(power.status,201);
+  assert.equal(dbRead(d=>d.prepare('SELECT week_cap FROM casino WHERE player_id=?').get(playerId)).week_cap,8000,'granting spin-cap updates the persisted weekly cap');
+  await req('POST','powers/revoke',{id:power.body.power.id},'master');
+  assert.equal(dbRead(d=>d.prepare('SELECT week_cap FROM casino WHERE player_id=?').get(playerId)).week_cap,4000,'revoking spin-cap restores the persisted cap');
+  dbEdit(d=>d.prepare("UPDATE casino SET week='2020-01-01',week_coins=0,week_cap=8000,jackpot=0 WHERE player_id=?").run(playerId));
+  await req('POST','casino/visit',{},'player');
+  assert.equal((await casino()).jackpot.pool,4050,'rollover uses the ended week cap (50 seed + 50% of 8000)');
 
   // ---- Bonus chest trigger + pick (DIP-358) ----
   // The jackpot board's capped payout drained the vault; refill the room.
@@ -118,4 +131,31 @@ test('arcade M2: jackpot rollover, bonus chest picks and the Scholar\'s question
   assert.equal(settled.scholar.answered,true,'the answered state persists on the row');
   assert.equal(settled.scholar.correct,true);
   assert.equal((await req('POST','casino/bonus/answer',{choice:1},'player')).status,409,'a scholar question answers once');
+
+  // A pending unanswered Scholar question counts as a pending chest: a 4-kind spin must not replace it.
+  const scholarState=(version)=>({at:new Date().toISOString(),options:[{kind:'scholar',coins:60},{kind:'coins',coins:40},{kind:'tickets',spins:5}],picked:0,prize:{kind:'scholar',coins:60},scholar:{setId:'scholar-set',qIndex:0,version,question:'What is 2+2?',options:['3','4','5'],module:'m',course:'c',answered:false,correct:false}});
+  dbEdit(d=>d.prepare('UPDATE casino SET spins=10,week_coins=0,bonus=? WHERE player_id=?').run(JSON.stringify(scholarState('pending')),playerId));
+  const pendingSpin=await req('POST','casino/spin',{mode:'ticket',testStops:FOUR},'player');
+  assert.equal(pendingSpin.status,201);
+  assert.equal((await casino()).bonus.scholar.question,'What is 2+2?','a pending Scholar question survives a 4-kind spin');
+
+  // A changed review set voids and settles the question so it leaves the screen.
+  dbEdit(d=>d.prepare('UPDATE casino SET spins=10,week_coins=0,bonus=? WHERE player_id=?').run(JSON.stringify(scholarState('stale-version')),playerId));
+  const voided=await req('POST','casino/bonus/answer',{choice:1},'player');
+  assert.equal(voided.status,201,'a stale question settles instead of erroring');
+  assert.equal(voided.body.voided,true);
+  assert.equal(voided.body.paid,0,'a voided question pays nothing');
+  assert.equal((await casino()).bonus.scholar,undefined,'the voided question is dismissed from the view');
+
+  // Spending the shared daily review budget after selection settles for the base prize.
+  const version=crypto.createHash('sha256').update(JSON.stringify(questions)).digest('hex').slice(0,16);
+  dbEdit(d=>d.prepare('UPDATE casino SET spins=10,week_coins=0,bonus=? WHERE player_id=?').run(JSON.stringify(scholarState(version)),playerId));
+  const day=new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+  const week=(await casino()).week;
+  dbEdit(d=>d.prepare('INSERT INTO activity(id,player_id,kind,ref,xp,coins,week,created) VALUES(?,?,?,?,0,0,?,?)').run(crypto.randomUUID(),playerId,'battle',`battle:${day}:cap-test`,week,new Date().toISOString()));
+  const capped=await req('POST','casino/bonus/answer',{choice:1},'player');
+  assert.equal(capped.status,201,'a capped answer settles instead of erroring');
+  assert.equal(capped.body.capped,true);
+  assert.equal(capped.body.paid,60,'the capped question pays its base prize only');
+  assert.equal((await casino()).bonus.scholar,undefined,'the capped question is dismissed from the view');
 });
