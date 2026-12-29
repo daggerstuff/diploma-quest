@@ -142,8 +142,8 @@ struct ArcadeView: View {
     private var betOptions: [Int] { machine?.betOptions ?? [1, 2, 5, 10] }
     private var maxLines: Int { machine?.maxLines ?? 20 }
     private var feverMode: Bool {
-        let round = lastSpin ?? persistedRound
-        return (round?.payout ?? 0) > 0 || (round?.ticketsWon ?? 0) > 0
+        if let spin = lastSpin { return spin.payout > 0 || spin.ticketsWon > 0 }
+        return (persistedRound?.payout ?? 0) > 0
     }
     private var revealDone: Bool { !spinning || settledReels >= 5 }
     // Arcade Evolution M3: the active machine drives glyphs, name and paytable.

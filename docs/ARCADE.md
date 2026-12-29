@@ -124,7 +124,7 @@ breaks.
 | P(any 5-kind across 20 lines, independence estimate) | ~0.042% |
 | Bonus-trigger ceiling estimate (3+ stars or any 4+ kind) | ~0.61% |
 | Bonus chest trigger estimate (any 4+ kind, independence upper bound) | ≤0.46%/spin |
-| Bonus chest mean prize | ~58 coins-equiv eligible / ~51 ineligible → EV ≤0.27 / 0.23 coins/spin |
+| Bonus chest mean prize | ~58 coins-equiv eligible / ~50 ineligible → EV ≤0.27 / 0.23 coins/spin |
 | Jackpot trigger estimate (any 5-kind, independence upper bound) | ≤0.042%/spin |
 | Jackpot EV/spin (upper bound) | ≤0.021 coins at seed 50; ≤4.19 at cap 10,000 (20.9% of min coin bet) |
 | Arcade level | 200 XP/level, +25 coins per level → ~93 spins/level, ~0.27 coins/spin gift (1.3% of min bet) |
