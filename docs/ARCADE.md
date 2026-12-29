@@ -86,6 +86,21 @@ gone; the server owns every outcome.
 - A **World Boss** can be funded by the Game Master; striking it costs one
   ticket per hit (3-5 damage, 40-coin bounty, a fixed 30 HP). A strike is refused
   while the weekly vault is empty, so a ticket is never spent on a 0-coin hit.
+- **Ellie events (DIP-367).** `game_events` windows carry arcade effects
+  beyond the original casino multiplier and quest bonus: `vault_mult` (1-3)
+  scales the weekly ticket-spin allowance — this is the Vault Rush template —
+  `jackpot_floor` (0-10,000) raises the displayed/effective jackpot pool for the
+  window without touching the stored pool, `spotlight_machine` +
+  `spotlight_xp` (0-100) marks one machine `featured` in the picker and pays
+  bonus arcade XP per spin on it, and `cache_mult` (1-4) scales the Coin Cache
+  claim rate. `createEvent` validates every field (the spotlight machine must
+  exist; `spotlight_xp` requires a machine), windows are capped at 14 days,
+  and one event window may not overlap another. The jackpot floor is applied
+  at read/spin time via `jackpotPoolEffective` and is never stored, so it
+  expires cleanly with the window; a jackpot hit during a floored window still
+  resets the stored pool to the 50-coin seed. All effects stack with the
+  Vault-surge power and with each other, and every client renders the same
+  one-line effect summary on the event banner and the Game Master panel.
 
 ## Clients
 
@@ -165,7 +180,9 @@ the Scholar-answer XP (its 25% chest-prize share) and guards the gift under
   `casino-m2.test.mjs` owns the jackpot rollover/payout, chest pick and
   Scholar's answer paths; `casino-m3.test.mjs` owns the machine registry view,
   locked-machine refusal, forge reels, selection persistence and the XP
-  level-up gift;
+  level-up gift; `casino-events.test.mjs` owns the event templates (Vault Rush
+  allowance scaling, Jackpot Week floor, Machine Spotlight XP/featured flag,
+  Coin Cache Surge, validation and stacking);
   `world-boss.test.mjs` owns the boss cases; browser coverage lives in
   `server/tests/arcade.browser.mjs`.
 - `ArcadeRevealTest` pins the banner-reveal geometry used by the calm path on

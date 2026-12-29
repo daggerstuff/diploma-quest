@@ -78,6 +78,12 @@ import java.io.File
     var eventBonus by remember { mutableStateOf("0") }
     var eventCosmetic by remember { mutableStateOf("") }
     var eventCosmeticOpen by remember { mutableStateOf(false) }
+    var eventVaultMult by remember { mutableStateOf("1") }
+    var eventJackpotFloor by remember { mutableStateOf("0") }
+    var eventSpotlight by remember { mutableStateOf("") }
+    var eventSpotlightOpen by remember { mutableStateOf(false) }
+    var eventSpotlightXp by remember { mutableStateOf("0") }
+    var eventCacheMult by remember { mutableStateOf("1") }
     val powerCatalog =
         remember(vm.state) {
             vm.state
@@ -268,8 +274,7 @@ import java.io.File
                         fontWeight = FontWeight.SemiBold
                     )
                     Text(
-                        "Casino ×${event.int("casinoMult")} · quest +${event.int("questBonus")} XP" +
-                            if (event.string("cosmetic").isNotEmpty()) " · ${event.string("cosmetic")}" else "",
+                        eventEffectText(event),
                         color = QuestColors.Muted,
                         fontSize = 12.sp
                     )
@@ -287,6 +292,7 @@ import java.io.File
                         color = QuestColors.Muted,
                         fontSize = 12.sp
                     )
+                    Text(eventEffectText(scheduled), color = QuestColors.Muted, fontSize = 11.sp)
                     TextButton(enabled = !vm.working, onClick = { vm.execute("events/end", payload("id" to scheduled.string("id")), "Scheduled event cancelled") }) { Text("Cancel scheduled event") }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -305,6 +311,43 @@ import java.io.File
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     OutlinedTextField(value = eventMult, onValueChange = { eventMult = it.filter(Char::isDigit).take(1) }, label = { Text("Casino ×") }, singleLine = true, modifier = Modifier.weight(1f))
                     OutlinedTextField(value = eventBonus, onValueChange = { eventBonus = it.filter(Char::isDigit).take(3) }, label = { Text("Quest +XP") }, singleLine = true, modifier = Modifier.weight(1f))
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedTextField(value = eventVaultMult, onValueChange = { eventVaultMult = it.filter(Char::isDigit).take(1) }, label = { Text("Vault ×") }, singleLine = true, modifier = Modifier.weight(1f))
+                    OutlinedTextField(value = eventJackpotFloor, onValueChange = { eventJackpotFloor = it.filter(Char::isDigit).take(5) }, label = { Text("Jackpot floor") }, singleLine = true, modifier = Modifier.weight(1f))
+                }
+                val machines =
+                    remember(vm.state) {
+                        vm.state
+                            .optJSONObject("casino")
+                            ?.optJSONArray("machines")
+                            ?.objects() ?: emptyList()
+                    }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f)) {
+                        OutlinedButton(onClick = { eventSpotlightOpen = true }) {
+                            Text(machines.firstOrNull { it.string("id") == eventSpotlight }?.string("name") ?: "Spotlight (optional)")
+                        }
+                        DropdownMenu(expanded = eventSpotlightOpen, onDismissRequest = { eventSpotlightOpen = false }) {
+                            DropdownMenuItem(text = { Text("None") }, onClick = {
+                                eventSpotlight = ""
+                                eventSpotlightOpen = false
+                            })
+                            machines.forEach { machine ->
+                                DropdownMenuItem(
+                                    text = { Text(machine.string("name")) },
+                                    onClick = {
+                                        eventSpotlight = machine.string("id")
+                                        eventSpotlightOpen = false
+                                    }
+                                )
+                            }
+                        }
+                    }
+                    OutlinedTextField(value = eventSpotlightXp, onValueChange = { eventSpotlightXp = it.filter(Char::isDigit).take(3) }, label = { Text("Spot +XP") }, singleLine = true, modifier = Modifier.weight(1f))
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedTextField(value = eventCacheMult, onValueChange = { eventCacheMult = it.filter(Char::isDigit).take(1) }, label = { Text("Cache ×") }, singleLine = true, modifier = Modifier.weight(1f))
                 }
                 val gearItems =
                     remember(vm.state) {
@@ -337,7 +380,9 @@ import java.io.File
                     enabled =
                         !vm.working && eventName.isNotBlank() &&
                             (eventStartHours.toIntOrNull() ?: -1) >= 0 && (eventDurationHours.toIntOrNull() ?: 0) in 1..24 * 365 &&
-                            (eventMult.toIntOrNull() ?: 0) in 1..5 && (eventBonus.toIntOrNull() ?: -1) in 0..100,
+                            (eventMult.toIntOrNull() ?: 0) in 1..5 && (eventBonus.toIntOrNull() ?: -1) in 0..100 &&
+                            (eventVaultMult.toIntOrNull() ?: 0) in 1..3 && (eventJackpotFloor.toIntOrNull() ?: -1) in 0..10000 &&
+                            (eventSpotlightXp.toIntOrNull() ?: -1) in 0..100 && (eventCacheMult.toIntOrNull() ?: 0) in 1..4,
                     onClick = {
                         val start =
                             java.time.Instant
@@ -352,7 +397,12 @@ import java.io.File
                                 "ends_at" to end.toString(),
                                 "casino_mult" to (eventMult.toIntOrNull() ?: 1),
                                 "quest_bonus" to (eventBonus.toIntOrNull() ?: 0),
-                                "cosmetic" to eventCosmetic
+                                "cosmetic" to eventCosmetic,
+                                "vault_mult" to (eventVaultMult.toIntOrNull() ?: 1),
+                                "jackpot_floor" to (eventJackpotFloor.toIntOrNull() ?: 0),
+                                "spotlight_machine" to eventSpotlight,
+                                "spotlight_xp" to (eventSpotlightXp.toIntOrNull() ?: 0),
+                                "cache_mult" to (eventCacheMult.toIntOrNull() ?: 1)
                             ),
                             "Event opened"
                         )

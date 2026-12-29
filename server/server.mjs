@@ -101,6 +101,10 @@ for(const [name,ddl] of [['raid_trap','INTEGER NOT NULL DEFAULT -1'],['raid_id',
 // Rows created before the M1 welcome gift belong to returning players when they already
 // carry round history; only a genuinely fresh row pays the welcome amount.
 if(!hadWelcomed)db.exec("UPDATE casino SET welcomed=1 WHERE last_round<>'' OR week_coins>0");
+// Arcade Evolution M5 event templates: live databases gain the effect columns the
+// CREATE TABLE statement already carries for fresh installs.
+const eventColumns=db.prepare('PRAGMA table_info(game_events)').all().map(column=>column.name);
+for(const [name,ddl] of [['vault_mult','INTEGER NOT NULL DEFAULT 1'],['jackpot_floor','INTEGER NOT NULL DEFAULT 0'],['spotlight_machine',"TEXT NOT NULL DEFAULT ''"],['spotlight_xp','INTEGER NOT NULL DEFAULT 0'],['cache_mult','INTEGER NOT NULL DEFAULT 1']])if(!eventColumns.includes(name))db.exec(`ALTER TABLE game_events ADD COLUMN ${name} ${ddl}`);
 // The retired High Roller cabinet kept its own ticket balance; fold any leftover free spins into
 // the unified machine once, then zero the source so a restart cannot credit them twice.
 const hrColumns=db.prepare('PRAGMA table_info(high_roller)').all().map(column=>column.name);

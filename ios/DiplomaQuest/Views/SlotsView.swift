@@ -741,7 +741,7 @@ extension ArcadeView {
                                 Task { await selectMachine(option.id) }
                             } label: {
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text(option.name)
+                                    Text((option.featured == true ? "★ " : "") + option.name)
                                         .font(.caption.weight(.bold))
                                         .foregroundStyle(option.locked ? .secondary : PigUpPalette.goldBright)
                                     Text(option.locked ? "Locked — \(option.unlockHint ?? "")" : (option.subtitle ?? ""))

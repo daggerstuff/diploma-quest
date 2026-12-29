@@ -391,7 +391,7 @@ fun ArcadeScreen(
                             modifier = Modifier.weight(1f)
                         ) {
                             Column(Modifier.padding(horizontal = 8.dp, vertical = 6.dp)) {
-                                Text(m.optString("name"), color = ArcadePalette.goldBright, fontFamily = PixelFontFamily, fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text((if (m.optBoolean("featured")) "★ " else "") + m.optString("name"), color = ArcadePalette.goldBright, fontFamily = PixelFontFamily, fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text(
                                     if (locked) "Locked — ${m.optString("unlockHint")}" else m.optString("subtitle"),
                                     color = ArcadePalette.parchment.copy(alpha = if (locked) 0.5f else 0.75f),

@@ -65,6 +65,7 @@ struct CasinoMachine: Codable, Equatable, Identifiable {
     let locked: Bool
     let unlockHint: String?
     let glyphs: [String: String]?
+    let featured: Bool?
 }
 
 struct CasinoLevel: Codable, Equatable {
