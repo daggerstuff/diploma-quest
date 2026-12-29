@@ -405,7 +405,7 @@ def main(argv=None, environ=None):
         return 1
     if state != "pass":
         for step in failed_steps(build):
-            print("build %s: %s" % (build_id, step), flush=True)
+            print("build %s: failed at %s" % (build_id, step), flush=True)
         print("::error::iOS compile gate: %s" % reason, file=sys.stderr)
         return 1
     print("iOS compile gate: %s" % reason)

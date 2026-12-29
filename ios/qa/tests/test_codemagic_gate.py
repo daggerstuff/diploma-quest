@@ -588,7 +588,7 @@ def test_a_failed_build_names_the_step_it_died_in(monkeypatch, capsys):
     monkeypatch.setattr(gate, "build_of", lambda token, build_id: build)
     assert gate.main([], environ={"CODEMAGIC_API_TOKEN": "token", "GITHUB_SHA": SHA}) == 1
     printed = capsys.readouterr().out
-    assert "build build-7: Build and test without signing: failure" in printed
+    assert "build build-7: failed at Build and test without signing: failure" in printed
     assert "Validate the generated project" not in printed
     assert "Verify bundled icon" not in printed
 
@@ -611,7 +611,9 @@ def test_a_build_that_names_no_actions_reports_none(monkeypatch, capsys):
     monkeypatch.setattr(gate, "start_build", lambda *args: "build-9")
     monkeypatch.setattr(gate, "build_of", lambda token, build_id: {"status": "failed", "commit": SHA})
     assert gate.main([], environ={"CODEMAGIC_API_TOKEN": "token", "GITHUB_SHA": SHA}) == 1
-    assert "::error::" in capsys.readouterr().err
+    captured = capsys.readouterr()
+    assert "::error::" in captured.err
+    assert "failed at " not in captured.out
 
 
 def test_the_gate_fails_when_the_api_rejects_the_request(monkeypatch, capsys):
