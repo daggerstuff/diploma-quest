@@ -38,8 +38,8 @@ struct NewYearPromiseCard: View {
 
     @ViewBuilder
     private func countdown(for status: NewYearStatus) -> some View {
-        let formatter = ISO8601DateFormatter()
-        if let targetAt = status.targetAt, let target = formatter.date(from: targetAt), target > Date() {
+        // The server serialises targetAt with milliseconds; CountdownCalendar.instant parses both forms.
+        if let targetAt = status.targetAt, let target = CountdownCalendar.instant(targetAt), target > Date() {
             HStack(spacing: 8) {
                 Text("COUNTDOWN TO MIDNIGHT").font(QuestFont.pixel(9)).tracking(1).foregroundStyle(QuestTheme.sky)
                 Text(timerInterval: Date()...target, countsDown: true)

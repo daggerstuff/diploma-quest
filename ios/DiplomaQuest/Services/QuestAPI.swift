@@ -436,6 +436,9 @@ extension QuestAPI {
     @discardableResult
     func claimNewYearPromise() async throws -> NewYearClaim {
         let result: NewYearClaim = try await request("newyear/promise", method: "POST", payload: [:])
+        // Settle the card from the claim itself, so a failed bootstrap refresh cannot leave
+        // the claim button showing for a promise that is already open.
+        if let fresh = result.newyear { state.newyear = fresh }
         await refresh()
         return result
     }

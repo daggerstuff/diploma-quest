@@ -74,6 +74,19 @@ try{
   assert.equal(state.eyebrow,'DIPLOMA QUEST','the scene eyebrow no longer repeats the season');
   assert.equal(state.target,'2027-01-01T05:00:00.000Z','the countdown targets New York midnight');
   assert.match(state.countdown,/\d+d \d{2}:\d{2}:\d{2}/,'the New Year countdown ticks from the server target');
+  const ctaContrast=await page.evaluate(()=>{
+    const rgb=str=>(str.match(/[\d.]+/g)||[]).slice(0,3).map(Number);
+    const lum=([r,g,b])=>{const f=v=>{v/=255;return v<=.03928?v/12.92:Math.pow((v+.055)/1.055,2.4)};return .2126*f(r)+.7152*f(g)+.0722*f(b)};
+    const ratio=(a,b)=>{const l1=lum(a),l2=lum(b);return (Math.max(l1,l2)+.05)/(Math.min(l1,l2)+.05)};
+    const el=document.querySelector('.dq-command-primary');
+    const s=getComputedStyle(el);
+    const stops=[...s.backgroundImage.matchAll(/rgb\((\d+),\s*(\d+),\s*(\d+)\)/g)].map(m=>[Number(m[1]),Number(m[2]),Number(m[3])]);
+    const min=color=>Math.min(...stops.map(stop=>ratio(rgb(color),stop)));
+    return {stops:stops.length,label:min(s.color),sub:min(getComputedStyle(el.querySelector('small')).color)};
+  });
+  assert.ok(ctaContrast.stops>=2,'the New Year CTA paints its gradient');
+  assert.ok(ctaContrast.label>=4.5,`the New Year CTA label clears 4.5:1 (min ${ctaContrast.label.toFixed(2)}:1)`);
+  assert.ok(ctaContrast.sub>=4.5,`the New Year CTA subtitle clears 4.5:1 (min ${ctaContrast.sub.toFixed(2)}:1)`);
   assert.ok(await page.getByRole('button',{name:/make today's promise/i}).isVisible());
   const decoded=await page.evaluate(async()=>{
     const images=['/art/ellie-newyear-welcome.webp','/art/ellie-newyear-guide.webp','/art/ellie-newyear-thinking.webp','/art/ellie-newyear-celebrate.webp','/art/ellie-newyear-encourage.webp','/art/ellie-newyear-master.webp','/art/newyear-pattern.webp'];

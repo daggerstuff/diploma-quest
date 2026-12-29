@@ -2956,7 +2956,6 @@ svg.pixel-icon{display:inline-block;width:1.5em;height:1.5em;vertical-align:-.25
 html[data-season="newyear"]{
   --newyear-gold:#ffd46c;
   --newyear-sky:#5fe0db;
-  --newyear-plum:#b98bff;
   --newyear-cream:#fff3d8;
   --ellie-art:url('/art/ellie-newyear-welcome.webp');
 }
@@ -2989,13 +2988,15 @@ html[data-season="newyear"] .dq-rpg-panel::after{
 }
 html[data-season="newyear"] .dq-command-heading>span{background:linear-gradient(180deg,#3a2f7a,#241b52);border-color:#ffd46c;color:#fff3d8;transform:none;margin-bottom:8px}
 html[data-season="newyear"] .dq-command-heading h1{background:linear-gradient(#3b2f78,#241a4e);border-color:#ffd46c;color:#fff3d8;text-shadow:2px 3px #14102f}
-html[data-season="newyear"] .dq-command-primary{background:linear-gradient(180deg,#3b3a95 0%,#1e2a6a 49%,#3a2455 100%)}
+html[data-season="newyear"] .dq-command-primary{background:linear-gradient(180deg,#3b3a95 0%,#1e2a6a 49%,#3a2455 100%);color:var(--newyear-cream);text-shadow:2px 3px #14102f}
+html[data-season="newyear"] .dq-command-primary small{color:var(--newyear-cream)}
+html[data-season="newyear"] .dq-command-primary-arrow{color:var(--newyear-cream)}
 html[data-season="newyear"] .dq-side-banner{background:linear-gradient(145deg,#3a2f7a,#1f2b5a);border-color:#ffd46c}
 .dq-newyear-card{
   grid-column:1/-1;position:relative;overflow:hidden;
   border-color:var(--lock-line-gold);
-  background:linear-gradient(135deg,rgba(91,76,190,.22),rgba(35,30,62,.72) 42%,rgba(255,212,108,.12)),url('/art/newyear-pattern.webp') repeat;
-  background-size:auto,300px 300px;
+  background:linear-gradient(135deg,rgba(91,76,190,.22),rgba(35,30,62,.72) 42%,rgba(255,212,108,.12)),linear-gradient(rgba(14,11,32,.86),rgba(14,11,32,.86)),url('/art/newyear-pattern.webp') repeat;
+  background-size:auto,auto,300px 300px;
 }
 .dq-newyear-card::before{content:'';position:absolute;inset:0;pointer-events:none;background:radial-gradient(120% 100% at 12% 0%,rgba(255,212,108,.18),transparent 55%)}
 .dq-newyear-card>*{position:relative;z-index:1}
@@ -3024,8 +3025,8 @@ html[data-season="newyear"] .dq-side-banner{background:linear-gradient(145deg,#3
 .dq-newyear-notice svg{width:14px;height:14px;vertical-align:-2px}
 html[data-season="newyear"] .dq-page-content .panel.dq-newyear-card{
   border:1px solid var(--lock-line-gold);outline:0;color:var(--lock-fg-dim);
-  background:linear-gradient(135deg,rgba(91,76,190,.22),rgba(35,30,62,.72) 42%,rgba(255,212,108,.12)),url('/art/newyear-pattern.webp') repeat;
-  background-size:auto,300px 300px;
+  background:linear-gradient(135deg,rgba(91,76,190,.22),rgba(35,30,62,.72) 42%,rgba(255,212,108,.12)),linear-gradient(rgba(14,11,32,.86),rgba(14,11,32,.86)),url('/art/newyear-pattern.webp') repeat;
+  background-size:auto,auto,300px 300px;
   box-shadow:var(--lock-sheen),0 24px 60px -30px #000000e6;
 }
 html[data-season="newyear"] .dq-page-content .dq-newyear-card h3{font-family:var(--font-display);font-size:22px;color:#fff3d8}

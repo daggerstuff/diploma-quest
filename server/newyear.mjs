@@ -1,6 +1,7 @@
 // Server-owned seasonal policy. Like the birthday window, the device clock and locale never
 // decide whether New Year Mode is on; every client reads the server's answer.
 import crypto from 'node:crypto';
+import {targetInstant} from './countdown.mjs';
 
 export const NEW_YEAR_TIME_ZONE = 'America/New_York';
 export const NEW_YEAR_PROMISE_GOAL = 12;
@@ -56,7 +57,12 @@ export function newYearStatus({instant = new Date()} = {}) {
   const newYearDay = `${seasonYear + 1}-01-01`;
   const phase = today < newYearDay ? 'eve' : 'celebration';
   const daysLeft = Math.max(0, dayNumber(endDate) - dayNumber(today) + 1);
-  const target = `${newYearDay}T00:00:00-05:00`;
+  // New York midnight on January 1, derived from the IANA zone rather than a fixed offset so a
+  // future DST rule change cannot move the countdown target by an hour.
+  const targetMs = targetInstant(`${newYearDay}T00:00:00`, NEW_YEAR_TIME_ZONE);
+  const zoneName = new Intl.DateTimeFormat('en-US', {timeZone: NEW_YEAR_TIME_ZONE, timeZoneName: 'longOffset'})
+    .formatToParts(new Date(targetMs)).find(part => part.type === 'timeZoneName')?.value || 'GMT-05:00';
+  const target = `${newYearDay}T00:00:00${zoneName.replace('GMT', '') || '+00:00'}`;
   return {
     active: true,
     season: 'newyear',
@@ -69,7 +75,7 @@ export function newYearStatus({instant = new Date()} = {}) {
     daysLeft,
     phase,
     target,
-    targetAt: new Date(target).toISOString(),
+    targetAt: new Date(targetMs).toISOString(),
     promiseGoal: NEW_YEAR_PROMISE_GOAL,
     greeting: phase === 'eve' ? 'New Year\'s Eve, Tay!' : 'Happy New Year, Tay!',
     tagline: phase === 'eve' ? 'One small promise for the year ahead.' : 'A new year, one better step at a time.',

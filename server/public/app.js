@@ -320,7 +320,7 @@ function rpgPanel({title,iconName='star',content,variant='',footer=''}) {
 const ELLIE_STATES=Object.freeze({welcome:'welcome',guide:'guide',thinking:'thinking',celebrate:'celebrate',encourage:'encourage'});
 function ellieGuide(message, {title='Ellie',variant='',mood='welcome',showHint=false}={}) {
   const state=ELLIE_STATES[mood]||ELLIE_STATES.welcome;
-  const aria=model?.newyear?.active?'Ellie, the grey elephant guide with gold bow, teal cape, purple spellbook, star wand and a New Year\'s Eve star headband':'Ellie, the original grey elephant guide with gold bow, teal cape, purple spellbook and star wand';
+  const aria=model?.newyear?.active?'Ellie, the grey elephant guide with gold bow, teal cape, purple spellbook, star wand and a New Year star headband':'Ellie, the original grey elephant guide with gold bow, teal cape, purple spellbook and star wand';
   return `<div class="dq-ellie-guide ${variant}" data-ellie-state="${state}">
     <div class="dq-ellie-portrait">
       <div class="dq-ellie-character" role="img" aria-label="${aria}"></div>
@@ -345,7 +345,7 @@ function commandCenterScene(p) {
   // the Game Master lands on the screen where evidence is reviewed.
   const primary=master
     ?{nav:'master',icon:'master',label:'Review evidence',hint:'Open the Game Master screen'}
-    :{nav:'quests',icon:'scroll',label:newyear?'Start New Year Study Session':'Start Study Session',hint:newyear?'One small step into the year ahead':'Continue your adventure'};
+    :{nav:'quests',icon:'scroll',label:'Start Study Session',hint:'Continue your adventure'};
   const fallback=newyear?(model.newyear.ellieLine||`Happy New Year, ${p.name}! One small promise for the year ahead.`):`Welcome back, ${p.name}! Every chapter begins with one lesson. Ready for your next adventure?`;
   return `<section class="dq-command-scene" aria-labelledby="dq-command-title">
     <div class="dq-command-scenery" aria-hidden="true"><div class="dq-scenery-depth dq-depth-far"></div><div class="dq-scenery-depth dq-depth-near"></div><div class="dq-lantern-glow"></div><div class="dq-scene-dust dq-scene-dust-a"></div><div class="dq-scene-dust dq-scene-dust-b"></div></div>
@@ -399,7 +399,7 @@ function shell(content){
        <button type="button" class="nav nav-more-toggle" data-nav-more aria-expanded="false" aria-controls="nav-more" title="More destinations">${icon('sparkle')}<span class="nav-label"><span class="nav-wide">More</span><span class="nav-compact">More</span></span></button>
      </div>
      <div class="nav-more" id="nav-more" hidden>${overflow.filter(([id])=>id!=='profile').map(([id,label])=>`<button type="button" class="nav-more-item" data-nav="${id}" ${screen===id?'aria-current="page"':''}>${icon(icons[id])}<span>${label}</span></button>`).join('')}</div>
-     <div class="dq-side-banner" aria-hidden="true"><img src="${model?.newyear?.active?'/art/ellie-newyear-welcome.webp':'/art/ellie-welcome.webp'}" alt="" width="64" height="64"><span class="dq-side-banner-label">${icon('sparkle')} ${model?.newyear?.active?"Ellie's New Year nook":"Ellie's study nook"}</span></div>
+     <div class="dq-side-banner" aria-hidden="true"><img src="${model?.newyear?.active?'/art/ellie-newyear-welcome.webp':'/art/ellie-welcome.webp'}" alt="" width="64" height="64"><span class="dq-side-banner-label">${icon('sparkle')} Ellie's study nook</span></div>
      <div class="spacer"></div>
      <div class="sidefoot"><button class="btn small" data-intro-replay>Ellie's walkthrough</button>
        <p>Private progress. School credits require evidence review.</p>

@@ -75,10 +75,11 @@ private fun seasonalHints(vm: QuestViewModel): JSONArray {
     val credits = player?.optDouble("credits", 0.0) ?: 0.0
     val newyear = LocalNewYearMode.current
     val newyearStatus = remember(vm.state) { vm.state.optJSONObject("newyear") }
+    val newyearGreeting = newyearStatus?.optString("greeting")?.ifBlank { null } ?: "New Year's Eve, Tay!"
     val hints = remember(vm.state, vm.birthday) { seasonalHints(vm) }
     var hintIndex by rememberSaveable { mutableIntStateOf(0) }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        item { Header("COMMAND CENTER", if (newyear) "New Year's Eve, Tay. One small promise for the year ahead." else "Your next chapter starts here.") }
+        item { Header("COMMAND CENTER", if (newyear) "$newyearGreeting One small promise for the year ahead." else "Your next chapter starts here.") }
         item { LockCountdownCard(credits) }
         if (newyearStatus?.optBoolean("active") == true) {
             item { NewYearPromiseCard(vm) }

@@ -1,7 +1,7 @@
 // New Year Mode presentation. The server owns whether the season is active, the daily
 // promise, the reward and the gear unlock; this module only paints the seasonal skin.
 export const NEW_YEAR_SCENES = Object.freeze({
-  dashboard: {title:'New Year Command Center', eyebrow:'A FRESH YEAR, TAY', hint:'One small promise for the year ahead. Pick a step, then begin.', visual:'library'},
+  dashboard: {title:'Command Center', eyebrow:'DIPLOMA QUEST', hint:'One small promise for the year ahead. Pick a step, then begin.', visual:'library'},
   quests: {title:'Quest Board', eyebrow:'TODAY\'S FRESH START', hint:'One focused session is plenty. Choose a small step toward the year you want.', visual:'focus'},
   arcade: {title:'Ellie\'s Arcade', eyebrow:'THE MIDNIGHT VALLEY', hint:'Play money only. A little festive play between lessons; study coins stay in the vault.', visual:'treasure'},
   map: {title:'Chapter Map', eyebrow:'YOUR YEAR OF WORLDS', hint:'Choose a world and find the next small step for the year ahead.', visual:'world'},
@@ -126,6 +126,6 @@ export function renderNewYearCard(newyear, {esc = value => String(value ?? ''), 
       </div>
     </div>
     ${claimed ? '' : `<button type="button" class="btn primary dq-newyear-promise" data-newyear-promise>${icon('sparkle')} Make today's promise</button>`}
-    <div class="dq-newyear-progress" role="progressbar" aria-label="New Year promises opened" aria-valuemin="0" aria-valuemax="${goal}" aria-valuenow="${opened}"><i style="width:${pct}%"></i></div>
+    <div class="dq-newyear-progress" role="progressbar" aria-label="New Year promises opened" aria-valuemin="0" aria-valuemax="${goal}" aria-valuenow="${Math.min(opened, goal)}"><i style="width:${pct}%"></i></div>
   </section>`;
 }

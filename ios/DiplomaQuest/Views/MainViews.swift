@@ -113,7 +113,7 @@ struct DashboardView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
-                    PageHeader(eyebrow: newyear ? "A fresh year, one small step" : "Your adventure awaits", title: newyear ? "New Year Command Center" : "Command Center")
+                    PageHeader(eyebrow: newyear ? "A fresh year, one small step" : "Your adventure awaits", title: "Command Center")
                     LockCountdownCard()
                     if newyear { NewYearPromiseCard() }
                     if let update, !updateDismissed {

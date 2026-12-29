@@ -108,6 +108,10 @@ def version_parity(root_doc):
     if ios_build != widget_build:
         fail(f"iOS builds disagree: app {ios_build}, widget {widget_build}")
     build = int(ios_build)
+    shell = re.search(r"const CACHE='(dq-shell-v\d+)'", read("server/public/sw.js"))
+    lock = re.search(r"const CACHE = '(dq-lock-v\d+)'", read("server/public/lock/sw.js"))
+    if not shell or not lock:
+        fail("service worker cache names are missing from sw.js files")
     claims = [
         (root_doc, f"versionCode {code}, versionName {name}", "AGENTS.md Android version"),
         (root_doc, f"sideload build {name} (build {build})", "AGENTS.md iOS version"),
@@ -115,6 +119,7 @@ def version_parity(root_doc):
         (read("ios/AGENTS.md"), f"The current sideload build is `{name}` (build {build})", "ios/AGENTS.md version"),
         (read("README.md"), f"(currently {name} / code {code})", "README.md Android version"),
         (read("README.md"), f"(currently {name} / build {build})", "README.md iOS version"),
+        (read("server/public/AGENTS.md"), shell.group(1), "server/public/AGENTS.md shell cache"),
         (read("docs/RELEASE-NOTES.md"), f"Release notes for the {name} release", "docs/RELEASE-NOTES.md intro"),
         (read("docs/RELEASE-NOTES.md"), f"`{name}`, version code {code}", "docs/RELEASE-NOTES.md Android version"),
         (read("docs/RELEASE-NOTES.md"), f"`{name}` (build {build})", "docs/RELEASE-NOTES.md iOS version"),
@@ -135,10 +140,6 @@ def version_parity(root_doc):
     top = re.search(r"^## (\d+\.\d+\.\d+) —", notes, re.M)
     if not top or top.group(1) != name:
         fail(f"docs/RELEASE-NOTES.md top section is {top.group(1) if top else 'missing'}, expected {name}")
-    shell = re.search(r"const CACHE='(dq-shell-v\d+)'", read("server/public/sw.js"))
-    lock = re.search(r"const CACHE = '(dq-lock-v\d+)'", read("server/public/lock/sw.js"))
-    if not shell or not lock:
-        fail("service worker cache names are missing from sw.js files")
     top_notes = notes[:notes.find("\n## ", notes.find("\n## ") + 1)]
     for cache in (shell.group(1), lock.group(1)):
         if cache not in top_notes:
