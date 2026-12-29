@@ -545,6 +545,7 @@ struct CasinoSpinResult: Decodable {
     let totalBet: Int
     let ticketsWon: Int
     let tickets: Int
+    let jackpotPaid: Int?
     let casino: CasinoState
 }
 
@@ -614,6 +615,50 @@ struct CasinoOfferClaimReceipt: Codable {
     let casino: CasinoState
 }
 
+// Arcade Evolution M2: the Vault Jackpot meter, comped respins and the bonus chest.
+// `bonus` is absent until a 4+ kind opens it; `scholar` appears only while the
+// Scholar's question is unanswered, so a reload never leaks the hidden prizes.
+struct CasinoJackpot: Codable, Equatable {
+    let pool: Int
+    let cap: Int
+    let seed: Int
+}
+
+struct CasinoBonusPrize: Codable, Equatable {
+    let kind: String
+    let coins: Int?
+    let spins: Int?
+    let count: Int?
+}
+
+struct CasinoScholar: Codable, Equatable {
+    let question: String
+    let options: [String]
+    let module: String
+    let course: String
+}
+
+struct CasinoBonus: Codable, Equatable {
+    let pending: Bool
+    let picked: Bool
+    let options: Int?
+    let prize: CasinoBonusPrize?
+    let scholar: CasinoScholar?
+}
+
+struct CasinoBonusPickReceipt: Codable {
+    let prize: CasinoBonusPrize?
+    let scholar: CasinoScholar?
+    let casino: CasinoState
+}
+
+struct CasinoBonusAnswerReceipt: Codable {
+    let correct: Bool
+    let paid: Int
+    let prize: CasinoBonusPrize?
+    let casino: CasinoState
+}
+
 struct CasinoState: Codable {
     let spins: Int
     let weekCoins: Int
@@ -631,6 +676,9 @@ struct CasinoState: Codable {
     let gift: CasinoGift?
     let cache: CasinoCache?
     let offers: [CasinoOffer]?
+    let jackpot: CasinoJackpot?
+    let freeRespins: Int?
+    let bonus: CasinoBonus?
 }
 
 struct BossState: Codable {
@@ -847,6 +895,10 @@ struct CelebrationBeat: Identifiable, Equatable {
 
     static func crest(worldName: String, tickets: Int) -> CelebrationBeat {
         CelebrationBeat(title: "World crest earned!", parts: ["\(worldName) crest", "+\(tickets) tickets"])
+    }
+
+    static func vaultJackpot(totalCoins: Int) -> CelebrationBeat {
+        CelebrationBeat(title: "VAULT JACKPOT!", parts: ["+\(totalCoins) arcade coins", "The pot refills from unspent allowance"])
     }
 }
 struct TrailClaimReceipt: Decodable { let world: Int; let tile: Int; let tickets: Int; let crest: Bool }

@@ -134,7 +134,7 @@ test('ellie events: server-owned window drives casino odds, quest bonus and cosm
   const raw=spin.body.wins.reduce((sum,win)=>sum+win.multiplier*spin.body.totalBet,0);
   assert.ok(raw>0,'the forced stops produce wins');
   assert.equal(spin.body.payout,raw*2,'the event multiplier doubles the chip payout');
-  assert.equal((await state()).player.arcadeCoins,before-20+spin.body.payout,'the bet and the doubled payout both move the wallet');
+  assert.equal((await state()).player.arcadeCoins,before-20+spin.body.payout+(spin.body.jackpotPaid||0),'the bet, the doubled payout and any jackpot both move the wallet');
 
   // The daily quest claim pays its event bonus on top of the base 20 XP.
   const quest=(await state()).dailyQuest;

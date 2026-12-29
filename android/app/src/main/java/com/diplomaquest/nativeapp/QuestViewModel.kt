@@ -440,7 +440,13 @@ class QuestViewModel(
                                 }
                             }
                         } ?: emptyList()
-                    CelebrationBeats.spin(receipt.optInt("payout"), wins)?.let { celebration = it }
+                    val jackpotPaid = receipt.optInt("jackpotPaid")
+                    celebration =
+                        if (jackpotPaid > 0) {
+                            CelebrationBeats.vaultJackpot(jackpotPaid + receipt.optInt("payout"))
+                        } else {
+                            CelebrationBeats.spin(receipt.optInt("payout"), wins)
+                        }
                 }
                 applyCasinoReceipt(receipt)
                 acceptSnapshot(api.call("bootstrap"))
@@ -559,6 +565,72 @@ class QuestViewModel(
             } finally {
                 working = false
             }
+        }
+    }
+
+    // Arcade Evolution M2: the bonus chest pick is cosmetic — the server decided the
+    // prizes when the reels stopped. A Scholar's chest hands back one review question
+    // answered through casino/bonus/answer; both return the casino+wallet receipt.
+    fun pickArcadeBonus(choice: Int) {
+        viewModelScope.launch {
+            if (working) return@launch
+            working = true
+            error = ""
+            var recorded = false
+            try {
+                val receipt = api.action("casino/bonus/pick", payload("choice" to choice))
+                recorded = true
+                applyCasinoReceipt(receipt)
+                acceptSnapshot(api.call("bootstrap"))
+                val scholar = receipt.optJSONObject("scholar")
+                if (scholar != null) {
+                    toast = "Scholar's question — ${scholar.optString("module").ifEmpty { scholar.optString("course") }.ifEmpty { "review set" }}"
+                } else {
+                    val prize = receipt.optJSONObject("prize")
+                    toast = "Chest prize — ${arcadePrizeLabel(prize)}"
+                }
+            } catch (e: Exception) {
+                error = if (recorded) "Pick saved. Sync arcade to refresh." else e.message ?: "Pick failed"
+            } finally {
+                working = false
+            }
+        }
+    }
+
+    fun answerArcadeScholar(choice: Int) {
+        viewModelScope.launch {
+            if (working) return@launch
+            working = true
+            error = ""
+            var recorded = false
+            try {
+                val receipt = api.action("casino/bonus/answer", payload("choice" to choice))
+                recorded = true
+                applyCasinoReceipt(receipt)
+                acceptSnapshot(api.call("bootstrap"))
+                val paid = receipt.optInt("paid")
+                toast =
+                    if (receipt.optBoolean("correct")) {
+                        "Correct! +$paid arcade coins"
+                    } else {
+                        "Not quite — the chest still pays +$paid coins"
+                    }
+            } catch (e: Exception) {
+                error = if (recorded) "Answer saved. Sync arcade to refresh." else e.message ?: "Answer failed"
+            } finally {
+                working = false
+            }
+        }
+    }
+
+    private fun arcadePrizeLabel(prize: JSONObject?): String {
+        prize ?: return ""
+        return when (prize.optString("kind")) {
+            "coins" -> "+${prize.optInt("coins")} arcade coins"
+            "tickets" -> "+${prize.optInt("spins")} ticket${if (prize.optInt("spins") == 1) "" else "s"}"
+            "respins" -> "+${prize.optInt("count")} free respin${if (prize.optInt("count") == 1) "" else "s"}"
+            "scholar" -> "Scholar's question · base +${prize.optInt("coins")} coins"
+            else -> prize.optString("kind")
         }
     }
 

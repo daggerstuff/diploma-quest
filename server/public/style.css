@@ -1398,6 +1398,16 @@ img.guide-elephant{width:84px;height:100px}
 .dq-offer-side{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .dq-offer-reward{font-family:var(--font-pixel);font-size:9px;color:var(--gold);letter-spacing:.04em}
 .dq-offer-state{min-width:64px;text-align:right}
+.dq-jackpot-stat strong{color:#7df9ff}
+.dq-chest{display:flex;flex-direction:column;gap:10px;padding:12px;border:3px solid var(--gold);background:#1d1440;align-items:center}
+.dq-chest-row{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+.dq-chest-btn{display:inline-flex;flex-direction:column;align-items:center;gap:4px;min-width:96px;padding:12px 14px}
+.dq-chest-btn svg{width:28px;height:28px;image-rendering:pixelated}
+.dq-chest-result{margin:0;text-align:center}
+.dq-scholar{display:flex;flex-direction:column;gap:8px;padding:12px;border:3px solid #4a9ec9;background:#101d33;align-items:center}
+.dq-scholar-q{margin:0;font-weight:700;text-align:center}
+.dq-scholar-opts{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
+.dq-respin-chip{border-color:#7df9ff;color:#7df9ff}
 .dq-arcade-floor{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,.9fr);gap:16px;align-items:start}
 .dq-arcade-side{display:flex;flex-direction:column;gap:16px;min-width:0}
 @keyframes dq-neon{0%,100%{box-shadow:0 0 0 #ffd46c00}50%{box-shadow:0 0 14px #ffd46c66}}

@@ -74,6 +74,37 @@ export function createArcade(ctx){
     }catch(e){notify(e.message)}
     finally{arcadeBusy=false;render()}
   }
+  function prizeLabel(prize){
+    if(!prize)return '';
+    if(prize.kind==='coins')return `+${prize.coins} arcade coins`;
+    if(prize.kind==='tickets')return `+${prize.spins} ticket${prize.spins===1?'':'s'}`;
+    if(prize.kind==='respins')return `+${prize.count} free respin${prize.count===1?'':'s'}`;
+    if(prize.kind==='scholar')return `Scholar's question · base +${prize.coins} coins`;
+    return String(prize.kind);
+  }
+  async function pickBonus(choice){
+    if(arcadeBusy)return;
+    arcadeBusy=true;
+    try{
+      const r=await api('casino/bonus/pick',{choice});
+      adoptCasino(r);
+      if(r.scholar)notify(`Scholar's question — ${r.scholar.module||r.scholar.course||'review set'}`);
+      else notify(`Chest prize — ${prizeLabel(r.prize)}`);
+      try{await refresh()}catch(e){notify(e.message)}
+    }catch(e){notify(e.message)}
+    finally{arcadeBusy=false;render()}
+  }
+  async function answerScholar(choice){
+    if(arcadeBusy)return;
+    arcadeBusy=true;
+    try{
+      const r=await api('casino/bonus/answer',{choice});
+      adoptCasino(r);
+      notify(r.correct?`Correct! +${r.paid} arcade coins`:`Not quite — the chest still pays +${r.paid} coins`);
+      try{await refresh()}catch(e){notify(e.message)}
+    }catch(e){notify(e.message)}
+    finally{arcadeBusy=false;render()}
+  }
   function cellPop(text,tone='gold'){
     const board=document.querySelector('[data-hr-board]');if(!board)return;
     const pop=document.createElement('div');pop.className=`dq-cell-pop is-${tone}`;pop.setAttribute('aria-hidden','true');
@@ -98,11 +129,12 @@ export function createArcade(ctx){
   function presentSpin(r){
     const stage=document.querySelector('[data-arcade]');if(!stage)return;
     if(!reducedMotion()){
-      if(r.payout>0){coinBurst(r.payout);cellPop(`WIN ${r.payout}`,'gold')}
+      const burstTotal=(r.payout||0)+(r.jackpotPaid||0);
+      if(burstTotal>0){coinBurst(burstTotal);cellPop(r.jackpotPaid?`JACKPOT ${r.jackpotPaid}`:`WIN ${r.payout}`,'gold')}
       else if(r.ticketsWon>0){cellPop(`+${r.ticketsWon} TICKETS`,'plum')}
     }
-    arcadeCue(r.ticketsWon>0?'jackpot':r.payout>0?'payout':'stop');
-    if(r.payout<=0&&!(r.ticketsWon>0))return;
+    arcadeCue(r.jackpotPaid?'jackpot':r.ticketsWon>0?'jackpot':r.payout>0?'payout':'stop');
+    if((r.payout||0)<=0&&!(r.ticketsWon>0)&&!(r.jackpotPaid>0))return;
     stage.classList.add('is-hr-win');setTimeout(()=>stage.classList.remove('is-hr-win'),1300);
   }
   const HR_ART={
@@ -177,6 +209,7 @@ function highRollerMarkup(p){
       <div class="dq-arcade-stat">${icon('star')}<strong>${tickets}</strong><span>ticket${tickets===1?'':'s'} · earn more by studying</span></div>
       <div class="dq-arcade-stat">${icon('sparkle')}<strong>${p.arcadeCoins}</strong><span>arcade coins</span></div>
       <div class="dq-arcade-stat">${icon('quests')}<strong>${c.room}/${c.roomCap}</strong><span title="Resets Monday 00:00 New York time">weekly allowance</span></div>
+      <div class="dq-arcade-stat dq-jackpot-stat">${icon('trophy')}<strong>${c.jackpot?.pool??0}</strong><span title="Unspent allowance rolls in each week — any 5-of-a-kind wins it all">vault jackpot</span></div>
     </div>
     <div class="dq-cabinet-bezel">
       <div class="dq-hr-board" role="grid" aria-label="Five reels, three rows" aria-rowcount="3" aria-colcount="5" aria-busy="${arcadeBusy}" data-hr-board>
@@ -235,7 +268,8 @@ async function spin(mode){
       if(wallet&&ctx.model.player){ctx.model.player.studyCoins=wallet.studyCoins;ctx.model.player.arcadeCoins=wallet.arcadeCoins;ctx.model.player.coins=wallet.coins}
     }
     const wins=result.wins?.length||0;
-    hrLastLabel=result.payout>0
+    hrLastLabel=result.jackpotPaid?`VAULT JACKPOT +${result.jackpotPaid}! ${result.payout>0?`+${result.payout} coins · `:''}${wins} line${wins===1?'':'s'}`
+      :result.payout>0
       ?`WIN ${result.payout} arcade coins · ${wins} line${wins===1?'':'s'}`
       :result.ticketsWon>0?`+${result.ticketsWon} TICKETS!`:'No win this time.';
     hrHistory=[{payout:result.payout||0,tickets:result.ticketsWon||0,detail:result.ticketsWon?`+${result.ticketsWon} tickets`:wins?`${wins} line${wins===1?'':'s'}`:'no win'},...hrHistory].slice(0,4);
@@ -244,7 +278,8 @@ async function spin(mode){
   finally{hrPreview=null;hrPending=null;hrReveal=5;arcadeBusy=false;hrSpinning=false;render()}
   if(result)requestAnimationFrame(()=>{presentSpin(result);setTimeout(()=>{
     if(beatToken!==spinBeatToken||!document.querySelector('[data-arcade]')||document.querySelector('#overlay [data-quest-dialog]'))return;
-    celebrateSpin(result);
+    if(result.jackpotPaid)celebrate('VAULT JACKPOT!',[`+${result.jackpotPaid+(result.payout||0)} arcade coins`,'The pot refills from unspent allowance'],'trophy');
+    else celebrateSpin(result);
   },reducedMotion()?0:650)});
 }
 async function arcadeBossStrike(){
@@ -276,9 +311,17 @@ function arcade(){
   const bossMarkup=boss?`<section class="dq-boss ${boss.slain?'is-slain':''}" aria-label="World Boss"><span class="eyebrow">WORLD BOSS${boss.slain?' · SLAIN':''}</span><p class="dq-boss-name"><strong>${esc(boss.name)}</strong><span>${boss.hp}/${boss.maxHp} HP · ${boss.bounty}-coin bounty</span></p>${boss.slain?'<p class="muted small">Defeated this week — the Game Master can fund a new one.</p>':`<button class="btn small gold" data-boss-strike ${(c.spins??0)<1||(c.room??0)<=0||arcadeBusy?'disabled':''}>Strike · 1 ticket</button>`}</section>`:'';
   const world=`<div class="dq-arcade-world" aria-hidden="true"><div class="dq-arcade-sky"></div><div class="dq-arcade-far"></div><div class="dq-arcade-near"></div><div class="dq-arcade-fog"></div>${Array.from({length:10},(_,i)=>`<span class="dq-firefly" style="--i:${i}"></span>`).join('')}</div>`;
   const meterPct=Math.max(0,Math.min(100,c.roomCap?c.room/c.roomCap*100:0));
-  const gift=c.gift,cache=c.cache,offers=c.offers||[];
+  const gift=c.gift,cache=c.cache,offers=c.offers||[],bonus=c.bonus,jackpot=c.jackpot;
   const giftChip=gift?.available?`<button class="btn small gold" data-arcade-visit ${arcadeBusy?'disabled':''}>${gift.first?'Welcome gift':'House gift'} +${gift.amount}</button>`:'';
   const cacheChip=(cache?.coins??0)>0?`<span class="dq-cache-chip" title="Arcade coins trickle in while you study — collect them here">${icon('sparkle')}+${cache.coins} cache</span>`:'';
+  const respinChip=(c.freeRespins??0)>0?`<span class="dq-cache-chip dq-respin-chip" title="A bonus chest granted a free spin — the next spin costs nothing">${icon('coin')}free respin ×${c.freeRespins}</span>`:'';
+  const bonusMarkup=(()=>{
+    if(!bonus)return '';
+    if(bonus.pending)return `<div class="dq-chest" role="group" aria-label="Bonus chest — pick one"><span class="eyebrow">BONUS · PICK A CHEST</span><div class="dq-chest-row">${[0,1,2].map(i=>`<button class="btn dq-chest-btn" data-bonus-pick="${i}" ${arcadeBusy?'disabled':''}>${icon('gift')}<span>Chest ${i+1}</span></button>`).join('')}</div><p class="muted small">The prizes were decided the moment the reels stopped.</p></div>`;
+    if(bonus.scholar)return `<div class="dq-scholar" role="group" aria-label="Scholar's question"><span class="eyebrow">SCHOLAR'S BONUS · ${esc(bonus.scholar.module||bonus.scholar.course||'REVIEW')}</span><p class="dq-scholar-q">${esc(bonus.scholar.question)}</p><div class="dq-scholar-opts">${(bonus.scholar.options||[]).map((opt,i)=>`<button class="btn small" data-scholar-choice="${i}" ${arcadeBusy?'disabled':''}>${esc(opt)}</button>`).join('')}</div><p class="muted small">Correct doubles the chest prize — a miss still pays the base.</p></div>`;
+    if(bonus.picked&&bonus.prize)return `<p class="dq-chest-result muted small">Chest prize: <strong>${esc(prizeLabel(bonus.prize))}</strong></p>`;
+    return '';
+  })();
   const offersMarkup=offers.length?`<div class="dq-offers" aria-label="Study offers">${offers.map(o=>{
     const reward=[o.reward?.coins?`+${o.reward.coins} coins`:null,o.reward?.tickets?`+${o.reward.tickets} tickets`:null].filter(Boolean).join(' · ');
     const state=o.claimed?'Claimed':o.progress?'Ready to claim':'In progress';
@@ -289,8 +332,9 @@ function arcade(){
   const lastWin=hrHistory.length?hrHistory[0]:{payout:c.lastRound?.payout??0,tickets:c.lastRound?.ticketsWon??0};
   const fever=(lastWin?.payout??0)>0||(lastWin?.tickets??0)>0;
   return `<div class="dq-arcade ${arcadeSound?'sound-on':'sound-off'} ${arcadeTurbo?'is-turbo':''} ${hrSpinning?'is-spinning':''} ${fever?'is-fever':''}" data-arcade>${world}
-    <div class="dq-arcade-tools"><button class="btn small" data-arcade-turbo aria-pressed="${arcadeTurbo}">${arcadeTurbo?'Turbo on':'Turbo off'}</button><button class="btn small" data-arcade-sound aria-pressed="${arcadeSound}">${arcadeSound?'Sound on':'Sound off'}</button>${giftChip}${cacheChip}${(p.arcadeCoins??0)>=100?`<button class="btn small" data-buy="spins" ${arcadeBusy?'disabled':''}>+5 tickets · 100 arcade</button>`:''}</div>
+    <div class="dq-arcade-tools"><button class="btn small" data-arcade-turbo aria-pressed="${arcadeTurbo}">${arcadeTurbo?'Turbo on':'Turbo off'}</button><button class="btn small" data-arcade-sound aria-pressed="${arcadeSound}">${arcadeSound?'Sound on':'Sound off'}</button>${giftChip}${cacheChip}${respinChip}${(p.arcadeCoins??0)>=100?`<button class="btn small" data-buy="spins" ${arcadeBusy?'disabled':''}>+5 tickets · 100 arcade</button>`:''}</div>
     ${offersMarkup}
+    ${bonusMarkup}
     ${highRollerMarkup(p)}
     <div class="dq-arcade-meter" role="progressbar" aria-label="Weekly allowance remaining" aria-valuemin="0" aria-valuemax="${c.roomCap}" aria-valuenow="${c.room}"><span>WEEKLY ALLOWANCE</span><strong>${c.room}/${c.roomCap}</strong><i style="--meter:${meterPct}%"></i></div>
     ${bossMarkup}
@@ -306,6 +350,8 @@ function arcade(){
     if(b.dataset.buy){arcadeBuy(b.dataset.buy);return true}
     if(b.dataset.arcadeVisit!==undefined){visitArcade();return true}
     if(b.dataset.offerClaim!==undefined){claimOffer(b.dataset.offerClaim);return true}
+    if(b.dataset.bonusPick!==undefined){pickBonus(Number(b.dataset.bonusPick));return true}
+    if(b.dataset.scholarChoice!==undefined){answerScholar(Number(b.dataset.scholarChoice));return true}
     if(b.dataset.arcadeTurbo!==undefined){arcadeTurbo=!arcadeTurbo;try{localStorage.setItem('dq_arcade_turbo',arcadeTurbo?'on':'off')}catch{};render();return true}
     if(b.dataset.arcadeSound!==undefined){arcadeSound=!arcadeSound;try{localStorage.setItem('dq_arcade_sound',arcadeSound?'on':'off')}catch{};render();return true}
     return false;

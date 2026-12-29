@@ -412,6 +412,17 @@ final class QuestAPI: ObservableObject {
         await refresh(); return result
     }
     @discardableResult
+    func casinoBonusPick(choice: Int) async throws -> CasinoBonusPickReceipt {
+        let result: CasinoBonusPickReceipt = try await request("casino/bonus/pick", method: "POST", payload: ["choice": choice])
+        await refresh(); return result
+    }
+
+    @discardableResult
+    func casinoBonusAnswer(choice: Int) async throws -> CasinoBonusAnswerReceipt {
+        let result: CasinoBonusAnswerReceipt = try await request("casino/bonus/answer", method: "POST", payload: ["choice": choice])
+        await refresh(); return result
+    }
+
     func casinoBuy(item: String) async throws -> BuyReceipt {
         let result: BuyReceipt = try await request("casino/buy", method: "POST", payload: ["item": item])
         await refresh(); return result

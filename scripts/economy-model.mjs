@@ -44,6 +44,8 @@ const {
   CASINO_WEEKLY_BONUS, CASINO_BUY_SPINS_COST, CASINO_BUY_SPINS,
   CASINO_VISIT_GIFT_COINS, CASINO_VISIT_WELCOME_COINS,
   CASINO_CACHE_RATE, CASINO_CACHE_CAP, CASINO_CACHE_MS, CASINO_OFFER_DEFS,
+  CASINO_JACKPOT_SEED, CASINO_JACKPOT_CAP, CASINO_JACKPOT_ROLLOVER,
+  CASINO_BONUS_TABLE, CASINO_SCHOLAR_MULT,
   TRAIL_REWARDS, DAILY_XP, DAILY_BATTLE_XP, REVIEW_DAILY_CAP, PRACTICE_DAILY_CAP,
   REVIEW_AFTER_DAYS, STUDY_COIN_WEEKLY_CAP, FUND_MILESTONE_SHARE, FUND_MYSTERY_SHARE,
 } = economy;
@@ -316,6 +318,36 @@ function buildReport() {
     };
   })();
 
+  // DIP-357/358/359: jackpot and bonus-chest EV deltas per spin. The jackpot is
+  // house-funded (pool = unspent-allowance rollover, outside week_coins); the
+  // chest pays coins/tickets/respins/scholar prizes. Trigger rates come from the
+  // exact enumeration; chest prize EV converts tickets and respins at
+  // ticketValue coins each and assumes a 1-in-3 correct Scholar answer.
+  const arcadeFeatures = (() => {
+    const {triggers, ticketValue} = slotsReport();
+    const tableWeight = CASINO_BONUS_TABLE.reduce((s, e) => s + e.weight, 0);
+    const meanChestPrize = CASINO_BONUS_TABLE.reduce((s, e) => {
+      const w = e.weight / tableWeight;
+      if (e.kind === 'coins') return s + w * e.coins;
+      if (e.kind === 'tickets') return s + w * e.spins * ticketValue;
+      if (e.kind === 'respins') return s + w * ticketValue;
+      // scholar: base coins always, doubled on a correct answer (~1/3 chance)
+      return s + w * e.coins * (1 + (CASINO_SCHOLAR_MULT - 1) / 3);
+    }, 0);
+    const chestP = triggers.bonusOnKind4;   // any 4+ kind opens the chest
+    const jackpotP = triggers.bonusOnKind5; // any 5-kind pays the pool
+    return {
+      chestTriggerP: chestP,
+      chestEVPerSpinCoins: chestP * meanChestPrize,
+      jackpotTriggerP: jackpotP,
+      jackpotPoolSeed: CASINO_JACKPOT_SEED, jackpotPoolCap: CASINO_JACKPOT_CAP,
+      jackpotRolloverShare: CASINO_JACKPOT_ROLLOVER,
+      jackpotEVPerSpinAtSeed: jackpotP * CASINO_JACKPOT_SEED,
+      jackpotEVPerSpinAtCap: jackpotP * CASINO_JACKPOT_CAP,
+      minCoinBet: 20, // betPerLine 1 x HR_LINES 20
+    };
+  })();
+
   const fundSplit = {
     totalCents: FUND_CENTS,
     regularCents: FUND_CENTS - Math.round(FUND_CENTS * FUND_MILESTONE_SHARE) - Math.round(FUND_CENTS * FUND_MYSTERY_SHARE),
@@ -346,7 +378,7 @@ function buildReport() {
     horizonDays: horizon, weeksToGraduate,
     courseMinutes: minutesNeeded, breakevenHoursPerWeek: breakevenHours,
     activityRows: courseRows,
-    coinRows, fundSplit, studyCoinLiabilityCents, retention,
+    coinRows, fundSplit, studyCoinLiabilityCents, retention, arcadeFeatures,
     streakRows: [0.6, 0.7, 0.8, 0.9, 0.95].map((p) => streakSimulation(p)),
     tutor: tutorCost(),
     flags,
@@ -382,6 +414,10 @@ function printReport(r) {
   console.log('\nRetention pulses (arcade coins only; tickets stay study-earned):');
   console.log(`  house gift ${r.retention.giftPerWeek}/wk (+${r.retention.welcomeCoins} welcome once), coin cache <=${r.retention.cachePerWeekMax}/wk, study offers <=${r.retention.offersPerWeekMax}/wk`);
   console.log(`  max arcade-coin faucet ${fmt(r.retention.arcadeCoinsPerWeekMax, 0)}/wk -> indirect vault pull ~${fmt(r.retention.indirectVaultCoinsPerWeek, 0)} coins/wk vs allowance ${r.retention.vaultAllowance} (${(r.retention.vaultPressure * 100).toFixed(1)}%)`);
+
+  console.log('\nArcade features (DIP-357/358/359):');
+  console.log(`  bonus chest trigger ${(r.arcadeFeatures.chestTriggerP * 100).toFixed(2)}%/spin, mean prize ~${fmt(r.arcadeFeatures.chestEVPerSpinCoins / Math.max(r.arcadeFeatures.chestTriggerP, 1e-9), 0)} coins-equiv -> EV ~${fmt(r.arcadeFeatures.chestEVPerSpinCoins, 2)} coins/spin`);
+  console.log(`  jackpot trigger ${(r.arcadeFeatures.jackpotTriggerP * 100).toFixed(3)}%/spin; EV/spin ${fmt(r.arcadeFeatures.jackpotEVPerSpinAtSeed, 3)} coins at seed ${r.arcadeFeatures.jackpotPoolSeed}, ${fmt(r.arcadeFeatures.jackpotEVPerSpinAtCap, 2)} at cap ${r.arcadeFeatures.jackpotPoolCap} (${(r.arcadeFeatures.jackpotEVPerSpinAtCap / r.arcadeFeatures.minCoinBet * 100).toFixed(1)}% of min coin bet)`);
 
   console.log('\nStreak safety (simulation, 2000 learners x 365d, fixed seed):');
   console.log('  adherence  breaks/30d  repairs/30d  repair coins/30d  avg streak  avg shields');
@@ -419,6 +455,10 @@ function selfCheck(r) {
   // is leaking and the constants need re-auditing before they ship wider.
   ok(r.retention.vaultPressure < 0.25, `retention faucet pulls ${fmt(r.retention.vaultPressure * 100, 1)}% of the weekly vault — re-audit DIP-353 sizing`);
   ok(r.retention.arcadeCoinsPerWeekMax < CASINO_WEEKLY_BONUS, 'retention faucet exceeds the weekly coin allowance');
+  // DIP-357: at a full pool the jackpot must stay a spectacle, not a second RTP —
+  // its worst-case EV stays under a quarter of the minimum coin bet.
+  ok(r.arcadeFeatures.jackpotEVPerSpinAtCap < r.arcadeFeatures.minCoinBet * 0.25,
+    `jackpot EV at cap ${fmt(r.arcadeFeatures.jackpotEVPerSpinAtCap, 2)} coins/spin >= 25% of min bet — re-audit pool cap`);
   if (failures.length) {
     console.error('economy-model self-check FAILED:');
     for (const f of failures.filter(Boolean)) console.error('  - ' + f);
