@@ -62,65 +62,6 @@ struct PigUpRoomBackground: View {
     }
 }
 
-enum PigUpPalette {
-    static let roomTop = QuestTheme.roomMid
-    static let roomDeep = QuestTheme.room
-    static let roomGlow = QuestTheme.roomCrown
-    static let feverTop = Color(red: 0.200, green: 0.133, blue: 0.302)
-    static let feverDeep = Color(red: 0.063, green: 0.043, blue: 0.125)
-    static let feverGlow = Color(red: 0.812, green: 0.416, blue: 0.651)
-    static let goldBright = Color(red: 1.000, green: 0.953, blue: 0.847)
-    static let goldBezel = QuestTheme.gold
-    static let goldDeep = Color(red: 0.651, green: 0.420, blue: 0.157)
-    static let goldInk = Color(red: 0.071, green: 0.055, blue: 0.157)
-    static let grandTop = Color(red: 0.361, green: 0.227, blue: 0.110)
-    static let grandBottom = Color(red: 0.165, green: 0.102, blue: 0.071)
-    static let majorTop = Color(red: 0.431, green: 0.180, blue: 0.384)
-    static let majorBottom = Color(red: 0.173, green: 0.078, blue: 0.220)
-    static let minorTop = Color(red: 0.094, green: 0.227, blue: 0.361)
-    static let minorBottom = Color(red: 0.059, green: 0.110, blue: 0.212)
-    static let miniTop = Color(red: 0.110, green: 0.290, blue: 0.251)
-    static let miniBottom = Color(red: 0.055, green: 0.149, blue: 0.141)
-}
-
-struct PigUpTierPlaque: View {
-    let tier: String
-    let value: String
-    let subtitle: String
-    let top: Color
-    let bottom: Color
-
-    var body: some View {
-        VStack(spacing: 1) {
-            Text(tier)
-                .font(QuestFont.display(9, weight: .bold))
-                .tracking(1)
-                .foregroundStyle(PigUpPalette.goldBright)
-            Text(value)
-                .font(QuestFont.display(15, weight: .bold))
-                .monospacedDigit()
-                .foregroundStyle(.white)
-                .lineLimit(1)
-                .minimumScaleFactor(0.75)
-            Text(subtitle)
-                .font(.caption2.bold())
-                .foregroundStyle(.white.opacity(0.88))
-                .lineLimit(1)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 6)
-        .padding(.horizontal, 6)
-        .background(
-            LinearGradient(colors: [top, bottom], startPoint: .top, endPoint: .bottom),
-            in: RoundedRectangle(cornerRadius: 10, style: .continuous)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .stroke(PigUpPalette.goldBezel, lineWidth: 1.5)
-        )
-    }
-}
-
 // One machine, two ways in: study earns tickets (free spins paid from the weekly allowance),
 // arcade coins buy real spins at the chosen bet. The server owns every outcome.
 struct ArcadeView: View {
@@ -405,6 +346,44 @@ struct ArcadeView: View {
         busy = false
     }
 
+    private func symbolIcon(_ symbol: String?) -> String? {
+        switch symbol {
+        case "diamond": return "diamond.fill"
+        case "bell": return "bell.fill"
+        case "cherry": return "heart.fill"
+        case "lemon": return "leaf.fill"
+        case "orange": return "circle.fill"
+        case "star": return "star.fill"
+        default: return nil
+        }
+    }
+
+    private func symbolText(_ symbol: String?) -> String {
+        guard let symbol else { return "—" }
+        switch symbol {
+        case "seven": return "7"
+        case "wild": return "WILD"
+        case "a", "k", "q", "j": return symbol.uppercased()
+        case "ten": return "10"
+        default: return symbolIcon(symbol) == nil ? symbol.uppercased() : symbol.capitalized
+        }
+    }
+
+    private func symbolTint(_ symbol: String?) -> Color {
+        guard let symbol else { return QuestTheme.muted }
+        switch symbol {
+        case "diamond": return QuestTheme.sky
+        case "seven", "star": return QuestTheme.gold
+        case "bell", "lemon": return QuestTheme.mint
+        case "cherry": return Color(red: 1, green: 0.45, blue: 0.62)
+        case "orange": return Color(red: 1, green: 0.65, blue: 0.25)
+        case "wild": return Color(red: 1, green: 0.55, blue: 0.75)
+        default: return QuestTheme.fg
+        }
+    }
+}
+
+extension ArcadeView {
     private func spin(mode: String) async {
         guard !busy, !spinning else { return }
         if mode == "ticket", tickets < 1, freeRespins < 1 { return }
@@ -471,44 +450,6 @@ struct ArcadeView: View {
         spinning = false
     }
 
-    private func symbolIcon(_ symbol: String?) -> String? {
-        switch symbol {
-        case "diamond": return "diamond.fill"
-        case "bell": return "bell.fill"
-        case "cherry": return "heart.fill"
-        case "lemon": return "leaf.fill"
-        case "orange": return "circle.fill"
-        case "star": return "star.fill"
-        default: return nil
-        }
-    }
-
-    private func symbolText(_ symbol: String?) -> String {
-        guard let symbol else { return "—" }
-        switch symbol {
-        case "seven": return "7"
-        case "wild": return "WILD"
-        case "a", "k", "q", "j": return symbol.uppercased()
-        case "ten": return "10"
-        default: return symbolIcon(symbol) == nil ? symbol.uppercased() : symbol.capitalized
-        }
-    }
-
-    private func symbolTint(_ symbol: String?) -> Color {
-        guard let symbol else { return QuestTheme.muted }
-        switch symbol {
-        case "diamond": return QuestTheme.sky
-        case "seven", "star": return QuestTheme.gold
-        case "bell", "lemon": return QuestTheme.mint
-        case "cherry": return Color(red: 1, green: 0.45, blue: 0.62)
-        case "orange": return Color(red: 1, green: 0.65, blue: 0.25)
-        case "wild": return Color(red: 1, green: 0.55, blue: 0.75)
-        default: return QuestTheme.fg
-        }
-    }
-}
-
-extension ArcadeView {
     private var feverMode: Bool {
         if let spin = lastSpin { return spin.payout > 0 || spin.ticketsWon > 0 }
         let round = persistedRound

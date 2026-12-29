@@ -80,6 +80,65 @@ struct ArcadeFrameKey: PreferenceKey {
     }
 }
 
+enum PigUpPalette {
+    static let roomTop = QuestTheme.roomMid
+    static let roomDeep = QuestTheme.room
+    static let roomGlow = QuestTheme.roomCrown
+    static let feverTop = Color(red: 0.200, green: 0.133, blue: 0.302)
+    static let feverDeep = Color(red: 0.063, green: 0.043, blue: 0.125)
+    static let feverGlow = Color(red: 0.812, green: 0.416, blue: 0.651)
+    static let goldBright = Color(red: 1.000, green: 0.953, blue: 0.847)
+    static let goldBezel = QuestTheme.gold
+    static let goldDeep = Color(red: 0.651, green: 0.420, blue: 0.157)
+    static let goldInk = Color(red: 0.071, green: 0.055, blue: 0.157)
+    static let grandTop = Color(red: 0.361, green: 0.227, blue: 0.110)
+    static let grandBottom = Color(red: 0.165, green: 0.102, blue: 0.071)
+    static let majorTop = Color(red: 0.431, green: 0.180, blue: 0.384)
+    static let majorBottom = Color(red: 0.173, green: 0.078, blue: 0.220)
+    static let minorTop = Color(red: 0.094, green: 0.227, blue: 0.361)
+    static let minorBottom = Color(red: 0.059, green: 0.110, blue: 0.212)
+    static let miniTop = Color(red: 0.110, green: 0.290, blue: 0.251)
+    static let miniBottom = Color(red: 0.055, green: 0.149, blue: 0.141)
+}
+
+struct PigUpTierPlaque: View {
+    let tier: String
+    let value: String
+    let subtitle: String
+    let top: Color
+    let bottom: Color
+
+    var body: some View {
+        VStack(spacing: 1) {
+            Text(tier)
+                .font(QuestFont.display(9, weight: .bold))
+                .tracking(1)
+                .foregroundStyle(PigUpPalette.goldBright)
+            Text(value)
+                .font(QuestFont.display(15, weight: .bold))
+                .monospacedDigit()
+                .foregroundStyle(.white)
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+            Text(subtitle)
+                .font(.caption2.bold())
+                .foregroundStyle(.white.opacity(0.88))
+                .lineLimit(1)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 6)
+        .padding(.horizontal, 6)
+        .background(
+            LinearGradient(colors: [top, bottom], startPoint: .top, endPoint: .bottom),
+            in: RoundedRectangle(cornerRadius: 10, style: .continuous)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .stroke(PigUpPalette.goldBezel, lineWidth: 1.5)
+        )
+    }
+}
+
 struct RecentChip: Identifiable {
     let id = UUID()
     let text: String
