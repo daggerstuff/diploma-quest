@@ -171,6 +171,7 @@ struct ArcadeView: View {
                         PageHeader(eyebrow: "Ellie's Arcade", title: "The Arcade")
                         pigUpCrown
                         walletPanel
+                        retentionPanel
                         machinePanel
                         if let boss = machine?.boss {
                             bossCard(boss)
@@ -181,7 +182,10 @@ struct ArcadeView: View {
                 .questCanvas { PigUpRoomBackground(fever: feverMode) }
                 .navigationTitle("The Arcade")
                 .navigationBarTitleDisplayMode(.inline)
-                .task { await api.refresh() }
+                .task {
+                    await api.refresh()
+                    await maybeVisit()
+                }
                 .alert("The Arcade", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
                     Button("OK") { error = nil }
                 } message: { Text(error ?? "") }
@@ -419,6 +423,109 @@ struct ArcadeView: View {
 }
 
 extension ArcadeView {
+    // Arcade Evolution M1: the House Gift and Coin Cache settle through casino/visit on
+    // arcade entry; Study Offers claim through casino/offer/claim. The gift is a bonus —
+    // a failed visit stays silent rather than surfacing as an arcade error.
+    private var retentionPanel: some View {
+        let gift = machine?.gift
+        let cache = machine?.cache
+        let offers = machine?.offers ?? []
+        let giftAvailable = gift?.available == true
+        let cacheCoins = cache?.coins ?? 0
+        return Group {
+            if giftAvailable || cacheCoins > 0 || !offers.isEmpty {
+                QuestPanel {
+                    if giftAvailable || cacheCoins > 0 {
+                        HStack(spacing: 10) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(
+                                    giftAvailable && gift?.first == true
+                                        ? "Welcome to the arcade — \(gift?.amount ?? 0) coins inside"
+                                        : giftAvailable
+                                            ? "House gift — \(gift?.amount ?? 0) coins inside"
+                                            : "+\(cacheCoins) coins trickled into the cache"
+                                )
+                                .font(.subheadline.weight(.semibold))
+                                if cacheCoins > 0 {
+                                    Text("Coin cache pays out on visit — it refills hourly.")
+                                        .font(.caption).foregroundStyle(.secondary)
+                                }
+                            }
+                            Spacer()
+                            ActionButton(title: "Collect", symbol: "gift.fill", disabled: busy || spinning) {
+                                Task { await visitArcade() }
+                            }
+                        }
+                    }
+                    ForEach(offers) { offer in
+                        HStack(spacing: 10) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(offer.label).font(.subheadline.weight(.semibold)).lineLimit(1)
+                                Text("\(offer.detail) · \(offerRewardText(offer.reward))")
+                                    .font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                            }
+                            Spacer()
+                            let ready = offer.progress == 1 && !offer.claimed
+                            Button(offer.claimed ? "Done" : (ready ? "Claim" : "Study")) {
+                                Task { await claimOffer(offer.kind) }
+                            }
+                            .font(.caption.weight(.bold))
+                            .foregroundStyle(ready ? QuestTheme.gold : .secondary)
+                            .disabled(!ready || busy || spinning)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func offerRewardText(_ reward: CasinoOfferReward) -> String {
+        [reward.coins.map { "+\($0) coins" }, reward.tickets.map { "+\($0) tickets" }]
+            .compactMap { $0 }.joined(separator: " · ")
+    }
+
+    private func maybeVisit() async {
+        let gift = machine?.gift
+        let cacheCoins = machine?.cache?.coins ?? 0
+        guard gift?.available == true || cacheCoins > 0 else { return }
+        await visitArcade()
+    }
+
+    private func visitArcade() async {
+        guard !busy else { return }
+        busy = true
+        defer { busy = false }
+        do {
+            let receipt = try await api.casinoVisit()
+            let parts = [
+                receipt.gift > 0 ? "House gift +\(receipt.gift)" : nil,
+                receipt.cacheCoins > 0 ? "coin cache +\(receipt.cacheCoins)" : nil
+            ].compactMap { $0 }
+            if receipt.coins > 0 {
+                message = (parts.isEmpty ? "Arcade coins collected." : parts.joined(separator: " · ") + " arcade coins.")
+            }
+        } catch {
+            // Silent: the gift is a bonus and must never block the machine.
+        }
+    }
+
+    private func claimOffer(_ kind: String) async {
+        guard !busy else { return }
+        busy = true
+        error = nil
+        do {
+            let receipt = try await api.casinoOfferClaim(kind: kind)
+            let parts = [
+                receipt.reward.coins.map { "+\($0) arcade coins" },
+                receipt.reward.tickets.map { "+\($0) tickets" }
+            ].compactMap { $0 }
+            message = "Study offer complete" + (parts.isEmpty ? "." : " — " + parts.joined(separator: " · ") + ".")
+        } catch let failure {
+            error = failure.localizedDescription
+        }
+        busy = false
+    }
+
     private var machinePanel: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {

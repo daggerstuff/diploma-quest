@@ -400,16 +400,6 @@ final class QuestAPI: ObservableObject {
     func adminBirthdayPreview() async throws -> BirthdayEvent { try await request("admin/birthday-preview") }
 
     @discardableResult
-    func casinoBuy(item: String) async throws -> BuyReceipt {
-        let result: BuyReceipt = try await request("casino/buy", method: "POST", payload: ["item": item])
-        await refresh(); return result
-    }
-    @discardableResult
-    func bossStrike() async throws -> BossStrikeReceipt {
-        let result: BossStrikeReceipt = try await request("boss/strike", method: "POST", payload: [:])
-        await refresh(); return result
-    }
-    @discardableResult
     func battleStart(setId: String? = nil) async throws -> BattleStart {
         busy = true
         defer { busy = false }
@@ -537,6 +527,32 @@ extension QuestAPI {
         let (data, response) = try await session.data(from: url)
         guard let response = response as? HTTPURLResponse, response.statusCode == 200 else { throw APIError(message: "File unavailable") }
         return data
+    }
+}
+
+// Arcade endpoints live in their own extension for the same type_body_length budget.
+extension QuestAPI {
+    // Arcade Evolution M1: the visit settles the House Gift and Coin Cache; offer claims
+    // pay study-gated arcade coins (and at most one ticket grant). Both re-read bootstrap.
+    @discardableResult
+    func casinoVisit() async throws -> CasinoVisitReceipt {
+        let result: CasinoVisitReceipt = try await request("casino/visit", method: "POST", payload: [:])
+        await refresh(); return result
+    }
+    @discardableResult
+    func casinoOfferClaim(kind: String) async throws -> CasinoOfferClaimReceipt {
+        let result: CasinoOfferClaimReceipt = try await request("casino/offer/claim", method: "POST", payload: ["kind": kind])
+        await refresh(); return result
+    }
+    @discardableResult
+    func casinoBuy(item: String) async throws -> BuyReceipt {
+        let result: BuyReceipt = try await request("casino/buy", method: "POST", payload: ["item": item])
+        await refresh(); return result
+    }
+    @discardableResult
+    func bossStrike() async throws -> BossStrikeReceipt {
+        let result: BossStrikeReceipt = try await request("boss/strike", method: "POST", payload: [:])
+        await refresh(); return result
     }
 }
 

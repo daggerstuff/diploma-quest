@@ -133,9 +133,11 @@ fun ArcadeScreen(
         }
     val reduceMotion = calm || animatorScaleOff
     val feedback = rememberArcadeFeedback(sound, haptics, foreground)
-    LaunchedEffect(foreground) { if (foreground) vm.refresh() }
+    LaunchedEffect(foreground) { if (foreground) vm.refreshArcadeEntry() }
 
     val casino = vm.casino
+    val controlsBusy = vm.working || vm.arcadeVisitBusy
+    val spinningNow = vm.working && !vm.arcadeVisitBusy
     val paytable = casino.optJSONObject("paytable")
     val tickets = casino.optInt("spins")
     val room = casino.optInt("room")
@@ -153,6 +155,13 @@ fun ArcadeScreen(
     val payout = last?.optInt("payout") ?: lastRound?.optInt("payout") ?: 0
     val ticketsWon = last?.optInt("ticketsWon") ?: lastRound?.optInt("ticketsWon") ?: 0
 
+    // The House Gift and Coin Cache settle on arcade entry — the same log-in pulse the
+    // web client fires. refreshArcadeEntry serializes the entry refresh before the visit;
+    // this effect also catches a gift or cache balance that arrives while the screen stays open.
+    LaunchedEffect(foreground, casino.optJSONObject("gift")?.optBoolean("available"), casino.optJSONObject("cache")?.optInt("coins")) {
+        if (foreground) vm.maybeVisitArcade()
+    }
+
     var bet by remember { mutableIntStateOf(1) }
     var lines by remember { mutableIntStateOf(20) }
     val totalBet = bet * lines
@@ -162,13 +171,13 @@ fun ArcadeScreen(
     var wasWorking by remember { mutableStateOf(false) }
     val recent = remember { mutableStateListOf<Pair<String, Boolean>>() }
 
-    LaunchedEffect(vm.working) {
-        if (vm.working) {
+    LaunchedEffect(vm.working, vm.arcadeVisitBusy) {
+        if (vm.working && !vm.arcadeVisitBusy) {
             wasWorking = true
             spinBaseline = vm.lastSpin
             reveal = 0
             feedback.play(ArcadeCue.SPIN)
-        } else if (wasWorking) {
+        } else if (wasWorking && !vm.working) {
             wasWorking = false
             val receipt = vm.lastSpin
             if (receipt != null && receipt !== spinBaseline) {
@@ -265,7 +274,7 @@ fun ArcadeScreen(
     }
     val result =
         when {
-            vm.working -> "SPINNING…"
+            spinningNow -> "SPINNING…"
             payout > 0 -> "WIN $payout ARCADE"
             ticketsWon > 0 -> "+$ticketsWon TICKETS"
             last != null -> "NO WIN THIS TIME"
@@ -325,10 +334,84 @@ fun ArcadeScreen(
                 Stat("$arcadeCoins", "ARCADE", Modifier.weight(1f))
                 Stat("$room/$roomCap", "VAULT/WK", Modifier.weight(1f))
             }
+            val gift = casino.optJSONObject("gift")
+            val cache = casino.optJSONObject("cache")
+            val offers = casino.optJSONArray("offers")
+            val giftAvailable = gift?.optBoolean("available") == true
+            val cacheCoins = cache?.optInt("coins") ?: 0
+            if (giftAvailable || cacheCoins > 0 || (offers?.length() ?: 0) > 0) {
+                SurfacePanel(fever = fever) {
+                    Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        if (giftAvailable || cacheCoins > 0) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        when {
+                                            giftAvailable && gift?.optBoolean("first") == true -> "Welcome to the arcade — ${gift.optInt("amount")} coins inside"
+                                            giftAvailable -> "House gift — ${gift?.optInt("amount") ?: 0} coins inside"
+                                            else -> "+$cacheCoins coins trickled into the cache"
+                                        },
+                                        color = ArcadePalette.parchment,
+                                        fontSize = 11.sp
+                                    )
+                                    if (cacheCoins > 0) {
+                                        Text("Coin cache pays out on visit — it refills hourly.", color = ArcadePalette.parchment.copy(alpha = 0.7f), fontSize = 9.sp)
+                                    }
+                                }
+                                Button(
+                                    onClick = { vm.maybeVisitArcade() },
+                                    enabled = !controlsBusy,
+                                    shape = RoundedCornerShape(999.dp),
+                                    colors = ButtonDefaults.buttonColors(containerColor = ArcadePalette.gold, contentColor = ArcadePalette.ink),
+                                    modifier = Modifier.heightIn(min = 44.dp)
+                                ) {
+                                    Text("COLLECT", fontFamily = PixelFontFamily, fontSize = 10.sp, maxLines = 1)
+                                }
+                            }
+                        }
+                        if (offers != null) {
+                            for (i in 0 until offers.length()) {
+                                val offer = offers.optJSONObject(i) ?: continue
+                                val kind = offer.optString("kind")
+                                val reward = offer.optJSONObject("reward")
+                                val rewardText =
+                                    listOfNotNull(
+                                        reward?.takeIf { it.has("coins") }?.let { "+${it.optInt("coins")} coins" },
+                                        reward?.takeIf { it.has("tickets") }?.let { "+${it.optInt("tickets")} tickets" }
+                                    ).joinToString(" · ")
+                                val claimed = offer.optBoolean("claimed")
+                                val ready = offer.optInt("progress") == 1 && !claimed
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text(offer.optString("label"), color = ArcadePalette.goldBright, fontFamily = PixelFontFamily, fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text("${offer.optString("detail")} · $rewardText", color = ArcadePalette.parchment.copy(alpha = 0.75f), fontSize = 9.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                    }
+                                    TextButton(
+                                        onClick = { vm.claimArcadeOffer(kind) },
+                                        enabled = ready && !controlsBusy,
+                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                                    ) {
+                                        Text(
+                                            when {
+                                                claimed -> "DONE"
+                                                ready -> "CLAIM"
+                                                else -> "STUDY"
+                                            },
+                                            fontFamily = PixelFontFamily,
+                                            fontSize = 9.sp,
+                                            color = if (ready) ArcadePalette.goldBright else ArcadePalette.parchment.copy(alpha = 0.6f)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
             MachineBoard(
                 reels = reels,
                 wins = wins,
-                working = vm.working,
+                working = spinningNow,
                 reveal = reveal,
                 roll = { if (reduceMotion) 0f else roll },
                 atlas = atlas,
@@ -360,8 +443,8 @@ fun ArcadeScreen(
                         fontSize = 10.sp
                     )
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        val ticketActive = !vm.working && tickets > 0 && room > 0 && vm.error.isEmpty()
-                        val coinActive = !vm.working && arcadeCoins >= totalBet && vm.error.isEmpty()
+                        val ticketActive = !controlsBusy && tickets > 0 && room > 0 && vm.error.isEmpty()
+                        val coinActive = !controlsBusy && arcadeCoins >= totalBet && vm.error.isEmpty()
                         val ticketShape = RoundedCornerShape(999.dp)
                         Button(
                             onClick = { vm.spinArcade("ticket") },
@@ -378,7 +461,7 @@ fun ArcadeScreen(
                         ) {
                             Text(
                                 when {
-                                    vm.working -> "SPINNING…"
+                                    spinningNow -> "SPINNING…"
                                     room <= 0 -> "VAULT EMPTY"
                                     else -> "FREE SPIN x$tickets"
                                 },
@@ -414,7 +497,7 @@ fun ArcadeScreen(
                                         }
                                     )
                         ) {
-                            Text(if (vm.working) "SPINNING…" else "SPIN · $totalBet", fontFamily = PixelFontFamily, fontSize = 11.sp, maxLines = 1)
+                            Text(if (spinningNow) "SPINNING…" else "SPIN · $totalBet", fontFamily = PixelFontFamily, fontSize = 11.sp, maxLines = 1)
                         }
                     }
                     Row(
@@ -451,7 +534,7 @@ fun ArcadeScreen(
                     }
                     if (vm.error.isNotEmpty()) {
                         Text(vm.error, color = ArcadePalette.warning, fontFamily = PixelFontFamily, fontSize = 8.sp)
-                        TextButton(onClick = { vm.refresh() }, enabled = !vm.working, contentPadding = PaddingValues(0.dp)) {
+                        TextButton(onClick = { vm.refresh() }, enabled = !controlsBusy, contentPadding = PaddingValues(0.dp)) {
                             Text("Sync arcade", fontFamily = PixelFontFamily, fontSize = 8.sp)
                         }
                     }
@@ -463,7 +546,7 @@ fun ArcadeScreen(
                     )
                 }
             }
-            boss?.let { BossCard(it, vm.working || tickets < 1 || room <= 0 || vm.error.isNotEmpty()) { vm.strikeBoss() } }
+            boss?.let { BossCard(it, controlsBusy || tickets < 1 || room <= 0 || vm.error.isNotEmpty()) { vm.strikeBoss() } }
         }
     }
 
@@ -483,7 +566,7 @@ fun ArcadeScreen(
                 Button(onClick = {
                     vm.buyArcade("spins")
                     shop = false
-                }, enabled = arcadeCoins >= price && !vm.working) { Text("Buy 5 · $price") }
+                }, enabled = arcadeCoins >= price && !controlsBusy) { Text("Buy 5 · $price") }
             },
             dismissButton = { TextButton(onClick = { shop = false }) { Text("Close") } }
         )

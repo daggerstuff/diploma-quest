@@ -25,6 +25,7 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {createEconomy} from '../server/economy.mjs';
 import {countdownConfig} from '../server/countdown.mjs';
+import {slotsReport} from './check_slots_ev.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SERVER = path.join(ROOT, 'server');
@@ -41,6 +42,8 @@ const {
   FOCUS_PRESETS, XP_PER_LEVEL, STREAK_SHIELD_MAX, STREAK_SHIELD_EVERY,
   STREAK_REPAIR_COINS, WEEKLY_GOAL_MIN, WEEKLY_GOAL_MAX, WEEKLY_GOAL_COINS_MAX,
   CASINO_WEEKLY_BONUS, CASINO_BUY_SPINS_COST, CASINO_BUY_SPINS,
+  CASINO_VISIT_GIFT_COINS, CASINO_VISIT_WELCOME_COINS,
+  CASINO_CACHE_RATE, CASINO_CACHE_CAP, CASINO_CACHE_MS, CASINO_OFFER_DEFS,
   TRAIL_REWARDS, DAILY_XP, DAILY_BATTLE_XP, REVIEW_DAILY_CAP, PRACTICE_DAILY_CAP,
   REVIEW_AFTER_DAYS, STUDY_COIN_WEEKLY_CAP, FUND_MILESTONE_SHARE, FUND_MYSTERY_SHARE,
 } = economy;
@@ -285,6 +288,42 @@ function buildReport() {
     weeksToReward: Object.fromEntries(REWARDS.map((coins) => [coins, coins / scenarioCoinsPerWeek(s)])),
   }));
 
+  // DIP-353 retention pulses: the House Gift, Coin Cache and Study Offers pay
+  // arcade coins and (focus offer only) study-gated tickets. This block sizes the
+  // worst-case week — including the one-time welcome gift — and its indirect pull
+  // on the weekly vault through coin->ticket bundles and ticket offers, against
+  // the live EV report's ticket value.
+  const retention = (() => {
+    const giftPerWeek = 7 * CASINO_VISIT_GIFT_COINS;
+    const giftWelcomeWeek = CASINO_VISIT_WELCOME_COINS + 6 * CASINO_VISIT_GIFT_COINS;
+    // The cap bounds the unclaimed balance, not total extraction: claiming every
+    // CASINO_CACHE_MS yields RATE coins per claim, so the weekly ceiling is
+    // claims x rate (waiting longer loses the overflow above the cap).
+    const cacheClaimsPerWeek = Math.floor((7 * 24 * 3600e3) / CASINO_CACHE_MS);
+    const cachePerWeekMax = cacheClaimsPerWeek * CASINO_CACHE_RATE;
+    const {ticketValue} = slotsReport();
+    const bundleCoinsPerTicket = CASINO_BUY_SPINS_COST / CASINO_BUY_SPINS;
+    // Two distinct offers are picked per day, so the ceiling is the two largest
+    // vault demands among the defs: coin rewards convert through the ticket
+    // bundle, ticket rewards (the focus offer) pay from the vault directly.
+    const offerDemand = (def) => ((def.reward.coins || 0) / bundleCoinsPerTicket + (def.reward.tickets || 0)) * ticketValue;
+    const offerDemands = Object.values(CASINO_OFFER_DEFS).map(offerDemand).sort((a, b) => b - a);
+    const offersPerDayMax = offerDemands.slice(0, 2).reduce((s, d) => s + d, 0);
+    const offersPerWeekMax = 7 * offersPerDayMax;
+    const focusTicketsPerWeek = 7 * (CASINO_OFFER_DEFS.focus?.reward?.tickets || 0);
+    const coinRewards = Object.values(CASINO_OFFER_DEFS).map((d) => d.reward.coins || 0).filter((c) => c > 0).sort((a, b) => b - a);
+    const coinOffersPerWeekMax = 7 * coinRewards.slice(0, 2).reduce((s, c) => s + c, 0);
+    const arcadeCoinsPerWeekMax = giftWelcomeWeek + cachePerWeekMax + coinOffersPerWeekMax;
+    const indirectVaultCoins = ((giftWelcomeWeek + cachePerWeekMax) / bundleCoinsPerTicket) * ticketValue + offersPerWeekMax;
+    return {
+      giftPerWeek, giftWelcomeWeek, cachePerWeekMax, offersPerWeekMax, focusTicketsPerWeek,
+      welcomeCoins: CASINO_VISIT_WELCOME_COINS,
+      arcadeCoinsPerWeekMax, indirectVaultCoinsPerWeek: indirectVaultCoins,
+      vaultAllowance: CASINO_WEEKLY_BONUS,
+      vaultPressure: indirectVaultCoins / CASINO_WEEKLY_BONUS,
+    };
+  })();
+
   const fundSplit = {
     totalCents: FUND_CENTS,
     regularCents: FUND_CENTS - Math.round(FUND_CENTS * FUND_MILESTONE_SHARE) - Math.round(FUND_CENTS * FUND_MYSTERY_SHARE),
@@ -315,7 +354,7 @@ function buildReport() {
     horizonDays: horizon, weeksToGraduate,
     courseMinutes: minutesNeeded, breakevenHoursPerWeek: breakevenHours,
     activityRows: courseRows,
-    coinRows, fundSplit, studyCoinLiabilityCents,
+    coinRows, fundSplit, studyCoinLiabilityCents, retention,
     streakRows: [0.6, 0.7, 0.8, 0.9, 0.95].map((p) => streakSimulation(p)),
     tutor: tutorCost(),
     flags,
@@ -348,6 +387,10 @@ function printReport(r) {
   console.log('\nWeekly fund split (cents): ' + JSON.stringify(r.fundSplit));
   console.log(`  max study-coin liability at cap: ${r.constants.STUDY_COIN_WEEKLY_CAP} coins x ${r.constants.REDEEM_COIN_PRICE_CENTS}c = ${r.studyCoinLiabilityCents}c vs regular split ${r.fundSplit.regularCents}c`);
 
+  console.log('\nRetention pulses (arcade coins only; tickets stay study-earned):');
+  console.log(`  house gift ${r.retention.giftPerWeek}/wk steady, ${r.retention.giftWelcomeWeek} welcome week, coin cache <=${r.retention.cachePerWeekMax}/wk, study offers <=${fmt(r.retention.offersPerWeekMax, 0)} vault coins/wk (incl. <=${r.retention.focusTicketsPerWeek} focus tickets)`);
+  console.log(`  max arcade-coin faucet ${fmt(r.retention.arcadeCoinsPerWeekMax, 0)}/wk (welcome week) -> indirect vault pull ~${fmt(r.retention.indirectVaultCoinsPerWeek, 0)} coins/wk vs allowance ${r.retention.vaultAllowance} (${(r.retention.vaultPressure * 100).toFixed(1)}%)`);
+
   console.log('\nStreak safety (simulation, 2000 learners x 365d, fixed seed):');
   console.log('  adherence  breaks/30d  repairs/30d  repair coins/30d  avg streak  avg shields');
   for (const s of r.streakRows) {
@@ -379,6 +422,11 @@ function selfCheck(r) {
   // A paytable-scale edit that zeroes XP or coins must fail loudly.
   ok(r.activityRows.every((a) => a.xp >= 0), 'negative XP row');
   ok(r.coinRows.every((c) => c.coinsPerWeek > 0), 'a coin scenario earns nothing — faucet constants broke');
+  // DIP-353: the retention faucet must stay a rounding error against the vault —
+  // if gift/cache/offer sizing ever rivals the weekly allowance, the study gate
+  // is leaking and the constants need re-auditing before they ship wider.
+  ok(r.retention.vaultPressure < 0.25, `retention faucet pulls ${fmt(r.retention.vaultPressure * 100, 1)}% of the weekly vault — re-audit DIP-353 sizing`);
+  ok(r.retention.arcadeCoinsPerWeekMax < CASINO_WEEKLY_BONUS, 'retention faucet exceeds the weekly coin allowance');
   if (failures.length) {
     console.error('economy-model self-check FAILED:');
     for (const f of failures.filter(Boolean)) console.error('  - ' + f);

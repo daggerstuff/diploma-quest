@@ -559,14 +559,21 @@ const CASINO_TEST=process.env.DQ_CASINO_TEST==='1';
 const CASINO_START=10,CASINO_WEEKLY_BONUS=4000,CASINO_BUY_SPINS_COST=100,CASINO_BUY_SPINS=5;
 // The Vault-surge power ('spin-cap') multiplies the weekly arcade allowance by this.
 const CASINO_VAULT_SURGE_MULT=2;
+// Arcade Evolution retention pulses (audit DIP-353): all pay arcade coins — the
+// sink-only currency — sized so weekly issuance stays a nudge against the sinks
+// (ticket bundles, cosmetics, boss strikes). Tickets remain study-earned only.
+const CASINO_VISIT_GIFT_COINS=15,CASINO_VISIT_WELCOME_COINS=50;
+const CASINO_CACHE_RATE=1,CASINO_CACHE_CAP=12,CASINO_CACHE_MS=3600e3;
 // The weekly arcade allowance doubles while the Master's Vault-surge power is active.
 function weeklyAllowance(pid){return CASINO_WEEKLY_BONUS*(powerActive(pid,'spin-cap')?CASINO_VAULT_SURGE_MULT:1)}
 function casinoRow(pid){return one('SELECT * FROM casino WHERE player_id=?',pid)}
+function casinoEnsureRow(pid){let row=casinoRow(pid);if(!row){run('INSERT INTO casino(player_id,spins,synced_at,week,week_coins) VALUES(?,?,?,?,?)',pid,CASINO_START,now(),weekId(),0);row=casinoRow(pid)}return row}
 function casinoView(pid,wallet=account(pid)){
   const row=casinoRow(pid),w=weekId();
   const weekCoins=row&&row.week===w?row.week_coins:0;
   let lastRound=null;try{lastRound=row?.last_round?JSON.parse(row.last_round):null}catch{lastRound=null}
-  const cap=weeklyAllowance(pid);return {spins:row?Math.max(0,row.spins|0):CASINO_START,weekCoins,week:w,room:Math.max(0,cap-weekCoins),roomCap:cap,paytable:HR_PAYTABLE,betOptions:HR_BET_OPTIONS,maxLines:HR_LINES,betPerLine:1,lines:HR_LINES,lastRound,boss:bossView(pid,w),wallet:{studyCoins:wallet.studyCoins,arcadeCoins:wallet.arcadeCoins,coins:wallet.coins}};
+  const cap=weeklyAllowance(pid),day=localDate();
+  return {spins:row?Math.max(0,row.spins|0):CASINO_START,weekCoins,week:w,room:Math.max(0,cap-weekCoins),roomCap:cap,paytable:HR_PAYTABLE,betOptions:HR_BET_OPTIONS,maxLines:HR_LINES,betPerLine:1,lines:HR_LINES,lastRound,boss:bossView(pid,w),gift:casinoGiftState(row,day),cache:casinoCachePending(row),offers:casinoOffers(pid,day),wallet:{studyCoins:wallet.studyCoins,arcadeCoins:wallet.arcadeCoins,coins:wallet.coins}};
 }
 function casinoSpin(p,b){
 return tx(()=>{
@@ -689,6 +696,104 @@ function casinoGrantSpins(pid,n){
 let row=casinoRow(pid);
 if(!row){run('INSERT INTO casino(player_id,spins,synced_at,week,week_coins) VALUES(?,?,?,?,?)',pid,CASINO_START+n,now(),weekId(),0);return n}
 run('UPDATE casino SET spins=spins+?,synced_at=? WHERE player_id=?',n,now(),pid);return n}
+// ── Arcade Evolution: visit gift, coin cache, study offers ─────────────────
+// The House Gift is a once-per-New-York-day arcade-coin reward for opening the
+// machine; the first-ever visit pays the welcome amount instead. Both are claimed
+// by POST /api/casino/visit, which also settles the Coin Cache accrual.
+function casinoGiftState(row,day=localDate()){
+  const first=!row?.welcomed&&!row?.last_round&&!(row?.week_coins>0);
+  return {available:!row||row.visit_day!==day,amount:first?CASINO_VISIT_WELCOME_COINS:CASINO_VISIT_GIFT_COINS,first};
+}
+// The Coin Cache accrues CASINO_CACHE_RATE coins per CASINO_CACHE_MS up to
+// CASINO_CACHE_CAP unclaimed. Reads are pure: casinoView shows banked+accrued;
+// only casinoVisit writes the ledger credit and resets the anchor.
+function casinoCachePending(row){
+  const banked=Math.min(CASINO_CACHE_CAP,Math.max(0,row?.cache_bank|0));
+  const anchor=Date.parse(row?.cache_anchor||'')||0;
+  const elapsed=anchor?Math.max(0,Date.now()-anchor):0;
+  const accrued=Math.min(CASINO_CACHE_CAP-banked,Math.floor(elapsed/CASINO_CACHE_MS)*CASINO_CACHE_RATE);
+  const coins=banked+accrued;
+  const into=elapsed%CASINO_CACHE_MS;
+  return {coins,cap:CASINO_CACHE_CAP,rate:CASINO_CACHE_RATE,nextInMs:coins>=CASINO_CACHE_CAP?null:CASINO_CACHE_MS-into};
+}
+function casinoVisit(p){
+return tx(()=>{
+  const row=casinoEnsureRow(p.id),day=localDate();
+  const gift=casinoGiftState(row,day);
+  const cache=casinoCachePending(row);
+  const giftCoins=gift.available?gift.amount:0;
+  if(cache.coins>0)ledger(p.id,'casino',cache.coins,0,'Coin Cache +'+cache.coins+' arcade coins');
+  if(giftCoins>0)ledger(p.id,'casino',giftCoins,0,(gift.first?'Welcome to the arcade':'Daily house gift')+' +'+giftCoins+' arcade coins');
+  // Keep the fractional hour: advance the anchor by the whole hours this visit settled.
+  const anchorMs=Date.parse(row.cache_anchor||'')||0;
+  const settledMs=anchorMs?Math.floor(Math.max(0,Date.now()-anchorMs)/CASINO_CACHE_MS)*CASINO_CACHE_MS:0;
+  const cacheAnchor=anchorMs?new Date(anchorMs+settledMs).toISOString():now();
+  run('UPDATE casino SET visit_day=?,welcomed=1,cache_anchor=?,cache_bank=0,synced_at=? WHERE player_id=?',day,cacheAnchor,now(),p.id);
+  return {gift:giftCoins,cacheCoins:cache.coins,coins:giftCoins+cache.coins,casino:casinoView(p.id)};
+})}
+// Study Offers: up to two deterministic per-day deals that pay arcade coins (and at
+// most one ticket grant, only for a focus offer) for study actions the player can
+// still do today. Generation mirrors dailyQuestFor: player id + New York day seed,
+// so every client agrees. Progress is derived from existing activity rows; the
+// claim is one activity row whose UNIQUE(player_id,kind,ref) is the guard.
+const CASINO_OFFER_DEFS={
+  focus:{label:'Complete a focus session',detail:'Any focus preset today',reward:{tickets:2}},
+  daily:{label:"Claim today's daily quest",detail:'The daily quest on the Quest Board',reward:{coins:40}},
+  battle:{label:'Finish a review battle',detail:'Any review set, once today',reward:{coins:60}},
+  practice:{label:'Complete a module practice',detail:'Any course module, once today',reward:{coins:30}},
+  quiz:{label:'Score a study quiz',detail:'Any scored quiz today',reward:{coins:40}},
+};
+function studyConfigured(){return !!(process.env.STUDY_API_KEY||process.env.CLOUDFLARE_AI_API_KEY||process.env.GEMINI_API_KEY||process.env.GOOGLE_API_KEY)}
+function offerProgress(pid,kind,day){
+  if(kind==='focus')return one("SELECT COUNT(*) n FROM activity WHERE player_id=? AND kind='focus' AND ref LIKE ?",pid,`${day}#%`).n>=1;
+  if(kind==='daily')return !!one("SELECT 1 FROM activity WHERE player_id=? AND kind='daily' AND ref LIKE ?",pid,`daily:${day}:%`);
+  if(kind==='battle')return !!one("SELECT 1 FROM activity WHERE player_id=? AND kind='battle' AND ref LIKE ?",pid,`battle:${day}:%`);
+  if(kind==='practice')return all("SELECT ref,created FROM activity WHERE player_id=? AND kind='module'",pid).some(row=>!row.ref.includes('#review:')&&localDate(new Date(row.created))===day);
+  if(kind==='quiz'){const u=one('SELECT user_id FROM players WHERE id=?',pid);return !!u&&!!one('SELECT 1 FROM study_quizzes WHERE user_id=? AND claimed=1 AND scored=?',u.user_id,day)}
+  return false;
+}
+function offerFeasible(pid,kind){
+  if(kind==='battle')return !!one('SELECT 1 FROM review_sets WHERE player_id=? LIMIT 1',pid);
+  if(kind==='quiz')return studyConfigured();
+  return true;
+}
+function casinoOffers(pid,day=localDate()){
+  const claimed=new Set(all("SELECT ref FROM activity WHERE player_id=? AND kind='offer' AND ref LIKE ?",pid,`offer:${day}:%`).map(r=>r.ref.slice(`offer:${day}:`.length)));
+  let row=casinoRow(pid),picks=null;
+  if(row&&row.offer_day===day){
+    try{const saved=JSON.parse(row.offer_picks||'[]');if(Array.isArray(saved))picks=saved.filter(kind=>CASINO_OFFER_DEFS[kind])}catch{picks=null}
+  }
+  if(!picks?.length){
+    const pool=Object.keys(CASINO_OFFER_DEFS).filter(kind=>claimed.has(kind)||offerProgress(pid,kind,day)||offerFeasible(pid,kind));
+    const seed=crypto.createHash('sha256').update(`offers:${pid}:${day}`).digest().readUInt32BE(0);
+    picks=[];
+    for(let i=0;i<2&&pool.length>0;i++){
+      const idx=(seed>>>(i*8))%pool.length;picks.push(pool[idx]);pool.splice(idx,1);
+    }
+    if(!row)row=casinoEnsureRow(pid);
+    if(row)run('UPDATE casino SET offer_day=?,offer_picks=? WHERE player_id=?',day,JSON.stringify(picks),pid);
+  }
+  return picks.map(kind=>{
+    const def=CASINO_OFFER_DEFS[kind],done=offerProgress(pid,kind,day);
+    return {kind,label:def.label,detail:def.detail,reward:def.reward,progress:done?1:0,claimed:claimed.has(kind),day};
+  });
+}
+function casinoOfferClaim(p,b){
+  const day=localDate(),kind=String(b?.kind||'');
+  const def=CASINO_OFFER_DEFS[kind];
+  if(!def)throw err(400,'Unknown offer');
+  return tx(()=>{
+    const offers=casinoOffers(p.id,day);
+    if(!offers.some(o=>o.kind===kind))throw err(409,'That offer is not active today');
+    const ref=`offer:${day}:${kind}`;
+    if(one("SELECT 1 FROM activity WHERE player_id=? AND kind='offer' AND ref=?",p.id,ref))throw err(409,'That offer is already claimed');
+    if(!offerProgress(p.id,kind,day))throw err(409,'Finish the study action first — '+def.label.toLowerCase());
+    activity(p.id,'offer',ref,0,0,weekId());
+    if(def.reward.tickets)casinoGrantSpins(p.id,def.reward.tickets);
+    if(def.reward.coins)ledger(p.id,'casino',def.reward.coins,0,'Study Offer: '+def.label+' +'+def.reward.coins+' arcade coins');
+    return {kind,reward:def.reward,casino:casinoView(p.id)};
+  });
+}
 // ── The study trail ─────────────────────────────────────────────────────────
 // Each world carries a ten-tile trail: tile 0 is the start and tile 9 is the world crest. Every
 // rewarded study action in that world's courses moves the token one tile (an accepted course
@@ -741,7 +846,7 @@ function trailClaim(p,b){
     return {world,tile,tickets:spins,crest:!!reward.crest,trail:trailView(p.id),album:albumView(p.id)};
   });
 }
-  return {ledger,funding,regularEarn,arcadeEarn,focusPreset,payFocus,streakView,touchStreak,streakRepair,weeklyGoalView,weeklyGoalSet,weeklyGoalClaim,reviewSetsView,reviewSetSave,battleStart,battleAnswer,grantStreakShield,streakShieldCount,gearView,gearEquip,gearBuy,gearGrant,grantGear,powerActive,powersView,powerGrant,powerRevoke,POWER_KINDS,activity,studyDays,moduleStates,reviewQueue,moduleSummary,account,dailyQuestFor,dailyQuestProgress,dailyQuestView,casinoView,casinoSpin,casinoBuy,casinoGrantSpins,bossFund,bossStrike,bossView,focusPlot,focusPlotsView,proofPortfolio,dailyBattleView,dailyBattleAnswer,dailyBattleBoard,eventView,eventCreate,eventEnd,activeEvent,upcomingEvents,DAILY_XP,REVIEW_AFTER_DAYS,REVIEW_DAILY_CAP,PRACTICE_DAILY_CAP,daysBetween,trailView,albumView,trailClaim,
+  return {ledger,funding,regularEarn,arcadeEarn,focusPreset,payFocus,streakView,touchStreak,streakRepair,weeklyGoalView,weeklyGoalSet,weeklyGoalClaim,reviewSetsView,reviewSetSave,battleStart,battleAnswer,grantStreakShield,streakShieldCount,gearView,gearEquip,gearBuy,gearGrant,grantGear,powerActive,powersView,powerGrant,powerRevoke,POWER_KINDS,activity,studyDays,moduleStates,reviewQueue,moduleSummary,account,dailyQuestFor,dailyQuestProgress,dailyQuestView,casinoView,casinoSpin,casinoBuy,casinoGrantSpins,casinoVisit,casinoOfferClaim,casinoOffers,bossFund,bossStrike,bossView,focusPlot,focusPlotsView,proofPortfolio,dailyBattleView,dailyBattleAnswer,dailyBattleBoard,eventView,eventCreate,eventEnd,activeEvent,upcomingEvents,DAILY_XP,REVIEW_AFTER_DAYS,REVIEW_DAILY_CAP,PRACTICE_DAILY_CAP,daysBetween,trailView,albumView,trailClaim,
     // Pure economy constants, exposed so scripts/economy-model.mjs and friends can model the
     // live rules instead of copying them. They are still defined once, here, next to the code
     // that enforces them.
@@ -749,6 +854,7 @@ function trailClaim(p,b){
     STREAK_SHIELD_MAX,STREAK_SHIELD_EVERY,STREAK_REPAIR_COINS,
     WEEKLY_GOAL_MIN,WEEKLY_GOAL_MAX,WEEKLY_GOAL_COINS_MAX,
     CASINO_START,CASINO_WEEKLY_BONUS,CASINO_BUY_SPINS_COST,CASINO_BUY_SPINS,CASINO_VAULT_SURGE_MULT,
+    CASINO_VISIT_GIFT_COINS,CASINO_VISIT_WELCOME_COINS,CASINO_CACHE_RATE,CASINO_CACHE_CAP,CASINO_CACHE_MS,CASINO_OFFER_DEFS,
     FUND_MILESTONE_SHARE,FUND_MYSTERY_SHARE,
     WORLD_BOSS_HP,WORLD_BOSS_BOUNTY,WORLD_BOSS_DMG_LO,WORLD_BOSS_DMG_HI,WORLD_BOSS_CHIP_LO,WORLD_BOSS_CHIP_HI,
     TRAIL_LENGTH,TRAIL_REWARDS,DAILY_BATTLE_SIZE,DAILY_BATTLE_XP,STUDY_COIN_WEEKLY_CAP};

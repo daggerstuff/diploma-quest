@@ -416,7 +416,7 @@ class QuestViewModel(
         lines: Int = 20
     ) {
         viewModelScope.launch {
-            if (working) return@launch
+            if (working || arcadeVisitBusy) return@launch
             val generation = sessionGeneration
             working = true
             error = ""
@@ -497,9 +497,92 @@ class QuestViewModel(
         state = next
     }
 
+    // Arcade Evolution M1: the House Gift and Coin Cache settle through casino/visit;
+    // Study Offers claim through casino/offer/claim. Both return the same casino+wallet
+    // receipt shape as a spin, so applyCasinoReceipt merges them identically. The gift is
+    // a bonus — failures stay silent rather than surfacing as arcade errors.
+    var arcadeVisitBusy by androidx.compose.runtime.mutableStateOf(false)
+        private set
+
+    private fun retentionPending(): Boolean {
+        val gift = casino.optJSONObject("gift")
+        val cacheCoins = casino.optJSONObject("cache")?.optInt("coins") ?: 0
+        return gift?.optBoolean("available") == true || cacheCoins > 0
+    }
+
+    fun refreshArcadeEntry() {
+        val job = refresh() ?: return
+        viewModelScope.launch {
+            job.join()
+            maybeVisitArcade()
+        }
+    }
+
+    fun maybeVisitArcade() {
+        if (working || arcadeVisitBusy || !retentionPending()) return
+        viewModelScope.launch {
+            if (working || arcadeVisitBusy || !retentionPending()) return@launch
+            arcadeVisitBusy = true
+            working = true
+            error = ""
+            try {
+                val receipt = api.action("casino/visit", JSONObject())
+                applyCasinoReceipt(receipt)
+                acceptSnapshot(api.call("bootstrap"))
+                val coins = receipt.optInt("coins")
+                if (coins > 0) {
+                    val gift = receipt.optInt("gift")
+                    val cache = receipt.optInt("cacheCoins")
+                    toast =
+                        listOfNotNull(
+                            if (gift > 0) "House gift +$gift" else null,
+                            if (cache > 0) "coin cache +$cache" else null
+                        ).joinToString(" · ") + " arcade coins"
+                }
+            } catch (e: Exception) {
+                if (e is ApiError && e.status == 401) invalidateSession()
+                // Silent: the gift is a bonus and must never block the machine.
+            } finally {
+                working = false
+                arcadeVisitBusy = false
+            }
+        }
+    }
+
+    fun claimArcadeOffer(kind: String) {
+        viewModelScope.launch {
+            if (working || arcadeVisitBusy) return@launch
+            working = true
+            error = ""
+            var recorded = false
+            try {
+                val receipt = api.action("casino/offer/claim", payload("kind" to kind))
+                recorded = true
+                applyCasinoReceipt(receipt)
+                acceptSnapshot(api.call("bootstrap"))
+                val reward = receipt.optJSONObject("reward")
+                val parts =
+                    listOfNotNull(
+                        reward?.takeIf { it.has("coins") }?.let { "+${it.optInt("coins")} arcade coins" },
+                        reward?.takeIf { it.has("tickets") }?.let { "+${it.optInt("tickets")} tickets" }
+                    )
+                toast = "Study offer complete${if (parts.isNotEmpty()) " · " + parts.joinToString(" · ") else ""}"
+            } catch (e: Exception) {
+                if (e is ApiError && e.status == 401) {
+                    invalidateSession()
+                    error = e.message ?: "Claim failed"
+                } else {
+                    error = if (recorded) "Claim saved. Sync arcade to refresh." else e.message ?: "Claim failed"
+                }
+            } finally {
+                working = false
+            }
+        }
+    }
+
     fun buyArcade(item: String) {
         viewModelScope.launch {
-            if (working) return@launch
+            if (working || arcadeVisitBusy) return@launch
             working = true
             error = ""
             var recorded = false
@@ -557,7 +640,7 @@ class QuestViewModel(
 
     fun strikeBoss() {
         viewModelScope.launch {
-            if (working) return@launch
+            if (working || arcadeVisitBusy) return@launch
             working = true
             error = ""
             var recorded = false
@@ -973,7 +1056,7 @@ class QuestViewModel(
         }, "Server connected")
     }
 
-    fun refresh() = runOperation({ api.call("bootstrap") }, offlineAware = true)
+    fun refresh(): Job? = runOperation({ api.call("bootstrap") }, offlineAware = true)
 
     /** Pulls the inbox without touching [working], so a background sync never flashes the bar. */
     fun syncNotifications() {
@@ -1666,8 +1749,9 @@ class QuestViewModel(
         trackLevelUp: Boolean = false,
         offlineAware: Boolean = false,
         sessionLossOn401: Boolean = true
-    ) {
-        viewModelScope.launch {
+    ): Job? {
+        if (working) return null
+        return viewModelScope.launch {
             if (working) return@launch
             working = true
             christmasRequestTicket++
