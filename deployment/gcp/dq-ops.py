@@ -44,8 +44,10 @@ VOLUME_NAME = "deployment_quest-data"
 # Public paths a deploy must serve after a reload; a broken Caddyfile passes the
 # container healthchecks, so the proxy is exercised through the production names.
 PUBLIC_HOSTS = {"quest": "quest.pixelthis.app", "lock": "lock.pixelthis.app"}
-# Caddy serves the lock vhost under whatever DQ_LOCK_DOMAIN the deployment environment
-# names, so the default above is only the fallback used when the file does not set it.
+# The lock hostname is a Cloudflare Workers custom domain (quest-to-the-cap), not a Caddy
+# vhost on this VM. DQ_LOCK_DOMAIN stays as the advertised wallpaper link host and the name
+# the public-health workflow asks for; the default above is the fallback when the file does
+# not set it.
 DEFAULT_LOCK_HOST = PUBLIC_HOSTS["lock"]
 # The quest vhost comes from DQ_DOMAIN when the deployment environment names one, so a host
 # serving a different name gates on that name instead of the compiled production default.
@@ -872,8 +874,8 @@ def install_operator_helper(sha, tip, fatal=True):
 def public_probe(hostname, path, expected_types, redirect_to, deadline, pin=True):
     """Request one public path through Caddy, retrying until the deadline.
 
-    The host is part of the route: the lock surface answers on its own name only, so a
-    probe pinned to the quest name never proves the countdown is reachable in production.
+    The host is part of the route: each configured hostname answers on its own name, so a
+    probe pinned to the quest name never proves another configured host is reachable.
 
     Compose only proves the API container answers and Caddy runs, so a Caddyfile
     change that breaks public routing passes that gate. The request goes through
@@ -908,8 +910,8 @@ def public_probe(hostname, path, expected_types, redirect_to, deadline, pin=True
             media_type = content_type.split(";", 1)[0].strip().lower()
             # A redirect to another origin or to a different path, or a body of the wrong
             # kind, is not proof that Caddy serves this route. A route whose expected
-            # landing differs from its own path - the lock host's bare name - is only
-            # served when the redirect lands where the site block says it does.
+            # landing differs from its own path (for example a redirect) is only served
+            # when it lands where the site block says it does.
             if code == "200" and media_type.startswith(expected_types) and final_url == expected_url:
                 return True, "", {"status": 200, "content_type": content_type, "url": final_url}
             detail = "code=" + code + " type=" + content_type + " url=" + final_url
@@ -956,10 +958,10 @@ def env_text(raw):
     """One environment-file value with compose's quoting and comment rules.
 
     Compose ends an unquoted value at a `#` that follows whitespace and keeps a quoted
-    value whole, so `DQ_LOCK_DOMAIN=countdown.example.com # lock vhost` configures the
+    value whole, so `DQ_LOCK_DOMAIN=countdown.example.com # lock host` configures the
     hostname and leaves the note behind. Stripping quotes only, as this used to, carried
-    the note into the name: the vhost Caddy serves was read back as a name no DNS record
-    can hold, and the probe pinned `--resolve` at a host that does not exist.
+    the note into the name: the hostname was read back as a name no DNS record can hold,
+    and the probe pinned `--resolve` at a host that does not exist.
     """
     if raw[:1] in ('"', "'"):
         end = raw.find(raw[0], 1)
@@ -1000,11 +1002,10 @@ def quest_host():
     return candidate
 
 def lock_host():
-    """The lock vhost's configured name, validated, with the compiled default as the floor.
+    """The lock surface hostname's configured name, validated, with the compiled default.
 
-    The deploy gate and the public health probe ask the same question - which name does this
-    deployment answer on - so both read it here. A value that is not a hostname is refused
-    rather than pinned or probed.
+    The public health probe asks which lock hostname this deployment advertises, so it
+    reads it here. A value that is not a hostname is refused rather than probed.
     """
     candidate = (env_value("DQ_LOCK_DOMAIN") or DEFAULT_LOCK_HOST).strip().lower()
     if not HOSTNAME_RE.match(candidate):
@@ -1840,10 +1841,11 @@ def main():
         out({"op": op, "rc": rc, "api_bootstrap": body}, code=rc)
 
     elif op == "lock_host":
-        # The public health probe runs on the deploy runner and needs the name this deployment
-        # answers on, not the compiled default: DQ_LOCK_DOMAIN lives in the deployment file,
-        # which the runner unit never imports. Answering from here keeps one source of truth,
-        # and an invalid value fails the read instead of probing a host nobody serves.
+        # The public health probe runs on the deploy runner and needs the lock hostname this
+        # deployment advertises, not the compiled default: DQ_LOCK_DOMAIN lives in the
+        # deployment file, which the runner unit never imports. Answering from here keeps one
+        # source of truth, and an invalid value fails the read instead of probing a host
+        # nobody serves.
         out({"op": op, "lock_host": lock_host()})
     elif op == "diagnostics":
         c_rc, c_out, _ = compose("ps", "-a", "--format", "json", timeout=60)

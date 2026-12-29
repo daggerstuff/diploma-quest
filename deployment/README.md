@@ -7,7 +7,7 @@ the application-facing pieces that are host independent.
 ## Production shape
 
 ```
-browser / Android client
+browser / Android / iOS client
         |  HTTPS (Let's Encrypt certificate on the host)
         v
 quest.pixelthis.app  --A-->  35.223.196.227 (diploma-quest-vm, DNS only)
@@ -15,15 +15,22 @@ quest.pixelthis.app  --A-->  35.223.196.227 (diploma-quest-vm, DNS only)
         v
    Caddy :80/:443 (ACME HTTP-01, headers, compression, 8 MiB body cap)
         |
-        v
-   api :3000  (node:24-bookworm-slim, /data = deployment_quest-data volume)
+        +--> api :3000  (node:24-bookworm-slim@sha256:dc26ae92…, /data = deployment_quest-data volume)
+        |         |
+        |         +-- clamnet --> clamav :3310 (clamav/clamav:stable@sha256:46eb6eaa…, clamav-db volume)
+        |
+        +--> (no lock site block: lock.pixelthis.app is a Cloudflare Worker custom domain)
 ```
 
-- `compose.yaml` runs the api and Caddy. The api image is `node:24-bookworm-slim`;
-  the application code is bind-mounted read-only.
+- `compose.yaml` runs three services: `api`, `caddy` and the `clamav` evidence-scanning
+  sidecar. Every image is pinned by digest (Dependabot bumps the pins weekly); the
+  application code is bind-mounted read-only. `clamnet` is a private bridge shared
+  by `api` and `clamav` only (Caddy stays on the default bridge), and an upload is
+  refused when clamd cannot answer, so a broken scanner never becomes an unscanned upload.
 - `Caddyfile` terminates TLS itself and renews through Let's Encrypt HTTP-01,
   which needs inbound TCP 80/443 (the `http-server`/`https-server` tags are set
-  and the default VPC firewall allows both).
+  and the default VPC firewall allows both). It has one site block, for `DQ_DOMAIN`;
+  `lock.pixelthis.app` is a Cloudflare Workers custom domain, not a vhost here.
 - `DQ_SECURE_COOKIE=1` makes the session cookie `Secure`.
 - `DQ_PROXY_SECRET` is a shared value Caddy stamps on every proxied request
   (`X-DQ-Proxy-Secret`) and the API requires before it honours
@@ -38,12 +45,29 @@ quest.pixelthis.app  --A-->  35.223.196.227 (diploma-quest-vm, DNS only)
 - Production data (SQLite database plus evidence uploads) lives in the named
   Docker volume `deployment_quest-data`, never in the git checkout.
 
+## Deployment styles
+
+All server deployments share one contract: `compose.yaml` (api + clamav + caddy),
+`Caddyfile`, the environment keys documented in `deployment/.env.example`, and
+`gcp/provision-host.sh` (Ubuntu 26.04 LTS, Node 24, JDK 25, Gradle 9.9.4, Android
+SDK platform 37.1 / build-tools 37.0.0 / API 35 x86_64 image).
+
+| Style | Host | Shared contract | What differs |
+| --- | --- | --- | --- |
+| Production | `diploma-quest-vm` (`n2-standard-4`, Ubuntu 26.04 LTS, nested virtualization) | `provision-host.sh`, `install-ops.sh`, compose stack, `.env.example` keys, Caddyfile | Deploy/Android runners, `dq-ops.py`/`dq-backup.sh` units, off-host backups and public-health probes live here |
+| Staging | `dq-staging` (`n2-standard-2`, `ubuntu-2604-lts-amd64`, no service account) | Same `provision-host.sh`, compose stack and `.env.example` keys | Run-only: no operator helper, deploy path/trusted git store, runner registration or backup target; own `deployment_quest-data` volume (`STAGING.md`) |
+| Another host | Any Ubuntu 26.04 x86_64 VM | Same `/opt/dq` layout, provision/install scripts, compose stack and Caddyfile | Runner names via `RUNNER_NAME`; `DQ_DOMAIN` gates the name; without GCP metadata the deploy proves the Cloudflare edge path via `cf-ray` |
+| Local development | Workstation | Node 24 server and web client | No Docker, Caddy or clamav; `cd server && npm start`; never expose remotely |
+
+`lock.pixelthis.app` is the same Cloudflare Workers custom domain (`quest-to-the-cap`) in
+every style; it is not part of the VM stack. See [Lock surface](#lock-surface-lockpixelthisapp).
+
 ## First run
 
 A fresh deployment is reachable through Caddy before it is initialized, so
 `POST /api/setup` is gated. Set `DQ_SETUP_TOKEN` in the deployment environment
-file (the same file Compose reads); the setup form then asks for it, and a
-request without it is refused with 403. Without a token the route only answers
+file (the same file Compose reads; start from `deployment/.env.example` for the full
+key list); the setup form then asks for it, and a request without it is refused with 403. Without a token the route only answers
 from loopback, so open an SSH tunnel to `127.0.0.1:3000` instead of using the
 public origin. Either way the master is created once; a second call returns 409.
 
@@ -126,78 +150,44 @@ build needs no restart. Runbook: `docs/IOS_SIDELOAD.md`.
 
 ## Lock surface (`lock.pixelthis.app`)
 
-`lock.pixelthis.app` is served by the same api container as the quest itself, so the countdown
-page, the wallpaper PNG and every native surface read one target date instead of a date baked
-into a downloaded image.
+`lock.pixelthis.app` is **not served by this VM or the API**. The hostname is a Cloudflare
+Workers custom domain for the `quest-to-the-cap` project (the submodule in this repo), which
+serves the static graduation-countdown landing page and wallpaper export. Its DNS record is
+proxied at Cloudflare, so `Caddyfile` has no site block for it and `dq-ops deploy` does not
+probe or pin it (helper version 5 removed the lock hostname from the deploy gate).
 
-- `Caddyfile` adds a second site block on `{$DQ_LOCK_DOMAIN:lock.pixelthis.app}` that redirects
-  the bare host to `/lock/` and proxies everything else to `api:3000`. Point the host's DNS at the
-  same VM as `DQ_DOMAIN`; Caddy issues its certificate over HTTP-01 with no extra configuration.
-- First deploy of this block, cut over the old artifact. `lock.pixelthis.app` used to be served by
-  the Cloudflare Worker `quest-to-the-cap` (the wallpaper-export page that is not in this repo),
-  attached as a **Worker custom domain**. That attachment is what makes the hostname's DNS record
-  read-only in the Cloudflare API (`AAAA 100::`, `meta.read_only: true`), so the record cannot be
-  repointed while it exists. Remove the custom domain first — Workers → `quest-to-the-cap` →
-  Settings → Domains & Routes → remove `lock.pixelthis.app`, or
-  `DELETE /client/v4/accounts/<account>/workers/domains/<domain-id>` — then create the A record
-  `lock` → the VM's address with the Cloudflare proxy **off** (DNS only). A proxied record keeps
-  serving the stale page from the edge and blocks Caddy's HTTP-01 challenge, which is how the
-  frozen "save a PNG" page stayed live in the first place. The Worker script itself can stay; once
-  the custom domain is gone it is unreachable.
-- `compose.yaml` passes `DQ_LOCK_DOMAIN` to Caddy and the countdown policy to the api:
-  `DQ_COUNTDOWN_TITLE`, `DQ_COUNTDOWN_TARGET` (a zone-less value is wall-clock time) and
-  `DQ_COUNTDOWN_TIME_ZONE`. A changed value reaches the container only when Compose
+- The live countdown payload and wallpaper still live on the quest host: `GET
+  https://quest.pixelthis.app/api/countdown` is public and server-owned (America/New_York);
+  `GET /api/countdown.png` renders the same target server-side (`?w=`/`?h=`, 360–2160 ×
+  360–3840). The installable lock PWA at `https://quest.pixelthis.app/lock/`, the Android
+  `QuestCountdownWidget`, the iOS widget and the iOS Live Activity read that payload and keep
+  their own local tick from the target instant.
+- `compose.yaml` passes the countdown policy to the api: `DQ_COUNTDOWN_TITLE`,
+  `DQ_COUNTDOWN_TARGET` (a zone-less value is wall-clock time in `DQ_COUNTDOWN_TIME_ZONE`)
+  and `DQ_COUNTDOWN_TIME_ZONE`. A changed value reaches the container only when Compose
   recreates it, so apply a new target with `docker compose up -d api` from the same
   directory and environment file as the deploy - `docker compose restart api` keeps the
   old environment. No client release is involved.
-- `GET /api/countdown` is the public payload every surface reads; `GET /api/countdown.png`
-  renders it server-side (`?w=`/`?h=`, 360–2160 × 360–3840) for the daily Shortcuts automation
-  documented on the page. Both are anonymous: the countdown carries no learner data.
-- A still image is a snapshot, so the PNG is only ever a *refresh source*. The moving number
-  lives in `/lock/` (PWA), the Android `QuestCountdownWidget` and the iOS Live Activity/widget.
+- `DQ_LOCK_DOMAIN` remains in the api environment and `.env.example` only as the advertised
+  wallpaper link host and the name the public-health workflow asks `dq-ops.py lock_host` for;
+  Caddy does not bind it. Changing it in `deployment.env` requires recreating the api container
+  (`docker compose up -d api`) so `/api/bootstrap` advertises the new link.
+- The Worker page is deployed from the `quest-to-the-cap` repository (its own workflow), not
+  from this VM. Commit there and update the submodule pointer here when the lock page changes.
+  `dq-public-health` probes the Worker hostname unpinned (landing page and `/assets/...`) and
+  probes `/api/countdown` and `/api/countdown.png` on the quest host.
 
-`dq-ops deploy` proves these routes itself: on the lock host it requires `GET /` to land on
-/lock/, `/lock/` to answer `text/html`, `/api/countdown` to answer `application/json` and
-`/api/countdown.png` a PNG. The countdown routes are checked whenever the deployed commit
-carries `server/countdown.mjs`, so a rollback to an older release keeps its baseline routes.
-Those requests pin the hostname to loopback on purpose, which proves Caddy and the certificate
-for the name but says nothing about DNS, so the deploy then gates the record itself, in one of
-two modes per hostname. A direct name must resolve to the VM's own external address and to
-nothing else: one extra `A` answer, or any `AAAA` answer, fails the release because this VM
-publishes no IPv6. A name that still answers with Cloudflare's edge can never be proved by
-comparing addresses, so while `cloudflared-dq.service` runs it is accepted only when the same
-routes the pinned probe just passed are requested again without `--resolve`, over real DNS and
-the edge, and answer with the same status, content type and landed URL. A proxied name whose
-tunnel is stopped, and a record that is missing, fail there instead; a proxied name pointing at
-another origin is not distinguished by that probe, which is why the tunnel has to be the one
-this host runs.
-Every one of them passes the loopback checks while no client reaches the host.
-
-Verify by hand the same way, leaving the root request unpinned so it exercises the public DNS path
-and pinning the rest to loopback. The unpinned request only proves the family it connected on - a
-correct A record hides a stale AAAA one - so both families are asked for separately:
+Manual verification (the Worker host is never pinned to this VM; the countdown API and PNG are
+on the quest host):
 
 ```bash
-curl -s -o /dev/null -D - https://lock.pixelthis.app/   # unpinned: the redirect real clients get
-curl -sL -o /dev/null -D - --resolve lock.pixelthis.app:443:127.0.0.1 https://lock.pixelthis.app/lock/
-curl -s --resolve lock.pixelthis.app:443:127.0.0.1 https://lock.pixelthis.app/api/countdown
-curl -s --resolve lock.pixelthis.app:443:127.0.0.1 https://lock.pixelthis.app/api/countdown.png | head -c 8 | xxd
-dig +short lock.pixelthis.app A      # must answer the VM's address, not a Cloudflare edge IP
-dig +short lock.pixelthis.app AAAA   # must answer nothing: this VM publishes no IPv6
+curl -s https://lock.pixelthis.app/ | grep -q 'Quest to the Cap'          # Worker landing page
+curl -s -o /dev/null -w '%{http_code}\n' https://lock.pixelthis.app/assets/ellie-welcome.webp
+curl -s https://quest.pixelthis.app/api/countdown | python3 -m json.tool | head
+curl -s https://quest.pixelthis.app/api/countdown.png | head -c 8 | xxd  # PNG signature
 ```
 
-Ask the resolver directly with `dig`, never `getent`: the libc lookup honours NSS and
-`AI_ADDRCONFIG`, so a host with no IPv6 route is told "no AAAA" whatever the zone holds, and a
-stale AAAA record is exactly the answer that sends a client elsewhere. An IPv4-mapped answer
-(`::ffff:1.2.3.4`) is still an AAAA record and still fails the deploy, and a resolver that does
-not answer at all fails it too instead of reading as an empty record. `dig` ships in
-`bind9-dnsutils`, which `provision-host.sh` installs.
-Expect a `3xx` with `location: /lock/` from that first, unpinned root request - a `200` there means a
-Cloudflare edge record is still serving something else - then `200` and `text/html`, then
-`target`/`days`/`label`, then the PNG signature. The route
-answers `GET`, and `curl -I` sends `HEAD`, which falls through to the 404 handler. Without the
-pin these commands test the DNS record as well, and a proxied record answers from Cloudflare's
-edge with the stale Worker page instead of this VM.
+`curl -I` sends `HEAD`, which falls through the API's 404 handler; use `GET` as above.
 
 ## Signing
 

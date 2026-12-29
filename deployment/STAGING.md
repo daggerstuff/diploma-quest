@@ -27,7 +27,7 @@ take both with it.
 gcloud compute instances create dq-staging \
   --project=one-moon-505501-u3 --zone=us-central1-a \
   --machine-type=n2-standard-2 --enable-nested-virtualization \
-  --image-family=ubuntu-2404-lts-amd64 --image-project=ubuntu-os-cloud \
+  --image-family=ubuntu-2604-lts-amd64 --image-project=ubuntu-os-cloud \
   --boot-disk-size=60GB --boot-disk-type=pd-balanced \
   --no-service-account --no-scopes \
   --tags=http-server,https-server --provisioning-model=STANDARD
@@ -48,10 +48,13 @@ gcloud compute ssh dq-staging --project=one-moon-505501-u3 --zone=us-central1-a 
   sudo git -C /opt/dq/app/repo checkout <sha>
 '
 
-# 4. /opt/dq/secrets/deployment.env, 0600, with DQ_DOMAIN (a name you control; a
-#    throwaway <ip>.sslip.io works), DQ_SECURE_COOKIE=1, DQ_TRUST_PROXY=1, generated
-#    DQ_PROXY_SECRET and DQ_SETUP_TOKEN, and NO study key so the route answers 503
-#    instead of spending money. No backup variables: staging has no backup target.
+# 4. /opt/dq/secrets/deployment.env, 0600, starting from deployment/.env.example (the
+#    same compose env contract as production), with DQ_DOMAIN (a name you control; a
+#    throwaway <ip>.sslip.io works), generated DQ_PROXY_SECRET and DQ_SETUP_TOKEN, and
+#    NO study key so the route answers 503 instead of spending money. DQ_SECURE_COOKIE
+#    and DQ_TRUST_PROXY are fixed to 1 by compose. Leave DQ_LOCK_DOMAIN at its default:
+#    lock.pixelthis.app is the Cloudflare Worker, not this VM. No backup variables:
+#    staging has no backup target.
 ```
 
 ## Run it
@@ -82,7 +85,7 @@ Nothing is backed up, because nothing on staging is worth keeping.
 ## Isolation checklist (all true before a tester connects)
 
 - [ ] No GitHub Actions runner registered (`systemctl list-units 'actions.runner*'` empty).
-- [ ] Its own `quest-data` volume; no backup target configured anywhere on the host.
+- [ ] Its own `deployment_quest-data` volume (same compose stack: api + clamav + caddy); no backup target configured anywhere on the host.
 - [ ] `DQ_SETUP_TOKEN` set, so setup cannot be claimed from the internet.
 - [ ] Two synthetic accounts (one master, one player) with rotated passwords and one
       synthetic evidence file; no real learner data and no real schedule text.
