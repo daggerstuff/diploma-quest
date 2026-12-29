@@ -864,10 +864,15 @@ private struct EllieEventsPanel: View {
             let jackpotFloor = Int(eventJackpotFloor) ?? -1
             let spotlightXp = Int(eventSpotlightXp) ?? -1
             let cacheMult = Int(eventCacheMult) ?? 0
+            let canOpen =
+                !eventName.trimmingCharacters(in: .whitespaces).isEmpty && startHours >= 0 &&
+                (1...8760).contains(durationHours) && (1...5).contains(mult) && (0...100).contains(bonus) &&
+                (1...3).contains(vaultMult) && (0...10000).contains(jackpotFloor) &&
+                (0...100).contains(spotlightXp) && (1...4).contains(cacheMult)
             ActionButton(
                 title: "Open event",
                 symbol: "calendar.badge.plus",
-                disabled: api.busy || eventName.trimmingCharacters(in: .whitespaces).isEmpty || startHours < 0 || !(1...8760).contains(durationHours) || !(1...5).contains(mult) || !(0...100).contains(bonus) || !(1...3).contains(vaultMult) || !(0...10000).contains(jackpotFloor) || !(0...100).contains(spotlightXp) || !(1...4).contains(cacheMult)
+                disabled: api.busy || !canOpen
             ) {
                 Task {
                     let start = Date().addingTimeInterval(Double(startHours) * 3600)
