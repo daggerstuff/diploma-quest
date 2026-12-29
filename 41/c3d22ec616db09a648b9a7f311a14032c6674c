@@ -1,0 +1,14 @@
+.github/workflows/bitbucket-mirror.yml
+  h_07d84030f79d30 18,35
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "41c3d22ec616db09a648b9a7f311a14032c6674c",
+  "prompts": {},
+  "humans": {
+    "h_07d84030f79d30": {
+      "author": "Dagger <dagger@pixelated.love>"
+    }
+  }
+}
