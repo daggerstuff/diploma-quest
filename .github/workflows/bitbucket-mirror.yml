@@ -15,6 +15,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
+          ref: master
           persist-credentials: false
           fetch-depth: 0
       - name: Install the Bitbucket mirror key
@@ -31,4 +32,4 @@ jobs:
           GIT_SSH_COMMAND: ssh -i ~/.ssh/bitbucket_mirror -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes
         run: |
           set -euo pipefail
-          git push --force ssh.bitbucket.org:greatrun/diploma-quest.git HEAD:refs/heads/master
+          git push --force git@ssh.bitbucket.org:greatrun/diploma-quest.git HEAD:refs/heads/master
