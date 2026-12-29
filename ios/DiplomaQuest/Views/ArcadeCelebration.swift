@@ -226,14 +226,7 @@ private struct AmbientArcadeCanvas: View {
             let phase = date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 9) / 9
             let pulse = 0.5 + 0.5 * sin(phase * 2 * .pi)
             let wash = CGRect(x: 0, y: 0, width: size.width, height: size.height * 0.35)
-            context.fill(
-                Path(wash),
-                with: .linearGradient(
-                    Gradient(colors: [QuestTheme.gold.opacity(0.10 * pulse), .clear]),
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-            )
+            context.fill(Path(wash), with: .color(QuestTheme.gold.opacity(0.10 * pulse)))
             for i in 0..<14 {
                 let local = (phase + Double(i) * 0.618).truncatingRemainder(dividingBy: 1)
                 let alpha = sin(local * .pi) * 0.35
