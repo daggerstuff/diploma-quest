@@ -150,3 +150,45 @@ test('New Year Mode state, daily promise, gear unlock and season close through t
   assert.equal((await request('state','player')).body.gear.items.find(item=>item.id==='title-resolve')?.unlocked,true,'the earned gear stays unlocked after the season');
   assert.equal(serverErrors,'','the server wrote no unexpected stderr');
 });
+
+test('gear earned in the retired Christmas Mode maps onto the New Year pair', async t => {
+  let serverErrors='';
+  const srv=await startServer(t,{
+    prefix:'dq-newyear-gear-',
+    args:['--import','./tests/newyear-clock.mjs'],
+    env:{DQ_TEST_INSTANT:'2026-12-29T17:00:00Z',DQ_QUIET_START:'0',DQ_QUIET_END:'0'},
+    onOutput:(s,which)=>{if(which==='stderr')serverErrors+=s}
+  });
+  const cookies={};
+  async function request(reqPath,who='player',payload){
+    const r=await fetch(srv.base+'/api/'+reqPath,{method:payload===undefined?'GET':'POST',
+      headers:{...(cookies[who]?{cookie:cookies[who]}:{}),'content-type':'application/json'},
+      body:payload===undefined?undefined:JSON.stringify(payload)});
+    if(r.headers.get('set-cookie'))cookies[who]=r.headers.get('set-cookie').split(';')[0];
+    return {status:r.status,body:await r.json()};
+  }
+  await request('setup','master',{username:'master',password:'test-password-1234'});
+  const invitation=(await request('invite','master',{})).body.invite;
+  await request('register','player',{acceptPolicy:true,username:'tailer',name:'Tailer',password:'test-password-1234',invite:invitation});
+  const player=(await request('state','player')).body.player;
+  const seed=new DatabaseSync(path.join(srv.tmp,'quest.sqlite'));
+  try {
+    const gear=seed.prepare('INSERT INTO player_gear(id,player_id,item,source,created) VALUES(?,?,?,?,?)');
+    gear.run('legacy-title',player.id,'title-festive','christmas',new Date().toISOString());
+    gear.run('legacy-frame',player.id,'frame-frost','christmas',new Date().toISOString());
+    seed.prepare('INSERT INTO player_loadout(player_id,title,frame) VALUES(?,?,?)').run(player.id,'title-festive','frame-frost');
+  } finally { seed.close(); }
+  await srv.restart({env:{DQ_TEST_INSTANT:'2026-12-29T17:00:00Z'}});
+  const after=(await request('state','player')).body;
+  assert.equal(after.gear.loadout.title,'title-resolve','the equipped Christmas title carries over');
+  assert.equal(after.gear.loadout.frame,'frame-fireworks','the equipped Christmas frame carries over');
+  for (const id of ['title-resolve','frame-fireworks']) assert.equal(after.gear.items.find(item=>item.id===id)?.unlocked,true,`${id} stays unlocked`);
+  const check=new DatabaseSync(path.join(srv.tmp,'quest.sqlite'));
+  try {
+    const items=check.prepare('SELECT item FROM player_gear WHERE player_id=? ORDER BY item').all(player.id).map(r=>r.item);
+    assert.deepEqual(items,['frame-fireworks','title-resolve'],'the legacy ids are gone from the grant ledger');
+    const loadout=check.prepare('SELECT title,frame FROM player_loadout WHERE player_id=?').get(player.id);
+    assert.deepEqual({title:loadout.title,frame:loadout.frame},{title:'title-resolve',frame:'frame-fireworks'});
+  } finally { check.close(); }
+  assert.equal(serverErrors,'','the server wrote no unexpected stderr');
+});

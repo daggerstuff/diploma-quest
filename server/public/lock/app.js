@@ -86,7 +86,10 @@ function adopt(next, {persist = true} = {}) {
     target: next.target,
     dateLabel: String(next.dateLabel || ''),
     timeZone: String(next.timeZone || timeZone),
-    newyear: typeof next.newyear === 'boolean' ? next.newyear : next.newyear?.active === true
+    // A payload saved before the New Year release carries `christmas` instead of `newyear`;
+    // keep reading it so the first offline boot after the cache bump still shows the skin.
+    newyear: typeof next.newyear === 'boolean' ? next.newyear
+      : next.newyear?.active === true || next.christmas === true || next.christmas?.active === true
   };
   paintNewYear(payload.newyear);
   timeZone = payload.timeZone;

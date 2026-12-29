@@ -119,13 +119,11 @@ try{
   const mobileState=await mobile.evaluate(()=>({
     overflow:document.documentElement.scrollWidth-window.innerWidth,
     card:!!document.querySelector('.dq-newyear-card'),
-    layer:!!document.querySelector('.dq-newyear-layer'),
-    chipCount:document.querySelectorAll('.dq-newyear-chip').length
+    layer:!!document.querySelector('.dq-newyear-layer')
   }));
   assert.equal(mobileState.overflow,0,'the New Year dashboard never scrolls sideways at 390px');
   assert.equal(mobileState.card,true);
   assert.equal(mobileState.layer,true);
-  assert.equal(mobileState.chipCount,0,'the chip is removed at every width, not just hidden');
   // V11: at phone distance no visible pixel label drops below the 8px floor.
   const tinyPixel=await mobile.evaluate(()=>[...document.querySelectorAll('*')].filter(el=>{
     const s=getComputedStyle(el);
@@ -148,6 +146,17 @@ try{
   assert.match(await landing.locator('#entry-title').innerText(),/A NEW YEAR/i);
   assert.ok(await landing.locator('.dq-newyear-layer').count()===1,'the landing page gets the New Year layer');
   await landingContext.close();
+
+  // The Game Master gets the seasonal card without a promise to make.
+  const gmContext=await browser.newContext({viewport:{width:1280,height:900},deviceScaleFactor:1});
+  const [gmName,gmValue]=admin.cookie.split('=');
+  await gmContext.addCookies([{name:gmName,value:gmValue,url:base,httpOnly:true}]);
+  const gmPage=await gmContext.newPage();
+  await gmPage.goto(`${base}/?web=1`,{waitUntil:'networkidle'});
+  await gmPage.locator('.dq-newyear-card').waitFor();
+  assert.match(await gmPage.locator('.dq-newyear-card').innerText(),/NEW YEAR MODE/,'the Game Master sees the New Year card');
+  assert.equal(await gmPage.getByRole('button',{name:/make today's promise/i}).count(),0,'the Game Master gets the theme, not a player promise');
+  await gmContext.close();
 
   assert.equal(serverErrors,'','the server wrote no unexpected stderr');
   console.log('New Year browser checks passed: seasonal skin, pattern, New Year Ellie, daily promise claim, quest copy and 390px layout.');

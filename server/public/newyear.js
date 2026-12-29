@@ -90,7 +90,7 @@ export function renderNewYearCard(newyear, {esc = value => String(value ?? ''), 
   const phaseLabel = newyear.phase === 'eve' ? 'NEW YEAR\'S EVE' : 'HAPPY NEW YEAR';
   const daysLabel = `${daysLeft} DAY${daysLeft === 1 ? '' : 'S'} LEFT`;
   if (!promise) {
-    return `<section class="panel dq-newyear-card dq-newyear-card-master" aria-labelledby="dq-newyear-title">
+    return `<section class="panel dq-newyear-card" aria-labelledby="dq-newyear-title">
       <div class="dq-newyear-card-head"><span class="dq-newyear-badge">${icon('firework')} NEW YEAR MODE · ${daysLabel}</span></div>
       <div class="dq-newyear-copy"><span class="eyebrow">${phaseLabel}</span><h3 id="dq-newyear-title">${esc(newyear.greeting || 'New Year\'s Eve, Tay!')}</h3><p>${esc(newyear.tagline || 'One small promise for the year ahead.')}</p>${countdownLine(newyear, esc, icon)}</div>
     </section>`;

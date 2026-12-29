@@ -181,6 +181,17 @@ if(gearTableSql&&!/UNIQUE\s*\(\s*player_id\s*,\s*item\s*\)/i.test(gearTableSql.s
   db.exec(`DELETE FROM player_gear WHERE rowid NOT IN (SELECT MIN(rowid) FROM player_gear GROUP BY player_id,item)`);
   db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_player_gear_item ON player_gear(player_id,item)');
 }
+// Gear earned in the retired Christmas Mode keeps its unlock: the two seasonal items map
+// onto the New Year pair in both the grant ledger and the equipped loadout. UPDATE OR
+// IGNORE keeps one row when the new id is already granted; the DELETE drops the leftover.
+db.exec(`
+  UPDATE OR IGNORE player_gear SET item='title-resolve' WHERE item='title-festive';
+  DELETE FROM player_gear WHERE item='title-festive';
+  UPDATE OR IGNORE player_gear SET item='frame-fireworks' WHERE item='frame-frost';
+  DELETE FROM player_gear WHERE item='frame-frost';
+  UPDATE player_loadout SET title='title-resolve' WHERE title='title-festive';
+  UPDATE player_loadout SET frame='frame-fireworks' WHERE frame='frame-frost';
+`);
 // Every bootstrap and wallet check aggregates one learner's activity, ledger and evidence,
 // then reads the newest rows of each list. These cover those player-scoped filters so the
 // queries stay index lookups as the history grows instead of full-table scans.

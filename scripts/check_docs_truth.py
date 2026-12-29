@@ -122,6 +122,15 @@ def version_parity(root_doc):
     for text, needle, label in claims:
         if needle not in text:
             fail(f"{label} no longer states {needle!r}")
+    for label, text in (("AGENTS.md", root_doc), ("README.md", read("README.md")),
+                        ("android/AGENTS.md", read("android/AGENTS.md")),
+                        ("ios/AGENTS.md", read("ios/AGENTS.md"))):
+        for found in re.findall(r"versionCode\s+(\d+)", text):
+            if int(found) != code:
+                fail(f"{label} states a stale versionCode {found}")
+        for found in re.findall(r"versionName\s+(\d+\.\d+\.\d+)", text):
+            if found != name:
+                fail(f"{label} states a stale versionName {found}")
     notes = read("docs/RELEASE-NOTES.md")
     top = re.search(r"^## (\d+\.\d+\.\d+) —", notes, re.M)
     if not top or top.group(1) != name:
@@ -158,6 +167,8 @@ def deployment_parity():
     staging = read("deployment/STAGING.md")
     if "deployment_quest-data" not in staging:
         fail("deployment/STAGING.md no longer names the deployment_quest-data volume")
+    if re.search(r"(?<!deployment_)quest-data", staging):
+        fail("deployment/STAGING.md names the volume without the deployment_ prefix")
     gcp = read("deployment/gcp/README.md")
     provision = read("deployment/gcp/provision-host.sh")
     families = set(re.findall(r"ubuntu-(\d{4})-lts-amd64", gcp + "\n" + staging))

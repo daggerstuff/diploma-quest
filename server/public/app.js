@@ -399,7 +399,7 @@ function shell(content){
        <button type="button" class="nav nav-more-toggle" data-nav-more aria-expanded="false" aria-controls="nav-more" title="More destinations">${icon('sparkle')}<span class="nav-label"><span class="nav-wide">More</span><span class="nav-compact">More</span></span></button>
      </div>
      <div class="nav-more" id="nav-more" hidden>${overflow.filter(([id])=>id!=='profile').map(([id,label])=>`<button type="button" class="nav-more-item" data-nav="${id}" ${screen===id?'aria-current="page"':''}>${icon(icons[id])}<span>${label}</span></button>`).join('')}</div>
-     <div class="dq-side-banner" aria-hidden="true"><img src="${model?.newyear?.active?'/art/ellie-newyear-welcome.webp':'/art/ellie-welcome.webp'}" alt="" width="64" height="64"><span class="dq-side-banner-label">${icon(model?.newyear?.active?'sparkle':'sparkle')} ${model?.newyear?.active?"Ellie's New Year nook":"Ellie's study nook"}</span></div>
+     <div class="dq-side-banner" aria-hidden="true"><img src="${model?.newyear?.active?'/art/ellie-newyear-welcome.webp':'/art/ellie-welcome.webp'}" alt="" width="64" height="64"><span class="dq-side-banner-label">${icon('sparkle')} ${model?.newyear?.active?"Ellie's New Year nook":"Ellie's study nook"}</span></div>
      <div class="spacer"></div>
      <div class="sidefoot"><button class="btn small" data-intro-replay>Ellie's walkthrough</button>
        <p>Private progress. School credits require evidence review.</p>
