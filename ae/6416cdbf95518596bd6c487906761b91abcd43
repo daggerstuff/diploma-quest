@@ -1,0 +1,14 @@
+server/tests/arcade.browser.mjs
+  h_07d84030f79d30 186-188
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "ae6416cdbf95518596bd6c487906761b91abcd43",
+  "prompts": {},
+  "humans": {
+    "h_07d84030f79d30": {
+      "author": "Dagger <dagger@pixelated.love>"
+    }
+  }
+}
