@@ -140,6 +140,8 @@ struct ArcadeView: View {
     @State private var fxNonce = 0
     @State private var fxDate = Date()
     @State private var fxAmount = 0
+    @State private var boardFrame: CGRect = .zero
+    @State private var walletFrame: CGRect = .zero
     @State private var error: String?
     @AppStorage("dq.arcade.turbo") private var turbo = false
 
@@ -151,39 +153,6 @@ struct ArcadeView: View {
     private var totalBet: Int { betPerLine * lines }
     private var betOptions: [Int] { machine?.betOptions ?? [1, 2, 5, 10] }
     private var maxLines: Int { machine?.maxLines ?? 20 }
-    private var feverMode: Bool {
-        if let spin = lastSpin { return spin.payout > 0 || spin.ticketsWon > 0 }
-        return (persistedRound?.payout ?? 0) > 0
-    }
-    private var revealDone: Bool { !spinning || settledReels >= 5 }
-    // Arcade Evolution M3: the active machine drives glyphs, name and paytable.
-    private var activeMachine: CasinoMachine? {
-        machine?.machines?.first { $0.id == machine?.machine }
-    }
-    private var machineGlyphs: [String: String]? { activeMachine?.glyphs }
-    private var machineName: String { activeMachine?.name ?? "ELLIE'S SLOTS" }
-    // A persisted round from another machine keeps its own symbols; don't render it
-    // under this machine's glyph set.
-    private var persistedRound: HighRollerRound? {
-        guard let round = machine?.lastRound else { return nil }
-        let roundMachine = round.machine ?? "ellies-slots"
-        let currentMachine = machine?.machine ?? "ellies-slots"
-        return roundMachine == currentMachine ? round : nil
-    }
-    private var reels: [[String?]] { lastSpin?.reels ?? persistedRound?.reels ?? [] }
-    private var winCells: Set<String> {
-        guard revealDone else { return [] }
-        let cells = (lastSpin?.wins ?? persistedRound?.wins ?? []).flatMap { $0.cells ?? [] }.filter { $0.count >= 2 }
-        return Set(cells.map { "\($0[0])-\($0[1])" })
-    }
-    private var previewPool: [String] {
-        guard let glyphs = machineGlyphs else {
-            return ["diamond", "seven", "bell", "cherry", "lemon", "orange", "a", "k", "q", "j", "ten", "wild", "star"]
-        }
-        let paying = glyphs.keys.filter { $0 != "wild" && $0 != "star" }.sorted()
-        return paying.isEmpty ? ["zero"] : paying
-    }
-
     var body: some View {
         if api.state.player == nil {
             VStack(spacing: 14) {
@@ -214,6 +183,24 @@ struct ArcadeView: View {
                         }
                     }
                     .padding(16)
+                }
+                .coordinateSpace(name: "arcade")
+                .onPreferenceChange(ArcadeFrameKey.self) { frames in
+                    if let board = frames["board"] { boardFrame = board }
+                    if let wallet = frames["wallet"] { walletFrame = wallet }
+                }
+                .overlay(alignment: .topLeading) {
+                    if fxNonce > 0, boardFrame != .zero, walletFrame != .zero {
+                        CelebrationArc(
+                            tier: winTier,
+                            amount: fxAmount,
+                            start: fxDate,
+                            coinCount: fxCoinCount,
+                            from: CGPoint(x: boardFrame.midX, y: boardFrame.midY),
+                            to: CGPoint(x: walletFrame.midX, y: walletFrame.midY)
+                        )
+                        .allowsHitTesting(false)
+                    }
                 }
                 .questCanvas { PigUpRoomBackground(fever: feverMode) }
                 .navigationTitle("The Arcade")
@@ -285,6 +272,9 @@ struct ArcadeView: View {
             HStack(spacing: 10) {
                 MetricView(caption: "Tickets", number: "\(tickets)", icon: "ticket.fill")
                 MetricView(caption: "Arcade coins", number: "\(arcadeCoins)", icon: "circle.hexagongrid.fill")
+                    .background(GeometryReader { proxy in
+                        Color.clear.preference(key: ArcadeFrameKey.self, value: ["wallet": proxy.frame(in: .named("arcade"))])
+                    })
             }
             HStack(spacing: 10) {
                 MetricView(caption: "Study coins", number: "\(studyCoins)", icon: "banknote.fill")
@@ -405,6 +395,9 @@ struct ArcadeView: View {
         busy = true
         spinning = true
         settledReels = 0
+        fxNonce = 0
+        winTier = .t0
+        fxAmount = 0
         error = nil
         ArcadeHaptics.prepare()
         ArcadeHaptics.spin()
@@ -430,6 +423,8 @@ struct ArcadeView: View {
                 beat = CelebrationBeat.vaultJackpot(totalCoins: jackpot + result.payout)
             } else if let levelUp = result.levelUp {
                 beat = CelebrationBeat.arcadeLevel(level: levelUp.level, giftCoins: levelUp.gift)
+            } else if result.winTier == .t2 {
+                beat = CelebrationBeat.bigWin(payout: result.payout, totalBet: result.effectiveBet)
             } else {
                 beat = CelebrationBeat.spin(result, glyphs: machineGlyphs)
             }
@@ -479,6 +474,47 @@ struct ArcadeView: View {
 }
 
 extension ArcadeView {
+    private var feverMode: Bool {
+        if let spin = lastSpin { return spin.payout > 0 || spin.ticketsWon > 0 }
+        return (persistedRound?.payout ?? 0) > 0
+    }
+    private var revealDone: Bool { !spinning || settledReels >= 5 }
+    private var fxCoinCount: Int {
+        switch winTier {
+        case .t3: return 48
+        case .t2: return 24
+        case .t1: return 10
+        case .t0: return 0
+        }
+    }
+    // Arcade Evolution M3: the active machine drives glyphs, name and paytable.
+    private var activeMachine: CasinoMachine? {
+        machine?.machines?.first { $0.id == machine?.machine }
+    }
+    private var machineGlyphs: [String: String]? { activeMachine?.glyphs }
+    private var machineName: String { activeMachine?.name ?? "ELLIE'S SLOTS" }
+    // A persisted round from another machine keeps its own symbols; don't render it
+    // under this machine's glyph set.
+    private var persistedRound: HighRollerRound? {
+        guard let round = machine?.lastRound else { return nil }
+        let roundMachine = round.machine ?? "ellies-slots"
+        let currentMachine = machine?.machine ?? "ellies-slots"
+        return roundMachine == currentMachine ? round : nil
+    }
+    private var reels: [[String?]] { lastSpin?.reels ?? persistedRound?.reels ?? [] }
+    private var winCells: Set<String> {
+        guard revealDone else { return [] }
+        let cells = (lastSpin?.wins ?? persistedRound?.wins ?? []).flatMap { $0.cells ?? [] }.filter { $0.count >= 2 }
+        return Set(cells.map { "\($0[0])-\($0[1])" })
+    }
+    private var previewPool: [String] {
+        guard let glyphs = machineGlyphs else {
+            return ["diamond", "seven", "bell", "cherry", "lemon", "orange", "a", "k", "q", "j", "ten", "wild", "star"]
+        }
+        let paying = glyphs.keys.filter { $0 != "wild" && $0 != "star" }.sorted()
+        return paying.isEmpty ? ["zero"] : paying
+    }
+
     // Reel reveal plus the celebration-layer settle: the last reel decelerates with an
     // anticipation haptic only when the payline rule says it mattered; the settled
     // receipt's win tier drives haptics and arms the one-shot coin-arc overlay.
@@ -490,6 +526,7 @@ extension ArcadeView {
                 !turbo && result.lastReelMattered(
                     paylines: activeMachine?.paylines,
                     wild: activeMachine?.wild ?? "wild",
+                    scatter: activeMachine?.scatter ?? "star",
                     lines: result.lines
                 )
             for reel in 0..<5 {
@@ -508,6 +545,8 @@ extension ArcadeView {
         if winTier != .t0 && !reduceMotion {
             fxDate = Date()
             fxNonce += 1
+        } else {
+            fxNonce = 0
         }
         switch result.winTier {
         case .t3, .t2:
@@ -614,6 +653,9 @@ extension ArcadeView {
         do {
             _ = try await api.casinoSelectMachine(id)
             lastSpin = nil
+            fxNonce = 0
+            winTier = .t0
+            fxAmount = 0
         } catch let failure {
             error = failure.localizedDescription
         }
@@ -913,18 +955,12 @@ extension ArcadeView {
                 }
             }
             .allowsHitTesting(false)
-            if fxNonce > 0 {
-                CelebrationArc(
-                    tier: winTier,
-                    amount: fxAmount,
-                    start: fxDate,
-                    coinCount: winTier == .t3 ? 14 : (winTier == .t2 ? 9 : 6)
-                )
-                .allowsHitTesting(false)
-            }
         }
         .padding(10)
         .frame(maxWidth: .infinity)
+        .background(GeometryReader { proxy in
+            Color.clear.preference(key: ArcadeFrameKey.self, value: ["board": proxy.frame(in: .named("arcade"))])
+        })
         .background(
             RoundedRectangle(cornerRadius: QuestTheme.cardRadius, style: .continuous)
                 .fill((feverMode ? PigUpPalette.feverDeep : PigUpPalette.roomDeep).opacity(0.92))
@@ -956,10 +992,4 @@ extension ArcadeView {
         }
     }
 
-}
-
-private struct RecentChip: Identifiable {
-    let id = UUID()
-    let text: String
-    let won: Bool
 }

@@ -222,6 +222,8 @@ try {
     await page.locator('.dq-coin-arc').waitFor({state:'attached',timeout:15000});
     assert.equal(await page.locator('[data-arcade].is-tier-t1').count(),1,'the cabinet carries the T1 glow');
     assert.equal(await page.locator('.dq-coin-arc').count(),1,'the coin arc flies board to wallet');
+    assert.equal(await page.locator('[data-hr-board] .dq-coin-arc').count(),1,'the coin arc starts at the board-local origin');
+    assert.equal(await page.locator('.dq-coin-arc span').count(),10,'T1 flies the spec particle budget');
     assert.ok(await page.locator('[data-wallet-coins]').count(),1,'the wallet stat is the arc target');
     const wallet=(await request('state','player')).player.arcadeCoins;
     await page.waitForFunction(expected=>document.querySelector('[data-wallet-coins]')?.textContent===String(expected),wallet,{timeout:5000});

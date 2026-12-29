@@ -13,9 +13,9 @@ Classified client-side from the receipt — `payout`, `jackpotPaid`,
 
 | Tier | Trigger | Budget |
 |---|---|---|
-| T0 | loss / scatter-only small ticket award | banner + sound cue only |
-| T1 | `payout>0` below T2, or `ticketsWon>0` | cell pop, coin burst, win banner, tier stinger |
-| T2 | any `wins[].count>=4`, or `payout >= 25 × totalBet` | T1 + cabinet glow pulse, beat modal with payout pops |
+| T0 | loss (no payout and no tickets) | banner + sound cue only |
+| T1 | `payout>0` below T2, or `ticketsWon>0` (including scatter-only ticket awards) | cell pop, coin burst, win banner, tier stinger |
+| T2 | any `wins[].count>=4`, or `payout >= 25 × totalBet` (a ticket receipt uses its effective 20-line bet) | T1 + cabinet glow pulse, beat modal with payout pops |
 | T3 | `jackpotPaid>0`, or any `wins[].count>=5` | T3 takeover (below); level-ups and chest/scholar beats keep their own modal and never downgrade a T3 |
 
 Precedence when several apply on one receipt: **jackpot → level-up →
@@ -38,20 +38,24 @@ win tier's board treatment but the modal announces the level.
   floating particles run only while the arcade surface is visible and the
   document/app is foregrounded; `document.hidden` / lifecycle STOP ends
   them, resume restarts. Fully disabled under reduced motion.
-- **Audio map.** Synthesized WebAudio/`AVAudioSession`/`MediaPlayer`
-  cues only, self-hosted, no assets: `anticipate`, `lever`, `stop`,
-  `stop_alt`, `payout` (T1), `hit` (T2), `jackpot` (T3 swell). All
-  toggleable via the existing sound setting; haptics via existing
-  feedback paths.
+- **Audio map.** Synthesized WebAudio/`MediaPlayer` cues only, self-hosted,
+  no assets: `anticipate`, `lever`, `stop`, `stop_alt`, `payout` (T1),
+  `hit` (T2), `jackpot` (T3 swell). Implemented on web (`arcadeCue`) and
+  Android (`ArcadeSynth`), each toggleable via its existing sound setting;
+  haptics ride the existing feedback paths. The iOS test client ships
+  haptics only and has no synthesized audio path or sound toggle yet.
 
 ## Honest anticipation
 
 The last reel decelerates when the settled board *could still complete a
 payline*: computed from the already-received server `reels` — if reels
-0–3 of any payline agree on one symbol (wilds count) the reveal of reel 4
-slows ~40% and plays `anticipate`. The outcome is fixed server-side; this
-dramatizes a real reveal. No synthetic near-miss teases, no fake "so
-close" boards — project invariant.
+0–3 of any payline agree on one symbol (wilds count; a scatter symbol
+never counts as the agreeing base) the reveal of reel 4 slows ~40% and
+plays `anticipate`. Two explicit exceptions always slow the last reel
+even when no payline agrees: jackpot receipts (`jackpotPaid>0`) and
+receipts with three or more scatters — their drama lives on the last reel
+too. The outcome is fixed server-side; this dramatizes a real reveal. No
+synthetic near-miss teases, no fake "so close" boards — project invariant.
 
 ## T3 takeover
 

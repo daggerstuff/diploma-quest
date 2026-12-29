@@ -1,3 +1,4 @@
+import Foundation
 import SwiftUI
 
 // Celebration layer (docs/CELEBRATION.md): one shot per settled spin — a tier-tinted
@@ -8,6 +9,8 @@ struct CelebrationArc: View {
     let amount: Int
     let start: Date
     let coinCount: Int
+    let from: CGPoint
+    let to: CGPoint
 
     private var glowColor: Color {
         switch tier {
@@ -20,12 +23,12 @@ struct CelebrationArc: View {
 
     var body: some View {
         TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { timeline in
-            let t = min(max(timeline.date.timeIntervalSince(start) / 1.4, 0), 1)
+            let t = min(max(timeline.date.timeIntervalSince(start) / 1.6, 0), 1)
             Canvas { context, size in
-                let boardCenter = CGPoint(x: size.width / 2, y: size.height * 0.45)
+                let boardCenter = from
                 let glow = (1 - t) * (tier == .t3 ? 0.5 : 0.35)
                 if glow > 0 {
-                    let radius = size.width * 0.85
+                    let radius = min(size.width, size.height) * 0.65
                     let rect = CGRect(
                         x: boardCenter.x - radius,
                         y: boardCenter.y - radius,
@@ -42,23 +45,43 @@ struct CelebrationArc: View {
                         )
                     )
                 }
-                guard amount > 0 else { return }
-                // Coins leave the board center and arc up toward the wallet metrics.
-                let target = CGPoint(x: size.width / 2, y: -size.height * 0.35)
-                let control = CGPoint(x: (boardCenter.x + target.x) / 2, y: min(boardCenter.y, target.y) - size.height * 0.3)
-                for i in 0..<coinCount {
-                    let delay = Double(i) * 0.04
-                    let local = min(max((t - delay) / (1 - delay), 0), 1)
-                    guard local > 0 else { continue }
-                    let u = 1 - local
-                    let jitter = CGFloat((i * 37) % 11 - 5) * 1.5
-                    let x = u * u * boardCenter.x + 2 * u * local * control.x + local * local * target.x + jitter
-                    let y = u * u * boardCenter.y + 2 * u * local * control.y + local * local * target.y + CGFloat((i * 53) % 11 - 5) * 1.5
-                    let alpha = local > 0.82 ? max((1 - local) / 0.18, 0) : 1.0
-                    let coin = CGRect(x: x - size.width * 0.02, y: y - size.width * 0.02, width: size.width * 0.04, height: size.width * 0.04)
-                    context.fill(Path(ellipseIn: coin), with: .color(glowColor.opacity(alpha)))
+                // Ticket-only T1 wins still render their particles: the gate is the
+                // tier's coin budget, not the monetary amount (docs/CELEBRATION.md).
+                guard coinCount > 0 else { return }
+                let target = to
+                let lift = max(80, abs(boardCenter.y - target.y) * 0.35)
+                let control = CGPoint(x: (boardCenter.x + target.x) / 2, y: min(boardCenter.y, target.y) - lift)
+                let waves = (tier == .t2 || tier == .t3) ? 2 : 1
+                let perWave = max(1, coinCount / waves)
+                for wave in 0..<waves {
+                    for i in 0..<perWave {
+                        let index = wave * perWave + i
+                        let delay = Double(wave) * 0.22 + Double(i) * 0.025
+                        let local = min(max((t - delay) / (1 - delay), 0), 1)
+                        guard local > 0 else { continue }
+                        let u = 1 - local
+                        let jitter = CGFloat((index * 37) % 11 - 5) * 1.5
+                        let x = u * u * boardCenter.x + 2 * u * local * control.x + local * local * target.x + jitter
+                        let y = u * u * boardCenter.y + 2 * u * local * control.y + local * local * target.y + CGFloat((index * 53) % 11 - 5) * 1.5
+                        let alpha = local > 0.82 ? max((1 - local) / 0.18, 0) : 1.0
+                        let coin = CGRect(x: x - size.width * 0.012, y: y - size.width * 0.012, width: size.width * 0.024, height: size.width * 0.024)
+                        context.fill(Path(ellipseIn: coin), with: .color(glowColor.opacity(alpha)))
+                    }
                 }
             }
         }
     }
+}
+
+struct ArcadeFrameKey: PreferenceKey {
+    static var defaultValue: [String: CGRect] = [:]
+    static func reduce(value: inout [String: CGRect], nextValue: () -> [String: CGRect]) {
+        value.merge(nextValue(), uniquingKeysWith: { _, new in new })
+    }
+}
+
+struct RecentChip: Identifiable {
+    let id = UUID()
+    let text: String
+    let won: Bool
 }

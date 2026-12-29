@@ -191,10 +191,12 @@ struct MetricView: View {
     let caption: String
     let number: String
     let icon: String
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var body: some View {
         QuestPanel {
             Image(systemName: icon).foregroundStyle(QuestTheme.gold)
             Text(number).font(QuestFont.display(24, weight: .bold)).monospacedDigit().foregroundStyle(QuestTheme.fg).lineLimit(1).minimumScaleFactor(0.6).contentTransition(.numericText())
+                .animation(reduceMotion ? nil : Animation.easeOut(duration: 0.6), value: number)
             Text(caption).font(QuestFont.body(12)).foregroundStyle(QuestTheme.muted)
         }
     }

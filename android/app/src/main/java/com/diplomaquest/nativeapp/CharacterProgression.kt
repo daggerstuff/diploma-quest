@@ -107,7 +107,8 @@ object CelebrationBeats {
         reels: List<List<String?>>,
         paylines: List<List<Int>>,
         lines: Int,
-        wild: String
+        wild: String,
+        scatter: String
     ): Boolean {
         if (jackpotPaid > 0 || scatters >= 3) return true
         if (reels.size < 4 || paylines.isEmpty()) return false
@@ -124,6 +125,10 @@ object CelebrationBeats {
                     seenWild = true
                     continue
                 }
+                if (sym == scatter) {
+                    agree = false
+                    break
+                }
                 if (sym == null) {
                     agree = false
                     break
@@ -138,6 +143,31 @@ object CelebrationBeats {
             if (agree && (base != null || seenWild)) return true
         }
         return false
+    }
+
+    // T3 takeover (docs/CELEBRATION.md): the Vault Jackpot or a 5-of-a-kind gets
+    // its own dismissible modal with the server's count-up total; a level-up rides
+    // along instead of being dropped.
+    fun t3Takeover(
+        jackpotPaid: Int,
+        payout: Int,
+        wins: List<SpinWin>,
+        glyphs: Map<String, String>? = null,
+        levelUpLevel: Int? = null,
+        levelUpGift: Int? = null
+    ): CelebrationBeat? {
+        val best = wins.filter { it.count >= 5 }.maxWithOrNull(compareBy<SpinWin>({ it.count }, { it.payout }))
+        if (jackpotPaid <= 0 && best == null) return null
+        val total = jackpotPaid + payout
+        val title = if (jackpotPaid > 0) "VAULT JACKPOT!" else "JACKPOT!"
+        val label = best?.let { glyphs?.get(it.symbol) ?: SYMBOL_LABELS[it.symbol] ?: it.symbol }
+        val parts = mutableListOf("+$total arcade coins")
+        when {
+            levelUpLevel != null && levelUpGift != null -> parts.add("Arcade level $levelUpLevel · +$levelUpGift coins")
+            best != null -> parts.add("${best.count}× $label")
+            else -> parts.add("The pot refills from unspent allowance")
+        }
+        return CelebrationBeat(title, parts)
     }
 
     fun worldUnseal(

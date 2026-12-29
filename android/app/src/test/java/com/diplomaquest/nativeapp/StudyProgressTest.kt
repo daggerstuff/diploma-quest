@@ -137,7 +137,7 @@ class StudyProgressTest {
                 listOf("j", "q", "k"),
                 listOf("x", "y", "z")
             )
-        assertTrue(CelebrationBeats.lastReelMattered(0, 0, agreed, paylines, 20, "wild"))
+        assertTrue(CelebrationBeats.lastReelMattered(0, 0, agreed, paylines, 20, "wild", "star"))
         val wildAgreed =
             listOf(
                 listOf("wild", "q", "k"),
@@ -146,7 +146,7 @@ class StudyProgressTest {
                 listOf("j", "q", "k"),
                 listOf("x", "y", "z")
             )
-        assertTrue(CelebrationBeats.lastReelMattered(0, 0, wildAgreed, paylines, 20, "wild"))
+        assertTrue(CelebrationBeats.lastReelMattered(0, 0, wildAgreed, paylines, 20, "wild", "star"))
         val split =
             listOf(
                 listOf("j", "q", "k"),
@@ -155,7 +155,16 @@ class StudyProgressTest {
                 listOf("j", "q", "k"),
                 listOf("x", "y", "z")
             )
-        assertFalse(CelebrationBeats.lastReelMattered(0, 0, split, paylines, 20, "wild"))
+        assertFalse(CelebrationBeats.lastReelMattered(0, 0, split, paylines, 20, "wild", "star"))
+        val scatter =
+            listOf(
+                listOf("star", "q", "k"),
+                listOf("star", "x", "k"),
+                listOf("star", "q", "k"),
+                listOf("star", "x", "k"),
+                listOf("x", "y", "z")
+            )
+        assertFalse(CelebrationBeats.lastReelMattered(0, 0, scatter, paylines, 20, "wild", "star"))
         val blank =
             listOf(
                 listOf("j", "q", "k"),
@@ -164,9 +173,19 @@ class StudyProgressTest {
                 listOf("j", "q", "k"),
                 listOf("x", "y", "z")
             )
-        assertFalse(CelebrationBeats.lastReelMattered(0, 0, blank, paylines, 20, "wild"))
+        assertFalse(CelebrationBeats.lastReelMattered(0, 0, blank, paylines, 20, "wild", "star"))
         // Scatter and jackpot receipts always qualify.
-        assertTrue(CelebrationBeats.lastReelMattered(0, 3, split, paylines, 20, "wild"))
-        assertTrue(CelebrationBeats.lastReelMattered(50, 0, split, paylines, 20, "wild"))
+        assertTrue(CelebrationBeats.lastReelMattered(0, 3, split, paylines, 20, "wild", "star"))
+        assertTrue(CelebrationBeats.lastReelMattered(50, 0, split, paylines, 20, "wild", "star"))
+    }
+
+    @Test fun t3TakeoverKeepsLevelUpAndFiveOfAKind() {
+        val jackpot = CelebrationBeats.t3Takeover(590, 40, emptyList(), levelUpLevel = 3, levelUpGift = 25)
+        assertEquals("VAULT JACKPOT!", jackpot?.title)
+        assertEquals(listOf("+630 arcade coins", "Arcade level 3 · +25 coins"), jackpot?.parts)
+        val five = CelebrationBeats.t3Takeover(0, 500, listOf(SpinWin(5, "j", 500)), mapOf("j" to "jack"))
+        assertEquals("JACKPOT!", five?.title)
+        assertEquals(listOf("+500 arcade coins", "5× jack"), five?.parts)
+        assertNull(CelebrationBeats.t3Takeover(0, 40, listOf(SpinWin(4, "j", 40))))
     }
 }

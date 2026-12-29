@@ -36,6 +36,8 @@ final class ArcadeCelebrationTests: XCTestCase {
         XCTAssertEqual(try spin(wins: #"[{"line":0,"symbol":"j","count":4,"payout":200,"cells":[]}]"#).winTier, .t2)
         XCTAssertEqual(try spin(payout: 500, totalBet: 20).winTier, .t2)
         XCTAssertEqual(try spin(payout: 40).winTier, .t1)
+        XCTAssertEqual(try spin(payout: 40, totalBet: 0).winTier, .t1)
+        XCTAssertEqual(try spin(payout: 500, totalBet: 0).winTier, .t2)
         XCTAssertEqual(try spin(ticketsWon: 10).winTier, .t1)
         XCTAssertEqual(try spin().winTier, .t0)
     }
@@ -45,12 +47,14 @@ final class ArcadeCelebrationTests: XCTestCase {
         let agreed = #"[["j","q","k"],["j","q","k"],["j","q","k"],["j","q","k"],["x","y","z"]]"#
         let wild = #"[["wild","q","k"],["j","q","k"],["wild","q","k"],["j","q","k"],["x","y","z"]]"#
         let split = #"[["j","q","k"],["b","x","k"],["j","q","k"],["j","q","k"],["x","y","z"]]"#
-        XCTAssertTrue(try spin(reels: agreed).lastReelMattered(paylines: paylines, wild: "wild", lines: 20))
-        XCTAssertTrue(try spin(reels: wild).lastReelMattered(paylines: paylines, wild: "wild", lines: 20))
-        XCTAssertFalse(try spin(reels: split).lastReelMattered(paylines: paylines, wild: "wild", lines: 20))
-        XCTAssertFalse(try spin(reels: agreed).lastReelMattered(paylines: nil, wild: "wild", lines: 20))
+        let scatter = #"[["star","q","k"],["star","q","k"],["star","q","k"],["star","q","k"],["x","y","z"]]"#
+        XCTAssertTrue(try spin(reels: agreed).lastReelMattered(paylines: paylines, wild: "wild", scatter: "star", lines: 20))
+        XCTAssertTrue(try spin(reels: wild).lastReelMattered(paylines: paylines, wild: "wild", scatter: "star", lines: 20))
+        XCTAssertFalse(try spin(reels: split).lastReelMattered(paylines: paylines, wild: "wild", scatter: "star", lines: 20))
+        XCTAssertFalse(try spin(reels: scatter).lastReelMattered(paylines: paylines, wild: "wild", scatter: "star", lines: 20))
+        XCTAssertFalse(try spin(reels: agreed).lastReelMattered(paylines: nil, wild: "wild", scatter: "star", lines: 20))
         // Scatter and jackpot receipts always qualify.
-        XCTAssertTrue(try spin(scatters: 3, reels: split).lastReelMattered(paylines: paylines, wild: "wild", lines: 20))
-        XCTAssertTrue(try spin(jackpotPaid: 50, reels: split).lastReelMattered(paylines: paylines, wild: "wild", lines: 20))
+        XCTAssertTrue(try spin(scatters: 3, reels: split).lastReelMattered(paylines: paylines, wild: "wild", scatter: "star", lines: 20))
+        XCTAssertTrue(try spin(jackpotPaid: 50, reels: split).lastReelMattered(paylines: paylines, wild: "wild", scatter: "star", lines: 20))
     }
 }

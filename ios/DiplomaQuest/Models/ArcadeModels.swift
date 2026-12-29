@@ -55,9 +55,16 @@ enum ArcadeWinTier: String {
 }
 
 extension CasinoSpinResult {
+    // A ticket receipt carries totalBet 0; its effective bet is the 20-line ticket
+    // spin (1 × 20), so the 25× threshold stays a real big win rather than 25 coins.
+    var effectiveBet: Int {
+        if totalBet > 0 { return totalBet }
+        return max(betPerLine * lines, 1)
+    }
+
     var winTier: ArcadeWinTier {
         if (jackpotPaid ?? 0) > 0 || wins.contains(where: { $0.count >= 5 }) { return .t3 }
-        if wins.contains(where: { $0.count >= 4 }) || payout >= 25 * max(totalBet, 1) { return .t2 }
+        if wins.contains(where: { $0.count >= 4 }) || payout >= 25 * effectiveBet { return .t2 }
         if payout > 0 || ticketsWon > 0 { return .t1 }
         return .t0
     }
@@ -67,7 +74,7 @@ extension CasinoSpinResult {
     // either — so reel 4 decides whether the line completes. The outcome is fixed
     // server-side; this only slows the reveal. Scatter/jackpot receipts always
     // qualify: their drama lives on the last reel too.
-    func lastReelMattered(paylines: [[Int]]?, wild: String, lines: Int) -> Bool {
+    func lastReelMattered(paylines: [[Int]]?, wild: String, scatter: String, lines: Int) -> Bool {
         if (jackpotPaid ?? 0) > 0 || scatters >= 3 { return true }
         guard reels.count >= 4, let paylines, !paylines.isEmpty else { return false }
         for pattern in paylines.prefix(min(lines, paylines.count)) where pattern.count == 5 {
@@ -79,6 +86,10 @@ extension CasinoSpinResult {
                 if sym == wild {
                     seenWild = true
                     continue
+                }
+                if sym == scatter {
+                    agree = false
+                    break
                 }
                 guard let sym else {
                     agree = false
