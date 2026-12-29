@@ -112,6 +112,8 @@ export function createArcade(ctx){
   }
   async function pickBonus(choice){
     if(arcadeBusy)return;
+    if(visitPromise)await visitPromise;
+    if(arcadeBusy)return;
     arcadeBusy=true;
     try{
       const r=await api('casino/bonus/pick',{choice});
@@ -124,11 +126,16 @@ export function createArcade(ctx){
   }
   async function answerScholar(choice){
     if(arcadeBusy)return;
+    if(visitPromise)await visitPromise;
+    if(arcadeBusy)return;
     arcadeBusy=true;
     try{
       const r=await api('casino/bonus/answer',{choice});
       adoptCasino(r);
-      notify((r.correct?`Correct! +${r.paid} arcade coins`:`Not quite — the chest still pays +${r.paid} coins`)+levelNote(r));
+      const msg=r.voided?'That review set changed — the question is void'
+        :r.capped?`Daily review limit reached — the chest pays its base +${r.paid} coins`
+        :r.correct?`Correct! +${r.paid} arcade coins`:`Not quite — the chest still pays +${r.paid} coins`;
+      notify(msg+levelNote(r));
       try{await refresh()}catch(e){notify(e.message)}
     }catch(e){notify(e.message)}
     finally{arcadeBusy=false;render()}
@@ -211,11 +218,13 @@ export function createArcade(ctx){
 function highRollerMarkup(p){
   const c=ctx.model.casino||{spins:0,room:4000,roomCap:4000,weekCoins:0,paytable:{},betOptions:[1,2,5,10],betPerLine:1,lines:20,maxLines:20,lastRound:null,boss:null,wallet:{arcadeCoins:p.arcadeCoins||0}};
   const bet=hrBet??c.betPerLine??1, lines=hrLines??c.lines??20;
-  const totalBet=bet*lines, tickets=c.spins??0;
+  const totalBet=bet*lines, tickets=c.spins??0, respins=c.freeRespins??0;
   const machine=machineOf(c),glyphs=machine?.glyphs||null;
-  // A persisted round from another machine keeps its own symbols; don't render it
-  // under this machine's glyph set.
-  const last=c.lastRound?.machine&&c.lastRound.machine!==c.machine?null:c.lastRound;
+  // A persisted round from another machine (or an untagged legacy round on a
+  // non-classic machine) keeps its own symbols; don't render it under this one.
+  const activeId=c.machine||'ellies-slots';
+  const lastMachine=c.lastRound?.machine||'ellies-slots';
+  const last=c.lastRound&&lastMachine===activeId?c.lastRound:null;
   // The idle board is an attract layout, never a winning one: each reel shows three different
   // paying symbols and no reel repeats the first reel's symbols, so no payline reads as a near-miss.
   const paying=machineSymbols(c).filter(s=>s!=='wild'&&s!=='star');
@@ -234,14 +243,14 @@ function highRollerMarkup(p){
   const pays=topPays(c,3);
   const stage=pigupStageMarkup({
     title:(machine?.name||"ELLIE'S SLOTS").toUpperCase(),
-    badge:tickets>0?`${tickets} TICKET${tickets===1?'':'S'} READY`:'EARN TICKETS BY STUDYING',
+    badge:tickets>0?`${tickets} TICKET${tickets===1?'':'S'} READY`:respins>0?`${respins} FREE RESPIN${respins===1?'':'S'} READY`:'EARN TICKETS BY STUDYING',
     grand:pays[0]||{value:'1000×',label:'5 × Top symbol'},
     major:pays[1]||{value:'500×',label:'5 × Second'},
     minor:pays[2]||{value:'250×',label:'5 × Third'},
     mini:{value:'10',label:`3+ ${glyphs?.star||'★'} · Tickets`},
     elliePose:last?.payout>0?'celebrate':'welcome'
   });
-  const coinUnpayable=(p.arcadeCoins??0)<totalBet;
+  const coinUnpayable=(p.arcadeCoins??0)<totalBet&&respins<1;
   const coinSpinDisabled=arcadeBusy||coinUnpayable;
   return `<div class="dq-hr ${hrSpinning?'is-spinning':''}" aria-label="${esc(machine?.name||"Ellie's Slots")}">
     ${stage}
@@ -267,7 +276,7 @@ function highRollerMarkup(p){
           <p class="muted small dq-hr-picker-note">Coin spins only — ticket spins always play 1 × 20 lines.</p>
         </div>
         <div class="dq-hr-actions">
-          ${tickets>0?`<button class="btn dq-hr-ticket" data-ticket-spin ${arcadeBusy||vaultEmpty?'disabled':''}><span>${arcadeBusy?'SPINNING…':vaultEmpty?'VAULT EMPTY':`FREE SPIN · ${tickets}`}</span></button>`:''}
+          ${tickets>0||respins>0?`<button class="btn dq-hr-ticket" data-ticket-spin ${arcadeBusy||vaultEmpty?'disabled':''}><span>${arcadeBusy?'SPINNING…':vaultEmpty?'VAULT EMPTY':tickets>0?`FREE SPIN · ${tickets}`:`FREE RESPIN ×${respins}`}</span></button>`:''}
           <button class="btn primary dq-hr-spin dq-orb-spin" data-hr-spin ${arcadeBusy||coinSpinDisabled?'disabled':''}>${COIN_SVG}<span>${arcadeBusy?'SPINNING…':`SPIN · ${totalBet}`}</span></button>
         </div>
         ${coinUnpayable?`<p class="muted small" data-hr-coin-note role="status">Coin spins need arcade coins - win them on the reels</p>`:''}
@@ -284,8 +293,9 @@ async function spin(mode){
   if(visitPromise)await visitPromise;
   if(arcadeBusy)return;
   const bet=hrBet??ctx.model.casino?.betPerLine??1, lines=hrLines??ctx.model.casino?.lines??20;
-  if(mode==='coins'&&(ctx.model.player?.arcadeCoins??0)<bet*lines){notify('Not enough arcade coins for that bet.');return}
-  if(mode==='ticket'&&(ctx.model.casino?.spins??0)<1){notify('No tickets — finish study blocks to earn them.');return}
+  const respins=ctx.model.casino?.freeRespins??0;
+  if(mode==='coins'&&(ctx.model.player?.arcadeCoins??0)<bet*lines&&respins<1){notify('Not enough arcade coins for that bet.');return}
+  if(mode==='ticket'&&(ctx.model.casino?.spins??0)<1&&respins<1){notify('No tickets — finish study blocks to earn them.');return}
   if(mode==='ticket'&&vaultEmptyFor(ctx.model.casino,ctx.model.today)){notify('The weekly vault is empty — it refills Monday. Your tickets are saved for it.');return}
   arcadeBusy=true;hrSpinning=true;hrReveal=0;hrPending=null;hrLastLabel=mode==='ticket'?'FREE SPIN…':'Spinning…';
   const beatToken=++spinBeatToken;

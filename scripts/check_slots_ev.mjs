@@ -32,6 +32,7 @@ import {
   HR_REELS, HR_ROWS, HR_STRIP_LENGTH, HR_LINES, HR_BET_OPTIONS,
   HR_PAYTABLE, HR_PAYLINES, HR_BASE_REELS, HR_STAR_MODULUS, evaluateLine,
 } from '../server/high-roller.mjs';
+import {MACHINES, DEFAULT_MACHINE_ID, machineById} from '../server/machines.mjs';
 import {createEconomy} from '../server/economy.mjs';
 
 // Read the casino constants from the live economy factory. The factory's database
@@ -52,36 +53,37 @@ const {
 const STAR_P = 1 / HR_STAR_MODULUS;
 const CELLS = HR_REELS * HR_ROWS;
 
-// Per-reel outcome distribution for one visible cell: 'star' overlay plus the
+// Per-reel outcome distribution for one visible cell: scatter overlay plus the
 // uniform strip slot (nulls are real outcomes — they break paylines).
-function reelOutcomes(reel) {
+function reelOutcomes(reelSymbols, starP) {
   const counts = new Map();
-  for (const symbol of HR_BASE_REELS[reel]) counts.set(symbol, (counts.get(symbol) || 0) + 1);
-  const outcomes = [[ 'star', STAR_P ]];
+  for (const symbol of reelSymbols) counts.set(symbol, (counts.get(symbol) || 0) + 1);
+  const outcomes = [[ 'star', starP ]];
   for (const [symbol, count] of counts) {
-    outcomes.push([symbol, ((1 - STAR_P) * count) / HR_STRIP_LENGTH]);
+    outcomes.push([symbol, ((1 - starP) * count) / reelSymbols.length]);
   }
   return outcomes;
 }
 
-const REEL_OUTCOMES = Array.from({ length: HR_REELS }, (_, reel) => reelOutcomes(reel));
-
-// Exact E[line multiplier] plus the full win-count histogram: every payline sees
-// the same per-reel marginals, so one enumeration serves all HR_LINES lines and
-// the DIP-353 trigger audit (how rare are 4+/5-kind hits and star scatters?).
-function enumerateLine() {
+// Exact E[line multiplier] plus the full win-count histogram for one machine
+// config: every payline sees the same per-reel marginals, so one enumeration
+// serves all HR_LINES lines and the DIP-353 trigger audit (how rare are 4+/5-kind
+// hits and star scatters?).
+function enumerateLine(machine) {
+  const starP = 1 / (machine.scatterModulus || HR_STAR_MODULUS);
+  const reelOutcomesFor = Array.from({ length: HR_REELS }, (_, reel) => reelOutcomes(machine.reels[reel], starP));
   let eLine = 0;
   const hist = new Map(); // win count (0 = no win) -> probability
   const combo = new Array(HR_REELS);
   const walk = (reel, prob) => {
     if (reel === HR_REELS) {
-      const win = evaluateLine(combo);
+      const win = evaluateLine(combo, machine);
       const count = win ? win.count : 0;
       hist.set(count, (hist.get(count) || 0) + prob);
       if (win) eLine += prob * win.multiplier;
       return;
     }
-    for (const [symbol, p] of REEL_OUTCOMES[reel]) {
+    for (const [symbol, p] of reelOutcomesFor[reel]) {
       combo[reel] = symbol;
       walk(reel + 1, prob * p);
     }
@@ -102,7 +104,14 @@ function binomialTail(n, p, k) {
 }
 
 export function slotsReport() {
-  const { eLine, hist } = enumerateLine();
+  const classicMachine = machineById(DEFAULT_MACHINE_ID);
+  const { eLine, hist } = enumerateLine(classicMachine);
+  // DIP-360: every registered machine must keep the classic EV. Each machine's
+  // engine config is enumerated with the same exact line walk.
+  const machines = MACHINES.map((m) => {
+    const line = m.id === classicMachine.id ? { eLine } : enumerateLine(m);
+    return { id: m.id, eLine: line.eLine, matchesClassic: Math.abs(line.eLine - eLine) < 1e-12, lines: m.lines || HR_LINES };
+  });
   const pLine = (k) => [...hist.entries()].filter(([count]) => count >= k).reduce((s, [, p]) => s + p, 0);
   const pLine3 = pLine(3), pLine4 = pLine(4), pLine5 = hist.get(5) || 0;
   // Lines share reels, so the joint is not independent; the any-line figure is an
@@ -172,7 +181,7 @@ export function slotsReport() {
   })();
 
   return {
-    eLine, pScatter3, pScatter2, scatterTicketsPerSpin,
+    eLine, machines, pScatter3, pScatter2, scatterTicketsPerSpin,
     triggers: {
       pLine3, pLine4, pLine5, anyLine3Estimate, anyLine4Estimate, anyLine5Estimate,
       // Candidate bonus-trigger estimates: per-line hits are exact, any-line hits use the
@@ -199,6 +208,7 @@ function printReport(r) {
   console.log('enumeration is exact (one payline marginal shared by all 20 lines).');
   console.log('Rerun: node scripts/check_slots_ev.mjs\n');
   console.log(`E[line multiplier]        ${fmt(r.eLine, 6)}`);
+  console.log(`Machines verified         ${r.machines.map((m) => `${m.id}: ${m.matchesClassic ? 'EV = classic' : 'EV MISMATCH'}`).join(' · ')}`);
   console.log(`P(>=3 stars in view)      ${fmt(r.pScatter3, 6)}  -> ${fmt(r.scatterTicketsPerSpin, 4)} tickets/spin expected (star overlay 1/${HR_STAR_MODULUS}/cell)`);
   console.log(`P(>=2 stars in view)      ${fmt(r.pScatter2, 6)}`);
   console.log('\nTrigger audit (DIP-353): per-line exact, any-line = independence estimate over 20 lines');
@@ -242,6 +252,8 @@ function selfCheck(r) {
   // round, and 5-kind hits are jackpot-rare — both findings must stay true or the
   // published numbers in docs/ARCADE.md are stale.
   ok(r.pScatter3 < 0.01, `P(>=3 stars) ${r.pScatter3} — scatter is no longer too rare to reject as the sole bonus trigger`);
+  ok(r.machines.every((m) => m.matchesClassic),
+    `machine EV drifted from classic: ${r.machines.filter((m) => !m.matchesClassic).map((m) => m.id).join(', ')}`);
   ok(r.triggers.pLine5 > 0 && r.triggers.anyLine5Estimate < 0.001, `5-kind frequency drifted: line ${r.triggers.pLine5}, any-line estimate ${r.triggers.anyLine5Estimate}`);
   // The vault sizing is a reported finding, not an invariant: fail only if the
   // reference week's demand lands absurdly far from the allowance, or if the

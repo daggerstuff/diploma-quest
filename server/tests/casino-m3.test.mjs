@@ -70,6 +70,13 @@ test('arcade M3: world machines, picker unlock and the arcade level',async t=>{
   assert.equal(back.body.machine,'ellies-slots','spin can switch machines');
   assert.equal((await casino()).machine,'ellies-slots');
 
+  // An untagged legacy round belongs to the classic machine and is hidden on the forge.
+  dbEdit(d=>d.prepare('UPDATE casino SET last_round=? WHERE player_id=?').run(JSON.stringify({reels:[['diamond','seven','bell'],['diamond','seven','bell'],['diamond','seven','bell'],['diamond','seven','bell'],['diamond','seven','bell']],wins:[],payout:0,scatters:0,mode:'ticket',betPerLine:1,lines:20,ticketsWon:0,at:new Date().toISOString()}),playerId));
+  await req('POST','casino/machine',{machine:'number-forge'},'player');
+  assert.equal((await casino()).lastRound,null,'an untagged legacy round is hidden on a non-classic machine');
+  await req('POST','casino/machine',{machine:'ellies-slots'},'player');
+  assert.equal((await casino()).lastRound?.payout,0,'the untagged legacy round still shows on the classic machine');
+
   // ---- Arcade level: participation XP, once-only milestone (DIP-362) ----
   view=await casino();
   assert.equal(view.level.level,1,'a fresh account is arcade level 1');

@@ -1399,7 +1399,7 @@ img.guide-elephant{width:84px;height:100px}
 .dq-offer-reward{font-family:var(--font-pixel);font-size:9px;color:var(--gold);letter-spacing:.04em}
 .dq-offer-state{min-width:64px;text-align:right}
 .dq-jackpot-stat strong{color:#7df9ff}
-.dq-level-stat strong{color:#b6ff9e}
+.dq-arcade-stat.dq-level-stat strong{color:#b6ff9e}
 .dq-machine-picker{display:flex;flex-wrap:wrap;gap:8px;width:100%}
 .dq-machine{display:flex;flex-direction:column;gap:2px;align-items:flex-start;padding:8px 12px;border:3px solid #4a3a78;background:#171233;color:var(--cream);font:inherit;cursor:pointer;min-height:44px}
 .dq-machine strong{font-family:var(--font-pixel);font-size:10px;letter-spacing:.04em}
@@ -1408,7 +1408,7 @@ img.guide-elephant{width:84px;height:100px}
 .dq-machine.is-locked{opacity:.55;cursor:not-allowed}
 .dq-machine.is-locked span{color:#8f86b8}
 .dq-hr-glyph{font-family:var(--font-pixel);font-size:20px;font-weight:700;color:#ffd75e;text-shadow:0 2px 0 #7a4604}
-.dq-hr-symbol[data-symbol="pi"] .dq-hr-glyph,.dq-hr-symbol[data-symbol="wild"] .dq-hr-glyph{color:#8ef0ff;text-shadow:0 2px 0 #14424d}
+.dq-hr-symbol.dq-hr-glyph[data-symbol="pi"],.dq-hr-symbol.dq-hr-glyph[data-symbol="wild"]{color:#8ef0ff;text-shadow:0 2px 0 #14424d}
 .dq-chest{display:flex;flex-direction:column;gap:10px;padding:12px;border:3px solid var(--gold);background:#1d1440;align-items:center}
 .dq-chest-row{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
 .dq-chest-btn{display:inline-flex;flex-direction:column;align-items:center;gap:4px;min-width:96px;padding:12px 14px}
@@ -1674,7 +1674,7 @@ img.guide-elephant{width:84px;height:100px}
   .dq-hud-bell{margin-right:9px}
   .dq-topbar .tag{padding:6px 7px;font-size:9px;gap:5px;border-width:2px}
 @media(max-width:360px){
-    .dq-topbar{padding-block:2px;padding-inline:6px;gap:4px}
+    .dq-topbar{gap:4px}
     .dq-player{gap:3px}
     .dq-player .dq-avatar{width:26px;height:26px;flex:none}
     .dq-player .dq-avatar svg{width:20px;height:20px}
@@ -2655,6 +2655,7 @@ svg.pixel-icon{display:inline-block;width:1.5em;height:1.5em;vertical-align:-.25
    and keep 36px buttons with 50px non-overlapping ::after touch skirts. */
 @media(max-width:1279px){
   .dq-topbar{padding:5px 8px}
+  @media(max-width:360px){.dq-topbar{padding:2px 6px}}
   .dq-player{font-size:15px}
   .dq-hud-bell{margin-right:9px}
   .dq-hud-bell,.dq-hud-settings{width:36px;height:36px;border-radius:10px}

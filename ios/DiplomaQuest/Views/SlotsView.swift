@@ -137,10 +137,14 @@ struct ArcadeView: View {
     private var arcadeCoins: Int { api.state.player?.arcadeCoins ?? 0 }
     private var studyCoins: Int { api.state.player?.studyCoins ?? 0 }
     private var tickets: Int { machine?.spins ?? 0 }
+    private var freeRespins: Int { machine?.freeRespins ?? 0 }
     private var totalBet: Int { betPerLine * lines }
     private var betOptions: [Int] { machine?.betOptions ?? [1, 2, 5, 10] }
     private var maxLines: Int { machine?.maxLines ?? 20 }
-    private var feverMode: Bool { (lastSpin?.payout ?? 0) > 0 || (lastSpin?.ticketsWon ?? 0) > 0 }
+    private var feverMode: Bool {
+        let round = lastSpin ?? persistedRound
+        return (round?.payout ?? 0) > 0 || (round?.ticketsWon ?? 0) > 0
+    }
     private var revealDone: Bool { !spinning || settledReels >= 5 }
     // Arcade Evolution M3: the active machine drives glyphs, name and paytable.
     private var activeMachine: CasinoMachine? {
@@ -152,8 +156,9 @@ struct ArcadeView: View {
     // under this machine's glyph set.
     private var persistedRound: HighRollerRound? {
         guard let round = machine?.lastRound else { return nil }
-        if let id = round.machine, let current = machine?.machine, id != current { return nil }
-        return round
+        let roundMachine = round.machine ?? "ellies-slots"
+        let currentMachine = machine?.machine ?? "ellies-slots"
+        return roundMachine == currentMachine ? round : nil
     }
     private var reels: [[String?]] { lastSpin?.reels ?? persistedRound?.reels ?? [] }
     private var winCells: Set<String> {
@@ -384,9 +389,9 @@ struct ArcadeView: View {
 
     private func spin(mode: String) async {
         guard !busy, !spinning else { return }
-        if mode == "ticket", tickets < 1 { return }
+        if mode == "ticket", tickets < 1, freeRespins < 1 { return }
         if mode == "ticket", (machine?.room ?? 0) <= 0 { return }
-        if mode == "coins", arcadeCoins < totalBet { return }
+        if mode == "coins", arcadeCoins < totalBet, freeRespins < 1 { return }
         busy = true
         spinning = true
         settledReels = 0
@@ -417,13 +422,21 @@ struct ArcadeView: View {
             message = result.payout > 0
                 ? "Paid \(result.payout) arcade coins.\(result.ticketsWon > 0 ? " Plus \(result.ticketsWon) tickets." : "")"
                 : (result.ticketsWon > 0 ? "Scatter bonus — \(result.ticketsWon) tickets." : "No win this time.")
-            if let beat = (result.levelUp != nil)
-                ? CelebrationBeat.arcadeLevel(level: result.levelUp!.level, giftCoins: result.levelUp!.gift)
-                : (result.jackpotPaid ?? 0) > 0
-                    ? CelebrationBeat.vaultJackpot(totalCoins: (result.jackpotPaid ?? 0) + result.payout)
-                    : CelebrationBeat.spin(result, glyphs: machineGlyphs) {
-                api.celebration = beat
+            let jackpot = result.jackpotPaid ?? 0
+            let beat: CelebrationBeat?
+            if jackpot > 0, let levelUp = result.levelUp {
+                beat = CelebrationBeat(
+                    title: "VAULT JACKPOT!",
+                    parts: ["+\(jackpot + result.payout) arcade coins", "Arcade level \(levelUp.level) · +\(levelUp.gift) coins"]
+                )
+            } else if jackpot > 0 {
+                beat = CelebrationBeat.vaultJackpot(totalCoins: jackpot + result.payout)
+            } else if let levelUp = result.levelUp {
+                beat = CelebrationBeat.arcadeLevel(level: levelUp.level, giftCoins: levelUp.gift)
+            } else {
+                beat = CelebrationBeat.spin(result, glyphs: machineGlyphs)
             }
+            if let beat = beat { api.celebration = beat }
         } catch let failure {
             error = failure.localizedDescription
         }
@@ -539,6 +552,8 @@ extension ArcadeView {
 
     private func visitArcade() async {
         guard !busy else { return }
+        busy = true
+        defer { busy = false }
         do {
             let receipt = try await api.casinoVisit()
             let parts = [
@@ -561,6 +576,7 @@ extension ArcadeView {
         error = nil
         do {
             _ = try await api.casinoSelectMachine(id)
+            lastSpin = nil
         } catch let failure {
             error = failure.localizedDescription
         }
@@ -619,6 +635,7 @@ extension ArcadeView {
                                     Button("Chest \(choice + 1)") { Task { await pickBonus(choice) } }
                                         .font(.caption.bold())
                                         .foregroundStyle(QuestTheme.ink)
+                                        .frame(minHeight: QuestContrast.minimumTarget)
                                         .padding(.horizontal, 14).padding(.vertical, 8)
                                         .background(QuestTheme.gold, in: Capsule())
                                         .disabled(busy || spinning)
@@ -639,7 +656,7 @@ extension ArcadeView {
                                 Button(option) { Task { await answerScholar(index) } }
                                     .font(.subheadline)
                                     .foregroundStyle(QuestTheme.fg)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .frame(maxWidth: .infinity, minHeight: QuestContrast.minimumTarget, alignment: .leading)
                                     .padding(8)
                                     .background(QuestTheme.ink.opacity(0.55), in: RoundedRectangle(cornerRadius: 10))
                                     .disabled(busy || spinning)
@@ -686,9 +703,15 @@ extension ArcadeView {
         error = nil
         do {
             let receipt = try await api.casinoBonusAnswer(choice: choice)
-            message = receipt.correct
-                ? "Correct! +\(receipt.paid) arcade coins."
-                : "Not quite — the chest still pays +\(receipt.paid) coins."
+            if receipt.voided == true {
+                message = "That review set changed — the question is void."
+            } else if receipt.capped == true {
+                message = "Daily review limit reached — the chest pays its base +\(receipt.paid) coins."
+            } else {
+                message = receipt.correct
+                    ? "Correct! +\(receipt.paid) arcade coins."
+                    : "Not quite — the chest still pays +\(receipt.paid) coins."
+            }
         } catch let failure {
             error = failure.localizedDescription
         }
@@ -756,16 +779,16 @@ extension ArcadeView {
                 .font(.caption).foregroundStyle(.secondary)
             HStack(spacing: 10) {
                 ActionButton(
-                    title: spinning ? "SPINNING…" : (machine?.room ?? 0) <= 0 ? "VAULT EMPTY" : "FREE SPIN ×\(tickets)",
+                    title: spinning ? "SPINNING…" : (machine?.room ?? 0) <= 0 ? "VAULT EMPTY" : tickets > 0 ? "FREE SPIN ×\(tickets)" : "FREE RESPIN ×\(freeRespins)",
                     symbol: "ticket.fill",
-                    disabled: busy || spinning || tickets < 1 || (machine?.room ?? 0) <= 0
+                    disabled: busy || spinning || (tickets < 1 && freeRespins < 1) || (machine?.room ?? 0) <= 0
                 ) {
                     Task { await spin(mode: "ticket") }
                 }
                 ActionButton(
                     title: spinning ? "SPINNING…" : "SPIN · \(totalBet)",
                     symbol: "arrow.triangle.2.circlepath",
-                    disabled: busy || spinning || arcadeCoins < totalBet
+                    disabled: busy || spinning || (arcadeCoins < totalBet && freeRespins < 1)
                 ) {
                     Task { await spin(mode: "coins") }
                 }
@@ -774,7 +797,7 @@ extension ArcadeView {
                 Text("Weekly vault empty — it refills Monday. Your tickets stay saved for it.")
                     .font(.caption).foregroundStyle(QuestTheme.gold)
             }
-            if arcadeCoins < totalBet {
+            if arcadeCoins < totalBet && freeRespins < 1 {
                 Text("Not enough arcade coins for that bet. Spin free with tickets or lower the bet.")
                     .font(.caption).foregroundStyle(QuestTheme.gold)
             }

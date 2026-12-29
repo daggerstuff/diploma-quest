@@ -136,6 +136,8 @@ fun ArcadeScreen(
     LaunchedEffect(foreground) { if (foreground) vm.refreshArcadeEntry() }
 
     val casino = vm.casino
+    val controlsBusy = vm.working || vm.arcadeActionBusy
+    val spinningNow = vm.working && !vm.arcadeActionBusy
     val paytable = casino.optJSONObject("paytable")
     val tickets = casino.optInt("spins")
     val room = casino.optInt("room")
@@ -160,20 +162,21 @@ fun ArcadeScreen(
                 ?.let { g -> g.keys().asSequence().associateWith { k -> g.optString(k) } }
         }
     val machineName =
-        machines?.let { rows ->
-            (0 until rows.length())
-                .mapNotNull { rows.optJSONObject(it) }
-                .firstOrNull { it.optString("id") == machineId }
-                ?.optString("name")
-        }?.takeIf { it.isNotEmpty() } ?: "ELLIE'S SLOTS"
+        machines
+            ?.let { rows ->
+                (0 until rows.length())
+                    .mapNotNull { rows.optJSONObject(it) }
+                    .firstOrNull { it.optString("id") == machineId }
+                    ?.optString("name")
+            }?.takeIf { it.isNotEmpty() } ?: "ELLIE'S SLOTS"
 
-    val last = vm.lastSpin
+    // An untagged legacy round belongs to the classic machine; a round from another
+    // machine must not render under the active glyph set.
+    val activeMachineId = machineId.ifEmpty { "ellies-slots" }
+    val last = vm.lastSpin?.takeIf { it.optString("machine").ifEmpty { activeMachineId } == activeMachineId }
     val rawLastRound = casino.optJSONObject("lastRound")
-    // A persisted round from another machine keeps its own symbols; don't render it
-    // under this machine's glyph set.
-    val lastRoundMachine = rawLastRound?.optString("machine") ?: ""
-    val lastRound =
-        if (lastRoundMachine.isNotEmpty() && lastRoundMachine != casino.optString("machine")) null else rawLastRound
+    val lastRoundMachine = rawLastRound?.optString("machine").orEmpty().ifEmpty { "ellies-slots" }
+    val lastRound = if (rawLastRound != null && lastRoundMachine != activeMachineId) null else rawLastRound
     val reels = last?.optJSONArray("reels") ?: lastRound?.optJSONArray("reels") ?: JSONArray()
     val wins = last?.optJSONArray("wins") ?: lastRound?.optJSONArray("wins") ?: JSONArray()
     val payout = last?.optInt("payout") ?: lastRound?.optInt("payout") ?: 0
@@ -195,13 +198,13 @@ fun ArcadeScreen(
     var wasWorking by remember { mutableStateOf(false) }
     val recent = remember { mutableStateListOf<Pair<String, Boolean>>() }
 
-    LaunchedEffect(vm.working) {
-        if (vm.working) {
+    LaunchedEffect(vm.working, vm.arcadeActionBusy) {
+        if (vm.working && !vm.arcadeActionBusy) {
             wasWorking = true
             spinBaseline = vm.lastSpin
             reveal = 0
             feedback.play(ArcadeCue.SPIN)
-        } else if (wasWorking) {
+        } else if (wasWorking && !vm.working) {
             wasWorking = false
             val receipt = vm.lastSpin
             if (receipt != null && receipt !== spinBaseline) {
@@ -298,16 +301,19 @@ fun ArcadeScreen(
     }
     // Tier plaques follow the active machine's top three paytable symbols.
     val tierSymbols =
-        paytable?.let { pt ->
-            pt.keys().asSequence()
-                .filter { it != "wild" && it != "star" }
-                .sortedByDescending { pt.optJSONObject(it)?.optInt("5", 0) ?: 0 }
-                .take(3)
-                .toList()
-        }?.takeIf { it.size >= 3 } ?: listOf("diamond", "seven", "bell")
+        paytable
+            ?.let { pt ->
+                pt
+                    .keys()
+                    .asSequence()
+                    .filter { it != "wild" && it != "star" }
+                    .sortedByDescending { pt.optJSONObject(it)?.optInt("5", 0) ?: 0 }
+                    .take(3)
+                    .toList()
+            }?.takeIf { it.size >= 3 } ?: listOf("diamond", "seven", "bell")
     val result =
         when {
-            vm.working -> "SPINNING…"
+            spinningNow -> "SPINNING…"
             payout > 0 -> "WIN $payout ARCADE"
             ticketsWon > 0 -> "+$ticketsWon TICKETS"
             last != null -> "NO WIN THIS TIME"
@@ -378,7 +384,7 @@ fun ArcadeScreen(
                         val active = id == machineId
                         androidx.compose.material3.Surface(
                             onClick = { if (!locked) vm.selectArcadeMachine(id) },
-                            enabled = !locked && !vm.working,
+                            enabled = !locked && !controlsBusy,
                             shape = RoundedCornerShape(10.dp),
                             color = if (active) ArcadePalette.gold.copy(alpha = 0.25f) else ArcadePalette.panel,
                             border = androidx.compose.foundation.BorderStroke(2.dp, if (active) ArcadePalette.goldBright else ArcadePalette.goldBezel.copy(alpha = 0.5f)),
@@ -424,7 +430,7 @@ fun ArcadeScreen(
                                 }
                                 Button(
                                     onClick = { vm.maybeVisitArcade() },
-                                    enabled = !vm.working,
+                                    enabled = !controlsBusy,
                                     shape = RoundedCornerShape(999.dp),
                                     colors = ButtonDefaults.buttonColors(containerColor = ArcadePalette.gold, contentColor = ArcadePalette.ink),
                                     modifier = Modifier.heightIn(min = 44.dp)
@@ -452,7 +458,7 @@ fun ArcadeScreen(
                                     }
                                     TextButton(
                                         onClick = { vm.claimArcadeOffer(kind) },
-                                        enabled = ready && !vm.working,
+                                        enabled = ready && !controlsBusy,
                                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
                                     ) {
                                         Text(
@@ -501,7 +507,7 @@ fun ArcadeScreen(
                                 for (choice in 0 until options) {
                                     Button(
                                         onClick = { vm.pickArcadeBonus(choice) },
-                                        enabled = !vm.working,
+                                        enabled = !controlsBusy,
                                         shape = RoundedCornerShape(999.dp),
                                         colors = ButtonDefaults.buttonColors(containerColor = ArcadePalette.gold, contentColor = ArcadePalette.ink),
                                         modifier = Modifier.weight(1f).heightIn(min = 44.dp)
@@ -533,7 +539,7 @@ fun ArcadeScreen(
                                 for (i in 0 until opts.length()) {
                                     TextButton(
                                         onClick = { vm.answerArcadeScholar(i) },
-                                        enabled = !vm.working,
+                                        enabled = !controlsBusy,
                                         modifier = Modifier.fillMaxWidth(),
                                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)
                                     ) {
@@ -549,7 +555,7 @@ fun ArcadeScreen(
             MachineBoard(
                 reels = reels,
                 wins = wins,
-                working = vm.working,
+                working = spinningNow,
                 reveal = reveal,
                 roll = { if (reduceMotion) 0f else roll },
                 atlas = atlas,
@@ -584,8 +590,8 @@ fun ArcadeScreen(
                         fontSize = 10.sp
                     )
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        val ticketActive = !vm.working && tickets > 0 && room > 0 && vm.error.isEmpty()
-                        val coinActive = !vm.working && arcadeCoins >= totalBet && vm.error.isEmpty()
+                        val ticketActive = !controlsBusy && (tickets > 0 || freeRespins > 0) && room > 0 && vm.error.isEmpty()
+                        val coinActive = !controlsBusy && (arcadeCoins >= totalBet || freeRespins > 0) && vm.error.isEmpty()
                         val ticketShape = RoundedCornerShape(999.dp)
                         Button(
                             onClick = { vm.spinArcade("ticket") },
@@ -602,9 +608,10 @@ fun ArcadeScreen(
                         ) {
                             Text(
                                 when {
-                                    vm.working -> "SPINNING…"
+                                    spinningNow -> "SPINNING…"
                                     room <= 0 -> "VAULT EMPTY"
-                                    else -> "FREE SPIN x$tickets"
+                                    tickets > 0 -> "FREE SPIN x$tickets"
+                                    else -> "FREE RESPIN ×$freeRespins"
                                 },
                                 fontFamily = PixelFontFamily,
                                 fontSize = 11.sp,
@@ -638,7 +645,7 @@ fun ArcadeScreen(
                                         }
                                     )
                         ) {
-                            Text(if (vm.working) "SPINNING…" else "SPIN · $totalBet", fontFamily = PixelFontFamily, fontSize = 11.sp, maxLines = 1)
+                            Text(if (spinningNow) "SPINNING…" else "SPIN · $totalBet", fontFamily = PixelFontFamily, fontSize = 11.sp, maxLines = 1)
                         }
                     }
                     Row(
@@ -675,7 +682,7 @@ fun ArcadeScreen(
                     }
                     if (vm.error.isNotEmpty()) {
                         Text(vm.error, color = ArcadePalette.warning, fontFamily = PixelFontFamily, fontSize = 8.sp)
-                        TextButton(onClick = { vm.refresh() }, enabled = !vm.working, contentPadding = PaddingValues(0.dp)) {
+                        TextButton(onClick = { vm.refresh() }, enabled = !controlsBusy, contentPadding = PaddingValues(0.dp)) {
                             Text("Sync arcade", fontFamily = PixelFontFamily, fontSize = 8.sp)
                         }
                     }
@@ -687,7 +694,7 @@ fun ArcadeScreen(
                     )
                 }
             }
-            boss?.let { BossCard(it, vm.working || tickets < 1 || room <= 0 || vm.error.isNotEmpty()) { vm.strikeBoss() } }
+            boss?.let { BossCard(it, controlsBusy || tickets < 1 || room <= 0 || vm.error.isNotEmpty()) { vm.strikeBoss() } }
         }
     }
 
@@ -707,7 +714,7 @@ fun ArcadeScreen(
                 Button(onClick = {
                     vm.buyArcade("spins")
                     shop = false
-                }, enabled = arcadeCoins >= price && !vm.working) { Text("Buy 5 · $price") }
+                }, enabled = arcadeCoins >= price && !controlsBusy) { Text("Buy 5 · $price") }
             },
             dismissButton = { TextButton(onClick = { shop = false }) { Text("Close") } }
         )
