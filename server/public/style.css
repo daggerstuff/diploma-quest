@@ -2978,6 +2978,7 @@ html[data-season="newyear"] :is(.dq-ellie-guide,.tour-scene,.dq-celebration-elli
 html[data-season="newyear"] :is(.dq-ellie-guide,.tour-scene,.dq-celebration-ellie,.dq-ellie-gallery,.dq-birthday-ellie)[data-ellie-state="guide"]{--ellie-expression:url('/art/ellie-newyear-guide.webp')}
 html[data-season="newyear"] :is(.dq-ellie-guide,.tour-scene,.dq-celebration-ellie,.dq-ellie-gallery,.dq-birthday-ellie)[data-ellie-state="thinking"]{--ellie-expression:url('/art/ellie-newyear-thinking.webp')}
 html[data-season="newyear"] :is(.dq-ellie-guide,.tour-scene,.dq-celebration-ellie,.dq-ellie-gallery,.dq-birthday-ellie)[data-ellie-state="celebrate"]{--ellie-expression:url('/art/ellie-newyear-celebrate.webp')}
+html[data-season="newyear"] :is(.dq-ellie-guide,.tour-scene,.dq-celebration-ellie,.dq-ellie-gallery,.dq-birthday-ellie)[data-ellie-state="jackpot"]{--ellie-expression:url('/art/ellie-newyear-celebrate.webp')}
 html[data-season="newyear"] :is(.dq-ellie-guide,.tour-scene,.dq-celebration-ellie,.dq-ellie-gallery,.dq-birthday-ellie)[data-ellie-state="encourage"]{--ellie-expression:url('/art/ellie-newyear-encourage.webp')}
 html[data-season="newyear"] .dq-command-scenery::after,
 html[data-season="newyear"] .dq-scene-world::after{

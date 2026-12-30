@@ -43,8 +43,8 @@ win tier's board treatment but the modal announces the level.
   `hit` (T2), `jackpot` (T3 swell). Implemented on web (`arcadeCue`),
   Android (`ArcadeSynth`) and iOS (`ArcadeSynth` + `ArcadeAudio`, an
   `AVAudioEngine` player whose `.ambient` session respects the silent
-  switch), each toggleable via its sound setting and skipped under Reduce
-  Motion; haptics ride the existing feedback paths.
+  switch), each toggleable via its sound setting; iOS also skips cues under
+  Reduce Motion. Haptics ride the existing feedback paths.
 
 ## Honest anticipation
 
@@ -104,7 +104,9 @@ existing `celebrateBeat` contract.
   web T3 modal maps `data-ellie-state="jackpot"` to it, Android's
   `T3TakeoverDialog` renders the `jackpot` pose, and iOS `ArcadeT3View`
   reads `EllieJackpot`; the generic `celebrate` pose stays for T2 and level
-  beats.
+  beats. New Year mode maps the `jackpot` state to the seasonal
+  `ellie-newyear-celebrate.webp` pose on web and Android so the seasonal
+  Ellie treatment stays intact.
 
 ## Files
 
@@ -113,6 +115,7 @@ existing `celebrateBeat` contract.
   `server/tests/arcade.browser.mjs`.
 - Android: `ArcadeScreen.kt`, `QuestViewModel.kt`,
   `CharacterProgression.kt` (+ assets).
-- iOS: `SlotsView.swift` (`CelebrationArc`), `Models/ArcadeModels.swift`,
+- iOS: `ArcadeCelebration.swift` (`CelebrationArc`, `ArcadeT3View`),
+  `SlotsView.swift` (`ArcadeView`), `Models/ArcadeModels.swift`,
   `Models/ArcadeSynth.swift`, `Services/ArcadeAudio.swift`, `Views/Theme.swift`,
   `DiplomaQuestUITests/ArcadeJourneyUITests.swift`.

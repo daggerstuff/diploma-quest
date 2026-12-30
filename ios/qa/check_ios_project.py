@@ -16,6 +16,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -399,12 +400,19 @@ def main():
     for blueprint in re.findall(r'BlueprintIdentifier="([0-9A-F]{24})"', scheme):
         if blueprint not in objects:
             fail("scheme references missing blueprint %s" % blueprint)
+    try:
+        scheme_root = ET.fromstring(scheme)
+    except ET.ParseError as error:
+        fail("shared scheme is not valid XML: %s" % error)
+        scheme_root = None
+    testables = []
+    if scheme_root is not None:
+        testables = scheme_root.findall("./TestAction/Testables/TestableReference/BuildableReference")
     for test_target in (tests, uitests):
-        if 'BlueprintName="%s"' % test_target["name"] not in scheme:
-            fail("shared scheme does not reference the %s target" % test_target["name"])
-        if 'BuildableName="%s.xctest"' % test_target["name"] not in scheme:
-            fail("shared scheme does not list %s.xctest as a testable" % test_target["name"])
-    if "<TestAction" not in scheme or "<Testables>" not in scheme:
+        expected = test_target["name"] + ".xctest"
+        if not any(ref.get("BlueprintName") == test_target["name"] and ref.get("BuildableName") == expected for ref in testables):
+            fail("shared scheme Testables does not list %s as a testable" % expected)
+    if not testables:
         fail("shared scheme has no TestAction/Testables, so xcodebuild test runs nothing")
 
     if not INFO.exists():

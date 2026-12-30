@@ -169,7 +169,9 @@ struct ArcadeView: View {
                     await api.refresh()
                     await maybeVisit()
                 }
-                .onChange(of: scenePhase) { _, phase in if phase != .active { ArcadeAudio.shared.stop() } }
+                .onAppear { ArcadeAudio.shared.setActive(scenePhase == .active) }.onDisappear { ArcadeAudio.shared.setActive(false) }
+                .onChange(of: scenePhase) { _, phase in ArcadeAudio.shared.setActive(phase == .active) }
+                .onChange(of: sound) { _, enabled in if !enabled { ArcadeAudio.shared.stop() } }
                 .alert("The Arcade", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
                     Button("OK") { error = nil }
                 } message: { Text(error ?? "") }
@@ -539,7 +541,7 @@ extension ArcadeView {
             playSound(result.winTier == .t3 ? .jackpot : .bigWin)
         case .t1:
             if result.ticketsWon > 0 { ArcadeHaptics.jackpot() } else { ArcadeHaptics.win() }
-            playSound(result.payout > 0 ? .payout : .jackpot)
+            playSound(.payout)
         case .t0:
             ArcadeHaptics.lose()
             playSound(.lose)
@@ -547,7 +549,7 @@ extension ArcadeView {
     }
 
     private func playSound(_ cue: ArcadeSoundCue) {
-        if sound && !reduceMotion && scenePhase == .active { ArcadeAudio.shared.play(cue) }
+        if sound && !reduceMotion { ArcadeAudio.shared.play(cue) }
     }
 
     // Arcade Evolution M1: the House Gift and Coin Cache settle through casino/visit on
