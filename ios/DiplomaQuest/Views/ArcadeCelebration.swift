@@ -165,15 +165,17 @@ struct ArcadeT3View: View {
         ZStack {
             Color.black.opacity(0.78).ignoresSafeArea()
             VStack(spacing: 14) {
-                Image("EllieCelebrate")
+                Image("EllieJackpot")
                     .resizable()
                     .scaledToFit()
                     .frame(width: 150, height: 175)
                     .accessibilityLabel("Ellie celebrates the jackpot")
+                    .accessibilityIdentifier("arcade-t3-ellie")
                 Text((takeover.vault ? "VAULT JACKPOT!" : "JACKPOT!").uppercased())
                     .font(QuestFont.pixel(12))
                     .tracking(1.2)
                     .foregroundStyle(PigUpPalette.goldBright)
+                    .accessibilityIdentifier("arcade-t3-title")
                 Text("+\(shownTotal) arcade coins")
                     .font(QuestFont.display(26, weight: .bold))
                     .monospacedDigit()
@@ -189,6 +191,7 @@ struct ArcadeT3View: View {
                     .tint(QuestTheme.violet)
                     .foregroundStyle(QuestTheme.ink)
                     .padding(.top, 6)
+                    .accessibilityIdentifier("arcade-t3-continue")
             }
             .padding(28)
             .background(QuestTheme.card.opacity(0.95), in: RoundedRectangle(cornerRadius: 20, style: .continuous))

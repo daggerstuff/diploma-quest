@@ -65,7 +65,7 @@ gradle :app:connectedDebugAndroidTest      # emulator/device
 ```
 
 ## NOTES
-- QA compares the six Ellie WebPs byte-for-byte with `server/public/art/` and validates RIFF lengths; regenerate both sides together.
+- QA compares the seven Ellie WebPs byte-for-byte with `server/public/art/` and validates RIFF lengths; regenerate both sides together.
 - The launcher icon is generated, not hand-drawn: `qa/build_icons.py` uses the iOS master's framed square (gold frame, navy panel, Ellie) as the adaptive foreground at 86% of the canvas, where the launcher mask clips the frame corners in exchange for a larger Ellie, over an amber `#FFC259` background layer, with an Ellie-only monochrome layer; it also emits `favicon.png` (32px, Ellie's head) and `apple-touch-icon.png` (180px, the framed master). Rerun it after any master change; the output is deterministic.
 - `app/src/main/assets/curriculum.json` currently matches `server/curriculum.json`; re-copy after curriculum edits.
 - CI: root `.github/workflows/android-debug.yml` runs the QA script and `assembleDebug`; `.github/workflows/android-emulator.yml` runs API 36 hosted compatibility instrumentation; `android-emulator-selfhosted.yml` gates publication on API 35; `current-platform-acceptance.yml` checks API 37 separately; `.github/workflows/android-publish.yml` requires an exact-commit emulator pass.

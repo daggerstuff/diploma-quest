@@ -39,6 +39,7 @@ const ASSETS=[
   '/art/ellie-guide.webp',
   '/art/ellie-thinking.webp',
   '/art/ellie-celebrate.webp',
+  '/art/ellie-jackpot.webp',
   '/art/ellie-encourage.webp',
   '/art/ellie-master.webp',
   '/art/newyear-pattern.webp',

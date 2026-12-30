@@ -1166,7 +1166,7 @@ body{background:#131127;image-rendering:auto}
 .dq-celebration-modal{position:relative;padding-top:18px!important}
 .dq-celebration-ellie{position:relative;width:142px;height:169px;margin:0 auto 8px}
 .dq-celebration-ellie .dq-ellie-character{width:100%;height:100%;background:var(--ellie-art) center bottom/contain no-repeat;image-rendering:pixelated}
-.dq-celebration-ellie[data-ellie-state="celebrate"]{animation:dq-ellie-celebrate .85s cubic-bezier(.22,.75,.25,1) both}
+.dq-celebration-ellie[data-ellie-state="celebrate"],.dq-celebration-ellie[data-ellie-state="jackpot"]{animation:dq-ellie-celebrate .85s cubic-bezier(.22,.75,.25,1) both}
 .dq-celebration-ellie .dq-ellie-star{font-size:23px;animation-duration:1.4s}
 @keyframes dq-ellie-welcome{0%,100%{transform:translateY(0) rotate(0)}38%{transform:translateY(-6px) rotate(-1.5deg)}70%{transform:translateY(-1px) rotate(1.3deg)}}
 @keyframes dq-ellie-guide{0%,100%{transform:translateY(0) rotate(0)}43%{transform:translateY(-3px) rotate(2.2deg)}75%{transform:translateY(-1px) rotate(1deg)}}
@@ -1222,6 +1222,9 @@ body{background:#131127;image-rendering:auto}
 }
 :is(.dq-ellie-guide,.tour-scene,.dq-celebration-ellie,.dq-ellie-gallery,.dq-birthday-ellie)[data-ellie-state="celebrate"]{
   --ellie-expression:url('/art/ellie-celebrate.webp')
+}
+:is(.dq-ellie-guide,.tour-scene,.dq-celebration-ellie,.dq-ellie-gallery,.dq-birthday-ellie)[data-ellie-state="jackpot"]{
+  --ellie-expression:url('/art/ellie-jackpot.webp')
 }
 :is(.dq-ellie-guide,.tour-scene,.dq-celebration-ellie,.dq-ellie-gallery,.dq-birthday-ellie)[data-ellie-state="encourage"]{
   --ellie-expression:url('/art/ellie-encourage.webp')
@@ -1319,7 +1322,8 @@ body{background:#131127;image-rendering:auto}
 .dq-ellie-guide[data-ellie-state="thinking"] .dq-ellie-portrait,
 .tour-scene[data-ellie-state="thinking"] .tour-ellie-portrait{animation:dq-ellie-guide 7s ease-in-out infinite}
 .dq-ellie-guide[data-ellie-state="celebrate"] .dq-ellie-portrait,
-.dq-celebration-ellie[data-ellie-state="celebrate"]{animation:dq-ellie-celebrate .85s cubic-bezier(.22,.75,.25,1) both}
+.dq-celebration-ellie[data-ellie-state="celebrate"],
+.dq-celebration-ellie[data-ellie-state="jackpot"]{animation:dq-ellie-celebrate .85s cubic-bezier(.22,.75,.25,1) both}
 .dq-ellie-guide[data-ellie-state="encourage"] .dq-ellie-portrait,
 .tour-scene[data-ellie-state="encourage"] .tour-ellie-portrait{animation:dq-ellie-welcome 3s ease-in-out infinite}
 .dq-ellie-gallery .dq-ellie-character{background-image:var(--ellie-expression,var(--ellie-art))!important}

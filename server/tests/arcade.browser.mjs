@@ -182,11 +182,11 @@ try {
       const body=JSON.parse(route.request().postData()||'{}');
       await route.continue({postData:JSON.stringify({...body,testStops:stops})});
     });
-    for(const [forced,title,parts] of [
+    for(const [forced,title,parts,pose] of [
       // A 5-kind also pays the Vault Jackpot pool (50-coin seed on a fresh player),
       // so the beat is the jackpot celebration, not the plain spin one.
-      [[64,9,13,64,13],'VAULT JACKPOT!',['+590 arcade coins','The pot refills from unspent allowance']],
-      [[9,6,13,8,23],'Four of a kind!',['+200 arcade coins','4× jack']]
+      [[64,9,13,64,13],'VAULT JACKPOT!',['+590 arcade coins','The pot refills from unspent allowance'],'jackpot'],
+      [[9,6,13,8,23],'Four of a kind!',['+200 arcade coins','4× jack'],'celebrate']
     ]){
       stops=forced;
       await page.locator('[data-ticket-spin]').click();
@@ -194,7 +194,9 @@ try {
       await modal.waitFor({state:'visible',timeout:15000});
       assert.equal((await page.locator('#dq-celebration-title').innerText()).trim(),title,`${title} beat title`);
       assert.deepEqual(await modal.locator('.dq-payout-pop').allInnerTexts(),parts,`${title} shows the payout numbers`);
-      assert.equal(await modal.locator('.dq-celebration-ellie').count(),1,'the beat shows the Ellie celebrate pose');
+      assert.equal(await modal.locator(`.dq-celebration-ellie[data-ellie-state="${pose}"]`).count(),1,`${title} uses the ${pose} Ellie pose`);
+      const ellieArt=await modal.locator('.dq-celebration-ellie .dq-ellie-character').evaluate(el=>getComputedStyle(el).backgroundImage);
+      assert.match(ellieArt,new RegExp(`ellie-${pose}\\.webp`),`${title} renders the ${pose} artwork`);
       assert.equal(await page.locator('.dq-scene-wash').count(),1,'the beat washes the scene');
       await page.locator('[data-quest-dialog] [data-close="1"]').click();
       await modal.waitFor({state:'detached'});

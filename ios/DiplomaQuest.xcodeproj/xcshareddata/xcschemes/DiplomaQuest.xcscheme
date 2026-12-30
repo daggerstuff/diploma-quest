@@ -11,12 +11,18 @@
       <BuildActionEntry buildForTesting="YES" buildForRunning="NO" buildForProfiling="NO" buildForArchiving="NO" buildForAnalyzing="NO">
         <BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="CEECF8874DDB51C89315E1FE" BuildableName="DiplomaQuestTests.xctest" BlueprintName="DiplomaQuestTests" ReferencedContainer="container:DiplomaQuest.xcodeproj"/>
       </BuildActionEntry>
+      <BuildActionEntry buildForTesting="YES" buildForRunning="NO" buildForProfiling="NO" buildForArchiving="NO" buildForAnalyzing="NO">
+        <BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="EC7A5606215F5578ABDC1A04" BuildableName="DiplomaQuestUITests.xctest" BlueprintName="DiplomaQuestUITests" ReferencedContainer="container:DiplomaQuest.xcodeproj"/>
+      </BuildActionEntry>
     </BuildActionEntries>
   </BuildAction>
   <TestAction buildConfiguration="Debug" selectedDebuggerIdentifier="Xcode.DebuggerFoundation.Debugger.LLDB" selectedLauncherIdentifier="Xcode.IDEFoundation.Launcher.LLDB" shouldUseLaunchSchemeArgsEnv="YES">
     <Testables>
       <TestableReference skipped="NO">
         <BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="CEECF8874DDB51C89315E1FE" BuildableName="DiplomaQuestTests.xctest" BlueprintName="DiplomaQuestTests" ReferencedContainer="container:DiplomaQuest.xcodeproj"/>
+      </TestableReference>
+      <TestableReference skipped="NO">
+        <BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="EC7A5606215F5578ABDC1A04" BuildableName="DiplomaQuestUITests.xctest" BlueprintName="DiplomaQuestUITests" ReferencedContainer="container:DiplomaQuest.xcodeproj"/>
       </TestableReference>
     </Testables>
   </TestAction>

@@ -1372,7 +1372,7 @@ private fun T3TakeoverDialog(
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     EllieMascot(
-                        "celebrate",
+                        "jackpot",
                         Modifier.size(120.dp),
                         "Ellie celebrates: ${beat.title}",
                         motionEnabled = !reduceMotion

@@ -21,6 +21,7 @@ struct CelebrationView: View {
                     .font(QuestFont.pixel(9))
                     .tracking(1.2)
                     .foregroundStyle(QuestTheme.mint)
+                    .accessibilityIdentifier("celebration-title")
                 ForEach(beat.parts, id: \.self) { part in
                     Text(part)
                         .font(QuestFont.display(20, weight: .bold))
@@ -31,6 +32,7 @@ struct CelebrationView: View {
                     .tint(QuestTheme.violet)
                     .foregroundStyle(QuestTheme.ink)
                     .padding(.top, 6)
+                    .accessibilityIdentifier("celebration-continue")
             }
             .padding(24)
         }

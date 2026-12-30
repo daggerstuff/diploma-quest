@@ -18,6 +18,7 @@ class EllieResourceTest {
             R.drawable.ellie_guide,
             R.drawable.ellie_thinking,
             R.drawable.ellie_celebrate,
+            R.drawable.ellie_jackpot,
             R.drawable.ellie_encourage
         )) {
             val image = BitmapFactory.decodeResource(resources, id)

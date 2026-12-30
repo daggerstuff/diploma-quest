@@ -1,7 +1,7 @@
 # server
 
 ## OVERVIEW
-Node 24 server + SQLite ledger + dependency-free vanilla-JS/CSS web client; the single source of truth for both native clients. Earned a file: 29 server modules plus a 55-file public/ client, 71 test suites plus 9 browser scripts, high symbol density, and the API contract every other subproject consumes.
+Node 24 server + SQLite ledger + dependency-free vanilla-JS/CSS web client; the single source of truth for both native clients. Earned a file: 29 server modules plus a 56-file public/ client, 71 test suites plus 9 browser scripts, high symbol density, and the API contract every other subproject consumes.
 
 ## WHERE TO LOOK
 | Task | Location | Notes |

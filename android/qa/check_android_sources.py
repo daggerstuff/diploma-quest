@@ -164,7 +164,7 @@ def main() -> None:
     # RIFF length validation catches a truncated WebP before Gradle produces an APK.
     web = root.parent / 'server/public/art'
     seen: set[bytes] = set()
-    for state in ('master', 'welcome', 'guide', 'thinking', 'celebrate', 'encourage'):
+    for state in ('master', 'welcome', 'guide', 'thinking', 'celebrate', 'jackpot', 'encourage'):
         resource = root / f'app/src/main/res/drawable-nodpi/ellie_{state}.webp'
         data = resource.read_bytes()
         assert data[:4] == b'RIFF' and data[8:12] == b'WEBP', resource
@@ -184,7 +184,7 @@ def main() -> None:
         seen.add(data)
     pattern = root / 'app/src/main/res/drawable-nodpi/newyear_pattern.webp'
     assert pattern.is_file() and pattern.read_bytes() == (web / 'newyear-pattern.webp').read_bytes(), 'New Year pattern mismatch'
-    print('PASS Six complete WebP files plus New Year variants and pattern tile, distinct poses, identical web/Android bytes')
+    print('PASS Seven complete WebP files plus New Year variants and pattern tile, distinct poses, identical web/Android bytes')
 
 
 if __name__ == '__main__':

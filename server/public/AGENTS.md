@@ -1,7 +1,7 @@
 # server/public
 
 ## OVERVIEW
-The dependency-free web client: 55 files, vanilla ES modules, hand-rolled CSS, self-hosted fonts and art, no build step. Earned a file: distinct front-end domain with its own module graph, service workers, and layout hotspots.
+The dependency-free web client: 56 files, vanilla ES modules, hand-rolled CSS, self-hosted fonts and art, no build step. Earned a file: distinct front-end domain with its own module graph, service workers, and layout hotspots.
 
 ## WHERE TO LOOK
 | Task | Location | Notes |
@@ -13,7 +13,7 @@ The dependency-free web client: 55 files, vanilla ES modules, hand-rolled CSS, s
 | PWA shell | `sw.js` + `manifest.webmanifest` | cache-first-with-refresh under versioned `dq-shell-v11` |
 | Lock-screen PWA | `lock/` | independent surface: own `app.js`, `style.css`, `sw.js` (scoped `/lock/`, caches `dq-lock-*`), own manifest, per-second clock from the cached target instant |
 | Styles | `style.css` (~1956 lines) | 4px unit (`--u:4px`), custom-property palette, layered skins (`dq-adventure`, `dq-birthday`, `dq-hr`, arcade); the header comment describes only the original layer |
-| Art | `art/` | six Ellie WebP poses plus six New Year headband poses and `newyear-pattern.webp` (byte-identical to Android's `drawable-nodpi/`), world tiles, scene SVGs |
+| Art | `art/` | seven Ellie WebP poses plus six New Year headband poses and `newyear-pattern.webp` (byte-identical to Android's `drawable-nodpi/`), world tiles, scene SVGs |
 | Publish targets | `apk/`, `ipa/` | `.gitkeep` only; runtime dirs served under `/apk/` and `/ipa/` |
 
 ## CONVENTIONS

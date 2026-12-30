@@ -273,7 +273,7 @@ export function createArcade(ctx){
       const best=big.reduce((a,b)=>(b.count>a.count||(b.count===a.count&&b.payout>a.payout)?b:a));
       const glyphs=machineGlyphs(ctx.model.casino);
       const label=glyphs?.[best.symbol]||{diamond:'diamond',seven:'seven',bell:'bell',cherry:'cherry',lemon:'lemon',orange:'orange',a:'ace',k:'king',q:'queen',j:'jack',ten:'ten'}[best.symbol]||best.symbol;
-      celebrate(best.count>=5?'JACKPOT!':'Four of a kind!',[`+${r.payout} arcade coins`,`${best.count}× ${label}`],'star');
+      celebrate(best.count>=5?'JACKPOT!':'Four of a kind!',[`+${r.payout} arcade coins`,`${best.count}× ${label}`],'star',best.count>=5?'jackpot':'celebrate');
       return;
     }
     // Payout-only T2: a 3-kind or small win that still clears 25× the bet earns
@@ -460,7 +460,7 @@ async function spin(mode){
       celebrate('VAULT JACKPOT!',[
         `+${result.jackpotPaid+(result.payout||0)} arcade coins`,
         result.levelUp?`ARCADE LEVEL ${result.levelUp.level} · +${result.levelUp.gift} coins`:'The pot refills from unspent allowance'
-      ],'trophy');
+      ],'trophy','jackpot');
       meterInModal(result.jackpotPaid+(result.payout||0));
     }
     else if(result.levelUp)celebrate(`ARCADE LEVEL ${result.levelUp.level}`,[`+${result.levelUp.gift} arcade coins`,'The machine levels with you'],'star');
