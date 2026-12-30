@@ -259,12 +259,12 @@ fun EllieMascot(
     motionEnabled: Boolean = true
 ) {
     val newyear = LocalNewYearMode.current
-    val targetScale = if (mood == "celebrate") 1.08f else 1f
+    val targetScale = if (mood == "celebrate" || mood == "jackpot") 1.08f else 1f
     val targetRotation =
         when (mood) {
             "guide" -> 1.5f
             "thinking" -> -2f
-            "celebrate" -> 5f
+            "celebrate", "jackpot" -> 5f
             "encourage" -> -1f
             else -> 0f
         }
@@ -277,6 +277,7 @@ fun EllieMascot(
                     "guide" -> if (newyear) R.drawable.ellie_newyear_guide else R.drawable.ellie_guide
                     "thinking" -> if (newyear) R.drawable.ellie_newyear_thinking else R.drawable.ellie_thinking
                     "celebrate" -> if (newyear) R.drawable.ellie_newyear_celebrate else R.drawable.ellie_celebrate
+                    "jackpot" -> if (newyear) R.drawable.ellie_newyear_celebrate else R.drawable.ellie_jackpot
                     "encourage" -> if (newyear) R.drawable.ellie_newyear_encourage else R.drawable.ellie_encourage
                     "master" -> if (newyear) R.drawable.ellie_newyear_master else R.drawable.ellie_master
                     else -> if (newyear) R.drawable.ellie_newyear_welcome else R.drawable.ellie_welcome

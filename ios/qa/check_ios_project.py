@@ -16,6 +16,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -202,7 +203,7 @@ def check_privacy_manifest():
             fail("sources use %s, which needs %s in PrivacyInfo.xcprivacy" % (used[0], category))
 
 
-def check_identifiers(objects, project_object, app, tests, widget):
+def check_identifiers(objects, project_object, app, tests, widget, uitests):
     project_settings = settings_of(objects, project_object["buildConfigurationList"])
     app_group = None
     for configuration, values in project_settings.items():
@@ -216,6 +217,7 @@ def check_identifiers(objects, project_object, app, tests, widget):
         ("app", app, "$(DQ_APP_BUNDLE_ID)"),
         ("test", tests, "$(DQ_APP_BUNDLE_ID).tests"),
         ("widget", widget, "$(DQ_APP_BUNDLE_ID).widget"),
+        ("uitests", uitests, "$(DQ_APP_BUNDLE_ID).uitests"),
     )
     target_settings = {label: settings_of(objects, target["buildConfigurationList"]) for label, target, _ in targets}
     for label, _, expected in targets:
@@ -319,14 +321,20 @@ def main():
     if widget is None:
         fail("no widget-extension target")
         return finish()
+    uitests = next((t for t in targets if t.get("productType") == "com.apple.product-type.bundle.ui-testing"), None)
+    if uitests is None:
+        fail("no UI-test target")
+        return finish()
 
     app_settings = settings_of(objects, app["buildConfigurationList"])
     test_settings = settings_of(objects, tests["buildConfigurationList"])
-    for label, settings in (("app", app_settings), ("test", test_settings)):
+    uitest_settings = settings_of(objects, uitests["buildConfigurationList"])
+    target_names = {"app": app["name"], "test": tests["name"], "uitests": uitests["name"]}
+    for label, settings in (("app", app_settings), ("test", test_settings), ("uitests", uitest_settings)):
         for configuration, values in settings.items():
             if not values.get("PRODUCT_NAME"):
                 fail("%s %s configuration has no PRODUCT_NAME; Xcode builds an unnamed product" % (label, configuration))
-            if values.get("PRODUCT_NAME") not in ("$(TARGET_NAME)", app["name"] if label == "app" else tests["name"]):
+            if values.get("PRODUCT_NAME") not in ("$(TARGET_NAME)", target_names[label]):
                 fail("%s %s PRODUCT_NAME %r does not resolve to the target name" % (label, configuration, values.get("PRODUCT_NAME")))
 
     for configuration, values in app_settings.items():
@@ -351,11 +359,17 @@ def main():
         if values.get("BUNDLE_LOADER") != "$(TEST_HOST)":
             fail("test %s BUNDLE_LOADER must be $(TEST_HOST)" % configuration)
 
-    check_identifiers(objects, root, app, tests, widget)
+    check_identifiers(objects, root, app, tests, widget, uitests)
 
     dependencies = [objects[d] for d in tests.get("dependencies", [])]
     if not dependencies or any(objects[d["target"]]["name"] != app["name"] for d in dependencies):
         fail("unit-test target does not depend on the application target")
+    ui_dependencies = [objects[d] for d in uitests.get("dependencies", [])]
+    if not ui_dependencies or any(objects[d["target"]]["name"] != app["name"] for d in ui_dependencies):
+        fail("UI-test target does not depend on the application target")
+    for configuration, values in uitest_settings.items():
+        if values.get("TEST_TARGET_NAME") != app["name"]:
+            fail("uitests %s TEST_TARGET_NAME %r does not name the app target" % (configuration, values.get("TEST_TARGET_NAME")))
 
     # The extension source is only compiled when the app builds it, and it only reaches the
     # device when the app embeds it. Without the dependency `xcodebuild build` finishes green
@@ -386,9 +400,19 @@ def main():
     for blueprint in re.findall(r'BlueprintIdentifier="([0-9A-F]{24})"', scheme):
         if blueprint not in objects:
             fail("scheme references missing blueprint %s" % blueprint)
-    if 'BlueprintName="%s"' % tests["name"] not in scheme:
-        fail("shared scheme does not reference the %s target" % tests["name"])
-    if "<TestAction" not in scheme or "<Testables>" not in scheme:
+    try:
+        scheme_root = ET.fromstring(scheme)
+    except ET.ParseError as error:
+        fail("shared scheme is not valid XML: %s" % error)
+        scheme_root = None
+    testables = []
+    if scheme_root is not None:
+        testables = scheme_root.findall("./TestAction/Testables/TestableReference/BuildableReference")
+    for test_target in (tests, uitests):
+        expected = test_target["name"] + ".xctest"
+        if not any(ref.get("BlueprintName") == test_target["name"] and ref.get("BuildableName") == expected for ref in testables):
+            fail("shared scheme Testables does not list %s as a testable" % expected)
+    if not testables:
         fail("shared scheme has no TestAction/Testables, so xcodebuild test runs nothing")
 
     if not INFO.exists():

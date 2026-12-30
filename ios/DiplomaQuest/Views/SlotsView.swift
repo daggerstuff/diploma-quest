@@ -92,6 +92,7 @@ struct ArcadeView: View {
     @State private var t3Takeover: ArcadeT3Takeover?
     @State private var error: String?
     @AppStorage("dq.arcade.turbo") private var turbo = false
+    @AppStorage("dq.arcade.sound") private var sound = true
 
     private var machine: CasinoState? { api.state.casino }
     // Ambient loops run only while the arcade is foregrounded, motion is allowed
@@ -168,6 +169,9 @@ struct ArcadeView: View {
                     await api.refresh()
                     await maybeVisit()
                 }
+                .onAppear { ArcadeAudio.shared.setActive(scenePhase == .active) }.onDisappear { ArcadeAudio.shared.setActive(false) }
+                .onChange(of: scenePhase) { _, phase in ArcadeAudio.shared.setActive(phase == .active) }
+                .onChange(of: sound) { _, enabled in if !enabled { ArcadeAudio.shared.stop() } }
                 .alert("The Arcade", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
                     Button("OK") { error = nil }
                 } message: { Text(error ?? "") }
@@ -401,6 +405,7 @@ extension ArcadeView {
         error = nil
         ArcadeHaptics.prepare()
         ArcadeHaptics.spin()
+        playSound(.spin)
         do {
             let result = try await api.casinoSpin(mode: mode, betPerLine: betPerLine, lines: lines)
             if mode == "coins" { betPerLine = result.betPerLine; lines = result.lines }
@@ -508,9 +513,13 @@ extension ArcadeView {
                     lines: result.lines
                 )
             for reel in 0..<5 {
-                if reel == 4 && anticipate { ArcadeHaptics.anticipate() }
+                if reel == 4 && anticipate {
+                    ArcadeHaptics.anticipate()
+                    playSound(.anticipate)
+                }
                 settledReels = reel + 1
                 ArcadeHaptics.stop()
+                playSound(.reelStop)
                 let beat =
                     reel == 4
                         ? (anticipate ? 300 : (turbo ? 60 : 130))
@@ -529,11 +538,18 @@ extension ArcadeView {
         switch result.winTier {
         case .t3, .t2:
             ArcadeHaptics.jackpot()
+            playSound(result.winTier == .t3 ? .jackpot : .bigWin)
         case .t1:
             if result.ticketsWon > 0 { ArcadeHaptics.jackpot() } else { ArcadeHaptics.win() }
+            playSound(.payout)
         case .t0:
             ArcadeHaptics.lose()
+            playSound(.lose)
         }
+    }
+
+    private func playSound(_ cue: ArcadeSoundCue) {
+        if sound && !reduceMotion { ArcadeAudio.shared.play(cue) }
     }
 
     // Arcade Evolution M1: the House Gift and Coin Cache settle through casino/visit on
@@ -842,6 +858,7 @@ extension ArcadeView {
                 ) {
                     Task { await spin(mode: "ticket") }
                 }
+                .accessibilityIdentifier("arcade-free-spin")
                 ActionButton(
                     title: spinning ? "SPINNING…" : "SPIN · \(totalBet)",
                     symbol: "arrow.triangle.2.circlepath",
@@ -849,6 +866,7 @@ extension ArcadeView {
                 ) {
                     Task { await spin(mode: "coins") }
                 }
+                .accessibilityIdentifier("arcade-coin-spin")
             }
             if (machine?.room ?? 0) <= 0 {
                 Text("Weekly vault empty — it refills Monday. Your tickets stay saved for it.")
@@ -870,6 +888,7 @@ extension ArcadeView {
                     .tint(QuestTheme.gold)
                     .fixedSize()
             }
+            Toggle("Sound effects", isOn: $sound).font(.caption.bold()).foregroundStyle(PigUpPalette.goldBright).tint(QuestTheme.gold).fixedSize()
             Group {
                 if let banner = payoutBanner {
                     Text("Paid \(displayPayout) arcade coins.\(banner.tickets > 0 ? " Plus \(banner.tickets) tickets." : "")")

@@ -40,10 +40,11 @@ win tier's board treatment but the modal announces the level.
   them, resume restarts. Fully disabled under reduced motion.
 - **Audio map.** Synthesized WebAudio/`SoundPool` cues only, self-hosted,
   no assets: `anticipate`, `lever`, `stop`, `stop_alt`, `payout` (T1),
-  `hit` (T2), `jackpot` (T3 swell). Implemented on web (`arcadeCue`) and
-  Android (`ArcadeSynth`), each toggleable via its existing sound setting;
-  haptics ride the existing feedback paths. The iOS test client ships
-  haptics only and has no synthesized audio path or sound toggle yet.
+  `hit` (T2), `jackpot` (T3 swell). Implemented on web (`arcadeCue`),
+  Android (`ArcadeSynth`) and iOS (`ArcadeSynth` + `ArcadeAudio`, an
+  `AVAudioEngine` player whose `.ambient` session respects the silent
+  switch), each toggleable via its sound setting; iOS also skips cues under
+  Reduce Motion. Haptics ride the existing feedback paths.
 
 ## Honest anticipation
 
@@ -94,14 +95,18 @@ existing `celebrateBeat` contract.
 - **iOS**: `TimelineView`/`withAnimation`/`Canvas`; calm fallback for
   Reduce Motion; `@MainActor` discipline preserved.
 
-## Art needs
+## Art
 
-- **New Ellie jackpot pose** (`ellie-jackpot.webp`): required for the T3
-  takeover close-up. Must ship **byte-identical** between
-  `server/public/art/` and `android/.../drawable-nodpi/` (the QA script
-  enforces it); iOS references its own asset catalog entry. Until the
-  pose exists, clients may substitute the `celebrate` pose — flagged as
-  pending art, not a spec violation.
+- **Ellie jackpot pose** (`ellie-jackpot.webp`): the T3 takeover close-up.
+  Ships **byte-identical** between `server/public/art/` and
+  `android/.../drawable-nodpi/` (the QA script enforces it); iOS carries the
+  `EllieJackpot` asset catalog entry (1x/2x/3x from the same master). The
+  web T3 modal maps `data-ellie-state="jackpot"` to it, Android's
+  `T3TakeoverDialog` renders the `jackpot` pose, and iOS `ArcadeT3View`
+  reads `EllieJackpot`; the generic `celebrate` pose stays for T2 and level
+  beats. New Year mode maps the `jackpot` state to the seasonal
+  `ellie-newyear-celebrate.webp` pose on web and Android so the seasonal
+  Ellie treatment stays intact.
 
 ## Files
 
@@ -110,5 +115,7 @@ existing `celebrateBeat` contract.
   `server/tests/arcade.browser.mjs`.
 - Android: `ArcadeScreen.kt`, `QuestViewModel.kt`,
   `CharacterProgression.kt` (+ assets).
-- iOS: `SlotsView.swift` (`CelebrationArc`), `Models/ArcadeModels.swift`,
-  `Views/Theme.swift`.
+- iOS: `ArcadeCelebration.swift` (`CelebrationArc`, `ArcadeT3View`),
+  `SlotsView.swift` (`ArcadeView`), `Models/ArcadeModels.swift`,
+  `Models/ArcadeSynth.swift`, `Services/ArcadeAudio.swift`, `Views/Theme.swift`,
+  `DiplomaQuestUITests/ArcadeJourneyUITests.swift`.

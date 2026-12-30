@@ -590,6 +590,8 @@ function dailyQuestView(pid,day=localDate()){const quest=dailyQuestFor(pid,day);
 // economy cannot inflate the arcade economy; coin spins pay from the stake, uncapped. Clients
 // only render; the server owns every outcome.
 const CASINO_TEST=process.env.DQ_CASINO_TEST==='1';
+const CASINO_TEST_STOPS=CASINO_TEST&&typeof process.env.DQ_CASINO_TEST_STOPS==='string'?process.env.DQ_CASINO_TEST_STOPS.split(';').map(seq=>seq.split(',').map(Number)):[];
+let casinoTestStopsCursor=0;
 // The weekly allowance is sized to the expected payout of a week of study tickets (about 235
 // tickets at the ticket spin's ~17-coin expected value), so a normal week's tickets all pay.
 // It is still the ceiling on arcade coins earned in a week, which keeps the ticket bundle from
@@ -888,7 +890,9 @@ const serverSeed=crypto.randomBytes(16).toString('hex');
 const serverSeedHash=crypto.createHash('sha256').update(serverSeed).digest('hex');
 const clientSeed=typeof b?.clientSeed==='string'&&/^[0-9a-f]{8,64}$/i.test(b.clientSeed)?b.clientSeed:crypto.randomBytes(8).toString('hex');
 const nonce=crypto.randomInt(1,1e9);
-const testStops=CASINO_TEST&&Array.isArray(b?.testStops)&&b.testStops.length===5&&b.testStops.every(n=>Number.isInteger(n)&&n>=0&&n<(sel.stripLength||HR_STRIP_LENGTH))?b.testStops:undefined;
+const bodyStops=CASINO_TEST&&Array.isArray(b?.testStops)&&b.testStops.length===5&&b.testStops.every(n=>Number.isInteger(n)&&n>=0&&n<(sel.stripLength||HR_STRIP_LENGTH))?b.testStops:undefined;
+const envStops=CASINO_TEST&&!bodyStops&&CASINO_TEST_STOPS.length?CASINO_TEST_STOPS[Math.min(casinoTestStopsCursor++,CASINO_TEST_STOPS.length-1)]:undefined;
+const testStops=bodyStops||(CASINO_TEST&&Array.isArray(envStops)&&envStops.length===5&&envStops.every(n=>Number.isInteger(n)&&n>=0&&n<(sel.stripLength||HR_STRIP_LENGTH))?envStops:undefined);
 const round=spinRound({serverSeed,clientSeed,nonce,betPerLine,lines,stops:testStops,machine:sel});
 if(CASINO_TEST&&b?.forceScatters===true){round.reels[0]=['star','star','star'];round.scatters=3}
 const scatters=round.scatters;

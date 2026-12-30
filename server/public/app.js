@@ -148,11 +148,11 @@ function closePopup(){
   const focus=popupFocus?.isConnected&&popupFocus.getClientRects().length?popupFocus:[...app.querySelectorAll('button:not([disabled]),a[href],input')].find(el=>el.getClientRects().length);
   popupFocus=null;focus?.focus();syncBirthday();
 }
-function popup(title,content,em='trophy',celebrate=false){
+function popup(title,content,em='trophy',celebrate=false,ellieState='celebrate'){
   popupFocus=document.activeElement===document.body?null:document.activeElement;
   const isMilestone=celebrate||/(quest|mastered|reward|achievement|congrat|milestone|vault|unlocked|earned|level)/i.test(title);
   overlay.innerHTML=`<div class="overlay" data-close="1">${celebrate?'<div class="dq-scene-wash" aria-hidden="true"></div>':''}<section class="modal ${isMilestone?'dq-celebration-modal':''}" data-quest-dialog role="dialog" aria-modal="true" aria-labelledby="dq-celebration-title" tabindex="-1">
-    ${isMilestone?'<div class="dq-celebration-ellie" data-ellie-state="celebrate"><div class="dq-ellie-character" role="img" aria-label="Ellie celebrates your achievement"></div><div class="dq-ellie-effects" aria-hidden="true"><span class="dq-ellie-star"></span><span class="dq-ellie-star"></span><span class="dq-ellie-star"></span></div></div>':''}
+    ${isMilestone?`<div class="dq-celebration-ellie" data-ellie-state="${esc(ellieState)}"><div class="dq-ellie-character" role="img" aria-label="Ellie celebrates your achievement"></div><div class="dq-ellie-effects" aria-hidden="true"><span class="dq-ellie-star"></span><span class="dq-ellie-star"></span><span class="dq-ellie-star"></span></div></div>`:''}
     <div class="huge">${/^[a-z0-9]+$/i.test(em)?icon(em):esc(em)}</div><h2 id="dq-celebration-title">${esc(title)}</h2>${content}
     <div class="row" style="justify-content:center;margin-top:20px"><button class="btn primary" data-close="1">Continue adventure</button></div></section></div>`;
   app.inert=true;
@@ -1298,8 +1298,8 @@ async function completeFocus(){
 // render() never emits the beat markup, so re-rendering a completed state cannot replay it.
 // Under prefers-reduced-motion the same markup settles to a static end state (numbers
 // visible, no motion) through style.css.
-function celebrateBeat(title,parts,em='trophy'){
-  popup(title,`<p class="dq-payout-beat" aria-label="${parts.join(', ')}">${parts.map((part,i)=>`<span class="dq-payout-pop" data-beat="${i}">${esc(part)}</span>${i<parts.length-1?'<span class="dq-payout-sep" aria-hidden="true"> · </span>':''}`).join('')}</p>`,em,true)
+function celebrateBeat(title,parts,em='trophy',ellieState='celebrate'){
+  popup(title,`<p class="dq-payout-beat" aria-label="${parts.join(', ')}">${parts.map((part,i)=>`<span class="dq-payout-pop" data-beat="${i}">${esc(part)}</span>${i<parts.length-1?'<span class="dq-payout-sep" aria-hidden="true"> · </span>':''}`).join('')}</p>`,em,true,ellieState)
 }
 function celebrateFocusComplete(r){
   celebrateBeat('Timed session complete!',[`+${r.xp} XP`,`+${r.coins} study coins`,`+${r.spins} tickets`],'quests')
