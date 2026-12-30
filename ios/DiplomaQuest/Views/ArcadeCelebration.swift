@@ -181,6 +181,7 @@ struct ArcadeT3View: View {
                     .monospacedDigit()
                     .foregroundStyle(QuestTheme.gold)
                     .contentTransition(.numericText())
+                    .accessibilityIdentifier("arcade-t3-total")
                 if let levelLine = takeover.levelLine {
                     Text(levelLine)
                         .font(.subheadline)

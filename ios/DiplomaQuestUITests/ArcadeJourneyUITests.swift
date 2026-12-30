@@ -53,7 +53,10 @@ final class ArcadeJourneyUITests: XCTestCase {
         XCTAssertTrue(jackpotTitle.waitForExistence(timeout: 15), "a jackpot spin opens the T3 takeover")
         XCTAssertEqual(jackpotTitle.label, "VAULT JACKPOT!")
         XCTAssertTrue(app.images["arcade-t3-ellie"].exists, "the takeover renders the jackpot Ellie pose")
-        XCTAssertTrue(app.staticTexts["+590 arcade coins"].waitForExistence(timeout: 5), "the takeover counts up to the server total")
+        let totalText = app.descendants(matching: .any)["arcade-t3-total"]
+        XCTAssertTrue(totalText.waitForExistence(timeout: 5), "the takeover shows the total; texts: \(app.staticTexts.allElementsBoundByIndex.map(\.label))")
+        let totalExpectation = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label CONTAINS '590'"), object: totalText)
+        XCTAssertEqual(XCTWaiter().wait(for: [totalExpectation], timeout: 5), .completed, "total label: \(totalText.label); texts: \(app.staticTexts.allElementsBoundByIndex.map(\.label))")
         app.buttons["arcade-t3-continue"].tap()
         XCTAssertTrue(waitForDisappearance(jackpotTitle), "the takeover dismisses back to the cabinet")
         XCTAssertTrue(app.staticTexts["Paid 590 arcade coins."].waitForExistence(timeout: 5), "the settled banner stays under the takeover")
