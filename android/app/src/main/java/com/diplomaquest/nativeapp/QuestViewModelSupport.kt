@@ -116,3 +116,24 @@ internal fun eventEffectText(event: JSONObject): String {
     if (event.optString("cosmetic").isNotEmpty()) parts += "limited cosmetic"
     return parts.joinToString(" · ")
 }
+
+/** The Home header subtitle follows the server's greeting so the celebration phase stops saying eve. */
+internal fun newYearHomeSubtitle(greeting: String?): String {
+    val resolved = greeting?.takeIf { it.isNotBlank() } ?: "New Year's Eve, Tay!"
+    return "$resolved One small promise for the year ahead."
+}
+
+/** Countdown label for the New Year card; the server's targetAt carries fractional seconds. */
+internal fun newYearCountdownText(
+    targetAt: String,
+    nowMs: Long
+): String {
+    val targetMs = runCatching { Instant.parse(targetAt).toEpochMilli() }.getOrNull() ?: return "The new year is here"
+    val remaining = (targetMs - nowMs).coerceAtLeast(0L)
+    if (remaining <= 0) return "The new year is here"
+    val days = remaining / 86_400_000L
+    val hours = (remaining / 3_600_000L) % 24
+    val minutes = (remaining / 60_000L) % 60
+    val seconds = (remaining / 1_000L) % 60
+    return "${days}d ${String.format(Locale.US, "%02d:%02d:%02d", hours, minutes, seconds)}"
+}

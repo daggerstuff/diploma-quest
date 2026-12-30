@@ -75,11 +75,10 @@ private fun seasonalHints(vm: QuestViewModel): JSONArray {
     val credits = player?.optDouble("credits", 0.0) ?: 0.0
     val newyear = LocalNewYearMode.current
     val newyearStatus = remember(vm.state) { vm.state.optJSONObject("newyear") }
-    val newyearGreeting = newyearStatus?.optString("greeting")?.ifBlank { null } ?: "New Year's Eve, Tay!"
     val hints = remember(vm.state, vm.birthday) { seasonalHints(vm) }
     var hintIndex by rememberSaveable { mutableIntStateOf(0) }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        item { Header("COMMAND CENTER", if (newyear) "$newyearGreeting One small promise for the year ahead." else "Your next chapter starts here.") }
+        item { Header("COMMAND CENTER", if (newyear) newYearHomeSubtitle(newyearStatus?.optString("greeting")) else "Your next chapter starts here.") }
         item { LockCountdownCard(credits) }
         if (newyearStatus?.optBoolean("active") == true) {
             item { NewYearPromiseCard(vm) }
@@ -183,12 +182,7 @@ private fun NewYearPromiseCard(vm: QuestViewModel) {
                     }
                 }
             }
-            val remaining = ((targetMs ?: nowMs) - nowMs).coerceAtLeast(0L)
-            val days = remaining / 86_400_000L
-            val hours = (remaining / 3_600_000L) % 24
-            val minutes = (remaining / 60_000L) % 60
-            val seconds = (remaining / 1_000L) % 60
-            val clock = if (remaining > 0) "${days}d ${String.format(Locale.US, "%02d:%02d:%02d", hours, minutes, seconds)}" else "The new year is here"
+            val clock = newYearCountdownText(targetAt, nowMs)
             Text("COUNTDOWN TO MIDNIGHT · $clock", fontFamily = PixelFontFamily, fontSize = 9.sp, color = QuestColors.NewYearSky)
         }
         if (promise == null) {
