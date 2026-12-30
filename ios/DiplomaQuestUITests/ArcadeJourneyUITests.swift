@@ -50,21 +50,7 @@ final class ArcadeJourneyUITests: XCTestCase {
 
     private func reveal(_ element: XCUIElement, in app: XCUIApplication) {
         var swipes = 0
-        while swipes < 10 {
-            if element.exists && element.isHittable {
-                let window = app.windows.firstMatch.frame
-                if element.frame.midY > window.maxY - 120 {
-                    app.swipeUp()
-                    swipes += 1
-                    continue
-                }
-                if element.frame.midY < window.minY + 120 {
-                    app.swipeDown()
-                    swipes += 1
-                    continue
-                }
-                return
-            }
+        while !element.isHittable && swipes < 10 {
             app.swipeUp()
             swipes += 1
         }
