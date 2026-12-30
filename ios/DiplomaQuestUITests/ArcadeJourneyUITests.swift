@@ -13,19 +13,19 @@ final class ArcadeJourneyUITests: XCTestCase {
         app.launchArguments = ["-dq.serverURL", "http://127.0.0.1:18993"]
         app.launch()
 
-        let usernameField = app.textFields["Username"]
+        let usernameField = app.textFields["sign-in-username"]
         XCTAssertTrue(usernameField.waitForExistence(timeout: 20), "the seeded server should show the sign-in form")
         usernameField.tap()
         usernameField.typeText(username)
-        let passwordField = app.secureTextFields["Password (12+ characters)"]
+        let passwordField = app.secureTextFields["sign-in-password"]
         XCTAssertTrue(passwordField.waitForExistence(timeout: 5))
         passwordField.tap()
         passwordField.typeText(password)
         dismissKeyboard(app)
-        let signIn = app.buttons["Sign in"]
+        let signIn = app.buttons["sign-in-submit"]
         XCTAssertTrue(signIn.waitForExistence(timeout: 5))
-        reveal(signIn, in: app)
         XCTAssertTrue(waitEnabled(signIn), "sign in should enable once both fields are filled")
+        reveal(signIn, in: app)
         signIn.tap()
 
         let arcadeTab = app.tabBars.buttons["Arcade"]
@@ -62,7 +62,11 @@ final class ArcadeJourneyUITests: XCTestCase {
     private func reveal(_ element: XCUIElement, in app: XCUIApplication) {
         var swipes = 0
         while !element.isHittable && swipes < 10 {
-            app.swipeUp()
+            if app.scrollViews.firstMatch.exists {
+                app.scrollViews.firstMatch.swipeUp()
+            } else {
+                app.swipeUp()
+            }
             swipes += 1
         }
         XCTAssertTrue(element.isHittable, "\(element) should be reachable by scrolling")

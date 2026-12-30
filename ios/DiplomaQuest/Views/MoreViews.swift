@@ -27,8 +27,10 @@ struct SignInView: View {
                 }.pickerStyle(.segmented)
                 TextField("Username", text: $username).textContentType(.username).textInputAutocapitalization(.never).autocorrectionDisabled()
                     .padding(12).background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 10))
+                    .accessibilityIdentifier("sign-in-username")
                 SecureField("Password (12+ characters)", text: $password).textContentType(mode == 0 ? .password : .newPassword)
                     .padding(12).background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 10))
+                    .accessibilityIdentifier("sign-in-password")
                 if mode == 1 && api.state.initialized == true {
                     TextField("Player display name", text: $playerName).padding(12).background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 10))
                     TextField("Game Master invitation", text: $invite).textInputAutocapitalization(.never).autocorrectionDisabled()
@@ -56,6 +58,7 @@ struct SignInView: View {
                         } catch { message = error.localizedDescription }
                     }
                 }
+                .accessibilityIdentifier("sign-in-submit")
                 if api.state.initialized != true {
                     Text("First-time installation: select Join to create the Game Master account.").font(.caption).foregroundStyle(.secondary)
                 }
