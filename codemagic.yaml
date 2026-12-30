@@ -76,6 +76,8 @@ workflows:
             CODE_SIGNING_ALLOWED=NO build test; then
             echo '--- arcade ui server log ---'
             cat "$CM_BUILD_DIR/arcade-ui-server.log"
+            echo '--- simulator crash reports ---'
+            find "$HOME/Library/Logs/DiagnosticReports" "$HOME/Library/Logs/CoreSimulator" -type f -name '*.ips' -mmin -15 -print -exec tail -n 120 {} \; 2>/dev/null || true
             exit 1
           fi
       - name: Verify bundled icon and privacy manifest

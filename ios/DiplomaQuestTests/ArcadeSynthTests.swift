@@ -1,4 +1,6 @@
 import XCTest
+import SwiftUI
+import UIKit
 @testable import DiplomaQuest
 
 final class ArcadeSynthTests: XCTestCase {
@@ -31,9 +33,34 @@ final class ArcadeSynthTests: XCTestCase {
             let end = (index + 1) * noteSize - 200
             let note = Array(samples[start..<end])
             var crossings = 0
-            for index in 1..<note.count where note[index - 1] <= 0 && note[index] > 0 { crossings += 1 }
+            for cursor in 1..<note.count where note[cursor - 1] <= 0 && note[cursor] > 0 { crossings += 1 }
             let measured = Double(crossings) * ArcadeSynth.sampleRate / Double(note.count)
             XCTAssertEqual(measured, pitch, accuracy: 20.0, "coin note \(index + 1)")
+        }
+    }
+
+    func testArcadeAudioPlaysCuesAndStops() {
+        let audio = ArcadeAudio.shared
+        audio.setActive(true)
+        audio.play(.bigWin)
+        audio.play(.jackpot)
+        let expectation = expectation(description: "audio queue settles")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { expectation.fulfill() }
+        wait(for: [expectation], timeout: 2)
+        audio.stop()
+        audio.setActive(false)
+    }
+
+    func testT3TakeoverViewRenders() async {
+        await MainActor.run {
+            let controller = UIHostingController(rootView: ArcadeT3View(takeover: ArcadeT3Takeover(total: 590, vault: true, levelLine: nil)))
+            let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
+            window.rootViewController = controller
+            window.makeKeyAndVisible()
+            controller.view.layoutIfNeeded()
+            let deadline = Date().addingTimeInterval(0.3)
+            while Date() < deadline { RunLoop.current.run(until: Date().addingTimeInterval(0.05)) }
+            XCTAssertNotNil(controller.view)
         }
     }
 }
