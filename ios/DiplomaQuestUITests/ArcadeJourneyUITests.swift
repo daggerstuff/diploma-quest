@@ -32,10 +32,8 @@ final class ArcadeJourneyUITests: XCTestCase {
         XCTAssertTrue(arcadeTab.waitForExistence(timeout: 20), "the seeded player should sign in")
         arcadeTab.tap()
 
-        let freeSpin = app.buttons["arcade-free-spin"]
-        XCTAssertTrue(freeSpin.waitForExistence(timeout: 10), "the arcade tab should show the ticket spin")
-        reveal(freeSpin, in: app)
-        XCTAssertTrue(waitEnabled(freeSpin), "the ticket spin should enable once the visit settles")
+        let freeSpin = scrollToButton("arcade-free-spin", in: app)
+        XCTAssertTrue(waitEnabled(freeSpin), "the ticket spin should enable once the visit settles; \(screenSummary(app))")
 
         freeSpin.tap()
         let celebrationTitle = app.staticTexts["celebration-title"]
@@ -45,9 +43,9 @@ final class ArcadeJourneyUITests: XCTestCase {
         app.buttons["celebration-continue"].tap()
         XCTAssertTrue(waitForDisappearance(celebrationTitle), "the celebration sheet dismisses")
 
-        XCTAssertTrue(freeSpin.waitForExistence(timeout: 5))
-        reveal(freeSpin, in: app)
-        freeSpin.tap()
+        let spinAgain = scrollToButton("arcade-free-spin", in: app)
+        XCTAssertTrue(waitEnabled(spinAgain), "the ticket spin should re-enable after the celebration; label=\(spinAgain.label) \(screenSummary(app))")
+        spinAgain.tap()
         let jackpotTitle = app.staticTexts["arcade-t3-title"]
         XCTAssertTrue(jackpotTitle.waitForExistence(timeout: 15), "a jackpot spin opens the T3 takeover")
         XCTAssertEqual(jackpotTitle.label, "VAULT JACKPOT!")
@@ -67,7 +65,27 @@ final class ArcadeJourneyUITests: XCTestCase {
             app.swipeUp()
             swipes += 1
         }
-        XCTAssertTrue(element.isHittable, "\(element) should be reachable by scrolling")
+        XCTAssertTrue(element.isHittable, "\(element) should be reachable by scrolling; \(screenSummary(app))")
+    }
+
+    private func scrollToButton(_ identifier: String, in app: XCUIApplication, maxSwipes: Int = 14) -> XCUIElement {
+        let button = app.buttons[identifier]
+        var swipes = 0
+        while !(button.exists && button.isHittable) && swipes < maxSwipes {
+            app.swipeUp()
+            swipes += 1
+        }
+        XCTAssertTrue(button.exists && button.isHittable, "\(identifier) should be reachable by scrolling; \(screenSummary(app))")
+        return button
+    }
+
+    private func screenSummary(_ app: XCUIApplication) -> String {
+        let buttons = app.buttons.allElementsBoundByIndex.prefix(25).map { button in
+            "\(button.identifier.isEmpty ? button.label : button.identifier):\(button.isEnabled ? "on" : "off")"
+        }
+        let texts = app.staticTexts.allElementsBoundByIndex.prefix(25).map(\.label)
+        let tabs = app.tabBars.buttons.allElementsBoundByIndex.map { "\($0.label):\($0.isSelected ? "selected" : "idle")" }
+        return "tabs=\(tabs) buttons=\(buttons) texts=\(texts)"
     }
 
     private func dismissKeyboard(_ app: XCUIApplication) {
