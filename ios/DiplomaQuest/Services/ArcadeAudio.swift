@@ -14,36 +14,48 @@ final class ArcadeAudio {
     private init() {}
 
     func setActive(_ active: Bool) {
+        NSLog("ArcadeAudio setActive %d", active ? 1 : 0)
         queue.async { [weak self] in
             guard let self else { return }
             self.active = active
             if !active { self.stopOnQueue() }
+            NSLog("ArcadeAudio active=%d on queue", active ? 1 : 0)
         }
     }
 
     func play(_ cue: ArcadeSoundCue) {
+        NSLog("ArcadeAudio play %@", cue.rawValue)
         queue.async { [weak self] in self?.playOnQueue(cue) }
     }
 
     func stop() {
+        NSLog("ArcadeAudio stop")
         queue.async { [weak self] in self?.stopOnQueue() }
     }
 
     private func stopOnQueue() {
+        NSLog("ArcadeAudio stopOnQueue %d players", players.count)
         for player in players { player.stop() }
+        NSLog("ArcadeAudio stopOnQueue done")
     }
 
     private func playOnQueue(_ cue: ArcadeSoundCue) {
-        guard active, ensureReady(), let buffer = buffers[cue] else { return }
+        NSLog("ArcadeAudio playOnQueue %@ active=%d", cue.rawValue, active ? 1 : 0)
+        guard active, ensureReady(), let buffer = buffers[cue] else {
+            NSLog("ArcadeAudio playOnQueue skipped %@", cue.rawValue)
+            return
+        }
         let player = players[nextPlayer % players.count]
         nextPlayer += 1
         player.stop()
         player.scheduleBuffer(buffer, at: nil, options: [], completionHandler: nil)
         player.play()
+        NSLog("ArcadeAudio playOnQueue started %@", cue.rawValue)
     }
 
     private func ensureReady() -> Bool {
         if !configured {
+            NSLog("ArcadeAudio configure begin")
             do {
                 let session = AVAudioSession.sharedInstance()
                 try session.setCategory(.ambient, mode: .default, options: [.mixWithOthers])
@@ -68,17 +80,22 @@ final class ArcadeAudio {
                     buffers[cue] = buffer
                 }
                 configured = true
+                NSLog("ArcadeAudio configure done")
             } catch {
+                NSLog("ArcadeAudio configure failed %@", String(describing: error))
                 return false
             }
         }
         if engine.isRunning { return true }
         do {
+            NSLog("ArcadeAudio engine start begin")
             try AVAudioSession.sharedInstance().setActive(true)
             engine.prepare()
             try engine.start()
+            NSLog("ArcadeAudio engine start done")
             return true
         } catch {
+            NSLog("ArcadeAudio engine start failed %@", String(describing: error))
             return false
         }
     }
