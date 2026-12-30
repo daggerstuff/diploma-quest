@@ -21,6 +21,7 @@ final class ArcadeJourneyUITests: XCTestCase {
         XCTAssertTrue(passwordField.waitForExistence(timeout: 5))
         passwordField.tap()
         passwordField.typeText(password)
+        dismissKeyboard(app)
         let signIn = app.buttons["Sign in"]
         XCTAssertTrue(signIn.waitForExistence(timeout: 5))
         reveal(signIn, in: app)
@@ -65,6 +66,18 @@ final class ArcadeJourneyUITests: XCTestCase {
             swipes += 1
         }
         XCTAssertTrue(element.isHittable, "\(element) should be reachable by scrolling")
+    }
+
+    private func dismissKeyboard(_ app: XCUIApplication) {
+        guard app.keyboards.firstMatch.exists else { return }
+        for label in ["return", "Return", "done", "Done", "Go", "go"] {
+            let key = app.keyboards.buttons[label]
+            if key.exists {
+                key.tap()
+                break
+            }
+        }
+        _ = waitForDisappearance(app.keyboards.firstMatch, timeout: 3)
     }
 
     private func waitEnabled(_ element: XCUIElement, timeout: TimeInterval = 10) -> Bool {

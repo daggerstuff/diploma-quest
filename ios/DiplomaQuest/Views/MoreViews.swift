@@ -81,7 +81,7 @@ struct SignInView: View {
                     NavigationLink("Configure server connection", destination: SettingsView())
                         .font(.footnote).foregroundStyle(QuestTheme.mint)
                 }.padding(24)
-            }.questCanvas()
+            }.scrollDismissesKeyboard(.immediately).questCanvas()
                 .alert("Account error", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
                     Button("OK") { message = nil }
                 } message: { Text(message ?? "") }
