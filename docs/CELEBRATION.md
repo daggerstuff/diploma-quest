@@ -114,4 +114,5 @@ existing `celebrateBeat` contract.
 - Android: `ArcadeScreen.kt`, `QuestViewModel.kt`,
   `CharacterProgression.kt` (+ assets).
 - iOS: `SlotsView.swift` (`CelebrationArc`), `Models/ArcadeModels.swift`,
-  `Models/ArcadeSynth.swift`, `Services/ArcadeAudio.swift`, `Views/Theme.swift`.
+  `Models/ArcadeSynth.swift`, `Services/ArcadeAudio.swift`, `Views/Theme.swift`,
+  `DiplomaQuestUITests/ArcadeJourneyUITests.swift`.

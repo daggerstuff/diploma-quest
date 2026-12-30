@@ -442,16 +442,6 @@
 			isa = PBXBuildFile;
 			fileRef = DEE0B3F8D2B051258F051B98;
 		};
-		F0F46877071B516F8B476DB8 /* ArcadeStubServer.swift */ = {
-			isa = PBXFileReference;
-			lastKnownFileType = sourcecode.swift;
-			path = "ArcadeStubServer.swift";
-			sourceTree = "<group>";
-		};
-		B4702299056058C09760A9C0 /* ArcadeStubServer.swift */ = {
-			isa = PBXBuildFile;
-			fileRef = F0F46877071B516F8B476DB8;
-		};
 		A553BA6116335516B71191A0 /* Assets.xcassets */ = {
 			isa = PBXFileReference;
 			lastKnownFileType = folder.assetcatalog;
@@ -604,7 +594,7 @@
 		};
 		6F2AF4594E2F5544A564F301 /* DiplomaQuestUITests */ = {
 			isa = PBXGroup;
-			children = (DEE0B3F8D2B051258F051B98,F0F46877071B516F8B476DB8);
+			children = (DEE0B3F8D2B051258F051B98);
 			path = DiplomaQuestUITests;
 			sourceTree = "<group>";
 		};
@@ -674,7 +664,7 @@
 		2D5EE1D04C875E7996112CB1 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
-			files = (A4E1CE1EC40A507286340E3A,B4702299056058C09760A9C0);
+			files = (A4E1CE1EC40A507286340E3A);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		DC62C8045745557CA4E6B67F /* PBXContainerItemProxy */ = {

@@ -1,31 +1,40 @@
 import XCTest
 
 final class ArcadeJourneyUITests: XCTestCase {
-    private var server: ArcadeStubServer!
+    private let username = "tailer"
+    private let password = "test-password-1234"
 
     override func setUpWithError() throws {
         continueAfterFailure = false
-        server = try ArcadeStubServer(spins: [ArcadeStubServer.twoKindWin, ArcadeStubServer.jackpot])
-        try server.start()
-    }
-
-    override func tearDownWithError() throws {
-        server.stop()
-        server = nil
     }
 
     func testWinningSpinCelebratesAndJackpotOpensTakeover() {
         let app = XCUIApplication()
-        app.launchArguments = ["-dq.serverURL", "http://127.0.0.1:\(ArcadeStubServer.defaultPort)"]
+        app.launchArguments = ["-dq.serverURL", "http://127.0.0.1:18993"]
         app.launch()
 
+        let usernameField = app.textFields["Username"]
+        XCTAssertTrue(usernameField.waitForExistence(timeout: 20), "the seeded server should show the sign-in form")
+        usernameField.tap()
+        usernameField.typeText(username)
+        let passwordField = app.secureTextFields["Password (12+ characters)"]
+        XCTAssertTrue(passwordField.waitForExistence(timeout: 5))
+        passwordField.tap()
+        passwordField.typeText(password)
+        let signIn = app.buttons["Sign in"]
+        XCTAssertTrue(signIn.waitForExistence(timeout: 5))
+        reveal(signIn, in: app)
+        XCTAssertTrue(waitEnabled(signIn), "sign in should enable once both fields are filled")
+        signIn.tap()
+
         let arcadeTab = app.tabBars.buttons["Arcade"]
-        XCTAssertTrue(arcadeTab.waitForExistence(timeout: 20), "the stub bootstrap should sign the player in")
+        XCTAssertTrue(arcadeTab.waitForExistence(timeout: 20), "the seeded player should sign in")
         arcadeTab.tap()
 
         let freeSpin = app.buttons["arcade-free-spin"]
         XCTAssertTrue(freeSpin.waitForExistence(timeout: 10), "the arcade tab should show the ticket spin")
         reveal(freeSpin, in: app)
+        XCTAssertTrue(waitEnabled(freeSpin), "the ticket spin should enable once the visit settles")
 
         freeSpin.tap()
         let celebrationTitle = app.staticTexts["celebration-title"]
@@ -37,15 +46,16 @@ final class ArcadeJourneyUITests: XCTestCase {
 
         XCTAssertTrue(freeSpin.waitForExistence(timeout: 5))
         reveal(freeSpin, in: app)
+        XCTAssertTrue(waitEnabled(freeSpin), "the ticket spin should re-enable after the celebration")
         freeSpin.tap()
         let jackpotTitle = app.staticTexts["arcade-t3-title"]
         XCTAssertTrue(jackpotTitle.waitForExistence(timeout: 15), "a jackpot spin opens the T3 takeover")
         XCTAssertEqual(jackpotTitle.label, "VAULT JACKPOT!")
         XCTAssertTrue(app.images["arcade-t3-ellie"].exists, "the takeover renders the jackpot Ellie pose")
-        XCTAssertTrue(app.staticTexts["+630 arcade coins"].waitForExistence(timeout: 5), "the takeover counts up to the server total")
+        XCTAssertTrue(app.staticTexts["+590 arcade coins"].waitForExistence(timeout: 5), "the takeover counts up to the server total")
         app.buttons["arcade-t3-continue"].tap()
         XCTAssertTrue(waitForDisappearance(jackpotTitle), "the takeover dismisses back to the cabinet")
-        XCTAssertTrue(app.staticTexts["Paid 630 arcade coins."].waitForExistence(timeout: 5), "the settled banner stays under the takeover")
+        XCTAssertTrue(app.staticTexts["Paid 590 arcade coins."].waitForExistence(timeout: 5), "the settled banner stays under the takeover")
     }
 
     private func reveal(_ element: XCUIElement, in app: XCUIApplication) {
@@ -55,6 +65,11 @@ final class ArcadeJourneyUITests: XCTestCase {
             swipes += 1
         }
         XCTAssertTrue(element.isHittable, "\(element) should be reachable by scrolling")
+    }
+
+    private func waitEnabled(_ element: XCUIElement, timeout: TimeInterval = 10) -> Bool {
+        let expectation = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isEnabled == true"), object: element)
+        return XCTWaiter().wait(for: [expectation], timeout: timeout) == .completed
     }
 
     private func waitForDisappearance(_ element: XCUIElement, timeout: TimeInterval = 5) -> Bool {

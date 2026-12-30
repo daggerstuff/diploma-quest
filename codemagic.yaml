@@ -51,9 +51,25 @@ workflows:
           with open(os.environ['CM_ENV'], 'a') as env:
               env.write('DQ_SIMULATOR_ID=%s\n' % phones[0]['udid'])
           PY
-      - name: Build and test without signing
+      - name: Build and test against the seeded API server
         working_directory: ios
         script: |
+          set -euo pipefail
+          node --version
+          export DQ_DATA_DIR="$(mktemp -d)"
+          export DQ_UI_PORT=18993
+          node qa/arcade_ui_server.mjs > "$CM_BUILD_DIR/arcade-ui-server.log" 2>&1 &
+          SERVER_PID=$!
+          cleanup() { kill "$SERVER_PID" 2>/dev/null || true; wait "$SERVER_PID" 2>/dev/null || true; }
+          trap cleanup EXIT
+          for _ in $(seq 1 60); do
+            grep -q 'ARCADE_UI_SERVER_READY' "$CM_BUILD_DIR/arcade-ui-server.log" && break
+            kill -0 "$SERVER_PID" 2>/dev/null || { cat "$CM_BUILD_DIR/arcade-ui-server.log"; exit 1; }
+            sleep 1
+          done
+          grep -q 'ARCADE_UI_SERVER_READY' "$CM_BUILD_DIR/arcade-ui-server.log" || { cat "$CM_BUILD_DIR/arcade-ui-server.log"; exit 1; }
+          xcrun simctl shutdown "$DQ_SIMULATOR_ID" 2>/dev/null || true
+          xcrun simctl erase "$DQ_SIMULATOR_ID"
           xcodebuild -project DiplomaQuest.xcodeproj -scheme "$SCHEME" -configuration Debug \
             -destination "platform=iOS Simulator,id=$DQ_SIMULATOR_ID" \
             -derivedDataPath "$CM_BUILD_DIR/dq-derived" \

@@ -121,3 +121,23 @@ test('Ellie Slots: tickets, coin bets, the weekly allowance and the edge cases',
   assert.ok(spinRows>=1,'spins are logged for the daily quest');
   assert.ok(ledgerRows>=1,'casino movements land in the ledger');
 });
+
+test('Ellie Slots: DQ_CASINO_TEST_STOPS forces the UI journey reels without a body override',async t=>{
+  const srv=await startServer(t,{prefix:'dq-casino-env-stops-',env:{DQ_CASINO_TEST:'1',DQ_CASINO_TEST_STOPS:'2,2,2,2,2;9,6,13,8,23'}});
+  const {base}=srv;
+  const cookies={master:'',player:''};
+  async function req(method,reqPath,payload,who='master'){
+    const r=await fetch(base+'/api/'+reqPath,{method,headers:{...(payload===undefined?{}:{'Content-Type':'application/json'}),...(cookies[who]?{Cookie:cookies[who]}:{})},body:payload===undefined?undefined:JSON.stringify(payload)});
+    const set=r.headers.get('set-cookie');if(set)cookies[who]=set.split(';')[0];return {status:r.status,body:await r.json()};
+  }
+  assert.equal((await req('POST','setup',{username:'master',password:'strong-password-1234'})).status,201);
+  const invitation=(await req('POST','invite',{})).body.invite;
+  assert.equal((await req('POST','register',{acceptPolicy:true,invite:invitation,name:'Tailer',username:'tailer',password:'player-strong-password'},'player')).status,201);
+  const first=await req('POST','casino/spin',{mode:'ticket'},'player');
+  assert.equal(first.status,201);
+  assert.equal(first.body.payout,400,'the first env-forced stop set pays the five-sevens line');
+  const second=await req('POST','casino/spin',{mode:'ticket'},'player');
+  assert.equal(second.status,201);
+  assert.equal(second.body.payout,200,'the second env-forced stop set pays the two four-jack lines');
+  assert.ok(second.body.wins.some(w=>w.count===4),'the second forced spin opens the T2 celebration');
+});
