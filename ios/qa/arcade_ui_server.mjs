@@ -33,6 +33,9 @@ async function request(path, who, payload) {
   const set = res.headers.get('set-cookie');
   if (set) cookies[who] = set.split(';')[0];
   const body = await res.json();
+  console.log(`${who} ${path} -> ${res.status}`);
+  if (path === 'bootstrap') console.log(`  bootstrap spins=${body.casino?.spins} room=${body.casino?.room} authenticated=${body.authenticated}`);
+  if (path === 'casino/spin') console.log(`  spin payout=${body.payout} jackpot=${body.jackpotPaid} tickets=${body.tickets}`);
   if (!res.ok) throw new Error(`${path} ${res.status}: ${JSON.stringify(body)}`);
   return body;
 }

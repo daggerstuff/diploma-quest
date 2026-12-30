@@ -47,7 +47,10 @@ final class ArcadeJourneyUITests: XCTestCase {
 
         XCTAssertTrue(freeSpin.waitForExistence(timeout: 5))
         reveal(freeSpin, in: app)
-        XCTAssertTrue(waitEnabled(freeSpin), "the ticket spin should re-enable after the celebration")
+        if !waitEnabled(freeSpin) {
+            let labels = app.staticTexts.allElementsBoundByIndex.prefix(40).map(\.label)
+            XCTFail("the ticket spin should re-enable after the celebration; label=\(freeSpin.label) hittable=\(freeSpin.isHittable) t3=\(app.staticTexts["arcade-t3-title"].exists) texts=\(labels)")
+        }
         freeSpin.tap()
         let jackpotTitle = app.staticTexts["arcade-t3-title"]
         XCTAssertTrue(jackpotTitle.waitForExistence(timeout: 15), "a jackpot spin opens the T3 takeover")

@@ -1,6 +1,4 @@
 import XCTest
-import SwiftUI
-import UIKit
 @testable import DiplomaQuest
 
 final class ArcadeSynthTests: XCTestCase {
@@ -49,18 +47,5 @@ final class ArcadeSynthTests: XCTestCase {
         wait(for: [expectation], timeout: 2)
         audio.stop()
         audio.setActive(false)
-    }
-
-    func testT3TakeoverViewRenders() async {
-        await MainActor.run {
-            let controller = UIHostingController(rootView: ArcadeT3View(takeover: ArcadeT3Takeover(total: 590, vault: true, levelLine: nil)))
-            let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
-            window.rootViewController = controller
-            window.makeKeyAndVisible()
-            controller.view.layoutIfNeeded()
-            let deadline = Date().addingTimeInterval(0.3)
-            while Date() < deadline { RunLoop.current.run(until: Date().addingTimeInterval(0.05)) }
-            XCTAssertNotNil(controller.view)
-        }
     }
 }
