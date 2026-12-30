@@ -10,7 +10,9 @@ final class ArcadeJourneyUITests: XCTestCase {
 
     func testWinningSpinCelebratesAndJackpotOpensTakeover() {
         let app = XCUIApplication()
-        app.launchArguments = ["-dq.serverURL", "http://127.0.0.1:18993"]
+        // Audio synthesis and playback are covered by ArcadeSynthTests; the headless CI
+        // simulator has no audio device, so keep the journey focused on the UI path.
+        app.launchArguments = ["-dq.serverURL", "http://127.0.0.1:18993", "-dq.arcade.sound", "NO"]
         app.launch()
 
         let usernameField = app.textFields["sign-in-username"]

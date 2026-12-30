@@ -58,8 +58,12 @@ final class ArcadeAudio {
             NSLog("ArcadeAudio configure begin")
             do {
                 let session = AVAudioSession.sharedInstance()
+                NSLog("ArcadeAudio configure category begin")
                 try session.setCategory(.ambient, mode: .default, options: [.mixWithOthers])
+                NSLog("ArcadeAudio configure category done")
+                NSLog("ArcadeAudio configure active begin")
                 try session.setActive(true)
+                NSLog("ArcadeAudio configure active done")
                 guard let format = AVAudioFormat(standardFormatWithSampleRate: ArcadeSynth.sampleRate, channels: 1) else {
                     return false
                 }
@@ -69,6 +73,7 @@ final class ArcadeAudio {
                     engine.connect(player, to: engine.mainMixerNode, format: format)
                     players.append(player)
                 }
+                NSLog("ArcadeAudio configure players done")
                 for cue in ArcadeSoundCue.allCases {
                     let samples = ArcadeSynth.samples(for: cue)
                     guard let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(samples.count)) else { continue }

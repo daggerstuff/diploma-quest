@@ -79,7 +79,9 @@ workflows:
             echo '--- simulator crash reports ---'
             find "$HOME/Library/Logs/DiagnosticReports" "$HOME/Library/Logs/CoreSimulator" "$HOME/Library/Developer/CoreSimulator/Devices/$DQ_SIMULATOR_ID/data/Library/Logs" -type f \( -name '*.ips' -o -name '*.crash' \) -mmin -20 -print -exec tail -n 160 {} \; 2>/dev/null || true
             echo '--- simulator app log ---'
-            xcrun simctl spawn "$DQ_SIMULATOR_ID" log show --style compact --last 10m --predicate 'process == "DiplomaQuest" OR eventMessage CONTAINS[c] "DiplomaQuest"' 2>&1 | tail -n 300 || true
+            xcrun simctl boot "$DQ_SIMULATOR_ID" 2>/dev/null || true
+            xcrun simctl bootstatus "$DQ_SIMULATOR_ID" -b 2>/dev/null || true
+            xcrun simctl spawn "$DQ_SIMULATOR_ID" log show --style compact --last 15m --predicate 'process == "DiplomaQuest"' 2>&1 | tail -n 400 || true
             exit 1
           fi
       - name: Verify bundled icon and privacy manifest
