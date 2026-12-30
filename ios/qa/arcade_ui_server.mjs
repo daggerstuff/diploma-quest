@@ -13,7 +13,10 @@ process.env.DQ_QUIET_START ||= '0';
 process.env.DQ_QUIET_END ||= '0';
 
 const {route} = await import('../../server/server.mjs');
-const server = http.createServer(route);
+const server = http.createServer((req, res) => {
+  res.on('finish', () => console.log(`${req.method} ${req.url} -> ${res.statusCode}`));
+  route(req, res);
+});
 await new Promise((resolve, reject) => {
   server.once('error', reject);
   server.listen(port, host, resolve);
