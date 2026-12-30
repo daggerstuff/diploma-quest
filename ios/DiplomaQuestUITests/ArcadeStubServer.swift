@@ -5,15 +5,63 @@ final class ArcadeStubServer {
     static let defaultPort: UInt16 = 18893
 
     static let bootstrap = #"""
-    {"initialized":true,"authenticated":true,"user":{"role":"player","username":"tailer"},"player":{"id":"player-ui-test","name":"Tailer","avatar":"🦊","xp":120,"coins":100,"studyCoins":50,"arcadeCoins":500,"fundedCents":0,"regularFunded":false,"milestoneReserveCents":0,"mysteryReserveCents":0,"verified":[],"credits":0,"level":1,"rank":"APPRENTICE SCHOLAR"},"onboardingComplete":true,"curriculum":[],"casino":{"spins":5,"weekCoins":0,"week":"2026-12-30","room":4000,"roomCap":4000,"betPerLine":1,"lines":20,"maxLines":20,"betOptions":[1,2,5,10],"freeRespins":0,"machine":"ellies-slots"}}
+    {
+      "initialized": true,
+      "authenticated": true,
+      "user": {"role": "player", "username": "tailer"},
+      "player": {
+        "id": "player-ui-test", "name": "Tailer", "avatar": "🦊",
+        "xp": 120, "coins": 100, "studyCoins": 50, "arcadeCoins": 500,
+        "fundedCents": 0, "regularFunded": false, "milestoneReserveCents": 0,
+        "mysteryReserveCents": 0, "verified": [], "credits": 0,
+        "level": 1, "rank": "APPRENTICE SCHOLAR"
+      },
+      "onboardingComplete": true,
+      "curriculum": [],
+      "casino": {
+        "spins": 5, "weekCoins": 0, "week": "2026-12-30",
+        "room": 4000, "roomCap": 4000, "betPerLine": 1, "lines": 20,
+        "maxLines": 20, "betOptions": [1, 2, 5, 10], "freeRespins": 0,
+        "machine": "ellies-slots"
+      }
+    }
     """#
 
     static let twoKindWin = #"""
-    {"reels":[["seven","bell","cherry"],["seven","bell","lemon"],["seven","bell","orange"],["seven","bell","a"],["bell","seven","k"]],"wins":[{"line":0,"symbol":"seven","count":4,"payout":200,"cells":[[0,0],[1,0],[2,0],[3,0]]}],"payout":200,"scatters":0,"mode":"ticket","betPerLine":1,"lines":20,"totalBet":20,"ticketsWon":0,"tickets":4,"machine":"ellies-slots","casino":{"spins":5,"weekCoins":0,"week":"2026-12-30","room":4000,"roomCap":4000,"betPerLine":1,"lines":20,"maxLines":20,"betOptions":[1,2,5,10],"freeRespins":0,"machine":"ellies-slots"}}
+    {
+      "reels": [
+        ["seven", "bell", "cherry"], ["seven", "bell", "lemon"],
+        ["seven", "bell", "orange"], ["seven", "bell", "a"], ["bell", "seven", "k"]
+      ],
+      "wins": [{"line": 0, "symbol": "seven", "count": 4, "payout": 200, "cells": [[0, 0], [1, 0], [2, 0], [3, 0]]}],
+      "payout": 200, "scatters": 0, "mode": "ticket", "betPerLine": 1, "lines": 20,
+      "totalBet": 20, "ticketsWon": 0, "tickets": 4, "machine": "ellies-slots",
+      "casino": {
+        "spins": 5, "weekCoins": 0, "week": "2026-12-30",
+        "room": 4000, "roomCap": 4000, "betPerLine": 1, "lines": 20,
+        "maxLines": 20, "betOptions": [1, 2, 5, 10], "freeRespins": 0,
+        "machine": "ellies-slots"
+      }
+    }
     """#
 
     static let jackpot = #"""
-    {"reels":[["seven","seven","seven"],["seven","seven","seven"],["seven","seven","seven"],["seven","bell","bell"],["seven","seven","seven"]],"wins":[{"line":0,"symbol":"seven","count":5,"payout":40,"cells":[[0,0],[1,0],[2,0],[3,0],[4,0]]}],"payout":40,"scatters":0,"mode":"ticket","betPerLine":1,"lines":20,"totalBet":20,"ticketsWon":0,"tickets":3,"jackpotPaid":590,"machine":"ellies-slots","casino":{"spins":5,"weekCoins":0,"week":"2026-12-30","room":4000,"roomCap":4000,"betPerLine":1,"lines":20,"maxLines":20,"betOptions":[1,2,5,10],"freeRespins":0,"machine":"ellies-slots"}}
+    {
+      "reels": [
+        ["seven", "seven", "seven"], ["seven", "seven", "seven"],
+        ["seven", "seven", "seven"], ["seven", "bell", "bell"], ["seven", "seven", "seven"]
+      ],
+      "wins": [{"line": 0, "symbol": "seven", "count": 5, "payout": 40, "cells": [[0, 0], [1, 0], [2, 0], [3, 0], [4, 0]]}],
+      "payout": 40, "scatters": 0, "mode": "ticket", "betPerLine": 1, "lines": 20,
+      "totalBet": 20, "ticketsWon": 0, "tickets": 3, "jackpotPaid": 590,
+      "machine": "ellies-slots",
+      "casino": {
+        "spins": 5, "weekCoins": 0, "week": "2026-12-30",
+        "room": 4000, "roomCap": 4000, "betPerLine": 1, "lines": 20,
+        "maxLines": 20, "betOptions": [1, 2, 5, 10], "freeRespins": 0,
+        "machine": "ellies-slots"
+      }
+    }
     """#
 
     private let listener: NWListener
@@ -74,7 +122,7 @@ final class ArcadeStubServer {
             var next = buffer
             if let data { next.append(data) }
             if let headerEnd = next.range(of: Data("\r\n\r\n".utf8)) {
-                let header = String(decoding: next[..<headerEnd.lowerBound], as: UTF8.self)
+                let header = String(bytes: next[..<headerEnd.lowerBound], encoding: .utf8) ?? ""
                 let bodyStart = headerEnd.upperBound
                 if next.count - bodyStart >= self.contentLength(of: header) {
                     self.respond(to: header, connection: connection)

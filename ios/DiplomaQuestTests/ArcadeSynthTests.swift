@@ -31,7 +31,7 @@ final class ArcadeSynthTests: XCTestCase {
             let end = (index + 1) * noteSize - 200
             let note = Array(samples[start..<end])
             var crossings = 0
-            for i in 1..<note.count where note[i - 1] <= 0 && note[i] > 0 { crossings += 1 }
+            for index in 1..<note.count where note[index - 1] <= 0 && note[index] > 0 { crossings += 1 }
             let measured = Double(crossings) * ArcadeSynth.sampleRate / Double(note.count)
             XCTAssertEqual(measured, pitch, accuracy: 20.0, "coin note \(index + 1)")
         }

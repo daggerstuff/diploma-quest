@@ -169,9 +169,7 @@ struct ArcadeView: View {
                     await api.refresh()
                     await maybeVisit()
                 }
-                .onChange(of: scenePhase) { _, phase in
-                    if phase != .active { ArcadeAudio.shared.stop() }
-                }
+                .onChange(of: scenePhase) { _, phase in if phase != .active { ArcadeAudio.shared.stop() } }
                 .alert("The Arcade", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
                     Button("OK") { error = nil }
                 } message: { Text(error ?? "") }
@@ -536,12 +534,9 @@ extension ArcadeView {
             fxNonce = 0
         }
         switch result.winTier {
-        case .t3:
+        case .t3, .t2:
             ArcadeHaptics.jackpot()
-            playSound(.jackpot)
-        case .t2:
-            ArcadeHaptics.jackpot()
-            playSound(.bigWin)
+            playSound(result.winTier == .t3 ? .jackpot : .bigWin)
         case .t1:
             if result.ticketsWon > 0 { ArcadeHaptics.jackpot() } else { ArcadeHaptics.win() }
             playSound(result.payout > 0 ? .payout : .jackpot)
@@ -552,8 +547,7 @@ extension ArcadeView {
     }
 
     private func playSound(_ cue: ArcadeSoundCue) {
-        guard sound, !reduceMotion, scenePhase == .active else { return }
-        ArcadeAudio.shared.play(cue)
+        if sound && !reduceMotion && scenePhase == .active { ArcadeAudio.shared.play(cue) }
     }
 
     // Arcade Evolution M1: the House Gift and Coin Cache settle through casino/visit on
@@ -892,11 +886,7 @@ extension ArcadeView {
                     .tint(QuestTheme.gold)
                     .fixedSize()
             }
-            Toggle("Sound effects", isOn: $sound)
-                .font(.caption.bold())
-                .foregroundStyle(PigUpPalette.goldBright)
-                .tint(QuestTheme.gold)
-                .fixedSize()
+            Toggle("Sound effects", isOn: $sound).font(.caption.bold()).foregroundStyle(PigUpPalette.goldBright).tint(QuestTheme.gold).fixedSize()
             Group {
                 if let banner = payoutBanner {
                     Text("Paid \(displayPayout) arcade coins.\(banner.tickets > 0 ? " Plus \(banner.tickets) tickets." : "")")
