@@ -547,7 +547,7 @@ return queue.sort((a,b)=>b.days_since-a.days_since)}
 // three buckets count only the modules this player has actually touched, so `total` is
 // intentionally not their sum: a learner who has touched one module is still working
 // toward every module in the companion curriculum.
-function moduleSummary(states){const counts={practiced:0,reviewed:0,mastered:0};for(const state of Object.values(states))counts[state.state]=(counts[state.state]||0)+1;return {...counts,total:CURRICULUM_MODULES}}
+function moduleSummary(states,pid=null){const counts={practiced:0,reviewed:0,mastered:0};for(const state of Object.values(states))counts[state.state]=(counts[state.state]||0)+1;let mastered_this_week=0;if(pid){const since=weekId();mastered_this_week=one("SELECT COUNT(DISTINCT course_id||'::'||module_index) c FROM study_quizzes WHERE user_id=(SELECT user_id FROM players WHERE id=?) AND claimed=1 AND score>=3 AND scored IS NOT NULL AND scored>=?",pid,since).c}return {...counts,total:CURRICULUM_MODULES,mastered_this_week}}
 // The ledger carries one kind per row, so the funded study wallet and the arcade play wallet are
 // two sums over the same table. `coins` stays the display total for older clients.
 // A legacy redemption could leave the study wallet negative; the migration above froze that hole

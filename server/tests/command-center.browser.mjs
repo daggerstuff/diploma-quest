@@ -56,6 +56,8 @@ try{
   const otherDays=[0,1,2,3,4,5,6].map(offset=>{const day=new Date(boot.week+'T12:00:00Z');day.setUTCDate(day.getUTCDate()+offset);return day.toISOString().slice(0,10)}).filter(day=>day!==boot.today).slice(0,3);
   const insertActivity=db.prepare('INSERT INTO activity(id,player_id,kind,ref,xp,coins,week,created) VALUES(?,?,?,?,?,?,?,?)');
   otherDays.forEach((day,index)=>insertActivity.run(`mixed-day-${index}`,playerId,'module',`HS002::${index}`,40,0,boot.week,`${day}T12:00:00Z`));
+  const playerUserId=db.prepare('SELECT user_id FROM players WHERE id=?').get(playerId).user_id;
+  db.prepare('INSERT INTO study_quizzes(id,user_id,course_id,module_index,payload,claimed,created,score,scored) VALUES(?,?,?,?,?,?,?,?,?)').run('mastered-this-week',playerUserId,'HS002',0,'{}',1,new Date().toISOString(),3,boot.today);
   db.close();
   const birthday=(await request('GET','birthday',undefined,player.cookie)).json;
   if(birthday.eligible)await request('POST','birthday/dismiss',{eventId:birthday.eventId},player.cookie);
@@ -101,6 +103,7 @@ try{
     assert.ok(decoded.every(Boolean),'All shipped Ellie images decode in Chromium');
 
     assert.equal(await page.locator('.dq-rpg-panel').count(),3);
+    assert.match(await page.locator('[data-mastered-week]').innerText(),/You now know:\s*1\s*module mastered this week\./, 'the dashboard surfaces this week\'s mastered module count');
     assert.equal(await page.locator('.dq-ellie-character').count(),1);
     assert.ok(await page.getByRole('button',{name:/start study session/i}).isVisible());
     assert.equal(await page.getByRole('button',{name:/review evidence/i}).count(),0,'the player scene offers no master action');

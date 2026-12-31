@@ -2703,7 +2703,11 @@ svg.pixel-icon{display:inline-block;width:1.5em;height:1.5em;vertical-align:-.25
 .dq-paytable summary,.dq-hr-paytable summary{min-height:40px;display:flex;align-items:center}
 
 /* Quest Board: cleaner presets & two-row control/status rhythm. */
-.quest-presets{justify-content:center;gap:8px;margin-top:6px}
+.quest-presets{justify-content:center;gap:8px;margin-top:6px;align-items:stretch}
+.quest-preset{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:54px;line-height:1.15;padding-top:6px;padding-bottom:6px}
+.quest-preset small{font:600 10px var(--font-body);opacity:.85;white-space:normal;text-align:center}
+.dq-mastered-week{margin:8px 0 0;font:600 13px var(--font-body);color:#552969;line-height:1.35}
+.dq-mastered-week strong{font:800 15px var(--font-display)}
 .quest-main-foot{flex-direction:column;align-items:center;gap:12px;margin-top:22px}
 .quest-action-row,.quest-meta-row{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:10px}
 .quest-action-row .btn{min-height:44px}
