@@ -29,7 +29,7 @@ try {
   await request('profile','player',{name:'Tailer',avatar:'🐘'});
   await request('fund','master',{});
   await request('focus','player',{});
-  await request('practice','player',{course_id:'HS002',index:0});
+  await request('practice','player',{course_id:'EL001',index:0});
   const before=(await request('state','player')).casino;
   assert.ok(before.spins>=10,'the fixture starts with tickets to spend');
   // A funded World Boss so the raid frame and the desktop rail have real content.

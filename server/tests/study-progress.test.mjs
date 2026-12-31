@@ -78,13 +78,13 @@ test('study progress: focus presets, course tags, and server-owned streaks', asy
   db.prepare('UPDATE study_streaks SET current=1,best=1,last_date=?').run(yesterday);
   db.close();
 
-  const practice = await req('POST', 'practice', {course_id: 'HS002', index: 0}, 'player');
+  const practice = await req('POST', 'practice', {course_id: 'EL001', index: 0}, 'player');
   assert.equal(practice.status, 201);
   assert.equal(practice.body.xp, 60, 'second streak day adds capped bonus XP');
   assert.equal(practice.body.coins, 9, 'second streak day adds one bonus coin inside the weekly budget');
   assert.equal(practice.body.streak.current, 2);
 
-  const sameDay = await req('POST', 'practice', {course_id: 'HS002', index: 1}, 'player');
+  const sameDay = await req('POST', 'practice', {course_id: 'EL001', index: 1}, 'player');
   assert.equal(sameDay.status, 201);
   assert.equal(sameDay.body.xp, 40);
   assert.equal(sameDay.body.streak.current, 2, 'later same-day study does not double-count the streak');
@@ -95,7 +95,7 @@ test('study progress: focus presets, course tags, and server-owned streaks', asy
   db2.prepare("UPDATE activity SET ref=?||'#'||substr(ref,12) WHERE kind='focus' AND ref LIKE ?||'#%'").run(yesterday, today);
   db2.close();
 
-  const deep = await req('POST', 'focus', {preset: 'deep', course_id: 'HS002'}, 'player');
+  const deep = await req('POST', 'focus', {preset: 'deep', course_id: 'EL001'}, 'player');
   assert.equal(deep.status, 201);
   assert.equal(deep.body.preset, 'deep');
   assert.equal(deep.body.minutes, 45);

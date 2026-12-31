@@ -95,7 +95,7 @@ hand-edit generated tables.
 | Slots math | 5×3, 20 lines, RTP 89.37%, ticket EV ~18 coins | `server/high-roller.mjs` | `node scripts/check_slots_ev.mjs`; `node --test server/tests/high-roller.test.mjs` |
 | World Boss | 30 HP, 40c bounty, 3–5 dmg, 1–3c chip, 1 ticket/strike | `server/economy.mjs:602` | `node scripts/check_slots_ev.mjs`; `node --test server/tests/world-boss.test.mjs` |
 | Trail rewards | 10 tiles/world, tickets 3→20 + crest; 581 tickets total | `server/economy.mjs:678-679` | `node scripts/economy-model.mjs`; `node --test server/tests/trail.test.mjs` |
-| World gates | `[0,3,6,9,12,15,18]` verified credits; worlds 0 & 6 always open | `server/public/app.js:126` | `python3 scripts/check_world_map.py` — presentation-layer only: the API accepts any curriculum course; the seal is a map rule, not an economy rule |
+| World gates | `[0,3,6,9,12,15,18]` verified credits; worlds 0 & 6 always open | `server/worlds.mjs` (clients mirror the table) | `python3 scripts/check_world_map.py`; `node --test server/tests/worlds.test.mjs` — the server refuses practice, course-linked focus, study explain and quiz in sealed worlds until verified credits arrive |
 | Ellie daily cap | 20 questions/day (`STUDY_DAILY_CAP`) | `server/study.mjs:9` | `node --test server/tests/study.test.mjs` |
 | Graduation target | 2027-05-15 09:00 America/New_York | `server/countdown.mjs:6` | `node --test server/tests/countdown.test.mjs`; `node scripts/economy-model.mjs` |
 | Curriculum | 28 courses / 170 modules / 24 credits | `server/curriculum.json` | `node scripts/economy-model.mjs`; `python3 scripts/check_world_map.py` |
@@ -125,7 +125,7 @@ hand-edit generated tables.
 |---|---|
 | Streak loss | Shields bank every 7-day streak (max 3), each covers one missed day; a 20-coin repair rewinds one break, capped by best-streak/7 (`economy.mjs:42-117`). Simulated safety in `ECONOMY_MODEL.md`. |
 | Weekly budget exhaustion | Study coins cap at 60/week shared; the arcade vault empties → ticket spins and boss strikes 409 until Monday; weekly-goal bonuses pay in instalments and carry over (`economy.mjs:148-185`). |
-| Sealed worlds | Presentation gate at `i*3` verified credits (worlds 1–5); worlds 0 and 6 always open, world 6 hides the birthday easter egg. Server-side enforcement: **open** — the API accepts practice on any curriculum course; the seal is a map rule, not an economy rule. |
+| Sealed worlds | Gate at `i*3` verified credits (worlds 1–5); worlds 0 and 6 always open, world 6 hides the birthday easter egg. Server-side enforcement: **enforced** — practice, course-linked focus, study explain and quiz return 403 until verified credits reach the world's gate; evidence upload and review stay open so credits can be earned. |
 | Evidence rejection | GM reject leaves the course unverified; accept requires attached original evidence + completed status, re-verifies SHA-256 and PDF structure; tampering → 409. CSV imports stage as pending, never verified (`server.mjs:1260`). |
 | Timezone edges | Everything study-facing is America/New_York server-side — week IDs, streak days, daily quests, countdown; device locale is never trusted (`countdown.mjs`, `birthday.mjs`). DST is handled by `targetInstant`'s two-pass offset. |
 | Offline play | Countdown + notes replay from cached copies; the focus receipt token survives a task kill; self-reported offline focus pays XP but grows no garden plot; everything else needs the server (`economy.mjs:637-639`, `server/public/AGENTS.md`). |

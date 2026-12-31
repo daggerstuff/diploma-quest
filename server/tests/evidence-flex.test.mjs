@@ -37,14 +37,14 @@ test('focus plots: cancel withers, completion grows, offline focus grows nothing
   state=(await req('GET','state',undefined,'player')).body;
   assert.equal(state.focusPlots.withered,1,'self-reported focus grows no plot');
 
-  const start=await req('POST','focus/start',{preset:'classic',course_id:'HS002'},'player');
+  const start=await req('POST','focus/start',{preset:'classic',course_id:'EL001'},'player');
   assert.equal(start.status,201);
   backdate(tmp,25);
   assert.equal((await req('POST','focus/complete',{sessionId:start.body.sessionId},'player')).status,201);
   state=(await req('GET','state',undefined,'player')).body;
   assert.equal(state.focusPlots.grown,1,'a server-clocked completion grows a plot');
   assert.equal(state.focusPlots.plots.at(-1).kind,'grown');
-  assert.equal(state.focusPlots.plots.at(-1).courseId,'HS002','the plot remembers its course');
+  assert.equal(state.focusPlots.plots.at(-1).courseId,'EL001','the plot remembers its course');
 });
 
 test('an abandoned session withers when a new one replaces it',async t=>{

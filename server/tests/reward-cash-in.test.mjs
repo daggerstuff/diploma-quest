@@ -181,7 +181,7 @@ test('Tailer cash-in: verified gradebook -> evidence credit -> milestones -> red
     const f = await req('POST', 'focus', {preset: 'deep'}, 'player');
     assert.equal(f.status, 201);
   }
-  const practice = await req('POST', 'practice', {course_id: 'HS002', index: 0}, 'player');
+  const practice = await req('POST', 'practice', {course_id: 'EL001', index: 0}, 'player');
   assert.equal(practice.status, 201);
 
   s = await state('player');

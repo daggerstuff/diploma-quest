@@ -62,8 +62,8 @@ test('the daily quest rotates, tracks real activity, and pays 20 XP once',async 
   if(quest.id==='sprint'){
     assert.equal((await req('POST','focus',{preset:'sprint'},'player')).status,201);
   }else if(quest.id==='practice'){
-    assert.equal((await req('POST','practice',{course_id:'HS002',index:0},'player')).status,201);
-    assert.equal((await req('POST','practice',{course_id:'HS002',index:1},'player')).status,201);
+    assert.equal((await req('POST','practice',{course_id:'EL001',index:0},'player')).status,201);
+    assert.equal((await req('POST','practice',{course_id:'EL001',index:1},'player')).status,201);
   }else if(quest.id==='quiz'){
     dbEdit(d=>{const user=d.prepare('SELECT user_id FROM players WHERE id=?').get(playerId).user_id;d.prepare('INSERT INTO study_quizzes(id,user_id,course_id,module_index,payload,claimed,created,score) VALUES(?,?,?,?,?,1,?,3)').run(crypto.randomUUID(),user,'HS002',0,'{"questions":[]}',new Date().toISOString())});
   }else if(quest.id==='ask'){

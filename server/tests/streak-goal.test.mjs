@@ -36,20 +36,20 @@ test('streak shields freeze a missed day, repairs cost study coins, and the week
   assert.equal(s.shields,1,'the 7-day milestone banks one streak shield');
 
   setStreak(7,7,twoAgo);
-  assert.equal((await req('POST','practice',{course_id:'HS002',index:0},'player')).status,201);
+  assert.equal((await req('POST','practice',{course_id:'EL001',index:0},'player')).status,201);
   s=(await state()).streak;
   assert.equal(s.current,8,'a shield absorbs the missed day and today still counts');
   assert.equal(s.shields,0,'the shield was consumed');
 
   setStreak(7,7,twoAgo);
-  assert.equal((await req('POST','practice',{course_id:'HS002',index:1},'player')).status,201);
+  assert.equal((await req('POST','practice',{course_id:'EL001',index:1},'player')).status,201);
   s=(await state()).streak;
   assert.equal(s.current,1,'with no shield left the chain restarts');
 
   // One shield covers one missed day: a wider gap restarts and leaves the bank alone.
   dbEdit(d=>d.prepare('INSERT INTO streak_shields(id,player_id,source,created) VALUES(?,?,?,?)').run(crypto.randomUUID(),playerId,'test-seed',new Date().toISOString()));
   setStreak(7,7,threeAgo);
-  assert.equal((await req('POST','practice',{course_id:'HS002',index:3},'player')).status,201);
+  assert.equal((await req('POST','practice',{course_id:'EL001',index:3},'player')).status,201);
   s=(await state()).streak;
   assert.equal(s.current,1,'two missed days need two shields');
   assert.equal(s.shields,1,'an insufficient bank is not spent');
@@ -72,7 +72,7 @@ test('streak shields freeze a missed day, repairs cost study coins, and the week
 
   // A long enough chain earns another shield at the next 7-day mark.
   setStreak(13,13,yesterday);
-  assert.equal((await req('POST','practice',{course_id:'HS002',index:2},'player')).status,201);
+  assert.equal((await req('POST','practice',{course_id:'EL001',index:2},'player')).status,201);
   s=(await state()).streak;
   assert.equal(s.current,14,'the chain continues past the repair window');
   assert.equal(s.shields,1,'the 14-day milestone banks another shield');

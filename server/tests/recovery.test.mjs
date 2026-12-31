@@ -44,7 +44,7 @@ test('registration, progress and evidence survive server restart and isolated ba
   await srv.restart();
   const beforeRestart=performance.now();
   assertRestoredState(await req('bootstrap'),'session and complete account state survive a real process restart');
-  await req('practice','player',{course_id:'HS002',index:0});
+  await req('practice','player',{course_id:'EL001',index:0});
   assert.equal((await req('bootstrap')).player.xp,320,'live database changes independently after backup');
   await srv.restart({tmp:restored});
   const beforeRestore=performance.now();
