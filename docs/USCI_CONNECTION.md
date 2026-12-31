@@ -1,6 +1,6 @@
 # USCI connection investigation
 
-Checked November 22, 2026. Authenticated browser retrieval verified. Background synchronization remains unverified.
+Checked November 22, 2026. Authenticated browser retrieval verified. Background synchronization remains unverified. Updated December 31, 2026: Student Services replied to the authorization thread and a follow-up asked the read-only API/export questions; no approved interface has been confirmed.
 
 ## Capability matrix (DIP-48 acceptance)
 
@@ -11,7 +11,7 @@ observed. A 401, a route name or a partner page is never evidence of permission.
 
 | Operation | Status | Evidence | Next owner/action |
 | --- | --- | --- | --- |
-| Read a student's grades and course progress, hands-off (API or feed) | Unknown | Portal uses internal `/api/v1/` behind a session and CSRF header (401 without auth); SIMS proves a first-party authorization-code redirect to `/oauth/authorize`, not third-party client registration; no public student API, client registration or per-student scheduled feed found (Nov 22 public-source review). Outreach sent Nov 22 and Dec 3-4 (message ids in DIP-48); no reply yet. | USCI (HS Registrar, HS Administration, partner team): answer the outreach. Chad: follow up after a business-day interval if silent. No token or client created. |
+| Read a student's grades and course progress, hands-off (API or feed) | Unknown | Portal uses internal `/api/v1/` behind a session and CSRF header (401 without auth); SIMS proves a first-party authorization-code redirect to `/oauth/authorize`, not third-party client registration; no public student API, client registration or per-student scheduled feed found (Nov 22 public-source review). Student Services replied Dec 29-30: the learner completed the Overview → Authorizations step, and Student Services confirmed the verify-and-locate path; portal study access is gated by account status. A Dec 31 follow-up in that thread asks for a read-only API or scheduled export, the Student Information Release route, and whether account status affects a read-only export (Gmail `1a2cb24d1d2f0d9d`); no answer yet. | USCI Student Services: answer the Dec 31 follow-up and route the API/export question to the right team. No token or client created. |
 | View course content (embedded lessons, deep links) | Unknown | `/courses/{id}` document paths verified in an authenticated session. Content-use rules are not published; catalog and academic code are silent on embedding or reuse. Deep links out are ordinary navigation, not a content grant. | Ask for content-use permission in the same thread. Until answered, link out only, labelled `Opens USCI`. |
 | Store the learner's own drafts and checkpoints locally | Supported | Local feature, no school data or credential: coursework drafts keyed `usci:{courseId}/module-{n}` and `PUT /api/checkpoints` with optimistic concurrency (DIP-53/DIP-56), described under "Workspace and manual handoff". | None. Shipped and covered by tests. |
 | Submit coursework from Diploma Quest (write path) | Unsupported today | No approved submission interface. Public student support says high-school students submit assignments inside the online classroom; the academic code prohibits third parties logging in as the student. No write was attempted. | Only with written integration permission (DIP-54). No adapter is built or enabled. |
@@ -240,14 +240,33 @@ The parser was exercised locally against the signed-in schedule's rendered table
 
 Hands-off sync still requires a school-approved read-only grant or recurring export, a documented or authorized academic data contract, and a successful retrieval using that grant. Continue using the manual snapshot until these exist.
 
-## Follow-up draft (not sent)
+## Student Services thread (December 2026)
+
+Student Services replied on 2026-12-29 and 2026-12-30 to the authorization thread
+opened on 2026-12-28. The reply confirmed the authorization path (Overview →
+Authorizations), said that once the authorization is complete the authorized person
+can email or call to verify and locate the student account, and explained that
+portal study access is currently gated by account status. The authorization was
+completed on 2026-12-29. A follow-up on 2026-12-30 confirmed the authorization and
+asked about the account-status timing; Student Services answered on 2026-12-30.
+
+On 2026-12-31 a read-only follow-up was sent in the same thread (Gmail message
+`1a2cb24d1d2f0d9d`). It asks whether CloudOLE supports a student-authorized read-only
+API or scheduled export for grades and course progress, whether the Student
+Information Release form is the right instrument and where it goes, whether a
+recurring report or export can be requested instead, whether any coursework
+upload/submission integration is permitted, and whether account status affects a
+read-only export as well as portal study access. No answer has been received yet;
+the capability matrix stays Unknown until the provider answers in writing.
+
+## Registrar/partner follow-up draft (not sent)
 
 The first two messages went to `hsregistrar@uscareerinstitute.edu` (CC
 `partners@uscareerinstitute.edu`) on 2026-11-22 and 2026-12-03 and are unanswered.
-This is the text to send on the existing thread, not a new one; it is kept here so
-sending is a paste, and nothing is sent automatically. The sender identity stays in
-the operator's private record, not in this file, and the placeholder below is
-replaced at send time.
+This is the text to send on that existing thread if the Student Services route does
+not answer the API/export questions; it is kept here so sending is a paste, and
+nothing is sent automatically. The sender identity stays in the operator's private
+record, not in this file, and the placeholder below is replaced at send time.
 
 > **To:** hsregistrar@uscareerinstitute.edu · **CC:** partners@uscareerinstitute.edu
 > **Thread:** the existing December 3 exchange
