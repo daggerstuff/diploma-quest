@@ -7,7 +7,7 @@
 > 19 (`892f02a`, `8602ffc`), plus item 22 shipped after the D12 cut (`c67bb01`,
 > owner-requested) and Android/iOS parity for item 14's session-complete beat (`c67bb01`).
 > Cut by the hyperplan: 11 (D2), 12 (D3), 15 (D10), 20 (D4), 21 (D11); 22 (D12) was
-> reversed on request. Deferred: 17.
+> reversed on request. Item 17 shipped in `1ac010f`; no items remain deferred.
 
 Distilled from `AUDIT_GAMEPLAY_2026-12-27.md` and `AUDIT_VISUAL_2026-12-27.md`.
 Product context: single-player study companion for one 1:1 household (one learner + one
@@ -90,7 +90,8 @@ view.
     `STREAK_REPAIR_COINS=20` in `economy.mjs`; the shipped line reads the server-provided
     cost rather than hardcoding it. **Shipped** as a copy fix (`892f02a`).
 17. **Focus preset economics.** Show what each preset pays (XP/coins/tickets) on the
-    preset chips (data: `economy.mjs:14-16`). **Deferred** — Tier 1, not in this pass.
+    preset chips (data: `economy.mjs:14-16`). **Shipped** (`1ac010f`): each chip shows its
+    XP, study coins and tickets.
 18. **Named rewards.** Master-editable reward names (price points stay server-fixed at
     10/20/40/60/200). Persisted like other master config. **Shipped** (`8602ffc`).
 19. **Master cheer.** When the player finishes a session, the master gets a notification
