@@ -101,3 +101,16 @@ gcloud compute instances delete dq-staging --project one-moon-505501-u3 --zone u
 
 Delete the disk with the instance; the synthetic data has no other copy. For a retest,
 provision again from these steps rather than keeping a hostile-tested box alive.
+
+## Current staging instance (2026-12-31)
+
+`dq-staging` is provisioned in `us-east1-b` (the `us-central1` external-IP quota was
+full at 4/4; the global CPU quota was raised to 14 through Cloud Quotas) and runs commit
+`d121d54c0e6655e56667a8d24acc762c7b5b0c71`. Its public origin is
+`https://dq-staging.pixelthis.app`; the DNS record was created DNS-only for Caddy's
+Let's Encrypt certificate and then proxied through Cloudflare so the edge rules apply.
+The two synthetic accounts are stored only on the host at
+`/opt/dq/secrets/staging-accounts.txt` (0600 root:root); the setup token, proxy secret,
+and domain live in `/opt/dq/secrets/deployment.env` with no study key and no backup
+target. The isolation checklist above was verified after seeding one synthetic
+evidence row.
