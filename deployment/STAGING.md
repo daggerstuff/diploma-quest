@@ -25,7 +25,7 @@ take both with it.
 #    service account or scopes - a compromised staging app must hold no production
 #    identity.
 gcloud compute instances create dq-staging \
-  --project=one-moon-505501-u3 --zone=us-central1-a \
+  --project=one-moon-505501-u3 --zone=us-east1-b \
   --machine-type=n2-standard-2 --enable-nested-virtualization \
   --image-family=ubuntu-2604-lts-amd64 --image-project=ubuntu-os-cloud \
   --boot-disk-size=60GB --boot-disk-type=pd-balanced \
@@ -35,14 +35,14 @@ gcloud compute instances create dq-staging \
 # 2. Docker, the dq-runner/dq-android accounts and the KVM rule. This script does NOT
 #    create /opt/dq/secrets, /opt/dq/bin or the operator units - those belong to
 #    install-ops.sh, which staging deliberately does not run.
-gcloud compute ssh dq-staging --project=one-moon-505501-u3 --zone=us-central1-a --command '
+gcloud compute ssh dq-staging --project=one-moon-505501-u3 --zone=us-east1-b --command '
   sudo git clone https://github.com/daggerstuff/diploma-quest /opt/dq-src &&
   sudo bash /opt/dq-src/deployment/gcp/provision-host.sh &&
   sudo install -d -m 700 /opt/dq/secrets
 '
 
 # 3. The commit under test, in the layout the compose file expects.
-gcloud compute ssh dq-staging --project=one-moon-505501-u3 --zone=us-central1-a --command '
+gcloud compute ssh dq-staging --project=one-moon-505501-u3 --zone=us-east1-b --command '
   sudo install -d -m 755 /opt/dq/app &&
   sudo git clone https://github.com/daggerstuff/diploma-quest /opt/dq/app/repo &&
   sudo git -C /opt/dq/app/repo checkout <sha>
@@ -60,7 +60,7 @@ gcloud compute ssh dq-staging --project=one-moon-505501-u3 --zone=us-central1-a 
 ## Run it
 
 ```bash
-gcloud compute ssh dq-staging --project=one-moon-505501-u3 --zone=us-central1-a --command '
+gcloud compute ssh dq-staging --project=one-moon-505501-u3 --zone=us-east1-b --command '
   cd /opt/dq/app/repo/deployment &&
   sudo docker compose --env-file /opt/dq/secrets/deployment.env up -d &&
   curl -fsS http://127.0.0.1:3000/api/bootstrap >/dev/null && echo stack-up
@@ -72,7 +72,7 @@ API: the source is bind-mounted, so Compose sees no configuration change and wou
 the old Node process running - and the tester would be attacking the previous code.
 
 ```bash
-gcloud compute ssh dq-staging --project=one-moon-505501-u3 --zone=us-central1-a --command '
+gcloud compute ssh dq-staging --project=one-moon-505501-u3 --zone=us-east1-b --command '
   sudo git -C /opt/dq/app/repo fetch origin &&
   sudo git -C /opt/dq/app/repo checkout <sha> &&
   cd /opt/dq/app/repo/deployment &&
@@ -96,7 +96,7 @@ Nothing is backed up, because nothing on staging is worth keeping.
 ## After the test
 
 ```bash
-gcloud compute instances delete dq-staging --project one-moon-505501-u3 --zone us-central1-a
+gcloud compute instances delete dq-staging --project one-moon-505501-u3 --zone us-east1-b
 ```
 
 Delete the disk with the instance; the synthetic data has no other copy. For a retest,
