@@ -129,8 +129,8 @@ test('gear unlocks by rule or GM grant, powers are timed server-side perks',asyn
   if(quest.id==='sprint'){
     await req('POST','focus',{preset:'sprint'},'player');
   }else if(quest.id==='practice'){
-    await req('POST','practice',{course_id:'HS002',index:0},'player');
-    await req('POST','practice',{course_id:'HS002',index:1},'player');
+    await req('POST','practice',{course_id:'EL001',index:0},'player');
+    await req('POST','practice',{course_id:'EL001',index:1},'player');
   }else if(quest.id==='quiz'){
     dbEdit(d=>{const user=d.prepare('SELECT user_id FROM players WHERE id=?').get(playerId).user_id;d.prepare('INSERT INTO study_quizzes(id,user_id,course_id,module_index,payload,claimed,created,score) VALUES(?,?,?,?,?,1,?,3)').run(crypto.randomUUID(),user,'HS002',0,'{"questions":[]}',new Date().toISOString())});
   }else if(quest.id==='ask'){

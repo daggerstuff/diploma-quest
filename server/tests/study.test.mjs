@@ -131,13 +131,13 @@ test('Ellie study suite: explain, quiz, chat, and notes stay server-owned', asyn
   assert.equal((await req('POST', 'register',{acceptPolicy:true,invite, name: 'Tailer', username: 'tailer', password: 'player-password-1234'})).status, 201);
   assert.equal((await req('POST', 'fund', {}, 'master')).status, 201);
 
-  const explain = await req('POST', 'study/explain', {course_id: 'HS002', index: 0});
+  const explain = await req('POST', 'study/explain', {course_id: 'EL001', index: 0});
   assert.equal(explain.status, 200);
   assert.equal(explain.body.answer, 'Walkthrough answer');
-  assert.equal(explain.body.course_id, 'HS002');
-  assert.equal((await req('POST', 'study/explain', {course_id: 'HS002', index: 999})).status, 400);
+  assert.equal(explain.body.course_id, 'EL001');
+  assert.equal((await req('POST', 'study/explain', {course_id: 'EL001', index: 999})).status, 400);
 
-  const quiz = await req('POST', 'study/quiz', {course_id: 'HS002', index: 1});
+  const quiz = await req('POST', 'study/quiz', {course_id: 'EL001', index: 1});
   assert.equal(quiz.status, 201);
   assert.equal(quiz.body.total, 3);
   assert.equal(quiz.body.questions.length, 3);
@@ -154,7 +154,7 @@ test('Ellie study suite: explain, quiz, chat, and notes stay server-owned', asyn
   assert.equal((await req('POST', 'study/quiz/score', {quiz_id: quiz.body.quiz_id, answers: [1, 0, 1]})).status, 404, 'quiz scores once');
 
   // A near-perfect score keeps the smaller reward: 25 XP is for a perfect 3/3 only.
-  const retry = await req('POST', 'study/quiz', {course_id: 'HS002', index: 0});
+  const retry = await req('POST', 'study/quiz', {course_id: 'EL001', index: 0});
   assert.equal(retry.status, 201);
   const almost = await req('POST', 'study/quiz/score', {quiz_id: retry.body.quiz_id, answers: [1, 0, 0]});
   assert.equal(almost.status, 201);
@@ -166,7 +166,7 @@ test('Ellie study suite: explain, quiz, chat, and notes stay server-owned', asyn
   assert.equal(almost.body.results[2].correct, false);
 
   const chat = await req('POST', 'study/chat', {
-    question: 'Explain goals again', course: 'HS002', module: 'Motivation and goals', learn: 'Turn a vague reason into goals', mastery: 'State goals',
+    question: 'Explain goals again', course: 'EL001', module: 'Motivation and goals', learn: 'Turn a vague reason into goals', mastery: 'State goals',
     history: [{role: 'user', content: 'hi'}, {role: 'assistant', content: 'hello'}],
   });
   assert.equal(chat.status, 200);
@@ -177,7 +177,7 @@ test('Ellie study suite: explain, quiz, chat, and notes stay server-owned', asyn
   assert.equal(sent[2].role, 'assistant');
   assert.equal(sent.at(-1).role, 'user');
 
-  assert.equal((await req('POST', 'study/notes', {course_id: 'HS002', module_name: 'Motivation and goals', prompt: 'Walkthrough', response: 'Saved answer', mode: 'explain'})).status, 201);
+  assert.equal((await req('POST', 'study/notes', {course_id: 'EL001', module_name: 'Motivation and goals', prompt: 'Walkthrough', response: 'Saved answer', mode: 'explain'})).status, 201);
   let boot = (await req('GET', 'bootstrap')).body;
   assert.equal(boot.studyNotes.length, 1);
   assert.equal((await req('POST', 'study/notes/delete', {id: boot.studyNotes[0].id})).status, 200);
@@ -361,7 +361,7 @@ test('one in-flight Ellie turn per account: a concurrent request cannot double-s
 
   // The reservation is shared with the lesson study routes, not just the companion one.
   const state = await req('GET', 'state');
-  const course = state.body.curriculum[0];
+  const course = state.body.curriculum.find(c => c.id === 'EL001');
   const lesson = await req('POST', 'study/explain', {course_id: course.id, index: 0});
   assert.equal(lesson.status, 429, 'a concurrent lesson request is refused rather than double-spent');
   assert.ok((lesson.body.error || '').includes('still answering'), 'the refusal names the in-flight turn');
@@ -420,7 +420,7 @@ test('the one in-flight Ellie turn is shared by the companion and the lesson stu
   const invite = (await req('POST', 'invite', {})).body.invite;
   assert.equal((await req('POST', 'register',{acceptPolicy:true,invite, name: 'Slotter', username: 'slotter', password: 'player-password-1234'})).status, 201);
   const state = await req('GET', 'state');
-  const course = state.body.curriculum[0];
+  const course = state.body.curriculum.find(c => c.id === 'EL001');
 
   // An admitted companion turn holds the one slot across routes: the lesson study
   // request made while it is in flight is refused, not double-spent.
@@ -600,15 +600,15 @@ test('Ellie quiz generation refuses a quiz that is not exactly three questions',
   const invite = (await req('POST', 'invite', {}, 'master')).body.invite;
   assert.equal((await req('POST', 'register', {acceptPolicy: true, invite, name: 'Tailer', username: 'tailer', password: 'player-password-1234'})).status, 201);
 
-  assert.equal((await req('POST', 'study/quiz', {course_id: 'HS002', index: 0})).status, 502, 'a two-question quiz is refused');
+  assert.equal((await req('POST', 'study/quiz', {course_id: 'EL001', index: 0})).status, 502, 'a two-question quiz is refused');
   questionCount = 5;
-  assert.equal((await req('POST', 'study/quiz', {course_id: 'HS002', index: 0})).status, 502, 'a five-question quiz is refused');
+  assert.equal((await req('POST', 'study/quiz', {course_id: 'EL001', index: 0})).status, 502, 'a five-question quiz is refused');
   const db = new DatabaseSync(path.join(srv.tmp, 'quest.sqlite'));
   assert.equal(db.prepare('SELECT count(*) AS c FROM study_quizzes').get().c, 0, 'a refused quiz stores no row');
   db.close();
 
   questionCount = 3;
-  const exact = await req('POST', 'study/quiz', {course_id: 'HS002', index: 0});
+  const exact = await req('POST', 'study/quiz', {course_id: 'EL001', index: 0});
   assert.equal(exact.status, 201);
   assert.equal(exact.body.total, 3, 'the accepted quiz has exactly three questions');
 });

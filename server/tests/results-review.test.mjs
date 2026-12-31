@@ -49,7 +49,7 @@ test('scored quizzes and battles return the correct option only after an answer'
   assert.equal((await req('POST', 'fund', {}, 'master')).status, 201);
 
   // Quiz: the generated payload stays stripped, the scored payload names every correct option.
-  const quiz = await req('POST', 'study/quiz', {course_id: 'HS002', index: 0});
+  const quiz = await req('POST', 'study/quiz', {course_id: 'EL001', index: 0});
   assert.equal(quiz.status, 201);
   assert.equal(quiz.body.questions.length, 3);
   assert.equal(quiz.body.questions.every(q => !('correctIndex' in q) && !('explanation' in q)), true, 'a quiz question never carries its answer before scoring');

@@ -22,6 +22,17 @@ test('the study trail: steps from study, claimable tiles, world crest and album'
   assert.equal((await req('POST','register',{acceptPolicy:true,invite,name:'Tailer',username:'tailer',password:'player-strong-password'},'player')).status,201);
   assert.equal((await req('POST','fund',{})).status,201);
   const playerId=(await state()).player.id;
+  // Seed verified credits from other worlds so the Skill Trials (world 4) is open for this
+  // trail test; earning credits through evidence is covered by the worlds test.
+  const seedDb=new DatabaseSync(path.join(tmp,'quest.sqlite'));
+  seedDb.exec('PRAGMA busy_timeout=5000');
+  const seededAt=new Date().toISOString();
+  for(const courseId of ['ELEC','MT002','MT004','SN001','SN002','SS005','SS003','PS001','SP001']){
+    const evidenceId=`trail-seed-${courseId}`;
+    seedDb.prepare('INSERT INTO evidence(id,player_id,course_id,status,grade,source,state,reviewer,reviewed_at,created) VALUES(?,?,?,?,?,?,?,?,?,?)').run(evidenceId,playerId,courseId,'completed','90%','portal_screenshot','accepted','seed',seededAt,seededAt);
+    seedDb.prepare('INSERT INTO official VALUES(?,?,?,?)').run(playerId,courseId,evidenceId,seededAt);
+  }
+  seedDb.close();
 
   // A fresh learner stands on tile 0 of every world; nothing is claimable yet.
   let s=await state();
@@ -101,7 +112,7 @@ test('the study trail: steps from study, claimable tiles, world crest and album'
   assert.equal(s.trail.crests,1);
   assert.equal(s.album.crests[4].earned,true,'the crest lands in the album');
   assert.equal(s.album.crests[0].earned,false);
-  assert.equal(s.album.stampsEarned,1,'the accepted course earns its stamp');
+  assert.equal(s.album.stampsEarned,10,'the accepted course earns its stamp alongside the seeded credits');
   assert.equal(s.album.stamps.find(x=>x.courseId==='HS002').earned,true);
   assert.equal(s.album.totalStamps,28);
 });

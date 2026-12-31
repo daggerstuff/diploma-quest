@@ -126,9 +126,9 @@ test('end-to-end authorization, ledger, deduplication, and evidence',async t=>{
   const first=(await req('POST','focus',{},'player'));assert.equal(first.status,201);assert.equal(first.body.xp,30);assert.equal(first.body.coins,10);
   assert.equal((await req('POST','focus',{},'player')).status,201);
   assert.equal((await req('POST','focus',{},'player')).status,409);
-  assert.equal((await req('POST','practice',{course_id:'HS002',index:0},'player')).status,201);
-  assert.equal((await req('POST','practice',{course_id:'HS002',index:0},'player')).status,409);
-  for(let i=1;i<=5;i++)assert.equal((await req('POST','practice',{course_id:'HS002',index:i},'player')).status,201);
+  assert.equal((await req('POST','practice',{course_id:'EL001',index:0},'player')).status,201);
+  assert.equal((await req('POST','practice',{course_id:'EL001',index:0},'player')).status,409);
+  for(let i=1;i<=5;i++)assert.equal((await req('POST','practice',{course_id:'EL001',index:i},'player')).status,201);
   const before=(await req('GET','state',undefined,'player')).body;assert.equal(before.player.xp,300);assert.equal(before.player.coins,60);assert.equal(before.player.credits,0);
   assert.equal((await req('POST','redeem',{id:'saving'},'player')).status,409);
   assert.equal((await req('POST','redeem',{id:'treat'},'player')).status,201);

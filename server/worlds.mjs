@@ -15,3 +15,13 @@ export function worldIndexFor(course){
   if(!course)return -1;
   return WORLDS.findIndex(w=>w.codes.includes(course.id)||w.codes.includes(course.code));
 }
+// Worlds 1-5 unseal at i*3 verified credits; worlds 0 and 6 are always open.
+export const WORLD_CREDIT_GATE=[0,3,6,9,12,15,18];
+export function worldSealedFor(course,credits){
+  const i=worldIndexFor(course);
+  return i>0&&i<6&&credits<(WORLD_CREDIT_GATE[i]||0);
+}
+export function worldSealMessage(course,credits){
+  const i=worldIndexFor(course);
+  return `${WORLDS[i]?.name||'That world'} is sealed until ${WORLD_CREDIT_GATE[i]||0} verified credits (you have ${credits})`;
+}

@@ -49,29 +49,29 @@ async function start(t) {
 test('module mastery: first pass, seven-day review gate, daily cap, and quiz mastery', async t => {
   const {req, db, player, user, backdate} = await start(t);
 
-  const first = await req('POST', 'practice', {course_id: 'HS002', index: 0}, 'player');
+  const first = await req('POST', 'practice', {course_id: 'EL001', index: 0}, 'player');
   assert.equal(first.status, 201);
   assert.equal(first.body.xp, 40);
   assert.equal(first.body.coins, 8);
   assert.equal(first.body.review, false);
   assert.equal(first.body.spins, 5);
 
-  const tooSoon = await req('POST', 'practice', {course_id: 'HS002', index: 0}, 'player');
+  const tooSoon = await req('POST', 'practice', {course_id: 'EL001', index: 0}, 'player');
   assert.equal(tooSoon.status, 409);
   assert.match(tooSoon.body.error, /7 days/);
 
   let boot = (await req('GET', 'bootstrap', undefined, 'player')).body;
-  assert.equal(boot.modules['HS002::0'].state, 'practiced');
+  assert.equal(boot.modules['EL001::0'].state, 'practiced');
   assert.ok(boot.moduleSummary.practiced >= 1);
   assert.equal(boot.reviewQueue.length, 0, 'a fresh practice is not due');
 
-  backdate('HS002', 0);
+  backdate('EL001', 0);
   boot = (await req('GET', 'bootstrap', undefined, 'player')).body;
-  const due = boot.reviewQueue.find(item => item.course_id === 'HS002' && item.index === 0);
+  const due = boot.reviewQueue.find(item => item.course_id === 'EL001' && item.index === 0);
   assert.ok(due, 'the stale module is due');
   assert.ok(due.days_since >= 7);
 
-  const review = await req('POST', 'practice', {course_id: 'HS002', index: 0}, 'player');
+  const review = await req('POST', 'practice', {course_id: 'EL001', index: 0}, 'player');
   assert.equal(review.status, 201);
   assert.equal(review.body.review, true);
   assert.equal(review.body.xp, 15);
@@ -79,31 +79,31 @@ test('module mastery: first pass, seven-day review gate, daily cap, and quiz mas
   assert.equal(review.body.spins, 2);
 
   boot = (await req('GET', 'bootstrap', undefined, 'player')).body;
-  assert.equal(boot.modules['HS002::0'].state, 'reviewed');
-  assert.equal(boot.reviewQueue.some(item => item.course_id === 'HS002' && item.index === 0), false);
-  assert.equal((await req('POST', 'practice', {course_id: 'HS002', index: 0}, 'player')).status, 409, 'a review resets the seven-day clock');
+  assert.equal(boot.modules['EL001::0'].state, 'reviewed');
+  assert.equal(boot.reviewQueue.some(item => item.course_id === 'EL001' && item.index === 0), false);
+  assert.equal((await req('POST', 'practice', {course_id: 'EL001', index: 0}, 'player')).status, 409, 'a review resets the seven-day clock');
 
   // Three reviews per day, across modules.
   for (const index of [1, 2, 3]) {
-    assert.equal((await req('POST', 'practice', {course_id: 'HS002', index}, 'player')).status, 201);
-    backdate('HS002', index);
+    assert.equal((await req('POST', 'practice', {course_id: 'EL001', index}, 'player')).status, 201);
+    backdate('EL001', index);
   }
-  assert.equal((await req('POST', 'practice', {course_id: 'HS002', index: 1}, 'player')).status, 201);
-  assert.equal((await req('POST', 'practice', {course_id: 'HS002', index: 2}, 'player')).status, 201);
-  const capped = await req('POST', 'practice', {course_id: 'HS002', index: 3}, 'player');
+  assert.equal((await req('POST', 'practice', {course_id: 'EL001', index: 1}, 'player')).status, 201);
+  assert.equal((await req('POST', 'practice', {course_id: 'EL001', index: 2}, 'player')).status, 201);
+  const capped = await req('POST', 'practice', {course_id: 'EL001', index: 3}, 'player');
   assert.equal(capped.status, 409);
   assert.match(capped.body.error, /three module reviews/);
 
   // A perfect quiz masters the module and removes it from the review queue.
-  assert.equal((await req('POST', 'practice', {course_id: 'HS002', index: 5}, 'player')).status, 201);
-  backdate('HS002', 5);
+  assert.equal((await req('POST', 'practice', {course_id: 'EL001', index: 5}, 'player')).status, 201);
+  backdate('EL001', 5);
   const payload = JSON.stringify({questions: [
     {question: 'Q1', options: ['a', 'b'], correctIndex: 1, explanation: 'e1'},
     {question: 'Q2', options: ['a', 'b'], correctIndex: 0, explanation: 'e2'},
     {question: 'Q3', options: ['a', 'b'], correctIndex: 1, explanation: 'e3'},
   ]});
   db.prepare('INSERT INTO study_quizzes(id,user_id,course_id,module_index,payload,claimed,created) VALUES(?,?,?,?,?,0,?)')
-    .run('mastery-quiz', user.id, 'HS002', 5, payload, new Date().toISOString());
+    .run('mastery-quiz', user.id, 'EL001', 5, payload, new Date().toISOString());
   const scored = await req('POST', 'study/quiz/score', {quiz_id: 'mastery-quiz', answers: [1, 0, 1]}, 'player');
   assert.equal(scored.status, 201);
   assert.equal(scored.body.score, 3);
@@ -119,12 +119,12 @@ test('module mastery: first pass, seven-day review gate, daily cap, and quiz mas
   assert.equal(stored.score, 3, 'the score is stored for later mastery derivation');
 
   boot = (await req('GET', 'bootstrap', undefined, 'player')).body;
-  assert.equal(boot.modules['HS002::5'].state, 'mastered');
-  assert.equal(boot.reviewQueue.some(item => item.course_id === 'HS002' && item.index === 5), false);
+  assert.equal(boot.modules['EL001::5'].state, 'mastered');
+  assert.equal(boot.reviewQueue.some(item => item.course_id === 'EL001' && item.index === 5), false);
   assert.ok(boot.moduleSummary.mastered >= 1);
   assert.equal(boot.moduleSummary.mastered_this_week, 1, 'a module scored this week is counted once in the weekly mastery line');
   db.prepare('INSERT INTO study_quizzes(id,user_id,course_id,module_index,payload,claimed,created,score,scored) VALUES(?,?,?,?,?,1,?,3,?)')
-    .run('old-mastery-quiz', user.id, 'HS002', 6, '{}', new Date().toISOString(), '2025-01-01');
+    .run('old-mastery-quiz', user.id, 'EL001', 4, '{}', new Date().toISOString(), '2025-01-01');
   boot = (await req('GET', 'bootstrap', undefined, 'player')).body;
   assert.equal(boot.moduleSummary.mastered_this_week, 1, 'mastery scored in an earlier week does not count toward this week');
   assert.ok(boot.moduleSummary.reviewed >= 1);
@@ -133,17 +133,17 @@ test('module mastery: first pass, seven-day review gate, daily cap, and quiz mas
 test('new module practices are capped per day while spaced reviews stay open', async t => {
   const {req, backdate} = await start(t);
   for (let i = 0; i < 6; i++) {
-    assert.equal((await req('POST', 'practice', {course_id: 'HS002', index: i}, 'player')).status, 201);
+    assert.equal((await req('POST', 'practice', {course_id: 'EL001', index: i}, 'player')).status, 201);
   }
   for (const index of [0, 1, 2, 3]) {
-    assert.equal((await req('POST', 'practice', {course_id: 'EL001', index}, 'player')).status, 201);
+    assert.equal((await req('POST', 'practice', {course_id: 'EL002', index}, 'player')).status, 201);
   }
   // The cap is on new practices only: a due review still goes through at the cap.
-  const capped = await req('POST', 'practice', {course_id: 'EL001', index: 4}, 'player');
+  const capped = await req('POST', 'practice', {course_id: 'EL002', index: 4}, 'player');
   assert.equal(capped.status, 409, 'an eleventh new module in one day waits for tomorrow');
   assert.match(capped.body.error, /10 new module practices/);
-  backdate('HS002', 0);
-  const review = await req('POST', 'practice', {course_id: 'HS002', index: 0}, 'player');
+  backdate('EL001', 0);
+  const review = await req('POST', 'practice', {course_id: 'EL001', index: 0}, 'player');
   assert.equal(review.status, 201, 'a spaced review stays open after the new-practice cap');
   assert.equal(review.body.review, true);
 });
@@ -169,10 +169,11 @@ test('bootstrap carries the ranked next study target', async t => {
   assert.deepEqual([next.type, next.course_id, next.index], ['review', 'EL001', 0], 'a due review outranks an untouched module');
   assert.match(next.reason, /Due for spaced-repetition review/);
 
-  // The practice route itself is not world-gated, so a sealed module can be practiced and
-  // back-dated into review-due; the ranked target still skips it while the world is sealed.
-  assert.equal((await req('POST', 'practice', {course_id: 'HS002', index: 0}, 'player')).status, 201);
-  backdate('HS002', 0);
+  // A sealed world refuses practice at the API, so its modules never enter the review
+  // queue or the ranked target until verified credits open the region.
+  const sealed = await req('POST', 'practice', {course_id: 'HS002', index: 0}, 'player');
+  assert.equal(sealed.status, 403);
+  assert.match(sealed.body.error, /The Skill Trials is sealed until 12 verified credits/);
   next = await target();
   assert.deepEqual([next.type, next.course_id, next.index], ['review', 'EL001', 0], 'a sealed world module never becomes the next step');
 
