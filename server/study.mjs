@@ -147,7 +147,7 @@ function companionStudentContext(u){
   const streak=streakView(p.id);
   const dq=dailyQuestView(p.id);
   const mStates=moduleStates(p.id);
-  const mSum=moduleSummary(mStates);
+  const mSum=moduleSummary(mStates,p.id);
   // A learner who has touched one module is still on a curriculum of every module, so the
   // denominator comes from the curriculum itself rather than from the touched subset.
   const curriculumModules=CURRICULUM_MODULES;

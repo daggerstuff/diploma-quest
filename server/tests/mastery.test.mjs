@@ -122,6 +122,11 @@ test('module mastery: first pass, seven-day review gate, daily cap, and quiz mas
   assert.equal(boot.modules['HS002::5'].state, 'mastered');
   assert.equal(boot.reviewQueue.some(item => item.course_id === 'HS002' && item.index === 5), false);
   assert.ok(boot.moduleSummary.mastered >= 1);
+  assert.equal(boot.moduleSummary.mastered_this_week, 1, 'a module scored this week is counted once in the weekly mastery line');
+  db.prepare('INSERT INTO study_quizzes(id,user_id,course_id,module_index,payload,claimed,created,score,scored) VALUES(?,?,?,?,?,1,?,3,?)')
+    .run('old-mastery-quiz', user.id, 'HS002', 6, '{}', new Date().toISOString(), '2025-01-01');
+  boot = (await req('GET', 'bootstrap', undefined, 'player')).body;
+  assert.equal(boot.moduleSummary.mastered_this_week, 1, 'mastery scored in an earlier week does not count toward this week');
   assert.ok(boot.moduleSummary.reviewed >= 1);
 });
 

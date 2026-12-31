@@ -63,7 +63,7 @@ P3 → item 13, P4 → V1, P5 → V4, P6 → V11).
 | G7 streak net invisible until needed | accept | `892f02a`: copy fix reading the server-provided 20-coin repair cost |
 | G8 sealed-world door | accept | `892f02a`: sealed worlds show their course + first lesson |
 | G9 all-or-nothing quiz mastery | reject | D13: retry needs new economics (`REVIEW_DAILY_CAP`, battle version-hash 409, a quiz generation turn) |
-| G10 preset economics hidden | defer | item 17, Tier 1, not in this pass |
+| G10 preset economics hidden | accept | `1ac010f`: each focus preset chip shows its XP, study coins and tickets |
 | V1 Georgia typography | accept | `892f02a`: token fonts + `scripts/check_design_tokens.mjs` lint |
 | V2 toasts cover primary UI | accept, re-scoped | D5: banner geometry for the reduced-motion cohort (`892f02a`); the 701-1199px band moves the scene below the stack (`c67bb01`); the stack was already capped and timed |
 | V3 seasonal over-branding | accept | `892f02a`: two seasonal accents per screen |
@@ -80,7 +80,7 @@ P3 → item 13, P4 → V1, P5 → V4, P6 → V11).
 | P2 juice three moments | accept, reduced | D9: one session-complete beat on web (`892f02a`); Android + iOS parity shipped (`c67bb01`); jackpot, world unseal and crest beats shipped (`4643634`) |
 | P3 boss as a raid scene | reject | D10: named strikes are new server content and would move pinned damage math |
 | P4 interactive first run | reject | D3: onboarding semantics collide; the one real account has onboarded |
-| P5 competence receipts | accept in part | results view shipped (`892f02a`); the "mastered this week" dashboard line deferred |
+| P5 competence receipts | accept | results view shipped (`892f02a`); the "mastered this week" dashboard line shipped (`1ac010f`) |
 | P6 arcade cosmetic sink | accept (owner-requested) | shipped `c67bb01`: earn-only arcade-coin gear sink (3 catalog items), no study-economy effect; D12 cut reversed on request |
 | P7 cozy room as always-on state | reject | D11: multi-valued season policy + native payload changes + pomodoro cap collision |
 | P8 master's one-tap cheer | accept | `8602ffc`: DQ-11, `notifyMaster` prompt then `notifyPlayer` cheer, no free text |

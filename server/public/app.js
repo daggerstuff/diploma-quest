@@ -283,7 +283,7 @@ async function nav(name,fresh){
   render();scrollTo({top:0,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'})}
 function has(kind,ref){return model.activities?.some(a=>a.kind===kind&&a.ref===ref)}
 const fmt=n=>'$'+(n/100).toFixed(2);
-const FOCUS_PRESETS={sprint:{label:'15m Sprint',minutes:15},classic:{label:'25m Classic',minutes:25},deep:{label:'45m Deep',minutes:45}};
+const FOCUS_PRESETS={sprint:{label:'15m Sprint',minutes:15,xp:20,coins:6,spins:6},classic:{label:'25m Classic',minutes:25,xp:30,coins:10,spins:10},deep:{label:'45m Deep',minutes:45,xp:55,coins:14,spins:15}};
 const PAGE_SCENES={
  dashboard:{title:'Command Center',eyebrow:'YOUR ADVENTURE',hint:'Welcome back! Your next study session is waiting.',visual:'library'},
  quests:{title:'Quest Board',eyebrow:'TODAY\'S ADVENTURE',hint:'One focused session is plenty. Begin when you are ready.',visual:'focus'},
@@ -468,10 +468,13 @@ function dashboard(){
  const p=model.player;
  if(!p)return rpgPanel({title:'Invite your adventurer',iconName:'scroll',variant:'dq-empty',content:'<p>Create the private invitation before the first chapter can begin.</p>',footer:'<button class="btn primary" data-nav="master">Open Game Master</button>'});
  const xp=p.xp, step=xp%300, recent=(model.activities||[]).slice(0,3);
+ const masteredWeek=Number(model.moduleSummary?.mastered_this_week)||0;
+ const masteredLine=masteredWeek>0?`<p class="dq-mastered-week" data-mastered-week>You now know: <strong>${masteredWeek}</strong> module${masteredWeek===1?'':'s'} mastered this week.</p>`:'';
  const progressContent=`<div class="dq-progress-identity"><span class="dq-rank-medallion">Lv.<strong>${p.level}</strong></span><div><strong>${esc(p.rank)}</strong><p>Keep earning XP through real study.</p><p class="muted small">${p.nextRank?`Next rank: ${esc(p.nextRank)} at level ${p.nextRankLevel}`:'Highest rank reached'}</p></div></div>
  <div class="dq-progress-meter" role="progressbar" aria-label="XP to next level" aria-valuenow="${step}" aria-valuemin="0" aria-valuemax="300"><span style="width:${Math.floor(step/3)}%"></span></div>
  <div class="dq-progress-measure"><strong>${step} / 300 XP</strong><small>Next level</small></div>
- <div class="dq-progress-total">${icon('quests')} <strong>${xp.toLocaleString('en-US')}</strong> total XP</div>`;
+ <div class="dq-progress-total">${icon('quests')} <strong>${xp.toLocaleString('en-US')}</strong> total XP</div>
+ ${masteredLine}`;
  const recentContent=recent.length?recent.map(a=>`<div class="dq-activity-entry"><div class="dq-activity-mark">${icon(a.kind==='focus'?'quests':a.kind==='module'?'scroll':a.kind==='weekly'?'shop':'star')}</div><div><strong>${esc(a.kind==='focus'?'Study session':a.kind==='module'?'Companion module':a.kind==='weekly'?'Mystery vault':'Study progress')}</strong><span>${esc(activityDetail(a))}</span></div><span class="dq-activity-check" aria-label="Recorded">✓</span></div>`).join(''):'<p class="dq-empty-history">Your completed study sessions and chapters will appear here.</p>';
  const rewardContent=`<div class="dq-treasure-summary"><div class="dq-coin-list"><div class="dq-coin-total">${icon('coin')}<strong>${p.studyCoins}</strong> <span>study coins</span></div><div class="dq-coin-total">${icon('sparkle')}<strong>${p.arcadeCoins}</strong> <span>arcade coins</span></div></div><div class="dq-treasure-picture" aria-hidden="true"></div></div>
  <div class="dq-fund-status">Current week: <span class="dq-status ${p.regularFunded?'is-funded':'is-unfunded'}">${p.regularFunded?'Funded':'Not funded'}</span></div>`;
@@ -685,7 +688,7 @@ function quests(){
       <span class="eyebrow">TODAY'S QUEST</span>
       <h2>One focused study session</h2>
       <p>Recall what you know, learn something new, practice, then correct what you missed.</p>
-      <div class="row quest-presets">${Object.entries(FOCUS_PRESETS).map(([key,p])=>`<button class="btn small ${focusPreset===key?'primary':''}" data-focus-preset="${key}">${p.label}</button>`).join('')}</div>
+      <div class="row quest-presets">${Object.entries(FOCUS_PRESETS).map(([key,p])=>`<button class="btn small quest-preset ${focusPreset===key?'primary':''}" data-focus-preset="${key}"><span>${p.label}</span><small>${p.xp} XP · ${p.coins} coins · ${p.spins} tickets</small></button>`).join('')}</div>
       <label class="field">Course (optional — links the session to its world's study trail; sealed regions join the list as credits unseal them)<select data-focus-course><option value="">No course</option>${(model.curriculum||[]).filter(courseUnsealed).map(c=>`<option value="${esc(c.id)}" ${focusCourseAllowed()===c.id?'selected':''}>${esc(c.code)} · ${esc(c.name)}</option>`).join('')}</select></label>
       <div class="quest-main-foot">
         <div class="quest-action-row">${focusSession?`<span class="pill" data-focus-countdown>${focusRemainingLabel()}</span><button class="btn primary" data-focus-finish ${focusServerRemaining()>0?'disabled':''}>Finish ${esc(FOCUS_PRESETS[focusSession.preset]?.label||'timed')} session</button><button class="btn small" type="button" data-focus-pause>${focusPaused()?'Resume timer':'Pause timer'}</button><button class="btn small" type="button" data-focus-cancel>Cancel timer</button>`:`<button class="btn primary" data-focus-start ${studied>=2?'disabled':''}>Start ${preset.minutes}-minute timer</button>`}<button class="btn small" data-action="focus" ${studied>=2?'disabled':''}>Record an offline session</button></div>

@@ -129,6 +129,10 @@ try{
   // session would walk a trail the map still shows as sealed.
   await page.locator('[data-nav="quests"]:visible').first().click();
   await page.locator('[data-focus-course]').waitFor();
+  const presetPay=Object.fromEntries(await page.locator('[data-focus-preset]').evaluateAll(nodes=>nodes.map(node=>[node.dataset.focusPreset,node.innerText])));
+  assert.match(presetPay.sprint,/20 XP.*6 coins.*6 tickets/,`the sprint chip shows its server payout (${presetPay.sprint})`);
+  assert.match(presetPay.classic,/30 XP.*10 coins.*10 tickets/,`the classic chip shows its server payout (${presetPay.classic})`);
+  assert.match(presetPay.deep,/55 XP.*14 coins.*15 tickets/,`the deep chip shows its server payout (${presetPay.deep})`);
   // The board's next-step line is the server's ranked target, rendered once and naming the
   // payload's course and module; a session not started yet reads as funding-gated.
   const nextTarget=(await request('GET','bootstrap',undefined,player.cookie)).json.next_study_target;
