@@ -306,14 +306,20 @@ async function scanUpload(file){
   }
 }
 function saveEvidence(pid,input){const {course,grade,source}=checkEvidence(input);let filename=null,sha=null,bytes=null,ext=null,pdfFlag=null;
-if(input.file){if(typeof input.file!=='string'||input.file.length>7000000)throw fail(413,'Evidence too large');bytes=Buffer.from(input.file,'base64');if(bytes.length>5*1024*1024||bytes.length<8)throw fail(400,'Evidence must be 8 bytes to 5MB');const pdf=bytes.subarray(0,5).toString()==='%PDF-',png=bytes.subarray(0,8).equals(Buffer.from('89504e470d0a1a0a','hex')),jpg=bytes[0]===255&&bytes[1]===216&&bytes[2]===255;if(!pdf&&!png&&!jpg)throw fail(400,'Only PDF, PNG, or JPEG evidence accepted');if(pdf){const verdict=pdfVerdict(bytes);pdfFlag=verdict.ok?'pdf_structure_valid':'pdf_integrity_failed';if(!verdict.ok){console.log(JSON.stringify({event:'evidence_pdf_rejected',reason:verdict.reason,detail:verdict.detail,bytes:bytes.length}));if(verdict.reason==='damaged')throw fail(400,'PDF is damaged');if(verdict.reason==='too-complex')throw fail(400,'PDF is too complex to verify');throw fail(400,'PDF contains active content; export it without JavaScript, launch actions, embedded files or additional actions')}}const used=totalEvidenceBytes(pid);if(used+bytes.length>EVIDENCE_QUOTA_BYTES)throw fail(409,`Evidence storage is full (${evidenceSize(used)} of ${evidenceSize(EVIDENCE_QUOTA_BYTES)} used)`);ext=pdf?'.pdf':png?'.png':'.jpg';sha=hash(bytes);filename=uid()+ext}
+if(input.file){if(typeof input.file!=='string'||input.file.length>7000000)throw fail(413,'Evidence too large');bytes=Buffer.from(input.file,'base64');if(bytes.length>5*1024*1024||bytes.length<8)throw fail(400,'Evidence must be 8 bytes to 5MB');const pdf=bytes.subarray(0,5).toString()==='%PDF-',png=bytes.subarray(0,8).equals(Buffer.from('89504e470d0a1a0a','hex')),jpg=bytes[0]===255&&bytes[1]===216&&bytes[2]===255;if(!pdf&&!png&&!jpg)throw fail(400,'Only PDF, PNG, or JPEG evidence accepted');if(pdf){const verdict=pdfVerdict(bytes);pdfFlag=verdict.ok?'pdf_structure_valid':'pdf_integrity_failed';if(!verdict.ok){console.log(JSON.stringify({event:'evidence_pdf_rejected',reason:verdict.reason,detail:verdict.detail,bytes:bytes.length}));if(verdict.reason==='damaged')throw fail(400,'PDF is damaged');if(verdict.reason==='too-complex')throw fail(400,'PDF is too complex to verify');throw fail(400,'PDF contains active content; export it without JavaScript, launch actions, embedded files or additional actions')}}ext=pdf?'.pdf':png?'.png':'.jpg';sha=hash(bytes);filename=uid()+ext}
 const id=uid(),target=bytes?path.join(DIR,'evidence',filename):null;
 if(target)fs.writeFileSync(target,bytes,{flag:'wx',mode:0o600});
 try{
-  // One transaction: a failed size row must not leave a committed record with no attachment.
-  // Callers must not already be inside tx(). Explicit columns keep this insert working against a
-  // table an older release still owns.
+  // One transaction: a failed size row must not leave a committed record with no
+  // attachment, and the quota is measured inside it so two uploads that interleave
+  // around the await above cannot both pass a stale total. Callers must not already
+  // be inside tx(). Explicit columns keep this insert working against a table an
+  // older release still owns.
   tx(()=>{
+    if(bytes){
+      const used=totalEvidenceBytes(pid);
+      if(used+bytes.length>EVIDENCE_QUOTA_BYTES)throw fail(409,`Evidence storage is full (${evidenceSize(used)} of ${evidenceSize(EVIDENCE_QUOTA_BYTES)} used)`);
+    }
     run('INSERT INTO evidence(id,player_id,course_id,status,grade,source,filename,sha256,state,reviewer,reviewed_at,created) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',id,pid,course.id,input.status,grade,source,filename,sha,'pending',null,null,now());
     if(bytes)run('INSERT INTO evidence_bytes VALUES(?,?,?)',id,pid,bytes.length);
   });

@@ -454,10 +454,13 @@ enforces only a branch policy: it does not require a named reviewer, and
 master protection allows zero approving reviews. GitHub does not let a pull
 request author or a deploy initiator approve their own review, and the
 account has one human identity, so a required reviewer cannot be added
-without a second collaborator. That is a documented gap, not an enforced
-control: until a second identity exists, every deploy still passes the
-backup gate, the exact-commit dedicated-emulator gate and the deploy-history
-rollback path, and the deploy history is the audit trail.
+without a second collaborator. The owner reviewed this on 2027-01-02 and
+accepted the single-identity risk rather than adding a reviewer: every
+deploy still passes the backup gate, the exact-commit dedicated-emulator
+gate and the deploy-history rollback path, and the deploy history is the
+audit trail. The compensating step remains to add the second identity
+when one exists — the three settings below are unchanged and still the
+right upgrade.
 
 `.github/CODEOWNERS` already names the owner for every path, so enabling the
 two settings once a second identity has write access is three changes and no

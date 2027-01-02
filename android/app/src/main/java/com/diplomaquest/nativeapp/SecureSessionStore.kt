@@ -31,6 +31,6 @@ internal class SecureSessionStore(
     fun clear() = sealed.clear()
 
     private companion object {
-        val COOKIE = Regex("^dq_session=[A-Za-z0-9_-]+$")
+        val COOKIE = Regex("^dq_session=[A-Za-z0-9_-]{1,256}$")
     }
 }

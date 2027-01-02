@@ -59,6 +59,7 @@ esac
     script = f"""set -u
 log() {{ echo "$*" >> "{log}"; }}
 BACKUP_DIR="{tmp_path}"
+TMP="{tmp_path}"
 FINAL="{final}"
 SHA="{sha}"
 RETAIN_REMOTE=14
@@ -107,6 +108,7 @@ esac
     script = f"""set -u
 log() {{ echo "$*" >> "{log}"; }}
 BACKUP_DIR="{tmp_path}"
+TMP="{tmp_path}"
 FINAL="{final}"
 SHA="{sha}"
 RETAIN_REMOTE=14

@@ -127,7 +127,19 @@ SHA=$(sha256sum "$FINAL" | awk '{print $1}')
 OFFBOX_USER="vivi"
 OFFBOX_HOST="34.170.63.175"
 OFFBOX_DIR="/home/vivi/dq-backups"
-SSH_OPTS="-i /root/.ssh/dq-backup -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o ConnectTimeout=15"
+# The backup carries the whole data volume, so the host key is pinned rather than
+# accepted-on-first-use: accept-new would let a first-connect MITM terminate the
+# SSH session and receive the archive. These are the daphne host's current host
+# keys (all three types, so algorithm negotiation cannot strand the run);
+# rotating the host's sshd keys means updating this block in the same commit.
+BACKUP_KNOWN_HOSTS="$TMP/backup_known_hosts"
+cat > "$BACKUP_KNOWN_HOSTS" <<'EOF'
+34.170.63.175 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJcRGxMWPWcuKGKtAyYIJcjTXu0ruRi7Gdz2Qr41KPkm
+34.170.63.175 ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBMXi9oTEx+i1xEyozK/Zhh3M91VILLbn2XX1zoLvMvcb16DIZgAh942fvL3tKm6CyCEgPdYWqSbotACBlegEHUI=
+34.170.63.175 ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABgQCbWmwWj20iQCLrhvyQpDjs1WTui7FS/fo+uuU1yD4mpF8aBcQJ3NiIGkZcBg8wMExPG2o2P3q2aFqHMVhy7BTvy00y7NkM121w2aKfMo+Nt3FkiTlmuYX4NaXDRo15sIEm9CqN94se9w1eDr7ApsMZgRtLYLIN6ieN77t0DJL19g6l2EZJE++oUjt7v/x5WqgsuqMUZNCUbEJbCVxSE0OFawI+J/G5fBrTLebz/fp16MX/wrz0m/+Bm0aHhUMIsbQxnhyZ7ryfQfz+y0jaMvxVowubpNCXfOlhoPtBUa2OP55Gm5+ErpFZ2nksqWNufHqHEm93hIiWf4fJo7jrIbBUlFmB2ftWeZjLQf1CVIgWh8tZcsBs79dBSeIE+F6P2+dPPrT4uhj5AFxwPIY2lUp4mOhlO6T/vMeENpz03HS5WWAL5pwWHUASkc+vCtPIYbkIFzAg0dTiKx/S1KdInbg5WjsMUZqeZGah/ygbVTPyyZZN8ViEQsyz+QN7v0Qq26E=
+EOF
+chmod 600 "$BACKUP_KNOWN_HOSTS"
+SSH_OPTS="-i /root/.ssh/dq-backup -o BatchMode=yes -o UserKnownHostsFile=$BACKUP_KNOWN_HOSTS -o StrictHostKeyChecking=yes -o ConnectTimeout=15"
 DAPHNE_ERROR=""
 R2_ERROR=""
 

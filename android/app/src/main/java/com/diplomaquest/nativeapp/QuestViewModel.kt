@@ -1576,10 +1576,26 @@ class QuestViewModel(
             .onSuccess { r ->
                 if (generation != sessionGeneration) return@onSuccess
                 val d = r.optJSONObject("draft")
+                val savedId = d?.optString("id") ?: edit.id
                 val revision = d?.optInt("revision", edit.revision) ?: edit.revision
-                draftEdit = draftEdit?.copy(id = d?.optString("id") ?: edit.id, revision = revision, dirty = false)
-                draftStatus = "Saved · revision $revision"
-                draftConflict = null
+                val current = draftEdit
+                // The editor may have moved on while this save was in flight. Only fold the
+                // server's id/revision into the draft it belongs to; text typed during the
+                // request was never sent, so it stays dirty and is saved again below rather
+                // than being marked clean with words the server never received.
+                val sameDraft =
+                    current != null && current.assignmentRef == edit.assignmentRef && current.id == edit.id
+                if (sameDraft) {
+                    val pending =
+                        current.body != edit.body || current.title != edit.title || current.revision != edit.revision
+                    val next = current.copy(id = savedId, revision = revision, dirty = pending)
+                    draftEdit = next
+                    draftStatus = "Saved · revision $revision"
+                    draftConflict = null
+                    if (pending) {
+                        draftSaveJob = viewModelScope.launch { persistDraft(next) }
+                    }
+                }
                 loadDrafts()
             }.onFailure { failure ->
                 if (generation != sessionGeneration) return@onFailure
@@ -1698,7 +1714,6 @@ class QuestViewModel(
         focus.reset()
         // Learner data cached for the previous account must not survive a logout,
         // a different sign-in, or a server change.
-        workspace = null
         drafts = JSONArray()
         draftsLoaded = false
         draftSaveJob?.cancel()

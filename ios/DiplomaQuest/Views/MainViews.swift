@@ -629,7 +629,8 @@ struct CourseDetailView: View {
             draftToEdit = response.draft.id
             await loadWorkspace()
         } catch let failure {
-            if failure.localizedDescription.localizedCaseInsensitiveContains("consent") {
+            // matches() falls back to the message copy on older servers.
+            if (failure as? APIError)?.matches("consent_required", legacyNeedles: "consent") == true {
                 errorText = "Allow coursework drafts in Settings first."
             } else {
                 errorText = failure.localizedDescription
