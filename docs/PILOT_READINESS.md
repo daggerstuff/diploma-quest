@@ -548,17 +548,16 @@ be approved by the person who started it.
    `dq-deploy` on dispatch - so check both before claiming what is served.
    (An earlier revision of this line read only `dq-deploy` and wrongly
    concluded that the 2026-11-26 and 2026-11-28 releases never ran.)
-8. **Data-processing terms are not confirmed** for Google Cloud (the DPA rides accepted
-   terms but its application to this account is unconfirmed) and **not generated** for
-   Cloudflare, which sees the edge, the model and the full archive in R2. The backup VM
-   is the operator's own second Google Cloud VM in the same project, presumed covered by
-   the same DPA pending the same confirmation, and it needs an internal
-   retention/deletion note.
+8. **Data-processing terms (updated 2027-01-02).** Google Cloud's Cloud Data
+   Processing Addendum is confirmed for `one-moon-505501-u3`; Cloudflare's Customer
+   DPA v6.4 is incorporated by reference into the Self-Serve Subscription Agreement
+   §6.1 (there is no dashboard click-through). The backup VM is the operator's own
+   second Google Cloud VM in the same project. Remaining operator steps: file the
+   Google confirmation screenshot and the Cloudflare DPA + SSA §6.1 copy outside the
+   repository, and add the backup retention/deletion note.
    [`DATA_PROCESSING.md`](DATA_PROCESSING.md) records what reaches each processor,
-   which click-through agreement closes each cloud one, the one-paragraph arrangement
-   the backup host needs (data, retention, deletion duty), the questions to put to
-   them and the receipt to keep; arranging all three is the operator's step, and an
-   institutional pilot should not start before it.
+   the receipt to keep and the provider questions; an institutional pilot should not
+   start before the filing is complete.
 9. **MFA and account recovery (resolved 2026-12-17).** A learner can turn on a TOTP second
    factor from any client: the secret is confirmed with one code before it activates, ten
    single-use recovery codes come back once, and signing in then needs the password plus a
@@ -589,9 +588,10 @@ be approved by the person who started it.
     (`offbox_target: sftp://vivi@34.170.63.175:/home/vivi/dq-backups`,
     `offbox_r2_target: r2://diploma-quest-backups`).
 
-Item 8 (data-processing terms) still gates a non-owner account, and item 6 (single-player
-schema) gates a second learner; items 9-10 gate institutional use. Items 1, 2, 3, 4, 5 and 7
-are closed and carry their evidence above.
+Item 8 (data-processing terms) still gates a non-owner account until the receipts and
+backup note are filed, and item 6 (single-player schema) gates a second learner;
+items 9-10 gate institutional use. Items 1, 2, 3, 4, 5 and 7 are closed and carry their
+evidence above.
 
 ## Verification commands
 
