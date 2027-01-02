@@ -1,9 +1,8 @@
 # Processors, data flows and the terms packet (DIP-174)
 
-What leaves the production VM, to whom, and which agreement is still missing. The
-goal of this page is that accepting the two click-through agreements below and
-filing the receipts is the only step left; nothing here is legal advice, and the
-provider's own agreement text governs.
+What leaves the production VM, to whom, and how each agreement applies. The
+goal of this page is that filing the receipts below is the only step left;
+nothing here is legal advice, and the provider's own agreement text governs.
 
 ## Where the data lives and who sees it
 
@@ -32,17 +31,27 @@ Two flows deserve their own sentence because they are easy to miss:
   removes it from the live database and the volume, but an archive taken before
   the deletion still holds it until it ages out (14 retained, about two weeks).
 
-## What is missing, and what accepting it looks like
+## Status and receipts
 
-That is the DIP-174 gap: the Cloudflare DPA has not been generated for the account, and the Google DPA's application to this account has not been confirmed or recorded, even though the terms it rides on are accepted.
+As of 2027-01-02, Google Cloud's Cloud Data Processing Addendum is confirmed for
+project `one-moon-505501-u3`, and Cloudflare's Customer DPA v6.4 (effective
+2026-04-03) is incorporated by reference into Cloudflare's Self-Serve Subscription
+Agreement §6.1 (Data Processing) - both the current agreement and the update
+effective 2027-01-15. There is no Cloudflare dashboard DPA button or generated
+per-account DPA to find: the DPA forms part of the Main Agreement, and the
+Self-Serve Subscription Agreement takes effect when the account accepts or uses
+the Services. Workers AI is a Cloudflare Service under that agreement; Cloudflare's
+[Workers AI data-usage page](https://developers.cloudflare.com/workers-ai/platform/data-usage/)
+says standard inference is zero data retention, Customer Content is not used to
+train models, and only operational metadata is retained.
 
-| Processor | Agreement to accept | Where | What to keep as evidence |
+| Processor | Agreement | Where it applies | What to keep as evidence |
 |---|---|---|---|
-| Google Cloud | Cloud Data Processing Addendum, incorporated into the Cloud Terms of Service: the terms are accepted for the project's billing account, so the DPA applies to the services unless the customer opts out - **but its application to this account has not been confirmed, and that confirmation is what is outstanding** | Cloud console → **IAM & Admin → Privacy & Security** (confirm the DPA is listed for the account) | a screenshot of the DPA page, filed outside the repository |
-| Cloudflare | Self-serve Data Processing Addendum (Cloudflare offers a click-through DPA for the account) | Cloudflare dashboard → **Manage Account → Billing/Account settings** for the DPA flow | the confirmation page or the generated DPA PDF |
-| Backup VM (`daphne`, rsync over SSH) | **Presumed covered, unconfirmed**: it is a Google Cloud VM in the same project as the app host, so the Cloud DPA should reach it - question 6 below is exactly that, and until the provider answers this stays part of the blocker | — | an internal note in the backup runbook: what is stored (the archive), the retention (14 per target) and the deletion duty (delete the target's copy on request, not just the live row) |
+| Google Cloud | Cloud Data Processing Addendum, incorporated into the Cloud Terms of Service | Cloud console → **IAM & Admin → Privacy & Security** (confirmed 2027-01-02 for `one-moon-505501-u3`) | a screenshot/confirmation of the DPA page, filed outside the repository |
+| Cloudflare | Customer DPA v6.4 (effective 2026-04-03), incorporated by reference into the Self-Serve Subscription Agreement §6.1 | No dashboard acceptance step; download the [DPA](https://www.cloudflare.com/cloudflare-customer-dpa/) and the [Self-Serve Subscription Agreement](https://www.cloudflare.com/terms/) §6.1 | the DPA PDF plus the SSA §6.1 page, dated and filed outside the repository |
+| Backup VM (`daphne`, rsync over SSH) | Same Google Cloud project as the app host, so covered by the project's Cloud DPA | No separate vendor agreement; question 6 below is about documenting the scope | an internal note in the backup runbook: what is stored (the archive), the retention (14 per target) and the deletion duty (delete the target's copy on request, not just the live row) |
 
-The receipt - a screenshot or the generated PDF, with the date it was filed - is kept
+The receipts - a screenshot, PDF or dated copy of the agreement section - are kept
 outside the repository; this page names the processor, not the account.
 
 ## Questions to put to each provider before an institutional pilot
@@ -59,8 +68,9 @@ outside the repository; this page names the processor, not the account.
    a backup target, or does it need its own recorded scope?
 
 The answers belong in this file's next revision, with the date they were
-received. Until then the honest statement in `PILOT_READINESS.md` is that the
-terms are unsigned, and an institutional pilot should not start.
+received. Until the receipts and backup note are filed, the honest statement in
+`PILOT_READINESS.md` is that the filing is incomplete, and an institutional pilot
+should not start.
 
 ## What the learner is told
 
