@@ -100,8 +100,12 @@ enum CountdownFeed {
         let simulator = false
         #endif
         let server = ServerOrigin.configuredURL(simulator: simulator)
+        // A hung endpoint must not hold the widget's refresh open; the cache answers instead.
+        let config = URLSessionConfiguration.ephemeral
+        config.timeoutIntervalForRequest = 10
+        config.timeoutIntervalForResource = 15
         guard let url = try? ServerOrigin.apiURL(serverURL: server, path: "countdown", allowSimulatorHTTP: simulator),
-              let (data, response) = try? await URLSession.shared.data(from: url),
+              let (data, response) = try? await URLSession(configuration: config).data(from: url),
               let http = response as? HTTPURLResponse,
               (200..<300).contains(http.statusCode),
               let payload = try? JSONDecoder().decode(CountdownPayload.self, from: data) else { return CountdownCache.load(for: server) }

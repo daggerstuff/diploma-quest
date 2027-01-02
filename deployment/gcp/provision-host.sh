@@ -23,7 +23,31 @@ SYSTEM_IMAGE='system-images;android-35;google_apis;x86_64'
 SDK=/opt/android-sdk
 JAVA_HOME_DIR=/opt/java/temurin-25
 
+# Pinned SHA-256 digests for every binary this script fetches outside apt. The
+# values come from the publishers' release metadata (GitHub asset digests,
+# services.gradle.org .sha256, and a one-time download of the Google cmdline
+# archive, which publishes none). A bump means updating the pin in the same
+# commit as the version, so a compromised mirror cannot slip a binary past
+# provisioning. Node.js stays on the NodeSource apt repo: its packages are
+# signature-verified by apt, and the moving setup script has no stable digest.
+JDK_SHA256=68982529869257d0ee6b824ec5aa270ff8b118bb438670da0b97ebdab178d7fb
+GRADLE_SHA256=b2e9488498a2495d12f499d55c9a16fc48b1961ef051d384e13276e333de9f9b
+CLOUDFLARED_VERSION=2026.12.2
+CLOUDFLARED_SHA256=758796d8fdea3c095a6899865e50a7a80b99d12d63a6e0e881ac14dcb1da51c2
+CMDLINE_TOOLS_SHA256=0877a1d048fe4a24efe2eff536ca4223f7adeb58648bb81909d33c446918cfa8
+
 log() { printf '==> %s\n' "$*"; }
+
+verify_sha256() {
+  local file="$1" expected="$2" label="$3"
+  local actual
+  actual=$(sha256sum "$file" | awk '{print $1}')
+  if [ "$actual" != "$expected" ]; then
+    rm -f "$file"
+    echo "checksum mismatch for $label: got $actual want $expected" >&2
+    exit 1
+  fi
+}
 
 if ! swapon --show=NAME --noheadings | grep -q .; then
   log "creating 4G swapfile"
@@ -54,6 +78,7 @@ if [ ! -x "$JAVA_HOME_DIR/bin/java" ]; then
   mkdir -p "$(dirname "$JAVA_HOME_DIR")"
   curl -fsSL -o /tmp/jdk25.tar.gz \
     "https://github.com/adoptium/temurin25-binaries/releases/download/jdk-${JAVA_VERSION//+/%2B}/OpenJDK25U-jdk_x64_linux_hotspot_${JAVA_VERSION//+/_}.tar.gz"
+  verify_sha256 /tmp/jdk25.tar.gz "$JDK_SHA256" "Temurin JDK ${JAVA_VERSION}"
   rm -rf /tmp/jdk25-unpack && mkdir -p /tmp/jdk25-unpack
   tar -xzf /tmp/jdk25.tar.gz -C /tmp/jdk25-unpack
   mv /tmp/jdk25-unpack/* "$JAVA_HOME_DIR"
@@ -65,6 +90,7 @@ if [ ! -x "/opt/gradle/gradle-${GRADLE_VERSION}/bin/gradle" ]; then
   mkdir -p /opt/gradle
   curl -fsSL -o /tmp/gradle.zip \
     "https://services.gradle.org/distributions/gradle-${GRADLE_VERSION}-bin.zip"
+  verify_sha256 /tmp/gradle.zip "$GRADLE_SHA256" "Gradle ${GRADLE_VERSION}"
   unzip -q -o /tmp/gradle.zip -d /opt/gradle
   rm -f /tmp/gradle.zip
 fi
@@ -73,7 +99,8 @@ ln -sf "/opt/gradle/gradle-${GRADLE_VERSION}/bin/gradle" /usr/local/bin/gradle
 if [ ! -x /usr/local/bin/cloudflared ]; then
   log "installing cloudflared"
   curl -fsSL -o /usr/local/bin/cloudflared \
-    https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64
+    "https://github.com/cloudflare/cloudflared/releases/download/${CLOUDFLARED_VERSION}/cloudflared-linux-amd64"
+  verify_sha256 /usr/local/bin/cloudflared "$CLOUDFLARED_SHA256" "cloudflared ${CLOUDFLARED_VERSION}"
   chmod 755 /usr/local/bin/cloudflared
 fi
 
@@ -94,6 +121,7 @@ if [ ! -x "$SDK/cmdline-tools/${CMDLINE_TOOLS}/bin/sdkmanager" ]; then
   log "installing Android cmdline-tools ${CMDLINE_TOOLS}"
   curl -fsSL -o /tmp/cmdline-tools.zip \
     "https://dl.google.com/android/repository/commandlinetools-linux-${CMDLINE_TOOLS_ZIP}_latest.zip"
+  verify_sha256 /tmp/cmdline-tools.zip "$CMDLINE_TOOLS_SHA256" "Android cmdline-tools ${CMDLINE_TOOLS}"
   rm -rf /tmp/cmdline-unpack && mkdir -p /tmp/cmdline-unpack "$SDK/cmdline-tools"
   unzip -q -o /tmp/cmdline-tools.zip -d /tmp/cmdline-unpack
   mv /tmp/cmdline-unpack/cmdline-tools "$SDK/cmdline-tools/${CMDLINE_TOOLS}"

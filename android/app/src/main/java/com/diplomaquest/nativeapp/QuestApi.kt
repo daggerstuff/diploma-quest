@@ -19,7 +19,8 @@ import java.util.Base64
  */
 class ApiError(
     val status: Int,
-    message: String
+    message: String,
+    val code: String? = null
 ) : IOException(message)
 
 /** Native HTTPS client with encrypted session restoration across process restarts. */
@@ -35,6 +36,15 @@ class QuestApi(
     companion object {
         /** Production server. Pre-configured so the app works on first launch. */
         const val DEFAULT_SERVER = "https://quest.pixelthis.app/"
+
+        // Bootstrap and every JSON reply are far under 1 MB; the cap only stops a runaway body.
+        private const val MAX_JSON_BYTES = 16 * 1024 * 1024
+
+        // Evidence uploads are capped at 5 MB server-side, so a served file never needs more.
+        private const val MAX_FILE_BYTES = 8 * 1024 * 1024
+
+        // The export zip carries every evidence file the learner owns (quota is 100 MB).
+        private const val MAX_EXPORT_BYTES = 160 * 1024 * 1024
     }
 
     /** Validates a server origin without touching any state; returns the normalized origin. */
@@ -93,18 +103,50 @@ class QuestApi(
                 // A wrong second factor is a 401 that must not discard the cookie another
                 // session on this device already holds, so login/mfa is exempt like login.
                 if (status == 401 && path != "login" && path != "login/mfa") sessions.clear()
-                val body =
-                    (if (status in 200..299) connection.inputStream else connection.errorStream)
-                        ?.bufferedReader()
-                        ?.use { it.readText() } ?: "{}"
+                val body = connection.readBody(MAX_JSON_BYTES)
                 if (status !in 200..299) {
-                    val reason = runCatching { JSONObject(body).optString("error", "HTTP $status") }.getOrDefault("HTTP $status")
-                    throw ApiError(status, reason)
+                    val parsed = runCatching { JSONObject(body) }.getOrNull()
+                    val reason = parsed?.optString("error")?.ifBlank { null } ?: "HTTP $status"
+                    throw ApiError(status, reason, parsed?.optString("code")?.ifBlank { null })
                 }
                 JSONObject(body)
             } finally {
                 connection.disconnect()
             }
+        }
+
+    /** Reads a response body with a hard cap, so a misbehaving endpoint cannot exhaust memory. */
+    private fun HttpURLConnection.readBody(limit: Int): String {
+        val stream = if (responseCode in 200..299) inputStream else errorStream ?: return "{}"
+        return stream.use { input ->
+            val out = java.io.ByteArrayOutputStream()
+            val buffer = ByteArray(8192)
+            var total = 0
+            while (true) {
+                val n = input.read(buffer)
+                if (n < 0) break
+                total += n
+                if (total > limit) throw IOException("Response exceeds $limit bytes")
+                out.write(buffer, 0, n)
+            }
+            out.toString(Charsets.UTF_8)
+        }
+    }
+
+    /** Reads a binary response body with a hard cap. */
+    private fun HttpURLConnection.readBytes(limit: Int): ByteArray =
+        inputStream.use { input ->
+            val out = java.io.ByteArrayOutputStream()
+            val buffer = ByteArray(8192)
+            var total = 0
+            while (true) {
+                val n = input.read(buffer)
+                if (n < 0) break
+                total += n
+                if (total > limit) throw IOException("Response exceeds $limit bytes")
+                out.write(buffer, 0, n)
+            }
+            out.toByteArray()
         }
 
     suspend fun action(
@@ -178,15 +220,12 @@ class QuestApi(
                 val status = connection.responseCode
                 if (status == 401) sessions.clear()
                 if (status !in 200..299) {
-                    val body =
-                        connection.errorStream
-                            ?.bufferedReader()
-                            ?.use { it.readText() }
-                            .orEmpty()
-                    val reason = runCatching { JSONObject(body).optString("error", "HTTP $status") }.getOrDefault("HTTP $status")
-                    throw ApiError(status, reason)
+                    val body = connection.readBody(MAX_JSON_BYTES)
+                    val parsed = runCatching { JSONObject(body) }.getOrNull()
+                    val reason = parsed?.optString("error")?.ifBlank { null } ?: "HTTP $status"
+                    throw ApiError(status, reason, parsed?.optString("code")?.ifBlank { null })
                 }
-                connection.inputStream.use { it.readBytes() }
+                connection.readBytes(MAX_EXPORT_BYTES)
             } finally {
                 connection.disconnect()
             }
@@ -219,16 +258,13 @@ class QuestApi(
                 val status = connection.responseCode
                 if (status == 401) sessions.clear()
                 if (status !in 200..299) {
-                    val body =
-                        connection.errorStream
-                            ?.bufferedReader()
-                            ?.use { it.readText() }
-                            .orEmpty()
-                    val reason = runCatching { JSONObject(body).optString("error", "HTTP $status") }.getOrDefault("HTTP $status")
-                    throw ApiError(status, reason)
+                    val body = connection.readBody(MAX_JSON_BYTES)
+                    val parsed = runCatching { JSONObject(body) }.getOrNull()
+                    val reason = parsed?.optString("error")?.ifBlank { null } ?: "HTTP $status"
+                    throw ApiError(status, reason, parsed?.optString("code")?.ifBlank { null })
                 }
                 val type = connection.contentType?.substringBefore(';') ?: "application/octet-stream"
-                type to connection.inputStream.use { it.readBytes() }
+                type to connection.readBytes(MAX_FILE_BYTES)
             } finally {
                 connection.disconnect()
             }
@@ -291,12 +327,12 @@ class QuestApi(
                 connection.getHeaderField("Set-Cookie")?.let(::rememberSession)
                 if (status == 401) sessions.clear()
                 if (status !in 200..299) {
-                    val body = connection.errorStream?.bufferedReader()?.use { it.readText() } ?: ""
+                    val body = connection.readBody(MAX_JSON_BYTES)
                     val reason = runCatching { JSONObject(body).optString("error", "HTTP $status") }.getOrDefault("HTTP $status")
                     throw IOException(reason)
                 }
                 if (connection.contentType?.startsWith("text/event-stream") != true) {
-                    val body = connection.inputStream.bufferedReader().use { it.readText() }
+                    val body = connection.readBody(MAX_JSON_BYTES)
                     return@withContext JSONObject(body)
                 }
                 val reader = connection.inputStream.bufferedReader()

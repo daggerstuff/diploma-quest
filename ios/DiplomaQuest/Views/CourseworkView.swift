@@ -4,6 +4,38 @@ import SwiftUI
 // never submitted anywhere, and the revision the server returns decides whether this device
 // may write over what it last saw.
 
+// A dirty editor outlives its view but not the process: if the app is killed between the
+// last keystroke and the debounced save, the text would be gone. Every dirty snapshot is
+// mirrored here so the next open can offer it back to the server under its original
+// revision; the revision check still decides whether it may land.
+private struct PendingDraft: Codable {
+    var origin: String
+    var assignmentRef: String
+    var title: String
+    var body: String
+    var revision: Int
+}
+
+private enum PendingDraftStore {
+    private static func key(draftId: String, origin: String) -> String {
+        "dq.pendingDraft.\(draftId).\(origin)"
+    }
+
+    static func save(_ pending: PendingDraft, draftId: String) {
+        guard let data = try? JSONEncoder().encode(pending) else { return }
+        UserDefaults.standard.set(data, forKey: key(draftId: draftId, origin: pending.origin))
+    }
+
+    static func load(draftId: String, origin: String) -> PendingDraft? {
+        guard let data = UserDefaults.standard.data(forKey: key(draftId: draftId, origin: origin)) else { return nil }
+        return try? JSONDecoder().decode(PendingDraft.self, from: data)
+    }
+
+    static func clear(draftId: String, origin: String) {
+        UserDefaults.standard.removeObject(forKey: key(draftId: draftId, origin: origin))
+    }
+}
+
 struct CourseworkView: View {
     @EnvironmentObject private var api: QuestAPI
     @State private var drafts: [DraftSummary] = []
@@ -180,6 +212,17 @@ struct DraftEditorView: View {
             revision = draft.revision
             dirty = false
             status = "Revision \(draft.revision)"
+            // Work captured before a kill comes back under the revision it was written
+            // against; if the server moved on, the save conflicts into the usual choice.
+            if let pending = PendingDraftStore.load(draftId: draftId, origin: api.serverURL) {
+                PendingDraftStore.clear(draftId: draftId, origin: api.serverURL)
+                title = pending.title
+                text = pending.body
+                revision = pending.revision
+                dirty = true
+                status = "Recovered unsaved changes"
+                await save()
+            }
         } catch {
             status = "Not saved: \(error.localizedDescription)"
         }
@@ -189,12 +232,23 @@ struct DraftEditorView: View {
     private func scheduleSave() {
         dirty = true
         status = "Unsaved changes…"
+        persistPending()
         saveTask?.cancel()
         saveTask = Task {
             try? await Task.sleep(for: .seconds(1.2))
             guard !Task.isCancelled else { return }
             await save()
         }
+    }
+
+    // Mirrors the dirty snapshot so a process kill cannot take the text with it. Written
+    // on the main actor only, from the same values the next save would send.
+    private func persistPending() {
+        PendingDraftStore.save(
+            PendingDraft(origin: api.serverURL, assignmentRef: assignmentRef,
+                         title: title, body: text, revision: revision),
+            draftId: draftId
+        )
     }
 
     private var currentContent: DraftSaveSnapshot {
@@ -228,8 +282,10 @@ struct DraftEditorView: View {
             )
             revision = response.draft.revision
             conflictRevision = nil
+            PendingDraftStore.clear(draftId: draftId, origin: api.serverURL)
             if snapshot.dirty(after: .saved, editorNowHolds: currentContent) {
                 dirty = true
+                persistPending()
                 scheduleSave()
                 status = "Saved · revision \(revision) · unsaved changes"
             } else {
@@ -239,6 +295,7 @@ struct DraftEditorView: View {
             }
         } catch {
             dirty = snapshot.dirty(after: .failed, editorNowHolds: currentContent)
+            if dirty { persistPending() }
             status = "Not saved"
             // A refused save means another device moved on; re-read it so the player sees the
             // revision they are being asked to accept instead of a bare error.
@@ -257,6 +314,7 @@ struct DraftEditorView: View {
     // race. All values are captured before anything is awaited.
     private func dismissNow() {
         saveTask?.cancel()
+        if dirty { persistPending() }
         if case .flush(let snapshot) = DraftDismissPlan.plan(dirty: dirty, saveInFlight: inFlightSave != nil, content: currentContent) {
             inFlightSave = Task { await performSave(snapshot: snapshot) }
         }
@@ -283,6 +341,7 @@ struct DraftEditorView: View {
         do {
             try await api.discardDraft(draftId, revision: revision)
             saveTask?.cancel()
+            PendingDraftStore.clear(draftId: draftId, origin: api.serverURL)
             dirty = false
             conflictRevision = nil
             onChanged()

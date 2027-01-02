@@ -115,9 +115,12 @@ private struct MfaCodeStep: View {
                     catch {
                         message = error.localizedDescription
                         // An expired or revoked challenge is dead; a wrong code is not.
-                        if (error as? APIError)?.status == 401,
-                           error.localizedDescription.localizedCaseInsensitiveContains("expired")
-                            || error.localizedDescription.localizedCaseInsensitiveContains("again") {
+                        // Older servers send no code, so the copy match stays as fallback.
+                        if let apiError = error as? APIError, apiError.status == 401,
+                           apiError.code == "mfa_expired"
+                            || (apiError.code == nil
+                                && (error.localizedDescription.localizedCaseInsensitiveContains("expired")
+                                    || error.localizedDescription.localizedCaseInsensitiveContains("again"))) {
                             onCancel()
                         }
                     }
@@ -494,7 +497,11 @@ struct QuestsView: View {
                                                 api.celebration = .focusComplete(xp: result.xp, coins: result.coins, tickets: result.spins ?? 0)
                                             }
                                         } catch let failure {
-                                            if failure.localizedDescription.localizedCaseInsensitiveContains("not active") {
+                                            // Older servers send no code; the copy match is the fallback.
+                                            if let apiError = failure as? APIError,
+                                               apiError.code == "focus_not_active"
+                                                || (apiError.code == nil
+                                                    && failure.localizedDescription.localizedCaseInsensitiveContains("not active")) {
                                                 clearReceipt(matching: completedId, origin: origin)
                                             }
                                             error = failure.localizedDescription
@@ -613,7 +620,11 @@ struct QuestsView: View {
             clearReceipt(matching: running.sessionId, origin: origin)
             showResult = "Block cancelled — no XP, and a new block can start now."
         } catch let failure {
-            if failure.localizedDescription.localizedCaseInsensitiveContains("not active") {
+            // Older servers send no code; the copy match is the fallback.
+            if let apiError = failure as? APIError,
+               apiError.code == "focus_not_active"
+                || (apiError.code == nil
+                    && failure.localizedDescription.localizedCaseInsensitiveContains("not active")) {
                 clearReceipt(matching: running.sessionId, origin: origin)
                 showResult = "That block had already ended. Start a new one when you are ready."
             } else {

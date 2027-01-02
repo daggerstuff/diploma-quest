@@ -881,11 +881,15 @@ struct EvidenceReceipt: Decodable { let id: String; let course: String; let stat
 struct APIError: Error, LocalizedError {
     let message: String
     var status: Int?
+    // Stable machine code from the server's error envelope; preferred over matching
+    // on `message`, which is copy and may be reworded.
+    var code: String?
     var errorDescription: String? { message }
 
     static func from(status: Int, body: Data) -> APIError {
         let parsed = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any]
-        return APIError(message: (parsed?["error"] as? String) ?? "Server returned HTTP \(status)", status: status)
+        return APIError(message: (parsed?["error"] as? String) ?? "Server returned HTTP \(status)",
+                        status: status, code: parsed?["code"] as? String)
     }
 }
 
