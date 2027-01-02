@@ -891,6 +891,13 @@ struct APIError: Error, LocalizedError {
         return APIError(message: (parsed?["error"] as? String) ?? "Server returned HTTP \(status)",
                         status: status, code: parsed?["code"] as? String)
     }
+
+    /// The stable `code` wins when the server sends one; a server too old to send
+    /// codes leaves only the message copy, so [legacyNeedles] keeps those paths working.
+    func matches(_ code: String, legacyNeedles: String...) -> Bool {
+        if let apiCode = self.code { return apiCode == code }
+        return legacyNeedles.contains { message.localizedCaseInsensitiveContains($0) }
+    }
 }
 
 // The study trail: a ten-tile board per world, derived server-side from the activity ledger.

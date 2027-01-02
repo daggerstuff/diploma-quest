@@ -41,6 +41,11 @@ try{
   const context=await browser.newContext({viewport:{width:1280,height:900},deviceScaleFactor:1});
   const [cookieName,cookieValue]=player.cookie.split('=');
   await context.addCookies([{name:cookieName,value:cookieValue,url:base,httpOnly:true}]);
+  // The server child runs on the pinned DQ_TEST_INSTANT but the page's countdown reads
+  // the host clock, so between New Year's Day and the season's end the target is already
+  // past and the tick assertion fails. Freeze Date.now to the same instant, the way
+  // lock.browser.mjs does for its own countdown.
+  await context.addInitScript(now=>{Date.now=()=>now},Date.parse('2026-12-29T17:00:00Z'));
   const page=await context.newPage();
   const errors=[];
   page.on('pageerror',error=>errors.push(error.message));

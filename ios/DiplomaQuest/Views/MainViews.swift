@@ -629,11 +629,8 @@ struct CourseDetailView: View {
             draftToEdit = response.draft.id
             await loadWorkspace()
         } catch let failure {
-            // Older servers send no code; the copy match is the fallback.
-            if let apiError = failure as? APIError,
-               apiError.code == "consent_required"
-                || (apiError.code == nil
-                    && failure.localizedDescription.localizedCaseInsensitiveContains("consent")) {
+            // matches() falls back to the message copy on older servers.
+            if (failure as? APIError)?.matches("consent_required", legacyNeedles: "consent") == true {
                 errorText = "Allow coursework drafts in Settings first."
             } else {
                 errorText = failure.localizedDescription
